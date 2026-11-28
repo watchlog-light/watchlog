@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Every finding of "What WatchLog sees", for Redis, PostgreSQL, Nginx and RabbitMQ, with
+// Every finding of "What WatchLog sees", for Redis, PostgreSQL, Nginx, MongoDB and RabbitMQ, with
 // the facts the backend sends (and the ones it may send as null): the sentence exists,
 // every placeholder in it has a value, and nothing renders as a raw key, `{name}`, null
 // or undefined. The live demo once showed "orders has no consumers since and grows…".
@@ -52,6 +52,16 @@ const FINDINGS: Record<string, [string, Facts][]> = {
     ['stub_status_missing', { command: 'server { … }', tried: ':8080/stub_status: 404' }],
     ['stub_status_missing', { command: 'server { … }', tried: null }],
     ['no_http_source', {}],
+  ],
+  mongodb: [
+    ...(['shop/analytics', null] as const).flatMap((client): [string, Facts][] =>
+      ([95, null] as const).flatMap((cachePct): [string, Facts][] =>
+        (['collscan_fills_cache', 'slow_collscan'] as const).map((code) => [
+          code,
+          { ns: 'shop.events', perMin: 66.8, examined: '200 k', client, cachePct, shape: 'ab12' },
+        ]),
+      ),
+    ),
   ],
   rabbitmq: [
     // since known / more than 6 hours × the consumer, with or without its time, or none

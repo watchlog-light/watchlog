@@ -256,6 +256,14 @@ export function reasonLine(
         values: { ...f, since },
       };
     }
+    case 'slow_collscan':
+    case 'collscan_fills_cache':
+      // MongoDB's scans: who sends them, when a client was seen sending the shape; the cache's
+      // share only when it is known (application threads evicting can call it full without).
+      return {
+        key: `integrations.reasons.${has(f.cachePct) ? r.code : 'slow_collscan'}${has(f.client) ? '' : '_plain'}`,
+        values: { ...f },
+      };
     case 'offline_partitions':
     case 'under_replicated':
       return {
