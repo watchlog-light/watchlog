@@ -282,22 +282,35 @@ export interface SentBy {
 }
 /**
  * Who sends each statement (1 h): the client holding at least 70% of the sightings, with at
- * least 10 of them; otherwise nobody clearly does and the page says nothing.
+ * least 10 of them; otherwise nobody clearly does and the page says nothing. A client is its
+ * workload or container where WatchLog knows the address: a CronJob's runs each have a new
+ * pod and address, and counted apart none of them held 70% of the hour (1.4.2).
  */
 export async function sentBy(ctx: PageContext, e: Engine): Promise<Map<string, SentBy>> {
-  const r = await instant(
-    ctx,
-    `sum by (${e.stmt}, addr) (sum_over_time(${e.m}_statement_client_sessions{${one(ctx.row.id)}}[1h]))`,
-  );
-  const per = new Map<string, { addr: string; n: number }[]>();
+  const [r, owners] = await Promise.all([
+    instant(
+      ctx,
+      `sum by (${e.stmt}, addr) (sum_over_time(${e.m}_statement_client_sessions{${one(ctx.row.id)}}[1h]))`,
+    ),
+    ownersOf(ctx),
+  ]);
+  // statement → client → its sightings, and the address with the most of them.
+  const per = new Map<string, Map<string, { addr: string; top: number; n: number }>>();
   for (const x of r) {
     const id = x.labels[e.stmt] ?? '';
-    const list = per.get(id) ?? [];
-    list.push({ addr: x.labels.addr ?? '', n: num(x) ?? 0 });
-    per.set(id, list);
+    const addr = x.labels.addr ?? '';
+    const n = num(x) ?? 0;
+    const who = (addr && owners.get(addr)?.name) || addr;
+    const clients = per.get(id) ?? new Map<string, { addr: string; top: number; n: number }>();
+    const c = clients.get(who) ?? { addr, top: 0, n: 0 };
+    c.n += n;
+    if (n > c.top) Object.assign(c, { addr, top: n });
+    clients.set(who, c);
+    per.set(id, clients);
   }
   const out = new Map<string, SentBy>();
-  for (const [id, list] of per) {
+  for (const [id, clients] of per) {
+    const list = [...clients.values()];
     const total = list.reduce((a, b) => a + b.n, 0);
     const top = list.sort((a, b) => b.n - a.n)[0];
     if (top && total >= 10 && top.n / total >= 0.7)

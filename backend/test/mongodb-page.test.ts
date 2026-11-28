@@ -122,6 +122,8 @@ describe('the MongoDB page', () => {
   it('fills every tab, says what is wrong, and names the client sending scans (Kubernetes, 8.0)', async () => {
     const k8s = await cluster('prod', 'kubernetes');
     await pod(k8s.id, 'shop', 'analytics-5c7d', 'analytics', '10.244.2.70');
+    // The CronJob's next run: another pod, another address (counted as one sender, 1.4.2).
+    await pod(k8s.id, 'shop', 'analytics-29931', 'analytics', '10.244.2.79');
     await pod(k8s.id, 'shop', 'api-1', 'api', '10.244.2.71');
     const id = (
       await api('POST', '/applications', {
@@ -366,6 +368,12 @@ describe('the MongoDB page', () => {
         'watchlog_mongodb_statement_keys_examined_total',
         svc({ shape: SHAPE }),
         () => 0,
+      ),
+      write(
+        k8s.id,
+        'watchlog_mongodb_statement_client_sessions',
+        svc({ shape: SHAPE, addr: '10.244.2.79' }),
+        () => 2,
       ),
       write(
         k8s.id,
