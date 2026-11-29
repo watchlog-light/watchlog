@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Deletes what a release dry run (a v0.0.0-dryrun.N tag, ADR-250) pushed to GHCR: for each
-# image and chart, the version tagged 0.0.0-dryrun.N, the manifests it lists, the
+# image and chart, the version tagged 0.0.0-dryrun.N (if publishing got that far), the manifests it lists, the
 # per-architecture images its Release run pushed by digest (from that run's digests
 # artifacts) and their manifests, and the cosign signatures of all of them. It refuses any
 # other version, and any version that also carries a tag other than the dry run's or a
@@ -47,12 +47,15 @@ jobs:
             enc=${pkg//\//%2F}
             versions=$(gh api --paginate "/orgs/$ORG/packages/container/$enc/versions?per_page=100" | jq -s 'add')
             tagged=$(jq -r --arg v "$VERSION" '.[] | select(any(.metadata.container.tags[]; . == $v)) | .name' <<<"$versions")
-            [ -n "$tagged" ] || { echo "$pkg: nothing tagged $VERSION"; continue; }
-            targets=("$tagged")
+            targets=()
+            [ -n "$tagged" ] && targets+=("$tagged")
+            # The per-architecture images the run pushed by digest, also when publishing failed
+            # and nothing was tagged.
             if [[ "$pkg" != charts/* ]]; then
               for d in $(cat digests/*/"$pkg"-* 2>/dev/null); do targets+=("$d"); done
               for d in "${targets[@]}"; do for c in $(children "$REGISTRY/$pkg@$d"); do targets+=("$c"); done; done
             fi
+            [ "${#targets[@]}" -gt 0 ] || { echo "$pkg: nothing from this dry run"; continue; }
             sigs=()
             for d in "${targets[@]}"; do sigs+=("sha256-${d#sha256:}.sig"); done
             ids=$(jq -r --argjson digests "$(printf '%s\n' "${targets[@]}" | jq -R . | jq -s .)" \

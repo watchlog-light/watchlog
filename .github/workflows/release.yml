@@ -320,6 +320,11 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       DRYRUN: ${{ needs.check.outputs.dryrun }}
     steps:
+      # Only the local actions (the cosign step); nothing here builds from the source. First:
+      # checkout cleans the workspace, which would delete the downloaded artifacts.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
       - uses: actions/download-artifact@v4
         with:
           pattern: digests-*
@@ -336,10 +341,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Only the local actions (the cosign step); nothing here builds from the source.
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/actions
       - uses: ./.github/actions/cosign
       - name: Tag the multi-platform images and sign them
         run: |
