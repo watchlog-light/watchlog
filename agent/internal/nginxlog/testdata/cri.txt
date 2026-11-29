@@ -1,0 +1,5 @@
+2026-11-29T09:12:54.639527359Z stdout F 10.244.0.9 - - [29/Nov/2026:09:12:54 +0000] "GET /missing/2 HTTP/1.1" 404 153 "-" "curl/8.23.0" "-"
+2026-11-29T09:12:54.639540357Z stderr F 2026/11/29 09:12:54 [error] 37#37: *2 open() "/usr/share/nginx/html/missing/2" failed (2: No such file or directory), client: 10.244.0.9, server: localhost, request: "GET /missing/2 HTTP/1.1", host: "web.ngx"
+2026-11-29T09:12:55.100000000Z stdout P 10.244.0.9 - - [29/Nov/2026:09:12:55 +0000] "GET /products/7 HTTP/1.1" 200 615 "-" "Mozilla/5.0 (X11; Linux x86_64) 
+2026-11-29T09:12:55.100000100Z stdout F AppleWebKit/537.36" "-"
+2026-11-29T09:10:07.23494429Z stderr F I1129 09:10:07.234114      14 event.go:377] Event(v1.ObjectReference{Kind:"Pod"}): type: 'Normal' reason: 'RELOAD' NGINX reload triggered due to a change in configuration

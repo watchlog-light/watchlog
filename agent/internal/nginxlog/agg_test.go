@@ -45,7 +45,7 @@ func sum(m map[string]float64, name string, match ...string) float64 {
 
 // The counts per status code and per site equal a count of the same file's fields.
 func TestCountsMatchTheFile(t *testing.T) {
-	ls := lines(t, "timing.log")
+	ls := lines(t, "timing.txt")
 	p := Compile("watchlog", Recommended)
 	a := NewAgg()
 	want := map[string]float64{}
@@ -191,7 +191,7 @@ func TestUserAgentClasses(t *testing.T) {
 
 func TestErrorClasses(t *testing.T) {
 	want := map[string]int{}
-	for _, l := range lines(t, "error.log") {
+	for _, l := range lines(t, "error.txt") {
 		e, ok := ParseError(l, nil)
 		if !ok {
 			continue

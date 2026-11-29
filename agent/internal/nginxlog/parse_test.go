@@ -36,10 +36,10 @@ func TestLabCaptures(t *testing.T) {
 		detect string
 		min    int
 	}{
-		{"combined.log", Compile("combined", Combined), "combined", 380},
-		{"timing.log", timing, "combined", 400},
-		{"timing-pkg.log", timing, "combined", 400},
-		{"json.log", Compile("jsonlog", jsonFmt), "json", 400},
+		{"combined.txt", Compile("combined", Combined), "combined", 380},
+		{"timing.txt", timing, "combined", 400},
+		{"timing-pkg.txt", timing, "combined", 400},
+		{"json.txt", Compile("jsonlog", jsonFmt), "json", 400},
 	} {
 		ls := lines(t, c.file)
 		var r Record
