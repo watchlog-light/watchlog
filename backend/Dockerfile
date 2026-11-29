@@ -3,8 +3,13 @@
 # RUNTIME_IMAGE is overridable for networks that cannot reach gcr.io (see Makefile).
 ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian12:nonroot
 
-FROM node:24-bookworm-slim AS build
-ARG RUNTIME_IMAGE
+# Three stages (ADR-250): `build` compiles the TypeScript once, on the machine that builds
+# (its output is the same JavaScript for every platform); `deps` installs the production
+# dependencies for the target platform, the only per-architecture work (the native modules,
+# ADR-026); the runtime image copies from both. In `build`, the pnpm store is a BuildKit
+# cache mount, never part of a layer.
+
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
@@ -12,7 +17,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY backend/package.json backend/
 COPY packages/cause-words/package.json packages/cause-words/
 COPY packages/email/package.json packages/email/
-RUN pnpm install --frozen-lockfile --filter @watchlog/backend...
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @watchlog/backend...
 # The words the notifications share with the dashboard (ADR-157): plain JavaScript.
 COPY packages/cause-words packages/cause-words
 # The one email template (ADR-220): plain JavaScript.
@@ -25,9 +31,8 @@ COPY tsconfig.base.json ee* ee/
 # The server install script (ADR-209), served at /install.sh.
 COPY deploy/linux/install.sh backend/assets/install.sh
 RUN pnpm --filter @watchlog/backend build \
- && pnpm --filter @watchlog/backend deploy --prod /out \
- && cp -r backend/dist /out/dist \
  && mkdir -p /out/ee \
+ && cp -r backend/dist /out/dist \
  && if [ -f ee/backend/tsconfig.json ]; then \
       backend/node_modules/.bin/tsc -p ee/backend/tsconfig.json \
       && cp -r ee/backend/dist /out/ee/backend && cp ee/LICENSE /out/ee/LICENSE \
@@ -36,15 +41,31 @@ RUN pnpm --filter @watchlog/backend build \
 # `watchlog`, the command for operators (ADR-140: `watchlog admin reset-password`). The
 # runtime has no shell, so it is a node script; its first line names node's path in the
 # runtime image (distroless keeps it in /nodejs/bin).
+ARG RUNTIME_IMAGE
 RUN case "$RUNTIME_IMAGE" in *distroless*) node=/nodejs/bin/node ;; *) node=/usr/local/bin/node ;; esac \
  && printf '#!%s\nprocess.env.WATCHLOG_CLI = "1";\nimport("/app/dist/cli.js");\n' "$node" > /out/watchlog \
  && chmod 0755 /out/watchlog
 
+# The production dependencies for the target platform: only manifests and the two plain
+# JavaScript workspace packages, so a source change leaves this stage cached. The store stays
+# inside this one RUN (deleted at its end), not on a cache mount: on one filesystem pnpm
+# hard-links files that are the same in several packages, as the image always had.
+FROM node:24-bookworm-slim AS deps
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY backend/package.json backend/
+COPY packages/cause-words packages/cause-words
+COPY packages/email packages/email
+RUN pnpm --filter @watchlog/backend deploy --prod --frozen-lockfile /out \
+ && rm -rf /root/.local/share/pnpm/store
+
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev
 WORKDIR /app
-COPY --from=build /out/package.json ./
-COPY --from=build /out/node_modules ./node_modules
+COPY --from=deps /out/package.json ./
+COPY --from=deps /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 # ee/backend's modules beside dist/ (empty without ee/), found by dist/ee.js; their
 # migrations in ee/backend/migrations, run by dist/migrate.js after the core's (ADR-233).

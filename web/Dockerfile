@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Build context: repository root.
-FROM node:24-bookworm-slim AS build
+# The static files are the same for every platform: they are built once, on the machine that
+# builds (ADR-250), and the runtime image of each platform only copies them. The pnpm store
+# is a BuildKit cache mount, never part of a layer.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
@@ -10,7 +13,8 @@ COPY packages/design-tokens/package.json packages/design-tokens/
 COPY packages/api-types/package.json packages/api-types/
 COPY packages/cause-words/package.json packages/cause-words/
 COPY packages/snippets/package.json packages/snippets/
-RUN pnpm install --frozen-lockfile --filter @watchlog/web...
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @watchlog/web...
 COPY packages/design-tokens packages/design-tokens
 COPY packages/api-types packages/api-types
 COPY packages/cause-words packages/cause-words

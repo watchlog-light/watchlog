@@ -14,20 +14,25 @@
 FROM scratch AS ee
 
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build
-ARG TARGETOS TARGETARCH
-ARG VERSION=dev
-ARG COMMIT=unknown
 WORKDIR /src
 COPY go.mod go.sum ./
 # Module proxy; unset keeps Go's default. Where proxy.golang.org is blocked:
 #   --build-arg GOPROXY=https://goproxy.io,direct
 ARG GOPROXY
-RUN go mod download
+# Go's module and build caches are BuildKit cache mounts: kept by the builder between builds,
+# never part of a layer (the layers stay small enough for CI's cache). Nothing above this
+# line depends on the version, the commit or the target platform, so a version bump alone
+# leaves the module download cached.
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=ee / /ee/
 # With ee/collector, a go.work joins it to this module for the collector's build only.
 RUN if [ -f /ee/collector/go.mod ]; then printf 'go 1.27\n\nuse (\n\t./src\n\t./ee/collector\n)\n' > /go.work; fi
-RUN for cmd in watchlog-agent watchlog-cluster-agent watchlog-integrations; do \
+ARG TARGETOS TARGETARCH
+ARG VERSION=dev
+ARG COMMIT=unknown
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    for cmd in watchlog-agent watchlog-cluster-agent watchlog-integrations; do \
       tags=; work=off; \
       if [ "$cmd" = watchlog-integrations ] && [ -f /go.work ]; then tags=ee; work=/go.work; fi; \
       GOWORK=$work CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags "$tags" \
