@@ -147,6 +147,15 @@ export class VictoriaClient {
     return { all: await this.deleteIn(this.baseUrl, scope, now) };
   }
 
+  /**
+   * Deletes the series a selector matches in every cluster of every org: installation-wide
+   * guarantees only, such as the 24 hours Nginx client addresses are kept (ADR-251). Never
+   * an org's action; those go through deleteSeries and its cluster scope.
+   */
+  async deleteMatchingEverywhere(match: string): Promise<void> {
+    await deleteMatchingIn(this.baseUrl, match);
+  }
+
   protected async deleteIn(base: string, scope: ClusterScope, now: number): Promise<number> {
     single(scope);
     const match = `{cluster_id="${scope.clusterId}"}`;
@@ -183,6 +192,26 @@ export class VictoriaClient {
 
 /** Exports and deletions read or remove a whole cluster's series: minutes, not seconds. */
 const EXPORT_TIMEOUT_MS = 10 * 60_000;
+
+/** delete_series with a selector and no cluster label, in one VictoriaMetrics. */
+export async function deleteMatchingIn(base: string, match: string): Promise<void> {
+  const u = new URL('/api/v1/admin/tsdb/delete_series', base);
+  u.searchParams.set('match[]', match);
+  let res: Response;
+  try {
+    res = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS) });
+  } catch (err) {
+    throw new VictoriaError(`VictoriaMetrics unreachable: ${(err as Error).message}`, 0);
+  }
+  if (!res.ok) {
+    const text = (await res.text()).slice(0, 300);
+    throw new VictoriaError(
+      `VictoriaMetrics delete_series failed: ${res.status} ${text}`,
+      res.status,
+    );
+  }
+  await res.body?.cancel();
+}
 
 /** One series of a query result. Values are numbers, or null for NaN/Inf. */
 export interface QuerySeries {

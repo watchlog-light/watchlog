@@ -192,9 +192,9 @@ describe('ingest API', () => {
       capabilities: { ebpf: 'disabled', cgroup: 'v2' },
       series: 64,
     });
-    expect((await heartbeat(body('web-01'))).statusCode).toBe(204);
-    expect((await heartbeat(body('web-02'), 'web-02')).statusCode).toBe(204);
-    expect((await heartbeat(body('web-01'))).statusCode).toBe(204);
+    expect((await heartbeat(body('web-01'))).statusCode).toBe(200);
+    expect((await heartbeat(body('web-02'), 'web-02')).statusCode).toBe(200);
+    expect((await heartbeat(body('web-01'))).statusCode).toBe(200);
 
     const agents = await ctx.db.selectFrom('agent_instances').selectAll().orderBy('node').execute();
     expect(agents.map((a) => a.node)).toEqual(['web-01', 'web-02']);
@@ -209,7 +209,7 @@ describe('ingest API', () => {
         cgroup: 'v2',
       },
     };
-    expect((await heartbeat(old, 'web-03')).statusCode).toBe(204);
+    expect((await heartbeat(old, 'web-03')).statusCode).toBe(200);
     expect(
       (
         await heartbeat(
@@ -233,7 +233,7 @@ describe('ingest API', () => {
         from_a_newer_agent: 'x',
       },
     };
-    expect((await heartbeat(caused, 'web-04')).statusCode).toBe(204);
+    expect((await heartbeat(caused, 'web-04')).statusCode).toBe(200);
     const web04 = await ctx.db
       .selectFrom('agent_instances')
       .select('capabilities')
@@ -247,7 +247,7 @@ describe('ingest API', () => {
       mode: 'node',
       capabilities: { ebpf: 'disabled', cgroup: 'v2', kubelet_tls: 'unverified' },
     };
-    expect((await heartbeat(node, 'kind-worker')).statusCode).toBe(204);
+    expect((await heartbeat(node, 'kind-worker')).statusCode).toBe(200);
     expect(
       (
         await heartbeat(
@@ -339,7 +339,7 @@ describe('ingest API', () => {
       capabilities: { ebpf: 'disabled', cgroup: 'v2' },
       series: 1,
     };
-    expect((await heartbeat(ok)).statusCode).toBe(204);
+    expect((await heartbeat(ok)).statusCode).toBe(200);
     f = await failure();
     expect(f.endpoints.map((e: { endpoint: string }) => e.endpoint)).toEqual(['write']);
 

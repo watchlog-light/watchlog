@@ -633,6 +633,7 @@ export interface Orgs {
   inactive_warned_at: Timestamp | null;
   inactivity_reset_at: Timestamp | null;
   name: string;
+  nginx_client_addresses: Generated<string>;
   plan: string;
   slug: string;
   stripe_customer_id: string | null;

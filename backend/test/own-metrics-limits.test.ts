@@ -250,7 +250,7 @@ describe('under pressure', () => {
     expect((await push(`wl_mt_${'x'.repeat(43)}`, '{')).statusCode).toBe(503);
     // WatchLog's own monitoring is not what gives way.
     expect((await remoteWrite(c.token, 'watchlog_node_load1')).statusCode).toBe(204);
-    expect((await heartbeat(c.token)).statusCode).toBe(204);
+    expect((await heartbeat(c.token)).statusCode).toBe(200);
 
     reason = null;
     expect((await push(t, { name: 'jobs_waiting', value: 1 })).statusCode).toBe(200);

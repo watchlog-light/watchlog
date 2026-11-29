@@ -34,6 +34,7 @@ import {
 } from './errors.js';
 import { dockerMarkers } from './docker-markers.js';
 import { recordHeartbeat } from './heartbeat.js';
+import { PrivacySettings } from '../settings/privacy.js';
 import { EventsBody, storeKubernetesEvents } from './kubernetes-events.js';
 import { InventoryBody, storeInventory } from './inventory.js';
 import { KubernetesObjectsBody, storeKubernetesObjects } from './kubernetes-objects.js';
@@ -111,6 +112,8 @@ export interface IngestOptions {
   nodeSightings?: NodeSightings | null;
   /** Enterprise modules' ingest routes (ADR-233), with this plugin's token auth. */
   ee?: (ingest: FastifyInstance) => void;
+  /** The org's privacy choices (ADR-251), sent back in the heartbeat's answer. */
+  privacy?: PrivacySettings;
 }
 
 const Str = (max: number) => Type.String({ maxLength: max });
@@ -200,6 +203,17 @@ const DockerObjectsBody = Type.Object({
 // certificates and scheduled jobs (0.10, ADR-224), told apart by `source`.
 const ObjectsBody = Type.Union([DockerObjectsBody, KubernetesObjectsBody, InventoryBody]);
 
+/** The heartbeat's answer (ADR-251): the org's settings the agents apply on the machine. */
+const HeartbeatAnswer = Type.Object({
+  settings: Type.Object({
+    nginx_client_addresses: Type.Union([
+      Type.Literal('on'),
+      Type.Literal('shorten'),
+      Type.Literal('off'),
+    ]),
+  }),
+});
+
 const HeartbeatBody = Type.Object({
   agent_version: Type.String({ minLength: 1, maxLength: 64 }),
   mode: Type.Union([Type.Literal('node'), Type.Literal('cluster'), Type.Literal('docker')]),
@@ -282,6 +296,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
   const nodeGate = opts.nodeGate ?? null;
   const seriesGate = opts.seriesGate ?? null;
   const sightings = opts.nodeSightings ?? null;
+  const privacy = opts.privacy ?? new PrivacySettings(db);
   const agentBuckets = new TokenBuckets(opts.agentBucket ?? AGENT_BUCKET);
   const clusterAgentBuckets = new TokenBuckets(opts.clusterAgentBucket ?? CLUSTER_AGENT_BUCKET);
   const clusterBuckets = new TokenBuckets(opts.clusterBucket ?? CLUSTER_BUCKET);
@@ -862,7 +877,15 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
         tags: ['ingest'],
         hide: true,
         body: HeartbeatBody,
-        response: { 204: Type.Null(), 400: ProblemSchema, 401: ProblemSchema, 429: ProblemSchema },
+        response: {
+          // The settings the agent applies (ADR-251). Agents that don't know them read only the
+          // status; 204 was the answer before 1.1 and stays allowed.
+          200: HeartbeatAnswer,
+          204: Type.Null(),
+          400: ProblemSchema,
+          401: ProblemSchema,
+          429: ProblemSchema,
+        },
       },
     },
     async (request, reply) => {
@@ -883,7 +906,8 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       const funnel = request.server.funnel;
       const first = { name: 'agent_first_heartbeat', ...ownerKey(owner) } as const;
       if (funnel && !funnel.seen(first)) funnel.emit({ ...first, props: { mode: hb.mode } });
-      return reply.code(204).send(null);
+      const nginx = await privacy.cachedNginxClientAddresses(owner.orgId);
+      return reply.code(200).send({ settings: { nginx_client_addresses: nginx } });
     },
   );
 };

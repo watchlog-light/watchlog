@@ -161,7 +161,7 @@ describe('demo mode guard', () => {
       headers: { authorization: `Bearer ${token.value}`, 'x-watchlog-agent': 'h1' },
       payload: { agent_version: 'dev', mode: 'docker', node: 'h1', capabilities: {}, series: 1 },
     });
-    expect(res.statusCode).toBe(204);
+    expect(res.statusCode).toBe(200);
     // Without a token the ingest's own 401 answers, not the demo's 403.
     expect((await api('POST', '/ingest/v1/heartbeat', undefined, {})).statusCode).toBe(401);
   });

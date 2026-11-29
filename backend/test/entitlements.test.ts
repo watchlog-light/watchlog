@@ -388,11 +388,11 @@ describe('limits (scenarios 9 and 10)', () => {
     const { c, call, orgId, email } = await cloud();
     const k = await newCluster(call, 'prod');
     for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
-      expect((await heartbeat(c, k.token, n)).statusCode).toBe(204);
+      expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
       expect((await write(c, k.token, n)).statusCode).toBe(204);
     }
     // The cluster-agent and integrations collectors aren't nodes.
-    expect((await heartbeat(c, k.token, 'cluster-agent', 'cluster')).statusCode).toBe(204);
+    expect((await heartbeat(c, k.token, 'cluster-agent', 'cluster')).statusCode).toBe(200);
     // (Measured: on Kubernetes, integrations series carry no node label.)
     expect((await write(c, k.token, 'integrations:db', null)).statusCode).toBe(204);
     const sixth = await heartbeat(c, k.token, 'n6');
@@ -401,7 +401,7 @@ describe('limits (scenarios 9 and 10)', () => {
     expect((await write(c, k.token, 'n6')).statusCode).toBe(402);
     for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
       expect((await write(c, k.token, n)).statusCode).toBe(204);
-      expect((await heartbeat(c, k.token, n)).statusCode).toBe(204);
+      expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
     }
     // n6 was never registered; nothing reads as "data delayed".
     const agents = await c.db
@@ -464,7 +464,7 @@ describe('limits (scenarios 9 and 10)', () => {
     await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
     const d = await newCluster(call, 'fleet', 'server');
     for (let i = 0; i < 8; i++) {
-      expect((await heartbeat(c, d.token, `host-${i}`, 'docker')).statusCode).toBe(204);
+      expect((await heartbeat(c, d.token, `host-${i}`, 'docker')).statusCode).toBe(200);
     }
     expect((await call('GET', '/plan')).json().usage).toMatchObject({ nodes: 8, dockerHosts: 8 });
   });
@@ -484,7 +484,7 @@ describe('scenario 11: Pro → Free with 8 nodes', () => {
     await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
     const k = await newCluster(call, 'prod');
     const nodes = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'];
-    for (const n of nodes) expect((await heartbeat(c, k.token, n)).statusCode).toBe(204);
+    for (const n of nodes) expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
     // First seen one minute apart: a8 is the newest.
     for (const [i, n] of nodes.entries()) {
       await c.db
@@ -704,7 +704,7 @@ describe('SR-8: a changed or missing X-WatchLog-Agent header (ADR-194)', () => {
     const { c, call } = await cloud();
     const k = await newCluster(call, 'prod');
     for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
-      expect((await heartbeat(c, k.token, n)).statusCode).toBe(204);
+      expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
       expect((await write(c, k.token, n)).statusCode).toBe(204);
     }
     // The sixth node's agent, rebuilt to claim another name in its header, or none.
@@ -731,7 +731,7 @@ describe('SR-8: a changed or missing X-WatchLog-Agent header (ADR-194)', () => {
     const { c, call } = await cloud();
     const d = await newCluster(call, 'fleet', 'server');
     for (const h of ['h1', 'h2', 'h3', 'h4', 'h5']) {
-      expect((await heartbeat(c, d.token, h, 'docker')).statusCode).toBe(204);
+      expect((await heartbeat(c, d.token, h, 'docker')).statusCode).toBe(200);
       expect((await write(c, d.token, h, h, 'host')).statusCode).toBe(204);
     }
     for (const header of ['cluster-agent', 'integrations:h6', 'h1', null]) {
@@ -775,7 +775,7 @@ describe('SR-8: a changed or missing X-WatchLog-Agent header (ADR-194)', () => {
     // Three node agents that claim to be the cluster-agent in header and heartbeat.
     for (const n of ['k1', 'k2', 'k3']) {
       expect((await spoofedHeartbeat(c, k.token, 'cluster-agent', n, 'cluster')).statusCode).toBe(
-        204,
+        200,
       );
       expect((await write(c, k.token, 'cluster-agent', n)).statusCode).toBe(204);
     }

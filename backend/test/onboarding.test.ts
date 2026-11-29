@@ -107,7 +107,7 @@ describe('the live connection checklist', () => {
       expect(
         (await heartbeat(c, token, { mode: 'node', node, capabilities: { ebpf: 'enabled' } }))
           .statusCode,
-      ).toBe(204);
+      ).toBe(200);
     }
     s = (await call('GET', url)).json();
     expect(step(s, 'agent')).toMatchObject({ state: 'done', nodes: 2 });

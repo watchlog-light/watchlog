@@ -351,7 +351,7 @@ describe('logs on demand: the relay', () => {
         series: 0,
       },
     });
-    expect(hb.statusCode).toBe(204);
+    expect(hb.statusCode).toBe(200);
     const res = await read(`/clusters/${c.id}/pods/logs-e2e/printer/logs`);
     expect(res.statusCode).toBe(409);
     expect(res.json().code).toBe('logs_disabled');

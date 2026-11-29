@@ -313,6 +313,9 @@ export const ROUTES: Record<string, RouteClass> = {
   'PUT /api/v1/settings/namespaces': installation,
   'GET /api/v1/settings/logs': pub,
   'PUT /api/v1/settings/logs': installation,
+  // The org's own privacy choices (ADR-251): read and written on the caller's org row only.
+  'GET /api/v1/settings/privacy': org,
+  'PUT /api/v1/settings/privacy': { kind: 'org', body: { nginxClientAddresses: 'shorten' } },
   'GET /api/v1/settings/smtp': installation,
   'PUT /api/v1/settings/smtp': installation,
   'DELETE /api/v1/settings/smtp': installation,

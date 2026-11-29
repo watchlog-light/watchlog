@@ -102,7 +102,7 @@ describe('the funnel (funnel_events)', () => {
         headers: { authorization: `Bearer ${token}`, 'x-watchlog-agent': node },
         payload: { node, mode, agent_version: '0.6.0', capabilities: {}, series: 1 },
       });
-      expect(r.statusCode).toBe(204);
+      expect(r.statusCode).toBe(200);
     }
     // Recorded after the answer (off the ingest path).
     await new Promise((r) => setTimeout(r, 200));
@@ -265,7 +265,7 @@ describe('the internal admin API', () => {
           series: 1,
         },
       });
-    expect((await hb()).statusCode).toBe(204);
+    expect((await hb()).statusCode).toBe(200);
     const s = await staff('POST', `/internal/admin/orgs/${B.orgId}/suspend`, {
       reason: 'abuse report',
     });
@@ -292,7 +292,7 @@ describe('the internal admin API', () => {
     const list = await staff('GET', '/internal/admin/orgs?status=suspended');
     expect(list.json().orgs.map((o: { id: string }) => o.id)).toEqual([B.orgId]);
     await staff('POST', `/internal/admin/orgs/${B.orgId}/unsuspend`, { reason: 'resolved' });
-    expect((await hb()).statusCode).toBe(204);
+    expect((await hb()).statusCode).toBe(200);
     const audit = await w.owner
       .selectFrom('audit_events')
       .select('action')

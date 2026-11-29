@@ -55,6 +55,10 @@ import {
   runDeletions,
   runInactivity,
 } from './modules/data-rights/service.js';
+import {
+  NGINX_CLIENTS_PURGE_EVERY_MS,
+  purgeNginxClients,
+} from './modules/settings/nginx-clients-purge.js';
 
 let config: Config;
 try {
@@ -280,6 +284,16 @@ const worker = new AlertWorker({
           now,
         ),
     },
+    // Nginx client addresses are kept 24 hours (ADR-251): in every org, both tiers.
+    ...(victoria
+      ? [
+          {
+            name: 'nginx-clients',
+            everyMs: NGINX_CLIENTS_PURGE_EVERY_MS,
+            run: (now: number) => purgeNginxClients({ victoria, log }, now),
+          },
+        ]
+      : []),
     ...egressTasks,
     ...cloudTasks,
     // Self-hosted with a licence key (ADR-232): the units it counts, and the one reminder.

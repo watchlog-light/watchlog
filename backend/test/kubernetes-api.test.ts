@@ -202,7 +202,7 @@ describe('Kubernetes read API', () => {
       },
       'watchlog-worker',
     );
-    expect(hb.statusCode).toBe(204);
+    expect(hb.statusCode).toBe(200);
     await heartbeat(
       {
         agent_version: '2.0.0',
@@ -346,7 +346,7 @@ describe('Kubernetes read API', () => {
       },
       'watchlog-worker',
     );
-    expect(hb.statusCode, hb.body).toBe(204);
+    expect(hb.statusCode, hb.body).toBe(200);
     // Host scope: the Node object stays the source even if numbers are sent.
     await heartbeat(
       {

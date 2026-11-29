@@ -14,6 +14,7 @@ import nodemailer from 'nodemailer';
 import { encryptJson } from '../../lib/secrets.js';
 import { redactUrl, restoreUrlPassword } from '../../lib/redact.js';
 import { UnreachableError, type HttpClient } from '../alerts/channels.js';
+import { PrivacySettings, type NginxClientAddresses } from './privacy.js';
 import {
   smtpTransport,
   type LogsAccess,
@@ -46,6 +47,14 @@ export const LogsAccessSchema = Type.Union([
   Type.Literal('off'),
 ]);
 export const LogsSettingsSchema = Type.Object({ access: LogsAccessSchema });
+export const NginxClientAddressesSchema = Type.Union([
+  Type.Literal('on'),
+  Type.Literal('shorten'),
+  Type.Literal('off'),
+]);
+export const PrivacySettingsSchema = Type.Object({
+  nginxClientAddresses: NginxClientAddressesSchema,
+});
 // A Kubernetes namespace name (RFC 1123 label).
 const NamespaceName = Type.String({ pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$', maxLength: 63 });
 
@@ -84,13 +93,18 @@ export const settingsRoutes: FastifyPluginAsyncTypebox<{
   db: Database;
   settings: SettingsService;
   http: HttpClient;
-}> = async (app, { settings, http }) => {
+  /** The org's privacy choices (ADR-251), shared with the heartbeat's cache. */
+  privacy?: PrivacySettings;
+}> = async (app, { db, settings, http, privacy: given }) => {
+  const privacy = given ?? new PrivacySettings(db);
   // The installation's settings (ADR-093). In Cloud they are the operator's: every route here
   // answers 404 (plugins/edition.ts), except reading the system namespaces and who may read
-  // logs, which the pages need. Per-org versions of those two are a later slice's.
+  // logs, which the pages need. Per-org versions of those two are a later slice's. The privacy
+  // settings are the org's own (ADR-251): read and changed in Cloud too.
   app.addHook('onRoute', (route) => {
     const readable = route.method === 'GET' && /\/settings\/(namespaces|logs)$/.test(route.url);
-    if (!readable) route.config = { ...(route.config ?? {}), communityOnly: true };
+    const perOrg = /\/settings\/privacy$/.test(route.url);
+    if (!readable && !perOrg) route.config = { ...(route.config ?? {}), communityOnly: true };
   });
   const signedIn = requireUser();
   // Read-only demo (ADR-122): no mail server or proxy details at all.
@@ -225,6 +239,47 @@ export const settingsRoutes: FastifyPluginAsyncTypebox<{
       if (access === 'all') await settings.remove('logs');
       else await settings.save('logs', { access }, null, request.user!.id);
       return { access: await settings.logsAccess() };
+    },
+  );
+
+  // ---------------------------------------------------------------- privacy (per org)
+
+  app.get(
+    '/settings/privacy',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: "The org's privacy choices: whether Nginx client addresses are kept (ADR-251)",
+        tags: ['settings'],
+        response: { 200: PrivacySettingsSchema, 401: ProblemSchema },
+      },
+    },
+    async (request) => ({
+      nginxClientAddresses: await privacy.nginxClientAddresses(request.user!.org.id),
+    }),
+  );
+
+  app.put(
+    '/settings/privacy',
+    {
+      preHandler: canManage,
+      schema: {
+        summary: 'Keep the busiest Nginx client addresses, only their networks, or none (24 hours)',
+        tags: ['settings'],
+        body: Type.Object(
+          { nginxClientAddresses: NginxClientAddressesSchema },
+          { additionalProperties: false },
+        ),
+        response: { 200: PrivacySettingsSchema, ...Errors },
+      },
+    },
+    async (request) => {
+      const orgId = request.user!.org.id;
+      await privacy.setNginxClientAddresses(
+        orgId,
+        request.body.nginxClientAddresses as NginxClientAddresses,
+      );
+      return { nginxClientAddresses: await privacy.nginxClientAddresses(orgId) };
     },
   );
 

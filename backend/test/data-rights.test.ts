@@ -168,7 +168,7 @@ describe('scenario 17: delete, undo on day 3, delete again', () => {
     const hb = await heartbeat(A.k8s.token, A.node);
     expect(hb.statusCode).toBe(402);
     expect(hb.json().type).toBe('urn:watchlog:problem:org-deleting');
-    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(204);
+    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(200);
     const status = await as(A, 'GET', '/org/status', undefined, 'viewer');
     expect(status.json().deletion.dueAt).toBe(asked.json().deletion.dueAt);
 
@@ -180,7 +180,7 @@ describe('scenario 17: delete, undo on day 3, delete again', () => {
     expect(undo.statusCode).toBe(200);
     expect(undo.json().deletion).toBeNull();
     expect((await as(A, 'DELETE', '/org/deletion')).statusCode).toBe(409);
-    expect((await heartbeat(A.k8s.token, A.node)).statusCode).toBe(204);
+    expect((await heartbeat(A.k8s.token, A.node)).statusCode).toBe(200);
 
     // Asked again; still there 3 days in; gone after 7.
     const again = await as(A, 'POST', '/org/deletion', { confirm: 'zzalpha Org' });
@@ -223,7 +223,7 @@ describe('scenario 17: delete, undo on day 3, delete again', () => {
       .select('token_hash')
       .execute();
     expect(retired.length).toBeGreaterThanOrEqual(2);
-    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(204);
+    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(200);
 
     // The record outlives the org.
     const rec = await w.owner
@@ -301,7 +301,7 @@ describe('inactive Free orgs', () => {
     const back = await as(B, 'POST', '/org/reactivate');
     expect(back.statusCode).toBe(200);
     expect(back.json().suspension).toBeNull();
-    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(204);
+    expect((await heartbeat(B.k8s.token, B.node)).statusCode).toBe(200);
     await w.owner
       .updateTable('orgs')
       .set({ suspended_at: new Date(), suspension_kind: 'staff', suspended_reason: 'abuse' })

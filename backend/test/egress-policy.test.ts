@@ -418,7 +418,7 @@ describe('egress policy suggestion (ADR-190)', () => {
         series: 10,
       },
     });
-    expect(hb.statusCode, hb.body).toBe(204);
+    expect(hb.statusCode, hb.body).toBe(200);
     res = await get({ cluster: id, workload: 'shop/Deployment/checkout' });
     expect(res.json().cilium).toBe(false);
     expect(res.json().policies[0].flavour).toBe('kubernetes');

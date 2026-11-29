@@ -109,6 +109,22 @@ export class TieredVictoriaClient extends VictoriaQueryClient {
     return out;
   }
 
+  /**
+   * An installation-wide deletion (ADR-251) in both tiers. Each tier is tried even when the
+   * other fails; the first failure is thrown after both were tried.
+   */
+  override async deleteMatchingEverywhere(match: string): Promise<void> {
+    let failed: unknown = null;
+    for (const tier of ['3d', '30d'] as const) {
+      try {
+        await this.tiers[tier].deleteMatchingEverywhere(match);
+      } catch (err) {
+        failed ??= err;
+      }
+    }
+    if (failed) throw failed;
+  }
+
   /** The current tier's answer, merged with the old tier's while it still holds data. */
   private async read(
     scope: ClusterScope,

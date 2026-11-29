@@ -82,6 +82,7 @@ import { queryRoutes } from './modules/query/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
 import { HttpClient } from './modules/alerts/channels.js';
 import { settingsRoutes } from './modules/settings/routes.js';
+import { PrivacySettings } from './modules/settings/privacy.js';
 import { LogBroker } from './modules/logs/broker.js';
 import { logsRoutes } from './modules/logs/routes.js';
 import { rightSizingRoutes } from './modules/rightsizing/routes.js';
@@ -324,6 +325,8 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   );
   app.addHook('onClose', () => alertHttp.close());
   const settings = new SettingsService(deps.db, config);
+  // The org's privacy choices (ADR-251): one cache for the settings page and the heartbeat.
+  const privacy = new PrivacySettings(deps.db);
   // Enterprise modules (ee/backend, ADR-232, ADR-233), if ee/ is there: found once, given one
   // host for their API and ingest routes. Without ee/ nothing is imported or logged.
   const eeModules = deps.eeModules ?? (await loadEeModules());
@@ -472,7 +475,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         victoria,
         causes,
       });
-      await api.register(settingsRoutes, { db: deps.db, settings, http: alertHttp });
+      await api.register(settingsRoutes, { db: deps.db, settings, http: alertHttp, privacy });
       await api.register(applicationRoutes, {
         db: deps.db,
         notifier: collectors,
@@ -617,6 +620,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     pressure: deps.pressure,
     ownStats: ownIngestStats,
     ee: (ingest) => registerEeIngest(ingest, ee, eeModules),
+    privacy,
   });
 
   // Seeded services (ADR-142): monitored as soon as the agents report them, so tried on

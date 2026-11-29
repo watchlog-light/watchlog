@@ -295,13 +295,13 @@ describe('the readers, with a stored time as far behind as the throttle allows',
         headers: { authorization: `Bearer ${token}`, 'x-watchlog-agent': 'h1' },
         payload,
       });
-    expect((await send(beat('h1'))).statusCode).toBe(204);
+    expect((await send(beat('h1'))).statusCode).toBe(200);
     expect((await send({ node: 'h1' })).statusCode).toBe(400);
     expect(
       (await ingestFailures(c.db, [owner.clusterId], Date.now())).get(owner.clusterId),
     ).toBeTruthy();
     const before = (await agentRow(c, owner.clusterId, 'h1')).updated_at;
-    expect((await send(beat('h1'))).statusCode).toBe(204);
+    expect((await send(beat('h1'))).statusCode).toBe(200);
     // Nothing written for the agent (within the minute), and the failure is over.
     expect((await agentRow(c, owner.clusterId, 'h1')).updated_at).toEqual(before);
     expect(

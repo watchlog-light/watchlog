@@ -176,7 +176,7 @@ describe('server events', () => {
           },
         })
       ).statusCode,
-    ).toBe(204);
+    ).toBe(200);
     const server = await get('/servers/web-1');
     expect(server.eventsStored).toBe(true);
     // The OS's own (cron.service, bash) are left out, as Hide system does; another product's
