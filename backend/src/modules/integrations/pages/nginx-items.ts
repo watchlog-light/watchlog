@@ -213,10 +213,10 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
   const base = logSel(ctx);
   if (!base) return [await noLogs(ctx)];
   const L = `${base.owner},site=${q(site)},pattern=${q(pattern)}`;
-  const P = `watchlog_nginx_pattern_requests_total{${L}}`;
+  const REQ = `watchlog_nginx_pattern_requests_total{${L}}`;
   const [rows, classes, p95s, ups, alerts] = await Promise.all([
     patternRows(ctx, { ...base, L: `${base.owner},site=${q(site)}` }, `pattern=${q(pattern)}`),
-    range(ctx, `sum by (class) (rate(${P}[${RATE}]))`),
+    range(ctx, `sum by (class) (rate(${REQ}[${RATE}]))`),
     range(ctx, `max(watchlog_nginx_pattern_seconds{${L},quantile="0.95"})`),
     instant(ctx, `sum by (upstream) (rate(watchlog_nginx_pattern_upstream_seconds_sum{${L}}[1h]))`),
     itemAlerts(ctx, { site, pattern }),
@@ -398,6 +398,16 @@ const dstLink = (d: Record<string, string> | null, ctx: PageContext): Link | und
   return undefined;
 };
 
+/** What a failing server does, in the card's words. */
+const cardState = (s: ServerRow) =>
+  s.cause === 'upstream_refused'
+    ? 'refusing'
+    : s.cause === 'upstream_unreachable'
+      ? 'unreachable'
+      : s.timeout > s.failed || s.cause === 'upstream_timeout'
+        ? 'timingOut'
+        : 'failing';
+
 /** One upstream's page (the design NginxUpstream): its servers side by side. */
 export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
   const up = ctx.params?.upstream ?? '';
@@ -426,6 +436,13 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
     ),
     itemAlerts(ctx, { upstream: up }),
   ]);
+  // Its definition, where the configuration is read (servers).
+  const def = (
+    await instant(
+      ctx,
+      `max by (balance, keepalive) (last_over_time(watchlog_nginx_upstream_info{${U}}[1h]))`,
+    )
+  )[0];
   const u: UpRow | undefined = all.find((x) => x.name === up);
   const own = pats.filter((p) => p.upstream === up);
   const answering = servers.filter((s) => s.ok + s.r5 > 0).length;
@@ -439,6 +456,18 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
     kind: 'stat',
     span: 2,
     state: u ? 'ok' : 'empty',
+    ...(def
+      ? {
+          note: {
+            key: `${P}.note.upstreamDef`,
+            values: {
+              balance: def.labels.balance ?? 'round_robin',
+              n: Math.round(def.points[0]?.[1] ?? 0),
+              keepalive: def.labels.keepalive ?? '0',
+            },
+          },
+        }
+      : {}),
     tiles: [
       { id: 'rps', labelKey: `${P}.tile.requests`, value: u?.rps ?? null, unit: 'per_second' },
       {
@@ -513,9 +542,7 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
         ...(name ? { sub: { key: `${P}.card.backend`, values: { name } } } : {}),
         ...(link ? { link } : {}),
         state: {
-          key: bad
-            ? `${P}.card.${s.failed >= s.timeout ? 'refusing' : 'timingOut'}`
-            : `${P}.card.answering`,
+          key: bad ? `${P}.card.${cardState(s)}` : `${P}.card.answering`,
         },
         ...(bad
           ? { severity: 'critical' as Severity }
@@ -803,7 +830,7 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
     ),
     instant(
       ctx,
-      `topk(1, sum by (site, client) (rate(watchlog_nginx_client_requests_total{${O}}[15m])))`,
+      `topk(1, sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m]))) / scalar(sum(last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m])))`,
     ),
     instant(ctx, `sum(rate(${req}[15m]))`),
   ]);
@@ -895,7 +922,8 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
     });
   const c = clients[0];
   if (c && (v(total) ?? 0) > 1) {
-    const s = (c.points[0]?.[1] ?? 0) / v(total)!;
+    // Its share of this hour's requests from the busiest addresses.
+    const s = c.points[0]?.[1] ?? 0;
     if (s >= 0.25)
       out.push({
         severity: 'info',

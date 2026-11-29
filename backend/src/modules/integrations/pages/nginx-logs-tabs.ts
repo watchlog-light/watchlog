@@ -68,6 +68,7 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
   const L = sel.L;
   const O = sel.owner;
   const code = (c: string) => `sum(rate(watchlog_nginx_requests_total{${L},code=${q(c)}}[15m]))`;
+  const H = `hour="${Math.floor(ctx.now / 3_600_000)}"`;
   const [
     c502,
     c504,
@@ -90,10 +91,11 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
     instant(ctx, code('404')),
     instant(ctx, code('503')),
     instant(ctx, `sum(rate(watchlog_nginx_errors_total{${O},cause=~"limit_req|limit_conn"}[15m]))`),
-    // 404s sent to addresses that mostly get 404 or 403 (scanners), this hour.
     instant(
       ctx,
-      `sum(rate(watchlog_nginx_client_requests_total{${L},kind="404"}[15m]) and on (site, client, hour) (sum by (site, client, hour) (watchlog_nginx_client_requests_total{${L},kind=~"404|403"}) / sum by (site, client, hour) (watchlog_nginx_client_requests_total{${L}}) > 0.8))`,
+      // The share of this hour's 404s sent to addresses that mostly get 404 or 403: counts,
+      // not rates (an address's counters restart when it re-enters the busiest 50).
+      `sum(last_over_time(watchlog_nginx_client_requests_total{${L},kind="404",${H}}[15m]) and on (site, client) (sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${L},kind=~"404|403",${H}}[15m])) / sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${L},${H}}[15m])) > 0.8)) / sum(last_over_time(watchlog_nginx_client_requests_total{${L},kind="404",${H}}[15m]))`,
     ),
     instant(
       ctx,
@@ -114,6 +116,11 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
     ),
     patternRows(ctx, sel),
   ]);
+  // Requests by status code over the range: counts, the same as a count of the file.
+  const totals = await instant(
+    ctx,
+    `sort_desc(sum by (code) (increase(watchlog_nginx_requests_total{${L}}[${ctx.range}s])) > 0)`,
+  );
   const val = (r: QuerySeries[]) => v(r) ?? 0;
   const rateLimited = val(c429) > 0 ? val(c429) : val(limited);
   // The pattern with the most 499s, and its p95 against its 499s over the range.
@@ -181,7 +188,10 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
         labelKey: `${P}.tile.c404`,
         value: val(c404),
         unit: 'per_second',
-        sub: { key: `${P}.tile.fromScanners`, values: { n: round(val(scanners404), 1) } },
+        sub: {
+          key: `${P}.tile.fromScanners`,
+          values: { n: round(val(c404) * Math.min(1, val(scanners404)), 1) },
+        },
       },
       {
         id: 'dropped',
@@ -272,6 +282,23 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
         { nameKey: `${P}.series.p95`, points: pointsOf(p95Series[0]), severity: 'warning' },
         { nameKey: `${P}.series.r499`, points: pointsOf(r499Series[0]) },
       ],
+    },
+    {
+      id: 'totals',
+      title: `${P}.panels.codesInRange`,
+      kind: 'bars',
+      span: 2,
+      unit: 'count',
+      state: totals.length ? 'ok' : 'empty',
+      items: totals.map((r) => ({
+        label: r.labels.code ?? '',
+        value: Math.round(r.points[0]?.[1] ?? 0),
+        ...((r.labels.code ?? '').startsWith('5')
+          ? { severity: 'critical' as Severity }
+          : r.labels.code === '499'
+            ? { severity: 'warning' as Severity }
+            : {}),
+      })),
     },
     why,
     {
@@ -597,9 +624,14 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
     kind: 'table',
     span: 1,
     layout: 'main',
-    state: off ? 'needs_permission' : all.length ? 'ok' : 'empty',
-    ...(off ? { missing: { key: `${P}.missing.clientsOff` } } : {}),
-    note: { key: setting === 'shorten' ? `${P}.note.clientsShort` : `${P}.note.clients` },
+    state: all.length ? 'ok' : 'empty',
+    note: {
+      key: off
+        ? `${P}.missing.clientsOff`
+        : setting === 'shorten'
+          ? `${P}.note.clientsShort`
+          : `${P}.note.clients`,
+    },
     columns: [
       `${P}.col.address`,
       `${P}.col.class`,
@@ -643,7 +675,7 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
     state: classTotal ? 'ok' : 'empty',
     note: { key: `${P}.note.uaClasses` },
     items: CLASS_ORDER.filter((c) => (classM.get(c) ?? 0) > 0).map((c) => ({
-      label: `${P}.uaClass.${c}`,
+      label: `${P}.uaClasses.${c}`,
       value: classTotal ? (classM.get(c) ?? 0) / classTotal : 0,
     })),
   });
@@ -1069,7 +1101,7 @@ export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
   const sel = logSel(ctx);
   if (!sel) return [];
   const O = sel.owner;
-  const [info, has, lines, sampled, setting, modules] = await Promise.all([
+  const [info, has, lines, sampled, readCost, setting, modules] = await Promise.all([
     instant(
       ctx,
       `max by (log, path, state, format) (last_over_time(watchlog_nginx_log_info{${O}}[1h]))`,
@@ -1077,6 +1109,7 @@ export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
     instant(ctx, `max by (var) (last_over_time(watchlog_nginx_format_has{${O}}[1h]))`),
     instant(ctx, `sum(rate(watchlog_nginx_log_lines_total{${O}}[15m]))`),
     instant(ctx, `max(watchlog_nginx_sampled_ratio{${O}})`),
+    instant(ctx, `sum(rate(watchlog_nginx_read_seconds_total{${O}}[15m]))`),
     clientSetting(ctx),
     instant(ctx, `max by (module) (last_over_time(watchlog_nginx_module_info{${O}}[1h]))`),
   ]);
@@ -1107,14 +1140,20 @@ export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
       state: info.length ? 'ok' : 'empty',
       note: {
         key: `${P}.note.reads`,
-        values: { lines: Math.round(v(lines) ?? 0), sampled: pct(v(sampled) ?? 0) },
+        values: {
+          lines: Math.round(v(lines) ?? 0),
+          cpu: v(readCost) === null ? '—' : `${round(v(readCost)! * 100, 1)}%`,
+          sampled: pct(v(sampled) ?? 0),
+        },
       },
       columns: [`${P}.col.what`, `${P}.col.state`],
       rows: [
         ...info.map((i) => ({
           cells: [
             i.labels.path || `${P}.log.${i.labels.log}`,
-            `${P}.state.${i.labels.state}${i.labels.format ? `|${i.labels.format}` : ''}`,
+            i.labels.format
+              ? `${P}.state.${i.labels.state}|${i.labels.format}`
+              : `${P}.state.${i.labels.state === 'reading' ? 'readable' : i.labels.state}`,
           ],
           ...(i.labels.state === 'reading' ? {} : { severity: 'warning' as Severity }),
         })),

@@ -860,7 +860,7 @@ const siteName = (s: string) =>
 export async function sitesTab(ctx: PageContext): Promise<Panel[]> {
   const sel = logSel(ctx);
   if (!sel || !(await hasRequests(ctx, sel))) return [await noLogs(ctx)];
-  const [rows, bySite, r5BySite, pats] = await Promise.all([
+  const [rows, bySite, r5BySite, pats, totals] = await Promise.all([
     siteRows(ctx, sel.owner),
     range(ctx, `topk(6, sum by (site) (rate(watchlog_nginx_requests_total{${sel.L}}[${RATE}])))`),
     range(
@@ -868,6 +868,10 @@ export async function sitesTab(ctx: PageContext): Promise<Panel[]> {
       `topk(6, sum by (site) (rate(watchlog_nginx_requests_total{${sel.L},code=~"5.."}[${RATE}])) / (sum by (site) (rate(watchlog_nginx_requests_total{${sel.L}}[${RATE}])) > 0))`,
     ),
     patternRows(ctx, sel),
+    instant(
+      ctx,
+      `sort_desc(sum by (site) (increase(watchlog_nginx_requests_total{${sel.L}}[${ctx.range}s])) > 0)`,
+    ),
   ]);
   const shown = sel.site ? rows.filter((r) => r.site === sel.site) : rows;
   return [
@@ -928,6 +932,18 @@ export async function sitesTab(ctx: PageContext): Promise<Panel[]> {
       note: { key: `${P}.note.ofSite` },
       zeroKey: `${P}.zero.no5xx`,
       series: r5BySite.map((r) => ({ name: r.labels.site ?? '', points: r.points })),
+    },
+    {
+      id: 'totals',
+      title: `${P}.panels.sitesInRange`,
+      kind: 'bars',
+      span: 2,
+      unit: 'count',
+      state: totals.length ? 'ok' : 'empty',
+      items: totals.map((r) => ({
+        label: siteName(r.labels.site ?? ''),
+        value: Math.round(r.points[0]?.[1] ?? 0),
+      })),
     },
     patternTable('urls', pats, false),
   ];
