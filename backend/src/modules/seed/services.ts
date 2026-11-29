@@ -5,6 +5,7 @@
 // applied once per cluster where it is found: a service someone stops monitoring isn't
 // added back, and one already monitored by hand keeps its access, unless it has none.
 import { ClusterKindInput, normalizeKind } from '../clusters/schemas.js';
+import { sql } from 'kysely';
 import { Type, type Static } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
@@ -136,6 +137,16 @@ export async function applySeedServices(
         // Defaults its type gained since (1.2), each once: one the user deleted stays deleted.
         const id = appliedTo.get(key);
         if (id && monitored.some((m) => m.id === id)) {
+          // Seeded before 1.5.2 without its host's collector (a server's own service): give
+          // it the host, once; a no-op otherwise.
+          const fixed = await db
+            .updateTable('integrations')
+            .set({ collector_host: sql<string>`target->>'host'` })
+            .where('id', '=', id)
+            .where('collector_host', '=', '')
+            .where(sql<boolean>`target->>'kind' in ('native', 'compose', 'container')`)
+            .executeTakeFirst();
+          if (Number(fixed.numUpdatedRows) > 0) notifier?.notify(c.id);
           const done = new Set(
             [...applied].filter((k) => k.startsWith(`${key}#`)).map((k) => k.slice(key.length + 1)),
           );
@@ -184,8 +195,12 @@ export async function applySeedServices(
           type,
           name: d.name,
           target: JSON.stringify(target),
+          // The host's collector reaches it, as for a service monitored by hand (connect.ts):
+          // a container, a Compose service or the server's own service (1.5.2: natives too).
           collector_host:
-            target.kind === 'compose' || target.kind === 'container' ? target.host : '',
+            target.kind === 'compose' || target.kind === 'container' || target.kind === 'native'
+              ? target.host
+              : '',
         })
         .execute();
       if (s.access) await addAccess(db, c.id, id, s.access);

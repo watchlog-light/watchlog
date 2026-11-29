@@ -272,10 +272,20 @@ describe('a seeded service on a server', () => {
     expect(r.monitored).toEqual(['edge web-01/nginx.service']);
     const row = await ctx.db
       .selectFrom('integrations')
-      .select(['type', 'target'])
+      .select(['type', 'target', 'collector_host'])
       .where('cluster_id', '=', clusterId)
       .executeTakeFirstOrThrow();
     expect(row.type).toBe('nginx');
+    // The server's collector takes it (1.5.2), as for one monitored by hand.
+    expect(row.collector_host).toBe('web-01');
+    // A row seeded before 1.5.2 without it gets its host on the next round.
+    await ctx.db.updateTable('integrations').set({ collector_host: '' }).execute();
+    await applySeedServices(ctx.db, [service], undefined, log, vm);
+    const again = await ctx.db
+      .selectFrom('integrations')
+      .select('collector_host')
+      .executeTakeFirstOrThrow();
+    expect(again.collector_host).toBe('web-01');
     expect(row.target).toMatchObject({ kind: 'native', host: 'web-01', workload: 'nginx.service' });
   });
 });
