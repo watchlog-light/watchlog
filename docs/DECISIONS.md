@@ -4444,3 +4444,82 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   arm64, its attestation) instead of platforms first; the set is the same. A release tagged
   before CI finishes publishes when CI passes, so tag → published is CI's time plus about a
   minute.
+
+## ADR-251: Nginx from its logs: metrics made on the machine, never log collection
+
+- Date: 2026-11-29 · Status: accepted (1.5.0)
+- Context: open-source Nginx exposes almost nothing about its traffic. stub_status has
+  connection and request totals only; status codes, latency, sites, URLs, upstreams and their
+  servers are in the access log, and the causes (an upstream refusing, timing out, a rate
+  limit, worker_connections reached, a failed reload) in the error log. eBPF sees only plain
+  HTTP's method and status line, nothing behind TLS, and no path (ADR-139). The owner asked
+  for Nginx monitoring that needs no other tool (brief of 2026-11-29).
+- Decision: **the agent reads both logs on the machine and turns them into metrics there.**
+  Log lines never leave the machine and are never stored; only counters, sums, histograms and
+  bounded top lists do. This is metrics from logs, not log collection: SPEC §2.5 ("no log
+  management") stays as it is.
+  - **Where the logs are read.** Servers: the files the configuration names, followed by the
+    server agent (its `CAP_DAC_READ_SEARCH`, ADR-209, reads `www-data:adm 0640`); a
+    container's stdout and stderr through Docker's json-file; a file inside a container
+    through `/proc/<master>/root`. Kubernetes: the pod's stdout and stderr in
+    `/var/log/pods`, read by the node agent (uid 0 with eBPF on; with eBPF off it runs as 65532
+    and says it can't). `access_log off` and `syslog:` are said on the page, with what they hide
+    and the line that fixes it.
+  - **The configuration, servers only, read-only.** The agent reads `nginx.conf` and what its
+    `include`s name to learn the log paths, `log_format`s, server names, upstreams, cache and
+    limit zones, worker settings and certificate paths; it reads the public certificate files
+    for their expiry. It never opens a file named by `ssl_certificate_key` or any other key or
+    password directive, refuses a PEM whose block is a private key, never runs `nginx`,
+    never reloads or signals it. **In Kubernetes the configuration isn't read**: inside a pod
+    it usually comes from a ConfigMap, and the agent never reads ConfigMap data (SPEC §6.6).
+    The format is recognised from the lines instead (combined and the image's `main`, the
+    timing format WatchLog offers, JSON with Nginx's variable names, ingress-nginx's
+    `upstreaminfo`), and a custom one is said on the page with the line that fixes it. That is
+    the only difference between the two sides (ADR-124): sites from the configuration,
+    certificates and open files per worker are servers-only; ingress-nginx keeps its own
+    certificate metric and Ingress objects.
+  - **What leaves the machine.** URLs reduced to patterns inside the agent: the query string
+    is cut first; numbers, UUIDs, hashes, tokens, emails and dates become placeholders; a
+    position under one prefix with more than 50 values becomes `{name}`; six segments at most.
+    No cookie, header, body or user agent: a user agent becomes one of six classes (browser,
+    mobile app, crawler with a name from a fixed list, script or library, monitoring, empty).
+    The error log keeps a cause from a fixed list, the site, the upstream server's host:port and
+    the limit zone; its request line, query and client are dropped where they're read.
+  - **Client addresses are personal data.** The 50 busiest per site and hour, labelled with the
+    hour; the worker deletes every hour older than 24 hours in both VictoriaMetrics tiers. The
+    org chooses in Settings → Privacy: on (default), shortened to /24 and /48 in the agent, or
+    off (none leaves the agent). The agent gets the choice in the heartbeat's answer, which
+    becomes `200 {settings}` (old agents read only the status).
+  - **Bounded.** Top 20 sites, 100 URL patterns, 20 upstreams, 50 upstream servers, 50
+    clients per site, 300 error series; the rest is summed as `other`. Above 20,000 lines a
+    second per instance the agent counts one line in k with weight k and says so
+    (`watchlog_nginx_sampled_ratio`, shown on the Connection tab).
+  - **Exact counts.** Samples carry their 15-second interval's end in log time (lines read late
+    or replayed land at their own time; nothing is stamped ahead of the clock). Offsets and
+    counters are saved together, so a restart neither loses nor repeats a line. The tailer
+    follows rename, copytruncate (the copy is read from the old offset) and gzip rotation, also
+    across a restart (a compressed sibling is found by its first bytes).
+  - **Sources, in order.** ingress-nginx's own metrics stay first for what they cover
+    (requests, 5xx, latency, upstreams, certificates); the log adds the rest. For other Nginx
+    the log comes first and eBPF stays behind it (an Nginx whose logs aren't read keeps its
+    eBPF numbers). The VTS module, the NGINX Plus API and Angie's API are detected from the
+    configuration and named; their numbers aren't read (the log covers them; Plus can't be
+    tested without a licence).
+  - **The page.** Overview, Sites, URLs, Upstreams, Errors, Latency, Clients, Cache (only
+    when there is one), Connections and workers, TLS, Alerts, Connection; a site, a URL
+    pattern, an upstream (its servers side by side) and a client address at their own
+    addresses; every tab filters by site. Default alerts: 5xx over 5 % (critical), an upstream
+    with no server answering (critical), p95 over twice its usual for 10 minutes, dropped
+    connections, a failed reload (critical), a certificate within 14 days, rate-limit
+    rejections above the usual; per site, URL pattern and upstream from their pages.
+- Alternatives: shipping log lines to the backend and parsing there (rejected: that is log
+  collection, SPEC §2.5, and it would move personal data off the machine); asking users for
+  the VTS module or NGINX Plus (rejected: a rebuild or a licence most people won't have);
+  reading the configuration in Kubernetes through the container's filesystem (rejected:
+  ConfigMap data); a syslog listener for `access_log syslog:` (rejected: a listening port on
+  every server for one case; a file next to it does the same).
+- Consequences: the node and server agents read files they didn't before; `--nginx-logs=false`
+  (`WATCHLOG_NGINX_LOGS=false`) turns it off. A server's Nginx needs nothing from the user for
+  counts, codes and URLs; latency, upstream timings and cache shares need variables in
+  `log_format` (the Connection tab gives the line). Measured cost in the release's notes:
+  see docs/site/integrations/nginx.md.

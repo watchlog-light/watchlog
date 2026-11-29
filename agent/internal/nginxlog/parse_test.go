@@ -122,3 +122,24 @@ func TestMalformedLines(t *testing.T) {
 		t.Fatalf("json %+v", r)
 	}
 }
+
+// The line the Connection tab and the docs offer is valid configuration that declares
+// exactly the format the parser reads (1.5: it once lacked its closing quote).
+func TestRecommendedLineIsConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	main := dir + "/nginx.conf"
+	conf := "events {}\nhttp {\n" + RecommendedLine + "\naccess_log /var/log/nginx/access.log watchlog;\n}\n"
+	if err := os.WriteFile(main, []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := confRead(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Warnings) > 0 {
+		t.Fatalf("warnings: %v", c.Warnings)
+	}
+	if got := c.Formats["watchlog"].Text; got != Recommended {
+		t.Fatalf("format\n got %q\nwant %q", got, Recommended)
+	}
+}

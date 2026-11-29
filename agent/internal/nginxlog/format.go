@@ -25,7 +25,7 @@ const RecommendedLine = `log_format watchlog '$remote_addr - $remote_user [$time
                     'rt=$request_time uct=$upstream_connect_time uht=$upstream_header_time '
                     'urt=$upstream_response_time ua="$upstream_addr" us="$upstream_status" '
                     'cs=$upstream_cache_status sn="$server_name" rl=$request_length '
-                    'bs=$bytes_sent scheme=$scheme tls=$ssl_protocol uh="$proxy_host";`
+                    'bs=$bytes_sent scheme=$scheme tls=$ssl_protocol uh="$proxy_host"';`
 
 // Parser parses one access-log line into a Record.
 type Parser interface {

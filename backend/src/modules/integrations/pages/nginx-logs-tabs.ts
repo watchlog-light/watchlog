@@ -1094,7 +1094,7 @@ export const LOG_FORMAT = `log_format watchlog '$remote_addr - $remote_user [$ti
                     'rt=$request_time uct=$upstream_connect_time uht=$upstream_header_time '
                     'urt=$upstream_response_time ua="$upstream_addr" us="$upstream_status" '
                     'cs=$upstream_cache_status sn="$server_name" rl=$request_length '
-                    'bs=$bytes_sent scheme=$scheme tls=$ssl_protocol uh="$proxy_host";`;
+                    'bs=$bytes_sent scheme=$scheme tls=$ssl_protocol uh="$proxy_host"';`;
 
 /** The Connection tab's log panels (before the generic connection panels). */
 export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
