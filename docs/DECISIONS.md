@@ -4404,9 +4404,12 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     `<version>` and `latest`, and signs all five with one cosign call (two at once collide on
     cosign's local cache), then pushes and signs the charts. Charts packaging, release notes
     and the server packages run beside the images. No QEMU anywhere.
-  - **CI's verdict.** The release's first job runs `scripts/release/ci-green.sh`: CI passed on
-    the tagged commit (or, past docs-only commits, on the last commit CI ran), else it fails
-    at once saying why. Nothing CI ran is run again in the release.
+  - **CI's verdict.** A `ci` job beside the builds runs `scripts/release/ci-green.sh`: CI
+    passed on the tagged commit (or, past docs-only commits, on the last commit CI ran). While
+    CI runs it waits (up to 45 minutes); CI failed, cancelled or never run fails it at once,
+    saying why. Publishing needs it, so nothing is tagged, signed or released before CI has
+    passed, and a tag pushed right after its commit (as 1.4.4 was, 48 s later) builds while
+    CI runs. Nothing CI ran is run again in the release.
   - **Caches.** Scopes per image and architecture. CI writes `backend-amd64`,
     `backend-arm64` (now built and smoke-tested on an arm64 runner) and `web`, which are the
     builds the release reads. The release writes its own with `ignore-error`; a cache written
@@ -4432,10 +4435,12 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   pnpm for a foreign CPU (rejected: the owner asked for native runners, and an emulation-free
   arm64 smoke test is worth having); keeping Go's build cache in a layer so a release only
   relinks the agents (rejected: about 500 MB per platform per commit in a 10 GB cache, and
-  the version is in the binary, so a release compiles anyway); waiting in the release for a
-  running CI (rejected: the workspace rule against waiting on CI; re-running is one click).
+  the version is in the binary, so a release compiles anyway); failing at once while CI runs
+  (rejected: releases are tagged right after their commit; waiting beside the builds costs
+  nothing, and no session waits).
 - Consequences: the required check "TypeScript (backend, web, packages)" no longer runs the
   backend's tests; they are in the "Backend tests" jobs, which branch protection doesn't list
   yet. The four joined indexes list their manifests per platform (amd64, its attestation,
   arm64, its attestation) instead of platforms first; the set is the same. A release tagged
-  before CI finishes fails fast and is re-run.
+  before CI finishes publishes when CI passes, so tag → published is CI's time plus about a
+  minute.

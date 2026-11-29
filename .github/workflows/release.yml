@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Release: on a tag vX.Y.Z on main whose CI passed, builds the images for linux/amd64 and
+# Release: on a tag vX.Y.Z on main, builds the images for linux/amd64 and
 # linux/arm64, each architecture on its own runner (no emulation), pushes them by digest,
 # joins them into the multi-platform images ghcr.io/watchlog-light/*:<version> and :latest,
 # signs them with cosign (keyless, this workflow's OIDC identity), pushes both Helm charts to
 # GHCR as OCI artifacts (signed too), builds the server tarballs and packages (signed
 # SHA256SUMS), and creates the GitHub release with notes from scripts/release/changelog.sh.
-# Nothing here runs on branches or pull requests. Timings and the design: ADR-250.
+# Nothing is tagged, signed or released until CI has passed on the tagged commit (the `ci`
+# job, which waits while CI runs). Nothing here runs on branches or pull requests. Timings
+# and the design: ADR-250.
 #
 # Dry run: a tag v0.0.0-dryrun.N (on any commit) runs all of it at version 0.0.0-dryrun.N:
 # images and charts are pushed and signed under that version only (never `latest`), the CI
@@ -31,12 +33,9 @@ env:
 
 jobs:
   check:
-    name: Tag is a release of main, CI passed on it
+    name: Tag is a release of main
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read # CI's runs on this commit
     outputs:
       version: ${{ steps.version.outputs.version }}
       dryrun: ${{ steps.version.outputs.dryrun }}
@@ -56,12 +55,27 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "dryrun=$dryrun" >> "$GITHUB_OUTPUT"
-      # The tests, lint, image smoke tests and budgets ran in CI on this same commit; they are
-      # not run again here, CI's verdict is checked instead.
-      - name: CI passed on this commit
+
+  # The tests, lint, image smoke tests and budgets ran in CI on this same commit; they are not
+  # run again here, CI's verdict is checked instead. Beside the image builds: a tag pushed
+  # right after its commit builds while CI runs, and nothing is tagged, signed or released
+  # until CI has passed (publish needs this job). CI failing fails it at once.
+  ci:
+    name: CI passed on this commit
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read # CI's runs on this commit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: CI passed on this commit (waits while it runs, up to 45 minutes)
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ steps.version.outputs.dryrun == 'true' && '--report-only' || '' }}
+          MODE: ${{ needs.check.outputs.dryrun == 'true' && '--report-only' || '--wait 45' }}
         run: scripts/release/ci-green.sh "$GITHUB_SHA" $MODE
 
   # The three agent images come from one Dockerfile whose build stage compiles all three
@@ -309,7 +323,7 @@ jobs:
   # signs the charts, which name the images' tag.
   publish:
     name: Publish and sign (images, charts)
-    needs: [check, agents, backend, web, prepare]
+    needs: [check, ci, agents, backend, web, prepare]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
