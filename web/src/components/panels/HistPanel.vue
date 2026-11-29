@@ -24,7 +24,9 @@ const scale = computed(() => {
     : niceStep(max || 0.01, 4);
   const top = Math.max(step, Math.ceil(max / step) * step);
   const ticks: number[] = [];
-  for (let v = top; v >= 0; v -= step) ticks.push(+v.toPrecision(12));
+  // Whole multiples of the step, so float drift never prints "0.0%" or loses the 0 tick.
+  const n = Math.round(top / step);
+  for (let k = n; k >= 0; k--) ticks.push(+(k * step).toPrecision(12));
   return { top, ticks };
 });
 // A share too small to print says so, rather than "0.0%" over a column that is there.
@@ -46,7 +48,7 @@ const full = (b: { share: number; count?: number }) =>
       })
     : pct(b.share);
 /** Many buckets (Redis's dozen): the share leaves the label on a phone. */
-const many = computed(() => props.panel.buckets.length > 8);
+const many = computed(() => props.panel.buckets.length > 7);
 const active = ref<number | null>(null);
 </script>
 
@@ -129,10 +131,14 @@ const active = ref<number | null>(null);
         </button>
       </div>
     </div>
+    <!-- With a dozen columns a label such as ≤100 ms wraps onto two lines rather than being cut. -->
     <div class="mt-1.5 ml-11 flex gap-0.5 text-12 text-text-muted" aria-hidden="true">
-      <span v-for="b in panel.buckets" :key="b.label" class="min-w-0 flex-1 truncate text-center">{{
-        b.label
-      }}</span>
+      <span
+        v-for="b in panel.buckets"
+        :key="b.label"
+        :class="['min-w-0 flex-1 text-center', many ? 'leading-4 break-words' : 'truncate']"
+        >{{ b.label }}</span
+      >
     </div>
     <!-- sr-only on a clipping box: a table is never narrower than its cells. -->
     <div class="sr-only">

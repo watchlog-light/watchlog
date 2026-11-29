@@ -324,6 +324,10 @@ function render() {
       },
       legend: {
         show: props.series.length > 1 || !!props.band,
+        // Many series (Redis's calls by command): one scrolling line, not rows over the plot.
+        ...(props.series.length > 6
+          ? { type: 'scroll', pageIconColor: muted, pageTextStyle: { color: muted } }
+          : {}),
         data: [...props.series.map((s) => s.name), ...(props.band ? [props.band.label] : [])],
         // Kept across redraws (notMerge): a series switched off stays off.
         selected: Object.fromEntries([...hidden.value].map((n) => [n, false])),
