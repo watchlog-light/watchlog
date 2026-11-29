@@ -1,0 +1,12 @@
+server {
+	listen 80;
+	server_name blog.example.com;
+	root /var/www/blog;
+	location ~ \.php$ {
+		include snippets/fastcgi-php.conf;
+		fastcgi_pass php;
+	}
+	location /legacy/ {
+		fastcgi_pass unix:/run/php/php7.4-fpm.sock;
+	}
+}

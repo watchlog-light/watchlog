@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -38,6 +39,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/inventory"
 	"github.com/watchlog-light/watchlog/agent/internal/logs"
 	"github.com/watchlog-light/watchlog/agent/internal/metrics"
+	"github.com/watchlog-light/watchlog/agent/internal/nginxlog"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
@@ -151,6 +153,8 @@ func run(args []string, stdout io.Writer) int {
 		"node metrics from the host's /proc (host), the node's own cgroup when the node is a container on a shared kernel (cgroup), or detected (auto)")
 	healthOutput := fs.Bool("health-output", envOr("WATCHLOG_HEALTH_OUTPUT", "true") != "false",
 		"send health probe output (redacted, one line, at most 512 bytes); false sends exit codes only")
+	nginxLogsOn := fs.Bool("nginx-logs", envOr("WATCHLOG_NGINX_LOGS", "true") != "false",
+		"turn Nginx's access and error logs into metrics on this machine (ADR-251); false never reads them")
 	logsOn := fs.Bool("logs", envOr("WATCHLOG_LOGS", "true") != "false",
 		"docker mode: read a container's last log lines when someone asks (ADR-167); false never reads logs")
 	if err := fs.Parse(args); err != nil {
@@ -469,6 +473,62 @@ func run(args []string, stdout io.Writer) int {
 	if netCollector != nil {
 		sources = append(sources, runner.Source{Name: "network", Collect: netCollector.Collect})
 	}
+	agentSettings := &nginxlog.Settings{}
+	// Nginx's logs, turned into metrics on this machine (ADR-251): Kubernetes nodes read pod
+	// logs, servers the files the configuration names; no line leaves the agent.
+	var nginxLogs *nginxlog.Collector
+	if *nginxLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
+		nmode := "node"
+		if mode == config.ModeServer {
+			nmode = "server"
+		}
+		nginxLogs = nginxlog.New(nmode, paths.Proc, filepath.Join("/", procs.HostRoot(paths.RootFS)), *bufferDir)
+		if podmapClient != nil {
+			nginxLogs.Pod = func(uid string) (nginxlog.Owner, bool) {
+				m := podmapClient.Last()
+				if m == nil {
+					return nginxlog.Owner{}, false
+				}
+				p, ok := m.Index()[uid]
+				if !ok {
+					return nginxlog.Owner{}, false
+				}
+				return nginxlog.Owner{Namespace: p.Namespace, WorkloadKind: p.WorkloadKind, Workload: p.Workload}, true
+			}
+		}
+		if dockerCollector != nil {
+			nginxLogs.Container = func(id string) (nginxlog.Owner, bool) {
+				c, ok := dockerCollector.Identities()[id]
+				if !ok {
+					return nginxlog.Owner{}, false
+				}
+				return nginxlog.Owner{Container: c.Name, ComposeProject: c.ComposeProject, ComposeService: c.ComposeService}, true
+			}
+		}
+		if groups != nil {
+			nginxLogs.Unit = func(pid int) (nginxlog.Owner, bool) {
+				w, ok := groups.PidOwner(pid)
+				return nginxlog.Owner{WorkloadKind: w.Kind, Workload: w.Name}, ok
+			}
+		}
+		if netCollector != nil && netCollector.Resolver != nil {
+			var res *network.Resolver
+			var resAt time.Time
+			nginxLogs.Resolve = func(addr string) (nginxlog.Dest, bool) {
+				if time.Since(resAt) > time.Minute {
+					res, resAt = netCollector.Resolver(), time.Now()
+				}
+				ap, err := netip.ParseAddrPort(addr)
+				if err != nil || res == nil {
+					return nginxlog.Dest{}, false
+				}
+				d, ok := res.Resolve(ap.Addr(), ap.Port())
+				return nginxlog.Dest{Labels: d.Labels()}, ok
+			}
+		}
+		nginxLogs.Clients = agentSettings.NginxClients
+		sources = append(sources, runner.Source{Name: "nginx-logs", Collect: nginxLogs.Collect})
+	}
 
 	if *once {
 		if *onceWait > 0 {
@@ -530,6 +590,7 @@ func run(args []string, stdout io.Writer) int {
 		AgentID:      *hostname,
 		UserAgent:    "watchlog-agent/" + version.Version,
 	}, buf, log)
+	snd.OnAnswer = agentSettings.Apply
 	r := &runner.Runner{
 		Mode:      string(mode),
 		Version:   version.Version,

@@ -101,6 +101,11 @@ type Sender struct {
 	// sleep waits for d or until ctx is done; replaced in tests.
 	sleep   func(ctx context.Context, d time.Duration) error
 	backoff time.Duration
+
+	// OnAnswer receives the heartbeat's answer (its settings), when there is one.
+	OnAnswer   func([]byte)
+	mu         sync.Mutex
+	lastAnswer []byte
 }
 
 // New returns a sender.
@@ -280,10 +285,20 @@ type Capabilities struct {
 	Cilium *bool `json:"cilium,omitempty"`
 }
 
-// SendHeartbeat posts one heartbeat and returns its outcome.
+// SendHeartbeat posts one heartbeat and returns its outcome. A backend from 1.5 answers
+// with the agent's settings (ADR-251: the org's client address setting); OnAnswer gets
+// that body. Older backends answer 204 with none.
 func (s *Sender) SendHeartbeat(ctx context.Context, body []byte) Outcome {
 	status, _, err := s.post(ctx, "heartbeat", s.cfg.HeartbeatURL, body, map[string]string{"Content-Type": "application/json"})
 	outcome := Classify(status, err)
+	if outcome == Delivered && s.OnAnswer != nil {
+		s.mu.Lock()
+		answer := s.lastAnswer
+		s.mu.Unlock()
+		if len(answer) > 0 {
+			s.OnAnswer(answer)
+		}
+	}
 	if outcome != Delivered {
 		s.log.Debug("heartbeat not delivered", "status", status, "err", err)
 	}
@@ -353,6 +368,12 @@ func (s *Sender) do(ctx context.Context, url string, body []byte, headers map[st
 		return 0, 0, redactErr(err, s.cfg.Token)
 	}
 	defer func() { _ = res.Body.Close() }()
+	if url == s.cfg.HeartbeatURL && res.StatusCode == http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		s.mu.Lock()
+		s.lastAnswer = b
+		s.mu.Unlock()
+	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	return res.StatusCode, parseRetryAfter(res.Header.Get("Retry-After"), time.Now()), nil
 }

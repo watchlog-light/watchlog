@@ -110,3 +110,7 @@ func (e *edge) samples(k edgeKey, bytes bool) []metrics.Sample {
 	}
 	return out
 }
+
+// Labels are a destination's series labels (dst_kind, dst_namespace, …), for other
+// collectors that name the same destinations (ADR-251: Nginx's upstream servers).
+func (d Dest) Labels() []string { return d.labels() }
