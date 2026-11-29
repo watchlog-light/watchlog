@@ -440,28 +440,53 @@ Access: a login role with `pg_monitor`. It reads statistics views and the WAL di
   - deadlocks detected (warning).
 - **Reasons:** `connections_near_max` (with the workloads holding most), `long_query`, `idle_in_transaction`, `lock_waits` (the blocking client's workload), `deadlocks`, `replica_lag`, `slot_retains_wal`, `wraparound_risk`, `cache_hit_low`, `autovacuum_not_finishing`, `statements_unavailable` (hint).
 
-### Nginx (ingress-nginx metrics; stub_status; eBPF HTTP)
+### Nginx (its logs, read on the machine; ingress-nginx metrics; stub_status; eBPF HTTP) — deepened in 1.5.0 (ADR-251)
 
 Access:
-- **ingress-nginx:** its metrics on :10254, read as they are (labels renamed where they'd collide, ADR-143). The controller serves them only with `--enable-metrics` (the chart's `controller.metrics.enabled`, off by default): until then requests, errors and latency come from eBPF and the page gives the one command (ADR-143).
-- **Plain Nginx:** nothing for requests, errors and latency (eBPF, ADR-139). `stub_status` (one location block) adds the Connections tab.
+- **The logs, turned into metrics on the machine (1.5.0, ADR-251).** The node and server agents
+  read Nginx's access and error logs where Nginx runs (servers: the files its configuration
+  names; Docker on a server: the container's stdout and stderr; Kubernetes: the pod's in
+  `/var/log/pods`) and send counters, histograms and bounded top lists only. **No log line
+  leaves the machine and none is stored**: metrics from logs, not log collection (§2.5 stands).
+  URLs become patterns in the agent (no query string), user agents become classes, the error log
+  becomes causes. On servers the configuration is read (never a private key) for log paths,
+  formats, sites, upstreams, zones and certificates; in Kubernetes it isn't (ConfigMap data,
+  §6.6), the format is recognised from the lines. Client addresses: the 50 busiest per site,
+  kept 24 hours; the org turns them off or shortens them (/24, /48) in Settings → Privacy.
+  Caps: 20 sites, 100 URL patterns, 20 upstreams, 50 upstream servers; the rest is "other".
+- **ingress-nginx:** its metrics on :10254, read as they are (labels renamed where they'd collide,
+  ADR-143), and first for what they cover (requests, 5xx, latency, upstreams, certificates). The
+  controller serves them only with `--enable-metrics`: until then the page gives the one command.
+- **eBPF HTTP** stays behind the logs for an Nginx whose logs aren't read (ADR-139).
+- **stub_status** (one location block) adds connections.
 
 | Tab | Panels and sources |
 |---|---|
-| Overview | **S** requests/s (peak), 5xx (15 min), p95 (p50), active connections (waiting), upstreams ready / total, bandwidth out · **SA** requests/s by status class (`nginx_ingress_controller_requests`, or eBPF) · **L** p50, p95, p99 · **HB** busiest upstreams |
-| Errors | **L** 5xx by upstream · **HB** status codes in the last hour. ⚑ 499 is logged by Nginx but never sent, so only ingress-nginx's metrics have it; eBPF sees the codes on the wire. · **T** error bursts: periods where an upstream's 5xx rate was ≥ 5 % for ≥ 10 s, derived by WatchLog, with the upstream's rollouts ("during rollout") |
-| Latency | **H** request duration (`nginx_ingress_controller_request_duration_seconds`, or eBPF) · **HB** slowest upstreams by p95 · **L** p95 by upstream. ⚑ For plain Nginx, latency is time to the first response byte as eBPF sees it, not `$request_time`. |
-| Connections | **SA** waiting, reading, writing (`stub_status` or `nginx_ingress_controller_nginx_process_connections`) · **L** accepted vs dropped/s (accepts − handled) |
+| Overview | The finding, cause first · flow: requests in → Nginx → upstreams → responses · **S** requests (usual), 5xx (an hour before), p95 (usual, p50), connections (dropped), upstreams healthy, certificates · **SA** requests by status class (rollout markers) · **L** p50, p95, p99 · health checks · upstreams |
+| Sites | **T** each server name: requests, 5xx, 4xx, 499, p95, bandwidth, cache hit, certificate · **L** requests and 5xx share by site · **HB** requests by site in the range · **T** busiest URL patterns |
+| URLs | **T** URL patterns (top 100): requests, 5xx, 499, p95, time in backend, upstream · **HB** slowest, largest · **T** where clients give up (499) |
+| Upstreams | **T** each upstream: backend workload, requests, 5xx, p95, servers up, retried, last rollout · **L** 5xx and p95 by upstream |
+| Errors | **S** 502, 504, 499, rate limited, 404 (from scanners), dropped connections · **L** errors by code · **L** 499 against the p95 of its URL · **HB** codes in the range · **T** why, from the error log · **T** URLs with the most errors |
+| Latency | **H** request time · **L** p50/p95/p99 · **L** where the time goes (connect, header, response) · slowest URLs and upstreams |
+| Clients | **S** requests and distinct addresses, busiest address, crawlers, scanners, rate limited, TLS · **T** busiest addresses (class, errors, what they ask for) · **HB** who sends the requests |
+| Cache | only when there is one: hit share against the day before, by status, by site and URL pattern, zones |
+| Connections and workers | stub_status's connections, accepted vs handled · **G** connections against worker_connections, open files against the limit (servers) · workers, CPU, memory, reloads and failed reloads |
+| TLS | versions and ciphers by site · certificates (servers) · handshake failures |
+| Connection | what WatchLog reads, the format's variables and what each missing one costs, the log_format line |
 
-- ⚑ **Upstream health** is an NGINX Plus API. Closest: the backend Service's ready endpoints (Kubernetes) and eBPF connect failures (Docker).
-- **Not collected:** request paths (ADR-139).
-- **Default rules:**
-  - 5xx > 5 % for 5 min (critical);
-  - p95 > 1 s for 5 min (warning);
-  - an upstream has no healthy endpoint (critical);
-  - a certificate expires within 14 days (warning, ingress-nginx: `nginx_ingress_controller_ssl_expire_time_seconds`).
-- ⚑ **Plain Nginx certificates:** TLS terminates inside Nginx and WatchLog doesn't read its files, so there is no expiry rule for plain Nginx.
-- **Reasons:** `errors_high` (top upstream, linked to its workload's state and last rollout), `upstream_no_endpoints`, `latency_high`, `connections_dropped`, `certificate_expiring`, `stub_status_missing` and `ingress_metrics_off` (hints, with the snippet or command).
+- **Item pages:** a site, a URL pattern, an upstream (its servers side by side) and a client
+  address at their own addresses; every tab filters by site (`?site=`).
+- **Default rules:** 5xx > 5 % for 5 min (critical); an upstream with no server answering
+  (critical); p95 > 2× its usual for 10 min; dropped connections; a failed reload (critical); a
+  certificate within 14 days; rate-limit rejections above their usual. Per site, URL pattern and
+  upstream from their pages.
+- **Reasons:** the 5xx share with the upstream that sends them and its rollout; a server that
+  refuses, times out or can't be reached, named by its workload; 504 on one URL; clients giving
+  up on one URL; worker_connections reached; one address with a large share; the cache hit share
+  falling after a reload; a failed reload; the setup hints (`stub_status_missing`,
+  `ingress_metrics_off`, the log's state and format).
+- **Not available:** the configuration on Kubernetes; open files per worker on Kubernetes; the
+  VTS module, NGINX Plus and Angie APIs' numbers (detected and named); `access_log syslog:`.
 
 ### RabbitMQ (rabbitmq_prometheus on 15692; versions 3.10+)
 
