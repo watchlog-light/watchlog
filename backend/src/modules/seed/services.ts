@@ -14,6 +14,7 @@ import { INTEGRATION_TYPES } from '../integrations/collector-config.js';
 import { collectorIdentity } from '../integrations/connect.js';
 import { recordEvent } from '../integrations/credentials.js';
 import { discover, targetKey } from '../integrations/discovery.js';
+import type { VictoriaQueryClient } from '../../lib/victoria.js';
 import type { ConfigNotifier } from '../integrations/notifier.js';
 
 const Name = Type.String({ minLength: 1, maxLength: 253 });
@@ -78,6 +79,11 @@ export async function applySeedServices(
   services: SeedService[],
   notifier: ConfigNotifier | undefined,
   log: SeedServicesLogger,
+  /**
+   * A server's services and process groups are found from its metrics (1.5.1: without it the
+   * seed could never monitor one, such as the demo server's nginx.service).
+   */
+  vm?: VictoriaQueryClient,
 ): Promise<SeedServicesResult> {
   const result: SeedServicesResult = {
     monitored: [],
@@ -100,7 +106,7 @@ export async function applySeedServices(
     .execute();
   const applied = new Set(appliedRows.map((r) => r.seed_key));
   const appliedTo = new Map(appliedRows.map((r) => [r.seed_key, r.integration_id]));
-  const found = await discover(db, org.id);
+  const found = await discover(db, org.id, undefined, vm);
   const monitored = await db
     .selectFrom('integrations as i')
     .leftJoin('integration_credentials as c', 'c.integration_id', 'i.id')

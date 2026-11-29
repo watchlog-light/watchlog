@@ -226,3 +226,56 @@ describe('seeded services', () => {
     ]);
   });
 });
+
+// 1.5.1: a server's own service (an nginx.service under systemd) is found from its metrics,
+// so the seed asks VictoriaMetrics too; without it, it could never monitor one.
+describe('a seeded service on a server', () => {
+  let ctx: TestContext;
+  let cookie: string;
+  beforeEach(async () => {
+    ctx = await createTestContext();
+    cookie = await setupAdmin(ctx.app);
+  });
+  afterEach(() => closeTestContext(ctx));
+
+  it('is monitored once its listening port is in the metrics', async () => {
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/clusters',
+      cookies: { wl_session: cookie },
+      payload: { name: 'edge', kind: 'server' },
+    });
+    const clusterId = res.json().cluster.id as string;
+    const service: SeedService = {
+      clusterKind: 'docker',
+      type: 'nginx',
+      name: 'web-01/nginx.service',
+    };
+    const vm = {
+      query: async (_scope: unknown, expr: string) =>
+        expr.includes('watchlog_listen_info')
+          ? [
+              {
+                labels: {
+                  host: 'web-01',
+                  source: 'service',
+                  workload: 'nginx.service',
+                  port: '80',
+                },
+                points: [[0, 1]],
+              },
+            ]
+          : [],
+    } as unknown as Parameters<typeof applySeedServices>[4];
+    expect((await applySeedServices(ctx.db, [service], undefined, log)).monitored).toEqual([]);
+    const r = await applySeedServices(ctx.db, [service], undefined, log, vm);
+    expect(r.monitored).toEqual(['edge web-01/nginx.service']);
+    const row = await ctx.db
+      .selectFrom('integrations')
+      .select(['type', 'target'])
+      .where('cluster_id', '=', clusterId)
+      .executeTakeFirstOrThrow();
+    expect(row.type).toBe('nginx');
+    expect(row.target).toMatchObject({ kind: 'native', host: 'web-01', workload: 'nginx.service' });
+  });
+});

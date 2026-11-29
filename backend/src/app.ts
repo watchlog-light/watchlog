@@ -629,8 +629,8 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   let seeding: ReturnType<typeof setInterval> | undefined;
   if (seededServices.length) {
     const seedServices = () =>
-      applySeedServices(systemDb, seededServices, collectors, app.log).catch((err: Error) =>
-        app.log.error({ err: err.message }, 'seed: services not applied'),
+      applySeedServices(systemDb, seededServices, collectors, app.log, victoria).catch(
+        (err: Error) => app.log.error({ err: err.message }, 'seed: services not applied'),
       );
     app.addHook('onReady', async () => {
       await seedServices();
