@@ -20,7 +20,6 @@ import {
   quantileExpr,
   RATE,
   severityOf5xx,
-  T,
   upstreamRows,
   v,
   type LogSel,
@@ -38,6 +37,8 @@ import type {
   Severity,
   StatPanel,
 } from './types.js';
+
+const P = 'integrations.nginx.logs';
 
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 const DAY = 86_400;
@@ -77,7 +78,7 @@ async function itemAlerts(
   const on = new Set(firing.map((f) => f.rule_id));
   return {
     id: 'alerts',
-    title: `${T}.panels.itemAlerts`,
+    title: `${P}.panels.itemAlerts`,
     kind: 'scoped_alerts',
     span: 2,
     state: 'ok',
@@ -90,7 +91,7 @@ async function itemAlerts(
     presets: [
       {
         key: 'r5',
-        nameKey: `${T}.preset.r5`,
+        nameKey: `${P}.preset.r5`,
         metric: 'nginx.5xx.ratio',
         op: '>',
         value: 0.05,
@@ -99,7 +100,7 @@ async function itemAlerts(
       },
       {
         key: 'p95',
-        nameKey: `${T}.preset.p95`,
+        nameKey: `${P}.preset.p95`,
         metric: 'nginx.latency.vs_usual',
         op: '>',
         value: 2,
@@ -110,7 +111,7 @@ async function itemAlerts(
         ? [
             {
               key: 'down',
-              nameKey: `${T}.preset.down`,
+              nameKey: `${P}.preset.down`,
               metric: 'nginx.upstream.down',
               op: '>' as const,
               value: 0,
@@ -157,25 +158,25 @@ export async function sitePage(input: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'tiles',
-      title: `${T}.panels.summary`,
+      title: `${P}.panels.summary`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
-        { id: 'rps', labelKey: `${T}.tile.requests`, value: v(rps), unit: 'per_second' },
+        { id: 'rps', labelKey: `${P}.tile.requests`, value: v(rps), unit: 'per_second' },
         {
           id: '5xx',
-          labelKey: `${T}.tile.r5`,
+          labelKey: `${P}.tile.r5`,
           value: r5v,
           unit: 'ratio',
           ...(severityOf5xx(r5v) ? { severity: severityOf5xx(r5v)! } : {}),
         },
-        { id: 'p95', labelKey: `${T}.tile.p95`, value: v(p95), unit: 'seconds' },
-        { id: 'out', labelKey: `${T}.tile.out`, value: v(out), unit: 'bytes_per_second' },
-        { id: 'hit', labelKey: `${T}.tile.hitShare`, value: v(hit), unit: 'ratio' },
+        { id: 'p95', labelKey: `${P}.tile.p95`, value: v(p95), unit: 'seconds' },
+        { id: 'out', labelKey: `${P}.tile.out`, value: v(out), unit: 'bytes_per_second' },
+        { id: 'hit', labelKey: `${P}.tile.hitShare`, value: v(hit), unit: 'ratio' },
         {
           id: 'cert',
-          labelKey: `${T}.tile.certificates`,
+          labelKey: `${P}.tile.certificates`,
           value: certDays === null ? null : `${certDays} d`,
           ...(certDays !== null && certDays < 14
             ? { severity: (certDays < 3 ? 'critical' : 'warning') as Severity }
@@ -185,7 +186,7 @@ export async function sitePage(input: PageContext): Promise<Panel[]> {
     },
     {
       id: 'classes',
-      title: `${T}.panels.byClass`,
+      title: `${P}.panels.byClass`,
       kind: 'stack',
       span: 1,
       unit: 'per_second',
@@ -194,12 +195,12 @@ export async function sitePage(input: PageContext): Promise<Panel[]> {
     },
     {
       id: 'p95',
-      title: `${T}.panels.p95`,
+      title: `${P}.panels.p95`,
       kind: 'line',
       span: 1,
       unit: 'seconds',
       state: p95s.length ? 'ok' : 'empty',
-      series: [{ nameKey: `${T}.series.p95`, points: pointsOf(p95s[0]) }],
+      series: [{ nameKey: `${P}.series.p95`, points: pointsOf(p95s[0]) }],
     },
     patternTable('urls', pats, true),
     alerts,
@@ -226,42 +227,42 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'tiles',
-      title: `${T}.panels.summary`,
+      title: `${P}.panels.summary`,
       kind: 'stat',
       span: 2,
       state: r ? 'ok' : 'empty',
       tiles: [
-        { id: 'rps', labelKey: `${T}.tile.requests`, value: r?.rps ?? null, unit: 'per_second' },
+        { id: 'rps', labelKey: `${P}.tile.requests`, value: r?.rps ?? null, unit: 'per_second' },
         {
           id: '5xx',
-          labelKey: `${T}.tile.r5`,
+          labelKey: `${P}.tile.r5`,
           value: r?.r5 ?? null,
           unit: 'ratio',
           ...(severityOf5xx(r?.r5 ?? null) ? { severity: severityOf5xx(r!.r5)! } : {}),
         },
         {
           id: '499',
-          labelKey: `${T}.tile.c499share`,
+          labelKey: `${P}.tile.c499share`,
           value: r?.r499 ?? null,
           unit: 'ratio',
           ...((r?.r499 ?? 0) >= 0.01 ? { severity: 'warning' as Severity } : {}),
         },
-        { id: 'p95', labelKey: `${T}.tile.p95`, value: r?.p95 ?? null, unit: 'seconds' },
+        { id: 'p95', labelKey: `${P}.tile.p95`, value: r?.p95 ?? null, unit: 'seconds' },
         {
           id: 'backend',
-          labelKey: `${T}.tile.inBackend`,
+          labelKey: `${P}.tile.inBackend`,
           value: r?.inBackend ?? null,
           unit: 'ratio',
           ...(upstream
-            ? { sub: { key: `${T}.tile.upstreamName`, values: { name: upstream } } }
+            ? { sub: { key: `${P}.tile.upstreamName`, values: { name: upstream } } }
             : {}),
         },
-        { id: 'retried', labelKey: `${T}.tile.retried`, value: r?.retried ?? null, unit: 'ratio' },
+        { id: 'retried', labelKey: `${P}.tile.retried`, value: r?.retried ?? null, unit: 'ratio' },
       ],
     },
     {
       id: 'classes',
-      title: `${T}.panels.byClass`,
+      title: `${P}.panels.byClass`,
       kind: 'stack',
       span: 1,
       unit: 'per_second',
@@ -270,24 +271,24 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'p95',
-      title: `${T}.panels.p95`,
+      title: `${P}.panels.p95`,
       kind: 'line',
       span: 1,
       unit: 'seconds',
       state: p95s.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.p95Pattern` },
-      series: [{ nameKey: `${T}.series.p95`, points: pointsOf(p95s[0]) }],
+      note: { key: `${P}.note.p95Pattern` },
+      series: [{ nameKey: `${P}.series.p95`, points: pointsOf(p95s[0]) }],
     },
     {
       id: 'facts',
-      title: `${T}.panels.patternFacts`,
+      title: `${P}.panels.patternFacts`,
       kind: 'facts',
       span: 2,
       state: 'ok',
       rows: [
-        { labelKey: `${T}.fact.site`, value: site },
-        { labelKey: `${T}.fact.upstream`, value: upstream ?? '—' },
-        { labelKey: `${T}.fact.meanSize`, value: r?.bytes ?? null, unit: 'bytes' },
+        { labelKey: `${P}.fact.site`, value: site },
+        { labelKey: `${P}.fact.upstream`, value: upstream ?? '—' },
+        { labelKey: `${P}.fact.meanSize`, value: r?.bytes ?? null, unit: 'bytes' },
       ],
     },
     alerts,
@@ -434,22 +435,22 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
   const before = v(p95Before);
   const tiles: StatPanel = {
     id: 'tiles',
-    title: `${T}.panels.summary`,
+    title: `${P}.panels.summary`,
     kind: 'stat',
     span: 2,
     state: u ? 'ok' : 'empty',
     tiles: [
-      { id: 'rps', labelKey: `${T}.tile.requests`, value: u?.rps ?? null, unit: 'per_second' },
+      { id: 'rps', labelKey: `${P}.tile.requests`, value: u?.rps ?? null, unit: 'per_second' },
       {
         id: '5xx',
-        labelKey: `${T}.tile.r5`,
+        labelKey: `${P}.tile.r5`,
         value: u?.r5 ?? null,
         unit: 'ratio',
         ...(severityOf5xx(u?.r5 ?? null) ? { severity: severityOf5xx(u!.r5)! } : {}),
         ...(totalReq
           ? {
               sub: {
-                key: `${T}.tile.r502r504`,
+                key: `${P}.tile.r502r504`,
                 values: {
                   a: pct((codeM.get('502') ?? 0) / totalReq),
                   b: pct((codeM.get('504') ?? 0) / totalReq),
@@ -460,46 +461,46 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
       },
       {
         id: 'p95',
-        labelKey: `${T}.tile.p95`,
+        labelKey: `${P}.tile.p95`,
         value: u?.p95 ?? null,
         unit: 'seconds',
         ...(before !== null
-          ? { sub: { key: `${T}.tile.wasBefore`, values: { v: ms(before) } } }
+          ? { sub: { key: `${P}.tile.wasBefore`, values: { v: ms(before) } } }
           : {}),
         ...(u?.p95 && before && u.p95 > 2 * before ? { severity: 'warning' as Severity } : {}),
       },
       {
         id: 'answering',
-        labelKey: `${T}.tile.serversAnswering`,
+        labelKey: `${P}.tile.serversAnswering`,
         value: servers.length ? `${answering} / ${servers.length}` : null,
         ...(down.length
           ? {
               severity: (answering ? 'warning' : 'critical') as Severity,
-              sub: { key: `${T}.tile.refuses`, values: { server: down[0]!.server } },
+              sub: { key: `${P}.tile.refuses`, values: { server: down[0]!.server } },
             }
           : {}),
       },
       {
         id: 'retried',
-        labelKey: `${T}.tile.retriedNext`,
+        labelKey: `${P}.tile.retriedNext`,
         value: u?.retried ?? null,
         unit: 'ratio',
         ...((u?.retried ?? 0) >= 0.05 ? { severity: 'warning' as Severity } : {}),
       },
       {
         id: 'reused',
-        labelKey: `${T}.tile.reused`,
+        labelKey: `${P}.tile.reused`,
         value: v(reused),
         unit: 'ratio',
         sub: {
-          key: (v(reused) ?? 0) >= 0.5 ? `${T}.tile.keepaliveWorks` : `${T}.tile.keepaliveOff`,
+          key: (v(reused) ?? 0) >= 0.5 ? `${P}.tile.keepaliveWorks` : `${P}.tile.keepaliveOff`,
         },
       },
     ],
   };
   const cards: CardsPanel = {
     id: 'servers',
-    title: `${T}.panels.servers`,
+    title: `${P}.panels.servers`,
     kind: 'cards',
     span: 2,
     state: servers.length ? 'ok' : 'empty',
@@ -509,12 +510,12 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
       const link = dstLink(s.dst, ctx);
       return {
         name: s.server,
-        ...(name ? { sub: { key: `${T}.card.backend`, values: { name } } } : {}),
+        ...(name ? { sub: { key: `${P}.card.backend`, values: { name } } } : {}),
         ...(link ? { link } : {}),
         state: {
           key: bad
-            ? `${T}.card.${s.failed >= s.timeout ? 'refusing' : 'timingOut'}`
-            : `${T}.card.answering`,
+            ? `${P}.card.${s.failed >= s.timeout ? 'refusing' : 'timingOut'}`
+            : `${P}.card.answering`,
         },
         ...(bad
           ? { severity: 'critical' as Severity }
@@ -524,13 +525,13 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
         rows: bad
           ? [
               {
-                labelKey: `${T}.card.tried`,
+                labelKey: `${P}.card.tried`,
                 value: s.tries,
                 unit: 'per_second' as const,
                 severity: 'critical' as Severity,
               },
               {
-                labelKey: `${T}.card.failed`,
+                labelKey: `${P}.card.failed`,
                 value: 1,
                 unit: 'ratio' as const,
                 severity: 'critical' as Severity,
@@ -538,9 +539,9 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
               ...(s.cause
                 ? [
                     {
-                      labelKey: `${T}.card.errorLog`,
+                      labelKey: `${P}.card.errorLog`,
                       value: null,
-                      text: { key: `${T}.cause.${s.cause}` },
+                      text: { key: `${P}.cause.${s.cause}` },
                       severity: 'critical' as Severity,
                     },
                   ]
@@ -548,10 +549,10 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
               ...(s.since
                 ? [
                     {
-                      labelKey: `${T}.card.since`,
+                      labelKey: `${P}.card.since`,
                       value: null,
                       text: {
-                        key: `${T}.card.sinceText`,
+                        key: `${P}.card.sinceText`,
                         values: {
                           at: ago(s.since, ctx.now),
                           n: Math.round((s.failed + s.timeout) * 60),
@@ -563,17 +564,17 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
                 : []),
             ]
           : [
-              { labelKey: `${T}.card.requests`, value: s.tries, unit: 'per_second' as const },
+              { labelKey: `${P}.card.requests`, value: s.tries, unit: 'per_second' as const },
               {
-                labelKey: `${T}.card.r5`,
+                labelKey: `${P}.card.r5`,
                 value: s.tries ? s.r5 / s.tries : 0,
                 unit: 'ratio' as const,
                 ...(s.r5 / Math.max(s.tries, 1e-9) >= 0.05
                   ? { severity: 'warning' as Severity }
                   : {}),
               },
-              { labelKey: `${T}.card.p95`, value: s.p95, unit: 'seconds' as const },
-              { labelKey: `${T}.card.connect`, value: s.connect, unit: 'seconds' as const },
+              { labelKey: `${P}.card.p95`, value: s.p95, unit: 'seconds' as const },
+              { labelKey: `${P}.card.connect`, value: s.connect, unit: 'seconds' as const },
             ],
       };
     }),
@@ -585,17 +586,17 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
     cards,
     {
       id: 'phases',
-      title: `${T}.panels.whereTime`,
+      title: `${P}.panels.whereTime`,
       kind: 'line',
       span: 1,
       layout: 'main',
       unit: 'seconds',
       state: phases.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.phases` },
+      note: { key: `${P}.note.phases` },
       series: [...phases]
         .sort((a, b) => order.indexOf(a.labels.phase ?? '') - order.indexOf(b.labels.phase ?? ''))
         .map((r) => ({
-          nameKey: `${T}.phase.${r.labels.phase}`,
+          nameKey: `${P}.phase.${r.labels.phase}`,
           points: r.points,
           ...(r.labels.phase === 'connect' && down.length
             ? { severity: 'critical' as Severity }
@@ -603,7 +604,7 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
         })),
     },
     cause,
-    { ...patternTable('urls', own, true), title: `${T}.panels.urlsToUpstream` },
+    { ...patternTable('urls', own, true), title: `${P}.panels.urlsToUpstream` },
     alerts,
   ];
 }
@@ -626,7 +627,7 @@ function upstreamCause(u: UpRow | undefined, servers: ServerRow[], down: ServerR
       d.cause === 'upstream_refused' ? 'refuses' : d.timeout > d.failed ? 'timesOut' : 'fails';
     const who = dstName(d.dst) ?? backend?.name ?? null;
     text = {
-      key: `${T}.why.server_${kind}${who ? '_backend' : ''}`,
+      key: `${P}.why.server.${kind}${who ? '_backend' : ''}`,
       values: {
         server: d.server,
         since: d.since ? ago(d.since, Date.now()) : '—',
@@ -637,21 +638,21 @@ function upstreamCause(u: UpRow | undefined, servers: ServerRow[], down: ServerR
     };
   } else if ((u?.r5 ?? 0) >= 0.01) {
     text = {
-      key: `${T}.why.answers5xx`,
+      key: `${P}.why.answers5xx`,
       values: { pct: pct(u!.r5), backend: backend?.name ?? u!.name },
     };
   } else if (u && u.p95 !== null && u.p95 > 1) {
-    text = { key: `${T}.why.slow`, values: { p95: ms(u.p95), backend: backend?.name ?? u.name } };
+    text = { key: `${P}.why.slow`, values: { p95: ms(u.p95), backend: backend?.name ?? u.name } };
   }
   return {
     id: 'cause',
-    title: `${T}.panels.probableCause`,
+    title: `${P}.panels.probableCause`,
     kind: 'cause',
     span: 1,
     layout: 'side',
     state: 'ok',
     text,
-    caveat: { key: `${T}.why.caveat` },
+    caveat: { key: `${P}.why.caveat` },
     links,
   };
 }
@@ -679,23 +680,23 @@ export async function clientPage(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'facts',
-      title: `${T}.panels.clientFacts`,
+      title: `${P}.panels.clientFacts`,
       kind: 'facts',
       span: 1,
       state: total ? 'ok' : 'empty',
-      note: { key: `${T}.note.clientKept` },
+      note: { key: `${P}.note.clientKept` },
       rows: [
-        { labelKey: `${T}.fact.site`, value: site },
+        { labelKey: `${P}.fact.site`, value: site },
         {
-          labelKey: `${T}.fact.class`,
+          labelKey: `${P}.fact.class`,
           value: null,
-          text: { key: `${T}.uaClass.${latest?.class ?? 'empty'}` },
+          text: { key: `${P}.uaClass.${latest?.class ?? 'empty'}` },
         },
-        ...(latest?.name ? [{ labelKey: `${T}.fact.crawler`, value: latest.name }] : []),
-        { labelKey: `${T}.fact.mostlyAsks`, value: latest?.pattern ?? '—' },
-        { labelKey: `${T}.fact.requests24h`, value: Math.round(total), unit: 'count' as const },
+        ...(latest?.name ? [{ labelKey: `${P}.fact.crawler`, value: latest.name }] : []),
+        { labelKey: `${P}.fact.mostlyAsks`, value: latest?.pattern ?? '—' },
+        { labelKey: `${P}.fact.requests24h`, value: Math.round(total), unit: 'count' as const },
         {
-          labelKey: `${T}.fact.shareOfSite`,
+          labelKey: `${P}.fact.shareOfSite`,
           value: v(siteTotal) ? total / v(siteTotal)! : null,
           unit: 'ratio' as const,
         },
@@ -703,7 +704,7 @@ export async function clientPage(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'kinds',
-      title: `${T}.panels.clientKinds`,
+      title: `${P}.panels.clientKinds`,
       kind: 'bars',
       span: 1,
       unit: 'count',
@@ -722,7 +723,7 @@ export async function clientPage(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'series',
-      title: `${T}.panels.clientRequests`,
+      title: `${P}.panels.clientRequests`,
       kind: 'stack',
       span: 2,
       unit: 'per_second',

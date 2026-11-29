@@ -16,11 +16,12 @@ import {
   q,
   quantileExpr,
   RATE,
-  T,
   v,
 } from './nginx-logs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { Panel, PageContext, Severity, StatPanel, TablePanel } from './types.js';
+
+const P = 'integrations.nginx.logs';
 
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 
@@ -136,76 +137,76 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
   const seen = new Set(causes.map((c) => c.labels.cause ?? ''));
   const tiles: StatPanel = {
     id: 'codes',
-    title: `${T}.panels.errorTiles`,
+    title: `${P}.panels.errorTiles`,
     kind: 'stat',
     span: 2,
     state: 'ok',
     tiles: [
       {
         id: '502',
-        labelKey: `${T}.tile.c502`,
+        labelKey: `${P}.tile.c502`,
         value: val(c502),
         unit: 'per_second',
-        sub: { key: `${T}.tile.badGateway` },
+        sub: { key: `${P}.tile.badGateway` },
         ...(val(c502) > 0 ? { severity: 'critical' as Severity } : {}),
       },
       {
         id: '504',
-        labelKey: `${T}.tile.c504`,
+        labelKey: `${P}.tile.c504`,
         value: val(c504),
         unit: 'per_second',
-        sub: { key: `${T}.tile.gatewayTimeout` },
+        sub: { key: `${P}.tile.gatewayTimeout` },
         ...(val(c504) > 0 ? { severity: 'critical' as Severity } : {}),
       },
       {
         id: '499',
-        labelKey: `${T}.tile.c499`,
+        labelKey: `${P}.tile.c499`,
         value: val(c499),
         unit: 'per_second',
-        sub: { key: `${T}.tile.gaveUp` },
+        sub: { key: `${P}.tile.gaveUp` },
         ...(val(c499) > 0 ? { severity: 'warning' as Severity } : {}),
       },
       {
         id: 'limited',
-        labelKey: val(c429) > 0 ? `${T}.tile.c429` : `${T}.tile.limited`,
+        labelKey: val(c429) > 0 ? `${P}.tile.c429` : `${P}.tile.limited`,
         value: rateLimited,
         unit: 'per_second',
         sub:
           val(c429) > 0 || val(limited) === 0
-            ? { key: `${T}.tile.rateLimited` }
-            : { key: `${T}.tile.limitedAs503`, values: { n: round(val(c503), 1) } },
+            ? { key: `${P}.tile.rateLimited` }
+            : { key: `${P}.tile.limitedAs503`, values: { n: round(val(c503), 1) } },
       },
       {
         id: '404',
-        labelKey: `${T}.tile.c404`,
+        labelKey: `${P}.tile.c404`,
         value: val(c404),
         unit: 'per_second',
-        sub: { key: `${T}.tile.fromScanners`, values: { n: round(val(scanners404), 1) } },
+        sub: { key: `${P}.tile.fromScanners`, values: { n: round(val(scanners404), 1) } },
       },
       {
         id: 'dropped',
-        labelKey: `${T}.tile.droppedConnections`,
+        labelKey: `${P}.tile.droppedConnections`,
         value: round(val(drops), 0),
         unit: 'count',
-        sub: { key: `${T}.tile.aMinute` },
+        sub: { key: `${P}.tile.aMinute` },
         ...(val(drops) > 0 ? { severity: 'warning' as Severity } : {}),
       },
     ],
   };
   const why: TablePanel = {
     id: 'why',
-    title: `${T}.panels.why`,
+    title: `${P}.panels.why`,
     kind: 'table',
     span: 2,
     state: causes.length ? 'ok' : 'empty',
-    note: { key: `${T}.note.errorLog` },
+    note: { key: `${P}.note.errorLog` },
     columns: [
-      `${T}.col.cause`,
-      `${T}.col.perMinute`,
-      `${T}.col.site`,
-      `${T}.col.upstreamServer`,
-      `${T}.col.firstSeen`,
-      `${T}.col.means`,
+      `${P}.col.cause`,
+      `${P}.col.perMinute`,
+      `${P}.col.site`,
+      `${P}.col.upstreamServer`,
+      `${P}.col.firstSeen`,
+      `${P}.col.means`,
     ],
     clock: [4],
     rows: [...causes]
@@ -217,12 +218,12 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
         const n = c.points[0]?.[1] ?? 0;
         return {
           cells: [
-            `${T}.cause.${l.cause}`,
+            `${P}.cause.${l.cause}`,
             round(n / minutes, n / minutes < 10 ? 1 : 0),
             l.site || '—',
             [l.upstream, l.server].filter(Boolean).join(' · ') || (l.zone ? `zone ${l.zone}` : '—'),
             firstM.get(l.cause ?? '') ?? null,
-            `${T}.means.${l.cause}${l.detail ? `_${l.detail}` : ''}`,
+            `${P}.means.${l.cause}${l.detail ? `_${l.detail}` : ''}`,
           ],
           severity: CAUSE_SEVERITY[l.cause ?? ''] ?? 'warning',
           ...(l.upstream ? { link: itemLink('upstream', l.upstream) } : {}),
@@ -231,7 +232,7 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
   };
   const watched = CAUSES.filter((c) => !seen.has(c));
   why.note = {
-    key: `${T}.note.errorLogWatched`,
+    key: `${P}.note.errorLogWatched`,
     values: { never: watched.length },
   };
   const errs = patterns
@@ -242,12 +243,12 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
     tiles,
     {
       id: 'byCode',
-      title: `${T}.panels.errorsByCode`,
+      title: `${P}.panels.errorsByCode`,
       kind: 'line',
       span: 1,
       unit: 'per_second',
       state: byCode.length ? 'ok' : 'empty',
-      zeroKey: `${T}.zero.noErrors`,
+      zeroKey: `${P}.zero.noErrors`,
       series: byCode
         .sort((a, b) => (a.labels.code ?? '').localeCompare(b.labels.code ?? ''))
         .map((r) => ({
@@ -258,34 +259,34 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'gaveUp',
-      title: `${T}.panels.gaveUpVsLatency`,
+      title: `${P}.panels.gaveUpVsLatency`,
       kind: 'line',
       span: 1,
       unit: 'seconds',
       state: top499 ? 'ok' : 'empty',
       ...(top499
-        ? { note: { key: `${T}.note.onPattern`, values: { pattern: top499.pattern } } }
+        ? { note: { key: `${P}.note.onPattern`, values: { pattern: top499.pattern } } }
         : {}),
-      zeroKey: `${T}.zero.no499`,
+      zeroKey: `${P}.zero.no499`,
       series: [
-        { nameKey: `${T}.series.p95`, points: pointsOf(p95Series[0]), severity: 'warning' },
-        { nameKey: `${T}.series.r499`, points: pointsOf(r499Series[0]) },
+        { nameKey: `${P}.series.p95`, points: pointsOf(p95Series[0]), severity: 'warning' },
+        { nameKey: `${P}.series.r499`, points: pointsOf(r499Series[0]) },
       ],
     },
     why,
     {
       id: 'urls',
-      title: `${T}.panels.urlsErrors`,
+      title: `${P}.panels.urlsErrors`,
       kind: 'table',
       span: 2,
       state: errs.length ? 'ok' : 'empty',
       columns: [
-        `${T}.col.pattern`,
-        `${T}.col.site`,
-        `${T}.col.errorsPerSecond`,
-        `${T}.col.mostly`,
-        `${T}.col.shareOfIts`,
-        `${T}.col.upstream`,
+        `${P}.col.pattern`,
+        `${P}.col.site`,
+        `${P}.col.errorsPerSecond`,
+        `${P}.col.mostly`,
+        `${P}.col.shareOfIts`,
+        `${P}.col.upstream`,
       ],
       rows: errs.slice(0, 10).map(({ p, errs: e }) => ({
         cells: [
@@ -320,11 +321,11 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
     return [
       {
         id: 'needsTimes',
-        title: `${T}.panels.latency`,
+        title: `${P}.panels.latency`,
         kind: 'facts',
         span: 2,
         state: 'needs_permission',
-        missing: { key: `${T}.missing.requestTime` },
+        missing: { key: `${P}.missing.requestTime` },
         rows: [],
       },
     ];
@@ -363,7 +364,7 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'hist',
-      title: `${T}.panels.requestTime`,
+      title: `${P}.panels.requestTime`,
       kind: 'hist',
       span: 1,
       state: total ? 'ok' : 'empty',
@@ -371,40 +372,40 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'percentiles',
-      title: `${T}.panels.latency`,
+      title: `${P}.panels.latency`,
       kind: 'line',
       span: 1,
       unit: 'seconds',
       state: p95.length ? 'ok' : 'empty',
       series: [
-        { nameKey: `${T}.series.p50`, points: pointsOf(p50[0]) },
-        { nameKey: `${T}.series.p95`, points: pointsOf(p95[0]), severity: 'warning' },
-        { nameKey: `${T}.series.p99`, points: pointsOf(p99[0]), severity: 'critical' },
+        { nameKey: `${P}.series.p50`, points: pointsOf(p50[0]) },
+        { nameKey: `${P}.series.p95`, points: pointsOf(p95[0]), severity: 'warning' },
+        { nameKey: `${P}.series.p99`, points: pointsOf(p99[0]), severity: 'critical' },
       ],
     },
     {
       id: 'phases',
-      title: `${T}.panels.whereTime`,
+      title: `${P}.panels.whereTime`,
       kind: 'line',
       span: 2,
       unit: 'seconds',
       state: phases.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.phases` },
+      note: { key: `${P}.note.phases` },
       series: [...phases]
         .sort(
           (a, b) =>
             phaseOrder.indexOf(a.labels.phase ?? '') - phaseOrder.indexOf(b.labels.phase ?? ''),
         )
-        .map((r) => ({ nameKey: `${T}.phase.${r.labels.phase}`, points: r.points })),
+        .map((r) => ({ nameKey: `${P}.phase.${r.labels.phase}`, points: r.points })),
     },
     {
       id: 'slowUrls',
-      title: `${T}.panels.slowest`,
+      title: `${P}.panels.slowest`,
       kind: 'table',
       span: 1,
       state: pats.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.p95Pattern` },
-      columns: [`${T}.col.pattern`, `${T}.col.p95`, `${T}.col.inBackend`],
+      note: { key: `${P}.note.p95Pattern` },
+      columns: [`${P}.col.pattern`, `${P}.col.p95`, `${P}.col.inBackend`],
       rows: pats
         .filter((p) => p.p95 !== null && p.pattern !== 'other')
         .sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0))
@@ -417,7 +418,7 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'slowUpstreams',
-      title: `${T}.panels.slowUpstreams`,
+      title: `${P}.panels.slowUpstreams`,
       kind: 'bars',
       span: 1,
       unit: 'seconds',
@@ -512,39 +513,39 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
   const panels: Panel[] = [
     {
       id: 'tiles',
-      title: `${T}.panels.clientTiles`,
+      title: `${P}.panels.clientTiles`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
         {
           id: 'requests',
-          labelKey: `${T}.tile.requests`,
+          labelKey: `${P}.tile.requests`,
           value: tot,
           unit: 'per_second',
           ...(v(seen) !== null
-            ? { sub: { key: `${T}.tile.fromAddresses`, values: { n: Math.round(v(seen)!) } } }
+            ? { sub: { key: `${P}.tile.fromAddresses`, values: { n: Math.round(v(seen)!) } } }
             : {}),
         },
         {
           id: 'busiest',
-          labelKey: `${T}.tile.busiest`,
+          labelKey: `${P}.tile.busiest`,
           value: off ? null : busiestShare,
           unit: 'ratio',
           sub: off
-            ? { key: `${T}.tile.addressesOff` }
-            : { key: `${T}.tile.ofAll`, values: { addr: busiest?.client ?? '—' } },
+            ? { key: `${P}.tile.addressesOff` }
+            : { key: `${P}.tile.ofAll`, values: { addr: busiest?.client ?? '—' } },
           ...(busiestShare !== null && busiestShare >= 0.25
             ? { severity: 'warning' as Severity }
             : {}),
         },
         {
           id: 'crawlers',
-          labelKey: `${T}.tile.crawlers`,
+          labelKey: `${P}.tile.crawlers`,
           value: share('crawler'),
           unit: 'ratio',
           sub: {
-            key: `${T}.tile.crawlerNames`,
+            key: `${P}.tile.crawlerNames`,
             values: {
               names:
                 crawlers
@@ -556,57 +557,57 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
         },
         {
           id: 'scanners',
-          labelKey: `${T}.tile.scanners`,
+          labelKey: `${P}.tile.scanners`,
           value: off ? null : scanners.length,
           unit: 'count',
-          sub: { key: `${T}.tile.scannersSub` },
+          sub: { key: `${P}.tile.scannersSub` },
           ...(scanners.length ? { severity: 'warning' as Severity } : {}),
         },
         {
           id: 'limited',
-          labelKey: `${T}.tile.rateLimitedAddresses`,
+          labelKey: `${P}.tile.rateLimitedAddresses`,
           value: off ? null : limited.length,
           unit: 'count',
-          sub: { key: `${T}.tile.got429` },
+          sub: { key: `${P}.tile.got429` },
         },
         {
           id: 'tls',
-          labelKey: `${T}.tile.tls`,
+          labelKey: `${P}.tile.tls`,
           value: tlsTop && tlsTotal ? (tlsTop.points[0]?.[1] ?? 0) / tlsTotal : null,
           unit: 'ratio',
           sub: tlsTop
-            ? { key: `${T}.tile.tlsTop`, values: { proto: tlsTop.labels.protocol ?? '' } }
-            : { key: `${T}.tile.noTls` },
+            ? { key: `${P}.tile.tlsTop`, values: { proto: tlsTop.labels.protocol ?? '' } }
+            : { key: `${P}.tile.noTls` },
         },
       ],
     },
   ];
   const note = (e: (typeof all)[number]) => {
     const s404 = ((e.kinds.get('404') ?? 0) + (e.kinds.get('403') ?? 0)) / e.n;
-    if (e.n >= 10 && s404 >= 0.8) return { key: `${T}.client.scanner`, sev: 'warning' as Severity };
+    if (e.n >= 10 && s404 >= 0.8) return { key: `${P}.client.scanner`, sev: 'warning' as Severity };
     if ((e.kinds.get('429') ?? 0) / e.n >= 0.2)
-      return { key: `${T}.client.rateLimited`, sev: 'warning' as Severity };
+      return { key: `${P}.client.rateLimited`, sev: 'warning' as Severity };
     if (sumAll && e.n / sumAll >= 0.25)
-      return { key: `${T}.client.heavy`, sev: 'warning' as Severity };
+      return { key: `${P}.client.heavy`, sev: 'warning' as Severity };
     return null;
   };
   panels.push({
     id: 'busiest',
-    title: `${T}.panels.busiestAddresses`,
+    title: `${P}.panels.busiestAddresses`,
     kind: 'table',
     span: 1,
     layout: 'main',
     state: off ? 'needs_permission' : all.length ? 'ok' : 'empty',
-    ...(off ? { missing: { key: `${T}.missing.clientsOff` } } : {}),
-    note: { key: setting === 'shorten' ? `${T}.note.clientsShort` : `${T}.note.clients` },
+    ...(off ? { missing: { key: `${P}.missing.clientsOff` } } : {}),
+    note: { key: setting === 'shorten' ? `${P}.note.clientsShort` : `${P}.note.clients` },
     columns: [
-      `${T}.col.address`,
-      `${T}.col.class`,
-      `${T}.col.requestsHour`,
-      `${T}.col.share`,
-      `${T}.col.errors`,
-      `${T}.col.mostlyAsks`,
-      `${T}.col.note`,
+      `${P}.col.address`,
+      `${P}.col.class`,
+      `${P}.col.requestsHour`,
+      `${P}.col.share`,
+      `${P}.col.errors`,
+      `${P}.col.mostlyAsks`,
+      `${P}.col.note`,
     ],
     rows: all.slice(0, 50).map((e) => {
       const i = infoM.get(`${e.site}\u0000${e.client}`);
@@ -620,7 +621,7 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
       return {
         cells: [
           e.client,
-          i ? `${T}.uaClass.${i.class}${i.name && i.name !== 'other' ? `|${i.name}` : ''}` : '—',
+          i ? `${P}.uaClass.${i.class}${i.name && i.name !== 'other' ? `|${i.name}` : ''}` : '—',
           Math.round(e.n),
           sumAll ? `${pct(e.n / sumAll)}%` : null,
           errN ? `${pct(errN / e.n)}%${worst ? ` ${worst[0]}` : ''}` : '0%',
@@ -634,15 +635,15 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
   });
   panels.push({
     id: 'classes',
-    title: `${T}.panels.whoSends`,
+    title: `${P}.panels.whoSends`,
     kind: 'bars',
     span: 1,
     layout: 'side',
     unit: 'ratio',
     state: classTotal ? 'ok' : 'empty',
-    note: { key: `${T}.note.uaClasses` },
+    note: { key: `${P}.note.uaClasses` },
     items: CLASS_ORDER.filter((c) => (classM.get(c) ?? 0) > 0).map((c) => ({
-      label: `${T}.uaClass.${c}`,
+      label: `${P}.uaClass.${c}`,
       value: classTotal ? (classM.get(c) ?? 0) / classTotal : 0,
     })),
   });
@@ -709,40 +710,40 @@ export async function cacheTab(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'tiles',
-      title: `${T}.panels.cacheTiles`,
+      title: `${P}.panels.cacheTiles`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
         {
           id: 'hit',
-          labelKey: `${T}.tile.hitShare`,
+          labelKey: `${P}.tile.hitShare`,
           value: h,
           unit: 'ratio',
-          ...(hu !== null ? { sub: { key: `${T}.tile.usualDay`, values: { pct: pct(hu) } } } : {}),
+          ...(hu !== null ? { sub: { key: `${P}.tile.usualDay`, values: { pct: pct(hu) } } } : {}),
           ...(h !== null && hu !== null && h < hu / 2 ? { severity: 'warning' as Severity } : {}),
         },
         ...zones.map((z) => ({
           id: `zone-${z.labels.zone}`,
-          labelKey: `${T}.tile.cacheZone`,
+          labelKey: `${P}.tile.cacheZone`,
           value: z.points[0]?.[1] ?? null,
           unit: 'bytes' as const,
-          sub: { key: `${T}.tile.zoneMax`, values: { zone: z.labels.zone ?? '' } },
+          sub: { key: `${P}.tile.zoneMax`, values: { zone: z.labels.zone ?? '' } },
         })),
       ],
     },
     {
       id: 'hitShare',
-      title: `${T}.panels.hitShare`,
+      title: `${P}.panels.hitShare`,
       kind: 'line',
       span: 1,
       unit: 'ratio',
       state: hitSeries.length ? 'ok' : 'empty',
-      series: [{ nameKey: `${T}.series.hit`, points: pointsOf(hitSeries[0]) }],
+      series: [{ nameKey: `${P}.series.hit`, points: pointsOf(hitSeries[0]) }],
     },
     {
       id: 'byStatus',
-      title: `${T}.panels.cacheByStatus`,
+      title: `${P}.panels.cacheByStatus`,
       kind: 'stack',
       span: 1,
       unit: 'per_second',
@@ -751,11 +752,11 @@ export async function cacheTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'sites',
-      title: `${T}.panels.cacheBySite`,
+      title: `${P}.panels.cacheBySite`,
       kind: 'table',
       span: 2,
       state: sites.length ? 'ok' : 'empty',
-      columns: [`${T}.col.site`, ...cols.map((c) => `${T}.cache.${c}`)],
+      columns: [`${P}.col.site`, ...cols.map((c) => `${P}.cache.${c}`)],
       rows: group(sites, (l) => l.site ?? '').map(([k, e]) => ({
         cells: [k, ...row(e)],
         link: itemLink('site', k),
@@ -763,12 +764,12 @@ export async function cacheTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'urls',
-      title: `${T}.panels.cacheByUrl`,
+      title: `${P}.panels.cacheByUrl`,
       kind: 'table',
       span: 2,
       state: pats.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.cacheTop` },
-      columns: [`${T}.col.pattern`, ...cols.map((c) => `${T}.cache.${c}`)],
+      note: { key: `${P}.note.cacheTop` },
+      columns: [`${P}.col.pattern`, ...cols.map((c) => `${P}.cache.${c}`)],
       rows: group(pats, (l) => `${l.site} ${l.pattern}`)
         .slice(0, 20)
         .map(([k, e]) => ({
@@ -829,29 +830,29 @@ export async function workersTab(ctx: PageContext, stubPanels: Panel[]): Promise
     if ((p[1] ?? 0) >= 0.5)
       events.push({
         at: p[0],
-        text: { key: `${T}.event.reload` },
-        sourceKey: `${T}.source.errorLog`,
+        text: { key: `${P}.event.reload` },
+        sourceKey: `${P}.source.errorLog`,
       });
   for (const p of pointsOf(emerg[0]))
     if ((p[1] ?? 0) >= 0.5)
       events.push({
         at: p[0],
-        text: { key: `${T}.event.emerg` },
-        sourceKey: `${T}.source.errorLog`,
+        text: { key: `${P}.event.emerg` },
+        sourceKey: `${P}.source.errorLog`,
         severity: 'critical',
       });
   const gauges: Panel = {
     id: 'limits',
-    title: `${T}.panels.limits`,
+    title: `${P}.panels.limits`,
     kind: 'gauge',
     span: 1,
     state: wcap !== null || v(limit) !== null ? 'ok' : 'empty',
-    note: { key: `${T}.note.limits` },
+    note: { key: `${P}.note.limits` },
     items: [
       ...(wcap !== null && v(active) !== null
         ? [
             {
-              labelKey: `${T}.gauge.workerConnections`,
+              labelKey: `${P}.gauge.workerConnections`,
               value: v(active)!,
               max: wcap,
               unit: 'count' as const,
@@ -861,7 +862,7 @@ export async function workersTab(ctx: PageContext, stubPanels: Panel[]): Promise
       ...(v(files) !== null && v(limit)
         ? [
             {
-              labelKey: `${T}.gauge.openFiles`,
+              labelKey: `${P}.gauge.openFiles`,
               value: v(files)!,
               max: v(limit)!,
               unit: 'count' as const,
@@ -875,62 +876,62 @@ export async function workersTab(ctx: PageContext, stubPanels: Panel[]): Promise
     gauges,
     {
       id: 'procTiles',
-      title: `${T}.panels.processes`,
+      title: `${P}.panels.processes`,
       kind: 'stat',
       span: 1,
       state: 'ok',
       tiles: [
         {
           id: 'reloads',
-          labelKey: `${T}.tile.reloads`,
+          labelKey: `${P}.tile.reloads`,
           value: Math.round(v(reloads) ?? 0),
           unit: 'count',
         },
-        { id: 'restarts', labelKey: `${T}.tile.restarts`, value: v(restarts) ?? 0, unit: 'count' },
+        { id: 'restarts', labelKey: `${P}.tile.restarts`, value: v(restarts) ?? 0, unit: 'count' },
         {
           id: 'old',
-          labelKey: `${T}.tile.oldWorkers`,
+          labelKey: `${P}.tile.oldWorkers`,
           value: v(old),
           unit: 'seconds',
           ...((v(old) ?? 0) > 300 ? { severity: 'warning' as Severity } : {}),
-          sub: { key: `${T}.tile.oldWorkersSub` },
+          sub: { key: `${P}.tile.oldWorkersSub` },
         },
       ],
     },
     {
       id: 'workers',
-      title: `${T}.panels.workers`,
+      title: `${P}.panels.workers`,
       kind: 'line',
       span: 1,
       unit: 'count',
       state: workers.length ? 'ok' : 'empty',
       series: workers.map((r) => ({
-        nameKey: `${T}.workers.${r.labels.state}`,
+        nameKey: `${P}.workers.${r.labels.state}`,
         points: r.points,
         ...(r.labels.state === 'shutting_down' ? { severity: 'warning' as Severity } : {}),
       })),
     },
     {
       id: 'cpu',
-      title: `${T}.panels.cpu`,
+      title: `${P}.panels.cpu`,
       kind: 'line',
       span: 1,
       unit: 'cores',
       state: cpu.length ? 'ok' : 'empty',
-      series: [{ nameKey: `${T}.series.cpu`, points: pointsOf(cpu[0]) }],
+      series: [{ nameKey: `${P}.series.cpu`, points: pointsOf(cpu[0]) }],
     },
     {
       id: 'memory',
-      title: `${T}.panels.memory`,
+      title: `${P}.panels.memory`,
       kind: 'line',
       span: 1,
       unit: 'bytes',
       state: mem.length ? 'ok' : 'empty',
-      series: [{ nameKey: `${T}.series.memory`, points: pointsOf(mem[0]) }],
+      series: [{ nameKey: `${P}.series.memory`, points: pointsOf(mem[0]) }],
     },
     {
       id: 'events',
-      title: `${T}.panels.reloadEvents`,
+      title: `${P}.panels.reloadEvents`,
       kind: 'timeline',
       span: 2,
       state: events.length ? 'ok' : 'empty',
@@ -971,12 +972,12 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'protocols',
-      title: `${T}.panels.protocols`,
+      title: `${P}.panels.protocols`,
       kind: 'bars',
       span: 1,
       unit: 'ratio',
       state: total ? 'ok' : (valueOf(has) ?? 0) ? 'empty' : 'needs_permission',
-      ...((valueOf(has) ?? 0) ? {} : { missing: { key: `${T}.missing.sslProtocol` } }),
+      ...((valueOf(has) ?? 0) ? {} : { missing: { key: `${P}.missing.sslProtocol` } }),
       items: [...protos]
         .sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))
         .map((r) => ({
@@ -989,7 +990,7 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'ciphers',
-      title: `${T}.panels.ciphers`,
+      title: `${P}.panels.ciphers`,
       kind: 'bars',
       span: 1,
       unit: 'per_second',
@@ -998,11 +999,11 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'bySite',
-      title: `${T}.panels.protocolsBySite`,
+      title: `${P}.panels.protocolsBySite`,
       kind: 'table',
       span: 2,
       state: siteM.size ? 'ok' : 'empty',
-      columns: [`${T}.col.site`, ...names],
+      columns: [`${P}.col.site`, ...names],
       rows: [...siteM.entries()].map(([site, m]) => {
         const t = [...m.values()].reduce((a, b) => a + b, 0);
         return {
@@ -1013,12 +1014,12 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'certs',
-      title: `${T}.panels.certificates`,
+      title: `${P}.panels.certificates`,
       kind: 'table',
       span: 1,
       state: certs.length ? 'ok' : 'empty',
-      note: { key: `${T}.note.certs` },
-      columns: [`${T}.col.site`, `${T}.col.subject`, `${T}.col.expires`],
+      note: { key: `${P}.note.certs` },
+      columns: [`${P}.col.site`, `${P}.col.subject`, `${P}.col.expires`],
       rows: certs
         .sort((a, b) => (a.points[0]?.[1] ?? 0) - (b.points[0]?.[1] ?? 0))
         .map((c) => {
@@ -1031,14 +1032,14 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
     },
     {
       id: 'handshakes',
-      title: `${T}.panels.handshakes`,
+      title: `${P}.panels.handshakes`,
       kind: 'line',
       span: 1,
       unit: 'count',
       state: 'ok',
-      note: { key: `${T}.note.handshakes` },
-      zeroKey: `${T}.zero.noHandshakeFailures`,
-      series: [{ nameKey: `${T}.series.perMinute`, points: pointsOf(hs[0]) }],
+      note: { key: `${P}.note.handshakes` },
+      zeroKey: `${P}.zero.noHandshakeFailures`,
+      series: [{ nameKey: `${P}.series.perMinute`, points: pointsOf(hs[0]) }],
     },
   ];
 }
@@ -1100,28 +1101,28 @@ export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
   const panels: Panel[] = [
     {
       id: 'reads',
-      title: `${T}.panels.reads`,
+      title: `${P}.panels.reads`,
       kind: 'table',
       span: 2,
       state: info.length ? 'ok' : 'empty',
       note: {
-        key: `${T}.note.reads`,
+        key: `${P}.note.reads`,
         values: { lines: Math.round(v(lines) ?? 0), sampled: pct(v(sampled) ?? 0) },
       },
-      columns: [`${T}.col.what`, `${T}.col.state`],
+      columns: [`${P}.col.what`, `${P}.col.state`],
       rows: [
         ...info.map((i) => ({
           cells: [
-            i.labels.path || `${T}.log.${i.labels.log}`,
-            `${T}.state.${i.labels.state}${i.labels.format ? `|${i.labels.format}` : ''}`,
+            i.labels.path || `${P}.log.${i.labels.log}`,
+            `${P}.state.${i.labels.state}${i.labels.format ? `|${i.labels.format}` : ''}`,
           ],
           ...(i.labels.state === 'reading' ? {} : { severity: 'warning' as Severity }),
         })),
         ...modules
           .filter((m) => m.labels.module !== 'stub_status')
-          .map((m) => ({ cells: [`${T}.module.${m.labels.module}`, `${T}.state.detected`] })),
+          .map((m) => ({ cells: [`${P}.module.${m.labels.module}`, `${P}.state.detected`] })),
         ...VARS.map((x) => ({
-          cells: [`$${x.v}`, (hasM.get(x.v) ?? 0) ? `${T}.state.present` : `${T}.costs.${x.key}`],
+          cells: [`$${x.v}`, (hasM.get(x.v) ?? 0) ? `${P}.state.present` : `${P}.costs.${x.key}`],
           ...((hasM.get(x.v) ?? 0) ? {} : { severity: 'warning' as Severity }),
         })),
       ],
@@ -1130,36 +1131,36 @@ export async function connectionLogPanels(ctx: PageContext): Promise<Panel[]> {
   if (missing.length || !access)
     panels.push({
       id: 'format',
-      title: `${T}.panels.logFormat`,
+      title: `${P}.panels.logFormat`,
       kind: 'code',
       span: 2,
       state: 'ok',
-      lead: { key: t.kind === 'workload' ? `${T}.code.leadK8s` : `${T}.code.lead` },
+      lead: { key: t.kind === 'workload' ? `${P}.code.leadK8s` : `${P}.code.lead` },
       code: `${LOG_FORMAT}\naccess_log /var/log/nginx/access.log watchlog;\n\n# then, yourself:\n${reload}`,
-      foot: { key: `${T}.code.foot` },
+      foot: { key: `${P}.code.foot` },
       setting: [
         {
-          labelKey: `${T}.setting.clients`,
-          value: { key: `${T}.setting.${setting}` },
-          link: { href: '/settings#privacy', key: `${T}.setting.change` },
+          labelKey: `${P}.setting.clients`,
+          value: { key: `${P}.setting.${setting}` },
+          link: { href: '/settings#privacy', key: `${P}.setting.change` },
         },
       ],
     });
   else
     panels.push({
       id: 'privacy',
-      title: `${T}.panels.privacy`,
+      title: `${P}.panels.privacy`,
       kind: 'code',
       span: 2,
       state: 'ok',
-      lead: { key: `${T}.code.allPresent` },
+      lead: { key: `${P}.code.allPresent` },
       code: `# ${reload}`,
-      foot: { key: `${T}.code.foot` },
+      foot: { key: `${P}.code.foot` },
       setting: [
         {
-          labelKey: `${T}.setting.clients`,
-          value: { key: `${T}.setting.${setting}` },
-          link: { href: '/settings#privacy', key: `${T}.setting.change` },
+          labelKey: `${P}.setting.clients`,
+          value: { key: `${P}.setting.${setting}` },
+          link: { href: '/settings#privacy', key: `${P}.setting.change` },
         },
       ],
     });
