@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# cosign at the pinned release (ADR-250). The binary comes from the Actions cache when it is
+# there, so a release doesn't depend on GitHub's release download; otherwise the installer
+# downloads and verifies it, with one retry. A cache is readable from the ref that wrote it
+# and from main: main's runs (verify-release, dispatched there) fill it for the tags.
+name: cosign
+description: Install cosign at the pinned release, from the Actions cache when it is there
+inputs:
+  release:
+    description: cosign release
+    default: v2.5.0
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cosign
+        key: cosign-${{ inputs.release }}-${{ runner.os }}-${{ runner.arch }}
+    - id: install
+      if: steps.cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: sigstore/cosign-installer@v3
+      with:
+        cosign-release: ${{ inputs.release }}
+        install-dir: ~/.cosign
+    - if: steps.cache.outputs.cache-hit != 'true' && steps.install.outcome == 'failure'
+      shell: bash
+      run: sleep 20
+    - if: steps.cache.outputs.cache-hit != 'true' && steps.install.outcome == 'failure'
+      uses: sigstore/cosign-installer@v3
+      with:
+        cosign-release: ${{ inputs.release }}
+        install-dir: ~/.cosign
+    - shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+      run: |
+        echo "$HOME/.cosign" >> "$GITHUB_PATH"
+        "$HOME/.cosign/cosign" version 2>&1 | grep -q "GitVersion: *$RELEASE" || { "$HOME/.cosign/cosign" version; echo "not cosign $RELEASE"; exit 1; }

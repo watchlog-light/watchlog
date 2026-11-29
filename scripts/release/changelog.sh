@@ -11,7 +11,7 @@ version="${tag#v}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 ref="${2:-$(git rev-parse -q --verify "refs/tags/$tag" >/dev/null && echo "$tag" || echo HEAD)}"
-prev="$(git describe --tags --abbrev=0 --match 'v*.*.*' "$ref^" 2>/dev/null || true)"
+prev="$(git describe --tags --abbrev=0 --match 'v*.*.*' --exclude 'v*-dryrun.*' "$ref^" 2>/dev/null || true)"
 range="${prev:+$prev..}$ref"
 repo="https://github.com/watchlog-light/watchlog"
 

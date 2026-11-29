@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Deletes what a release dry run (a v0.0.0-dryrun.N tag, ADR-250) pushed to GHCR: for each
+# image and chart, the version tagged 0.0.0-dryrun.N, the manifests it lists, the
+# per-architecture images its Release run pushed by digest (from that run's digests
+# artifacts) and their manifests, and the cosign signatures of all of them. It refuses any
+# other version, and any version that also carries a tag other than the dry run's or a
+# signature's, so a real release can't be touched. The git tag is deleted by hand.
+name: Release dry-run cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The dry run's version, 0.0.0-dryrun.N
+        required: true
+      run-id:
+        description: The Release run that built it
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read # the run's digests artifacts
+      packages: write # delete package versions
+    env:
+      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.run-id }}
+      GH_TOKEN: ${{ github.token }}
+      ORG: watchlog-light
+      REGISTRY: ghcr.io/watchlog-light
+      DELETE: gh api -X DELETE
+    steps:
+      - name: A dry-run version only
+        run: '[[ "$VERSION" =~ ^0\.0\.0-dryrun\.[0-9]+$ ]] || { echo "not a dry-run version: $VERSION"; exit 1; }'
+      - name: The run's per-architecture digests
+        run: gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -p 'digests-*' -D digests && find digests -type f | sort
+      - name: Delete the dry run's versions
+        run: |
+          children() { docker buildx imagetools inspect --raw "$1" 2>/dev/null | jq -r '.manifests[]?.digest' || true; }
+          fail=0
+          for pkg in agent cluster-agent integrations backend web charts/watchlog charts/watchlog-agent; do
+            enc=${pkg//\//%2F}
+            versions=$(gh api --paginate "/orgs/$ORG/packages/container/$enc/versions?per_page=100" | jq -s 'add')
+            tagged=$(jq -r --arg v "$VERSION" '.[] | select(any(.metadata.container.tags[]; . == $v)) | .name' <<<"$versions")
+            [ -n "$tagged" ] || { echo "$pkg: nothing tagged $VERSION"; continue; }
+            targets=("$tagged")
+            if [[ "$pkg" != charts/* ]]; then
+              for d in $(cat digests/*/"$pkg"-* 2>/dev/null); do targets+=("$d"); done
+              for d in "${targets[@]}"; do for c in $(children "$REGISTRY/$pkg@$d"); do targets+=("$c"); done; done
+            fi
+            sigs=()
+            for d in "${targets[@]}"; do sigs+=("sha256-${d#sha256:}.sig"); done
+            ids=$(jq -r --argjson digests "$(printf '%s\n' "${targets[@]}" | jq -R . | jq -s .)" \
+              --argjson sigs "$(printf '%s\n' "${sigs[@]}" | jq -R . | jq -s .)" --arg v "$VERSION" '
+              .[] | . as $ver | ($ver.metadata.container.tags) as $tags
+              | select(any($digests[]; . == $ver.name) or any($tags[]; . as $t | any($sigs[]; . == $t)))
+              | if any($tags[]; . as $t | ($t != $v) and (any($sigs[]; . == $t) | not))
+                then "REFUSE \($ver.id) \($ver.name) \($tags | join(","))" else "\($ver.id) \($ver.name) \($tags | join(","))" end' <<<"$versions" | sort -u)
+            # All or nothing per package: one refused version leaves the whole package alone.
+            if grep -q '^REFUSE ' <<<"$ids"; then
+              sed -n "s|^REFUSE \([0-9]*\) \(.*\)|$pkg: refusing version \1, \2: it carries another tag; nothing deleted here|p" <<<"$ids"
+              fail=1
+              continue
+            fi
+            while read -r id name tags; do
+              [ -n "$id" ] || continue
+              $DELETE "/orgs/$ORG/packages/container/$enc/versions/$id" && echo "$pkg: deleted $name ${tags:+($tags)}" || fail=1
+            done <<<"$ids"
+          done
+          exit $fail

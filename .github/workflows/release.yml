@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Release: on a tag vX.Y.Z on main, builds multi-arch images, pushes
-# them to ghcr.io/watchlog-light/*, signs them with cosign (keyless, this workflow's
-# OIDC identity), packages both Helm charts and pushes them to GHCR as OCI artifacts
-# (signed too), and creates the GitHub release with notes from
-# scripts/release/changelog.sh. Nothing here runs on branches or pull requests.
+# Release: on a tag vX.Y.Z on main whose CI passed, builds the images for linux/amd64 and
+# linux/arm64, each architecture on its own runner (no emulation), pushes them by digest,
+# joins them into the multi-platform images ghcr.io/watchlog-light/*:<version> and :latest,
+# signs them with cosign (keyless, this workflow's OIDC identity), pushes both Helm charts to
+# GHCR as OCI artifacts (signed too), builds the server tarballs and packages (signed
+# SHA256SUMS), and creates the GitHub release with notes from scripts/release/changelog.sh.
+# Nothing here runs on branches or pull requests. Timings and the design: ADR-250.
+#
+# Dry run: a tag v0.0.0-dryrun.N (on any commit) runs all of it at version 0.0.0-dryrun.N:
+# images and charts are pushed and signed under that version only (never `latest`), the CI
+# gate only reports, and no GitHub release is created. Delete what it pushed afterwards with
+# the "Release dry-run cleanup" workflow, and the tag with `git push --delete origin <tag>`.
 name: Release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v0.0.0-dryrun.[0-9]+'
 
 permissions:
   contents: read
@@ -22,10 +31,15 @@ env:
 
 jobs:
   check:
-    name: Tag is a release of main
+    name: Tag is a release of main, CI passed on it
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # CI's runs on this commit
     outputs:
       version: ${{ steps.version.outputs.version }}
+      dryrun: ${{ steps.version.outputs.dryrun }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,45 +47,152 @@ jobs:
       - id: version
         name: Version from the tag
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_REF_NAME is not on main"; exit 1; }
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          version=${GITHUB_REF_NAME#v}
+          dryrun=false
+          [[ "$version" =~ ^0\.0\.0-dryrun\.[0-9]+$ ]] && dryrun=true
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            [ "$dryrun" = true ] || { echo "$GITHUB_REF_NAME is not on main"; exit 1; }
+            echo "::notice::dry run of a commit that is not on main"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dryrun=$dryrun" >> "$GITHUB_OUTPUT"
+      # The tests, lint, image smoke tests and budgets ran in CI on this same commit; they are
+      # not run again here, CI's verdict is checked instead.
+      - name: CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.version.outputs.dryrun == 'true' && '--report-only' || '' }}
+        run: scripts/release/ci-green.sh "$GITHUB_SHA" $MODE
 
-  images:
-    name: Image (${{ matrix.image }})
+  # The three agent images come from one Dockerfile whose build stage compiles all three
+  # binaries: one job per architecture builds that stage once (the second and third targets
+  # reuse it from the builder) and pushes each image by digest. Every target gets the ee
+  # context; the agent's and cluster-agent's binaries don't use it (GOWORK=off) and are
+  # byte-identical without it.
+  agents:
+    name: Agent images (linux/${{ matrix.arch }})
     needs: check
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-      id-token: write # cosign keyless signing
     strategy:
       fail-fast: true
       matrix:
         include:
-          - image: agent
-            context: agent
-            dockerfile: agent/Dockerfile
-            target: agent
-          - image: cluster-agent
-            context: agent
-            dockerfile: agent/Dockerfile
-            target: cluster-agent
-          - image: integrations
-            context: agent
-            dockerfile: agent/Dockerfile
-            target: integrations
-            # ADR-232: with ee/collector's packages (the `ee` stage of agent/Dockerfile).
-            contexts: ee=ee
-          - image: backend
-            context: .
-            dockerfile: backend/Dockerfile
-          - image: web
-            context: .
-            dockerfile: web/Dockerfile
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      # The backend's native modules are installed for arm64 under emulation (ADR-026).
-      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: agent
+        name: agent
+        uses: docker/build-push-action@v7
+        with:
+          context: agent
+          file: agent/Dockerfile
+          build-contexts: ee=ee
+          target: agent
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/agent,push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=agents-${{ matrix.arch }}
+      - id: cluster-agent
+        name: cluster-agent
+        uses: docker/build-push-action@v7
+        with:
+          context: agent
+          file: agent/Dockerfile
+          build-contexts: ee=ee
+          target: cluster-agent
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/cluster-agent,push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
+      - id: integrations
+        name: integrations (ADR-232, with ee/collector)
+        uses: docker/build-push-action@v7
+        with:
+          context: agent
+          file: agent/Dockerfile
+          build-contexts: ee=ee
+          target: integrations
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/integrations,push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
+          # A cache written by a tag is readable only by that tag's runs (a re-run); the
+          # cache a release reads is main's. ignore-error: a cache upload never fails a release.
+          cache-to: type=gha,mode=max,scope=agents-${{ matrix.arch }},ignore-error=true
+      - name: Record the digests
+        run: |
+          mkdir -p digests
+          echo "${{ steps.agent.outputs.digest }}" > "digests/agent-${{ matrix.arch }}"
+          echo "${{ steps.cluster-agent.outputs.digest }}" > "digests/cluster-agent-${{ matrix.arch }}"
+          echo "${{ steps.integrations.outputs.digest }}" > "digests/integrations-${{ matrix.arch }}"
+          head digests/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-agents-${{ matrix.arch }}
+          path: digests/*
+
+  # The TypeScript is compiled once per job on its own architecture; only the production
+  # dependencies (the native modules, ADR-026) differ between the two.
+  backend:
+    name: Backend image (linux/${{ matrix.arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v3
         with:
@@ -79,47 +200,135 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: build
-        name: Build and push linux/amd64 and linux/arm64
+        name: backend
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          build-contexts: ${{ matrix.contexts }}
-          target: ${{ matrix.target }}
-          platforms: linux/amd64,linux/arm64
-          push: true
+          context: .
+          file: backend/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/backend,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ matrix.image }}:${{ needs.check.outputs.version }}
-            ${{ env.REGISTRY }}/${{ matrix.image }}:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+            org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=AGPL-3.0-only
           build-args: |
-            VERSION=${{ needs.check.outputs.version }}
+            VERSION=${{ env.VERSION }}
             COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-      - uses: sigstore/cosign-installer@v3
+          # CI on main writes the same scope from the same build (per architecture, on the
+          # same runner type), so a release after CI on its commit reuses CI's layers.
+          cache-from: type=gha,scope=backend-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=backend-${{ matrix.arch }},ignore-error=true
+      - name: Record the digest
+        run: |
+          mkdir -p digests
+          echo "${{ steps.build.outputs.digest }}" > "digests/backend-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
         with:
-          cosign-release: v2.5.0
-      - name: Sign the image (keyless)
-        run: cosign sign --yes "$REGISTRY/${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+          name: digests-backend-${{ matrix.arch }}
+          path: digests/*
 
-  charts:
-    name: Helm charts
-    needs: [check, images]
+  # The dashboard is static files, the same for every platform: built once here and copied
+  # into the runtime image of both platforms (that stage runs nothing, so no emulation). A
+  # second runner would only rebuild the same files.
+  web:
+    name: Web image (linux/amd64, linux/arm64)
+    needs: check
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        name: web
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.REGISTRY }}/web,push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
+          # CI on main writes this scope from the same build stage.
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web,ignore-error=true
+      - name: Record the digest
+        run: |
+          mkdir -p digests
+          echo "${{ steps.build.outputs.digest }}" > digests/web-multi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-web
+          path: digests/*
+
+  # Independent of the images: runs beside them.
+  prepare:
+    name: Charts and release notes
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Package both charts at the release version
         run: scripts/release/package-charts.sh "${{ needs.check.outputs.version }}" dist/charts
+      - name: Release notes
+        run: scripts/release/changelog.sh "$GITHUB_REF_NAME" > dist/notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: charts
+          path: dist/charts/*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: dist/notes.md
+
+  # Joins each image's per-architecture digests into one multi-platform image, tags it,
+  # checks it has both platforms and their provenance and SBOM, and signs it; then pushes and
+  # signs the charts, which name the images' tag.
+  publish:
+    name: Publish and sign (images, charts)
+    needs: [check, agents, backend, web, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      DRYRUN: ${{ needs.check.outputs.dryrun }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: digests
+      - uses: actions/download-artifact@v4
+        with:
+          name: charts
+          path: charts
       # cosign reads Docker's credentials, not Helm's registry login: without this it
       # cannot fetch the chart it signs (v0.1.0's first run failed here).
       - uses: docker/login-action@v3
@@ -127,15 +336,43 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: sigstore/cosign-installer@v3
+      # Only the local actions (the cosign step); nothing here builds from the source.
+      - uses: actions/checkout@v7
         with:
-          cosign-release: v2.5.0
-      - name: Push to GHCR as OCI artifacts and sign them
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/cosign
+      - name: Tag the multi-platform images and sign them
+        run: |
+          publish() {
+            local image=$1 sources=() tags=() raw platforms attest digest f
+            for f in digests/"$image"-*; do sources+=("$REGISTRY/$image@$(cat "$f")"); done
+            tags=(-t "$REGISTRY/$image:$VERSION")
+            [ "$DRYRUN" = true ] || tags+=(-t "$REGISTRY/$image:latest")
+            docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+            raw=$(docker buildx imagetools inspect --raw "$REGISTRY/$image:$VERSION")
+            platforms=$(jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")' <<<"$raw")
+            attest=$(jq '[.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length' <<<"$raw")
+            [ "$platforms" = amd64,arm64 ] && [ "$attest" = 2 ] || { echo "$image: platforms '$platforms', $attest attestation manifests"; return 1; }
+            digest=$(docker buildx imagetools inspect "$REGISTRY/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+            cosign sign --yes "$REGISTRY/$image@$digest"
+            echo "$image:$VERSION = $digest (linux/amd64, linux/arm64, provenance and SBOM for each), signed"
+          }
+          pids=()
+          for image in agent cluster-agent integrations backend web; do
+            publish "$image" > "publish-$image.log" 2>&1 &
+            pids+=("$!")
+          done
+          fail=0
+          for i in "${!pids[@]}"; do wait "${pids[$i]}" || fail=1; done
+          for image in agent cluster-agent integrations backend web; do echo "::group::$image"; cat "publish-$image.log"; echo "::endgroup::"; done
+          grep -h ' = sha256:' publish-*.log >> "$GITHUB_STEP_SUMMARY" || true
+          exit $fail
+      - name: Push the charts to GHCR as OCI artifacts and sign them
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for tgz in dist/charts/*.tgz; do
+          for tgz in charts/*.tgz; do
             out=$(helm push "$tgz" "oci://$REGISTRY/charts" 2>&1)
             echo "$out"
             ref=$(sed -nE 's/^Pushed: ([^ ]+):.*/\1/p' <<<"$out")
@@ -143,28 +380,25 @@ jobs:
             if [ -z "$ref" ] || [ -z "$digest" ]; then echo "no digest for $tgz"; exit 1; fi
             cosign sign --yes "$ref@$digest"
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: charts
-          path: dist/charts/*.tgz
 
   servers:
     name: Server install (tarballs, deb, rpm)
     needs: [check]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      # The same Go and cache key as CI's Go job, so main's module and build cache restore here.
+      - uses: actions/setup-go@v7
         with:
           go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.mod
       - name: Build the tarballs, packages and checksums (ADR-209)
         run: deploy/linux/build.sh "${{ needs.check.outputs.version }}" dist/servers
-      - uses: sigstore/cosign-installer@v3
-        with:
-          cosign-release: v2.5.0
+      - uses: ./.github/actions/cosign
       - name: Sign the checksums (keyless; install.sh verifies it where cosign is installed)
         run: cosign sign-blob --yes --bundle dist/servers/SHA256SUMS.sigstore.json dist/servers/SHA256SUMS
       - uses: actions/upload-artifact@v4
@@ -174,27 +408,37 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [check, images, charts, servers]
+    needs: [check, publish, servers, prepare]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: charts
-          path: dist/charts
-      - uses: actions/download-artifact@v4
-        with:
-          name: servers
-          path: dist/servers
-      - name: Release notes
-        run: scripts/release/changelog.sh "$GITHUB_REF_NAME" > dist/notes.md
-      - name: Create the release with the charts attached
+          pattern: '{charts,servers,notes}'
+          path: dist
+      - name: Create the release with the charts and server assets attached
+        if: needs.check.outputs.dryrun != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/charts/*.tgz dist/servers/* \
-            --title "WatchLog $GITHUB_REF_NAME" --notes-file dist/notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" dist/charts/*.tgz dist/servers/* -R "$GITHUB_REPOSITORY" \
+            --title "WatchLog $GITHUB_REF_NAME" --notes-file dist/notes/notes.md --verify-tag
+      - name: Dry run, no release (what it would attach)
+        if: needs.check.outputs.dryrun == 'true'
+        run: |
+          {
+            echo "### Dry run: no release created"
+            echo
+            echo "Would attach:"
+            echo
+            (cd dist && ls -l charts/*.tgz servers/* | awk '{print "- " $NF " (" $5 " bytes)"}')
+            echo
+            echo "<details><summary>Release notes</summary>"
+            echo
+            cat dist/notes/notes.md
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -l dist/*/

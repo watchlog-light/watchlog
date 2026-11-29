@@ -7,7 +7,7 @@
 set -euo pipefail
 version="$1"
 out="$2"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z, got $version"; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dryrun\.[0-9]+)?$ ]] || { echo "version must be X.Y.Z (or 0.0.0-dryrun.N, the release's dry run), got $version"; exit 2; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
