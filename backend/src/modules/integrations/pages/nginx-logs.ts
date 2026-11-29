@@ -196,7 +196,9 @@ export async function upstreamRows(ctx: PageContext, sel: LogSel): Promise<UpRow
     const backends = new Map<string, UpRow['backends'][number]>();
     for (const i of info.filter((x) => x.labels.upstream === n)) {
       const l = i.labels;
-      const name = l.dst_workload ?? l.dst ?? '';
+      // A workload or container names the backend; an outside network (an address the
+      // agent couldn't map yet) doesn't.
+      const name = l.dst_workload ?? (l.dst_kind === 'external' ? '' : (l.dst ?? ''));
       if (name)
         backends.set(name, {
           kind: l.dst_workload_kind ?? '',

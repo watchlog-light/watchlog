@@ -919,7 +919,11 @@ export const nginxPage: IntegrationPage = {
     const drop = new Set<string>();
     if ([...told].some((c) => c.startsWith('nginx_log_5xx'))) drop.add('errors_high');
     if (told.has('nginx_worker_connections')) drop.add('connections_dropped');
-    if (logs.length || (await fromLogs(ctx))) drop.add('no_http_source');
+    // With the logs read, their own findings replace eBPF's view of latency.
+    if (logs.length || (await fromLogs(ctx))) {
+      drop.add('no_http_source');
+      drop.add('latency_high');
+    }
     return [...logs, ...before.filter((r) => !drop.has(r.code))];
   },
 };

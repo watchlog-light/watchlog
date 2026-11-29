@@ -369,7 +369,9 @@ async function serverRows(ctx: PageContext, sel: LogSel, up: string): Promise<Se
   for (const e of m.values()) {
     e.p95 = p95M.get(e.server) ?? null;
     e.connect = connM.get(e.server) ?? null;
-    e.dst = info.find((i) => i.labels.server === e.server)?.labels ?? null;
+    // The mapped workload first; an outside network only when nothing else is known.
+    const mine = info.filter((i) => i.labels.server === e.server);
+    e.dst = (mine.find((i) => i.labels.dst_workload) ?? mine[0])?.labels ?? null;
     e.cause = errs.find((x) => x.labels.server === e.server)?.labels.cause ?? null;
     e.since = e.failed + e.timeout > 0 ? (firstM.get(e.server) ?? null) : null;
   }
@@ -379,11 +381,13 @@ async function serverRows(ctx: PageContext, sel: LogSel, up: string): Promise<Se
 }
 
 const dstName = (d: Record<string, string> | null) =>
-  d
-    ? d.dst_workload
+  !d
+    ? null
+    : d.dst_workload
       ? `${d.dst_namespace ? `${d.dst_namespace}/` : ''}${d.dst_workload}`
-      : (d.dst ?? null)
-    : null;
+      : d.dst_kind === 'external'
+        ? null
+        : (d.dst ?? null);
 
 const dstLink = (d: Record<string, string> | null, ctx: PageContext): Link | undefined => {
   if (!d?.dst_workload) return undefined;
