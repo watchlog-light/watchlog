@@ -253,7 +253,9 @@ func (c *Collector) line(in *instance, st *stream, raw []byte, w float64, now ti
 			return
 		}
 		in.agg.Lines("error", "parsed", w)
-		if e.Time.IsZero() && !l.Time.IsZero() {
+		// The error log's time has no zone: until an access line gave Nginx's offset, the
+		// runtime's time (Docker, CRI) or the read time stands in.
+		if in.loc == nil {
 			e.Time = l.Time
 		}
 		in.agg.AddError(e, w, now)
@@ -442,6 +444,11 @@ func (c *Collector) find(now time.Time) {
 // ownerOf names a master's owner and says where it runs: "host", "container" or "pod".
 func (c *Collector) ownerOf(m Master) (Owner, string, bool) {
 	id, pod := ContainerOf(m.Cgroup)
+	// On a server, a Kubernetes node running inside a container (kind) is not this
+	// server's Nginx: its pods belong to that cluster's own agent.
+	if c.Mode == "server" && strings.Contains(m.Cgroup, "kubepods") {
+		return Owner{}, "", false
+	}
 	switch {
 	case pod != "" && c.Pod != nil:
 		o, ok := c.Pod(pod)
@@ -449,9 +456,16 @@ func (c *Collector) ownerOf(m Master) (Owner, string, bool) {
 	case id != "" && c.Container != nil:
 		o, ok := c.Container(id)
 		return o, "container", ok
-	case id == "" && c.Unit != nil:
-		o, ok := c.Unit(m.Pid)
-		return o, "host", ok
+	case id == "" && c.Mode == "server":
+		if c.Unit != nil {
+			if o, ok := c.Unit(m.Pid); ok {
+				return o, "host", true
+			}
+		}
+		// A service is named by its unit, as the server's other series name it.
+		if u := unitOf(m.Cgroup); u != "" {
+			return Owner{WorkloadKind: "Service", Workload: u}, "host", true
+		}
 	}
 	return Owner{}, "", false
 }
@@ -701,4 +715,17 @@ func isStdout(p string) bool {
 func Hash(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:6])
+}
+
+// unitOf is the deepest systemd .service in a cgroup path ("nginx.service"), or "".
+func unitOf(cgroup string) string {
+	for _, l := range strings.Split(strings.TrimSpace(cgroup), "\n") {
+		parts := strings.Split(l, "/")
+		for i := len(parts) - 1; i >= 0; i-- {
+			if strings.HasSuffix(parts[i], ".service") {
+				return parts[i]
+			}
+		}
+	}
+	return ""
 }

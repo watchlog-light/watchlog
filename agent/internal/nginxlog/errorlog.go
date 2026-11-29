@@ -43,6 +43,8 @@ type ErrorLine struct {
 	// Server is the upstream server's host:port; Zone the limit zone's name.
 	Server string
 	Zone   string
+	// Upstream is the group a line names itself ("no live upstreams").
+	Upstream string
 }
 
 var levels = []string{"emerg", "alert", "crit", "error", "warn", "notice", "info", "debug"}
@@ -90,6 +92,10 @@ func ParseError(line string, loc *time.Location) (e ErrorLine, ok bool) {
 		e.Server = hostPort(up)
 	}
 	e.Cause = cause(e.Level, msg, &e)
+	// "no live upstreams" names the upstream group, not a server.
+	if e.Cause == CauseNoLive {
+		e.Upstream, e.Server = e.Server, ""
+	}
 	return e, true
 }
 

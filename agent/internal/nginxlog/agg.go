@@ -138,8 +138,12 @@ func (a *Agg) add(name string, w float64, labels ...string) {
 	a.ctrs[string(a.key)] = &ctr{name: name, labels: ls, v: w}
 }
 
-// interval moves log time forward to t, closing finished intervals.
-func (a *Agg) interval(t time.Time) {
+// interval moves log time forward to t, closing finished intervals. A time ahead of the
+// clock (a skewed or misread zone) counts now: nothing is stamped in the future.
+func (a *Agg) interval(t, now time.Time) {
+	if !now.IsZero() && t.After(now.Add(5*time.Second)) {
+		t = now
+	}
 	iv := int64(a.Interval / time.Second)
 	b := t.Unix() / iv
 	if a.cur == 0 {
@@ -164,7 +168,11 @@ func siteOf(r *Record, fallback string) string {
 			s = s[:i]
 		}
 	}
-	if s == "_" || s == "" || s == "localhost" && r.Site == "localhost" {
+	if s == "" {
+		// The format has no $server_name and the file isn't a server's own.
+		return "-"
+	}
+	if s == "_" || s == "localhost" && r.Site == "localhost" {
 		return "default"
 	}
 	return s
@@ -194,7 +202,7 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 	if t.IsZero() {
 		t = now
 	}
-	a.interval(t)
+	a.interval(t, now)
 	st := siteOf(r, site)
 	st = a.sites.key(st, w)
 	code := strconv.Itoa(r.Status)
@@ -282,6 +290,9 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 			}
 			outcome := "ok"
 			switch {
+			case !strings.Contains(tr.Addr, ":") && !strings.HasPrefix(tr.Addr, "unix"):
+				// Nginx logs the upstream's name when no server of it was live.
+				srv, outcome = "", "no_live"
 			case tr.Status == 504:
 				outcome = "timeout"
 			case tr.Status == 0 || tr.Status == 502 && tr.Header < 0:
@@ -484,7 +495,7 @@ func (a *Agg) AddError(e ErrorLine, w float64, now time.Time) {
 	if t.IsZero() {
 		t = now
 	}
-	a.interval(t)
+	a.interval(t, now)
 	a.add("watchlog_nginx_error_lines_total", w, "level", e.Level)
 	if e.Cause == "" {
 		return
@@ -497,7 +508,7 @@ func (a *Agg) AddError(e ErrorLine, w float64, now time.Time) {
 		site = a.sites.key(site, 0)
 	}
 	srv := e.Server
-	up := ""
+	up := e.Upstream
 	if srv != "" && a.UpstreamOf != nil {
 		up = a.UpstreamOf(srv)
 	}

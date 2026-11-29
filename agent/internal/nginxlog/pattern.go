@@ -127,7 +127,10 @@ func Placeholder(s string) string {
 	// A file keeps its extension: /assets/app.3f9a2c71.js → /assets/{file}.js
 	if dot := strings.LastIndexByte(s, '.'); dot > 0 && dot < len(s)-1 && len(s)-dot <= 6 {
 		base, ext := s[:dot], s[dot:]
-		if allLetters(ext[1:]) && Placeholder(base) != "" || strings.ContainsAny(base, ".") && hasDigit(base) {
+		if !staticExt[strings.ToLower(ext[1:])] {
+			return ""
+		}
+		if Placeholder(base) != "" || strings.ContainsAny(base, ".-_") && hasDigit(base) {
 			return "{file}" + ext
 		}
 		return ""
@@ -243,3 +246,9 @@ func mixedID(s string) bool {
 	}
 	return digits >= 3 && digits >= letters
 }
+
+// staticExt are the extensions of built assets whose names carry a hash.
+var staticExt = map[string]bool{"js": true, "mjs": true, "css": true, "map": true, "png": true,
+	"jpg": true, "jpeg": true, "gif": true, "svg": true, "webp": true, "avif": true, "ico": true,
+	"woff": true, "woff2": true, "ttf": true, "otf": true, "json": true, "txt": true, "html": true,
+	"xml": true, "pdf": true, "zip": true, "gz": true, "mp4": true, "webm": true, "mp3": true, "wasm": true}
