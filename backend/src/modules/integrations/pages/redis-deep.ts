@@ -1036,10 +1036,26 @@ export async function commandsTab(input: PageContext): Promise<Panel[]> {
       span: 1,
       state: hist.length ? 'ok' : 'empty',
       note: old ? { key: `${P}.noHistogram`, values: { version: ctx.row.version } } : undefined,
-      buckets: hist.slice(-12),
+      buckets: lastTwelve(hist, sorted, total),
     },
     slowlogPanel(slow, owners, ctx.now),
   ];
+}
+
+/**
+ * The last 12 buckets, the first of them holding every call up to its edge: the edges below it
+ * (1, 2, 4 µs) held most calls, and cut off, the columns' shares added up to a quarter (1.4.4).
+ */
+export function lastTwelve<T extends { label: string; count: number; share: number }>(
+  hist: T[],
+  sorted: { n: number }[],
+  total: number,
+): T[] {
+  if (hist.length <= 12) return hist;
+  const kept = hist.slice(-12);
+  const upTo = sorted[hist.length - 12]?.n ?? 0;
+  kept[0] = { ...kept[0]!, count: Math.round(upTo), share: total ? upTo / total : 0 };
+  return kept;
 }
 
 const us = (sec: number) =>
