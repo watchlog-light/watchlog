@@ -4371,3 +4371,71 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **"Written by" for a Redis prefix:** no source without `MONITOR`; `CLIENT LIST` shows each connection's last command, never its key, and keyspace notifications need `CONFIG SET`.
   - **`$queryStats` as the only shape source:** on self-hosted servers it is off unless `internalQueryStatsRateLimit` is set (a write), so it is used when it has rows.
 - Consequences: the pages and docs list each under "Not available", with the closest thing WatchLog shows instead.
+
+## ADR-250: A fast release: each architecture on its own runner, CI's verdict instead of a re-run, a dry run
+
+- Date: 2026-11-29 · Status: accepted (owner's brief, 2026-11-29)
+- Context: measured over v1.3.0–v1.4.2, the Release workflow took 7–9 minutes from tag to
+  release, and CI on the release commit 21–33 minutes before it. The release's critical path
+  was the web and backend images' arm64 halves under QEMU (`pnpm install`, `vue-tsc`, `vite`,
+  `tsc` emulated; 5–8 minutes); CI's was the backend's test suite, run whole twice (with and
+  without ee/), 17–29 minutes each. The Actions cache was at 13.3 GB of its 10 GB: each CI run
+  uploaded about 3 GB of agent build layers (Go's module and build caches inside layers) that
+  never hit, because `ARG COMMIT` sat above `go mod download`. The release never checked
+  that CI had passed on the commit it shipped.
+- Decision:
+  - **Dockerfiles.** Work that is the same for every platform runs once, on the build machine
+    (`--platform=$BUILDPLATFORM`): the web's static files, the backend's TypeScript (and
+    ee/backend's), the agents' Go compile (already so). Only the backend's production
+    dependencies install per target platform (the native modules, ADR-026), in their own
+    stage whose inputs are manifests only. Version, commit and target platform enter after
+    the dependency layers. Go's module and build caches and the pnpm store of the build stages
+    are BuildKit cache mounts; the backend's `deps` stage keeps its store inside the step, so
+    `node_modules` keeps pnpm's hard links and is file-for-file what it was. The backend image
+    loses an unused second copy of `dist/` at `dist/dist` (8 MB). Checked by building every
+    image with the old and new Dockerfiles at one commit, both platforms: the agents' and
+    web's filesystems identical, binaries byte for byte; the backend's identical but for that
+    copy and pnpm's timestamps.
+  - **Release.** One job per architecture for the agents (`ubuntu-24.04`, `ubuntu-24.04-arm`,
+    free for public repositories; the three images share one build) and for the backend;
+    one job for the web (its runtime stage only copies files, so both platforms build
+    without emulation). Each pushes by digest; a publish job joins the digests into the
+    multi-platform image, checks both platforms and their provenance and SBOM, tags it
+    `<version>` and `latest`, and signs all five with one cosign call (two at once collide on
+    cosign's local cache), then pushes and signs the charts. Charts packaging, release notes
+    and the server packages run beside the images. No QEMU anywhere.
+  - **CI's verdict.** The release's first job runs `scripts/release/ci-green.sh`: CI passed on
+    the tagged commit (or, past docs-only commits, on the last commit CI ran), else it fails
+    at once saying why. Nothing CI ran is run again in the release.
+  - **Caches.** Scopes per image and architecture. CI writes `backend-amd64`,
+    `backend-arm64` (now built and smoke-tested on an arm64 runner) and `web`, which are the
+    builds the release reads. The release writes its own with `ignore-error`; a cache written
+    by a tag is readable only by that tag's runs (a re-run), so the cache that serves a
+    release is main's, and the release deletes its tag's caches (about 0.9 GB) once it has
+    succeeded.
+  - **cosign** through `.github/actions/cosign`: from the Actions cache (filled by runs on
+    main, such as verify-release), else downloaded and verified by the installer, retried once.
+  - **Dry run.** A tag `v0.0.0-dryrun.N` runs everything at that version: no `latest`, the CI
+    check only reports, no GitHub release. verify-release checks it with `run-id` (the server
+    assets from the run's artifact); "Release dry-run cleanup" deletes what it pushed, all or
+    nothing per package, refusing any version that carries another tag.
+  - **CI.** The backend's suite runs in four shards per edition ("Backend tests",
+    "Backend tests without ee"), each a job with its own PostgreSQL, VictoriaMetrics and
+    Mailpit, so each shard runs exactly as the whole suite did; the isolation suite isn't
+    repeated in the ee shards. Every Node job uses `.github/actions/pnpm-install`. All jobs
+    and checks remain.
+- Measured (details in the notes repository): the release from tag to the release step, 7.0–9.1
+  minutes before; 4.5 minutes cold after, 2.6 minutes for a re-run with its cache.
+  verify-release passes against the dry run with every check it had plus provenance and
+  SBOM; every binary of both platforms reports its version.
+- Alternatives: everything on one amd64 runner with the arm64 native modules installed by
+  pnpm for a foreign CPU (rejected: the owner asked for native runners, and an emulation-free
+  arm64 smoke test is worth having); keeping Go's build cache in a layer so a release only
+  relinks the agents (rejected: about 500 MB per platform per commit in a 10 GB cache, and
+  the version is in the binary, so a release compiles anyway); waiting in the release for a
+  running CI (rejected: the workspace rule against waiting on CI; re-running is one click).
+- Consequences: the required check "TypeScript (backend, web, packages)" no longer runs the
+  backend's tests; they are in the "Backend tests" jobs, which branch protection doesn't list
+  yet. The four joined indexes list their manifests per platform (amd64, its attestation,
+  arm64, its attestation) instead of platforms first; the set is the same. A release tagged
+  before CI finishes fails fast and is re-run.

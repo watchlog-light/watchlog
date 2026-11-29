@@ -417,9 +417,10 @@ jobs:
     name: GitHub release
     needs: [check, publish, servers, prepare]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
+      actions: write # delete this tag's caches at the end
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -449,3 +450,16 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
           ls -l dist/*/
+      # The caches this tag's builds wrote serve only a re-run of this release (a cache is
+      # readable from its own ref and from main). Once the release has succeeded they would
+      # only take room from main's in the 10 GB, so they go (about 0.9 GB a release). Never
+      # fails the run.
+      - name: Delete this tag's caches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
+            --jq ".actions_caches[] | select(.ref | endswith(\"refs/tags/$GITHUB_REF_NAME\")) | .id")
+          for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null; done
+          echo "deleted $(wc -w <<< "$ids") caches of $GITHUB_REF_NAME"
