@@ -458,7 +458,7 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
   ];
 }
 
-/** The org's client address setting (Settings → Privacy, 1.5). */
+/** The org's client address setting (Settings → General → Client addresses (Nginx), 1.5). */
 async function clientSetting(ctx: PageContext): Promise<'on' | 'shorten' | 'off'> {
   try {
     const r = await sql<{

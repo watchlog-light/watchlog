@@ -4487,7 +4487,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     the limit zone; its request line, query and client are dropped where they're read.
   - **Client addresses are personal data.** The 50 busiest per site and hour, labelled with the
     hour; the worker deletes every hour older than 24 hours in both VictoriaMetrics tiers. The
-    org chooses in Settings → Privacy: on (default), shortened to /24 and /48 in the agent, or
+    org chooses in Settings → General → Client addresses (Nginx): on (default), shortened to /24 and /48 in the agent, or
     off (none leaves the agent). The agent gets the choice in the heartbeat's answer, which
     becomes `200 {settings}` (old agents read only the status).
   - **Bounded.** Top 20 sites, 100 URL patterns, 20 upstreams, 50 upstream servers, 50

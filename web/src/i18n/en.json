@@ -4272,7 +4272,7 @@
         "missing": {
           "requestTime": "The access log's format has no $request_time, so there is no latency. Add the line on the Connection tab.",
           "sslProtocol": "The format has no $ssl_protocol. Add the line on the Connection tab.",
-          "clientsOff": "Client addresses are off (Settings → Privacy): only classes and totals are kept.",
+          "clientsOff": "Client addresses are off (Settings → General → Client addresses): only classes and totals are kept.",
           "off": "access_log is off: sites, URLs, latency, clients and 499s are hidden. stub_status and the error log still work. Turn it on with the line on the Connection tab.",
           "syslog": "The access log goes to syslog, which WatchLog doesn't read. Add a file next to it (both can be on): the line is on the Connection tab.",
           "unreadable": "WatchLog can't read {path}. On a server the agent reads it with CAP_DAC_READ_SEARCH (the package's unit has it); a docker run install needs --cap-add DAC_READ_SEARCH. On Kubernetes the node agent reads pod logs as root when eBPF is on.",

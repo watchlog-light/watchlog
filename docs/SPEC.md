@@ -452,7 +452,7 @@ Access:
   becomes causes. On servers the configuration is read (never a private key) for log paths,
   formats, sites, upstreams, zones and certificates; in Kubernetes it isn't (ConfigMap data,
   §6.6), the format is recognised from the lines. Client addresses: the 50 busiest per site,
-  kept 24 hours; the org turns them off or shortens them (/24, /48) in Settings → Privacy.
+  kept 24 hours; the org turns them off or shortens them (/24, /48) in Settings → General → Client addresses (Nginx).
   Caps: 20 sites, 100 URL patterns, 20 upstreams, 50 upstream servers; the rest is "other".
 - **ingress-nginx:** its metrics on :10254, read as they are (labels renamed where they'd collide,
   ADR-143), and first for what they cover (requests, 5xx, latency, upstreams, certificates). The
