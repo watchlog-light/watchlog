@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version without the v, e.g. 1.4.4
+        description: Release version without the v, e.g. 1.5.0
         required: true
       run-id:
         description: Only for a dry run (0.0.0-dryrun.N), the Release run that built it
