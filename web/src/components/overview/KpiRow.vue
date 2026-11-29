@@ -3,7 +3,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { latency, perSecond } from '@/lib/servicemap';
-import { comparison, values, type Overview } from '@/lib/overview';
+import { comparison, type Overview } from '@/lib/overview';
 import { formatValue } from '@/lib/units';
 import { useUiStore } from '@/stores/ui';
 import SparkLine from './SparkLine.vue';
@@ -78,7 +78,7 @@ const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%
           }}</template
         >
       </div>
-      <SparkLine :values="values(k.nodes.series)" color-token="--ok" />
+      <SparkLine :points="k.nodes.series" unit="count" color-token="--ok" />
     </div>
     <!-- Pods (Docker: containers) -->
     <div class="kpi" data-testid="kpi-pods">
@@ -96,7 +96,7 @@ const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%
             : $t('overview.kpi.pendingFailed', { pending: k.pods.pending, failed: k.pods.failed })
         }}
       </div>
-      <SparkLine :values="values(k.pods.series)" color-token="--info" />
+      <SparkLine :points="k.pods.series" unit="count" color-token="--info" />
     </div>
     <!-- Restarts vs the previous period -->
     <div class="kpi" data-testid="kpi-restarts">
@@ -120,7 +120,7 @@ const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%
         ><span v-else-if="restarts.direction === 'down'" aria-hidden="true">▼ </span
         >{{ restartsText }}
       </div>
-      <SparkLine :values="values(k.restarts.series)" color-token="--critical" />
+      <SparkLine :points="k.restarts.series" unit="count" color-token="--critical" />
     </div>
     <!-- Service traffic from the flows -->
     <div class="kpi" data-testid="kpi-traffic">
@@ -150,7 +150,7 @@ const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%
             })
           }}
         </div>
-        <SparkLine :values="values(traffic.series)" color-token="--ok" />
+        <SparkLine :points="traffic.series" unit="per_second" color-token="--ok" />
       </template>
       <template v-else>
         <div class="v text-text-subtle">–</div>

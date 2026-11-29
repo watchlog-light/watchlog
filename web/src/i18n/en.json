@@ -2970,7 +2970,10 @@
         "sun": "Sun"
       },
       "missing": "It needs {missing}.",
-      "usualRange": "usual range"
+      "usualRange": "usual range",
+      "histValue": "{count} ({share})",
+      "showAll": "Show all {n}",
+      "showFewer": "Show fewer"
     },
     "generic": {
       "panels": {
@@ -6338,7 +6341,8 @@
       "scope": "Outside the usual week · each metric in WatchLog's catalog"
     },
     "chart": {
-      "label": "How many series were unusual each minute; the window {from} to {to} is marked. At most {peak} at once."
+      "label": "How many series were unusual each minute; the window {from} to {to} is marked. At most {peak} at once.",
+      "tip": "no series outside their usual range | {n} series outside its usual range | {n} series outside their usual range"
     },
     "count": {
       "one": "1 thing left its usual range at {at}",
@@ -7324,6 +7328,13 @@
     }
   },
   "jobs": {
+    "runResult": {
+      "success": "succeeded",
+      "failed": "failed",
+      "running": "running",
+      "missed": "missed",
+      "unknown": "result unknown"
+    },
     "tiles": {
       "total": "Scheduled jobs",
       "kinds": "{timers} timers, {cron} cron jobs",

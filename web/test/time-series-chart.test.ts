@@ -5,9 +5,12 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createAppI18n } from '@/i18n';
 
 const setOption = vi.fn();
+const chartOn = vi.fn();
+/** The chart's event handlers, as the component registered them. */
+const onCalls = () => chartOn.mock.calls as [string, (p: unknown) => void][];
 vi.mock('echarts/core', () => ({
   use: vi.fn(),
-  init: vi.fn(() => ({ setOption, resize: vi.fn(), dispose: vi.fn() })),
+  init: vi.fn(() => ({ setOption, on: chartOn, resize: vi.fn(), dispose: vi.fn() })),
 }));
 vi.stubGlobal(
   'ResizeObserver',
@@ -101,7 +104,10 @@ describe('TimeSeriesChart', () => {
     });
     expect(option.color[0]).toBe('var-chart-1');
     expect(option.yAxis.axisLabel.formatter(0.25)).toBe('0.25');
-    expect(option.yAxis.interval).toBeUndefined();
+    // A level scales to its data (1.4.3, lib/chart-scale.ts): 0.5 cores sits inside the axis.
+    expect(option.yAxis.min).toBeGreaterThan(0);
+    expect(option.yAxis.min).toBeLessThan(0.5);
+    expect(option.yAxis.max).toBeGreaterThan(0.5);
     // The x axis spans the selected range (1 h by default), whatever the data covers.
     expect(option.xAxis.max - option.xAxis.min).toBe(3_600_000);
     expect(option.series[0].showSymbol).toBe(true); // a single point stays visible
@@ -155,12 +161,74 @@ describe('TimeSeriesChart', () => {
       props: {
         ...props,
         unit: 'bytes',
-        series: [{ name: 'memory', points: [[1793400000, 19.2 * MiB]] }],
+        series: [
+          {
+            name: 'memory',
+            points: [
+              [1793400000, 1 * MiB],
+              [1793400015, 19.2 * MiB],
+            ],
+          },
+        ],
       },
     });
     const option = setOption.mock.calls.at(-1)![0];
-    expect(option.yAxis).toMatchObject({ interval: 5 * MiB, max: 20 * MiB });
+    expect(option.yAxis).toMatchObject({ min: 0, interval: 5 * MiB, max: 20 * MiB });
     expect(option.yAxis.axisLabel.formatter(10 * MiB)).toBe('10 MiB');
+  });
+
+  it('scales a level to its data, in steps of the unit its labels use (1.4.3)', () => {
+    const MiB = 1024 ** 2;
+    mount(TimeSeriesChart, {
+      global: { plugins: [i18n] },
+      props: {
+        ...props,
+        unit: 'bytes',
+        series: [{ name: 'memory', points: [[1793400000, 19.2 * MiB]] }],
+      },
+    });
+    const y = setOption.mock.calls.at(-1)![0].yAxis;
+    expect(y.min).toBeGreaterThan(0);
+    expect(y.min).toBeLessThan(19.2 * MiB);
+    expect(y.max).toBeGreaterThan(19.2 * MiB);
+    // Half a MiB or a whole one: labels read 18.5 MiB, 19 MiB.
+    expect([0.25 * MiB, 0.5 * MiB, MiB]).toContain(y.interval);
+  });
+
+  it('rescales when a series is switched off in the legend (1.4.3)', () => {
+    const on: Record<string, (p: unknown) => void> = {};
+    setOption.mockClear();
+    const w = mount(TimeSeriesChart, {
+      global: { plugins: [i18n] },
+      props: {
+        ...props,
+        unit: 'count',
+        series: [
+          {
+            name: 'a',
+            points: [
+              [1793400000, 1400],
+              [1793400015, 1420],
+            ],
+          },
+          {
+            name: 'b',
+            points: [
+              [1793400000, 10],
+              [1793400015, 12],
+            ],
+          },
+        ],
+      },
+    });
+    expect(w.exists()).toBe(true);
+    // With b, the data reaches near 0: from 0.
+    expect(setOption.mock.calls.at(-1)![0].yAxis.min).toBe(0);
+    for (const [ev, fn] of onCalls()) on[ev] = fn;
+    on.legendselectchanged!({ selected: { a: true, b: false } });
+    const y = setOption.mock.calls.at(-1)![0];
+    expect(y.yAxis.min).toBeGreaterThan(1000);
+    expect(y.legend.selected).toEqual({ b: false });
   });
 
   it('shows a calm note instead of a flat zero line, and draws limits dashed', () => {

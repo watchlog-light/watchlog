@@ -3,6 +3,7 @@
 import type { WhatChanged } from '@watchlog/api-types';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { stepTime, useStepHover } from '@/composables/useStepHover';
 import { chartGeometry, hhmm } from '@/lib/what-changed';
 
 // The unusual-activity chart (ADR-199, the screen Main): how many series were unusual each
@@ -12,6 +13,20 @@ const { t } = useI18n();
 const g = computed(() => chartGeometry(props.answer));
 const id = `wc-fill-${useId()}`;
 const peak = computed(() => Math.max(0, ...props.answer.chart.counts));
+// Hover: the time and how many series were unusual there (1.4.3).
+const hv = useStepHover(() => props.answer.chart.counts.length, true);
+const tip = computed(() => {
+  const i = hv.index.value;
+  const c = props.answer.chart.counts;
+  if (i === null || !c.length) return null;
+  const at = stepTime(props.answer.chart.from, props.answer.chart.to, c.length, i, true);
+  const n = c[i] ?? 0;
+  return {
+    when: at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+    what: t('whatChanged.chart.tip', { n }, n),
+    right: hv.at.value > 0.5,
+  };
+});
 const label = computed(() =>
   t('whatChanged.chart.label', {
     from: hhmm(props.answer.window.from),
@@ -22,13 +37,25 @@ const label = computed(() =>
 </script>
 
 <template>
-  <figure class="flex flex-col gap-2" data-testid="wc-chart">
+  <figure class="relative flex flex-col gap-2" data-testid="wc-chart">
+    <span
+      v-if="tip"
+      role="tooltip"
+      class="pointer-events-none absolute top-0 z-20 flex flex-col rounded-control border border-border bg-surface-2 px-2.5 py-1.5 text-12 whitespace-nowrap text-text shadow-lg"
+      :class="tip.right ? 'left-0' : 'right-0'"
+      data-testid="chart-tooltip"
+    >
+      <span class="text-text-muted">{{ tip.when }}</span>
+      <span class="font-medium tabular-nums">{{ tip.what }}</span>
+    </span>
     <svg
       class="h-40 w-full md:h-48"
       viewBox="0 0 1000 190"
       preserveAspectRatio="none"
       role="img"
       :aria-label="label"
+      @pointermove="hv.move"
+      @pointerleave="hv.leave"
     >
       <defs>
         <linearGradient :id="id" x1="0" y1="0" x2="0" y2="1">

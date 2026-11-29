@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { SEVERITY_TEXT, type PanelOf } from '@/lib/panels';
+import { computed, ref } from 'vue';
+import { LIST_CAP, SEVERITY_TEXT, type PanelOf } from '@/lib/panels';
 import PanelLink from './PanelLink.vue';
+import ShowAll from './ShowAll.vue';
 
 // Rows from the service (slow queries, queues, upstreams): text from the service is data,
 // shown in mono and truncated with its full value on hover; a row with a severity is
@@ -19,6 +21,12 @@ const dayFmt = new Intl.DateTimeFormat(undefined, {
 // Six columns or more (MySQL's connections by client) fit the design's column with less room
 // between them.
 const pad = props.panel.columns.length >= 6 ? 'px-2.5 first:pl-4 last:pr-4' : 'px-4';
+// Half a row wide, it sits beside another card (a chart): 8 rows, then "Show all N" (1.4.3).
+const capped = computed(() => props.panel.span === 1 && props.panel.rows.length > LIST_CAP);
+const open = ref(false);
+const rows = computed(() =>
+  capped.value && !open.value ? props.panel.rows.slice(0, LIST_CAP) : props.panel.rows,
+);
 function show(cell: string | number | null, j: number) {
   if (cell === null) return '–';
   if (typeof cell !== 'number' || !props.panel.clock?.includes(j)) return cell;
@@ -46,7 +54,7 @@ function show(cell: string | number | null, j: number) {
       </thead>
       <tbody>
         <tr
-          v-for="(r, i) in panel.rows"
+          v-for="(r, i) in rows"
           :key="i"
           class="border-t border-border first:border-t-0"
           data-testid="table-row"
@@ -74,4 +82,5 @@ function show(cell: string | number | null, j: number) {
       </tbody>
     </table>
   </div>
+  <ShowAll v-if="capped" :total="panel.rows.length" :open="open" @toggle="open = !open" />
 </template>

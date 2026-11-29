@@ -91,9 +91,17 @@ function down(e: PointerEvent) {
   drag.value = { a: p, b: p };
   svg.value?.setPointerCapture?.(e.pointerId);
 }
+// Hover (1.4.3): the bucket under the pointer, its time and counts, as the charts' tooltip.
+const hoverI = ref<number | null>(null);
 function move(e: PointerEvent) {
   if (drag.value) drag.value = { ...drag.value, b: at(e) };
+  const n = bars.value.length;
+  hoverI.value = drag.value || !n ? null : Math.min(n - 1, Math.floor((at(e) / W) * n));
 }
+const tip = computed(() => {
+  const b = hoverI.value === null ? undefined : bars.value[hoverI.value];
+  return b ? { text: barTitle(b), right: hoverI.value! > bars.value.length / 2 } : null;
+});
 function up() {
   const d = drag.value;
   drag.value = null;
@@ -127,9 +135,9 @@ const aria = computed(() =>
       @pointermove="move"
       @pointerup="up"
       @pointercancel="drag = null"
+      @pointerleave="hoverI = null"
     >
       <g v-for="b in bars" :key="b.ts">
-        <title>{{ barTitle(b) }}</title>
         <rect :x="x(b.ts) + 1.5" :y="0" :width="bw" :height="H" fill="transparent" />
         <rect
           v-if="showNormal && b.normal"
@@ -169,6 +177,14 @@ const aria = computed(() =>
         vector-effect="non-scaling-stroke"
       />
     </svg>
+    <span
+      v-if="tip"
+      role="tooltip"
+      class="pointer-events-none absolute top-0 z-20 rounded-control border border-border bg-surface-2 px-2.5 py-1.5 text-12 whitespace-nowrap text-text shadow-lg"
+      :class="tip.right ? 'left-0' : 'right-0'"
+      data-testid="chart-tooltip"
+      >{{ tip.text }}</span
+    >
     <!-- Labels in HTML, so they keep their size at any width. -->
     <span
       v-for="m in summary.markers"

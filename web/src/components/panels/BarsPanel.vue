@@ -1,20 +1,26 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { formatValue } from '@/lib/units';
-import { SEVERITY_TOKEN, type PanelOf } from '@/lib/panels';
+import { LIST_CAP, SEVERITY_TOKEN, type PanelOf } from '@/lib/panels';
+import ShowAll from './ShowAll.vue';
 
 // Horizontal bars, largest first (top commands, key prefixes, tables): the label left,
 // the value right in text ink, a thin bar between them scaled to the largest. A bar
 // with a severity takes its status colour; the others share one hue.
 const props = defineProps<{ panel: PanelOf<'bars'> }>();
 const max = computed(() => Math.max(0, ...props.panel.items.map((i) => i.value)) || 1);
+// A top list sits beside a chart: 8 rows, so the row's cards end together (1.4.3).
+const open = ref(false);
+const shown = computed(() =>
+  open.value ? props.panel.items : props.panel.items.slice(0, LIST_CAP),
+);
 </script>
 
 <template>
   <ul class="flex flex-col gap-2">
     <li
-      v-for="item in panel.items"
+      v-for="item in shown"
       :key="item.label"
       class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1"
       :title="`${item.label}: ${formatValue(item.value, panel.unit)}`"
@@ -35,4 +41,10 @@ const max = computed(() => Math.max(0, ...props.panel.items.map((i) => i.value))
       </span>
     </li>
   </ul>
+  <ShowAll
+    v-if="panel.items.length > LIST_CAP"
+    :total="panel.items.length"
+    :open="open"
+    @toggle="open = !open"
+  />
 </template>

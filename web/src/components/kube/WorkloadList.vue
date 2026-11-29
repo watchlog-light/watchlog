@@ -9,7 +9,6 @@ import { api } from '@/api/client';
 import SparkLine from '@/components/overview/SparkLine.vue';
 import HighlightText from '@/components/ui/HighlightText.vue';
 import { useVirtualRows } from '@/composables/useVirtualRows';
-import { values } from '@/lib/overview';
 import { since } from '@/lib/time';
 import { cronText, groupByNamespace, restartsHigh, shortImage } from '@/lib/workloads';
 import PodSquares from './PodSquares.vue';
@@ -288,7 +287,8 @@ const runLabel = (w: KubeWorkload) => {
               <SparkLine
                 v-if="item.w.cpuSeries.length"
                 size="row"
-                :values="values(item.w.cpuSeries)"
+                :points="item.w.cpuSeries"
+                unit="cores"
                 :color-token="item.w.problem?.severity === 'critical' ? '--critical' : '--info'"
               />
             </td>

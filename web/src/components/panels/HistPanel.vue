@@ -1,35 +1,129 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { PanelOf } from '@/lib/panels';
+import { niceStep } from '@/lib/units';
 
-// A distribution (query or command durations): one column per bucket, its share of the
-// total above it on hover and in the table for screen readers.
+// A distribution (query or command durations), 1.4.3: one column per bucket on a y axis with
+// ticks, each with its count above it and its share in muted text; an empty bucket keeps its
+// label and shows 0. Each column is a button: hover or keyboard focus shows the same tooltip
+// as the line charts (the bucket, its count and its share). A card stretched by its row
+// neighbour grows the plot, not empty space.
 const props = defineProps<{ panel: PanelOf<'hist'> }>();
-const max = computed(() => Math.max(0, ...props.panel.buckets.map((b) => b.share)) || 1);
+const { t } = useI18n();
+
+/** Counts when the backend sends them, else shares (an older backend). */
+const counted = computed(() => props.panel.buckets.every((b) => typeof b.count === 'number'));
+const valueOf = (b: { share: number; count?: number }) =>
+  counted.value ? (b.count ?? 0) : b.share;
+const scale = computed(() => {
+  const max = Math.max(0, ...props.panel.buckets.map(valueOf));
+  const step = counted.value
+    ? Math.max(1, Math.round(niceStep(max || 1, 4)))
+    : niceStep(max || 0.01, 4);
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  const ticks: number[] = [];
+  for (let v = top; v >= 0; v -= step) ticks.push(+v.toPrecision(12));
+  return { top, ticks };
+});
 const pct = (v: number) => `${(v * 100).toFixed(v < 0.01 && v > 0 ? 1 : 0)}%`;
+/** "1.2 k", "3.4 M": short enough to sit above a narrow column. */
+function short(n: number): string {
+  const a = Math.abs(n);
+  if (a < 1000) return String(Math.round(n));
+  if (a < 1e6) return `${+(n / 1e3).toFixed(a < 1e4 ? 1 : 0)} k`;
+  return `${+(n / 1e6).toFixed(a < 1e7 ? 1 : 0)} M`;
+}
+const tick = (v: number) => (counted.value ? short(v) : pct(v));
+const full = (b: { share: number; count?: number }) =>
+  counted.value
+    ? t('integrations.panel.histValue', {
+        count: Math.round(b.count ?? 0).toLocaleString('en'),
+        share: pct(b.share),
+      })
+    : pct(b.share);
+/** Many buckets (Redis's dozen): the share leaves the label on a phone. */
+const many = computed(() => props.panel.buckets.length > 8);
+const active = ref<number | null>(null);
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
-    <div class="flex h-36 items-end gap-0.5 border-b border-border" aria-hidden="true">
-      <div
-        v-for="b in panel.buckets"
-        :key="b.label"
-        class="flex h-full flex-1 items-end"
-        :title="`${b.label}: ${pct(b.share)}`"
-      >
+  <div class="flex min-h-48 flex-1 flex-col" data-testid="hist">
+    <!-- Room for the values above the tallest column. -->
+    <div class="h-9 shrink-0" />
+    <div class="relative ml-11 min-h-24 flex-1">
+      <!-- The y axis: its ticks and grid lines, top to bottom. -->
+      <template v-for="(v, i) in scale.ticks" :key="v">
         <span
-          class="block w-full rounded-t-[4px]"
-          :style="{
-            height: `${b.share > 0 ? Math.max(2, (b.share / max) * 100) : 0}%`,
-            background: 'var(--chart-2)',
-          }"
+          class="absolute right-full mr-2 -translate-y-1/2 text-12 leading-4 text-text-subtle tabular-nums"
+          :style="{ top: `${(i / (scale.ticks.length - 1)) * 100}%` }"
+          aria-hidden="true"
+          data-testid="hist-tick"
+          >{{ tick(v) }}</span
+        >
+        <span
+          v-if="i < scale.ticks.length - 1"
+          class="pointer-events-none absolute inset-x-0 border-t border-border/60"
+          :style="{ top: `${(i / (scale.ticks.length - 1)) * 100}%` }"
+          aria-hidden="true"
         />
+      </template>
+      <div class="absolute inset-0 flex items-end gap-0.5 border-b border-border">
+        <button
+          v-for="(b, i) in panel.buckets"
+          :key="b.label"
+          type="button"
+          class="relative h-full min-w-0 flex-1 cursor-default rounded-t-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          :aria-label="`${b.label}: ${full(b)}`"
+          data-testid="hist-bar"
+          @mouseenter="active = i"
+          @mouseleave="active = null"
+          @focus="active = i"
+          @blur="active = null"
+        >
+          <span
+            class="absolute inset-x-0 bottom-0 block rounded-t-[4px]"
+            :class="active === i ? 'opacity-80' : ''"
+            :style="{
+              height: `${valueOf(b) > 0 ? Math.max(1.5, (valueOf(b) / scale.top) * 100) : 0}%`,
+              background: 'var(--chart-2)',
+            }"
+          />
+          <!-- Its value above it: the count, and its share muted. -->
+          <span
+            class="pointer-events-none absolute inset-x-0 flex flex-col items-center pb-1 text-12 leading-4 whitespace-nowrap tabular-nums"
+            :style="{ bottom: `${(valueOf(b) / scale.top) * 100}%` }"
+            aria-hidden="true"
+            data-testid="hist-value"
+          >
+            <span class="text-text">{{ counted ? short(b.count ?? 0) : pct(b.share) }}</span>
+            <span v-if="counted" class="text-text-subtle" :class="many ? 'max-sm:hidden' : ''">{{
+              pct(b.share)
+            }}</span>
+          </span>
+          <!-- The tooltip, as the line charts': the bucket, then its value. -->
+          <span
+            v-if="active === i"
+            role="tooltip"
+            class="pointer-events-none absolute top-0 z-10 flex -translate-y-full flex-col rounded-control border border-border bg-surface-2 px-2.5 py-1.5 text-left text-12 whitespace-nowrap text-text shadow-lg"
+            :class="
+              i === 0
+                ? 'left-0'
+                : i === panel.buckets.length - 1
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2'
+            "
+            data-testid="hist-tooltip"
+          >
+            <span class="text-text-muted">{{ b.label }}</span>
+            <span class="font-medium tabular-nums">{{ full(b) }}</span>
+          </span>
+        </button>
       </div>
     </div>
-    <div class="flex gap-0.5 text-12 text-text-muted" aria-hidden="true">
-      <span v-for="b in panel.buckets" :key="b.label" class="flex-1 truncate text-center">{{
+    <div class="mt-1.5 ml-11 flex gap-0.5 text-12 text-text-muted" aria-hidden="true">
+      <span v-for="b in panel.buckets" :key="b.label" class="min-w-0 flex-1 truncate text-center">{{
         b.label
       }}</span>
     </div>
@@ -38,7 +132,7 @@ const pct = (v: number) => `${(v * 100).toFixed(v < 0.01 && v > 0 ? 1 : 0)}%`;
       <table>
         <tr v-for="b in panel.buckets" :key="b.label">
           <th>{{ b.label }}</th>
-          <td>{{ pct(b.share) }}</td>
+          <td>{{ full(b) }}</td>
         </tr>
       </table>
     </div>

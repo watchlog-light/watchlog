@@ -8,7 +8,6 @@ import SparkLine from '@/components/overview/SparkLine.vue';
 import HighlightText from '@/components/ui/HighlightText.vue';
 import { share } from '@/lib/kube';
 import { conditionChips, diskTone, type NodeModel } from '@/lib/nodes';
-import { values } from '@/lib/overview';
 import { formatDateTime } from '@/lib/format';
 import { since } from '@/lib/time';
 import { formatBytes } from '@/lib/units';
@@ -43,14 +42,16 @@ const mets = computed(() => [
     key: 'cpu',
     used: share(n.value.cpu.usageCores, n.value.cpu.allocatableCores),
     req: share(n.value.cpu.requestsCores, n.value.cpu.allocatableCores),
-    series: values(n.value.cpuSeries),
+    series: n.value.cpuSeries,
+    unit: 'cores' as const,
     token: '--info',
   },
   {
     key: 'memory',
     used: share(n.value.memory.usageBytes, n.value.memory.allocatableBytes),
     req: share(n.value.memory.requestsBytes, n.value.memory.allocatableBytes),
-    series: values(n.value.memorySeries),
+    series: n.value.memorySeries,
+    unit: 'bytes' as const,
     token: '--chart-4',
   },
 ]);
@@ -131,7 +132,7 @@ const podLink = (p: HeatPod) =>
           <span>{{ $t('kube.nodes.req', { v: pct(m.req) }) }}</span>
         </div>
         <div class="font-mono text-16 tabular-nums">{{ pct(m.used) }}</div>
-        <SparkLine :values="m.series" :color-token="m.token" />
+        <SparkLine :points="m.series" :unit="m.unit" :color-token="m.token" />
       </div>
     </div>
 

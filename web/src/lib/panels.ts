@@ -115,3 +115,6 @@ export function panelSlots(panels: Panel[]): PanelSlot[] {
   }
   return out;
 }
+
+/** Rows a top list shows beside a chart before "Show all N" (1.4.3). */
+export const LIST_CAP = 8;

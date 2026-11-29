@@ -3,6 +3,7 @@
 import type { WhatChanged } from '@watchlog/api-types';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { stepTime, useStepHover } from '@/composables/useStepHover';
 import { hhmm } from '@/lib/what-changed';
 import { chartBands, chartMarkers, MARKER_FLIP } from '@/lib/what-changed-story';
 
@@ -16,6 +17,19 @@ const { t } = useI18n();
 const tr = (k: string, v?: Record<string, unknown>, n?: number) =>
   n === undefined ? t(k, v ?? {}) : t(k, v ?? {}, n);
 
+// Hover: the step's time and how many things were outside their usual range (1.4.3).
+const hv = useStepHover(() => counts.value.length);
+const tip = computed(() => {
+  const i = hv.index.value;
+  if (i === null || !counts.value.length) return null;
+  const at = stepTime(props.answer.chart.from, props.answer.chart.to, counts.value.length, i);
+  const n = counts.value[i] ?? 0;
+  return {
+    when: at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+    what: t('whatChanged.chart.tip', { n }, n),
+    right: hv.at.value > 0.5,
+  };
+});
 const W = 1000;
 const H = 150;
 const TOP = 26;
@@ -94,7 +108,19 @@ const aria = computed(() =>
         class="relative min-w-0 flex-1"
         :style="{ height: `${H + 22}px` }"
         data-testid="wc-chart-plot"
+        @pointermove="hv.move"
+        @pointerleave="hv.leave"
       >
+        <span
+          v-if="tip"
+          role="tooltip"
+          class="pointer-events-none absolute top-0 z-20 flex flex-col rounded-control border border-border bg-surface-2 px-2.5 py-1.5 text-12 whitespace-nowrap text-text shadow-lg"
+          :class="tip.right ? 'left-0' : 'right-0'"
+          data-testid="chart-tooltip"
+        >
+          <span class="text-text-muted">{{ tip.when }}</span>
+          <span class="font-medium tabular-nums">{{ tip.what }}</span>
+        </span>
         <svg
           :viewBox="`0 0 ${W} ${H}`"
           preserveAspectRatio="none"

@@ -11,7 +11,6 @@ import { useVirtualRows } from '@/composables/useVirtualRows';
 import { isRunning, STANDALONE, type ContainerRow } from '@/lib/containers';
 import { exitMeaning, reasonLine } from '@/lib/diagnosis';
 import { formatDateTime } from '@/lib/format';
-import { values } from '@/lib/overview';
 import { since } from '@/lib/time';
 import { groupByNamespace, restartsHigh, shortImage } from '@/lib/workloads';
 
@@ -222,7 +221,8 @@ const meaning = (code: number) => {
               <SparkLine
                 v-if="item.c.cpuSeries.length"
                 size="row"
-                :values="values(item.c.cpuSeries)"
+                :points="item.c.cpuSeries"
+                unit="cores"
                 :color-token="item.c.problem?.severity === 'critical' ? '--critical' : '--info'"
               />
             </td>

@@ -22,7 +22,8 @@ import SkeletonChart from '@/components/ui/SkeletonChart.vue';
 import { useDelayedFlag } from '@/composables/useDelayedFlag';
 import { breakGaps } from '@/lib/chart-gaps';
 import { rangeWindow } from '@/lib/time';
-import { byteAxisStep, formatValue, integerStep, niceStep, type Unit } from '@/lib/units';
+import { yScale } from '@/lib/chart-scale';
+import { formatValue, type Unit } from '@/lib/units';
 import { useUiStore } from '@/stores/ui';
 
 use([
@@ -140,26 +141,39 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// Byte axes get binary-round ticks, count axes whole ones. With threshold lines, other units get round
-// decimal ticks with the top one above the highest line, so no odd label ("13.20")
-// is printed over a round one ("12.00").
-function yAxisTicks(): { interval: number; max: number } | undefined {
-  const bytes = props.unit === 'bytes' || props.unit === 'bytes_per_second';
-  // Counts are whole numbers: whole ticks only.
-  const count = props.unit === 'count';
-  if (!bytes && !count && !props.thresholds?.length) return undefined;
-  const lines = (props.thresholds ?? []).map((t) => t.value);
-  const max = Math.max(
-    0,
-    ...props.series.flatMap((s) => s.points.map((p) => p[1] ?? 0)),
-    ...(props.band?.high.map((p) => p[1] ?? 0) ?? []),
-    // Room above a line for its label.
-    ...lines.map((v) => v * 1.05),
-  );
-  // All-zero series (an idle disk) get 0–1 B rather than ECharts' 0.2 steps, which
-  // round to repeated "0 B" / "1 B" labels.
-  const interval = bytes ? byteAxisStep(max) : count ? integerStep(max) : niceStep(max);
-  return { interval, max: Math.max(interval, Math.ceil(max / interval) * interval) };
+// The y axis (1.4.3, lib/chart-scale.ts): a level scales to its visible data; stacked areas,
+// ratios, limit and threshold lines and data near zero start at 0. A series switched off in
+// the legend leaves the scale.
+const hidden = ref(new Set<string>());
+function yAxisScale() {
+  const shown = props.series.filter((s) => !hidden.value.has(s.name));
+  const vals = (s: ChartSeries) =>
+    s.points.map((p) => p[1]).filter((v): v is number => typeof v === 'number');
+  const data = shown.filter((s) => !s.dashed && !s.dotted);
+  let values: number[];
+  if (props.stacked) {
+    // Parts of a whole: the axis holds their sum at each time.
+    const sums = new Map<number, number>();
+    for (const s of data)
+      for (const [t, v] of s.points)
+        if (typeof v === 'number') sums.set(t ?? 0, (sums.get(t ?? 0) ?? 0) + v);
+    values = [...sums.values()];
+  } else values = data.flatMap(vals);
+  const band =
+    props.band && !hidden.value.has(props.band.label)
+      ? [...props.band.low, ...props.band.high]
+          .map((p) => p[1])
+          .filter((v): v is number => typeof v === 'number')
+      : [];
+  return yScale({
+    unit: props.unit,
+    values: [...values, ...band],
+    limits: [
+      ...shown.filter((s) => s.dashed || s.dotted).flatMap(vals),
+      ...(props.thresholds ?? []).map((t) => t.value),
+    ],
+    stacked: props.stacked,
+  });
 }
 
 /** One row of marker labels above the plot. */
@@ -311,6 +325,8 @@ function render() {
       legend: {
         show: props.series.length > 1 || !!props.band,
         data: [...props.series.map((s) => s.name), ...(props.band ? [props.band.label] : [])],
+        // Kept across redraws (notMerge): a series switched off stays off.
+        selected: Object.fromEntries([...hidden.value].map((n) => [n, false])),
         top: 0,
         right: 0,
         textStyle: { color: muted, fontSize: 12 },
@@ -336,9 +352,8 @@ function render() {
       },
       yAxis: {
         type: 'value',
-        min: 0,
-        // Threshold lines above the data stay on the chart.
-        ...yAxisTicks(),
+        // Threshold lines above the data stay on the chart; a level scales to its data.
+        ...yAxisScale(),
         axisLabel: {
           color: muted,
           fontSize: 11,
@@ -387,6 +402,12 @@ onMounted(() => {
     if (p.componentType !== 'markLine') return;
     const m = shownMarkers.value[p.dataIndex];
     if (m?.link) void router.push(m.link);
+  });
+  // A series switched off in the legend: the axis scales to the ones left.
+  chart.value.on?.('legendselectchanged', (p: unknown) => {
+    const sel = (p as { selected?: Record<string, boolean> }).selected ?? {};
+    hidden.value = new Set(Object.keys(sel).filter((k) => !sel[k]));
+    render();
   });
   // A dragged-out period (selectable): its ends in unix seconds.
   chart.value.on?.('brushEnd', (p: unknown) => {
