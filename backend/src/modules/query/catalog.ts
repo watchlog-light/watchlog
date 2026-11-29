@@ -1270,7 +1270,31 @@ const ENTRIES = {
     agg: 'max',
     expr: (s, r, _a, scope) => nginxExpr('upstream_down', scope.nginx ?? [], s, r),
   },
-  /** Seconds until a certificate ingress-nginx serves expires. */
+  /** 1.5 (ADR-251), from Nginx's logs: p95 now against the last day's usual. */
+  'nginx.latency.vs_usual': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, r, _a, scope) => nginxExpr('p95_vs_usual', scope.nginx ?? [], s, r),
+  },
+  /** Connections dropped a minute (worker_connections or open files reached). */
+  'nginx.connections.dropped': {
+    unit: 'count',
+    agg: 'max',
+    expr: (s, r, _a, scope) => nginxExpr('dropped', scope.nginx ?? [], s, r),
+  },
+  /** emerg lines in 10 minutes: a reload or start that failed. */
+  'nginx.reload.failed': {
+    unit: 'count',
+    agg: 'max',
+    expr: (s, r, _a, scope) => nginxExpr('reload_failed', scope.nginx ?? [], s, r),
+  },
+  /** limit_req and limit_conn rejections a second against the last day's. */
+  'nginx.ratelimit.vs_usual': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, r, _a, scope) => nginxExpr('ratelimit_vs_usual', scope.nginx ?? [], s, r),
+  },
+  /** Seconds until a certificate expires: ingress-nginx's, or (1.5) the configuration's. */
   'nginx.certificate.expiry': {
     unit: 'seconds',
     agg: 'min',

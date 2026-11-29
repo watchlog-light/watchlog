@@ -2584,6 +2584,10 @@ export interface paths {
               | 'nginx.5xx.ratio'
               | 'nginx.latency.p95'
               | 'nginx.upstream.down'
+              | 'nginx.latency.vs_usual'
+              | 'nginx.connections.dropped'
+              | 'nginx.reload.failed'
+              | 'nginx.ratelimit.vs_usual'
               | 'nginx.certificate.expiry'
               | 'traefik.requests.rate'
               | 'traefik.5xx.ratio'
@@ -9287,6 +9291,11 @@ export interface paths {
                   };
                   statement?: string;
                   table?: string;
+                  nginx?: {
+                    site?: string;
+                    pattern?: string;
+                    upstream?: string;
+                  };
                   labels?: {
                     [key: string]: string;
                   };
@@ -9429,6 +9438,11 @@ export interface paths {
               };
               statement?: string;
               table?: string;
+              nginx?: {
+                site?: string;
+                pattern?: string;
+                upstream?: string;
+              };
               labels?: {
                 [key: string]: string;
               };
@@ -9486,6 +9500,11 @@ export interface paths {
                 };
                 statement?: string;
                 table?: string;
+                nginx?: {
+                  site?: string;
+                  pattern?: string;
+                  upstream?: string;
+                };
                 labels?: {
                   [key: string]: string;
                 };
@@ -9766,6 +9785,11 @@ export interface paths {
               };
               statement?: string;
               table?: string;
+              nginx?: {
+                site?: string;
+                pattern?: string;
+                upstream?: string;
+              };
               labels?: {
                 [key: string]: string;
               };
@@ -9813,6 +9837,11 @@ export interface paths {
                 };
                 statement?: string;
                 table?: string;
+                nginx?: {
+                  site?: string;
+                  pattern?: string;
+                  upstream?: string;
+                };
                 labels?: {
                   [key: string]: string;
                 };
@@ -9983,6 +10012,11 @@ export interface paths {
                   };
                   statement?: string;
                   table?: string;
+                  nginx?: {
+                    site?: string;
+                    pattern?: string;
+                    upstream?: string;
+                  };
                   labels?: {
                     [key: string]: string;
                   };
@@ -10155,6 +10189,11 @@ export interface paths {
                 };
                 statement?: string;
                 table?: string;
+                nginx?: {
+                  site?: string;
+                  pattern?: string;
+                  upstream?: string;
+                };
                 labels?: {
                   [key: string]: string;
                 };
@@ -10329,6 +10368,11 @@ export interface paths {
               };
               statement?: string;
               table?: string;
+              nginx?: {
+                site?: string;
+                pattern?: string;
+                upstream?: string;
+              };
               labels?: {
                 [key: string]: string;
               };
@@ -11660,6 +11704,162 @@ export interface paths {
           content: {
             'application/json': {
               access: 'all' | 'admins' | 'off';
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/settings/privacy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The org's privacy choices: whether Nginx client addresses are kept (ADR-251) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              nginxClientAddresses: 'on' | 'shorten' | 'off';
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    /** Keep the busiest Nginx client addresses, only their networks, or none (24 hours) */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            nginxClientAddresses: 'on' | 'shorten' | 'off';
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              nginxClientAddresses: 'on' | 'shorten' | 'off';
             };
           };
         };
@@ -13775,6 +13975,10 @@ export interface paths {
           prefix?: string;
           command?: string;
           group?: string;
+          site?: string;
+          pattern?: string;
+          upstream?: string;
+          client?: string;
           from?: number;
           to?: number;
         };
@@ -13797,6 +14001,159 @@ export interface paths {
               /** @description Seconds back from now: 1h, 6h, 24h or 7d */
               range: number;
               panels: (
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'cards';
+                    items: {
+                      name: string;
+                      sub?: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          };
+                      state: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      rows: {
+                        labelKey: string;
+                        value: string | number | null;
+                        /** @description The dashboard's unit names */
+                        unit?:
+                          | 'ratio'
+                          | 'bytes'
+                          | 'bytes_per_second'
+                          | 'cores'
+                          | 'load'
+                          | 'count'
+                          | 'seconds'
+                          | 'per_second';
+                        text?: {
+                          key: string;
+                          values?: {
+                            [key: string]: string | number | null;
+                          };
+                        };
+                        severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      }[];
+                    }[];
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'code';
+                    lead?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    code: string;
+                    foot?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    setting?: {
+                      labelKey: string;
+                      value: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      link?: {
+                        href: string;
+                        key: string;
+                      };
+                    }[];
+                  }
                 | {
                     id: string;
                     /** @description An i18n key */
@@ -14947,6 +15304,11 @@ export interface paths {
                     scope: {
                       statement?: string;
                       table?: string;
+                      nginx?: {
+                        site?: string;
+                        pattern?: string;
+                        upstream?: string;
+                      };
                     };
                     rules: {
                       id: string;
@@ -14964,6 +15326,16 @@ export interface paths {
                     }[];
                   }
               )[];
+              filter?: {
+                param: string;
+                allKey: string;
+                options: {
+                  value: string;
+                  label: string;
+                  severity?: 'ok' | 'info' | 'warning' | 'critical';
+                }[];
+                value: string | null;
+              };
             };
           };
         };

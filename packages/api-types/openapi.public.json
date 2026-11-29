@@ -123,6 +123,15 @@
                                 "pattern": "^[-0-9a-zA-Z]+$"
                               },
                               "table": { "type": "string", "minLength": 3, "maxLength": 300 },
+                              "nginx": {
+                                "type": "object",
+                                "properties": {
+                                  "site": { "type": "string", "minLength": 1, "maxLength": 253 },
+                                  "pattern": { "type": "string", "minLength": 1, "maxLength": 600 },
+                                  "upstream": { "type": "string", "minLength": 1, "maxLength": 300 }
+                                },
+                                "additionalProperties": false
+                              },
                               "labels": {
                                 "type": "object",
                                 "maxProperties": 10,
@@ -15486,6 +15495,10 @@
                       { "type": "string", "enum": ["nginx.5xx.ratio"] },
                       { "type": "string", "enum": ["nginx.latency.p95"] },
                       { "type": "string", "enum": ["nginx.upstream.down"] },
+                      { "type": "string", "enum": ["nginx.latency.vs_usual"] },
+                      { "type": "string", "enum": ["nginx.connections.dropped"] },
+                      { "type": "string", "enum": ["nginx.reload.failed"] },
+                      { "type": "string", "enum": ["nginx.ratelimit.vs_usual"] },
                       { "type": "string", "enum": ["nginx.certificate.expiry"] },
                       { "type": "string", "enum": ["traefik.requests.rate"] },
                       { "type": "string", "enum": ["traefik.5xx.ratio"] },

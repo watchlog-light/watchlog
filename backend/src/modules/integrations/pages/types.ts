@@ -319,7 +319,12 @@ export interface TreePanel extends Base {
 /** A statement's or a table's own alerts (1.2), and the ones a user can add in one click. */
 export interface ScopedAlertsPanel extends Base {
   kind: 'scoped_alerts';
-  scope: { statement?: string; table?: string };
+  scope: {
+    statement?: string;
+    table?: string;
+    /** Nginx (1.5): a site, URL pattern or upstream. */
+    nginx?: { site?: string; pattern?: string; upstream?: string };
+  };
   rules: { id: string; name: string; state: 'firing' | 'quiet' | 'off' }[];
   presets: {
     key: string;
@@ -332,7 +337,42 @@ export interface ScopedAlertsPanel extends Base {
   }[];
 }
 
+/** Items side by side, each with its rows (1.5: an upstream's servers). */
+export interface CardsPanel extends Base {
+  kind: 'cards';
+  items: {
+    name: string;
+    /** "web-02 · checkout-api, pm2 process 1", or WatchLog's words. */
+    sub?: Text;
+    link?: Link;
+    /** "Answering", "Refusing connections". */
+    state: Text;
+    severity?: Severity;
+    rows: {
+      labelKey: string;
+      value: string | number | null;
+      unit?: Unit;
+      text?: Text;
+      severity?: Severity;
+    }[];
+  }[];
+}
+
+/** Text to copy (1.5: the log_format line and the reload command). */
+export interface CodePanel extends Base {
+  kind: 'code';
+  /** One line above the code ("Add them once…"). */
+  lead?: Text;
+  code: string;
+  /** One line below it ("WatchLog never changes…"). */
+  foot?: Text;
+  /** A setting on the side, with a link to change it (1.5: client addresses). */
+  setting?: { labelKey: string; value: Text; link?: { href: string; key: string } }[];
+}
+
 export type Panel =
+  | CardsPanel
+  | CodePanel
   | SeriesPanel
   | BarsPanel
   | HistPanel
@@ -396,10 +436,25 @@ export interface TabDef {
   hidden?: boolean;
   /** The web draws its own view in it ('alerts': the service's alerts). */
   view?: 'alerts';
+  /**
+   * Chips above the panels that filter every chart and list of the tab (1.5: Nginx's sites,
+   * `?site=`); null when there is nothing to choose.
+   */
+  filter?(ctx: PageContext): Promise<TabFilter | null>;
   /** A number beside the title ("Queues · 42"), when it is cheap to know. */
   count?(ctx: PageContext): Promise<number | null>;
   /** Shown only when this says so (1.4: Redis's Streams tab, when there are streams). */
   onlyWhen?(ctx: PageContext): Promise<boolean>;
+}
+
+export interface TabFilter {
+  /** The query parameter ("site"). */
+  param: string;
+  /** "All sites": an i18n key. */
+  allKey: string;
+  options: { value: string; label: string; severity?: Severity }[];
+  /** The chosen value, or null for all. */
+  value: string | null;
 }
 
 export interface ListContext {

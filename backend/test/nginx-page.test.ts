@@ -112,12 +112,15 @@ async function object(
     .execute();
 }
 
-const tabOf = (id: string) => async (t: string) =>
-  (await api('GET', `/applications/${id}/panels?tab=${t}`)).json().panels as {
+const tabOf = (id: string) => async (t: string) => {
+  const res = await api('GET', `/applications/${id}/panels?tab=${t}`);
+  if (res.statusCode !== 200) throw new Error(`${t}: ${res.statusCode} ${res.body}`);
+  return res.json().panels as {
     id: string;
     state: string;
     [k: string]: unknown;
   }[];
+};
 type Tile = { id: string; value: unknown; severity?: string; sub?: { values?: object } };
 
 async function fire(defaultKey: string) {
@@ -293,9 +296,15 @@ describe('the Nginx page', () => {
     expect(d.page.id).toBe('nginx');
     expect(d.page.tabs.map((t: { id: string }) => t.id)).toEqual([
       'overview',
+      'sites',
+      'urls',
+      'upstreams',
       'errors',
       'latency',
+      'clients',
       'connections',
+      'tls',
+      'alerts',
       'connection',
     ]);
     const by = (code: string) => d.reasons.find((r: { code: string }) => r.code === code);
@@ -392,7 +401,7 @@ describe('the Nginx page', () => {
           compose_service: 'web',
           port: 80,
         },
-        defaultAlerts: ['nginx_5xx_high', 'nginx_upstream_down', 'nginx_latency_high'],
+        defaultAlerts: ['nginx_5xx_high', 'nginx_upstream_down', 'nginx_latency_vs_usual'],
       })
     ).json().application.id as string;
     await status(docker.token, 'h1', [

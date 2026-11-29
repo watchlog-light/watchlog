@@ -6148,6 +6148,22 @@
                       },
                       {
                         "type": "string",
+                        "enum": ["nginx.latency.vs_usual"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["nginx.connections.dropped"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["nginx.reload.failed"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["nginx.ratelimit.vs_usual"]
+                      },
+                      {
+                        "type": "string",
                         "enum": ["nginx.certificate.expiry"]
                       },
                       {
@@ -26527,6 +26543,27 @@
                                 "minLength": 3,
                                 "maxLength": 300
                               },
+                              "nginx": {
+                                "type": "object",
+                                "properties": {
+                                  "site": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 253
+                                  },
+                                  "pattern": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "upstream": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 300
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
                               "labels": {
                                 "type": "object",
                                 "maxProperties": 10,
@@ -26960,6 +26997,27 @@
                         "minLength": 3,
                         "maxLength": 300
                       },
+                      "nginx": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253
+                          },
+                          "pattern": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 600
+                          },
+                          "upstream": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
+                      },
                       "labels": {
                         "type": "object",
                         "maxProperties": 10,
@@ -27236,6 +27294,27 @@
                           "type": "string",
                           "minLength": 3,
                           "maxLength": 300
+                        },
+                        "nginx": {
+                          "type": "object",
+                          "properties": {
+                            "site": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 253
+                            },
+                            "pattern": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 600
+                            },
+                            "upstream": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "additionalProperties": false
                         },
                         "labels": {
                           "type": "object",
@@ -27712,6 +27791,27 @@
                         "minLength": 3,
                         "maxLength": 300
                       },
+                      "nginx": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253
+                          },
+                          "pattern": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 600
+                          },
+                          "upstream": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
+                      },
                       "labels": {
                         "type": "object",
                         "maxProperties": 10,
@@ -27941,6 +28041,27 @@
                           "type": "string",
                           "minLength": 3,
                           "maxLength": 300
+                        },
+                        "nginx": {
+                          "type": "object",
+                          "properties": {
+                            "site": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 253
+                            },
+                            "pattern": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 600
+                            },
+                            "upstream": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "additionalProperties": false
                         },
                         "labels": {
                           "type": "object",
@@ -28675,6 +28796,27 @@
                                 "minLength": 3,
                                 "maxLength": 300
                               },
+                              "nginx": {
+                                "type": "object",
+                                "properties": {
+                                  "site": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 253
+                                  },
+                                  "pattern": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "upstream": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 300
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
                               "labels": {
                                 "type": "object",
                                 "maxProperties": 10,
@@ -29189,6 +29331,27 @@
                           "minLength": 3,
                           "maxLength": 300
                         },
+                        "nginx": {
+                          "type": "object",
+                          "properties": {
+                            "site": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 253
+                            },
+                            "pattern": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 600
+                            },
+                            "upstream": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            }
+                          },
+                          "additionalProperties": false
+                        },
                         "labels": {
                           "type": "object",
                           "maxProperties": 10,
@@ -29645,6 +29808,27 @@
                         "type": "string",
                         "minLength": 3,
                         "maxLength": 300
+                      },
+                      "nginx": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253
+                          },
+                          "pattern": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 600
+                          },
+                          "upstream": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "labels": {
                         "type": "object",
@@ -32664,6 +32848,293 @@
                         {
                           "type": "string",
                           "enum": ["admins"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["off"]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/privacy": {
+      "get": {
+        "summary": "The org's privacy choices: whether Nginx client addresses are kept (ADR-251)",
+        "tags": ["settings"],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["nginxClientAddresses"],
+                  "properties": {
+                    "nginxClientAddresses": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["on"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["shorten"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["off"]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Keep the busiest Nginx client addresses, only their networks, or none (24 hours)",
+        "tags": ["settings"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["nginxClientAddresses"],
+                "properties": {
+                  "nginxClientAddresses": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["on"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["shorten"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["off"]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["nginxClientAddresses"],
+                  "properties": {
+                    "nginxClientAddresses": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["on"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["shorten"]
                         },
                         {
                           "type": "string",
@@ -38111,6 +38582,46 @@
           },
           {
             "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "in": "query",
+            "name": "site",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            },
+            "in": "query",
+            "name": "pattern",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "in": "query",
+            "name": "upstream",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "client",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 0
             },
@@ -38157,6 +38668,668 @@
                       "type": "array",
                       "items": {
                         "anyOf": [
+                          {
+                            "type": "object",
+                            "required": ["id", "title", "span", "state", "kind", "items"],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "An i18n key"
+                              },
+                              "span": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "enum": [1]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [2]
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["ok"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["empty"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["needs_permission"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["error"]
+                                  }
+                                ]
+                              },
+                              "missing": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "note": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "layout": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["side"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["main"]
+                                  }
+                                ]
+                              },
+                              "more": {
+                                "type": "object",
+                                "required": ["key", "tab"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "tab": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["cards"]
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["name", "state", "rows"],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "sub": {
+                                      "type": "object",
+                                      "required": ["key"],
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "type": "object",
+                                          "additionalProperties": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "link": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "vhost", "queue", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["queue"]
+                                            },
+                                            "vhost": {
+                                              "type": "string"
+                                            },
+                                            "queue": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["tab"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "filter": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "href", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["docs"]
+                                            },
+                                            "href": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["statement"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["table"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["item"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "object",
+                                      "required": ["key"],
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "type": "object",
+                                          "additionalProperties": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "severity": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["ok"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["info"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["warning"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["critical"]
+                                        }
+                                      ]
+                                    },
+                                    "rows": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": ["labelKey", "value"],
+                                        "properties": {
+                                          "labelKey": {
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "unit": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": ["ratio"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["bytes"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["bytes_per_second"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["cores"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["load"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["count"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["seconds"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["per_second"]
+                                              }
+                                            ],
+                                            "description": "The dashboard's unit names"
+                                          },
+                                          "text": {
+                                            "type": "object",
+                                            "required": ["key"],
+                                            "properties": {
+                                              "key": {
+                                                "type": "string"
+                                              },
+                                              "values": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "number"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "severity": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": ["ok"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["info"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["warning"]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": ["critical"]
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": ["id", "title", "span", "state", "kind", "code"],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "An i18n key"
+                              },
+                              "span": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "enum": [1]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [2]
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["ok"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["empty"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["needs_permission"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["error"]
+                                  }
+                                ]
+                              },
+                              "missing": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "note": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "layout": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["side"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["main"]
+                                  }
+                                ]
+                              },
+                              "more": {
+                                "type": "object",
+                                "required": ["key", "tab"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "tab": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["code"]
+                              },
+                              "lead": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "foot": {
+                                "type": "object",
+                                "required": ["key"],
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "setting": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["labelKey", "value"],
+                                  "properties": {
+                                    "labelKey": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "object",
+                                      "required": ["key"],
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "type": "object",
+                                          "additionalProperties": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "link": {
+                                      "type": "object",
+                                      "required": ["href", "key"],
+                                      "properties": {
+                                        "href": {
+                                          "type": "string"
+                                        },
+                                        "key": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
                           {
                             "type": "object",
                             "required": ["id", "title", "span", "state", "kind", "unit", "series"],
@@ -43462,6 +44635,20 @@
                                   },
                                   "table": {
                                     "type": "string"
+                                  },
+                                  "nginx": {
+                                    "type": "object",
+                                    "properties": {
+                                      "site": {
+                                        "type": "string"
+                                      },
+                                      "pattern": {
+                                        "type": "string"
+                                      },
+                                      "upstream": {
+                                        "type": "string"
+                                      }
+                                    }
                                   }
                                 }
                               },
@@ -43555,6 +44742,63 @@
                             }
                           }
                         ]
+                      }
+                    },
+                    "filter": {
+                      "type": "object",
+                      "required": ["param", "allKey", "options", "value"],
+                      "properties": {
+                        "param": {
+                          "type": "string"
+                        },
+                        "allKey": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["value", "label"],
+                            "properties": {
+                              "value": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["ok"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["info"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["warning"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["critical"]
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
                       }
                     }
                   }

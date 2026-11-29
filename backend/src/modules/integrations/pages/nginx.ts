@@ -9,6 +9,27 @@
 import { sql } from 'kysely';
 import { nginxExpr, nginxSource, type NginxSource } from '../../query/nginx.js';
 import { genericPage } from './generic.js';
+import {
+  hasRequests,
+  logOverview,
+  logSel,
+  noLogs,
+  siteFilter,
+  sitesTab,
+  upstreamsTab,
+  urlsTab,
+} from './nginx-logs.js';
+import {
+  cacheTab,
+  clientsTab,
+  connectionLogPanels,
+  errorsTab,
+  hasCache,
+  latencyTab,
+  tlsTab,
+  workersTab,
+} from './nginx-logs-tabs.js';
+import { clientPage, logReasons, patternPage, sitePage, upstreamPage } from './nginx-items.js';
 import { ago } from './owners.js';
 import { instant, one, pointsOf, range, windowOf, type Window } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -757,18 +778,84 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
   return out;
 }
 
+/** The access log is read for this Nginx (1.5): the log tabs; else eBPF or ingress-nginx. */
+async function fromLogs(ctx: PageContext): Promise<boolean> {
+  const sel = logSel(ctx);
+  return !!sel && (await hasRequests(ctx, sel));
+}
+
+/** A tab that reads the logs when they're there, and the earlier view otherwise. */
+const either =
+  (logs: (ctx: PageContext) => Promise<Panel[]>, before: (ctx: PageContext) => Promise<Panel[]>) =>
+  async (ctx: PageContext): Promise<Panel[]> => {
+    if (await fromLogs(ctx)) return logs(ctx);
+    const panels = await before(ctx);
+    // ingress-nginx with its metrics, or eBPF: the log tabs say what reading the log adds.
+    return [...panels, await noLogs(ctx)];
+  };
+
+/** The Overview: ingress-nginx's own numbers stay first when it serves them (ADR-251). */
+async function overviewTab(ctx: PageContext): Promise<Panel[]> {
+  const sel = logSel(ctx);
+  if (sel && !nginxSource(ctx.row).ingress && (await hasRequests(ctx, sel)))
+    return logOverview(ctx, sel);
+  return either(overview, overview)(ctx);
+}
+
+const site = { filter: siteFilter };
+
 export const nginxPage: IntegrationPage = {
   id: 'nginx',
   tabs: [
-    { id: 'overview', title: 'integrations.nginx.tabs.overview', panels: overview },
-    { id: 'errors', title: 'integrations.nginx.tabs.errors', panels: errors },
-    { id: 'latency', title: 'integrations.nginx.tabs.latency', panels: latency },
-    { id: 'connections', title: 'integrations.nginx.tabs.connections', panels: connections },
+    { id: 'overview', title: 'integrations.nginx.tabs.overview', panels: overviewTab, ...site },
+    { id: 'sites', title: 'integrations.nginx.tabs.sites', panels: sitesTab, ...site },
+    { id: 'urls', title: 'integrations.nginx.tabs.urls', panels: urlsTab, ...site },
+    { id: 'upstreams', title: 'integrations.nginx.tabs.upstreams', panels: upstreamsTab },
+    {
+      id: 'errors',
+      title: 'integrations.nginx.tabs.errors',
+      panels: either(errorsTab, errors),
+      ...site,
+    },
+    {
+      id: 'latency',
+      title: 'integrations.nginx.tabs.latency',
+      panels: either(latencyTab, latency),
+      ...site,
+    },
+    { id: 'clients', title: 'integrations.nginx.tabs.clients', panels: clientsTab, ...site },
+    {
+      id: 'cache',
+      title: 'integrations.nginx.tabs.cache',
+      panels: cacheTab,
+      onlyWhen: hasCache,
+      ...site,
+    },
+    {
+      id: 'connections',
+      title: 'integrations.nginx.tabs.workers',
+      panels: async (ctx) => workersTab(ctx, await connections(ctx)),
+    },
+    { id: 'tls', title: 'integrations.nginx.tabs.tls', panels: tlsTab, ...site },
+    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',
-      panels: genericPage.tabs[0]!.panels,
+      panels: async (ctx) => [
+        ...(await connectionLogPanels(ctx)),
+        ...(await genericPage.tabs[0]!.panels(ctx)),
+      ],
     },
+    // One site, URL pattern, upstream and client address at their own addresses (1.5).
+    { id: 'site', title: 'integrations.nginx.tabs.site', panels: sitePage, hidden: true },
+    { id: 'pattern', title: 'integrations.nginx.tabs.pattern', panels: patternPage, hidden: true },
+    {
+      id: 'upstream',
+      title: 'integrations.nginx.tabs.upstream',
+      panels: upstreamPage,
+      hidden: true,
+    },
+    { id: 'client', title: 'integrations.nginx.tabs.client', panels: clientPage, hidden: true },
   ],
 
   async listMetrics({ vm, scope, ids, rows, now }) {
@@ -825,5 +912,14 @@ export const nginxPage: IntegrationPage = {
     return out;
   },
 
-  reasons,
+  async reasons(ctx) {
+    const [logs, before] = await Promise.all([logReasons(ctx), reasons(ctx)]);
+    // The logs' findings name the cause; the earlier ones stay for what the logs don't say.
+    const told = new Set(logs.map((r) => r.code));
+    const drop = new Set<string>();
+    if ([...told].some((c) => c.startsWith('nginx_log_5xx'))) drop.add('errors_high');
+    if (told.has('nginx_worker_connections')) drop.add('connections_dropped');
+    if (logs.length || (await fromLogs(ctx))) drop.add('no_http_source');
+    return [...logs, ...before.filter((r) => !drop.has(r.code))];
+  },
 };

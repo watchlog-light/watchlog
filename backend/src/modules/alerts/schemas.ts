@@ -282,6 +282,17 @@ export const ThresholdScopeSchema = Type.Object(
     ),
     /** One table of a database (1.2, with `service`): "db/schema.table" or "db/table". */
     table: Type.Optional(Type.String({ minLength: 3, maxLength: 300 })),
+    /** One site, URL pattern or upstream of an Nginx service (1.5, with `service`). */
+    nginx: Type.Optional(
+      Type.Object(
+        {
+          site: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+          pattern: Type.Optional(Type.String({ minLength: 1, maxLength: 600 })),
+          upstream: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** Pod label selector (equality); resolved to at most 500 pods (ADR-085). */
     labels: Type.Optional(
       Type.Record(Type.String({ maxLength: 317 }), Type.String({ maxLength: 63 }), {

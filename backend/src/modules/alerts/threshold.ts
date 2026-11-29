@@ -43,11 +43,13 @@ export interface ThresholdScope {
   statement?: string;
   /** One table of a database (1.2): "db/schema.table" or "db/table". */
   table?: string;
+  /** One site, URL pattern or upstream of an Nginx service (1.5). */
+  nginx?: { site?: string; pattern?: string; upstream?: string };
 }
 
 const KUBE_FIELDS = ['namespaces', 'workload', 'node', 'labels'] as const;
 const DOCKER_FIELDS = ['host', 'container', 'unit', 'group'] as const;
-const SERVICE_FIELDS = ['service', 'serviceType', 'queue', 'statement', 'table'] as const;
+const SERVICE_FIELDS = ['service', 'serviceType', 'queue', 'statement', 'table', 'nginx'] as const;
 
 export class SelectorTooBroad extends Error {
   constructor(readonly pods: number) {
@@ -130,6 +132,7 @@ export async function resolveScope(
       scope.serviceType && scope.serviceType !== 'nginx'
         ? []
         : await nginxSources(db, clusterId, scope.service);
+    if (scope.nginx) q.nginx = q.nginx.map((s) => ({ ...s, item: scope.nginx }));
   }
   if (scope.labels && Object.keys(scope.labels).length) {
     const pods = await podsMatching(db, clusterId, scope.labels, scope.namespaces);
@@ -274,6 +277,12 @@ export async function validateThreshold(
       return `${rule.metric} has no statements`;
     if (!/^[-0-9a-zA-Z]{1,64}$/.test(rule.scope.statement))
       return 'A statement is its queryid or digest';
+  }
+  if (rule.scope.nginx) {
+    if (!rule.scope.service) return 'A site, URL pattern or upstream is scoped with its service';
+    if (!rule.metric.startsWith('nginx.')) return `${rule.metric} is not an Nginx metric`;
+    const n = rule.scope.nginx;
+    if (!n.site && !n.pattern && !n.upstream) return 'Name a site, a URL pattern or an upstream';
   }
   if (rule.scope.table) {
     if (!rule.scope.service) return 'A table is scoped with its service';

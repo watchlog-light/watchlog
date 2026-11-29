@@ -86,6 +86,44 @@ const base = {
 export const PanelSchema = Type.Union([
   Type.Object({
     ...base,
+    kind: Type.Literal('cards'),
+    items: Type.Array(
+      Type.Object({
+        name: Type.String(),
+        sub: Type.Optional(Text),
+        link: Type.Optional(Link),
+        state: Text,
+        severity: Type.Optional(Severity),
+        rows: Type.Array(
+          Type.Object({
+            labelKey: Type.String(),
+            value: Fact,
+            unit: Type.Optional(Unit),
+            text: Type.Optional(Text),
+            severity: Type.Optional(Severity),
+          }),
+        ),
+      }),
+    ),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('code'),
+    lead: Type.Optional(Text),
+    code: Type.String(),
+    foot: Type.Optional(Text),
+    setting: Type.Optional(
+      Type.Array(
+        Type.Object({
+          labelKey: Type.String(),
+          value: Text,
+          link: Type.Optional(Type.Object({ href: Type.String(), key: Type.String() })),
+        }),
+      ),
+    ),
+  }),
+  Type.Object({
+    ...base,
     kind: Type.Union([Type.Literal('line'), Type.Literal('stack')]),
     unit: Unit,
     markers: Type.Optional(
@@ -377,6 +415,14 @@ export const PanelSchema = Type.Union([
     scope: Type.Object({
       statement: Type.Optional(Type.String()),
       table: Type.Optional(Type.String()),
+      /** Nginx (1.5): a site, URL pattern or upstream. */
+      nginx: Type.Optional(
+        Type.Object({
+          site: Type.Optional(Type.String()),
+          pattern: Type.Optional(Type.String()),
+          upstream: Type.Optional(Type.String()),
+        }),
+      ),
     }),
     rules: Type.Array(
       Type.Object({
@@ -481,4 +527,13 @@ export const TabSchema = Type.Object({
   title: Type.String(),
   view: Type.Optional(Type.Literal('alerts')),
   count: Type.Optional(Nullable(Type.Integer())),
+});
+
+export const TabFilterSchema = Type.Object({
+  param: Type.String(),
+  allKey: Type.String(),
+  options: Type.Array(
+    Type.Object({ value: Type.String(), label: Type.String(), severity: Type.Optional(Severity) }),
+  ),
+  value: Nullable(Type.String()),
 });

@@ -320,6 +320,8 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       forSeconds: 300,
     },
   ],
+  // 1.5 (ADR-251): few and precise; from the logs where they're read, else ingress-nginx's
+  // metrics or eBPF.
   nginx: [
     {
       key: 'nginx_5xx_high',
@@ -330,26 +332,48 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       severity: 'critical',
     },
     {
-      key: 'nginx_latency_high',
-      name: 'Nginx p95 above 1 s',
-      metric: 'nginx.latency.p95',
-      condition: { op: '>', value: 1 },
-      forSeconds: 300,
-    },
-    {
       key: 'nginx_upstream_down',
-      name: 'Nginx upstream without a healthy endpoint',
+      name: 'Nginx upstream with no server answering',
       metric: 'nginx.upstream.down',
       condition: { op: '>', value: 0 },
       forSeconds: 60,
       severity: 'critical',
     },
     {
+      key: 'nginx_latency_vs_usual',
+      name: 'Nginx p95 over twice its usual',
+      metric: 'nginx.latency.vs_usual',
+      condition: { op: '>', value: 2 },
+      forSeconds: 600,
+    },
+    {
+      key: 'nginx_connections_dropped',
+      name: 'Nginx drops connections',
+      metric: 'nginx.connections.dropped',
+      condition: { op: '>', value: 0 },
+      forSeconds: 120,
+    },
+    {
+      key: 'nginx_reload_failed',
+      name: 'Nginx reload or start failed',
+      metric: 'nginx.reload.failed',
+      condition: { op: '>', value: 0 },
+      forSeconds: 0,
+      severity: 'critical',
+    },
+    {
       key: 'nginx_certificate_expiring',
-      name: 'Certificate expires within 14 days (ingress-nginx)',
+      name: 'Nginx certificate expires within 14 days',
       metric: 'nginx.certificate.expiry',
       condition: { op: '<', value: 14 * 86_400 },
       forSeconds: 0,
+    },
+    {
+      key: 'nginx_ratelimit_high',
+      name: 'Nginx rate-limit rejections above the usual',
+      metric: 'nginx.ratelimit.vs_usual',
+      condition: { op: '>', value: 3 },
+      forSeconds: 600,
     },
   ],
   traefik: [

@@ -58,6 +58,7 @@ import {
 import {
   ConnectedSchema,
   PanelSchema,
+  TabFilterSchema,
   ReasonSchema,
   RowMetricsSchema,
   TabSchema,
@@ -867,6 +868,14 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
             Type.String({ minLength: 1, maxLength: 64, pattern: '^[a-zA-Z0-9|_-]+$' }),
           ),
           group: Type.Optional(Type.String({ minLength: 3, maxLength: 300 })),
+          /**
+           * Nginx (1.5): a site filters every tab (and is the site page's item); a URL pattern,
+           * an upstream and a client address are their pages' items.
+           */
+          site: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+          pattern: Type.Optional(Type.String({ minLength: 1, maxLength: 600 })),
+          upstream: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+          client: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
           /** The Waits tab's chosen period, unix seconds (1.2). */
           from: Type.Optional(Type.Integer({ minimum: 0 })),
           to: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -876,6 +885,7 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
             tab: Type.String(),
             range: RangeQuery,
             panels: Type.Array(PanelSchema),
+            filter: Type.Optional(TabFilterSchema),
           }),
           400: ProblemSchema,
           401: ProblemSchema,
@@ -889,6 +899,7 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
       if (range === null)
         return sendProblem(reply, 400, 'range is one of 3600, 21600, 86400, 604800');
       const { queue, vhost, statement, table, prefix, command, group, from, to } = request.query;
+      const { site, pattern, upstream, client } = request.query;
       const params: Record<string, string> = {
         ...(queue ? { queue, vhost: vhost ?? '/' } : {}),
         ...(statement ? { statement } : {}),
@@ -896,6 +907,10 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
         ...(prefix ? { prefix } : {}),
         ...(command ? { command } : {}),
         ...(group ? { group } : {}),
+        ...(site ? { site } : {}),
+        ...(pattern ? { pattern } : {}),
+        ...(upstream ? { upstream } : {}),
+        ...(client ? { client } : {}),
         ...(from !== undefined && to !== undefined ? { from: String(from), to: String(to) } : {}),
       };
       const found = await contextOf(
@@ -934,7 +949,8 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
               }
             : p;
         });
-        return { tab: tab.id, range, panels };
+        const filter = tab.filter ? await tab.filter(found.ctx) : null;
+        return { tab: tab.id, range, panels, ...(filter ? { filter } : {}) };
       } catch (err) {
         if (err instanceof VictoriaError) return sendProblem(reply, 502, 'Metrics are unavailable');
         throw err;
