@@ -5,6 +5,7 @@ package nginxlog
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -136,9 +137,16 @@ func (c *Collector) statePath() string { return filepath.Join(c.StateDir, "nginx
 
 // Collect implements the runner's source: it finds instances (every minute), reads what
 // their logs gained, and returns the finished intervals' series.
-func (c *Collector) Collect() ([]metrics.Sample, error) {
+func (c *Collector) Collect() (out []metrics.Sample, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Nothing here may stop the agent: a panic is logged and this round's series dropped.
+	defer func() {
+		if r := recover(); r != nil {
+			c.Log.Error("nginx log collector panicked; its series are skipped this round", "panic", fmt.Sprint(r))
+			out, err = nil, fmt.Errorf("nginx logs: %v", r)
+		}
+	}()
 	now := c.Now()
 	if c.restored == nil {
 		c.restored = map[string]savedInstance{}
@@ -152,7 +160,6 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	if c.Clients != nil {
 		setting = c.Clients()
 	}
-	var out []metrics.Sample
 	keys := make([]string, 0, len(c.instances))
 	for k := range c.instances {
 		keys = append(keys, k)
@@ -337,8 +344,11 @@ func (c *Collector) extra(in *instance, now time.Time) []metrics.Sample {
 	if cfg := in.cfg; cfg != nil {
 		add("watchlog_nginx_config_info", 1, "hash", cfg.Hash[:12])
 		wp := cfg.WorkerProcesses
-		if wp == 0 {
-			wp = len(in.procs[in.masters[0].Pid].gen)
+		if wp == 0 && len(in.masters) > 0 {
+			// worker_processes auto: the workers running (known after the first scan).
+			if w := in.procs[in.masters[0].Pid]; w != nil {
+				wp = len(w.gen)
+			}
 		}
 		add("watchlog_nginx_worker_connections", float64(cfg.WorkerConnections))
 		add("watchlog_nginx_worker_processes", float64(wp))

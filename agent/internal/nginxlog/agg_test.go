@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/metrics"
+	"github.com/watchlog-light/watchlog/agent/internal/nginxlog/conf"
 )
 
 // last returns each series' last value from a set of snapshots.
@@ -239,4 +240,12 @@ func BenchmarkParseAndCount(b *testing.B) {
 		r.Time = now
 		a.Add(&r, 1, now, "")
 	}
+}
+
+// worker_processes auto on the first round (before any process scan) must not panic.
+func TestExtraWithAutoWorkersBeforeAScan(t *testing.T) {
+	c := New("server", t.TempDir(), "/", t.TempDir())
+	in := &instance{agg: NewAgg(), streams: map[string]*stream{}, procs: map[int]*workers{},
+		masters: []Master{{Pid: 4242}}, cfg: &conf.Config{Hash: "0123456789abcdef", WorkerProcesses: 0, WorkerConnections: 768}}
+	_ = c.extra(in, time.Now())
 }
