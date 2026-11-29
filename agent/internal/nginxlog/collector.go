@@ -96,6 +96,9 @@ type instance struct {
 	loc     *time.Location
 	// sampled is the share of lines left out in the last read (over budget).
 	sampled float64
+	// readSecs is the time spent reading and counting its lines (its cost, shown on the
+	// Connection tab as a share of one core).
+	readSecs float64
 }
 
 type certRow struct {
@@ -163,7 +166,9 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 			elapsed = 15 * time.Second
 		}
 		in.lastAt = now
+		t0 := time.Now()
 		c.read(in, now, elapsed)
+		in.readSecs += time.Since(t0).Seconds()
 		samples := in.agg.Flush(now)
 		samples = append(samples, c.extra(in, now)...)
 		for i := range samples {
@@ -327,6 +332,7 @@ func (c *Collector) extra(in *instance, now time.Time) []metrics.Sample {
 		add("watchlog_nginx_format_has", b2f(v), "var", name)
 	}
 	add("watchlog_nginx_sampled_ratio", in.sampled)
+	add("watchlog_nginx_read_seconds_total", in.readSecs)
 	add("watchlog_nginx_config_read", b2f(in.cfg != nil))
 	if cfg := in.cfg; cfg != nil {
 		add("watchlog_nginx_config_info", 1, "hash", cfg.Hash[:12])
