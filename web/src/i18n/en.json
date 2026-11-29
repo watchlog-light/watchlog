@@ -4028,7 +4028,7 @@
           "reqps": "req/s",
           "peakToday": "peak today",
           "bandwidthOut": "bandwidth out",
-          "nginx": "Nginx · {n} instances",
+          "nginx": "Nginx · instances: {n}",
           "connections": "connections",
           "activeWaiting": "active / waiting",
           "pair": "{a} / {b}",
@@ -4100,7 +4100,9 @@
           "urlsToUpstream": "URLs that go to this upstream",
           "clientFacts": "This address",
           "clientKinds": "Its answers",
-          "clientRequests": "Its requests"
+          "clientRequests": "Its requests",
+          "codesInRange": "Requests by status code in this range",
+          "sitesInRange": "Requests by site in this range"
         },
         "col": {
           "upstream": "Upstream",
@@ -4257,8 +4259,9 @@
           "limits": "busiest worker, against its limit",
           "certs": "read from the configuration's certificate files; the Certificates page has every certificate",
           "handshakes": "from the error log; logged only with error_log at the info level",
-          "reads": "{lines} lines a second · {sampled}% sampled",
-          "clientKept": "this hour and the last day; addresses are kept 24 hours"
+          "reads": "{lines} lines a second · reading them: {cpu} of one core · {sampled}% sampled",
+          "clientKept": "this hour and the last day; addresses are kept 24 hours",
+          "upstreamDef": "{balance} · {n} servers · keepalive {keepalive}"
         },
         "zero": {
           "no5xx": "No 5xx in this range.",
@@ -4269,7 +4272,7 @@
         "missing": {
           "requestTime": "The access log's format has no $request_time, so there is no latency. Add the line on the Connection tab.",
           "sslProtocol": "The format has no $ssl_protocol. Add the line on the Connection tab.",
-          "clientsOff": "Client addresses are off in Settings → Privacy: only classes and totals are kept.",
+          "clientsOff": "Client addresses are off (Settings → Privacy): only classes and totals are kept.",
           "off": "access_log is off: sites, URLs, latency, clients and 499s are hidden. stub_status and the error log still work. Turn it on with the line on the Connection tab.",
           "syslog": "The access log goes to syslog, which WatchLog doesn't read. Add a file next to it (both can be on): the line is on the Connection tab.",
           "unreadable": "WatchLog can't read {path}. On a server the agent reads it with CAP_DAC_READ_SEARCH (the package's unit has it); a docker run install needs --cap-add DAC_READ_SEARCH. On Kubernetes the node agent reads pod logs as root when eBPF is on.",
@@ -4373,7 +4376,9 @@
           "requests": "Requests",
           "r5": "5xx",
           "p95": "Response time p95",
-          "connect": "Connect time"
+          "connect": "Connect time",
+          "unreachable": "Unreachable",
+          "failing": "Failing"
         },
         "why": {
           "answers5xx": "{backend} answers {pct}% of its requests with 5xx itself: Nginx passes them on.",
@@ -4429,7 +4434,8 @@
           "syslog": "sent to syslog, not read",
           "none": "no log found",
           "detected": "detected; its numbers aren't read (the log covers them)",
-          "present": "present"
+          "present": "present",
+          "readable": "readable"
         },
         "module": {
           "vts": "VTS module",
@@ -4445,6 +4451,14 @@
           "sslProtocol": "missing: no TLS versions",
           "requestLength": "missing: no bytes in",
           "proxyHost": "missing: upstreams named by address"
+        },
+        "uaClasses": {
+          "browser": "Browsers",
+          "mobile_app": "Mobile apps",
+          "crawler": "Crawlers",
+          "script": "Scripts and libraries",
+          "monitoring": "Monitoring",
+          "empty": "No user agent"
         }
       }
     },
