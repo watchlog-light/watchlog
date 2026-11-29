@@ -131,12 +131,12 @@ const active = ref<number | null>(null);
         </button>
       </div>
     </div>
-    <!-- With a dozen columns a label such as ≤100 ms wraps onto two lines rather than being cut. -->
+    <!-- A label such as ≤100 ms wraps onto two lines in a narrow column rather than being cut. -->
     <div class="mt-1.5 ml-11 flex gap-0.5 text-12 text-text-muted" aria-hidden="true">
       <span
         v-for="b in panel.buckets"
         :key="b.label"
-        :class="['min-w-0 flex-1 text-center', many ? 'leading-4 break-words' : 'truncate']"
+        class="min-w-0 flex-1 text-center leading-4 break-words"
         >{{ b.label }}</span
       >
     </div>
