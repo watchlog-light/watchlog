@@ -24,11 +24,16 @@ const adding = ref('');
 const taken = computed(() => new Set(props.panel.rules.map((r) => r.name)));
 // The rule's name says what it watches: "shop/public.orders: …", "statement 38368…: …".
 const name = computed(() =>
-  props.panel.scope.table
-    ? props.panel.scope.table
-    : t('integrations.db.panels.alerts.statementName', {
-        id: (props.panel.scope.statement ?? '').slice(0, 12),
-      }),
+  props.panel.scope.nginx
+    ? (props.panel.scope.nginx.pattern ??
+      props.panel.scope.nginx.upstream ??
+      props.panel.scope.nginx.site ??
+      '')
+    : props.panel.scope.table
+      ? props.panel.scope.table
+      : t('integrations.db.panels.alerts.statementName', {
+          id: (props.panel.scope.statement ?? '').slice(0, 12),
+        }),
 );
 const ruleName = (key: string) => `${name.value}: ${t(key)}`;
 

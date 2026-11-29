@@ -7,9 +7,11 @@ import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSerie
 import { chartToken, SEVERITY_TOKEN, type PanelOf } from '@/lib/panels';
 import { formatWhen } from '@/lib/format';
 import BarsPanel from './BarsPanel.vue';
+import CardsPanel from './CardsPanel.vue';
 import CauseCardPanel from './CauseCardPanel.vue';
 import ChecksPanel from './ChecksPanel.vue';
 import ClientsPanel from './ClientsPanel.vue';
+import CodePanel from './CodePanel.vue';
 import FactsPanel from './FactsPanel.vue';
 import FlowPanel from './FlowPanel.vue';
 import GaugePanel from './GaugePanel.vue';
@@ -132,6 +134,8 @@ const isChart = computed(
       @changed="$emit('changed')"
     />
     <StatementsPanel v-else-if="panel.kind === 'statements'" :panel="panel" />
+    <CardsPanel v-else-if="panel.kind === 'cards'" :panel="panel" />
+    <CodePanel v-else-if="panel.kind === 'code'" :panel="panel" />
     <TreePanel v-else-if="panel.kind === 'tree'" :panel="panel" />
     <ScopedAlertsPanel
       v-else-if="panel.kind === 'scoped_alerts'"

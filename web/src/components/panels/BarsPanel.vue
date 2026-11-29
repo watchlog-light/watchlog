@@ -2,13 +2,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { formatValue } from '@/lib/units';
-import { LIST_CAP, SEVERITY_TOKEN, type PanelOf } from '@/lib/panels';
+import { useI18n } from 'vue-i18n';
+import { LIST_CAP, ownWords, SEVERITY_TOKEN, type PanelOf } from '@/lib/panels';
 import ShowAll from './ShowAll.vue';
 
 // Horizontal bars, largest first (top commands, key prefixes, tables): the label left,
 // the value right in text ink, a thin bar between them scaled to the largest. A bar
 // with a severity takes its status colour; the others share one hue.
 const props = defineProps<{ panel: PanelOf<'bars'> }>();
+const { t, te } = useI18n();
+const label = (l: string) => ownWords(l, t, te);
 const max = computed(() => Math.max(0, ...props.panel.items.map((i) => i.value)) || 1);
 // A top list sits beside a chart: 8 rows, so the row's cards end together (1.4.3).
 const open = ref(false);
@@ -23,10 +26,10 @@ const shown = computed(() =>
       v-for="item in shown"
       :key="item.label"
       class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1"
-      :title="`${item.label}: ${formatValue(item.value, panel.unit)}`"
+      :title="`${label(item.label)}: ${formatValue(item.value, panel.unit)}`"
       data-testid="bar"
     >
-      <span class="truncate font-mono text-12 text-text">{{ item.label }}</span>
+      <span class="truncate font-mono text-12 text-text">{{ label(item.label) }}</span>
       <span class="text-12 text-text-muted tabular-nums">{{
         formatValue(item.value, panel.unit)
       }}</span>

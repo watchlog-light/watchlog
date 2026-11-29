@@ -3,6 +3,7 @@
 import { ArrowLeft, Database } from '@lucide/vue';
 import type { ApplicationDetail, ApplicationPanels } from '@watchlog/api-types';
 import { computed, onMounted, provide, reactive, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api } from '@/api/client';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
@@ -22,6 +23,7 @@ import { useAuthStore } from '@/stores/auth';
 // statement's history, its waits, who sends it, the tables it names, the missing-index hint
 // and its alerts; a table's size and growth, dead rows, scans, indexes and alerts. With the
 // service's time range, as a RabbitMQ queue's page (1.1.0).
+const { te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
@@ -36,12 +38,37 @@ const table = computed(
   () => `${String(route.params.db ?? '')}/${String(route.params.table ?? '')}`,
 );
 // Back to the tab the item belongs to: MongoDB's are Operations and Collections (1.4).
+// Nginx's (1.5): a site, a URL pattern, an upstream and a client address, each back to its
+// list's tab where the page has it, else to the first tab.
+const NGINX_BACK: Record<string, string[]> = {
+  site: ['sites'],
+  pattern: ['urls', 'patterns'],
+  upstream: ['upstreams'],
+  client: ['clients'],
+};
 const back = computed(() => {
+  if (isItem.value && app.value?.type === 'nginx') {
+    const tabs = page.data.value?.page.tabs ?? [];
+    const asked = NGINX_BACK[itemTab.value] ?? [];
+    return tabs.find((x) => asked.includes(x.id))?.id ?? tabs[0]?.id ?? 'overview';
+  }
   if (isItem.value)
     return { prefix: 'memory', command: 'commands', group: 'streams' }[itemTab.value] ?? 'overview';
   if (app.value?.type === 'mongodb') return isTable.value ? 'collections' : 'operations';
   return isTable.value ? 'tables' : 'queries';
 });
+// The back link's tab name: the integration's own key, or the tab's title from the page.
+const backTitle = computed(() => {
+  const key = `integrations.${app.value?.type ?? ''}.tabs.${back.value}`;
+  if (te(key)) return key;
+  return page.data.value?.page.tabs.find((x) => x.id === back.value)?.title ?? key;
+});
+// What the item is, under its name: "A key prefix", "URL pattern", "Upstream".
+const itemKind = computed(() =>
+  app.value?.type === 'nginx'
+    ? `integrations.nginx.item.${itemTab.value}`
+    : `integrations.redis.panels.item.${itemTab.value}`,
+);
 const ranges = computed(() => offeredRanges(PAGE_RANGES, auth.demoMaxRangeS));
 const range = computed(() => {
   const r = rangeOf(route.query.range);
@@ -125,7 +152,7 @@ function setRange(seconds: number) {
           ? isItem || app.type === 'mongodb'
             ? $t('integrations.db.panels.backToTab', {
                 name: app.name,
-                tab: $t(`integrations.${app.type}.tabs.${back}`),
+                tab: $t(backTitle),
               })
             : $t(
                 isTable
@@ -174,7 +201,7 @@ function setRange(seconds: number) {
               {{
                 $t(
                   isItem
-                    ? `integrations.redis.panels.item.${itemTab}`
+                    ? itemKind
                     : app.type === 'mongodb'
                       ? isTable
                         ? 'integrations.mongodb.panels.item.collection'

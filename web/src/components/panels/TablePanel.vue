@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { LIST_CAP, SEVERITY_TEXT, type PanelOf } from '@/lib/panels';
+import { useI18n } from 'vue-i18n';
+import { LIST_CAP, ownWords, SEVERITY_TEXT, type PanelOf } from '@/lib/panels';
 import PanelLink from './PanelLink.vue';
 import ShowAll from './ShowAll.vue';
 
@@ -27,9 +28,11 @@ const open = ref(false);
 const rows = computed(() =>
   capped.value && !open.value ? props.panel.rows.slice(0, LIST_CAP) : props.panel.rows,
 );
+const { t, te } = useI18n();
 function show(cell: string | number | null, j: number) {
   if (cell === null) return '–';
-  if (typeof cell !== 'number' || !props.panel.clock?.includes(j)) return cell;
+  if (typeof cell === 'string') return ownWords(cell, t, te);
+  if (!props.panel.clock?.includes(j)) return cell;
   const d = new Date(cell * 1000);
   return (d.toDateString() === new Date().toDateString() ? clockFmt : dayFmt).format(d);
 }
@@ -75,7 +78,7 @@ function show(cell: string | number | null, j: number) {
             <span v-if="j === 0 && r.severity && r.severity !== 'ok'" class="sr-only"
               >{{ $t(`integrations.severity.${r.severity}`) }}:
             </span>
-            <PanelLink v-if="j === 0 && r.link" :link="r.link">{{ cell ?? '–' }}</PanelLink>
+            <PanelLink v-if="j === 0 && r.link" :link="r.link">{{ show(cell, j) }}</PanelLink>
             <template v-else>{{ show(cell, j) }}</template>
           </td>
         </tr>

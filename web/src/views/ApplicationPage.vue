@@ -29,7 +29,7 @@ import {
   serviceName,
 } from '@/lib/applications';
 import { formatDateTime } from '@/lib/format';
-import { PAGE_RANGES, panelSlots, rangeOf, SEVERITY_TOKEN } from '@/lib/panels';
+import { PAGE_RANGES, panelSlots, rangeOf, SEVERITY_DOT, SEVERITY_TOKEN } from '@/lib/panels';
 import {
   itemRoute,
   linkRoute,
@@ -80,13 +80,40 @@ const period = computed(() => {
     ? { from: Math.floor(from), to: Math.floor(to) }
     : null;
 });
+// The chips that filter a whole tab (1.5: Nginx's sites, ?site=). The answer names its
+// parameter; a link that already carries one is read before the first answer arrives. The
+// choice stays in the address, so it survives switching tabs (setQuery keeps the query).
+const FILTER_PARAMS = ['site'];
+const filterParam = ref<string | null>(null);
+const filterQuery = computed(() =>
+  [...new Set([...FILTER_PARAMS, ...(filterParam.value ? [filterParam.value] : [])])]
+    .map((n) => {
+      const v = route.query[n];
+      return typeof v === 'string' && v ? `&${encodeURIComponent(n)}=${encodeURIComponent(v)}` : '';
+    })
+    .join(''),
+);
 const panels = useLoader(() =>
   api<ApplicationPanels>(
     `/applications/${id.value}/panels?tab=${encodeURIComponent(tab.value)}&range=${range.value}${
       period.value ? `&from=${period.value.from}&to=${period.value.to}` : ''
-    }`,
+    }${filterQuery.value}`,
   ),
 );
+const filter = computed(() => panels.data.value?.filter ?? null);
+watch(filter, (f) => {
+  if (f) filterParam.value = f.param;
+});
+// The chosen chip: the address's value (at once on a click), or all.
+const chosenFilter = computed(() => {
+  const f = filter.value;
+  if (!f) return null;
+  const v = route.query[f.param];
+  return typeof v === 'string' && v ? v : null;
+});
+function chooseFilter(value: string | null) {
+  if (filter.value) setQuery({ [filter.value.param]: value ?? undefined });
+}
 function choosePeriod(from: number, to: number) {
   setQuery({ from: String(from), to: String(to) });
 }
@@ -123,8 +150,8 @@ watch(range, () => {
   void page.load();
   void panels.load();
 });
-watch(tab, () => void panels.load());
-watch(period, () => void panels.load());
+// One request when the tab and the filter change together (a link to another tab's site).
+watch([tab, period, filterQuery], () => void panels.load());
 watch(id, async () => {
   await page.load();
   void panels.load();
@@ -549,6 +576,43 @@ async function resume() {
         :aria-busy="panels.loading.value ? 'true' : undefined"
         data-testid="panels"
       >
+        <div
+          v-if="filter && filter.options.length"
+          role="group"
+          :aria-label="$t('integrations.page.showing')"
+          class="flex min-w-0 items-center gap-2 overflow-x-auto pb-0.5 text-13 md:col-span-2"
+          data-testid="tab-filter"
+        >
+          <span class="shrink-0 text-text-muted">{{ $t('integrations.page.showing') }}</span>
+          <button
+            v-for="o in [
+              { value: null, label: $t(filter.allKey), severity: undefined },
+              ...filter.options,
+            ]"
+            :key="o.value ?? ''"
+            type="button"
+            :aria-pressed="chosenFilter === o.value"
+            :class="[
+              'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-12 whitespace-nowrap max-lg:min-h-11',
+              chosenFilter === o.value
+                ? 'border-primary bg-primary/10 font-semibold text-primary'
+                : 'border-border-strong text-text-muted hover:text-text',
+            ]"
+            data-testid="filter-chip"
+            :data-value="o.value ?? ''"
+            @click="chooseFilter(o.value)"
+          >
+            <span
+              v-if="o.severity"
+              :class="['size-1.5 shrink-0 rounded-full', SEVERITY_DOT[o.severity]]"
+              aria-hidden="true"
+            />
+            <span v-if="o.severity === 'warning' || o.severity === 'critical'" class="sr-only"
+              >{{ $t(`integrations.severity.${o.severity}`) }}:
+            </span>
+            {{ o.label }}
+          </button>
+        </div>
         <div
           v-if="tab === 'waits'"
           class="flex flex-wrap items-center gap-2 text-13 md:col-span-2"

@@ -118,3 +118,19 @@ export function panelSlots(panels: Panel[]): PanelSlot[] {
 
 /** Rows a top list shows beside a chart before "Show all N" (1.4.3). */
 export const LIST_CAP = 8;
+
+/**
+ * A cell or label that is one of WatchLog's own words (1.5): an `integrations.` key, with an
+ * optional value after `|` ("integrations.nginx.logs.uaClass.crawler|Googlebot"). Anything
+ * else is data from the service and is shown as it is.
+ */
+export function ownWords(
+  s: string,
+  t: (key: string, values?: Record<string, unknown>) => string,
+  te: (key: string) => boolean,
+): string {
+  if (!s.startsWith('integrations.')) return s;
+  const i = s.indexOf('|');
+  const key = i < 0 ? s : s.slice(0, i);
+  return te(key) ? t(key, { v: i < 0 ? '' : s.slice(i + 1) }) : s;
+}

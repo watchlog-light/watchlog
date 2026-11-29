@@ -8,6 +8,7 @@ import ClusterList from '@/components/clusters/ClusterList.vue';
 import ApiTokens from '@/components/settings/ApiTokens.vue';
 import GeneralSettings from '@/components/settings/GeneralSettings.vue';
 import LogsAccess from '@/components/settings/LogsAccess.vue';
+import PrivacySettings from '@/components/settings/PrivacySettings.vue';
 import SecuritySettings from '@/components/settings/SecuritySettings.vue';
 import SystemNamespaces from '@/components/settings/SystemNamespaces.vue';
 import PlanBilling from '@/components/plan/PlanBilling.vue';
@@ -46,8 +47,13 @@ const TABS = computed<readonly Tab[]>(() =>
 );
 const route = useRoute();
 const router = useRouter();
+// A link to /settings#privacy (ADR-251) opens General, where that section is.
 const tab = computed<Tab>(() =>
-  TABS.value.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'clusters',
+  TABS.value.includes(route.query.tab as Tab)
+    ? (route.query.tab as Tab)
+    : route.hash === '#privacy'
+      ? 'general'
+      : 'clusters',
 );
 // On a phone the tab list scrolls: show the open tab (a link may open any of them).
 onMounted(() =>
@@ -58,7 +64,10 @@ onMounted(() =>
   ),
 );
 function setTab(t: Tab) {
-  void router.replace({ query: { ...route.query, tab: t === 'clusters' ? undefined : t } });
+  void router.replace({
+    query: { ...route.query, tab: t === 'clusters' ? undefined : t },
+    hash: '',
+  });
 }
 </script>
 
@@ -100,6 +109,7 @@ function setTab(t: Tab) {
       <GeneralSettings v-if="!auth.isCloud" />
       <SystemNamespaces />
       <LogsAccess />
+      <PrivacySettings />
     </template>
   </div>
 </template>
