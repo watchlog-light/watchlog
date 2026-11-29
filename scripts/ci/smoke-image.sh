@@ -11,7 +11,8 @@ size=$(docker image inspect "$image" --format '{{.Size}}')
 size_mb=$(awk -v b="$size" 'BEGIN { printf "%.1f", b / 1000000 }')
 echo "image size: $image = ${size_mb} MB ($size bytes)"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  echo "| \`$name\` | \`$image\` (linux/amd64) | ${size_mb} MB |" >>"$GITHUB_STEP_SUMMARY"
+  platform=$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')
+  echo "| \`$name\` | \`$image\` ($platform) | ${size_mb} MB |" >>"$GITHUB_STEP_SUMMARY"
 fi
 
 wait_http() {
