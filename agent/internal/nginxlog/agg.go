@@ -360,10 +360,8 @@ func (a *Agg) client(site string, r *Record, w float64, class, name, pat string,
 	}
 	h := t.Unix() / 3600
 	if h != a.hour {
-		if a.hour != 0 && h < a.hour {
-			// A late line of the previous hour counts in the current one.
-			h = a.hour
-		} else {
+		// A late line of the previous hour counts in the current one.
+		if a.hour == 0 || h > a.hour {
 			a.hour = h
 			a.clients = map[string]*siteClients{}
 		}

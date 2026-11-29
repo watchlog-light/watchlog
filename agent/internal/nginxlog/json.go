@@ -202,7 +202,7 @@ func unescape(v string) string {
 			if i+4 < len(v) && v[i+1:i+3] == "00" {
 				hi, lo := hexv(v[i+3]), hexv(v[i+4])
 				if hi >= 0 && lo >= 0 {
-					b.WriteByte(byte(hi<<4 | lo))
+					b.WriteByte(byte(hi<<4 | lo)) //nolint:gosec // hi and lo are 0-15
 					i += 4
 					continue
 				}

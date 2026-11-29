@@ -128,7 +128,7 @@ func WriteJSON(path string, v any) error {
 
 // ReadJSON reads what WriteJSON wrote; a missing file is not an error.
 func ReadJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // the agent's own state file
 	if os.IsNotExist(err) {
 		return nil
 	}

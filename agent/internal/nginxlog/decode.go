@@ -28,7 +28,6 @@ type Line struct {
 type decoder struct {
 	wrap    string
 	partial []byte
-	text    []byte
 }
 
 // decode returns the line and false when there is nothing to count yet (a partial CRI

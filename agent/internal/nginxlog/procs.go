@@ -36,7 +36,7 @@ func FindMasters(proc string) []Master {
 		if err != nil {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(proc, e.Name(), "cmdline"))
+		b, err := readFile(filepath.Join(proc, e.Name(), "cmdline"))
 		if err != nil || len(b) == 0 {
 			continue
 		}
@@ -44,7 +44,7 @@ func FindMasters(proc string) []Master {
 		if !strings.HasPrefix(cmd, "nginx: master process") && !strings.HasPrefix(cmd, "angie: master process") {
 			continue
 		}
-		cg, _ := os.ReadFile(filepath.Join(proc, e.Name(), "cgroup"))
+		cg, _ := readFile(filepath.Join(proc, e.Name(), "cgroup"))
 		m := Master{Pid: pid, Cmdline: cmd, Cgroup: string(cg)}
 		if st, ok := readStat(proc, pid); ok {
 			m.Start = boot.Add(time.Duration(st.start*1e9/clkTck) * time.Nanosecond)
@@ -64,7 +64,7 @@ type procStat struct {
 }
 
 func readStat(proc string, pid int) (procStat, bool) {
-	b, err := os.ReadFile(filepath.Join(proc, strconv.Itoa(pid), "stat"))
+	b, err := readFile(filepath.Join(proc, strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return procStat{}, false
 	}
@@ -86,7 +86,7 @@ func readStat(proc string, pid int) (procStat, bool) {
 }
 
 func bootTime(proc string) time.Time {
-	b, err := os.ReadFile(filepath.Join(proc, "stat"))
+	b, err := readFile(filepath.Join(proc, "stat"))
 	if err != nil {
 		return time.Time{}
 	}
@@ -148,7 +148,7 @@ func (w *workers) scan(proc string, m Master, now time.Time, openFiles bool) []m
 			continue
 		}
 		pids = append(pids, pid)
-		b, _ := os.ReadFile(filepath.Join(proc, e.Name(), "cmdline"))
+		b, _ := readFile(filepath.Join(proc, e.Name(), "cmdline"))
 		title := strings.TrimRight(strings.ReplaceAll(string(b), "\x00", " "), " ")
 		switch {
 		case strings.Contains(title, "is shutting down"):
@@ -233,7 +233,7 @@ func (w *workers) scan(proc string, m Master, now time.Time, openFiles bool) []m
 func stamp(s metrics.Sample, ts int64) metrics.Sample { s.TimestampMs = ts; return s }
 
 func statmRSS(proc string, pid int) float64 {
-	b, err := os.ReadFile(filepath.Join(proc, strconv.Itoa(pid), "statm"))
+	b, err := readFile(filepath.Join(proc, strconv.Itoa(pid), "statm"))
 	if err != nil {
 		return 0
 	}
@@ -246,7 +246,7 @@ func statmRSS(proc string, pid int) float64 {
 }
 
 func maxOpenFiles(path string) float64 {
-	b, err := os.ReadFile(path)
+	b, err := readFile(path)
 	if err != nil {
 		return 0
 	}
@@ -260,4 +260,9 @@ func maxOpenFiles(path string) float64 {
 		}
 	}
 	return 0
+}
+
+// readFile reads a file under the host's /proc or log directories, read-only.
+func readFile(p string) ([]byte, error) {
+	return os.ReadFile(p) //nolint:gosec // paths the agent builds from /proc and the configuration
 }

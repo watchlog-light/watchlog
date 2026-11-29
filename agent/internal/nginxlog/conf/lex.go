@@ -154,9 +154,10 @@ func (l *lexer) skipRaw() error {
 		case c == '"' || c == '\'':
 			l.pos++
 			for l.pos < len(s) && s[l.pos] != c {
-				if s[l.pos] == '\\' {
+				switch s[l.pos] {
+				case '\\':
 					l.pos++
-				} else if s[l.pos] == '\n' {
+				case '\n':
 					l.line++
 				}
 				l.pos++

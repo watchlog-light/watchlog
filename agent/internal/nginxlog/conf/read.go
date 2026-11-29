@@ -31,7 +31,7 @@ var openFile = func(name string) (io.ReadCloser, error) {
 	if !st.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", name)
 	}
-	return os.Open(name)
+	return os.Open(name) //nolint:gosec // configuration files the include directives name; keys refused before this
 }
 
 // statFile is used by glob expansion to skip directories without opening them.
@@ -86,7 +86,7 @@ func (r *reader) load(p string) ([]*directive, error) {
 		return nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(maxBytes-r.bytes)+1))
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		return nil, err
 	}

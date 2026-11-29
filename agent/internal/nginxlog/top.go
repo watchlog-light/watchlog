@@ -104,7 +104,7 @@ func (h *hll) add(s string) {
 	x ^= x >> 32
 	idx := x >> 54
 	rest := x<<10 | 1<<9
-	rank := uint8(bits.LeadingZeros64(rest)) + 1
+	rank := uint8(bits.LeadingZeros64(rest)) + 1 //nolint:gosec // at most 64
 	if rank > h.reg[idx] {
 		h.reg[idx] = rank
 	}
@@ -159,7 +159,7 @@ func (s *sketch) quantile(q float64) float64 {
 	want := q * s.n
 	acc := 0.0
 	for _, k := range keys {
-		acc += s.b[int16(k)]
+		acc += s.b[int16(k)] //nolint:gosec // keys came from int16
 		if acc >= want {
 			if k == 0 {
 				return 0.0001

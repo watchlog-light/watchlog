@@ -116,7 +116,6 @@ type stream struct {
 	dec    decoder
 	detect []string
 	state  string
-	seen   time.Time
 }
 
 type savedInstance struct {
@@ -550,7 +549,7 @@ func (c *Collector) isNginxContainer(dir, _ string) bool {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.log"))
 	for _, f := range files {
 		b := make([]byte, 16<<10)
-		fh, err := os.Open(f)
+		fh, err := os.Open(f) //nolint:gosec // a pod log file the agent found itself
 		if err != nil {
 			continue
 		}

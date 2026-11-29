@@ -38,7 +38,7 @@ func Cert(root, path string) (CertInfo, error) {
 	if err != nil {
 		return CertInfo{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(io.LimitReader(f, maxCertBytes))
 	var block strings.Builder
 	in := false
