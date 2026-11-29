@@ -197,16 +197,6 @@ func isDate(s string) bool {
 	return false
 }
 
-func allLetters(s string) bool {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
-			return false
-		}
-	}
-	return s != ""
-}
-
 func hasDigit(s string) bool { return strings.ContainsAny(s, "0123456789") }
 
 // tokenLike: base64url-ish runs with digits and both cases, no word separators.
