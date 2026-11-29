@@ -289,7 +289,8 @@ jobs:
   # The backend's suite (ADR-031: integration tests on a real PostgreSQL, files one at a time)
   # took 17-29 minutes as one run. Four shards, each a job with its own PostgreSQL,
   # VictoriaMetrics and Mailpit, so each runs exactly as the whole suite did, on a quarter of
-  # the files (ADR-250). test/isolation runs in its own job above, so not here.
+  # the files, spread by their measured durations (scripts/ci/backend-shard.mjs, ADR-250).
+  # test/isolation runs in its own job above, so not here.
   backend-tests:
     name: Backend tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
@@ -336,7 +337,9 @@ jobs:
       - uses: ./.github/actions/pnpm-install
       - name: Backend tests, shard ${{ matrix.shard }} of 4
         working-directory: backend
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4 --exclude 'test/isolation/**'
+        run: |
+          files=$(node ../scripts/ci/backend-shard.mjs ${{ matrix.shard }} 4 --exclude 'test/isolation/**')
+          pnpm exec vitest run $files
 
   # The same with ee/ deleted (SPEC §3.4, ADR-232), the isolation suite included.
   backend-tests-core:
@@ -387,7 +390,9 @@ jobs:
       - uses: ./.github/actions/pnpm-install
       - name: Backend tests without ee/, shard ${{ matrix.shard }} of 4
         working-directory: backend
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4
+        run: |
+          files=$(node ../scripts/ci/backend-shard.mjs ${{ matrix.shard }} 4)
+          pnpm exec vitest run $files
 
   secrets:
     name: Secrets (gitleaks, full history)
