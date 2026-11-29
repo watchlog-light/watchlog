@@ -85,10 +85,12 @@ jobs:
           mkdir -p servers && cd servers
           base="https://github.com/watchlog-light/watchlog/releases/download/v$VERSION"
           [ -n "$RUN_ID" ] && gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n servers -D .
+          # deb and rpm write a pre-release as 0.0.0~dryrun.N (sorts before 0.0.0); X.Y.Z as is.
+          pkg=${VERSION/-dryrun/\~dryrun}
           for f in SHA256SUMS SHA256SUMS.sigstore.json install.sh \
             "watchlog-agent_${VERSION}_linux_amd64.tar.gz" "watchlog-agent_${VERSION}_linux_arm64.tar.gz" \
-            "watchlog-agent_${VERSION}_amd64.deb" "watchlog-agent_${VERSION}_arm64.deb" \
-            "watchlog-agent-${VERSION}-1.x86_64.rpm" "watchlog-agent-${VERSION}-1.aarch64.rpm"; do
+            "watchlog-agent_${pkg}_amd64.deb" "watchlog-agent_${pkg}_arm64.deb" \
+            "watchlog-agent-${pkg}-1.x86_64.rpm" "watchlog-agent-${pkg}-1.aarch64.rpm"; do
             if [ -n "$RUN_ID" ]; then
               [ -f "$f" ] || { echo "missing from the dry run: $f"; exit 1; }
             else
