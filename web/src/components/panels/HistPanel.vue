@@ -60,7 +60,7 @@ const active = ref<number | null>(null);
       <!-- The y axis: its ticks and grid lines, top to bottom. -->
       <template v-for="(v, i) in scale.ticks" :key="v">
         <span
-          class="absolute right-full mr-2 -translate-y-1/2 text-12 leading-4 text-text-subtle tabular-nums"
+          class="absolute right-full mr-2 -translate-y-1/2 text-12 leading-4 whitespace-nowrap text-text-subtle tabular-nums"
           :style="{ top: `${(i / (scale.ticks.length - 1)) * 100}%` }"
           aria-hidden="true"
           data-testid="hist-tick"
