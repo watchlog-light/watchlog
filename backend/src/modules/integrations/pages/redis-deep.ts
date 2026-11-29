@@ -945,10 +945,10 @@ export async function commandsTab(input: PageContext): Promise<Panel[]> {
   const total = sorted.at(-1)?.n ?? 0;
   const label = (le: number) =>
     le < 1e-3 ? `≤${Math.round(le * 1e6)} µs` : `≤${+(le * 1e3).toFixed(1)} ms`;
-  const hist = sorted.map((b, i) => ({
-    label: label(b.le),
-    share: total ? (b.n - (sorted[i - 1]?.n ?? 0)) / total : 0,
-  }));
+  const hist = sorted.map((b, i) => {
+    const n = Math.max(0, b.n - (sorted[i - 1]?.n ?? 0));
+    return { label: label(b.le), count: Math.round(n), share: total ? n / total : 0 };
+  });
   const old = (Number((ctx.row.version ?? '').split('.')[0]) || 99) < 7;
   const slow = [...(ex.slowlog ?? [])].sort((a, b) => b.at - a.at).slice(0, 20);
   const first = main[0]?.points ?? [];

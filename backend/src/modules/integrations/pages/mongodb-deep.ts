@@ -909,10 +909,10 @@ export async function operations(input: PageContext): Promise<Panel[]> {
       span: 1,
       state: totalH > 0 ? 'ok' : 'empty',
       note: { key: `${P}.latencyNote` },
-      buckets: LABELS.map((label, i) => ({
-        label,
-        share: totalH ? Math.max(0, cum[i]! - (i ? cum[i - 1]! : 0)) / totalH : 0,
-      })),
+      buckets: LABELS.map((label, i) => {
+        const n = Math.max(0, cum[i]! - (i ? cum[i - 1]! : 0));
+        return { label, count: Math.round(n), share: totalH ? n / totalH : 0 };
+      }),
     },
     {
       id: 'busiest',

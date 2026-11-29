@@ -77,8 +77,8 @@ export interface BarsPanel extends Base {
 }
 export interface HistPanel extends Base {
   kind: 'hist';
-  /** Share of the total, 0–1, per bucket. */
-  buckets: { label: string; share: number }[];
+  /** Share of the total, 0–1, per bucket; its count when known (1.4.3: shown above the bar). */
+  buckets: { label: string; share: number; count?: number }[];
 }
 export interface GaugePanel extends Base {
   kind: 'gauge';

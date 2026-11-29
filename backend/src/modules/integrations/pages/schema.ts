@@ -130,7 +130,13 @@ export const PanelSchema = Type.Union([
   Type.Object({
     ...base,
     kind: Type.Literal('hist'),
-    buckets: Type.Array(Type.Object({ label: Type.String(), share: Type.Number() })),
+    buckets: Type.Array(
+      Type.Object({
+        label: Type.String(),
+        share: Type.Number(),
+        count: Type.Optional(Type.Number()),
+      }),
+    ),
   }),
   Type.Object({
     ...base,

@@ -498,10 +498,10 @@ async function latency(ctx: PageContext): Promise<Panel[]> {
     .sort((a, b) => a.le - b.le);
   const total =
     buckets.find((b) => b.labels.le === '+Inf')?.points[0]?.[1] ?? sorted.at(-1)?.n ?? 0;
-  const hist = sorted.map((b, i) => ({
-    label: LE_LABEL(b.le),
-    share: total ? Math.max(0, b.n - (sorted[i - 1]?.n ?? 0)) / total : 0,
-  }));
+  const hist = sorted.map((b, i) => {
+    const n = Math.max(0, b.n - (sorted[i - 1]?.n ?? 0));
+    return { label: LE_LABEL(b.le), count: Math.round(n), share: total ? n / total : 0 };
+  });
   return [
     {
       id: 'duration',

@@ -282,7 +282,7 @@ function meanBuckets(list: Statement[]) {
     n[i === -1 ? labels.length - 1 : i]! += x.calls;
     total += x.calls;
   }
-  return labels.map((label, i) => ({ label, share: total ? n[i]! / total : 0 }));
+  return labels.map((label, i) => ({ label, count: n[i]!, share: total ? n[i]! / total : 0 }));
 }
 
 async function queries(ctx: PageContext): Promise<Panel[]> {

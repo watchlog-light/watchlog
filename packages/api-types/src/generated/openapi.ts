@@ -13927,6 +13927,7 @@ export interface paths {
                     buckets: {
                       label: string;
                       share: number;
+                      count?: number;
                     }[];
                   }
                 | {

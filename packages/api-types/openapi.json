@@ -38816,6 +38816,9 @@
                                     },
                                     "share": {
                                       "type": "number"
+                                    },
+                                    "count": {
+                                      "type": "number"
                                     }
                                   }
                                 }

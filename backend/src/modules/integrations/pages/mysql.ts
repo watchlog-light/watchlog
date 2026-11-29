@@ -208,7 +208,7 @@ function meanBuckets(list: Statement[]) {
     n[i === -1 ? LABELS.length - 1 : i]! += x.calls;
     total += x.calls;
   }
-  return LABELS.map((label, i) => ({ label, share: total ? n[i]! / total : 0 }));
+  return LABELS.map((label, i) => ({ label, count: n[i]!, share: total ? n[i]! / total : 0 }));
 }
 const LABELS = ['≤1 ms', '≤10 ms', '≤100 ms', '≤1 s', '≤10 s', '>10 s'];
 const LE = ['0.001', '0.01', '0.1', '1', '10', '+Inf'];
@@ -232,10 +232,10 @@ async function queries(ctx: PageContext): Promise<Panel[]> {
   const totalH = cum.at(-1) ?? 0;
   const fromHist = totalH > 0;
   const buckets = fromHist
-    ? LABELS.map((label, i) => ({
-        label,
-        share: Math.max(0, cum[i]! - (i ? cum[i - 1]! : 0)) / totalH,
-      }))
+    ? LABELS.map((label, i) => {
+        const n = Math.max(0, cum[i]! - (i ? cum[i - 1]! : 0));
+        return { label, count: Math.round(n), share: n / totalH };
+      })
     : meanBuckets(list);
   return [
     await deep.statementsPanel(ctx),
