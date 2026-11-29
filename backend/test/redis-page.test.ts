@@ -261,6 +261,13 @@ describe('the Redis page', () => {
         svc('redis-0', { le: '0.001' }),
         () => 100,
       ),
+      // An edge only some commands have: summed, its count is below the edge before it (1.4.3).
+      write(
+        k8s.id,
+        'watchlog_redis_command_latency_bucket',
+        svc('redis-0', { le: '2e-05' }),
+        () => 40,
+      ),
       write(k8s.id, 'watchlog_redis_rdb_last_save_ok', svc('redis-0'), () => 0),
       write(
         k8s.id,
@@ -384,7 +391,11 @@ describe('the Redis page', () => {
     });
     expect(
       (panel(cmds, 'latency').buckets as { share: number }[]).map((b) => +b.share.toFixed(2)),
-    ).toEqual([0.1, 0.8, 0.1]);
+    ).toEqual([0.1, 0.8, 0, 0.1]);
+    // Counts too, and never a share below 0 or above 1.
+    expect((panel(cmds, 'latency').buckets as { count: number }[]).map((b) => b.count)).toEqual([
+      10, 80, 0, 10,
+    ]);
 
     const cl = await tab('clients');
     const byWorkload = panel(cl, 'by-workload').rows as { cells: unknown[]; severity?: string }[];

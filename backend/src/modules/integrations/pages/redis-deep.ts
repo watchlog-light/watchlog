@@ -942,6 +942,9 @@ export async function commandsTab(input: PageContext): Promise<Panel[]> {
     .map((b) => ({ le: Number(b.labels.le), n: b.points[0]?.[1] ?? 0 }))
     .filter((b) => Number.isFinite(b.le))
     .sort((a, b) => a.le - b.le);
+  // Each command's histogram has its own edges: summed by edge, a command missing from a higher
+  // edge made the running count fall (shares of 109% and -3%). A cumulative count never falls.
+  for (let i = 1; i < sorted.length; i++) sorted[i]!.n = Math.max(sorted[i]!.n, sorted[i - 1]!.n);
   const total = sorted.at(-1)?.n ?? 0;
   const label = (le: number) =>
     le < 1e-3 ? `≤${Math.round(le * 1e6)} µs` : `≤${+(le * 1e3).toFixed(1)} ms`;
