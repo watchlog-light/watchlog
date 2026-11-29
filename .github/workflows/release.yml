@@ -355,19 +355,25 @@ jobs:
             attest=$(jq '[.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length' <<<"$raw")
             [ "$platforms" = amd64,arm64 ] && [ "$attest" = 2 ] || { echo "$image: platforms '$platforms', $attest attestation manifests"; return 1; }
             digest=$(docker buildx imagetools inspect "$REGISTRY/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-            cosign sign --yes "$REGISTRY/$image@$digest"
-            echo "$image:$VERSION = $digest (linux/amd64, linux/arm64, provenance and SBOM for each), signed"
+            echo "$REGISTRY/$image@$digest" > "ref-$image"
+            echo "$image:$VERSION = $digest (linux/amd64, linux/arm64, provenance and SBOM for each)"
           }
+          # The five images are joined in parallel, then signed by one cosign process (two at
+          # once collide on cosign's local TUF cache).
+          images=(agent cluster-agent integrations backend web)
           pids=()
-          for image in agent cluster-agent integrations backend web; do
+          for image in "${images[@]}"; do
             publish "$image" > "publish-$image.log" 2>&1 &
             pids+=("$!")
           done
           fail=0
-          for i in "${!pids[@]}"; do wait "${pids[$i]}" || fail=1; done
-          for image in agent cluster-agent integrations backend web; do echo "::group::$image"; cat "publish-$image.log"; echo "::endgroup::"; done
-          grep -h ' = sha256:' publish-*.log >> "$GITHUB_STEP_SUMMARY" || true
-          exit $fail
+          for pid in "${pids[@]}"; do wait "$pid" || fail=1; done
+          for image in "${images[@]}"; do echo "::group::$image"; cat "publish-$image.log"; echo "::endgroup::"; done
+          [ "$fail" = 0 ] || exit 1
+          refs=()
+          for image in "${images[@]}"; do refs+=("$(cat "ref-$image")"); done
+          cosign sign --yes "${refs[@]}"
+          grep -h ' = sha256:' publish-*.log | sed 's/$/, signed/' >> "$GITHUB_STEP_SUMMARY"
       - name: Push the charts to GHCR as OCI artifacts and sign them
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
