@@ -3,6 +3,7 @@
 // tested: a smooth line with a soft gradient under a single series, a faint dashed grid, the
 // last point marked, the usual range as a soft band; or bars, or stacked areas for a split.
 import { breakGaps } from '@/lib/chart-gaps';
+import { yScale } from '@/lib/chart-scale';
 import { niceStep } from '@/lib/units';
 import { chartPer, writtenText, type Per, type Showing } from '@/lib/own-metrics';
 
@@ -94,6 +95,24 @@ export function ownChartOption(input: OwnChartInput, colors: OwnColors): Record<
   }
   for (const b of input.band ?? []) top = Math.max(top, b[2] ?? 0);
   const step = niceStep(top || 1, 3);
+  // A plain line scales to its data as the other charts do (1.4.3, lib/chart-scale.ts); areas
+  // and bars are parts of a whole and start at 0. The metric's own unit only words the labels:
+  // the scale takes plain decimal steps.
+  const values = lines.flatMap((l) =>
+    l.points.map((p) => p[1]).filter((v): v is number => typeof v === 'number'),
+  );
+  const scale =
+    shape === 'line'
+      ? yScale({
+          unit: 'load',
+          values: [
+            ...values,
+            ...(input.band ?? []).flatMap((b) =>
+              [b[1], b[2]].filter((v): v is number => typeof v === 'number'),
+            ),
+          ],
+        })
+      : { min: 0, interval: step, max: Math.max(step, Math.ceil((top || 1) / step) * step) };
 
   const band =
     input.band && input.band.length && single && shape !== 'bars'
@@ -254,9 +273,7 @@ export function ownChartOption(input: OwnChartInput, colors: OwnColors): Record<
     },
     yAxis: {
       type: 'value',
-      min: 0,
-      interval: step,
-      max: Math.max(step, Math.ceil((top || 1) / step) * step),
+      ...scale,
       splitNumber: 3,
       axisLabel: { color: muted, fontSize: 11, formatter: fmt },
       // A faint dashed grid: the line is the subject.

@@ -222,7 +222,7 @@ function setRange(seconds: number) {
       />
       <div
         v-else-if="!panels.data.value"
-        class="grid gap-3.5 md:grid-cols-2"
+        class="grid gap-3.5 md:grid-cols-2 md:items-start"
         role="status"
         :aria-label="$t('common.loading')"
       >
@@ -236,7 +236,7 @@ function setRange(seconds: number) {
       </div>
       <div
         v-else
-        class="grid gap-3.5 md:grid-cols-2"
+        class="grid gap-3.5 md:grid-cols-2 md:items-start"
         :aria-busy="panels.loading.value ? 'true' : undefined"
         data-testid="panels"
       >

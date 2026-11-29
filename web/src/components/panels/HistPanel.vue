@@ -27,7 +27,9 @@ const scale = computed(() => {
   for (let v = top; v >= 0; v -= step) ticks.push(+v.toPrecision(12));
   return { top, ticks };
 });
-const pct = (v: number) => `${(v * 100).toFixed(v < 0.01 && v > 0 ? 1 : 0)}%`;
+// A share too small to print says so, rather than "0.0%" over a column that is there.
+const pct = (v: number) =>
+  v > 0 && v < 0.001 ? '<0.1%' : `${(v * 100).toFixed(v < 0.01 && v > 0 ? 1 : 0)}%`;
 /** "1.2 k", "3.4 M": short enough to sit above a narrow column. */
 function short(n: number): string {
   const a = Math.abs(n);
@@ -69,7 +71,12 @@ const active = ref<number | null>(null);
           aria-hidden="true"
         />
       </template>
-      <div class="absolute inset-0 flex items-end gap-0.5 border-b border-border">
+      <!-- Columns, not controls: on a phone a dozen of them are narrower than a fingertip, and the
+           table below says the same for a screen reader. -->
+      <div
+        class="absolute inset-0 flex items-end gap-0.5 border-b border-border"
+        data-layout-exempt="touch-target"
+      >
         <button
           v-for="(b, i) in panel.buckets"
           :key="b.label"

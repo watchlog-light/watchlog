@@ -545,7 +545,7 @@ async function resume() {
       <div
         v-else
         role="tabpanel"
-        class="grid gap-3.5 md:grid-cols-2"
+        class="grid gap-3.5 md:grid-cols-2 md:items-start"
         :aria-busy="panels.loading.value ? 'true' : undefined"
         data-testid="panels"
       >
