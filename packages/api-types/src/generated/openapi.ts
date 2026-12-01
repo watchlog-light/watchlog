@@ -14025,6 +14025,567 @@ export interface paths {
                       tab: string;
                     };
                     /** @enum {string} */
+                    kind: 'hero';
+                    severity: 'ok' | 'info' | 'warning' | 'critical';
+                    sentence: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    cause?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    }[];
+                    target?: string;
+                    open?:
+                      | {
+                          kind: 'workload' | 'container';
+                          id: string;
+                          name: string;
+                        }
+                      | {
+                          /** @enum {string} */
+                          kind: 'queue';
+                          vhost: string;
+                          queue: string;
+                          name: string;
+                        }
+                      | {
+                          /** @enum {string} */
+                          kind: 'tab';
+                          tab: string;
+                          filter?: string;
+                          name: string;
+                        }
+                      | {
+                          /** @enum {string} */
+                          kind: 'docs';
+                          href: string;
+                          name: string;
+                        }
+                      | {
+                          kind: 'statement' | 'table';
+                          id: string;
+                          name: string;
+                        }
+                      | {
+                          /** @enum {string} */
+                          kind: 'item';
+                          tab: string;
+                          id: string;
+                          name: string;
+                        };
+                    numbers: {
+                      id: string;
+                      labelKey: string;
+                      sub?: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      value: number | null;
+                      /** @description The dashboard's unit names */
+                      unit:
+                        | 'ratio'
+                        | 'bytes'
+                        | 'bytes_per_second'
+                        | 'cores'
+                        | 'load'
+                        | 'count'
+                        | 'seconds'
+                        | 'per_second';
+                      of?: number | null;
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                    }[];
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'chart';
+                    views: {
+                      id: string;
+                      titleKey: string;
+                      /** @description The dashboard's unit names */
+                      unit:
+                        | 'ratio'
+                        | 'bytes'
+                        | 'bytes_per_second'
+                        | 'cores'
+                        | 'load'
+                        | 'count'
+                        | 'seconds'
+                        | 'per_second';
+                      totalKey?: string;
+                      emptyKey?: string;
+                      series: {
+                        id: string;
+                        nameKey: string;
+                        tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
+                        points: (number | null)[][];
+                        stacked?: boolean;
+                        gradient?: boolean;
+                        /** @description The dashboard's unit names */
+                        right?:
+                          | 'ratio'
+                          | 'bytes'
+                          | 'bytes_per_second'
+                          | 'cores'
+                          | 'load'
+                          | 'count'
+                          | 'seconds'
+                          | 'per_second';
+                      }[];
+                    }[];
+                    markers: {
+                      at: number;
+                      kind: 'rollout' | 'reload';
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                    }[];
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'sankey';
+                    /** @description The dashboard's unit names */
+                    unit:
+                      | 'ratio'
+                      | 'bytes'
+                      | 'bytes_per_second'
+                      | 'cores'
+                      | 'load'
+                      | 'count'
+                      | 'seconds'
+                      | 'per_second';
+                    left: {
+                      id: string;
+                      name: string;
+                      nameKey?: string;
+                      value: number;
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      muted?: boolean;
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          };
+                    }[];
+                    right: {
+                      id: string;
+                      name: string;
+                      nameKey?: string;
+                      value: number;
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      muted?: boolean;
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          };
+                    }[];
+                    links: {
+                      from: string;
+                      to: string;
+                      value: number;
+                      failed: number | null;
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                    }[];
+                    pairs: boolean;
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'rows';
+                    rows: {
+                      id: string;
+                      method?: string;
+                      name: string;
+                      pill: {
+                        text: {
+                          key: string;
+                          values?: {
+                            [key: string]: string | number | null;
+                          };
+                        };
+                        severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      };
+                      rate: number | null;
+                      p95: number | null;
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      spark?: (number | null)[][];
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          };
+                    }[];
+                    total: number;
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'causes';
+                    items: {
+                      id: string;
+                      share: number;
+                      title: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      phrase: string;
+                      perMinute: number | null;
+                      since: number | null;
+                      severity: 'ok' | 'info' | 'warning' | 'critical';
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          };
+                    }[];
+                    quiet?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
+                    kind: 'summaries';
+                    cards: {
+                      id: string;
+                      titleKey: string;
+                      value: number | null;
+                      /** @description The dashboard's unit names */
+                      unit:
+                        | 'ratio'
+                        | 'bytes'
+                        | 'bytes_per_second'
+                        | 'cores'
+                        | 'load'
+                        | 'count'
+                        | 'seconds'
+                        | 'per_second';
+                      words: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      bar: {
+                        share: number;
+                        tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
+                      }[];
+                      legend: {
+                        text: {
+                          key: string;
+                          values?: {
+                            [key: string]: string | number | null;
+                          };
+                        };
+                        tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
+                      }[];
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      open: string;
+                    }[];
+                  }
+                | {
+                    id: string;
+                    /** @description An i18n key */
+                    title: string;
+                    span: 1 | 2;
+                    state: 'ok' | 'empty' | 'needs_permission' | 'error';
+                    missing?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    note?: {
+                      key: string;
+                      values?: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    layout?: 'side' | 'main';
+                    more?: {
+                      key: string;
+                      tab: string;
+                    };
+                    /** @enum {string} */
                     kind: 'cards';
                     items: {
                       name: string;

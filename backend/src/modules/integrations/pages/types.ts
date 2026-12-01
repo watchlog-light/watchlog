@@ -370,8 +370,159 @@ export interface CodePanel extends Base {
   setting?: { labelKey: string; value: Text; link?: { href: string; key: string } }[];
 }
 
+// The application page (1.6, ADR-255): one scroll instead of tabs, drawn by the shared
+// components (hero, traffic chart, flow, state rows, causes, summary cards). Nginx first.
+
+/** A tone the page's colours come from (the --page-* tokens). */
+export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
+
+/** The status at the top: one sentence, its cause, four numbers. */
+export interface HeroPanel extends Base {
+  kind: 'hero';
+  /** ok: the calm panel; warning or critical: the tinted one. */
+  severity: Severity;
+  sentence: Text;
+  /** The cause in a line or two; a value named `name` is drawn bold, `at` as a clock time. */
+  cause?: Text[];
+  /** The section "See what broke" scrolls to. */
+  target?: string;
+  /** The workload behind the cause ("Open checkout-api"). */
+  open?: Link;
+  numbers: {
+    id: string;
+    labelKey: string;
+    /** "usually 110" after the label. */
+    sub?: Text;
+    value: number | null;
+    unit: Unit;
+    /** "8 / 9": the whole it is a part of. */
+    of?: number | null;
+    severity?: Severity;
+  }[];
+}
+
+/**
+ * The page's large chart with its views (Status, Latency, …): series drawn as stacked areas
+ * or lines, the changes on it as pills; dragging on it zooms every section below.
+ */
+export interface ChartPanel extends Base {
+  kind: 'chart';
+  views: {
+    id: string;
+    titleKey: string;
+    unit: Unit;
+    /** The tooltip's total: the sum of the stacked series, named by this key. */
+    totalKey?: string;
+    /** Said instead of the chart when the view has no data (what to set up). */
+    emptyKey?: string;
+    series: {
+      id: string;
+      nameKey: string;
+      tone: Tone;
+      points: Point[];
+      /** Stacked areas from the bottom, in order; else a line. */
+      stacked?: boolean;
+      /** The first stacked series gets a gradient fill (answered fine). */
+      gradient?: boolean;
+      /** A line on its own scale (Status's p95), with its unit. */
+      right?: Unit;
+    }[];
+  }[];
+  markers: { at: number; kind: 'rollout' | 'reload'; text: Text; severity?: Severity }[];
+}
+
+export interface SankeyNode {
+  id: string;
+  /** A name from the service, or nameKey for WatchLog's words ("answered by Nginx"). */
+  name: string;
+  nameKey?: string;
+  value: number;
+  /** The one-line state under the name. */
+  text: Text;
+  severity?: Severity;
+  /** Grey: not a backend (Nginx itself, everything else). */
+  muted?: boolean;
+  link?: Link;
+}
+
+/** From each site to the upstream that answers it, ribbons by requests a second. */
+export interface SankeyPanel extends Base {
+  kind: 'sankey';
+  unit: Unit;
+  left: SankeyNode[];
+  right: SankeyNode[];
+  links: { from: string; to: string; value: number; failed: number | null; severity?: Severity }[];
+  /** False when the agents don't send the pairs yet (before 1.6): two lists, no ribbons. */
+  pairs: boolean;
+}
+
+/** Rows with a state pill, worst first (the page's URLs). */
+export interface RowsPanel extends Base {
+  kind: 'rows';
+  rows: {
+    id: string;
+    /** A short word before the name ("POST"). */
+    method?: string;
+    name: string;
+    pill: { text: Text; severity?: Severity };
+    rate: number | null;
+    p95: number | null;
+    severity?: Severity;
+    spark?: Point[];
+    link?: Link;
+  }[];
+  /** How many there are in all ("All 100 URL patterns"). */
+  total: number;
+}
+
+/** Why requests fail: each cause's share, in plain words, with the error log's own phrase. */
+export interface CausesPanel extends Base {
+  kind: 'causes';
+  items: {
+    id: string;
+    /** 0–1 of the errors in the range. */
+    share: number;
+    title: Text;
+    text: Text;
+    /** The error log's words for it ("connect() failed (111)"), WatchLog's i18n key. */
+    phrase: string;
+    perMinute: number | null;
+    /** First seen in the range, unix seconds. */
+    since: number | null;
+    severity: Severity;
+    link?: Link;
+  }[];
+  /** Said instead when nothing failed. */
+  quiet?: Text;
+}
+
+/** Small cards for what is healthy, each with one number, one sentence and one bar. */
+export interface SummariesPanel extends Base {
+  kind: 'summaries';
+  cards: {
+    id: string;
+    titleKey: string;
+    value: number | null;
+    unit: Unit;
+    /** The muted words after the number ("from one address"). */
+    words: Text;
+    text: Text;
+    bar: { share: number; tone: Tone }[];
+    legend: { text: Text; tone: Tone }[];
+    severity?: Severity;
+    /** The view it opens (a tab's id, shown in a drawer). */
+    open: string;
+  }[];
+}
+
 export type Panel =
   | CardsPanel
+  | HeroPanel
+  | ChartPanel
+  | SankeyPanel
+  | RowsPanel
+  | CausesPanel
+  | SummariesPanel
   | CodePanel
   | SeriesPanel
   | BarsPanel

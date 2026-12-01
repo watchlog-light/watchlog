@@ -83,7 +83,151 @@ const base = {
   more: Type.Optional(Type.Object({ key: Type.String(), tab: Type.String() })),
 };
 
+const Tone = Type.Union([
+  Type.Literal('green'),
+  Type.Literal('amber'),
+  Type.Literal('red'),
+  Type.Literal('blue'),
+  Type.Literal('violet'),
+  Type.Literal('grey'),
+  Type.Literal('empty'),
+]);
+const SankeyNode = Type.Object({
+  id: Type.String(),
+  name: Type.String(),
+  nameKey: Type.Optional(Type.String()),
+  value: Type.Number(),
+  text: Text,
+  severity: Type.Optional(Severity),
+  muted: Type.Optional(Type.Boolean()),
+  link: Type.Optional(Link),
+});
+
 export const PanelSchema = Type.Union([
+  // The application page (1.6, ADR-255).
+  Type.Object({
+    ...base,
+    kind: Type.Literal('hero'),
+    severity: Severity,
+    sentence: Text,
+    cause: Type.Optional(Type.Array(Text)),
+    target: Type.Optional(Type.String()),
+    open: Type.Optional(Link),
+    numbers: Type.Array(
+      Type.Object({
+        id: Type.String(),
+        labelKey: Type.String(),
+        sub: Type.Optional(Text),
+        value: Num,
+        unit: Unit,
+        of: Type.Optional(Num),
+        severity: Type.Optional(Severity),
+      }),
+    ),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('chart'),
+    views: Type.Array(
+      Type.Object({
+        id: Type.String(),
+        titleKey: Type.String(),
+        unit: Unit,
+        totalKey: Type.Optional(Type.String()),
+        emptyKey: Type.Optional(Type.String()),
+        series: Type.Array(
+          Type.Object({
+            id: Type.String(),
+            nameKey: Type.String(),
+            tone: Tone,
+            points: Type.Array(Point),
+            stacked: Type.Optional(Type.Boolean()),
+            gradient: Type.Optional(Type.Boolean()),
+            right: Type.Optional(Unit),
+          }),
+        ),
+      }),
+    ),
+    markers: Type.Array(
+      Type.Object({
+        at: Type.Number(),
+        kind: Type.Union([Type.Literal('rollout'), Type.Literal('reload')]),
+        text: Text,
+        severity: Type.Optional(Severity),
+      }),
+    ),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('sankey'),
+    unit: Unit,
+    left: Type.Array(SankeyNode),
+    right: Type.Array(SankeyNode),
+    links: Type.Array(
+      Type.Object({
+        from: Type.String(),
+        to: Type.String(),
+        value: Type.Number(),
+        failed: Num,
+        severity: Type.Optional(Severity),
+      }),
+    ),
+    pairs: Type.Boolean(),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('rows'),
+    rows: Type.Array(
+      Type.Object({
+        id: Type.String(),
+        method: Type.Optional(Type.String()),
+        name: Type.String(),
+        pill: Type.Object({ text: Text, severity: Type.Optional(Severity) }),
+        rate: Num,
+        p95: Num,
+        severity: Type.Optional(Severity),
+        spark: Type.Optional(Type.Array(Point)),
+        link: Type.Optional(Link),
+      }),
+    ),
+    total: Type.Integer(),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('causes'),
+    items: Type.Array(
+      Type.Object({
+        id: Type.String(),
+        share: Type.Number(),
+        title: Text,
+        text: Text,
+        phrase: Type.String(),
+        perMinute: Num,
+        since: Num,
+        severity: Severity,
+        link: Type.Optional(Link),
+      }),
+    ),
+    quiet: Type.Optional(Text),
+  }),
+  Type.Object({
+    ...base,
+    kind: Type.Literal('summaries'),
+    cards: Type.Array(
+      Type.Object({
+        id: Type.String(),
+        titleKey: Type.String(),
+        value: Num,
+        unit: Unit,
+        words: Text,
+        text: Text,
+        bar: Type.Array(Type.Object({ share: Type.Number(), tone: Tone })),
+        legend: Type.Array(Type.Object({ text: Text, tone: Tone })),
+        severity: Type.Optional(Severity),
+        open: Type.String(),
+      }),
+    ),
+  }),
   Type.Object({
     ...base,
     kind: Type.Literal('cards'),

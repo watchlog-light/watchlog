@@ -30,6 +30,7 @@ import {
   workersTab,
 } from './nginx-logs-tabs.js';
 import { clientPage, logReasons, patternPage, sitePage, upstreamPage } from './nginx-items.js';
+import { nginxOnePage, zoomed } from './nginx-page.js';
 import { ago } from './owners.js';
 import { instant, one, pointsOf, range, windowOf, type Window } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -804,39 +805,59 @@ async function overviewTab(ctx: PageContext): Promise<Panel[]> {
 
 const site = { filter: siteFilter };
 
+/** A tab that follows the period dragged on the page's chart (1.6: ?from=&to=). */
+const zoom =
+  (f: (ctx: PageContext) => Promise<Panel[]>) =>
+  (ctx: PageContext): Promise<Panel[]> =>
+    f(zoomed(ctx));
+
+/**
+ * The page on one scroll (1.6, ADR-255): its sections from the logs; without them (ingress-
+ * nginx's own metrics, or eBPF) the Overview's panels, drawn under the same header.
+ */
+async function onePage(ctx: PageContext): Promise<Panel[]> {
+  const panels = await nginxOnePage(ctx);
+  return panels.length ? panels : overviewTab(zoomed(ctx));
+}
+
 export const nginxPage: IntegrationPage = {
   id: 'nginx',
   tabs: [
-    { id: 'overview', title: 'integrations.nginx.tabs.overview', panels: overviewTab, ...site },
-    { id: 'sites', title: 'integrations.nginx.tabs.sites', panels: sitesTab, ...site },
-    { id: 'urls', title: 'integrations.nginx.tabs.urls', panels: urlsTab, ...site },
-    { id: 'upstreams', title: 'integrations.nginx.tabs.upstreams', panels: upstreamsTab },
+    {
+      id: 'overview',
+      title: 'integrations.nginx.tabs.overview',
+      panels: zoom(overviewTab),
+      ...site,
+    },
+    { id: 'sites', title: 'integrations.nginx.tabs.sites', panels: zoom(sitesTab), ...site },
+    { id: 'urls', title: 'integrations.nginx.tabs.urls', panels: zoom(urlsTab), ...site },
+    { id: 'upstreams', title: 'integrations.nginx.tabs.upstreams', panels: zoom(upstreamsTab) },
     {
       id: 'errors',
       title: 'integrations.nginx.tabs.errors',
-      panels: either(errorsTab, errors),
+      panels: zoom(either(errorsTab, errors)),
       ...site,
     },
     {
       id: 'latency',
       title: 'integrations.nginx.tabs.latency',
-      panels: either(latencyTab, latency),
+      panels: zoom(either(latencyTab, latency)),
       ...site,
     },
-    { id: 'clients', title: 'integrations.nginx.tabs.clients', panels: clientsTab, ...site },
+    { id: 'clients', title: 'integrations.nginx.tabs.clients', panels: zoom(clientsTab), ...site },
     {
       id: 'cache',
       title: 'integrations.nginx.tabs.cache',
-      panels: cacheTab,
+      panels: zoom(cacheTab),
       onlyWhen: hasCache,
       ...site,
     },
     {
       id: 'connections',
       title: 'integrations.nginx.tabs.workers',
-      panels: async (ctx) => workersTab(ctx, await connections(ctx)),
+      panels: zoom(async (ctx) => workersTab(ctx, await connections(ctx))),
     },
-    { id: 'tls', title: 'integrations.nginx.tabs.tls', panels: tlsTab, ...site },
+    { id: 'tls', title: 'integrations.nginx.tabs.tls', panels: zoom(tlsTab), ...site },
     { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
     {
       id: 'connection',
@@ -847,15 +868,27 @@ export const nginxPage: IntegrationPage = {
       ],
     },
     // One site, URL pattern, upstream and client address at their own addresses (1.5).
-    { id: 'site', title: 'integrations.nginx.tabs.site', panels: sitePage, hidden: true },
-    { id: 'pattern', title: 'integrations.nginx.tabs.pattern', panels: patternPage, hidden: true },
+    // The page on one scroll (1.6): the web draws it; the tabs above open in its drawers.
+    { id: 'page', title: 'integrations.nginx.tabs.page', panels: onePage, hidden: true, ...site },
+    { id: 'site', title: 'integrations.nginx.tabs.site', panels: zoom(sitePage), hidden: true },
+    {
+      id: 'pattern',
+      title: 'integrations.nginx.tabs.pattern',
+      panels: zoom(patternPage),
+      hidden: true,
+    },
     {
       id: 'upstream',
       title: 'integrations.nginx.tabs.upstream',
-      panels: upstreamPage,
+      panels: zoom(upstreamPage),
       hidden: true,
     },
-    { id: 'client', title: 'integrations.nginx.tabs.client', panels: clientPage, hidden: true },
+    {
+      id: 'client',
+      title: 'integrations.nginx.tabs.client',
+      panels: zoom(clientPage),
+      hidden: true,
+    },
   ],
 
   async listMetrics({ vm, scope, ids, rows, now }) {

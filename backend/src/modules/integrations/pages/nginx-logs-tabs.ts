@@ -26,7 +26,7 @@ const P = 'integrations.nginx.logs';
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 
 /** What each error-log cause means, for the table's last column (i18n keys). */
-const CAUSES = [
+export const CAUSES = [
   'upstream_refused',
   'upstream_unreachable',
   'upstream_timeout',
@@ -43,7 +43,7 @@ const CAUSES = [
   'emerg',
   'alert',
 ] as const;
-const CAUSE_SEVERITY: Record<string, Severity> = {
+export const CAUSE_SEVERITY: Record<string, Severity> = {
   upstream_refused: 'critical',
   upstream_unreachable: 'critical',
   no_live_upstreams: 'critical',

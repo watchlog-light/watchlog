@@ -301,7 +301,7 @@ export const ms = (s: number) =>
   s >= 1 ? `${round(s, s >= 10 ? 0 : 1)} s` : `${Math.round(s * 1000)} ms`;
 
 /** The numbers of the Overview's flow, tiles and checks: each from one query. */
-interface Head {
+export interface Head {
   rps: number | null;
   peak: number | null;
   usual: number | null;
@@ -329,7 +329,7 @@ interface Head {
   hasTimes: boolean;
 }
 
-async function head(ctx: PageContext, sel: LogSel): Promise<Head> {
+export async function head(ctx: PageContext, sel: LogSel): Promise<Head> {
   const L = sel.L;
   const O = sel.owner;
   const s = `service="${escapeLabelValue(ctx.row.id)}"`;
