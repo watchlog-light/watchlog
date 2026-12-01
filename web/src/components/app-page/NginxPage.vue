@@ -385,7 +385,7 @@ watch(drawer, async (d, before) => {
             {{ app.name }}
           </h1>
           <StatePill
-            v-if="app.health !== 'ok'"
+            v-if="app.health === 'unknown'"
             :severity="
               app.health === 'critical' ? 'critical' : app.health === 'warning' ? 'warning' : null
             "
@@ -404,6 +404,7 @@ watch(drawer, async (d, before) => {
           :model-value="site ?? ''"
           :options="siteOptions"
           :label="$t('integrations.page.showing')"
+          :placeholder="filter ? $t(filter.allKey) : undefined"
           variant="toolbar"
           class="min-w-[150px]"
           testid="site-select"
