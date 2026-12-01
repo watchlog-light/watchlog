@@ -68,6 +68,8 @@ const Link = Type.Union([
     id: Type.String(),
     name: Type.String(),
   }),
+  // 1.6.1: another monitored application's page.
+  Type.Object({ kind: Type.Literal('application'), id: Type.String(), name: Type.String() }),
 ]);
 const Num = Nullable(Type.Number());
 
@@ -101,6 +103,8 @@ const SankeyNode = Type.Object({
   severity: Type.Optional(Severity),
   muted: Type.Optional(Type.Boolean()),
   link: Type.Optional(Link),
+  sub: Type.Optional(Type.String()),
+  app: Type.Optional(Link),
 });
 
 export const PanelSchema = Type.Union([

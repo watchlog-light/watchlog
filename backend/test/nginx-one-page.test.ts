@@ -7,15 +7,18 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
-  causesOf,
   MIN_ZOOM,
   rate,
   sankey,
+  socketName,
   sumPoints,
+  whyLine,
   worstFirst,
   zoomed,
 } from '../src/modules/integrations/pages/nginx-page.js';
 import type { PatternRow, UpRow } from '../src/modules/integrations/pages/nginx-logs.js';
+import { failures, failuresPanel } from '../src/modules/integrations/pages/nginx-failures.js';
+import { isLoopback, ownAddress } from '../src/modules/integrations/pages/nginx-clients.js';
 import type { PageContext } from '../src/modules/integrations/pages/types.js';
 import {
   TEST_VM_URL,
@@ -201,43 +204,130 @@ describe('where requests go', () => {
   });
 });
 
-describe('why it fails', () => {
-  const ctx = { ...base, range: 600 };
-  it('groups the error log’s causes in plain words, three and the rest', () => {
-    const p = causesOf(ctx, {
-      detail: [
-        series({ cause: 'upstream_refused', upstream: 'checkout', server: '10.0.3.14:8080' }, 680),
-        series({ cause: 'upstream_timeout', upstream: 'checkout', server: '10.0.3.12:8080' }, 200),
-        series({ cause: 'limit_req', zone: 'api_per_ip' }, 100),
-        series({ cause: 'ssl_handshake' }, 15),
-        series({ cause: 'body_too_large' }, 5),
-        series({ cause: 'reload' }, 3),
-      ],
-      first: [series({ cause: 'upstream_refused' }, 1_799_999_000)],
-    });
-    expect(p.items.map((i) => [i.id, Math.round(i.share * 100)])).toEqual([
-      ['refused', 68],
-      ['timeout', 20],
-      ['limit', 10],
-      ['rest', 2],
+describe('why it fails: one source for the hero, the section and the drawers (1.6.1)', () => {
+  const tries = (up: string, server: string, outcome: string, n: number) =>
+    series({ upstream: up, server, outcome }, n);
+  // The live demo, 15 minutes of its bad release: :3103 answers 502 itself 430 times and
+  // times out 86 times; Nginx answers no 504 (the timed-out tries were retried elsewhere).
+  const demo = {
+    tries: [
+      tries('catalog', '127.0.0.1:3103', '5xx', 430),
+      tries('catalog', '127.0.0.1:3103', 'timeout', 86),
+    ],
+    connect: [],
+    own: [],
+    first: [
+      series({ upstream: 'catalog', server: '127.0.0.1:3103', outcome: '5xx' }, 1_800_000_300),
+    ],
+    info: [
+      series({ upstream: 'catalog', server: '127.0.0.1:3103', dst_workload: 'catalog.js' }, 1),
+    ],
+    c504: [series({}, 0)],
+  };
+  it('counts a backend’s own 5xx, which the error log never sees, beside its timeouts', () => {
+    const list = failures(demo);
+    expect(list.map((f) => [f.kind, Math.round(f.share * 100), f.retried])).toEqual([
+      ['answers5xx', 83, false],
+      ['timeout', 17, true],
     ]);
-    expect(p.items[0]).toMatchObject({
-      text: {
-        key: 'integrations.nginx.page.causes.refused.text',
-        values: { server: '10.0.3.14:8080' },
-      },
-      phrase: 'integrations.nginx.page.causes.phrase.upstream_refused',
-      perMinute: 68,
-      since: 1_799_999_000,
-      severity: 'critical',
-      link: { kind: 'item', tab: 'upstream', id: 'checkout' },
+    expect(list[0]).toMatchObject({ backend: 'catalog.js', since: 1_800_000_300 });
+  });
+  it('the page and the upstream’s drawer show the same items with the same shares', () => {
+    const list = failures(demo);
+    const page = failuresPanel(list, 15);
+    const drawer = failuresPanel(list, 15, { id: 'failures', upstream: 'catalog' });
+    const sum = (p: typeof page) => p.items.map((i) => [i.title.key, Math.round(i.share * 100)]);
+    expect(sum(drawer)).toEqual(sum(page));
+    expect(page.items[0]!.text).toEqual({
+      key: 'integrations.nginx.page.causes.answers5xx.backend',
+      values: { upstream: 'catalog', server: '127.0.0.1:3103', backend: 'catalog.js' },
     });
-    expect(p.items[2]!.text.key).toBe('integrations.nginx.page.causes.limit.zone');
+    expect(page.items[1]!.text.key).toBe('integrations.nginx.page.causes.timeout.retried');
+  });
+  it('the hero says the same, since when, and after which change; nothing invented', () => {
+    const [f] = failures(demo);
+    const event = {
+      at: 1_800_000_290,
+      kind: 'rollout' as const,
+      text: { key: 'x', values: { title: 'Deployed catalog on :3103 (release 8)', at: 1 } },
+    };
+    expect(whyLine(f!, [event])).toEqual([
+      {
+        key: 'integrations.nginx.page.hero.why.answers5xx',
+        values: { server: '127.0.0.1:3103', backend: 'catalog.js', share: 83 },
+      },
+      {
+        key: 'integrations.nginx.page.hero.sinceAfter',
+        values: {
+          at: 1_800_000_300,
+          change: 'Deployed catalog on :3103 (release 8)',
+          changeAt: 1_800_000_290,
+        },
+      },
+    ]);
+    // No change near the start: only since when.
+    expect(whyLine(f!, [{ ...event, at: 1_799_990_000 }])[1]).toEqual({
+      key: 'integrations.nginx.page.hero.since',
+      values: { at: 1_800_000_300 },
+    });
+  });
+  it('names why a connection failed from the error log, and adds Nginx’s own refusals', () => {
+    const list = failures({
+      ...demo,
+      tries: [tries('checkout', '10.0.3.14:8080', 'failed', 680)],
+      connect: [
+        series({ upstream: 'checkout', server: '10.0.3.14:8080', cause: 'upstream_refused' }, 680),
+      ],
+      own: [series({ cause: 'limit_req', zone: 'api_per_ip' }, 120)],
+      info: [],
+    });
+    expect(list.map((f) => [f.kind, Math.round(f.share * 100)])).toEqual([
+      ['refused', 85],
+      ['limit', 15],
+    ]);
   });
   it('says one calm line when nothing failed', () => {
-    const p = causesOf(ctx, { detail: [series({ cause: 'reload' }, 2)], first: [] });
+    const p = failuresPanel(failures({ ...demo, tries: [], first: [] }), 15);
     expect(p.items).toEqual([]);
     expect(p.quiet?.key).toBe('integrations.nginx.page.causes.quiet');
+  });
+});
+
+describe('an upstream on a unix socket (1.6.1)', () => {
+  it('is named by what listens there, its path muted, linked when monitored', () => {
+    expect(
+      socketName('unix:/run/php/php8.2-fpm.sock', [
+        { id: 'a1', name: 'web-01/php-fpm', pools: ['www'] },
+      ]),
+    ).toEqual({
+      label: 'PHP-FPM · www',
+      path: '/run/php/php8.2-fpm.sock',
+      app: { kind: 'application', id: 'a1', name: 'web-01/php-fpm' },
+    });
+    expect(socketName('unix:/run/php/php8.2-fpm.sock', [])).toEqual({
+      label: 'PHP-FPM',
+      path: '/run/php/php8.2-fpm.sock',
+    });
+    expect(socketName('unix:/var/run/app/gunicorn.sock', [])).toEqual({
+      label: 'gunicorn.sock',
+      path: '/var/run/app/gunicorn.sock',
+    });
+    expect(socketName('catalog', [])).toBeNull();
+  });
+});
+
+describe('this server’s own requests (1.6.1)', () => {
+  it('loopback and the server’s addresses are its own, others are clients', () => {
+    const own = ownAddress(new Set(['10.0.0.5', '2001:db8::5']));
+    expect(['127.0.0.1', '::1', '::ffff:127.0.0.1', '10.0.0.5', '2001:DB8::5'].map(own)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(['203.0.113.40', '10.0.0.6'].map(own)).toEqual([false, false]);
+    expect(isLoopback('127.8.9.10')).toBe(true);
   });
 });
 
@@ -473,7 +563,31 @@ describe('the page from the logs', () => {
       method: 'POST',
       name: '/checkout/confirm',
     });
-    expect((causes.items as { id: string }[])[0]!.id).toBe('refused');
+    expect((causes.items as { id: string }[])[0]!.id).toMatch(
+      /^failed:checkout:10\.0\.3\.14:8080|^(refused|failed):checkout/,
+    );
+
+    // One p95: the hero's number is the chart's p95 line at its end (1.6.1).
+    const p95Line = (
+      chart.views as { id: string; series: { id: string; points: [number, number | null][] }[] }[]
+    )
+      .find((v) => v.id === 'status')!
+      .series.find((x) => x.id === 'p95')!
+      .points.filter((p) => p[1] !== null);
+    expect(
+      (hero.numbers as { id: string; value: number }[]).find((n) => n.id === 'p95')!.value,
+    ).toBe(p95Line.at(-1)![1]);
+    // One cause: the page and the upstream's drawer list the same failures, same shares.
+    const drawer = (
+      await api('GET', `/applications/${id}/panels?tab=upstream&upstream=checkout`)
+    ).json().panels as AnyPanel[];
+    const mine = drawer.find((p) => p.id === 'failures')!;
+    const shares = (p: AnyPanel) =>
+      (p.items as { title: { key: string }; share: number; link?: { id: string } }[])
+        .filter((i) => i.link?.id === 'checkout')
+        .map((i) => [i.title.key, i.share]);
+    expect(shares(mine)).toEqual(shares(causes));
+    expect(shares(mine).length).toBeGreaterThan(0);
 
     // Zoomed to the healthy first quarter hour: every section follows.
     const from = Math.floor((NOW - 29 * MIN) / 1000);

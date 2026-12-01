@@ -157,7 +157,11 @@ export async function upstreamRows(ctx: PageContext, sel: LogSel): Promise<UpRow
       ctx,
       `sum by (upstream) (rate(watchlog_nginx_upstream_requests_total{${L},class="5xx"}[${w}])) / (sum by (upstream) (rate(watchlog_nginx_upstream_requests_total{${L}}[${w}])) > 0)`,
     ),
-    instant(ctx, quantileExpr(0.95, `watchlog_nginx_upstream_seconds_bucket{${L}}`, 'upstream', w)),
+    // p95 over 5 minutes, as every p95 of the page (1.6.1).
+    instant(
+      ctx,
+      quantileExpr(0.95, `watchlog_nginx_upstream_seconds_bucket{${L}}`, 'upstream', '5m'),
+    ),
     instant(
       ctx,
       `sum by (upstream, server) (increase(watchlog_nginx_upstream_server_tries_total{${L}}[${ctx.range}s])) > 0`,

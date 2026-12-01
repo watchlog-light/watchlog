@@ -47,7 +47,9 @@ export type Link =
   /** A database's table page (1.2): "db/schema.table" or "db/table". */
   | { kind: 'table'; id: string; name: string }
   /** Another item page at its own address (1.4: Redis's prefix, command, stream group). */
-  | { kind: 'item'; tab: string; id: string; name: string };
+  | { kind: 'item'; tab: string; id: string; name: string }
+  /** Another monitored application's page (1.6.1: the PHP-FPM behind a socket). */
+  | { kind: 'application'; id: string; name: string };
 
 export interface SeriesPanel extends Base {
   kind: 'line' | 'stack';
@@ -443,6 +445,10 @@ export interface SankeyNode {
   /** Grey: not a backend (Nginx itself, everything else). */
   muted?: boolean;
   link?: Link;
+  /** Said in muted text after the name (a socket's path, 1.6.1). */
+  sub?: string;
+  /** The application that listens there, when it is monitored (1.6.1). */
+  app?: Link;
 }
 
 /** From each site to the upstream that answers it, ribbons by requests a second. */

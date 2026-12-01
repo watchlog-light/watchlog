@@ -19,6 +19,7 @@ import {
   v,
 } from './nginx-logs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
+import { ownAddressMatcher } from './nginx-clients.js';
 import type { Panel, PageContext, Severity, StatPanel, TablePanel } from './types.js';
 
 const P = 'integrations.nginx.logs';
@@ -534,7 +535,10 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
   const tlsTop = [...tls].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))[0];
   // The busiest address's share of every request this period: its count over the
   // tracked total (the hour so far).
-  const busiest = all[0];
+  // This server's own addresses (loopback, its interfaces) are "this server", not "one
+  // address" (1.6.1).
+  const own = await ownAddressMatcher(ctx);
+  const busiest = all.find((e) => !own(e.client));
   const busiestShare = busiest && sumAll ? busiest.n / Math.max(sumAll, busiest.n) : null;
   const off = setting === 'off';
   const panels: Panel[] = [
@@ -652,7 +656,7 @@ export async function clientsTab(ctx: PageContext): Promise<Panel[]> {
       const n = note(e);
       return {
         cells: [
-          e.client,
+          own(e.client) ? `${e.client} (this server)` : e.client,
           i ? `${P}.uaClass.${i.class}${i.name && i.name !== 'other' ? `|${i.name}` : ''}` : '—',
           Math.round(e.n),
           sumAll ? `${pct(e.n / sumAll)}%` : null,

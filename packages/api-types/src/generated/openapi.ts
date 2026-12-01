@@ -14077,6 +14077,12 @@ export interface paths {
                           tab: string;
                           id: string;
                           name: string;
+                        }
+                      | {
+                          /** @enum {string} */
+                          kind: 'application';
+                          id: string;
+                          name: string;
                         };
                     numbers: {
                       id: string;
@@ -14258,6 +14264,57 @@ export interface paths {
                             tab: string;
                             id: string;
                             name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
+                          };
+                      sub?: string;
+                      app?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
                           };
                     }[];
                     right: {
@@ -14308,6 +14365,57 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
+                          };
+                      sub?: string;
+                      app?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };
@@ -14401,6 +14509,12 @@ export interface paths {
                             tab: string;
                             id: string;
                             name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
                           };
                     }[];
                     total: number;
@@ -14484,6 +14598,12 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };
@@ -14631,6 +14751,12 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };
@@ -15002,6 +15128,12 @@ export interface paths {
                             tab: string;
                             id: string;
                             name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
                           };
                     }[];
                   }
@@ -15157,6 +15289,12 @@ export interface paths {
                               tab: string;
                               id: string;
                               name: string;
+                            }
+                          | {
+                              /** @enum {string} */
+                              kind: 'application';
+                              id: string;
+                              name: string;
                             };
                       }[];
                       next?: number | null;
@@ -15238,6 +15376,12 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };
@@ -15355,6 +15499,12 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };
@@ -15500,6 +15650,12 @@ export interface paths {
                             tab: string;
                             id: string;
                             name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
                           };
                     }[];
                   }
@@ -15624,6 +15780,12 @@ export interface paths {
                           id: string;
                           name: string;
                         }
+                      | {
+                          /** @enum {string} */
+                          kind: 'application';
+                          id: string;
+                          name: string;
+                        }
                     )[];
                   }
                 | {
@@ -15741,6 +15903,12 @@ export interface paths {
                               tab: string;
                               id: string;
                               name: string;
+                            }
+                          | {
+                              /** @enum {string} */
+                              kind: 'application';
+                              id: string;
+                              name: string;
                             };
                       } | null;
                       hint?: {
@@ -15823,6 +15991,12 @@ export interface paths {
                             /** @enum {string} */
                             kind: 'item';
                             tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
                             id: string;
                             name: string;
                           };

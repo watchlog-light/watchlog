@@ -4,12 +4,15 @@
 // findings with their probable cause.
 import { sql } from 'kysely';
 import { ago } from './owners.js';
+import { failureQueries, failures, failuresPanel } from './nginx-failures.js';
+import { ownAddressMatcher } from './nginx-clients.js';
 import { instant, pointsOf, range } from './query.js';
 import {
   byLabel,
   classExpr,
   classSeries,
   hasRequests,
+  itemLink,
   logSel,
   ms,
   noLogs,
@@ -214,12 +217,22 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
   if (!base) return [await noLogs(ctx)];
   const L = `${base.owner},site=${q(site)},pattern=${q(pattern)}`;
   const REQ = `watchlog_nginx_pattern_requests_total{${L}}`;
-  const [rows, classes, p95s, ups, alerts] = await Promise.all([
+  const H = `hour="${Math.floor(ctx.now / 3_600_000)}"`;
+  const C = `${base.owner},site=${q(site)},${H}`;
+  const own = await ownAddressMatcher(ctx);
+  const [rows, classes, p95s, ups, alerts, codes, clients, fails] = await Promise.all([
     patternRows(ctx, { ...base, L: `${base.owner},site=${q(site)}` }, `pattern=${q(pattern)}`),
     range(ctx, `sum by (class) (rate(${REQ}[${RATE}]))`),
     range(ctx, `max(watchlog_nginx_pattern_seconds{${L},quantile="0.95"})`),
     instant(ctx, `sum by (upstream) (rate(watchlog_nginx_pattern_upstream_seconds_sum{${L}}[1h]))`),
     itemAlerts(ctx, { site, pattern }),
+    // 1.6.1, what the 1.5 URL page had: the last hour's answers, the clients that ask most.
+    instant(ctx, `sum by (class) (increase(${REQ}[1h])) > 0`),
+    instant(
+      ctx,
+      `topk(5, sum by (client) (last_over_time(watchlog_nginx_client_requests_total{${C}}[15m])) and on (client) max by (client) (last_over_time(watchlog_nginx_client_info{${C},pattern=${q(pattern)}}[15m])))`,
+    ),
+    failureQueries(ctx, base),
   ]);
   const r = rows[0];
   const upstream = [...ups].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))[0]
@@ -278,6 +291,64 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
       state: p95s.length ? 'ok' : 'empty',
       note: { key: `${P}.note.p95Pattern` },
       series: [{ nameKey: `${P}.series.p95`, points: pointsOf(p95s[0]) }],
+    },
+    // Why it fails: its upstream's failures, as on the page and in the upstream's drawer.
+    ...((r?.r5 ?? 0) >= 0.01 && upstream
+      ? [failuresPanel(failures(fails), ctx.range / 60, { id: 'failures', upstream })]
+      : []),
+    {
+      id: 'split',
+      title: 'integrations.nginx.page.drawer.split',
+      kind: 'bars' as const,
+      span: 1 as const,
+      unit: 'ratio' as const,
+      state: r?.inBackend != null ? ('ok' as const) : ('empty' as const),
+      items:
+        r?.inBackend != null
+          ? [
+              { label: 'integrations.nginx.page.drawer.inBackend', value: r.inBackend },
+              {
+                label: 'integrations.nginx.page.drawer.inNginx',
+                value: Math.max(0, 1 - r.inBackend),
+              },
+            ]
+          : [],
+    },
+    {
+      id: 'codes',
+      title: 'integrations.nginx.page.drawer.codes',
+      kind: 'bars' as const,
+      span: 1 as const,
+      unit: 'count' as const,
+      state: codes.length ? ('ok' as const) : ('empty' as const),
+      items: [...codes]
+        .sort((a, b) => (a.labels.class ?? '').localeCompare(b.labels.class ?? ''))
+        .map((c) => ({
+          label: c.labels.class ?? '',
+          value: Math.round(c.points[0]?.[1] ?? 0),
+          ...(c.labels.class === '5xx'
+            ? { severity: 'critical' as Severity }
+            : c.labels.class === '4xx' || c.labels.class === '499'
+              ? { severity: 'warning' as Severity }
+              : {}),
+        })),
+    },
+    {
+      id: 'clients',
+      title: 'integrations.nginx.page.drawer.clients',
+      kind: 'table' as const,
+      span: 2 as const,
+      state: clients.length ? ('ok' as const) : ('empty' as const),
+      columns: ['integrations.nginx.logs.col.address', 'integrations.nginx.page.drawer.thisHour'],
+      rows: [...clients]
+        .sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))
+        .map((c) => {
+          const a = c.labels.client ?? '';
+          return {
+            cells: [own(a) ? `${a} (this server)` : a, Math.round(c.points[0]?.[1] ?? 0)],
+            ...(own(a) ? {} : { link: itemLink('client', `${site} ${a}`, a) }),
+          };
+        }),
     },
     {
       id: 'facts',
@@ -424,7 +495,7 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
   const sel = logSel({ ...ctx, params: {} });
   if (!sel || !(await hasRequests(ctx, sel))) return [await noLogs(ctx)];
   const U = `${sel.owner},upstream=${q(up)}`;
-  const [all, servers, codes, p95Before, phases, pats, reused, alerts] = await Promise.all([
+  const [all, servers, codes, p95Before, phases, pats, reused, alerts, fails] = await Promise.all([
     upstreamRows(ctx, sel),
     serverRows(ctx, sel, up),
     instant(
@@ -445,6 +516,7 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
       `sum(rate(watchlog_nginx_upstream_reused_total{${U}}[15m])) / (sum(rate(watchlog_nginx_upstream_server_tries_total{${U}}[15m])) > 0)`,
     ),
     itemAlerts(ctx, { upstream: up }),
+    failureQueries(ctx, sel),
   ]);
   // Its definition, where the configuration is read (servers).
   const def = (
@@ -642,6 +714,8 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
         })),
     },
     cause,
+    // Why it fails, from the page's own source with the page's shares (1.6.1).
+    failuresPanel(failures(fails), ctx.range / 60, { id: 'failures', upstream: up }),
     { ...patternTable('urls', own, true), title: `${P}.panels.urlsToUpstream` },
     alerts,
   ];
@@ -849,7 +923,7 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
     ),
     instant(
       ctx,
-      `topk(1, sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m]))) / scalar(sum(last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m])))`,
+      `topk(6, sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m]))) / scalar(sum(last_over_time(watchlog_nginx_client_requests_total{${O},hour="${Math.floor(ctx.now / 3_600_000)}"}[15m])))`,
     ),
     instant(ctx, `sum(rate(${req}[15m]))`),
   ]);
@@ -939,7 +1013,11 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
       code: 'nginx_worker_connections',
       facts: { n: Math.round(dr) },
     });
-  const c = clients[0];
+  // This server's own requests (loopback, its addresses) are never "one address" (1.6.1).
+  const own = await ownAddressMatcher(ctx);
+  const c = [...clients]
+    .sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))
+    .find((x) => !own(x.labels.client ?? ''));
   if (c && (v(total) ?? 0) > 1) {
     // Its share of this hour's requests from the busiest addresses.
     const s = c.points[0]?.[1] ?? 0;

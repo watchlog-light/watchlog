@@ -38996,6 +38996,22 @@
                                         "type": "string"
                                       }
                                     }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": ["kind", "id", "name"],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
                                   }
                                 ]
                               },
@@ -39841,6 +39857,166 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "sub": {
+                                      "type": "string"
+                                    },
+                                    "app": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "vhost", "queue", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["queue"]
+                                            },
+                                            "vhost": {
+                                              "type": "string"
+                                            },
+                                            "queue": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["tab"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "filter": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "href", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["docs"]
+                                            },
+                                            "href": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["statement"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["table"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["item"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
                                         }
                                       ]
                                     }
@@ -40027,6 +40203,166 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "sub": {
+                                      "type": "string"
+                                    },
+                                    "app": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "vhost", "queue", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["queue"]
+                                            },
+                                            "vhost": {
+                                              "type": "string"
+                                            },
+                                            "queue": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["tab"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "filter": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "href", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["docs"]
+                                            },
+                                            "href": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["statement"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["table"]
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "tab", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["item"]
+                                            },
+                                            "tab": {
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"
@@ -40464,6 +40800,22 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
                                         }
                                       ]
                                     }
@@ -40824,6 +41176,22 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"
@@ -41512,6 +41880,22 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"
@@ -43258,6 +43642,22 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
                                         }
                                       ]
                                     }
@@ -43950,6 +44350,22 @@
                                                     "type": "string"
                                                   }
                                                 }
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": ["kind", "id", "name"],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": ["application"]
+                                                  },
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  }
+                                                }
                                               }
                                             ]
                                           }
@@ -44284,6 +44700,22 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"
@@ -44852,6 +45284,22 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"
@@ -45543,6 +45991,22 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
                                         }
                                       ]
                                     }
@@ -46064,6 +46528,22 @@
                                         },
                                         "tab": {
                                           "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": ["kind", "id", "name"],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": ["application"]
                                         },
                                         "id": {
                                           "type": "string"
@@ -46640,6 +47120,22 @@
                                                       "type": "string"
                                                     }
                                                   }
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": ["kind", "id", "name"],
+                                                  "properties": {
+                                                    "kind": {
+                                                      "type": "string",
+                                                      "enum": ["application"]
+                                                    },
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    }
+                                                  }
                                                 }
                                               ]
                                             }
@@ -46988,6 +47484,22 @@
                                             },
                                             "tab": {
                                               "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": ["kind", "id", "name"],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["application"]
                                             },
                                             "id": {
                                               "type": "string"

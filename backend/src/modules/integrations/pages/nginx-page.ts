@@ -7,7 +7,6 @@
 // p95 of the hero, the Status and Latency views, the upstreams' rates in the flow and the
 // hero's count of healthy ones).
 import { escapeLabelValue } from '../../query/catalog.js';
-import { CAUSE_SEVERITY, CAUSES } from './nginx-logs-tabs.js';
 import {
   byLabel,
   classExpr,
@@ -31,10 +30,11 @@ import {
 } from './nginx-logs.js';
 import { hasCache } from './nginx-logs-tabs.js';
 import { logReasons } from './nginx-items.js';
+import { failureQueries, failures, failuresPanel, type Failure } from './nginx-failures.js';
+import { ownAddressMatcher } from './nginx-clients.js';
 import { instant, one, range, windowOf } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
-  CausesPanel,
   ChartPanel,
   HeroPanel,
   Link,
@@ -55,6 +55,8 @@ const P = 'integrations.nginx.page';
 const DAY = 86_400;
 /** The shortest period a drag on the chart may choose. */
 export const MIN_ZOOM = 300;
+/** Every p95 on the page and in its drawers is over this window (1.6.1). */
+export const P95_WINDOW = '5m';
 
 /**
  * The period chosen by dragging on the chart (?from=&to=, unix seconds): every section and
@@ -80,6 +82,12 @@ export function rate(x: number): string {
 
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** The last value of a line, or null. */
+export const lastPoint = (pts: Point[]): number | null => {
+  for (let i = pts.length - 1; i >= 0; i--) if (pts[i]![1] !== null) return pts[i]![1];
+  return null;
+};
+
 /** Sums series of one query by timestamp into one line (the Status view's groups). */
 export function sumPoints(rows: QuerySeries[]): Point[] {
   const m = new Map<number, number>();
@@ -93,25 +101,33 @@ export async function nginxOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
   const sel = logSel(ctx);
   if (!sel || !(await hasRequests(ctx, sel))) return [];
-  const [h, ups, reasons, pats, chartData, flowData, errs, cards] = await Promise.all([
+  const [h, ups, reasons, pats, chartData, flowData, fails, cards, names] = await Promise.all([
     head(ctx, sel),
     upstreamRows(ctx, sel),
     logReasons(ctx),
     patternRows(ctx, sel),
     chartQueries(ctx, sel),
     flowQueries(ctx, sel),
-    causeQueries(ctx, sel),
+    failureQueries(ctx, sel),
     cardQueries(ctx, sel),
+    upstreamNames(ctx),
   ]);
   const markers = await markersOf(ctx, sel, ups, chartData.reloads);
-  const flow = sankey(ctx, sel, ups, flowData);
-  const hero = heroOf(h, ups, reasons, flow, hostOf(ctx));
+  const flow = sankey(ctx, sel, ups, flowData, names);
+  const list = failures(fails);
+  // The hero's p95 is the chart's p95 line at its end: one series, one number (1.6.1).
+  const p95Now = lastPoint(chartData.p95[0]?.points ?? []);
+  const hero = heroOf({ ...h, p95: p95Now ?? h.p95 }, ups, reasons, flow, hostOf(ctx), {
+    failures: list,
+    markers,
+    names,
+  });
   return [
     hero,
     chartOf(chartData, markers),
     flow,
     await rowsOf(ctx, sel, pats),
-    causesOf(ctx, errs),
+    failuresPanel(list, ctx.range / 60),
     summaries(h, reasons, cards, markers),
   ];
 }
@@ -139,12 +155,71 @@ const hostOf = (ctx: PageContext): string | null => {
   return t.kind === 'native' && t.host ? t.host : null;
 };
 
+/** An upstream's name as the page shows it (a socket by what listens there). */
+const shown = (name: string, names?: Map<string, UpName>) => names?.get(name)?.label ?? name;
+
+/** "usually 49 ms", and the slowest upstream when it is far slower than the whole (1.6.1). */
+function p95Sub(h: Head, ups: UpRow[], names?: Map<string, UpName>): { sub?: Text } {
+  const slowest = [...ups].filter((u) => u.p95 !== null).sort((a, b) => b.p95! - a.p95!)[0];
+  const far = slowest && h.p95 !== null && slowest.p95! >= 0.5 && slowest.p95! >= 3 * h.p95;
+  if (h.p95Usual === null && !far) return {};
+  return {
+    sub: far
+      ? {
+          key: h.p95Usual !== null ? `${P}.n.usuallySlowest` : `${P}.n.slowest`,
+          values: {
+            usual: h.p95Usual !== null ? ms(h.p95Usual) : '',
+            name: shown(slowest.name, names),
+            p95: ms(slowest.p95!),
+          },
+        }
+      : { key: `${P}.n.usually`, values: { usual: ms(h.p95Usual!) } },
+  };
+}
+
+/**
+ * The hero's second line (1.6.1): what the server at fault does, since when, and the change
+ * nearest before it. Only what is known: no change found, no "after".
+ */
+export function whyLine(f: Failure, markers: Marker[]): Text[] {
+  const out: Text[] = [
+    {
+      key: `${P}.hero.why.${f.kind}${f.retried ? 'Retried' : ''}`,
+      values: { server: f.server, backend: f.backend || f.server, share: pct(f.share) },
+    },
+  ];
+  if (f.since) {
+    // The change at or before the start, within 30 minutes.
+    const before = markers
+      .filter((m) => m.at <= f.since! + 120 && m.at >= f.since! - 1800)
+      .sort((a, b) => b.at - a.at)[0];
+    out.push(
+      before
+        ? {
+            key: `${P}.hero.sinceAfter`,
+            values: { at: f.since, change: markerWords(before), changeAt: before.at },
+          }
+        : { key: `${P}.hero.since`, values: { at: f.since } },
+    );
+  }
+  return out;
+}
+
+/** A marker in the hero's words: the event's own title, or "checkout-api rolled out". */
+const markerWords = (m: Marker): string =>
+  typeof m.text.values?.title === 'string'
+    ? m.text.values.title
+    : m.kind === 'reload'
+      ? 'a configuration reload'
+      : `${String(m.text.values?.name ?? '')} rolled out`;
+
 export function heroOf(
   h: Head,
   ups: UpRow[],
   reasons: Reason[],
   flow: SankeyPanel,
   host: string | null = null,
+  why: { failures?: Failure[]; markers?: Marker[]; names?: Map<string, UpName> } = {},
 ): HeroPanel {
   const r5 = h.r5;
   const failing = r5 !== null && r5 >= 0.01;
@@ -168,9 +243,7 @@ export function heroOf(
       labelKey: `${P}.n.p95`,
       value: h.p95,
       unit: 'seconds',
-      ...(h.p95Usual !== null
-        ? { sub: { key: `${P}.n.usually`, values: { usual: ms(h.p95Usual) } } }
-        : {}),
+      ...p95Sub(h, ups, why.names),
       ...(slow ? { severity: 'warning' as Severity } : {}),
     },
     {
@@ -201,14 +274,21 @@ export function heroOf(
         top.lastRollout
           ? {
               key: `${P}.hero.rollout`,
-              values: { name: top.name, share: pct(share), at: top.lastRollout },
+              values: { name: shown(top.name, why.names), share: pct(share), at: top.lastRollout },
             }
-          : { key: `${P}.hero.upstream`, values: { name: top.name, share: pct(share) } },
+          : {
+              key: `${P}.hero.upstream`,
+              values: { name: shown(top.name, why.names), share: pct(share) },
+            },
       );
+    // Why, from the same failures "Why it fails" lists: the largest of this upstream's, since
+    // when, and the change nearest before it (a rollout, a deploy event, a reload).
+    const f = (why.failures ?? []).find((x) => x.upstream === top?.name && x.server);
+    if (f) cause.push(...whyLine(f, why.markers ?? []));
     const srv = bad.find(
       (r) => r.facts.upstream === top?.name && /^nginx_(server|upstream_none)/.test(r.code),
     );
-    if (srv) {
+    if (srv && !f) {
       const kind = srv.code.includes('refuses')
         ? 'refuses'
         : srv.code.includes('times_out')
@@ -292,9 +372,10 @@ async function chartQueries(ctx: PageContext, sel: LogSel): Promise<ChartData> {
   const w = windowOf(ctx.range, ctx.now);
   const [classes, p50, p95, p99, bytes, conns, reloads] = await Promise.all([
     range(ctx, classExpr(L)),
-    range(ctx, quantileExpr(0.5, b)),
-    range(ctx, quantileExpr(0.95, b)),
-    range(ctx, quantileExpr(0.99, b)),
+    // One window for every p95 on the page and in its drawers: 5 minutes (1.6.1).
+    range(ctx, quantileExpr(0.5, b, '', P95_WINDOW)),
+    range(ctx, quantileExpr(0.95, b, '', P95_WINDOW)),
+    range(ctx, quantileExpr(0.99, b, '', P95_WINDOW)),
     range(ctx, `sum by (dir) (rate(watchlog_nginx_bytes_total{${L}}[${RATE}]))`),
     // stub_status's reading, writing and waiting (the integrations collector's series).
     range(ctx, `sum by (state) (watchlog_nginx_connections{${one(ctx.row.id)}})`),
@@ -435,6 +516,37 @@ async function markersOf(
     for (const b of u.backends)
       if (b.namespace && b.kind) targets.set(`${b.kind}/${b.namespace}/${b.name}`, u);
   const out: Marker[] = [];
+  // Change events (a deploy or restart a script reported, 1.6.1): about a backend's workload,
+  // or about the server this Nginx runs on.
+  const host = hostOf(ctx);
+  const eventTargets = [...targets.keys(), ...(host ? [`Node/${host}`] : [])];
+  if (eventTargets.length) {
+    const events = await ctx.db
+      .selectFrom('change_markers')
+      .select(['target', 'ts', 'details'])
+      .where('cluster_id', '=', ctx.row.cluster_id)
+      .where('kind', '=', 'external')
+      .where('target', 'in', eventTargets)
+      .where('ts', '>=', new Date(w.start * 1000 - 1800_000))
+      .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+      .orderBy('ts', 'desc')
+      .limit(20)
+      .execute();
+    const anySick = ups.some((u) => u.severity === 'critical');
+    for (const e of events) {
+      const d = (typeof e.details === 'string' ? JSON.parse(e.details) : e.details) as {
+        title?: string;
+      } | null;
+      const at = Math.floor(new Date(e.ts).getTime() / 1000);
+      const u = targets.get(e.target);
+      out.push({
+        at,
+        kind: 'rollout',
+        text: { key: `${P}.marker.event`, values: { title: d?.title ?? '', at } },
+        severity: (u ? u.severity === 'critical' : anySick) ? 'critical' : 'info',
+      });
+    }
+  }
   if (targets.size) {
     const rows = await ctx.db
       .selectFrom('change_markers')
@@ -469,7 +581,7 @@ async function markersOf(
     last = t;
     out.push({ at: t, kind: 'reload', text: { key: `${P}.marker.reload`, values: { at: t } } });
   }
-  return out.sort((a, b) => a.at - b.at).slice(-8);
+  return out.sort((a, b) => a.at - b.at).slice(-12);
 }
 
 // ---- Where requests go ---------------------------------------------------------------
@@ -492,7 +604,13 @@ const MAX_SITES = 5;
 const REST = '__rest';
 const NGINX = '-';
 
-export function sankey(ctx: PageContext, sel: LogSel, ups: UpRow[], d: FlowData): SankeyPanel {
+export function sankey(
+  ctx: PageContext,
+  sel: LogSel,
+  ups: UpRow[],
+  d: FlowData,
+  names: Map<string, UpName> = new Map(),
+): SankeyPanel {
   void ctx;
   const F = P + '.flow';
   const upBy = new Map(ups.map((u) => [u.name, u]));
@@ -546,9 +664,12 @@ export function sankey(ctx: PageContext, sel: LogSel, ups: UpRow[], d: FlowData)
             key: `${F}.upNoServers`,
             values: { rate: rate(value), p95: u?.p95 == null ? '—' : ms(u.p95) },
           };
+    const n = names.get(name);
     return {
       id: name,
-      name,
+      name: n?.label ?? name,
+      ...(n?.path ? { sub: n.path } : {}),
+      ...(n?.app ? { app: n.app } : {}),
       value,
       text,
       ...(sev ? { severity: sev } : {}),
@@ -726,106 +847,75 @@ async function rowsOf(ctx: PageContext, sel: LogSel, pats: PatternRow[]): Promis
   };
 }
 
-// ---- Why it fails ----------------------------------------------------------------------
+// ---- Upstreams by what listens there --------------------------------------------------
 
-/** The causes in plain words: each group is one line of the section. */
-export const CAUSE_GROUPS: { id: string; causes: string[] }[] = [
-  { id: 'refused', causes: ['upstream_refused'] },
-  { id: 'unreachable', causes: ['upstream_unreachable', 'no_live_upstreams'] },
-  { id: 'timeout', causes: ['upstream_timeout'] },
-  { id: 'broken', causes: ['upstream_reset', 'upstream_closed', 'upstream_big_header'] },
-  { id: 'limit', causes: ['limit_req', 'limit_conn'] },
-  { id: 'capacity', causes: ['worker_connections', 'too_many_open_files'] },
-  { id: 'client', causes: ['body_too_large', 'ssl_handshake'] },
-  { id: 'config', causes: ['emerg', 'alert'] },
-];
-
-interface CauseData {
-  detail: QuerySeries[];
-  first: QuerySeries[];
+/** An upstream's name on the page: a unix socket by what listens there (1.6.1). */
+export interface UpName {
+  label: string;
+  /** The socket's path, said in muted text beside it. */
+  path?: string;
+  /** The application that listens there, when it is monitored. */
+  app?: Link;
 }
 
-async function causeQueries(ctx: PageContext, sel: LogSel): Promise<CauseData> {
-  const O = sel.owner;
-  const site = sel.site ? `,site="${escapeLabelValue(sel.site)}"` : '';
-  const [detail, first] = await Promise.all([
-    instant(
-      ctx,
-      `sum by (cause, upstream, server, zone) (increase(watchlog_nginx_errors_total{${O}${site}}[${ctx.range}s])) > 0`,
-    ),
-    instant(
-      ctx,
-      `min by (cause) (min_over_time((timestamp(increase(watchlog_nginx_errors_total{${O}${site}}[5m]) > 0))[${ctx.range}s:5m]))`,
-    ),
-  ]);
-  return { detail, first };
-}
-
-export function causesOf(ctx: PageContext, d: CauseData): CausesPanel {
-  const C = P + '.causes';
-  const known = d.detail.filter((r) =>
-    (CAUSES as readonly string[]).includes(r.labels.cause ?? ''),
-  );
-  const total = known.reduce((s, r) => s + (r.points[0]?.[1] ?? 0), 0);
-  const base = {
-    id: 'causes',
-    title: `${C}.title`,
-    kind: 'causes' as const,
-    span: 1 as const,
-    note: { key: `${C}.note` },
+/** "unix:/run/php/php8.2-fpm.sock" → "PHP-FPM · www" (its pool), linked when monitored. */
+export function socketName(
+  upstream: string,
+  fpm: { id: string; name: string; pools: string[] }[],
+): UpName | null {
+  if (!upstream.startsWith('unix:')) return null;
+  const path = upstream.slice('unix:'.length);
+  const file = path.split('/').pop() ?? path;
+  const isFpm = /php.*fpm|fpm/i.test(file);
+  if (!isFpm) return { label: file, path };
+  const app = fpm[0];
+  const pool = app?.pools.length === 1 ? app.pools[0] : null;
+  return {
+    label: pool ? `PHP-FPM · ${pool}` : 'PHP-FPM',
+    path,
+    ...(app ? { app: { kind: 'application' as const, id: app.id, name: app.name } } : {}),
   };
-  if (total <= 0) return { ...base, state: 'ok', items: [], quiet: { key: `${C}.quiet` } };
-  const firstBy = byLabel(d.first, 'cause');
-  const minutes = ctx.range / 60;
-  const groups = CAUSE_GROUPS.map((g) => {
-    const rows = known.filter((r) => g.causes.includes(r.labels.cause ?? ''));
-    const n = rows.reduce((s, r) => s + (r.points[0]?.[1] ?? 0), 0);
-    const top = [...rows].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))[0];
-    const firsts = g.causes.map((c) => firstBy.get(c)).filter((x): x is number => !!x);
-    return { g, n, top, since: firsts.length ? Math.min(...firsts) : null };
-  })
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n);
-  const main = groups.filter((x, i) => i < 3 && x.n / total >= 0.03);
-  const rest = groups.filter((x) => !main.includes(x));
-  const items: CausesPanel['items'] = main.map(({ g, n, top, since }) => {
-    const l = top!.labels;
-    const cause = l.cause ?? '';
-    return {
-      id: g.id,
-      share: n / total,
-      title: { key: `${C}.${g.id}.title` },
-      text: {
-        key: `${C}.${g.id}.${l.upstream ? 'text' : l.zone ? 'zone' : 'plain'}`,
-        values: { upstream: l.upstream ?? '', server: l.server ?? '', zone: l.zone ?? '' },
-      },
-      phrase: `${C}.phrase.${cause}`,
-      perMinute: Math.round((n / minutes) * 10) / 10,
-      since,
-      severity: CAUSE_SEVERITY[cause] ?? 'warning',
-      ...(l.upstream ? { link: itemLink('upstream', l.upstream) } : {}),
-    };
-  });
-  if (rest.length) {
-    const n = rest.reduce((s, x) => s + x.n, 0);
-    items.push({
-      id: 'rest',
-      share: n / total,
-      title: { key: `${C}.rest.title` },
-      text: {
-        key: `${C}.rest.text`,
-        values: { causes: rest.map((x) => x.g.id).join(',') },
-      },
-      phrase: rest
-        .slice(0, 2)
-        .map((x) => `${C}.phrase.${x.top!.labels.cause}`)
-        .join('|'),
-      perMinute: Math.round((n / minutes) * 10) / 10,
-      since: null,
-      severity: 'info',
-    });
+}
+
+/** The page's sockets named: PHP-FPM monitored on the same server (its pools from its series). */
+export async function upstreamNames(ctx: PageContext): Promise<Map<string, UpName>> {
+  const out = new Map<string, UpName>();
+  const sel = logSel({ ...ctx, params: {} });
+  if (!sel) return out;
+  const ups = await instant(
+    ctx,
+    `count by (upstream) (last_over_time(watchlog_nginx_upstream_requests_total{${sel.owner},upstream=~"unix:.*"}[1h]))`,
+  );
+  if (!ups.length) return out;
+  const host = hostOf(ctx);
+  const rows = await ctx.db
+    .selectFrom('integrations')
+    .select(['id', 'name', 'target'])
+    .where('cluster_id', '=', ctx.row.cluster_id)
+    .where('type', '=', 'php-fpm')
+    .execute();
+  const fpm = await Promise.all(
+    rows
+      .filter((r) => !host || (r.target as { host?: string } | null)?.host === host)
+      .map(async (r) => ({
+        id: r.id,
+        name: r.name,
+        pools: (
+          await instant(
+            ctx,
+            `count by (pool) (last_over_time(watchlog_phpfpm_processes{${one(r.id)}}[1h]))`,
+          )
+        )
+          .map((x) => x.labels.pool ?? '')
+          .filter(Boolean),
+      })),
+  );
+  for (const u of ups) {
+    const name = u.labels.upstream ?? '';
+    const n = socketName(name, fpm);
+    if (n) out.set(name, n);
   }
-  return { ...base, state: 'ok', items };
+  return out;
 }
 
 // ---- Everything else -----------------------------------------------------------------
@@ -838,6 +928,8 @@ interface CardData {
   cacheSites: QuerySeries[];
   openFiles: QuerySeries[];
   tls: QuerySeries[];
+  /** This server's own addresses: never the busiest "one address" (1.6.1). */
+  own: (a: string) => boolean;
 }
 
 async function cardQueries(ctx: PageContext, sel: LogSel): Promise<CardData> {
@@ -847,7 +939,7 @@ async function cardQueries(ctx: PageContext, sel: LogSel): Promise<CardData> {
   const [topClient, classes, cacheBy, cacheSites, openFiles, tls] = await Promise.all([
     instant(
       ctx,
-      `topk(1, sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${L},${H}}[15m]))) / scalar(sum(last_over_time(watchlog_nginx_client_requests_total{${L},${H}}[15m])))`,
+      `topk(6, sum by (site, client) (last_over_time(watchlog_nginx_client_requests_total{${L},${H}}[15m]))) / scalar(sum(last_over_time(watchlog_nginx_client_requests_total{${L},${H}}[15m])))`,
     ),
     instant(ctx, `sum by (class) (rate(watchlog_nginx_ua_requests_total{${L}}[1h]))`),
     cache
@@ -865,7 +957,16 @@ async function cardQueries(ctx: PageContext, sel: LogSel): Promise<CardData> {
     ),
     instant(ctx, `sum by (protocol) (rate(watchlog_nginx_tls_requests_total{${L}}[1h]))`),
   ]);
-  return { topClient, classes, cache, cacheBy, cacheSites, openFiles, tls };
+  return {
+    topClient,
+    classes,
+    cache,
+    cacheBy,
+    cacheSites,
+    openFiles,
+    tls,
+    own: await ownAddressMatcher(ctx),
+  };
 }
 
 const shareOf = (m: Map<string, number>, keys: string[]) => {
@@ -890,8 +991,13 @@ export function summaries(
     { id: 'other', keys: ['script', 'monitoring', 'empty'], tone: 'grey' },
   ];
   const uaShares = parts.map((p) => ({ ...p, share: shareOf(ua, p.keys) }));
-  const top = d.topClient[0];
+  const ranked = [...d.topClient].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0));
+  const top = ranked.find((r) => !d.own(r.labels.client ?? ''));
   const topShare = top?.points[0]?.[1] ?? null;
+  // This server's own requests, said apart when they are a large share.
+  const self = ranked
+    .filter((r) => d.own(r.labels.client ?? ''))
+    .reduce((a, r) => a + (r.points[0]?.[1] ?? 0), 0);
   cards.push({
     id: 'clients',
     titleKey: `${K}.clients.title`,
@@ -899,8 +1005,15 @@ export function summaries(
     unit: 'ratio',
     words: { key: top ? `${K}.clients.words` : `${K}.clients.wordsNone` },
     text: top
-      ? { key: `${K}.clients.text`, values: { address: top.labels.client ?? '' } }
-      : { key: `${K}.clients.off` },
+      ? self >= 0.1
+        ? {
+            key: `${K}.clients.textSelf`,
+            values: { address: top.labels.client ?? '', self: pct(self) },
+          }
+        : { key: `${K}.clients.text`, values: { address: top.labels.client ?? '' } }
+      : self > 0
+        ? { key: `${K}.clients.onlySelf`, values: { self: pct(self) } }
+        : { key: `${K}.clients.off` },
     bar: uaShares.filter((p) => p.share > 0).map((p) => ({ share: p.share, tone: p.tone })),
     legend: uaShares
       .filter((p) => p.share > 0)
