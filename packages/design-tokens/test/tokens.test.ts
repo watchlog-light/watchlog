@@ -102,7 +102,7 @@ describe('tokens.css', () => {
   });
 });
 
-// The application page's style (1.6, ADR-255): dark is the design's values exactly.
+// The application page's style (1.6, ADR-252): dark is the design's values exactly.
 const PAGE_DARK: Record<string, string> = {
   '--page-bg': '#0b0c0f',
   '--page-panel': '#13151a',

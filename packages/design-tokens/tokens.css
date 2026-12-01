@@ -55,7 +55,7 @@
   --chart-7: #fb923c;
   --chart-8: #94a3b8;
 
-  /* The application page (1.6, ADR-255; the design NginxNew): a darker page, borderless
+  /* The application page (1.6, ADR-252; the design NginxNew): a darker page, borderless
      panels with a 1 px inner highlight, a white call to action. Used by the pages built
      from the shared application components; the rest of the dashboard keeps the tokens above. */
   --page-bg: #0b0c0f;

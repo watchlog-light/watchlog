@@ -32,7 +32,7 @@
   --color-info-text: var(--info-text);
   --color-link: var(--link);
   --color-primary-border: var(--primary-border);
-  /* The application page (1.6, ADR-255): bg-page-panel, text-page-muted … */
+  /* The application page (1.6, ADR-252): bg-page-panel, text-page-muted … */
   --color-page-bg: var(--page-bg);
   --color-page-panel: var(--page-panel);
   --color-page-raised: var(--page-raised);
