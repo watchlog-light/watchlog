@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { bigNumber, sevText, textValues } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// The status at the top of an application page (1.6, ADR-255; the design NginxNew): "Right
+// The status at the top of an application page (1.6, ADR-252; the design NginxNew): "Right
 // now", one sentence in plain words, the cause, "See what broke" and the workload behind it,
 // and four large numbers. Red-tinted when there is a finding; the same panel, calm, when not.
 const props = defineProps<{ panel: PanelOf<'hero'> }>();

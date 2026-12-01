@@ -143,7 +143,7 @@ const notFound = computed(
   () => page.error.value instanceof ApiError && page.error.value.status === 404,
 );
 
-// The Nginx page draws itself on one scroll (1.6, ADR-255) and loads its own sections.
+// The Nginx page draws itself on one scroll (1.6, ADR-252) and loads its own sections.
 const onePage = computed(
   () =>
     page.data.value?.application.type === 'nginx' &&

@@ -52,7 +52,7 @@ html.app-shell body {
   );
 }
 
-/* The application page (1.6, ADR-255; the design NginxNew): its buttons and the broken hero. */
+/* The application page (1.6, ADR-252; the design NginxNew): its buttons and the broken hero. */
 @layer components {
   .app-page :focus-visible {
     outline: 2px solid var(--page-green);

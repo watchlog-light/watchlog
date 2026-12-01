@@ -14,6 +14,7 @@ import ServiceAlerts from '@/components/applications/ServiceAlerts.vue';
 import SettingsDrawer from '@/components/applications/SettingsDrawer.vue';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
 import CodeBlock from '@/components/ui/CodeBlock.vue';
+import ComboBox from '@/components/ui/ComboBox.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import { ServiceLogo } from '@/components/ui/serviceLogos';
 import { useLoader } from '@/composables/useLoader';
@@ -36,7 +37,7 @@ import StatusHero from './StatusHero.vue';
 import SummaryCards from './SummaryCards.vue';
 import ViewsChart from './ViewsChart.vue';
 
-// The Nginx page on one scroll (1.6, ADR-255; the designs NginxNew and NginxDrawer): the header
+// The Nginx page on one scroll (1.6, ADR-252; the designs NginxNew and NginxDrawer): the header
 // with the site, the range, Alerts and Setup; the status; the chart and its views (drag to zoom
 // every section); the section pills; where requests go; the URLs and why they fail; everything
 // else. Every row, ribbon and card opens a drawer whose address can be linked (?open=); the
@@ -110,6 +111,22 @@ function onZoom(from: number, to: number) {
 
 // ---- Header ------------------------------------------------------------------------
 const filter = computed(() => page.data.value?.filter ?? null);
+const siteOptions = computed(() =>
+  filter.value
+    ? [
+        { value: '', label: t(filter.value.allKey) },
+        ...filter.value.options.map((o) => ({
+          value: o.value,
+          label: o.label,
+          ...(o.severity === 'critical'
+            ? { dot: 'bg-critical' }
+            : o.severity === 'warning'
+              ? { dot: 'bg-warning' }
+              : {}),
+        })),
+      ]
+    : [],
+);
 const where = computed(() => {
   const a = app.value;
   if (a.where.address) return a.where.address;
@@ -371,25 +388,16 @@ watch(drawer, async (d, before) => {
         </span>
       </div>
       <div class="ml-auto flex flex-wrap items-center gap-2.5 text-14 max-md:ml-0 max-md:w-full">
-        <label v-if="filter && filter.options.length" class="relative">
-          <span class="sr-only">{{ $t('integrations.page.showing') }}</span>
-          <select
-            :value="site ?? ''"
-            class="cursor-pointer appearance-none rounded-[11px] bg-page-panel py-[9px] pr-8 pl-3.5 max-lg:min-h-11 text-page-text shadow-page-panel"
-            data-testid="site-select"
-            @change="setQuery({ site: ($event.target as HTMLSelectElement).value || undefined })"
-          >
-            <option value="">{{ $t(filter.allKey) }}</option>
-            <option v-for="o in filter.options" :key="o.value" :value="o.value">
-              {{ o.label }}
-            </option>
-          </select>
-          <span
-            class="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-page-muted"
-            aria-hidden="true"
-            >▾</span
-          >
-        </label>
+        <ComboBox
+          v-if="filter && filter.options.length"
+          :model-value="site ?? ''"
+          :options="siteOptions"
+          :label="$t('integrations.page.showing')"
+          variant="toolbar"
+          class="min-w-[150px]"
+          testid="site-select"
+          @update:model-value="(v) => setQuery({ site: v || undefined })"
+        />
         <div
           role="group"
           :aria-label="$t('integrations.page.range')"

@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from 'reka-ui';
 
-// The application page's drawer (1.6, ADR-255; the design NginxDrawer): from the right, 560 px
+// The application page's drawer (1.6, ADR-252; the design NginxDrawer): from the right, 560 px
 // (wide for a whole list), the page dimmed behind, full screen on phones. Esc closes, focus
 // stays inside and returns where it was; ↑ and ↓ move to the previous or next row.
 const props = defineProps<{ eyebrow: string; title: string; wide?: boolean; nav?: boolean }>();
@@ -21,7 +21,7 @@ function key(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
   if (
     el &&
-    (el.closest('input, textarea, select, [role="listbox"], [role="radiogroup"], svg[tabindex]') ||
+    (el.closest('input, textarea, select, [role="radiogroup"], svg[tabindex]') ||
       el.isContentEditable)
   )
     return;

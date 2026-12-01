@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The application page's shared components (1.6, ADR-255): the address of a drawer, the
+// The application page's shared components (1.6, ADR-252): the address of a drawer, the
 // numbers' words, the chart's views, its legend and the period chosen by dragging or with the
 // keyboard, the hero broken and calm, the flow as ribbons or lists, the rows, the causes and
 // the cards.

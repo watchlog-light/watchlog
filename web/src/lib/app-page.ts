@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The application page (1.6, ADR-255): what the shared components need to colour, format and
+// The application page (1.6, ADR-252): what the shared components need to colour, format and
 // address things. Colours are the --page-* tokens; nothing here writes a colour itself.
 import type { Panel } from '@watchlog/api-types';
 import type { PanelOf } from './panels';

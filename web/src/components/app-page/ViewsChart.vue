@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { bigNumber, clock, rowRate, rowSeconds, textValues, timeTicks, TONE } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// The application page's large chart (1.6, ADR-255; the designs NginxNew and MongoChartViews):
+// The application page's large chart (1.6, ADR-252; the designs NginxNew and MongoChartViews):
 // a switch between its views (Status, Latency, …), stacked areas and lines, the changes as
 // pills on it, a tooltip with each series and the total, click a legend item to show that
 // series alone, and dragging (or Shift and the arrow keys) to choose a period that every

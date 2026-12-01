@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { clock, sortKey } from '@/lib/app-page';
 import { ownWords, type PanelOf } from '@/lib/panels';
 
-// A whole list in a wide drawer (1.6, ADR-255; "All 100 URL patterns"): searchable, sorted by
+// A whole list in a wide drawer (1.6, ADR-252; "All 100 URL patterns"): searchable, sorted by
 // any column (numbers as numbers: "4.8 s" after "62 ms"), a row opens its item.
 type Table = PanelOf<'table'>;
 const props = defineProps<{ panel: Table }>();

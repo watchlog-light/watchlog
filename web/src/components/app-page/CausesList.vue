@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { clock } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// Why requests fail (1.6, ADR-255; the design's causes): one proportional bar, then each
+// Why requests fail (1.6, ADR-252; the design's causes): one proportional bar, then each
 // cause as its share, a title in plain words, one sentence and the error log's own words in
 // faint mono. When nothing fails: one calm line, no empty chart.
 type Causes = PanelOf<'causes'>;

@@ -10,7 +10,7 @@ import MiniChart from './MiniChart.vue';
 import StatePill from './StatePill.vue';
 
 // What an item's page shows (a site, a URL pattern, an upstream, a client address), in the
-// drawer's style (1.6, ADR-255; the design NginxDrawer): the cause in a red box, the servers
+// drawer's style (1.6, ADR-252; the design NginxDrawer): the cause in a red box, the servers
 // side by side, the charts small with their legend, the lists as rows; the rest as the panels
 // they are. The two buttons (open the workload, add an alert) are the page's footer.
 const props = defineProps<{ panels: Panel[]; window: [number, number]; alerting: boolean }>();

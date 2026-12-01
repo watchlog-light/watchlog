@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Nginx's page on one scroll (1.6, ADR-255) in a real browser, at 1440 and 390 px, in the theme
+// Nginx's page on one scroll (1.6, ADR-252) in a real browser, at 1440 and 390 px, in the theme
 // of WATCHLOG_E2E_THEME: the hero (broken or healthy), the chart's views and a period chosen with
 // the keyboard, the section pills, the drawers (open, Esc, ↑ ↓, a link that opens one, focus
 // back where it was), and every earlier tab still there, each in its drawer. Every view passes

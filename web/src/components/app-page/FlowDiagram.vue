@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { rowRate } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// Where requests go (1.6, ADR-255; the design NginxNew): from each source on the left to what
+// Where requests go (1.6, ADR-252; the design NginxNew): from each source on the left to what
 // answers it on the right, ribbons as wide as their requests a second, the failing side and its
 // ribbons red, what isn't a backend grey. Hover a ribbon for its numbers; a node or a ribbon
 // opens its drawer. Under 900 px wide, or without the pairs, two lists instead.

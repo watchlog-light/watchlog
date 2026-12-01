@@ -234,90 +234,48 @@ async function mountAt(view: unknown, path: string) {
 }
 
 describe("the tab's filter chips", () => {
-  it('sets ?site= on a click, sends it with the panels request, keeps it across tabs', async () => {
+  // 1.6 (ADR-252): one page; the site is chosen in its header and goes with the page's request
+  // and every drawer's, from the address on the first request on.
+  it('sends the site from the address with the page and its drawer, encoded, and drops it', async () => {
+    const site = 'a b&c.example.com';
+    const q = `range=3600&site=${encodeURIComponent(site)}`;
     const panels = `/api/v1/applications/${ID}/panels`;
     const { calls } = mockFetch({
       [`GET /api/v1/applications/${ID}?range=3600`]: { status: 200, body: detail() },
-      [`GET ${panels}?tab=sites&range=3600`]: { status: 200, body: panelsOf('sites', null) },
-      [`GET ${panels}?tab=sites&range=3600&site=shop.example.com`]: {
-        status: 200,
-        body: panelsOf('sites', 'shop.example.com'),
-      },
-      [`GET ${panels}?tab=urls&range=3600&site=shop.example.com`]: {
-        status: 200,
-        body: panelsOf('urls', 'shop.example.com'),
-      },
+      [`GET ${panels}?tab=page&${q}`]: { status: 200, body: panelsOf('page', site) },
+      [`GET ${panels}?tab=urls&${q}`]: { status: 200, body: panelsOf('urls', site) },
+      [`GET ${panels}?tab=page&range=3600`]: { status: 200, body: panelsOf('page', null) },
       [`GET ${panels}?tab=urls&range=3600`]: { status: 200, body: panelsOf('urls', null) },
+      'GET /api/v1/alert-rules': { status: 200, body: { rules: [] } },
     });
     const { wrapper, router } = await mountAt(
       ApplicationPage,
-      `/applications/${ID}?cluster=${CLUSTER.id}&tab=sites`,
+      `/applications/${ID}?site=${encodeURIComponent(site)}&open=urls`,
     );
-    const row = wrapper.get('[data-testid="tab-filter"]');
-    expect(row.text()).toContain('Showing');
-    expect(row.classes()).toContain('overflow-x-auto');
-    const chips = () => wrapper.findAll('[data-testid="filter-chip"]');
-    expect(chips().map((c) => c.text().replace(/\s+/g, ' '))).toEqual([
-      'Site',
-      'Critical: shop.example.com',
-      'api.example.com',
-    ]);
-    expect(chips().every((c) => c.classes().includes('max-lg:min-h-11'))).toBe(true);
-    expect(chips()[0]!.attributes('aria-pressed')).toBe('true');
-    expect(chips()[0]!.classes()).toContain('border-primary');
-    expect(chips()[1]!.find('.bg-critical').exists()).toBe(true);
-    expect(chips()[2]!.find('[aria-hidden="true"]').exists()).toBe(false);
-
-    await chips()[1]!.trigger('click');
+    const paths = calls.map((c) => c.path);
+    expect(paths).toContain(`${panels}?tab=page&${q}`);
+    expect(paths).toContain(`${panels}?tab=urls&${q}`);
+    expect(q).toContain('site=a%20b%26c.example.com');
+    // No tab bar and no chips: the site is the header's choice.
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="site-select"]').exists()).toBe(true);
+    await router.replace({ query: { open: 'urls' } });
     await flushPromises();
-    expect(router.currentRoute.value.query.site).toBe('shop.example.com');
-    expect(calls.at(-1)?.path).toBe(`${panels}?tab=sites&range=3600&site=shop.example.com`);
-    expect(chips()[1]!.attributes('aria-pressed')).toBe('true');
-    expect(chips()[0]!.attributes('aria-pressed')).toBe('false');
-
-    // Another tab keeps the site.
-    await wrapper.findAll('[data-testid="tab"]')[2]!.trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({
-      tab: 'urls',
-      site: 'shop.example.com',
-    });
-    expect(calls.at(-1)?.path).toBe(`${panels}?tab=urls&range=3600&site=shop.example.com`);
-
-    // All sites removes it.
-    await chips()[0]!.trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.query.site).toBeUndefined();
-    expect(calls.at(-1)?.path).toBe(`${panels}?tab=urls&range=3600`);
-    wrapper.unmount();
-  });
-
-  it('sends a site from the link on the first request, encoded', async () => {
-    const site = 'a b&c.example.com';
-    const asked = `/api/v1/applications/${ID}/panels?tab=sites&range=3600&site=${encodeURIComponent(site)}`;
-    const { calls } = mockFetch({
-      [`GET /api/v1/applications/${ID}?range=3600`]: { status: 200, body: detail() },
-      [`GET ${asked}`]: { status: 200, body: panelsOf('sites', site) },
-    });
-    const { wrapper } = await mountAt(
-      ApplicationPage,
-      `/applications/${ID}?tab=sites&site=${encodeURIComponent(site)}`,
-    );
-    expect(calls.map((c) => c.path)).toContain(asked);
-    expect(asked).toContain('site=a%20b%26c.example.com');
+    expect(calls.map((c) => c.path)).toContain(`${panels}?tab=page&range=3600`);
     wrapper.unmount();
   });
 
   it('shows no chips on a tab without a filter', async () => {
     mockFetch({
       [`GET /api/v1/applications/${ID}?range=3600`]: { status: 200, body: detail() },
-      [`GET /api/v1/applications/${ID}/panels?tab=overview&range=3600`]: {
+      [`GET /api/v1/applications/${ID}/panels?tab=page&range=3600`]: {
         status: 200,
-        body: { tab: 'overview', range: 3600, panels: [] },
+        body: { tab: 'page', range: 3600, panels: [] },
       },
     });
     const { wrapper } = await mountAt(ApplicationPage, `/applications/${ID}`);
     expect(wrapper.find('[data-testid="tab-filter"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="site-select"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

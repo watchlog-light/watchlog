@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { bigNumber, sevText, textValues, TONE } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// Small cards for what is healthy (1.6, ADR-255; the design's "Everything else"): one big
+// Small cards for what is healthy (1.6, ADR-252; the design's "Everything else"): one big
 // number, one sentence, one thin bar with its legend. A card's number turns amber or red
 // with a finding; each opens its view in a drawer.
 type Cards = PanelOf<'summaries'>;

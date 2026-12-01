@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-// The section pills (1.6, ADR-255): they scroll to their section, stick under the header while
+// The section pills (1.6, ADR-252): they scroll to their section, stick under the header while
 // the page scrolls and light up the section in view. They never switch the page.
 const props = defineProps<{ items: { id: string; label: string }[] }>();
 const active = ref(props.items[0]?.id ?? '');

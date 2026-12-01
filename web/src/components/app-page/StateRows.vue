@@ -6,7 +6,7 @@ import type { PanelOf } from '@/lib/panels';
 import SparkLine from './SparkLine.vue';
 import StatePill from './StatePill.vue';
 
-// Rows with a state, worst first (1.6, ADR-255; the design's URLs): a short word, the name,
+// Rows with a state, worst first (1.6, ADR-252; the design's URLs): a short word, the name,
 // a pill ("31% fail", "fine"), the rate, the p95 and a sparkline; each opens its drawer, and
 // "All N …" opens the whole list.
 const props = defineProps<{ panel: PanelOf<'rows'> }>();
