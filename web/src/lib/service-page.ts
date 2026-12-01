@@ -6,6 +6,9 @@ import { inject, type InjectionKey } from 'vue';
 export interface ServicePageContext {
   appId: string;
   clusterId: string;
+  /** The application page (1.6): an item or a tab opens in its drawer instead of a page. */
+  openItem?: (tab: string, id: string) => void;
+  openTab?: (tab: string) => void;
 }
 export const SERVICE_PAGE: InjectionKey<ServicePageContext> = Symbol('service-page');
 export const useServicePage = () => inject(SERVICE_PAGE, { appId: '', clusterId: '' });

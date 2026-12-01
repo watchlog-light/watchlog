@@ -1,0 +1,119 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { clock } from '@/lib/app-page';
+import type { PanelOf } from '@/lib/panels';
+
+// Why requests fail (1.6, ADR-255; the design's causes): one proportional bar, then each
+// cause as its share, a title in plain words, one sentence and the error log's own words in
+// faint mono. When nothing fails: one calm line, no empty chart.
+type Causes = PanelOf<'causes'>;
+const props = defineProps<{ panel: Causes; window: [number, number] }>();
+const emit = defineEmits<{ open: [id: string] }>();
+const { t } = useI18n();
+
+const segColor = (it: Causes['items'][number], i: number) =>
+  it.severity === 'critical'
+    ? i === 0
+      ? 'var(--page-red)'
+      : 'var(--page-red-deep)'
+    : it.severity === 'warning'
+      ? 'var(--page-amber)'
+      : 'var(--page-neutral)';
+const shareColor = (s: string) =>
+  s === 'critical'
+    ? 'var(--page-red-text)'
+    : s === 'warning'
+      ? 'var(--page-amber)'
+      : 'var(--page-muted)';
+const pct = (x: number) => `${x < 0.01 ? '<1' : Math.round(x * 100)}%`;
+
+const MARK = '\u0000';
+const items = computed(() =>
+  props.panel.items.map((it, i) => {
+    const v = it.text.values ?? {};
+    let text: { before: string; name: string | null; after: string };
+    if (it.id === 'rest') {
+      const ids = String(v.causes ?? '')
+        .split(',')
+        .filter(Boolean);
+      text = {
+        before: t('appPage.causes.rest', {
+          list: ids.map((c) => t(`integrations.nginx.page.causes.${c}.short`)).join(', '),
+        }),
+        name: null,
+        after: '',
+      };
+    } else {
+      const name = typeof v.upstream === 'string' && v.upstream ? v.upstream : null;
+      const s = t(it.text.key, { ...v, ...(name ? { upstream: MARK } : {}) });
+      const [before, after] = name ? s.split(MARK) : [s, ''];
+      text = { before: before ?? '', name, after: after ?? '' };
+    }
+    const phrase = it.phrase
+      .split('|')
+      .map((k) => t(k))
+      .join(' · ');
+    const parts = [phrase];
+    if (it.perMinute !== null && it.id !== 'rest')
+      parts.push(t('appPage.causes.perMinute', { n: it.perMinute.toLocaleString('en') }));
+    if (it.since !== null && it.id !== 'rest')
+      parts.push(
+        it.since <= props.window[0] + 600
+          ? t('appPage.causes.allRange')
+          : t('appPage.causes.since', { at: clock(it.since) }),
+      );
+    return { it, i, text, line: parts.join(' · ') };
+  }),
+);
+</script>
+
+<template>
+  <div class="rounded-[18px] bg-page-panel px-3 pt-3.5 pb-2 shadow-page-panel" data-testid="causes">
+    <p
+      v-if="!panel.items.length"
+      class="px-2.5 py-2.5 text-14 text-page-muted"
+      data-testid="causes-quiet"
+    >
+      {{ $t(panel.quiet?.key ?? 'appPage.causes.quiet') }}
+    </p>
+    <template v-else>
+      <div
+        class="mx-2.5 mt-1 mb-1.5 flex h-2.5 gap-0.5 overflow-hidden rounded-[5px]"
+        aria-hidden="true"
+      >
+        <span
+          v-for="c in items"
+          :key="c.it.id"
+          :style="{ flex: c.it.share, background: segColor(c.it, c.i) }"
+        />
+      </div>
+      <button
+        v-for="c in items"
+        :key="c.it.id"
+        type="button"
+        class="flex w-full items-start gap-3.5 rounded-[12px] px-2.5 py-3 text-left hover:bg-page-raised disabled:hover:bg-transparent"
+        :disabled="!c.it.link"
+        data-testid="cause"
+        :data-id="c.it.id"
+        @click="emit('open', c.it.id)"
+      >
+        <span
+          class="w-[52px] shrink-0 text-20 font-bold tabular-nums"
+          :style="{ color: shareColor(c.it.severity) }"
+          >{{ pct(c.it.share) }}</span
+        >
+        <span class="flex min-w-0 flex-auto flex-col gap-[3px]">
+          <span class="text-[15px] font-semibold text-page-text">{{ $t(c.it.title.key) }}</span>
+          <span class="text-13 leading-[1.45] text-page-muted"
+            >{{ c.text.before
+            }}<b v-if="c.text.name" class="font-bold text-page-text">{{ c.text.name }}</b
+            >{{ c.text.after }}</span
+          >
+          <span class="truncate font-mono text-12 text-page-faint">{{ c.line }}</span>
+        </span>
+      </button>
+    </template>
+  </div>
+</template>

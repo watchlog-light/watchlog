@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api } from '@/api/client';
 import ServiceAlerts from '@/components/applications/ServiceAlerts.vue';
 import CausePanel from '@/components/causes/CausePanel.vue';
+import NginxPage from '@/components/app-page/NginxPage.vue';
 import SettingsDrawer from '@/components/applications/SettingsDrawer.vue';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -142,19 +143,26 @@ const notFound = computed(
   () => page.error.value instanceof ApiError && page.error.value.status === 404,
 );
 
+// The Nginx page draws itself on one scroll (1.6, ADR-255) and loads its own sections.
+const onePage = computed(
+  () =>
+    page.data.value?.application.type === 'nginx' &&
+    page.data.value.application.reason.code !== 'paused',
+);
+const loadPanels = () => (onePage.value ? Promise.resolve() : panels.load());
 onMounted(async () => {
   await page.load();
-  if (page.data.value) await panels.load();
+  if (page.data.value) await loadPanels();
 });
 watch(range, () => {
   void page.load();
-  void panels.load();
+  void loadPanels();
 });
 // One request when the tab and the filter change together (a link to another tab's site).
-watch([tab, period, filterQuery], () => void panels.load());
+watch([tab, period, filterQuery], () => void loadPanels());
 watch(id, async () => {
   await page.load();
-  void panels.load();
+  void loadPanels();
 });
 
 function setQuery(patch: Record<string, string | undefined>) {
@@ -291,6 +299,7 @@ async function resume() {
 <template>
   <div class="flex flex-col gap-5" data-testid="application">
     <RouterLink
+      v-if="!onePage"
       :to="{ name: 'applications' }"
       class="inline-flex items-center gap-1.5 self-start text-13 text-text-muted hover:text-text max-lg:min-h-11"
     >
@@ -314,6 +323,9 @@ async function resume() {
     />
     <SkeletonDetailHeader v-if="page.skeleton.value" :label="$t('common.loading')" />
 
+    <template v-else-if="app && onePage">
+      <NginxPage :detail="page.data.value!" :range="range" :ranges="ranges" @changed="page.load" />
+    </template>
     <template v-else-if="app">
       <header class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex min-w-0 items-center gap-3.5">

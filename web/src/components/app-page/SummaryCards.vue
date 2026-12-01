@@ -1,0 +1,70 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { bigNumber, sevText, textValues, TONE } from '@/lib/app-page';
+import type { PanelOf } from '@/lib/panels';
+
+// Small cards for what is healthy (1.6, ADR-255; the design's "Everything else"): one big
+// number, one sentence, one thin bar with its legend. A card's number turns amber or red
+// with a finding; each opens its view in a drawer.
+type Cards = PanelOf<'summaries'>;
+defineProps<{ cards: Cards['cards'] }>();
+const emit = defineEmits<{ open: [view: string] }>();
+const { t } = useI18n();
+void t;
+/** The count a sentence agrees with ("1 instance", "2 instances"). */
+const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?? v?.n ?? 2);
+</script>
+
+<template>
+  <div class="grid gap-[18px] md:grid-cols-2 xl:grid-cols-4" data-testid="summary-cards">
+    <button
+      v-for="c in cards"
+      :id="`card-${c.id}`"
+      :key="c.id"
+      type="button"
+      class="flex min-w-0 flex-col gap-1.5 rounded-[18px] bg-page-panel px-[22px] py-5 text-left shadow-page-panel hover:bg-page-raised"
+      data-testid="summary-card"
+      :data-id="c.id"
+      :data-severity="c.severity ?? ''"
+      @click="emit('open', c.open)"
+    >
+      <span class="app-eyebrow">{{ $t(c.titleKey) }}</span>
+      <span
+        class="text-[34px] leading-[1.2] font-bold tracking-[-0.02em] tabular-nums"
+        :style="{ color: sevText(c.severity) }"
+        >{{ c.value === null ? '' : bigNumber(c.value, c.unit).n }}
+        <span class="text-[15px] font-medium tracking-normal text-page-muted">{{
+          $t(c.words.key, textValues(c.words.values))
+        }}</span></span
+      >
+      <span class="text-14 leading-[1.45] text-page-muted">{{
+        $t(c.text.key, textValues(c.text.values), plural(c.text.values))
+      }}</span>
+      <div
+        v-if="c.bar.length"
+        class="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-[4px]"
+        aria-hidden="true"
+      >
+        <span
+          v-for="(b, i) in c.bar"
+          :key="i"
+          :style="{ flex: b.share, background: TONE[b.tone] }"
+        />
+      </div>
+      <div
+        v-if="c.legend.length"
+        class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-12 text-page-muted"
+      >
+        <span v-for="(l, i) in c.legend" :key="i"
+          ><span
+            :style="{ color: l.tone === 'grey' ? 'var(--page-legend)' : TONE[l.tone] }"
+            aria-hidden="true"
+            >●</span
+          >
+          {{ $t(l.text.key, textValues(l.text.values)) }}</span
+        >
+      </div>
+    </button>
+  </div>
+</template>

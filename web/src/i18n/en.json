@@ -3965,7 +3965,8 @@
         "site": "Site",
         "pattern": "URL pattern",
         "upstream": "Upstream",
-        "client": "Client address"
+        "client": "Client address",
+        "page": "Page"
       },
       "panels": {
         "summary": "At a glance",
@@ -4459,6 +4460,208 @@
           "script": "Scripts and libraries",
           "monitoring": "Monitoring",
           "empty": "No user agent"
+        }
+      },
+      "page": {
+        "hero": {
+          "title": "Status",
+          "failing": "{pct}% of requests are failing.",
+          "rollout": "{name} sends {share}% of the errors since its {at} rollout.",
+          "upstream": "{name} sends {share}% of the errors.",
+          "server": {
+            "refuses": "It has {n} of {of} servers refusing connections.",
+            "timesOut": "It has {n} of {of} servers timing out.",
+            "fails": "It has {n} of {of} servers failing.",
+            "none": "None of its {of} servers answers."
+          },
+          "slow": "Requests take {p95} at p95, usually {usual}.",
+          "healthy": "Everything is answering.",
+          "healthyLine": "Nothing answers 5xx to speak of, and every upstream has a server that answers."
+        },
+        "n": {
+          "rps": "requests a second",
+          "r5": "answer 5xx",
+          "p95": "p95",
+          "usually": "usually {usual}",
+          "upstreams": "upstreams healthy"
+        },
+        "chart": {
+          "title": "Traffic",
+          "status": "Status",
+          "latency": "Latency",
+          "bandwidth": "Bandwidth",
+          "connections": "Connections",
+          "all": "all",
+          "ok": "answered fine",
+          "c4xx": "4xx",
+          "c5xx": "5xx",
+          "p95": "p95 latency",
+          "p50": "p50",
+          "p95short": "p95",
+          "p99": "p99",
+          "out": "out",
+          "in": "in",
+          "both": "both ways",
+          "active": "active",
+          "waiting": "waiting",
+          "reading": "reading",
+          "writing": "writing",
+          "noStub": "Connections come from stub_status: Setup says how to turn it on."
+        },
+        "marker": {
+          "rollout": "{name} rolled out",
+          "reload": "config reload"
+        },
+        "flow": {
+          "title": "Where requests go",
+          "nginx": "answered by Nginx",
+          "nginxText": "{rate} · cache, static files, 4xx",
+          "otherUps": "other upstreams",
+          "restText": "{rate}",
+          "rest": "everything else",
+          "restSites": "{rate} · other sites, no site",
+          "upFailing": "{rate} · {up} of {of} servers · {pct}% 5xx",
+          "upFailingNoServers": "{rate} · {pct}% 5xx",
+          "up": "{rate} · {up} of {of} · {p95}",
+          "upNoServers": "{rate} · {p95}",
+          "site": "{rate} · {pct}% 5xx",
+          "noPairs": "Which site goes to which upstream comes with the 1.6 agents: until they are updated, both sides as lists."
+        },
+        "urls": {
+          "title": "URLs",
+          "note": "worst first",
+          "all": "All {n} URL patterns",
+          "fail": "{pct}% fail",
+          "giveUp": "{pct}% give up",
+          "fine": "fine"
+        },
+        "causes": {
+          "title": "Why it fails",
+          "note": "from Nginx's own error log",
+          "quiet": "Nothing failed in this range: no 5xx cause in the error log.",
+          "rest": {
+            "title": "Everything else",
+            "text": "{causes}"
+          },
+          "refused": {
+            "title": "A backend refuses connections",
+            "text": "Server {server} of {upstream} is not listening.",
+            "plain": "A backend is not listening.",
+            "zone": "A backend is not listening.",
+            "short": "refused connections"
+          },
+          "unreachable": {
+            "title": "A backend can't be reached",
+            "text": "{upstream} has a server Nginx can't reach ({server}).",
+            "plain": "A backend can't be reached.",
+            "zone": "A backend can't be reached.",
+            "short": "unreachable backends"
+          },
+          "timeout": {
+            "title": "A backend answers too slowly",
+            "text": "{upstream} doesn't answer in time ({server}).",
+            "plain": "A backend doesn't answer in time.",
+            "zone": "A backend doesn't answer in time.",
+            "short": "slow backends"
+          },
+          "broken": {
+            "title": "A backend breaks off its answer",
+            "text": "{upstream} closes or resets connections ({server}).",
+            "plain": "A backend closes or resets connections.",
+            "zone": "A backend closes or resets connections.",
+            "short": "broken answers"
+          },
+          "limit": {
+            "title": "Nginx turns requests away on purpose",
+            "text": "{upstream}: a limit rejects requests.",
+            "plain": "A rate or connection limit rejects requests.",
+            "zone": "Rate limit {zone} rejects requests.",
+            "short": "rate limits"
+          },
+          "capacity": {
+            "title": "Nginx runs out of connections",
+            "text": "Nginx refuses connections for {upstream}.",
+            "plain": "worker_connections or open files are used up.",
+            "zone": "worker_connections or open files are used up.",
+            "short": "too many connections"
+          },
+          "client": {
+            "title": "Clients send what Nginx refuses",
+            "text": "Requests to {upstream} are refused.",
+            "plain": "Old TLS clients, or uploads over the size limit.",
+            "zone": "Old TLS clients, or uploads over the size limit.",
+            "short": "old TLS clients and big uploads"
+          },
+          "config": {
+            "title": "Nginx reports errors of its own",
+            "text": "{upstream}: Nginx logs emerg or alert lines.",
+            "plain": "emerg or alert lines in the error log.",
+            "zone": "emerg or alert lines in the error log.",
+            "short": "Nginx's own errors"
+          },
+          "phrase": {
+            "upstream_refused": "connect() failed (111)",
+            "upstream_unreachable": "connect() failed (113)",
+            "upstream_timeout": "upstream timed out",
+            "upstream_reset": "recv() failed (104: reset by peer)",
+            "no_live_upstreams": "no live upstreams",
+            "upstream_closed": "upstream prematurely closed connection",
+            "upstream_big_header": "upstream sent too big header",
+            "worker_connections": "worker_connections are not enough",
+            "too_many_open_files": "Too many open files",
+            "limit_req": "limiting requests",
+            "limit_conn": "limiting connections",
+            "body_too_large": "client intended to send too large body",
+            "ssl_handshake": "SSL handshake failed",
+            "emerg": "[emerg]",
+            "alert": "[alert]"
+          }
+        },
+        "card": {
+          "title": "Everything else",
+          "note": "healthy things stay small",
+          "clients": {
+            "title": "Clients",
+            "words": "from one address",
+            "wordsNone": "no address stands out",
+            "text": "{address} sends the most requests this hour.",
+            "off": "Client addresses are off (Settings → General).",
+            "browsers": "browsers {pct}%",
+            "crawlers": "crawlers {pct}%",
+            "apps": "apps {pct}%",
+            "other": "other {pct}%"
+          },
+          "cache": {
+            "title": "Cache",
+            "words": "hit",
+            "two": "{a} {ap}%, {b} {bp}%. Saves {saved} requests a second from the backends.",
+            "one": "{a} {ap}%. Saves {saved} requests a second from the backends.",
+            "none": "No cache hits yet.",
+            "hit": "hit {pct}%",
+            "miss": "miss {pct}%",
+            "other": "expired and stale {pct}%"
+          },
+          "nginx": {
+            "title": "Nginx itself",
+            "words": "of worker_connections",
+            "wordsNoStub": "connections need stub_status",
+            "text": "{instances} instance, {workers} workers, {dropped} dropped. | {instances} instances, {workers} workers, {dropped} dropped.",
+            "reload": "{instances} instance, {workers} workers, {dropped} dropped. Last reload {at}. | {instances} instances, {workers} workers, {dropped} dropped. Last reload {at}.",
+            "connections": "{n} connections",
+            "files": "open files {pct}%"
+          },
+          "certs": {
+            "title": "Certificates",
+            "words": "days",
+            "wordsNone": "no certificate found",
+            "text": "{site} expires first. TLS 1.3 on {pct}% of connections.",
+            "textNoTls": "{site} expires first.",
+            "tlsOnly": "TLS 1.3 on {pct}% of connections.",
+            "none": "No TLS served here.",
+            "t13": "TLS 1.3 {pct}%",
+            "t12": "TLS 1.2 {pct}%",
+            "old": "older {pct}%"
+          }
         }
       }
     },
@@ -9180,6 +9383,82 @@
       "upgradeTitle": "Alerts on your own metrics are part of Pro",
       "upgradeBody": "On Free you see your metrics, pin them and build a dashboard. Pro tells you when a number goes wrong: above or below a value, not reported, a backup too old, or outside its usual range.",
       "upgrade": "See Pro"
+    }
+  },
+  "appPage": {
+    "hero": {
+      "label": "Status right now",
+      "now": "Right now",
+      "see": "See what broke",
+      "open": "Open {name}"
+    },
+    "chart": {
+      "views": "Chart views",
+      "legend": "Series: click one to show it alone",
+      "reset": "Reset",
+      "hint": "drag on the chart to zoom every section below to that moment",
+      "noData": "No data in this range.",
+      "aria": "{view} over time",
+      "keys": "Arrow keys read the values. Shift and the arrow keys choose a period, Enter zooms every section to it, Escape clears it."
+    },
+    "flow": {
+      "left": "Sites",
+      "right": "Answered by",
+      "aria": "Requests from each site to the service that answers it",
+      "ribbon": "{from} to {to}: {rate}, {pct}% answer 5xx",
+      "failed": "{pct} answer 5xx"
+    },
+    "rows": {
+      "none": "No URL patterns in this range."
+    },
+    "causes": {
+      "rest": "{list}.",
+      "perMinute": "{n} a minute",
+      "since": "since {at}",
+      "allRange": "all along",
+      "quiet": "Nothing failed in this range."
+    },
+    "pills": {
+      "label": "Sections",
+      "hint": "one page: these jump down, they don't switch"
+    },
+    "drawer": {
+      "keys": "Esc to close",
+      "keysNav": "Esc to close · ↑ ↓ next",
+      "close": "Close",
+      "view": "All of it",
+      "rps": "{n} requests a second",
+      "r5": "{pct}% 5xx",
+      "p95": "p95 {v}",
+      "servers": "{n} server | {n} servers",
+      "alertOn": {
+        "site": "Alert on this site",
+        "pattern": "Alert on this URL",
+        "upstream": "Alert on this upstream",
+        "client": "Alert on this address"
+      }
+    },
+    "list": {
+      "search": "Search",
+      "searchIn": "Search {list}",
+      "none": "Nothing matches."
+    },
+    "header": {
+      "alerts": "Alerts",
+      "setup": "Setup"
+    },
+    "nginx": {
+      "flow": "Where requests go",
+      "flowSub": "from each site to the service that answers it",
+      "flowHint": "click a site or a service to open it",
+      "urls": "URLs",
+      "urlsSub": "worst first",
+      "causes": "Why it fails",
+      "causesSub": "from Nginx's own error log",
+      "clients": "Clients",
+      "itself": "Nginx itself",
+      "else": "Everything else",
+      "elseSub": "healthy things stay small"
     }
   }
 }

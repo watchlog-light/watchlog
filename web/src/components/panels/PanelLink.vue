@@ -11,8 +11,24 @@ const to = computed(() => linkRoute(props.link, page.appId, page.clusterId));
 </script>
 
 <template>
+  <button
+    v-if="link.kind === 'item' && page.openItem"
+    type="button"
+    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+    @click="page.openItem(link.tab, link.id)"
+  >
+    <slot />
+  </button>
+  <button
+    v-else-if="link.kind === 'tab' && page.openTab"
+    type="button"
+    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+    @click="page.openTab(link.tab)"
+  >
+    <slot />
+  </button>
   <RouterLink
-    v-if="to"
+    v-else-if="to"
     :to="to"
     class="text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center"
     ><slot

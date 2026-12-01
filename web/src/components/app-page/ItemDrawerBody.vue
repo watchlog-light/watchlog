@@ -1,0 +1,203 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script setup lang="ts">
+import type { Panel } from '@watchlog/api-types';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ServicePanel from '@/components/panels/ServicePanel.vue';
+import { rowRate, rowSeconds } from '@/lib/app-page';
+import { ownWords, type PanelOf } from '@/lib/panels';
+import MiniChart from './MiniChart.vue';
+import StatePill from './StatePill.vue';
+
+// What an item's page shows (a site, a URL pattern, an upstream, a client address), in the
+// drawer's style (1.6, ADR-255; the design NginxDrawer): the cause in a red box, the servers
+// side by side, the charts small with their legend, the lists as rows; the rest as the panels
+// they are. The two buttons (open the workload, add an alert) are the page's footer.
+const props = defineProps<{ panels: Panel[]; window: [number, number]; alerting: boolean }>();
+const emit = defineEmits<{ open: [tab: string, id: string] }>();
+const { t, te } = useI18n();
+
+const cause = computed(
+  () => props.panels.find((p) => p.kind === 'cause') as PanelOf<'cause'> | undefined,
+);
+/** The cause's first sentence in bold, as the design does. */
+const causeText = computed(() => {
+  const c = cause.value?.text;
+  if (!c) return null;
+  const s = t(c.key, c.values ?? {});
+  const i = s.search(/[.:](\s|$)/);
+  return i > 0 ? { lead: s.slice(0, i + 1), rest: s.slice(i + 1) } : { lead: s, rest: '' };
+});
+const body = computed(() =>
+  props.panels.filter(
+    (p) => !['cause', 'stat', 'scoped_alerts'].includes(p.kind) && p.state !== 'empty',
+  ),
+);
+const alerts = computed(() => props.panels.find((p) => p.kind === 'scoped_alerts'));
+const changed = ref(0);
+
+const cardState = (s: string | undefined) =>
+  s === 'critical'
+    ? 'var(--page-red-text)'
+    : s === 'warning'
+      ? 'var(--page-amber)'
+      : 'var(--page-green-text)';
+const cell = (c: string | number | null) =>
+  c === null ? '–' : typeof c === 'string' ? ownWords(c, t, te) : c;
+
+/** A table's rows as the page's rows: the name, a pill, the rate and the p95 when they're there. */
+function rowsOf(p: PanelOf<'table'>) {
+  const col = (k: string) => p.columns.findIndex((c) => c.endsWith(`.${k}`));
+  const [iRps, iR5, iP95, i499] = [col('rps'), col('r5'), col('p95'), col('r499')];
+  return p.rows.slice(0, 12).map((r) => {
+    const name = String(r.cells[0] ?? '');
+    const sp = name.indexOf(' ');
+    const method = /^[A-Z]+$/.test(name.slice(0, sp)) ? name.slice(0, sp) : null;
+    const r5 = iR5 >= 0 ? r.cells[iR5] : null;
+    const r499 = i499 >= 0 ? r.cells[i499] : null;
+    const failing = typeof r5 === 'string' && parseFloat(r5) >= 1;
+    const giving = !failing && typeof r499 === 'string' && parseFloat(r499) >= 2;
+    return {
+      r,
+      method,
+      name: method ? name.slice(sp + 1) : name,
+      pill: failing
+        ? {
+            text: t('integrations.nginx.page.urls.fail', { pct: parseFloat(r5 as string) }),
+            sev: r.severity ?? 'warning',
+          }
+        : giving
+          ? {
+              text: t('integrations.nginx.page.urls.giveUp', { pct: parseFloat(r499 as string) }),
+              sev: 'warning' as const,
+            }
+          : iR5 >= 0
+            ? { text: t('integrations.nginx.page.urls.fine'), sev: null }
+            : null,
+      rate:
+        iRps >= 0 && typeof r.cells[iRps] === 'number'
+          ? rowRate(r.cells[iRps] as number)
+          : iRps >= 0
+            ? cell(r.cells[iRps] ?? null)
+            : null,
+      p95: iP95 >= 0 ? cell(r.cells[iP95] ?? null) : null,
+      rest: iRps < 0 ? r.cells.slice(1, 3).map((c) => cell(c)) : [],
+    };
+  });
+}
+void rowSeconds;
+</script>
+
+<template>
+  <div
+    v-if="causeText"
+    class="rounded-[16px] bg-page-cause px-[18px] py-4 text-[15px] leading-normal shadow-[inset_0_0_0_1px_var(--page-cause-ring)]"
+    data-testid="drawer-cause"
+  >
+    <b class="font-bold">{{ causeText.lead }}</b
+    >{{ causeText.rest }}
+  </div>
+  <template v-for="p in body" :key="p.id">
+    <div v-if="p.kind === 'cards'" class="flex flex-wrap gap-2.5" data-testid="drawer-cards">
+      <div
+        v-for="c in (p as PanelOf<'cards'>).items"
+        :key="c.name"
+        :class="[
+          'flex min-w-[140px] flex-[1_1_0] flex-col gap-1.5 rounded-[14px] p-3.5',
+          c.severity === 'critical' || c.severity === 'warning'
+            ? 'bg-page-cause shadow-[inset_0_0_0_1px_var(--page-cause-ring)]'
+            : 'bg-page-raised',
+        ]"
+        data-testid="drawer-card"
+      >
+        <span class="truncate font-mono text-13 font-medium text-page-text" :title="c.name">{{
+          c.name
+        }}</span>
+        <span class="text-13 font-semibold" :style="{ color: cardState(c.severity) }">{{
+          $t(c.state.key, c.state.values ?? {})
+        }}</span>
+        <span
+          v-for="row in c.rows.slice(0, 3)"
+          :key="row.labelKey"
+          class="text-13 text-page-muted tabular-nums"
+        >
+          {{ $t(row.labelKey) }}
+          {{
+            row.text
+              ? $t(row.text.key, row.text.values ?? {})
+              : row.value === null
+                ? '–'
+                : row.unit === 'seconds'
+                  ? rowSeconds(row.value as number)
+                  : row.unit === 'per_second'
+                    ? rowRate(row.value as number)
+                    : row.unit === 'ratio'
+                      ? `${Math.round((row.value as number) * 1000) / 10}%`
+                      : row.value
+          }}
+        </span>
+      </div>
+    </div>
+    <MiniChart
+      v-else-if="p.kind === 'line' || p.kind === 'stack'"
+      :panel="p as PanelOf<'line'>"
+      :window="window"
+    />
+    <div v-else-if="p.kind === 'table'" class="flex flex-col" data-testid="drawer-rows">
+      <span class="mb-1 text-[15px] font-semibold text-page-text">{{ $t(p.title) }}</span>
+      <component
+        :is="r.r.link ? 'button' : 'div'"
+        v-for="(r, i) in rowsOf(p as PanelOf<'table'>)"
+        :key="i"
+        :type="r.r.link ? 'button' : undefined"
+        class="flex w-full items-center gap-3.5 rounded-[12px] px-2.5 py-3 text-left hover:bg-page-raised"
+        data-testid="drawer-row"
+        @click="r.r.link && r.r.link.kind === 'item' && emit('open', r.r.link.tab, r.r.link.id)"
+      >
+        <span
+          v-if="r.method"
+          class="w-[38px] shrink-0 font-mono text-11 font-medium text-page-muted uppercase"
+          >{{ r.method }}</span
+        >
+        <span class="min-w-0 flex-auto truncate font-mono text-14 text-page-text">{{
+          r.name
+        }}</span>
+        <StatePill v-if="r.pill" :severity="r.pill.sev">{{ r.pill.text }}</StatePill>
+        <span
+          v-for="(x, j) in r.rest"
+          :key="j"
+          class="shrink-0 text-14 text-page-muted tabular-nums"
+          >{{ x }}</span
+        >
+        <span
+          v-if="r.rate !== null"
+          class="w-16 shrink-0 text-right text-14 text-page-muted tabular-nums"
+          >{{ r.rate }}</span
+        >
+        <span
+          v-if="r.p95 !== null"
+          class="w-[62px] shrink-0 text-right text-14 tabular-nums"
+          :style="{
+            color:
+              r.r.severity === 'critical'
+                ? 'var(--page-red-text)'
+                : r.r.severity === 'warning'
+                  ? 'var(--page-amber)'
+                  : 'var(--page-text)',
+          }"
+          >{{ r.p95 }}</span
+        >
+      </component>
+    </div>
+    <ServicePanel v-else :panel="p" :window="window" class="min-w-0" />
+  </template>
+  <ServicePanel
+    v-if="alerting && alerts"
+    :key="changed"
+    :panel="alerts"
+    :window="window"
+    class="min-w-0"
+    data-testid="drawer-alerts"
+    @changed="changed++"
+  />
+</template>
