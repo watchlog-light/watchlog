@@ -105,7 +105,7 @@ export async function nginxOnePage(input: PageContext): Promise<Panel[]> {
   ]);
   const markers = await markersOf(ctx, sel, ups, chartData.reloads);
   const flow = sankey(ctx, sel, ups, flowData);
-  const hero = heroOf(h, ups, reasons, flow);
+  const hero = heroOf(h, ups, reasons, flow, hostOf(ctx));
   return [
     hero,
     chartOf(chartData, markers),
@@ -121,14 +121,31 @@ export async function nginxOnePage(input: PageContext): Promise<Panel[]> {
 type Head = Awaited<ReturnType<typeof head>>;
 
 type WorkloadLink = { kind: 'workload'; id: string; name: string };
-const workloadOf = (u: UpRow | undefined): WorkloadLink | undefined => {
-  const b = u?.backends.find((x) => x.namespace && x.kind);
-  return b
-    ? { kind: 'workload', id: `${b.namespace}/${b.kind}/${b.name}`, name: b.name }
-    : undefined;
+/**
+ * The workload behind an upstream: its Kubernetes namespace, or on a server the host it runs
+ * on (an address map's local process has no namespace: it is Nginx's own host).
+ */
+const workloadOf = (u: UpRow | undefined, host: string | null): WorkloadLink | undefined => {
+  const b =
+    u?.backends.find((x) => x.namespace && x.kind) ??
+    (host ? u?.backends.find((x) => x.kind) : undefined);
+  if (!b) return undefined;
+  return { kind: 'workload', id: `${b.namespace || host}/${b.kind}/${b.name}`, name: b.name };
 };
 
-export function heroOf(h: Head, ups: UpRow[], reasons: Reason[], flow: SankeyPanel): HeroPanel {
+/** A server's Nginx: its host, where the processes it proxies to run. */
+const hostOf = (ctx: PageContext): string | null => {
+  const t = ctx.row.target as { kind?: string; host?: string };
+  return t.kind === 'native' && t.host ? t.host : null;
+};
+
+export function heroOf(
+  h: Head,
+  ups: UpRow[],
+  reasons: Reason[],
+  flow: SankeyPanel,
+  host: string | null = null,
+): HeroPanel {
   const r5 = h.r5;
   const failing = r5 !== null && r5 >= 0.01;
   const healthy = ups.filter((u) => !u.severity).length;
@@ -204,7 +221,7 @@ export function heroOf(h: Head, ups: UpRow[], reasons: Reason[], flow: SankeyPan
       cause.push({ key: `${PP}.hero.server.${kind}`, values: { n: of - up, of } });
     }
     const open: WorkloadLink | undefined =
-      workloadOf(top) ??
+      workloadOf(top, host) ??
       (srv?.links?.find((l) => l.kind === 'workload') as WorkloadLink | undefined);
     return {
       ...base,
@@ -341,7 +358,7 @@ export function chartOf(d: ChartData, markers: Marker[]): ChartPanel {
         unit: 'seconds',
         series: [
           { id: 'p50', nameKey: `${C}.p50`, tone: 'green', points: d.p50[0]?.points ?? [] },
-          { id: 'p95', nameKey: `${C}.p95`, tone: 'violet', points: d.p95[0]?.points ?? [] },
+          { id: 'p95', nameKey: `${C}.p95short`, tone: 'violet', points: d.p95[0]?.points ?? [] },
           { id: 'p99', nameKey: `${C}.p99`, tone: 'amber', points: d.p99[0]?.points ?? [] },
         ],
       },
@@ -655,6 +672,10 @@ async function rowsOf(ctx: PageContext, sel: LogSel, pats: PatternRow[]): Promis
   const U = `${PP}.urls`;
   const all = worstFirst(pats);
   const top = all.slice(0, 5);
+  // The same pattern on two sites: each says its site.
+  const twice = new Set(
+    top.filter((p, i) => top.findIndex((x) => x.pattern === p.pattern) !== i).map((p) => p.pattern),
+  );
   const spark = top.length
     ? await range(
         ctx,
@@ -687,6 +708,7 @@ async function rowsOf(ctx: PageContext, sel: LogSel, pats: PatternRow[]): Promis
         id: patternId(p),
         ...(sp > 0 ? { method: p.pattern.slice(0, sp) } : {}),
         name: sp > 0 ? p.pattern.slice(sp + 1) : p.pattern,
+        ...(twice.has(p.pattern) ? { sub: p.site } : {}),
         pill: failing
           ? { text: { key: `${U}.fail`, values: { pct: pct(p.r5) } }, severity }
           : giving
@@ -922,11 +944,23 @@ export function summaries(
         { share: miss, tone: 'grey' as Tone },
         { share: other, tone: 'amber' as Tone },
       ].filter((b) => b.share > 0),
-      legend: [
-        { text: { key: `${K}.cache.hit`, values: { pct: pct(hit) } }, tone: 'green' },
-        { text: { key: `${K}.cache.miss`, values: { pct: pct(miss) } }, tone: 'grey' },
-        { text: { key: `${K}.cache.other`, values: { pct: pct(other) } }, tone: 'amber' },
-      ],
+      legend: (
+        [
+          { text: { key: `${K}.cache.hit`, values: { pct: pct(hit) } }, tone: 'green', share: hit },
+          {
+            text: { key: `${K}.cache.miss`, values: { pct: pct(miss) } },
+            tone: 'grey',
+            share: miss,
+          },
+          {
+            text: { key: `${K}.cache.other`, values: { pct: pct(other) } },
+            tone: 'amber',
+            share: other,
+          },
+        ] as const
+      )
+        .filter((l) => l.share > 0)
+        .map(({ text, tone }) => ({ text, tone })),
       ...(drop ? { severity: 'warning' as Severity } : {}),
       open: 'cache',
     });
@@ -1008,7 +1042,14 @@ export function summaries(
     legend: tls.size
       ? [
           { text: { key: `${K}.certs.t13`, values: { pct: pct(t13) } }, tone: 'green' as Tone },
-          { text: { key: `${K}.certs.t12`, values: { pct: pct(t12) } }, tone: 'amber' as Tone },
+          ...(t12 > 0
+            ? [
+                {
+                  text: { key: `${K}.certs.t12`, values: { pct: pct(t12) } },
+                  tone: 'amber' as Tone,
+                },
+              ]
+            : []),
           ...(old > 0
             ? [{ text: { key: `${K}.certs.old`, values: { pct: pct(old) } }, tone: 'red' as Tone }]
             : []),

@@ -464,6 +464,8 @@ export interface RowsPanel extends Base {
     /** A short word before the name ("POST"). */
     method?: string;
     name: string;
+    /** Said after the name when two rows share it (the site). */
+    sub?: string;
     pill: { text: Text; severity?: Severity };
     rate: number | null;
     p95: number | null;

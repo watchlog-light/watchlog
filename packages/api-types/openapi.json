@@ -40230,6 +40230,9 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "sub": {
+                                      "type": "string"
+                                    },
                                     "pill": {
                                       "type": "object",
                                       "required": ["text"],

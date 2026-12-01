@@ -14350,6 +14350,7 @@ export interface paths {
                       id: string;
                       method?: string;
                       name: string;
+                      sub?: string;
                       pill: {
                         text: {
                           key: string;

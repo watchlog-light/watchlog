@@ -182,6 +182,7 @@ export const PanelSchema = Type.Union([
         id: Type.String(),
         method: Type.Optional(Type.String()),
         name: Type.String(),
+        sub: Type.Optional(Type.String()),
         pill: Type.Object({ text: Text, severity: Type.Optional(Severity) }),
         rate: Num,
         p95: Num,
