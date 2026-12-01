@@ -93,6 +93,58 @@ func TestCountsMatchTheFile(t *testing.T) {
 	}
 }
 
+// The flow's pairs (1.6): per site they add up to the site's requests, per upstream to the
+// upstream's, and "-" holds what Nginx answered itself.
+func TestSiteUpstreamPairsAddUp(t *testing.T) {
+	ls := lines(t, "timing.txt")
+	p := Compile("watchlog", Recommended)
+	a := NewAgg()
+	var r Record
+	for _, l := range ls {
+		if !p.Parse(l, &r) {
+			t.Fatalf("not parsed: %s", l)
+		}
+		a.Add(&r, 1, time.Time{}, "")
+	}
+	got := last(a.Flush(time.Now()))
+	sites, ups := map[string]bool{}, map[string]bool{}
+	for k := range got {
+		if !strings.HasPrefix(k, "watchlog_nginx_site_upstream_requests_total") {
+			continue
+		}
+		sites[labelOf(k, "site")] = true
+		ups[labelOf(k, "upstream")] = true
+	}
+	if len(sites) == 0 || !ups["-"] || len(ups) < 2 {
+		t.Fatalf("pairs: sites %v, upstreams %v", sites, ups)
+	}
+	for s := range sites {
+		if g, w := sum(got, "watchlog_nginx_site_upstream_requests_total", `site="`+s+`"`), sum(got, "watchlog_nginx_requests_total", `site="`+s+`"`); g != w {
+			t.Errorf("site %s: pairs %v, requests %v", s, g, w)
+		}
+	}
+	for u := range ups {
+		if u == "-" {
+			continue
+		}
+		if g, w := sum(got, "watchlog_nginx_site_upstream_requests_total", `upstream="`+u+`"`), sum(got, "watchlog_nginx_upstream_requests_total", `upstream="`+u+`"`); g != w {
+			t.Errorf("upstream %s: pairs %v, upstream requests %v", u, g, w)
+		}
+	}
+	if g, w := sum(got, "watchlog_nginx_site_upstream_requests_total", `class="5xx"`), sum(got, "watchlog_nginx_requests_total", `code="5`); g == 0 || g > w {
+		t.Errorf("5xx pairs %v, 5xx requests %v", g, w)
+	}
+}
+
+func labelOf(series, name string) string {
+	i := strings.Index(series, name+`="`)
+	if i < 0 {
+		return ""
+	}
+	v := series[i+len(name)+2:]
+	return v[:strings.IndexByte(v, '"')]
+}
+
 // Snapshots carry their interval's end in log time, and a restart from saved state
 // continues the counters.
 func TestSnapshotsAtLogTimeAndRestore(t *testing.T) {

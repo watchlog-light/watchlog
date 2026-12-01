@@ -335,6 +335,17 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 		}
 		a.add("watchlog_nginx_pattern_upstream_seconds_sum", inBackend*w, "site", st, "pattern", pat, "upstream", up)
 	}
+	// Which upstream answers each site (1.6, the page's flow): "-" when Nginx answered
+	// itself (cache, static files, redirects, its own 4xx). Bounded by the site and upstream
+	// caps; class is only "5xx" or "ok", so a pair has at most two series.
+	flow, fc := up, "ok"
+	if flow == "" {
+		flow = "-"
+	}
+	if class == "5xx" {
+		fc = "5xx"
+	}
+	a.add("watchlog_nginx_site_upstream_requests_total", w, "site", st, "upstream", flow, "class", fc)
 
 	if r.Cache != "" {
 		cs := strings.ToUpper(r.Cache)
