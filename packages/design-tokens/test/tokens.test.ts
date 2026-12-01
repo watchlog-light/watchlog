@@ -69,7 +69,10 @@ describe('tokens.css', () => {
   it('keeps dark, the default, exactly as before', () => {
     const colourTokens = [...dark].filter(
       ([name]) =>
-        !name.startsWith('--chart-') && !name.startsWith('--shadow') && !(name in TEXT_TOKENS_DARK),
+        !name.startsWith('--chart-') &&
+        !name.startsWith('--shadow') &&
+        !name.startsWith('--page-') &&
+        !(name in TEXT_TOKENS_DARK),
     );
     expect(Object.fromEntries(colourTokens)).toEqual(SPEC_TOKENS);
     expect(Object.fromEntries([...dark].filter(([n]) => n in TEXT_TOKENS_DARK))).toEqual(
@@ -96,6 +99,42 @@ describe('tokens.css', () => {
     const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8');
     for (const m of theme.matchAll(/--(?:color|shadow)-[\w-]+:\s*var\((--[\w-]+)\)/g))
       expect(dark.has(m[1]!), m[1]).toBe(true);
+  });
+});
+
+// The application page's style (1.6, ADR-255): dark is the design's values exactly.
+const PAGE_DARK: Record<string, string> = {
+  '--page-bg': '#0b0c0f',
+  '--page-panel': '#13151a',
+  '--page-raised': '#191c22',
+  '--page-hairline': '#22262d',
+  '--page-text': '#eceef1',
+  '--page-muted': '#8b929c',
+  '--page-faint': '#5d646e',
+  '--page-green': '#22c55e',
+  '--page-green-text': '#4ade80',
+  '--page-red': '#f25f5c',
+  '--page-red-text': '#ff9a96',
+  '--page-amber': '#f5b84a',
+  '--page-blue': '#5aa9ff',
+  '--page-violet': '#a78bfa',
+  '--page-cta': '#eceef1',
+  '--page-on-cta': '#0b0c0f',
+  '--page-drawer': '#111318',
+  '--page-secondary': 'rgba(255, 255, 255, 0.07)',
+  '--page-panel-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
+};
+
+describe('the application page tokens', () => {
+  it('are the design in dark', () => {
+    for (const [k, want] of Object.entries(PAGE_DARK)) expect(dark.get(k), k).toBe(want);
+  });
+  it.each(['dark', 'light'])('read in %s: text on panels, the call to action', (theme) => {
+    const t = theme === 'dark' ? dark : light;
+    for (const k of ['--page-text', '--page-muted', '--page-red-text', '--page-green-text'])
+      for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
+        expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.get('--page-on-cta')!, t.get('--page-cta')!)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
