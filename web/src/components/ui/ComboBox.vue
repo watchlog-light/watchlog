@@ -51,8 +51,11 @@ const props = withDefaults(
     placeholder?: string;
     clearable?: boolean;
     disabled?: boolean;
-    /** `field`: form input (h-9, surface-3). `toolbar`: top-bar filter (h-8, surface-1). */
-    variant?: 'field' | 'toolbar';
+    /**
+     * `field`: form input (h-9, surface-3). `toolbar`: top-bar filter (h-8, surface-1).
+     * `page`: the application page's header (1.6, ADR-252): a borderless panel pill.
+     */
+    variant?: 'field' | 'toolbar' | 'page';
     /** Shown in the trigger before the value. */
     icon?: Component;
     emptyText?: string;
@@ -128,18 +131,26 @@ function clear() {
   search.value = '';
 }
 
-const anchor = computed(() => [
-  'flex w-full min-w-0 items-center gap-1.5 rounded-control border px-2.5 text-text',
-  isMulti.value ? 'flex-wrap py-0.5' : '',
-  'focus-within:border-border-strong',
-  props.variant === 'toolbar'
-    ? 'min-h-8 bg-surface-1 text-13 hover:bg-surface-2'
-    : 'min-h-9 bg-surface-3 text-14',
-  // Touch: 48 px, so the search field inside is a 44 px target.
-  'max-lg:min-h-12',
-  props.disabled ? 'cursor-not-allowed opacity-60' : '',
-  'border-border',
-]);
+const anchor = computed(() =>
+  props.variant === 'page'
+    ? [
+        'flex w-full min-w-0 items-center gap-1.5 rounded-[11px] bg-page-panel px-3.5 text-14 text-page-text shadow-page-panel',
+        'min-h-[38px] hover:bg-page-raised max-lg:min-h-12',
+        props.disabled ? 'cursor-not-allowed opacity-60' : '',
+      ]
+    : [
+        'flex w-full min-w-0 items-center gap-1.5 rounded-control border px-2.5 text-text',
+        isMulti.value ? 'flex-wrap py-0.5' : '',
+        'focus-within:border-border-strong',
+        props.variant === 'toolbar'
+          ? 'min-h-8 bg-surface-1 text-13 hover:bg-surface-2'
+          : 'min-h-9 bg-surface-3 text-14',
+        // Touch: 48 px, so the search field inside is a 44 px target.
+        'max-lg:min-h-12',
+        props.disabled ? 'cursor-not-allowed opacity-60' : '',
+        'border-border',
+      ],
+);
 </script>
 
 <template>

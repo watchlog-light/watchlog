@@ -111,10 +111,12 @@ function onZoom(from: number, to: number) {
 
 // ---- Header ------------------------------------------------------------------------
 const filter = computed(() => page.data.value?.filter ?? null);
+/** "All sites" as an option of its own, so the menu says it as a choice. */
+const ALL = '\u0000all';
 const siteOptions = computed(() =>
   filter.value
     ? [
-        { value: '', label: t(filter.value.allKey) },
+        { value: ALL, label: t(filter.value.allKey) },
         ...filter.value.options.map((o) => ({
           value: o.value,
           label: o.label,
@@ -384,14 +386,9 @@ watch(drawer, async (d, before) => {
           >
             {{ app.name }}
           </h1>
-          <StatePill
-            v-if="app.health === 'unknown'"
-            :severity="
-              app.health === 'critical' ? 'critical' : app.health === 'warning' ? 'warning' : null
-            "
-            data-testid="health"
-            >{{ $t(healthKey(app)) }}</StatePill
-          >
+          <StatePill v-if="app.health === 'unknown'" data-testid="health">{{
+            $t(healthKey(app))
+          }}</StatePill>
         </div>
         <span class="truncate text-13 text-page-muted">
           {{ $t(productText(app).key, productText(app).values) }} · {{ app.cluster.name }} ·
@@ -401,14 +398,14 @@ watch(drawer, async (d, before) => {
       <div class="ml-auto flex flex-wrap items-center gap-2.5 text-14 max-md:ml-0 max-md:w-full">
         <ComboBox
           v-if="filter && filter.options.length"
-          :model-value="site ?? ''"
+          :model-value="site ?? ALL"
           :options="siteOptions"
           :label="$t('integrations.page.showing')"
           :placeholder="filter ? $t(filter.allKey) : undefined"
-          variant="toolbar"
-          class="min-w-[150px]"
+          variant="page"
+          class="w-[150px]"
           testid="site-select"
-          @update:model-value="(v) => setQuery({ site: v || undefined })"
+          @update:model-value="(v) => setQuery({ site: v && v !== ALL ? v : undefined })"
         />
         <div
           role="group"
