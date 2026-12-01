@@ -147,6 +147,10 @@ const ruleCount = computed(
   () => (rules.data.value?.rules ?? []).filter((r) => r.service?.id === id.value).length,
 );
 const settingsOpen = ref(false);
+/** The tabs of 1.5, each a drawer now; Alerts and Setup are in the header. */
+const views = computed(() =>
+  props.detail.page.tabs.filter((x) => x.view !== 'alerts' && x.id !== 'connection'),
+);
 
 // Notes the hero doesn't say (a setup hint, a missing grant): small, under it.
 const notes = computed(() =>
@@ -561,6 +565,28 @@ watch(drawer, async (d, before) => {
         <SummaryCards :cards="restCards" @open="(v) => open({ kind: 'view', tab: v })" />
       </section>
     </template>
+
+    <!-- Every view the tabs had (1.5), one click away: nothing they showed is lost. -->
+    <nav
+      v-if="page.data.value && views.length"
+      class="flex flex-wrap items-center gap-x-1 gap-y-1 px-1 text-13 text-page-muted"
+      :aria-label="$t('appPage.views.label')"
+      data-testid="all-views"
+    >
+      <span class="mr-2">{{ $t('appPage.views.label') }}</span>
+      <template v-for="(v, i) in views" :key="v.id">
+        <span v-if="i" aria-hidden="true">·</span>
+        <button
+          type="button"
+          class="rounded-[8px] px-1.5 py-1 hover:bg-page-raised hover:text-page-text max-lg:min-h-11 max-lg:min-w-11"
+          data-testid="all-views-item"
+          :data-view="v.id"
+          @click="open({ kind: 'view', tab: v.id })"
+        >
+          {{ $t(v.title) }}
+        </button>
+      </template>
+    </nav>
 
     <ul
       v-if="page.data.value && !onePage && notes.length"

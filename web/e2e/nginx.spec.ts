@@ -20,6 +20,7 @@ const BROKEN = process.env.WATCHLOG_E2E_NGINX_SERVER ?? '';
 const HEALTHY = process.env.WATCHLOG_E2E_NGINX_HEALTHY ?? '';
 // The twelve tabs before 1.6, each now a drawer of its own (the Overview is the page).
 const VIEWS = [
+  'overview',
   'sites',
   'urls',
   'upstreams',
@@ -179,6 +180,13 @@ for (const width of [1440, 390]) {
       await layoutOk(page, `view ${v}`);
       await shot(page, `view-${v}`, width);
     }
+    // The page lists every view at its foot, Overview included.
+    await page.goto(`/applications/${BROKEN}`);
+    await expect(page.getByTestId('all-views')).toBeVisible();
+    await page.locator('[data-testid="all-views-item"][data-view="overview"]').click();
+    await expect(drawer(page)).toBeVisible();
+    await expect(page.getByTestId('drawer-list')).toBeVisible();
+    await page.keyboard.press('Escape');
     // A link from before 1.6 (?tab=errors) opens the same drawer.
     await page.goto(`/applications/${BROKEN}?tab=errors`);
     await expect(drawer(page)).toBeVisible();

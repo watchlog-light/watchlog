@@ -9462,6 +9462,9 @@
       "itself": "Nginx itself",
       "else": "Everything else",
       "elseSub": "healthy things stay small"
+    },
+    "views": {
+      "label": "Every view"
     }
   }
 }
