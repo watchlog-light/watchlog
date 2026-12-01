@@ -4648,7 +4648,8 @@
             "text": "{instances} instance, {workers} workers, {dropped} dropped. | {instances} instances, {workers} workers, {dropped} dropped.",
             "reload": "{instances} instance, {workers} workers, {dropped} dropped. Last reload {at}. | {instances} instances, {workers} workers, {dropped} dropped. Last reload {at}.",
             "connections": "{n} connections",
-            "files": "open files {pct}%"
+            "files": "open files {pct}%",
+            "none": "No processes reported yet: the agent on Nginx's machine reads them."
           },
           "certs": {
             "title": "Certificates",
@@ -9436,7 +9437,9 @@
         "pattern": "Alert on this URL",
         "upstream": "Alert on this upstream",
         "client": "Alert on this address"
-      }
+      },
+      "since": "since",
+      "tried": "{v} tried"
     },
     "list": {
       "search": "Search",

@@ -85,7 +85,27 @@ function rowsOf(p: PanelOf<'table'>) {
     };
   });
 }
-void rowSeconds;
+/** A server card's rows in the design's words: "298/s · 0.2% 5xx", "p95 190 ms". */
+type CardRow = PanelOf<'cards'>['items'][number]['rows'][number];
+function cardLines(rows: CardRow[]): string[] {
+  const short = (r: CardRow): string => {
+    const k = r.labelKey.split('.').pop() ?? '';
+    const v = r.value;
+    if (r.text)
+      return `${k === 'since' ? `${t('appPage.drawer.since')} ` : ''}${t(r.text.key, r.text.values ?? {})}`;
+    if (v === null) return `${t(r.labelKey)} –`;
+    if (typeof v === 'string') return `${t(r.labelKey)} ${v}`;
+    if (r.unit === 'per_second')
+      return k === 'tried' ? t('appPage.drawer.tried', { v: rowRate(v) }) : rowRate(v);
+    if (r.unit === 'ratio')
+      return `${Math.round(v * 1000) / 10}% ${k === 'r5' ? '5xx' : t(r.labelKey).toLowerCase()}`;
+    if (r.unit === 'seconds')
+      return `${k === 'p95' ? 'p95' : t(r.labelKey).toLowerCase()} ${rowSeconds(v)}`;
+    return `${t(r.labelKey)} ${v}`;
+  };
+  const parts = rows.map(short);
+  return parts.length > 1 ? [`${parts[0]} · ${parts[1]}`, ...parts.slice(2, 3)] : parts;
+}
 </script>
 
 <template>
@@ -117,25 +137,11 @@ void rowSeconds;
           $t(c.state.key, c.state.values ?? {})
         }}</span>
         <span
-          v-for="row in c.rows.slice(0, 3)"
-          :key="row.labelKey"
+          v-for="(line, k) in cardLines(c.rows)"
+          :key="k"
           class="text-13 text-page-muted tabular-nums"
+          >{{ line }}</span
         >
-          {{ $t(row.labelKey) }}
-          {{
-            row.text
-              ? $t(row.text.key, row.text.values ?? {})
-              : row.value === null
-                ? '–'
-                : row.unit === 'seconds'
-                  ? rowSeconds(row.value as number)
-                  : row.unit === 'per_second'
-                    ? rowRate(row.value as number)
-                    : row.unit === 'ratio'
-                      ? `${Math.round((row.value as number) * 1000) / 10}%`
-                      : row.value
-          }}
-        </span>
       </div>
     </div>
     <MiniChart

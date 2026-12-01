@@ -321,7 +321,7 @@ const tipText = computed(() =>
         v-if="panel.views.length > 1"
         role="radiogroup"
         :aria-label="$t('appPage.chart.views')"
-        class="flex gap-0.5 rounded-[11px] bg-page-bg p-1 text-[13.5px]"
+        class="flex max-w-full gap-0.5 overflow-x-auto rounded-[11px] bg-page-bg p-1 text-[13.5px]"
       >
         <button
           v-for="v in panel.views"
@@ -330,7 +330,7 @@ const tipText = computed(() =>
           role="radio"
           :aria-checked="v.id === current.id"
           :class="[
-            'rounded-[8px] px-3 py-1.5 whitespace-nowrap',
+            'rounded-[8px] px-3 py-1.5 whitespace-nowrap max-lg:min-h-11',
             v.id === current.id
               ? 'bg-page-hairline font-semibold text-page-text'
               : 'text-page-muted hover:text-page-text',
@@ -352,6 +352,7 @@ const tipText = computed(() =>
           :key="s.id"
           type="button"
           :aria-pressed="alone === s.id"
+          class="max-lg:min-h-11 max-lg:min-w-11"
           :class="['inline-flex items-center gap-1.5', alone && alone !== s.id ? 'opacity-40' : '']"
           :data-testid="`legend-${s.id}`"
           @click="alone = alone === s.id ? null : s.id"
@@ -366,7 +367,7 @@ const tipText = computed(() =>
         <span class="text-page-muted tabular-nums">{{ zoomText }}</span>
         <button
           type="button"
-          class="rounded-full bg-page-secondary px-3 py-1 text-12 font-semibold text-page-text hover:bg-page-secondary-hover"
+          class="rounded-full bg-page-secondary px-3 py-1 text-12 font-semibold text-page-text hover:bg-page-secondary-hover max-lg:min-h-11"
           data-testid="zoom-reset"
           @click="emit('reset')"
         >

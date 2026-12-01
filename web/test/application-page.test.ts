@@ -511,9 +511,9 @@ describe('Application page', () => {
           },
         ),
       },
-      [`GET /api/v1/applications/${ID}/panels?tab=overview&range=3600`]: {
+      [`GET /api/v1/applications/${ID}/panels?tab=page&range=3600`]: {
         status: 200,
-        body: { tab: 'overview', range: 3600, panels: [PANELS[9]] },
+        body: { tab: 'page', range: 3600, panels: [PANELS[9]] },
       },
     });
     const { wrapper } = await mountPage(`/applications/${ID}?cluster=${K8S.id}`);
@@ -662,9 +662,9 @@ describe('Application page', () => {
     );
     mockFetch({
       [`GET /api/v1/applications/${ID}?range=3600`]: { status: 200, body: page },
-      [`GET /api/v1/applications/${ID}/panels?tab=overview&range=3600`]: {
+      [`GET /api/v1/applications/${ID}/panels?tab=page&range=3600`]: {
         status: 200,
-        body: { tab: 'overview', range: 3600, panels: [PANELS[9]] },
+        body: { tab: 'page', range: 3600, panels: [PANELS[9]] },
       },
     });
     const { wrapper } = await mountPage(`/applications/${ID}?cluster=${DOCKER.id}`);

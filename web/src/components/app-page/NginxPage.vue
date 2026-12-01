@@ -18,7 +18,7 @@ import ErrorState from '@/components/ui/ErrorState.vue';
 import { ServiceLogo } from '@/components/ui/serviceLogos';
 import { useLoader } from '@/composables/useLoader';
 import { clock, drawerParam, panelOf, parseDrawer, type DrawerRef } from '@/lib/app-page';
-import { productText, reasonLine, serviceMapLink } from '@/lib/applications';
+import { healthKey, productText, reasonLine, serviceMapLink } from '@/lib/applications';
 import { formatDateTime } from '@/lib/format';
 import type { PanelOf } from '@/lib/panels';
 import { linkRoute, type PanelLink } from '@/lib/service-links';
@@ -31,6 +31,7 @@ import JumpPills from './JumpPills.vue';
 import SectionHeader from './SectionHeader.vue';
 import SortableTable from './SortableTable.vue';
 import StateRows from './StateRows.vue';
+import StatePill from './StatePill.vue';
 import StatusHero from './StatusHero.vue';
 import SummaryCards from './SummaryCards.vue';
 import ViewsChart from './ViewsChart.vue';
@@ -133,8 +134,9 @@ const settingsOpen = ref(false);
 // Notes the hero doesn't say (a setup hint, a missing grant): small, under it.
 const notes = computed(() =>
   props.detail.reasons
-    .filter((r) => r.severity === 'info' && r.code !== 'connected')
+    .filter((r) => (onePage.value ? r.severity === 'info' : true) && r.code !== 'connected')
     .map((r) => ({
+      severity: r.severity,
       text: reasonLine(r, app.value.cluster, (iso) => formatDateTime(iso)),
       command: typeof r.facts.command === 'string' && r.facts.command ? r.facts.command : null,
     })),
@@ -347,12 +349,22 @@ watch(drawer, async (d, before) => {
         <ServiceLogo :type="app.type" class="size-7" />
       </span>
       <div class="flex min-w-0 flex-col gap-px">
-        <h1
-          class="truncate text-[22px] font-bold tracking-[-0.01em]"
-          data-testid="application-name"
-        >
-          {{ app.name }}
-        </h1>
+        <div class="flex min-w-0 items-center gap-2.5">
+          <h1
+            class="truncate text-[22px] font-bold tracking-[-0.01em]"
+            data-testid="application-name"
+          >
+            {{ app.name }}
+          </h1>
+          <StatePill
+            v-if="app.health !== 'ok'"
+            :severity="
+              app.health === 'critical' ? 'critical' : app.health === 'warning' ? 'warning' : null
+            "
+            data-testid="health"
+            >{{ $t(healthKey(app)) }}</StatePill
+          >
+        </div>
         <span class="truncate text-13 text-page-muted">
           {{ $t(productText(app).key, productText(app).values) }} · {{ app.cluster.name }} ·
           {{ where }}
@@ -363,7 +375,7 @@ watch(drawer, async (d, before) => {
           <span class="sr-only">{{ $t('integrations.page.showing') }}</span>
           <select
             :value="site ?? ''"
-            class="cursor-pointer appearance-none rounded-[11px] bg-page-panel py-[9px] pr-8 pl-3.5 text-page-text shadow-page-panel"
+            class="cursor-pointer appearance-none rounded-[11px] bg-page-panel py-[9px] pr-8 pl-3.5 max-lg:min-h-11 text-page-text shadow-page-panel"
             data-testid="site-select"
             @change="setQuery({ site: ($event.target as HTMLSelectElement).value || undefined })"
           >
@@ -389,7 +401,7 @@ watch(drawer, async (d, before) => {
             type="button"
             :aria-pressed="range === r.seconds && !zoom"
             :class="[
-              'rounded-[8px] px-[11px] py-[5px]',
+              'rounded-[8px] px-[11px] py-[5px] max-lg:min-h-11 max-lg:min-w-11',
               range === r.seconds && !zoom
                 ? 'bg-page-hairline font-semibold text-page-text'
                 : 'text-page-muted hover:text-page-text',
@@ -408,7 +420,7 @@ watch(drawer, async (d, before) => {
         </div>
         <button
           type="button"
-          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-text shadow-page-panel hover:bg-page-raised"
+          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-text shadow-page-panel hover:bg-page-raised max-lg:min-h-11"
           data-testid="open-alerts"
           @click="open({ kind: 'view', tab: 'alerts' })"
         >
@@ -419,7 +431,7 @@ watch(drawer, async (d, before) => {
         </button>
         <button
           type="button"
-          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-muted shadow-page-panel hover:bg-page-raised hover:text-page-text"
+          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-muted shadow-page-panel hover:bg-page-raised hover:text-page-text max-lg:min-h-11"
           data-testid="open-setup"
           @click="open({ kind: 'view', tab: 'connection' })"
         >
@@ -542,7 +554,37 @@ watch(drawer, async (d, before) => {
       </section>
     </template>
 
-    <div v-else class="grid gap-3.5 md:grid-cols-2 md:items-start" data-testid="panels">
+    <ul
+      v-if="page.data.value && !onePage && notes.length"
+      class="flex flex-col gap-2.5 rounded-[18px] bg-page-panel px-6 py-5 shadow-page-panel"
+      data-testid="reasons"
+    >
+      <li v-for="(n, i) in notes" :key="i" class="flex flex-col gap-2 text-14" data-testid="reason">
+        <span
+          :style="{
+            color:
+              n.severity === 'critical'
+                ? 'var(--page-red-text)'
+                : n.severity === 'warning'
+                  ? 'var(--page-amber)'
+                  : 'var(--page-text)',
+          }"
+          >{{ $t(n.text.key, n.text.values) }}</span
+        >
+        <CodeBlock
+          v-if="n.command"
+          wrap
+          :code="n.command"
+          :label="$t('applications.access.commandLabel')"
+          data-testid="reason-command"
+        />
+      </li>
+    </ul>
+    <div
+      v-if="page.data.value && !onePage"
+      class="grid gap-3.5 md:grid-cols-2 md:items-start"
+      data-testid="panels"
+    >
       <ServicePanel
         v-for="p in panels"
         :key="p.id"

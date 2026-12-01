@@ -58,7 +58,7 @@ function sort(j: number) {
         type="search"
         :placeholder="$t('appPage.list.search')"
         :aria-label="$t('appPage.list.searchIn', { list: $t(panel.title) })"
-        class="ml-auto w-64 rounded-[10px] bg-page-raised px-3 py-2 text-13 text-page-text placeholder:text-page-faint max-md:w-full"
+        class="ml-auto w-64 rounded-[10px] bg-page-raised px-3 py-2 max-lg:min-h-11 text-13 text-page-text placeholder:text-page-faint max-md:w-full"
         data-testid="list-search"
       />
     </div>
@@ -75,7 +75,7 @@ function sort(j: number) {
             >
               <button
                 type="button"
-                class="app-eyebrow inline-flex items-center gap-1 hover:text-page-text"
+                class="app-eyebrow inline-flex items-center gap-1 hover:text-page-text max-lg:min-h-11 max-lg:min-w-11"
                 data-testid="list-sort"
                 @click="sort(j)"
               >
@@ -114,7 +114,7 @@ function sort(j: number) {
               <button
                 v-if="j === 0 && r.link"
                 type="button"
-                class="truncate text-left hover:underline"
+                class="max-w-full truncate text-left hover:underline max-lg:min-h-11 max-lg:min-w-11"
                 @click.stop="emit('open', r)"
               >
                 {{ show(cell, j) }}

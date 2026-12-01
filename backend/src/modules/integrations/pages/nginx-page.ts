@@ -978,7 +978,7 @@ export function summaries(
     unit: 'ratio',
     words: { key: used === null ? `${K}.nginx.wordsNoStub` : `${K}.nginx.words` },
     text: {
-      key: reload ? `${K}.nginx.reload` : `${K}.nginx.text`,
+      key: !h.instances ? `${K}.nginx.none` : reload ? `${K}.nginx.reload` : `${K}.nginx.text`,
       values: {
         instances: h.instances,
         workers: h.workers ?? '—',

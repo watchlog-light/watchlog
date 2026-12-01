@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Nginx's page from its logs in a real browser (1.5, ADR-251), at 1440 and 390 px, in the theme
-// of WATCHLOG_E2E_THEME: every tab, the site chips, a site's, a URL pattern's, an upstream's and
-// a client address's page, for an Nginx on a server and one on Kubernetes. Every page passes
+// Nginx's page on one scroll (1.6, ADR-255) in a real browser, at 1440 and 390 px, in the theme
+// of WATCHLOG_E2E_THEME: the hero (broken or healthy), the chart's views and a period chosen with
+// the keyboard, the section pills, the drawers (open, Esc, ↑ ↓, a link that opens one, focus
+// back where it was), and every earlier tab still there, each in its drawer. Every view passes
 // the layout checks.
 //
 // Against a running dashboard with monitored Nginx whose logs are read:
 //   WATCHLOG_E2E_URL=http://localhost:4188 WATCHLOG_E2E_SESSION=… \
-//   WATCHLOG_E2E_NGINX_SERVER=<id> WATCHLOG_E2E_NGINX_K8S=<id> \
+//   WATCHLOG_E2E_NGINX_SERVER=<id of one with a finding> WATCHLOG_E2E_NGINX_HEALTHY=<id> \
 //     pnpm exec playwright test e2e/nginx.spec.ts
-// WATCHLOG_E2E_SHOT_DIR saves a screenshot of each step; WATCHLOG_E2E_HEALTHY=1 when nothing is
-// wrong (no finding expected).
+// WATCHLOG_E2E_SHOT_DIR saves a screenshot of each step.
 import { expect, test, type Page } from '@playwright/test';
 import { layoutProblems, report, viewportFor } from './layout-checks';
 
 const SHOTS = process.env.WATCHLOG_E2E_SHOT_DIR?.replace(/\/+$/, '');
 const THEME = process.env.WATCHLOG_E2E_THEME === 'light' ? 'light' : 'dark';
-const HEALTHY = process.env.WATCHLOG_E2E_HEALTHY === '1';
 const SESSION = process.env.WATCHLOG_E2E_SESSION?.replace(/^wl_session=/, '') ?? '';
-const SERVICES = [
-  ['nginx-server', process.env.WATCHLOG_E2E_NGINX_SERVER ?? ''],
-  ['nginx-k8s', process.env.WATCHLOG_E2E_NGINX_K8S ?? ''],
-] as const;
-const READY = !!SESSION && !!SERVICES[0][1];
-const TABS = [
+const BROKEN = process.env.WATCHLOG_E2E_NGINX_SERVER ?? '';
+const HEALTHY = process.env.WATCHLOG_E2E_NGINX_HEALTHY ?? '';
+// The twelve tabs before 1.6, each now a drawer of its own (the Overview is the page).
+const VIEWS = [
   'sites',
   'urls',
   'upstreams',
@@ -50,113 +47,154 @@ async function layoutOk(page: Page, where: string) {
   expect(problems, report(where, page.viewportSize()?.width ?? 0, problems)).toEqual([]);
 }
 async function shot(page: Page, name: string, width: number) {
-  if (!SHOTS) return;
-  const vp = page.viewportSize()!;
-  const h = await page.evaluate(() => {
-    const m = document.querySelector('main');
-    return (m ? m.scrollHeight + m.getBoundingClientRect().top : 0) || document.body.scrollHeight;
-  });
-  await page.setViewportSize({
-    width: vp.width,
-    height: Math.ceil(Math.min(Math.max(h, vp.height), 14000)),
-  });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${SHOTS}/${THEME}-${width}-${name}.png`, fullPage: true });
-  await page.setViewportSize(vp);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${THEME}-${width}-${name}.png` });
 }
-async function settled(page: Page) {
-  await expect(page.locator('[data-testid="panels"]').first()).toBeVisible();
-  await expect(page.locator('[data-testid="panels"][aria-busy="true"]')).toHaveCount(0);
+async function loaded(page: Page) {
+  await expect(page.getByTestId('hero')).toBeVisible();
+  await expect(page.getByTestId('views-chart')).toBeVisible();
 }
+const drawer = (page: Page) => page.getByTestId('drawer');
 
 for (const width of [1440, 390]) {
-  for (const [where, id] of SERVICES) {
-    test(`${width} px, ${where}: every tab`, async ({ page }) => {
-      test.skip(!READY || !id, 'set WATCHLOG_E2E_SESSION and the service ids');
-      await setup(page, width);
-      await page.goto(`/applications/${id}`);
-      await settled(page);
-      // Overview: the finding first, the flow, the six tiles, the checks beside the upstreams.
-      if (!HEALTHY && where === 'nginx-server')
-        await expect(page.getByTestId('reason').first()).toBeVisible();
-      await expect(page.locator('[data-panel="flow"] [data-testid="flow"]')).toBeVisible();
-      await expect(page.locator('[data-panel="summary"] [data-tile]')).toHaveCount(6);
-      await expect(page.locator('[data-panel="checks"]')).toBeVisible();
-      await layoutOk(page, `${where} overview`);
-      await shot(page, `${where}-overview`, width);
-      const tabs = page.getByRole('tab');
-      for (const t of TABS) {
-        // Cache is there only when there is one.
-        if (t === 'cache' && (await tabs.filter({ hasText: 'Cache' }).count()) === 0) continue;
-        await page.goto(`/applications/${id}?tab=${t}`);
-        if (t === 'alerts') await expect(page.getByTestId('alerts-tab')).toBeVisible();
-        else await settled(page);
-        await layoutOk(page, `${where} ${t}`);
-        await shot(page, `${where}-${t}`, width);
-      }
-    });
-  }
-
-  test(`${width} px: the site chips and the item pages`, async ({ page }) => {
-    test.skip(!READY, 'set WATCHLOG_E2E_SESSION and the server Nginx id');
+  test(`${width} px: the broken page, its chart, pills and drawers`, async ({ page }) => {
+    test.skip(!SESSION || !BROKEN, 'set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_NGINX_SERVER');
     await setup(page, width);
-    const id = SERVICES[0][1];
-    // A site chip filters the tab and stays when the tab changes.
-    await page.goto(`/applications/${id}?tab=sites`);
-    await settled(page);
-    const chips = page.getByTestId('tab-filter');
-    await expect(chips).toBeVisible();
-    await chips.getByRole('button', { name: 'shop.lab' }).click();
-    await expect(page).toHaveURL(/site=shop\.lab/);
-    await settled(page);
-    await layoutOk(page, 'sites filtered');
-    await shot(page, 'nginx-sites-filtered', width);
-    await page.goto(`/applications/${id}?tab=errors&site=shop.lab`);
-    await settled(page);
-    await expect(chips.getByRole('button', { name: 'shop.lab' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    // A site, from the Sites table.
-    await page.goto(`/applications/${id}?tab=sites`);
-    await settled(page);
-    await page.locator('[data-panel="sites"] [data-testid="table-row"] a').first().click();
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}/items/site/`));
-    await settled(page);
-    await layoutOk(page, 'site');
-    await shot(page, 'nginx-site', width);
-    // A URL pattern, from the URLs tab.
-    await page.goto(`/applications/${id}?tab=urls`);
-    await settled(page);
-    await page.locator('[data-panel="urls"] [data-testid="table-row"] a').first().click();
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}/items/pattern/`));
-    await settled(page);
-    await expect(page.getByTestId('db-item-name')).toContainText('/');
-    await layoutOk(page, 'pattern');
-    await shot(page, 'nginx-pattern', width);
-    // An upstream, its servers side by side.
-    await page.goto(`/applications/${id}?tab=upstreams`);
-    await settled(page);
-    await page
-      .locator('[data-panel="upstreams"] [data-testid="table-row"] a', { hasText: 'checkout' })
-      .click();
-    await expect(page).toHaveURL(new RegExp(`/applications/${id}/items/upstream/checkout`));
-    await settled(page);
-    await expect(page.locator('[data-panel="servers"]')).toBeVisible();
-    await layoutOk(page, 'upstream');
-    await shot(page, 'nginx-upstream', width);
-    await page.getByTestId('db-item-back').click();
-    await expect(page).toHaveURL(/tab=upstreams/);
-    // A client address, from the Clients tab.
-    await page.goto(`/applications/${id}?tab=clients`);
-    await settled(page);
-    const client = page.locator('[data-panel="busiest"] [data-testid="table-row"] a').first();
-    if ((await client.count()) > 0) {
-      await client.click();
-      await expect(page).toHaveURL(new RegExp(`/applications/${id}/items/client/`));
-      await settled(page);
-      await layoutOk(page, 'client');
-      await shot(page, 'nginx-client', width);
+    await page.goto(`/applications/${BROKEN}`);
+    await loaded(page);
+    // No tab bar: one page.
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    const hero = page.getByTestId('hero');
+    await expect(hero).toHaveAttribute('data-state', 'broken');
+    await expect(page.getByTestId('hero-sentence')).toContainText('failing');
+    await expect(page.getByTestId('hero-numbers').locator('dd')).toHaveCount(4);
+    await layoutOk(page, 'broken page');
+    await shot(page, 'broken', width);
+
+    // The chart's views: the choice is in the address; every view keeps the markers' layer.
+    for (const v of ['latency', 'bandwidth', 'connections', 'status']) {
+      await page.getByTestId(`chart-view-${v}`).click();
+      await expect(page.getByTestId('views-chart')).toHaveAttribute('data-view', v);
+      if (v !== 'status') await expect(page).toHaveURL(new RegExp(`view=${v}`));
     }
+    // A legend item shows its series alone; again, all.
+    const legend = page.getByTestId('legend-5xx');
+    await legend.click();
+    await expect(legend).toHaveAttribute('aria-pressed', 'true');
+    await legend.click();
+    await expect(legend).toHaveAttribute('aria-pressed', 'false');
+    // A period with the keyboard: Shift and the arrows choose it, Enter zooms every section.
+    const plot = page.getByTestId('chart-plot');
+    await plot.focus();
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowRight');
+    await expect(page.getByTestId('chart-selection')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/from=\d+&to=\d+|to=\d+.*from=\d+/);
+    await expect(page.getByTestId('zoom-reset')).toBeVisible();
+    await page.getByTestId('zoom-reset').click();
+    await expect(page).not.toHaveURL(/from=/);
+
+    // "See what broke" scrolls to the cause; the pills follow the section in view.
+    await page.getByTestId('see-what-broke').click();
+    await expect(page.locator('#sec-causes')).toBeInViewport();
+    await expect(page.locator('[data-testid="jump-pill"][aria-current="true"]')).toHaveAttribute(
+      'data-target',
+      /sec-causes|sec-urls/,
+    );
+    await page.locator('[data-testid="jump-pill"][data-target="sec-flow"]').click();
+    await expect(page.locator('#sec-flow')).toBeInViewport();
+    // The pills stay under the header while the page scrolls, and never switch it.
+    await page.locator('#sec-cards').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('jump-pills')).toBeInViewport();
+    await expect(page.getByTestId('hero')).toHaveCount(1);
+
+    // A URL's drawer: opens from its row, its address can be linked, ↓ moves to the next row,
+    // Esc closes it and the focus comes back to the row.
+    const row = page.getByTestId('state-row').first();
+    await row.click();
+    await expect(drawer(page)).toBeVisible();
+    await expect(page).toHaveURL(/open=pattern%3A|open=pattern:/);
+    const first = await page.getByTestId('drawer-title').textContent();
+    await layoutOk(page, 'URL drawer');
+    await shot(page, 'drawer-url', width);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('drawer-title')).not.toHaveText(first ?? '');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('drawer-title')).toHaveText(first ?? '');
+    // Focus stays inside: Tab never reaches the page behind.
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+    expect(
+      await page.evaluate(() => !!document.activeElement?.closest('[data-testid="drawer"]')),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(drawer(page)).toHaveCount(0);
+    await expect(page).not.toHaveURL(/open=/);
+    await expect(row).toBeFocused();
+
+    // An upstream's drawer from its link, reloaded: the servers side by side and the buttons.
+    const up = page
+      .locator('[data-testid="flow-node"][role="button"], button[data-testid="flow-row"]')
+      .last();
+    await up.click();
+    await expect(drawer(page)).toBeVisible();
+    const url = page.url();
+    await page.goto(url);
+    await expect(drawer(page)).toBeVisible();
+    await layoutOk(page, 'flow drawer');
+    await shot(page, 'drawer-flow', width);
+    await page.keyboard.press('Escape');
+
+    // A summary card opens its view in a wide drawer.
+    await page.getByTestId('summary-card').first().click();
+    await expect(drawer(page)).toHaveAttribute('data-wide', 'true');
+    await page.keyboard.press('Escape');
+    // "All N URL patterns": the whole list, searchable and sortable.
+    await page.getByTestId('rows-all').click();
+    await expect(page.getByTestId('sortable-table').first()).toBeVisible();
+    const rows = page.getByTestId('list-row');
+    const all = await rows.count();
+    await page.getByTestId('list-search').first().fill('zzzz-nothing');
+    await expect(rows).toHaveCount(0);
+    await page.getByTestId('list-search').first().fill('');
+    await expect(rows).toHaveCount(all);
+    await page.getByTestId('list-sort').nth(2).click();
+    await expect(page.locator('th[aria-sort="descending"]')).toHaveCount(1);
+    await layoutOk(page, 'all URLs');
+    await shot(page, 'drawer-all-urls', width);
+  });
+
+  test(`${width} px: every earlier tab opens in its drawer`, async ({ page }) => {
+    test.skip(!SESSION || !BROKEN, 'set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_NGINX_SERVER');
+    await setup(page, width);
+    for (const v of VIEWS) {
+      await page.goto(`/applications/${BROKEN}?open=${v}`);
+      await expect(drawer(page)).toBeVisible();
+      if (v === 'alerts') await expect(page.getByTestId('alerts-tab')).toBeVisible();
+      else if (v === 'cache') {
+        // Only where there is a cache; without one the drawer says the view isn't there.
+        await expect(
+          drawer(page).locator('[data-testid="drawer-list"], [role="alert"]').first(),
+        ).toBeVisible();
+      } else await expect(page.getByTestId('drawer-list')).toBeVisible();
+      await layoutOk(page, `view ${v}`);
+      await shot(page, `view-${v}`, width);
+    }
+    // A link from before 1.6 (?tab=errors) opens the same drawer.
+    await page.goto(`/applications/${BROKEN}?tab=errors`);
+    await expect(drawer(page)).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+  });
+
+  test(`${width} px: the healthy page`, async ({ page }) => {
+    test.skip(!SESSION || !HEALTHY, 'set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_NGINX_HEALTHY');
+    await setup(page, width);
+    await page.goto(`/applications/${HEALTHY}`);
+    await loaded(page);
+    await expect(page.getByTestId('hero')).toHaveAttribute('data-state', 'healthy');
+    await expect(page.getByTestId('hero-sentence')).toHaveText('Everything is answering.');
+    await expect(page.getByTestId('see-what-broke')).toHaveCount(0);
+    await expect(page.getByTestId('causes-quiet')).toBeVisible();
+    await layoutOk(page, 'healthy page');
+    await shot(page, 'healthy', width);
   });
 }

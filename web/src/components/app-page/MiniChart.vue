@@ -59,10 +59,10 @@ void uid;
   <div class="flex flex-col gap-2" data-testid="drawer-chart">
     <div class="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-13">
       <span class="text-[15px] font-semibold text-page-text">{{ $t(panel.title) }}</span>
-      <span v-for="l in lines" :key="l.name"
-        ><span :style="{ color: l.color }" aria-hidden="true">●</span>
-        <span class="text-page-muted">{{ l.name }}</span></span
-      >
+      <span v-for="l in lines" :key="l.name" class="inline-flex items-baseline gap-1.5">
+        <span :style="{ color: l.color }" aria-hidden="true">●</span>
+        <span class="text-page-muted">{{ l.name }}</span>
+      </span>
     </div>
     <p v-if="empty" class="py-6 text-13 text-page-muted">
       {{ $t(panel.zeroKey ?? 'appPage.chart.noData') }}

@@ -17,7 +17,13 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
 </script>
 
 <template>
-  <div class="grid gap-[18px] md:grid-cols-2 xl:grid-cols-4" data-testid="summary-cards">
+  <div
+    :class="[
+      'grid gap-[18px] md:grid-cols-2',
+      cards.length === 3 ? 'xl:grid-cols-3' : cards.length >= 4 ? 'xl:grid-cols-4' : '',
+    ]"
+    data-testid="summary-cards"
+  >
     <button
       v-for="c in cards"
       :id="`card-${c.id}`"

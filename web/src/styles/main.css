@@ -92,6 +92,12 @@ html.app-shell body {
   .app-go:hover {
     filter: brightness(1.06);
   }
+  @media (max-width: 1023.98px) {
+    .app-cta,
+    .app-secondary {
+      min-height: 44px;
+    }
+  }
   .app-hero-broken {
     background:
       radial-gradient(900px 300px at 0% 0%, var(--page-hero-glow), transparent 70%),

@@ -61,7 +61,7 @@ void t;
     <button
       v-if="panel.more && panel.total"
       type="button"
-      class="block px-2.5 pt-3 pb-2 text-14 font-semibold text-page-green-text hover:text-page-green-hover"
+      class="block px-2.5 pt-3 pb-2 text-14 font-semibold max-lg:min-h-11 text-page-green-text hover:text-page-green-hover"
       data-testid="rows-all"
       @click="emit('all')"
     >

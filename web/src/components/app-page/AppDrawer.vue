@@ -58,7 +58,7 @@ function key(e: KeyboardEvent) {
           }}</span>
           <button
             type="button"
-            class="ml-auto rounded-[8px] px-2 py-1 text-13 text-page-muted hover:bg-page-raised hover:text-page-text md:hidden"
+            class="ml-auto min-h-11 rounded-[8px] px-3 py-1 text-13 text-page-muted hover:bg-page-raised hover:text-page-text md:hidden"
             data-testid="drawer-close"
             @click="open = false"
           >

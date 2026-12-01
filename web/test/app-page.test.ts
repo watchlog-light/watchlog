@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The application page's shared components (1.6, ADR-255): the address of a drawer, the
+// numbers' words, the chart's views, its legend and the period chosen by dragging or with the
+// keyboard, the hero broken and calm, the flow as ribbons or lists, the rows, the causes and
+// the cards.
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import CausesList from '@/components/app-page/CausesList.vue';
+import FlowDiagram from '@/components/app-page/FlowDiagram.vue';
+import StateRows from '@/components/app-page/StateRows.vue';
+import StatusHero from '@/components/app-page/StatusHero.vue';
+import SummaryCards from '@/components/app-page/SummaryCards.vue';
+import ViewsChart from '@/components/app-page/ViewsChart.vue';
+import { bigNumber, drawerParam, parseDrawer, sortKey, timeTicks } from '@/lib/app-page';
+import type { PanelOf } from '@/lib/panels';
+import { createPlugins } from './helpers';
+
+const plugins = async () => {
+  const { i18n, router, pinia } = await createPlugins('/');
+  return { global: { plugins: [i18n, router, pinia] } };
+};
+
+describe('a drawer in the address', () => {
+  it('reads an item, a view, and the links from before 1.6', () => {
+    expect(parseDrawer('upstream:checkout-api', undefined)).toEqual({
+      kind: 'item',
+      tab: 'upstream',
+      id: 'checkout-api',
+    });
+    expect(parseDrawer('pattern:shop GET /a:b', undefined)).toEqual({
+      kind: 'item',
+      tab: 'pattern',
+      id: 'shop GET /a:b',
+    });
+    expect(parseDrawer('urls', undefined)).toEqual({ kind: 'view', tab: 'urls' });
+    expect(parseDrawer(undefined, 'errors')).toEqual({ kind: 'view', tab: 'errors' });
+    expect(parseDrawer(undefined, 'overview')).toBeNull();
+    expect(parseDrawer(undefined, undefined)).toBeNull();
+    expect(drawerParam({ kind: 'item', tab: 'site', id: 'shop.example.com' })).toBe(
+      'site:shop.example.com',
+    );
+  });
+});
+
+describe('numbers', () => {
+  it('in the hero and the cards', () => {
+    expect(bigNumber(2840.4, 'per_second')).toEqual({ n: '2,840', u: '' });
+    expect(bigNumber(0.062, 'ratio')).toEqual({ n: '6.2%', u: '' });
+    expect(bigNumber(0.38, 'ratio')).toEqual({ n: '38%', u: '' });
+    expect(bigNumber(0.84, 'seconds')).toEqual({ n: '840', u: ' ms' });
+    expect(bigNumber(4.81, 'seconds')).toEqual({ n: '4.8', u: ' s' });
+    expect(bigNumber(null, 'count')).toEqual({ n: '–', u: '' });
+  });
+  it('sorts a list’s cells as numbers', () => {
+    const cells = ['4.8 s', '62 ms', '31%', '2,010', null, 'abc'];
+    expect(cells.map(sortKey)).toEqual([4.8, 0.062, 31, 2010, -Infinity, 'abc']);
+  });
+  it('puts about six round ticks on a window', () => {
+    const ticks = timeTicks(1_800_000_000, 1_800_010_800);
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    expect(ticks.length).toBeLessThanOrEqual(7);
+    expect(new Set(ticks.map((t, i) => (i ? t - ticks[i - 1]! : 0)).slice(1)).size).toBe(1);
+  });
+});
+
+const T0 = 1_800_000_000;
+const pts = (f: (i: number) => number) => Array.from({ length: 61 }, (_, i) => [T0 + i * 60, f(i)]);
+const chart: PanelOf<'chart'> = {
+  id: 'chart',
+  title: 't',
+  kind: 'chart',
+  span: 2,
+  state: 'ok',
+  markers: [
+    {
+      at: T0 + 1800,
+      kind: 'rollout',
+      severity: 'critical',
+      text: { key: 'integrations.nginx.page.marker.rollout', values: { name: 'checkout-api' } },
+    },
+  ],
+  views: [
+    {
+      id: 'status',
+      titleKey: 'integrations.nginx.page.chart.status',
+      unit: 'per_second',
+      totalKey: 'integrations.nginx.page.chart.all',
+      series: [
+        {
+          id: 'ok',
+          nameKey: 'integrations.nginx.page.chart.ok',
+          tone: 'green',
+          points: pts(() => 90),
+          stacked: true,
+          gradient: true,
+        },
+        {
+          id: '5xx',
+          nameKey: 'integrations.nginx.page.chart.c5xx',
+          tone: 'red',
+          points: pts((i) => (i > 30 ? 10 : 0)),
+          stacked: true,
+        },
+        {
+          id: 'p95',
+          nameKey: 'integrations.nginx.page.chart.p95',
+          tone: 'violet',
+          points: pts((i) => (i > 30 ? 0.8 : 0.1)),
+          right: 'seconds',
+        },
+      ],
+    },
+    {
+      id: 'latency',
+      titleKey: 'integrations.nginx.page.chart.latency',
+      unit: 'seconds',
+      series: [
+        {
+          id: 'p50',
+          nameKey: 'integrations.nginx.page.chart.p50',
+          tone: 'green',
+          points: pts(() => 0.05),
+        },
+      ],
+    },
+    {
+      id: 'connections',
+      titleKey: 'integrations.nginx.page.chart.connections',
+      unit: 'count',
+      emptyKey: 'integrations.nginx.page.chart.noStub',
+      series: [],
+    },
+  ],
+};
+const WINDOW: [number, number] = [T0, T0 + 3600];
+
+describe('the chart', () => {
+  it('switches views, shows one series alone, and says when a view has nothing', async () => {
+    const w = mount(ViewsChart, {
+      props: { panel: chart, view: 'status', window: WINDOW },
+      ...(await plugins()),
+    });
+    expect(w.findAll('[role="radio"]').map((b) => b.attributes('aria-checked'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    await w.get('[data-testid="chart-view-latency"]').trigger('click');
+    expect(w.emitted('update:view')?.[0]).toEqual(['latency']);
+    expect(w.get('[data-testid="chart-markers"]').text()).toContain('checkout-api rolled out');
+    await w.get('[data-testid="legend-5xx"]').trigger('click');
+    expect(w.get('[data-testid="legend-5xx"]').attributes('aria-pressed')).toBe('true');
+    expect(w.get('[data-testid="legend-ok"]').classes()).toContain('opacity-40');
+    await w.setProps({ view: 'connections' });
+    expect(w.get('[data-testid="chart-empty"]').text()).toContain('stub_status');
+  });
+
+  it('a drag sets the period every section follows; a click alone does not', async () => {
+    const w = mount(ViewsChart, {
+      props: { panel: chart, view: 'status', window: WINDOW },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    const svg = w.get('[data-testid="chart-plot"]');
+    (svg.element as SVGSVGElement).getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 1296,
+      height: 276,
+      right: 1296,
+      bottom: 276,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    (svg.element as SVGSVGElement).setPointerCapture = () => {};
+    await svg.trigger('pointerdown', { button: 0, clientX: 648, pointerId: 1 });
+    await svg.trigger('pointermove', { clientX: 972, pointerId: 1 });
+    expect(w.find('[data-testid="chart-selection"]').exists()).toBe(true);
+    await svg.trigger('pointerup', { pointerId: 1 });
+    // Half-way to three quarters of the hour.
+    expect(w.emitted('zoom')?.[0]).toEqual([T0 + 1800, T0 + 2700]);
+    await svg.trigger('pointerdown', { button: 0, clientX: 100, pointerId: 1 });
+    await svg.trigger('pointerup', { pointerId: 1 });
+    expect(w.emitted('zoom')).toHaveLength(1);
+    w.unmount();
+  });
+
+  it('chooses a period with the keyboard, and the tooltip adds up the stack', async () => {
+    const w = mount(ViewsChart, {
+      props: { panel: chart, view: 'status', window: WINDOW },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    const svg = w.get('[data-testid="chart-plot"]');
+    await svg.trigger('keydown', { key: 'End' });
+    const tip = w.get('[data-testid="chart-tooltip"]').text();
+    expect(tip).toContain('100/s');
+    for (let i = 0; i < 10; i++) await svg.trigger('keydown', { key: 'ArrowLeft', shiftKey: true });
+    expect(w.find('[data-testid="chart-selection"]').exists()).toBe(true);
+    await svg.trigger('keydown', { key: 'Enter' });
+    expect(w.emitted('zoom')?.[0]).toEqual([T0 + 50 * 60, T0 + 60 * 60]);
+    await w.setProps({ zoomText: '14:00–14:10' });
+    await w.get('[data-testid="zoom-reset"]').trigger('click');
+    expect(w.emitted('reset')).toHaveLength(1);
+    w.unmount();
+  });
+});
+
+const hero = (severity: 'ok' | 'critical'): PanelOf<'hero'> => ({
+  id: 'hero',
+  title: 't',
+  kind: 'hero',
+  span: 2,
+  state: 'ok',
+  severity,
+  sentence:
+    severity === 'ok'
+      ? { key: 'integrations.nginx.page.hero.healthy' }
+      : { key: 'integrations.nginx.page.hero.failing', values: { pct: 6.2 } },
+  ...(severity === 'ok'
+    ? {}
+    : {
+        cause: [
+          {
+            key: 'integrations.nginx.page.hero.upstream',
+            values: { name: 'checkout-api', share: 91 },
+          },
+        ],
+        target: 'causes',
+        open: {
+          kind: 'workload' as const,
+          id: 'shop/Deployment/checkout-api',
+          name: 'checkout-api',
+        },
+      }),
+  numbers: [
+    { id: 'rps', labelKey: 'integrations.nginx.page.n.rps', value: 2840, unit: 'per_second' },
+    {
+      id: '5xx',
+      labelKey: 'integrations.nginx.page.n.r5',
+      value: 0.062,
+      unit: 'ratio',
+      severity: 'critical',
+    },
+    { id: 'p95', labelKey: 'integrations.nginx.page.n.p95', value: 0.84, unit: 'seconds' },
+    {
+      id: 'upstreams',
+      labelKey: 'integrations.nginx.page.n.upstreams',
+      value: 8,
+      of: 9,
+      unit: 'count',
+    },
+  ],
+});
+
+describe('the hero', () => {
+  it('broken: the sentence, the cause with its name bold, the two buttons, four numbers', async () => {
+    const w = mount(StatusHero, { props: { panel: hero('critical') }, ...(await plugins()) });
+    expect(w.get('[data-testid="hero"]').attributes('data-state')).toBe('broken');
+    expect(w.get('[data-testid="hero-sentence"]').text()).toBe('6.2% of requests are failing.');
+    expect(w.get('b').text()).toBe('checkout-api');
+    expect(w.text()).toContain('sends 91% of the errors');
+    expect(w.findAll('dd').map((d) => d.text().replace(/\s+/g, ' '))).toEqual([
+      '2,840',
+      '6.2%',
+      '840 ms',
+      '8 / 9',
+    ]);
+    await w.get('[data-testid="see-what-broke"]').trigger('click');
+    expect(w.emitted('see')?.[0]).toEqual(['causes']);
+    await w.get('[data-testid="hero-open"]').trigger('click');
+    expect(w.emitted('open')).toHaveLength(1);
+  });
+  it('healthy: the same panel, calm, no "See what broke"', async () => {
+    const w = mount(StatusHero, { props: { panel: hero('ok') }, ...(await plugins()) });
+    expect(w.get('[data-testid="hero"]').attributes('data-state')).toBe('healthy');
+    expect(w.get('[data-testid="hero-sentence"]').text()).toBe('Everything is answering.');
+    expect(w.find('[data-testid="see-what-broke"]').exists()).toBe(false);
+    expect(w.findAll('dd')).toHaveLength(4);
+  });
+});
+
+const flow = (pairs: boolean): PanelOf<'sankey'> => ({
+  id: 'flow',
+  title: 't',
+  kind: 'sankey',
+  span: 2,
+  state: 'ok',
+  unit: 'per_second',
+  pairs,
+  left: [
+    {
+      id: 'shop',
+      name: 'shop',
+      value: 1640,
+      text: { key: 'integrations.nginx.page.flow.site', values: { rate: '1,640/s', pct: 9.8 } },
+      severity: 'critical',
+      link: { kind: 'item', tab: 'site', id: 'shop', name: 'shop' },
+    },
+  ],
+  right: [
+    {
+      id: 'checkout',
+      name: 'checkout',
+      value: 610,
+      severity: 'critical',
+      text: { key: 'integrations.nginx.page.flow.site', values: { rate: '610/s', pct: 11 } },
+      link: { kind: 'item', tab: 'upstream', id: 'checkout', name: 'checkout' },
+    },
+    {
+      id: '-',
+      name: '',
+      nameKey: 'integrations.nginx.page.flow.nginx',
+      value: 1030,
+      muted: true,
+      text: { key: 'integrations.nginx.page.flow.nginxText', values: { rate: '1,030/s' } },
+    },
+  ],
+  links: pairs
+    ? [
+        { from: 'shop', to: 'checkout', value: 610, failed: 67, severity: 'critical' },
+        { from: 'shop', to: '-', value: 1030, failed: 0 },
+      ]
+    : [],
+});
+
+describe('where requests go', () => {
+  it('draws a ribbon a pair, the failing one red, and opens what is clicked', async () => {
+    const w = mount(FlowDiagram, { props: { panel: flow(true) }, ...(await plugins()) });
+    const ribbons = w.findAll('[data-testid="flow-ribbon"]');
+    expect(ribbons).toHaveLength(2);
+    expect(ribbons[0]!.attributes('data-severity')).toBe('critical');
+    expect(ribbons[0]!.attributes('style')).toContain('--page-ribbon-red');
+    expect(ribbons[1]!.attributes('style')).toContain('--page-ribbon-grey');
+    await ribbons[0]!.trigger('mouseenter');
+    expect(w.get('[data-testid="flow-tooltip"]').text()).toContain('shop → checkout');
+    await ribbons[0]!.trigger('click');
+    expect(w.emitted('open')?.[0]).toEqual(['right', 'checkout']);
+    // Nginx itself has no drawer: only the nodes with one are buttons.
+    expect(w.findAll('[data-testid="flow-node"][role="button"]')).toHaveLength(2);
+  });
+  it('without the pairs, two lists', async () => {
+    const w = mount(FlowDiagram, { props: { panel: flow(false) }, ...(await plugins()) });
+    expect(w.get('[data-testid="flow"]').attributes('data-mode')).toBe('lists');
+    expect(w.findAll('[data-testid="flow-row"]')).toHaveLength(3);
+  });
+});
+
+describe('rows, causes and cards', () => {
+  it('rows open their drawer, "All N" the whole list', async () => {
+    const panel: PanelOf<'rows'> = {
+      id: 'urls',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 100,
+      more: { key: 'integrations.nginx.page.urls.all', tab: 'urls' },
+      rows: [
+        {
+          id: 'shop POST /checkout/confirm',
+          method: 'POST',
+          name: '/checkout/confirm',
+          pill: {
+            text: { key: 'integrations.nginx.page.urls.fail', values: { pct: 31 } },
+            severity: 'critical',
+          },
+          rate: 210,
+          p95: 4.8,
+          severity: 'critical',
+          spark: pts((i) => i),
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel }, ...(await plugins()) });
+    expect(w.findAll('[data-testid="state-row"] span').map((x) => x.text())).toEqual(
+      expect.arrayContaining(['POST', '/checkout/confirm', '31% fail', '210/s', '4.8 s']),
+    );
+    await w.get('[data-testid="state-row"]').trigger('click');
+    expect(w.emitted('open')?.[0]).toEqual(['shop POST /checkout/confirm']);
+    expect(w.get('[data-testid="rows-all"]').text()).toContain('All 100 URL patterns');
+  });
+  it('causes: share, title, sentence, the log’s words; one calm line when nothing fails', async () => {
+    const panel: PanelOf<'causes'> = {
+      id: 'causes',
+      title: 't',
+      kind: 'causes',
+      span: 1,
+      state: 'ok',
+      items: [
+        {
+          id: 'refused',
+          share: 0.68,
+          title: { key: 'integrations.nginx.page.causes.refused.title' },
+          text: {
+            key: 'integrations.nginx.page.causes.refused.text',
+            values: { server: '10.0.3.14', upstream: 'checkout-api' },
+          },
+          phrase: 'integrations.nginx.page.causes.phrase.upstream_refused',
+          perMinute: 2460,
+          since: T0 + 7320,
+          severity: 'critical',
+        },
+      ],
+    };
+    const w = mount(CausesList, { props: { panel, window: WINDOW }, ...(await plugins()) });
+    const c = w.get('[data-testid="cause"]').text();
+    expect(c).toContain('68%');
+    expect(c).toContain('A backend refuses connections');
+    expect(c).toContain('connect() failed (111) · 2,460 a minute · since');
+    const quiet = mount(CausesList, {
+      props: {
+        panel: { ...panel, items: [], quiet: { key: 'integrations.nginx.page.causes.quiet' } },
+        window: WINDOW,
+      },
+      ...(await plugins()),
+    });
+    expect(quiet.find('[data-testid="causes-quiet"]').exists()).toBe(true);
+  });
+  it('cards: one number, its words, a bar; the finding colours the number', async () => {
+    const cards: PanelOf<'summaries'>['cards'] = [
+      {
+        id: 'clients',
+        titleKey: 'integrations.nginx.page.card.clients.title',
+        value: 0.38,
+        unit: 'ratio',
+        words: { key: 'integrations.nginx.page.card.clients.words' },
+        text: {
+          key: 'integrations.nginx.page.card.clients.text',
+          values: { address: '203.0.113.40' },
+        },
+        bar: [
+          { share: 0.61, tone: 'blue' },
+          { share: 0.39, tone: 'grey' },
+        ],
+        legend: [],
+        severity: 'warning',
+        open: 'clients',
+      },
+      {
+        id: 'nginx',
+        titleKey: 'integrations.nginx.page.card.nginx.title',
+        value: 0.47,
+        unit: 'ratio',
+        words: { key: 'integrations.nginx.page.card.nginx.words' },
+        text: {
+          key: 'integrations.nginx.page.card.nginx.text',
+          values: { instances: 1, workers: 8, dropped: 0 },
+        },
+        bar: [],
+        legend: [],
+        open: 'connections',
+      },
+    ];
+    const w = mount(SummaryCards, { props: { cards }, ...(await plugins()) });
+    const [a, b] = w.findAll('[data-testid="summary-card"]');
+    expect(a!.text()).toContain('38% from one address');
+    expect(a!.html()).toContain('--page-amber');
+    expect(b!.text()).toContain('1 instance, 8 workers');
+    await b!.trigger('click');
+    expect(w.emitted('open')?.[0]).toEqual(['connections']);
+  });
+});

@@ -397,8 +397,14 @@ const dstLink = (d: Record<string, string> | null, ctx: PageContext): Link | und
       id: `${d.dst_namespace}/${d.dst_workload_kind}/${d.dst_workload}`,
       name: d.dst_workload,
     };
-  // A server's service or process group, or a container.
-  void ctx;
+  // A server's service or process group (1.6): on the host Nginx runs on.
+  const t = ctx.row.target as { kind?: string; host?: string };
+  if (t.kind === 'native' && t.host && d.dst_workload_kind)
+    return {
+      kind: 'workload',
+      id: `${t.host}/${d.dst_workload_kind}/${d.dst_workload}`,
+      name: d.dst_workload,
+    };
   return undefined;
 };
 
@@ -610,7 +616,8 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
       };
     }),
   };
-  const cause = upstreamCause(u, servers, down);
+  const tg = ctx.row.target as { kind?: string; host?: string };
+  const cause = upstreamCause(u, servers, down, tg.kind === 'native' ? (tg.host ?? null) : null);
   const order = ['header', 'connect', 'response'];
   return [
     tiles,
@@ -640,17 +647,25 @@ export async function upstreamPage(ctx: PageContext): Promise<Panel[]> {
   ];
 }
 
-function upstreamCause(u: UpRow | undefined, servers: ServerRow[], down: ServerRow[]): CausePanel {
+function upstreamCause(
+  u: UpRow | undefined,
+  servers: ServerRow[],
+  down: ServerRow[],
+  host: string | null = null,
+): CausePanel {
   const backend = u?.backends[0];
-  const links: Link[] = backend?.namespace
-    ? [
-        {
-          kind: 'workload',
-          id: `${backend.namespace}/${backend.kind}/${backend.name}`,
-          name: backend.name,
-        },
-      ]
-    : [];
+  // On a server (1.6), a local process's namespace is the host Nginx runs on.
+  const ns = backend?.namespace || (backend?.kind ? host : null);
+  const links: Link[] =
+    backend && ns
+      ? [
+          {
+            kind: 'workload',
+            id: `${ns}/${backend.kind}/${backend.name}`,
+            name: backend.name,
+          },
+        ]
+      : [];
   let text: CausePanel['text'] = null;
   if (down.length) {
     const d = down[0]!;
