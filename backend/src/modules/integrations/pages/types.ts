@@ -370,7 +370,7 @@ export interface CodePanel extends Base {
   setting?: { labelKey: string; value: Text; link?: { href: string; key: string } }[];
 }
 
-// The application page (1.6, ADR-255): one scroll instead of tabs, drawn by the shared
+// The application page (1.6, ADR-252): one scroll instead of tabs, drawn by the shared
 // components (hero, traffic chart, flow, state rows, causes, summary cards). Nginx first.
 
 /** A tone the page's colours come from (the --page-* tokens). */

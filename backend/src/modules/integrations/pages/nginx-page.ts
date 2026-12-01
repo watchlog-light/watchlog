@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Nginx page on one scroll (1.6, ADR-255; the design NginxNew): the status hero, the
+// The Nginx page on one scroll (1.6, ADR-252; the design NginxNew): the status hero, the
 // large chart with its views, where requests go (site → upstream), the URLs worst first, why
 // requests fail, and four summary cards. Every list and detail of the earlier tabs stays
 // reachable: the web opens the tabs and item pages in drawers. Each number shown in two
@@ -51,7 +51,7 @@ import type {
   Tone,
 } from './types.js';
 
-export const PP = 'integrations.nginx.page';
+const P = 'integrations.nginx.page';
 const DAY = 86_400;
 /** The shortest period a drag on the chart may choose. */
 export const MIN_ZOOM = 300;
@@ -155,27 +155,27 @@ export function heroOf(
   const rps = flow.left.length ? flowTotal : h.rps;
   const slow = h.p95 !== null && h.p95Usual !== null && h.p95 > 0.3 && h.p95 >= 2 * h.p95Usual;
   const numbers: HeroPanel['numbers'] = [
-    { id: 'rps', labelKey: `${PP}.n.rps`, value: rps, unit: 'per_second' },
+    { id: 'rps', labelKey: `${P}.n.rps`, value: rps, unit: 'per_second' },
     {
       id: '5xx',
-      labelKey: `${PP}.n.r5`,
+      labelKey: `${P}.n.r5`,
       value: r5,
       unit: 'ratio',
       ...(severityOf5xx(r5) ? { severity: severityOf5xx(r5)! } : {}),
     },
     {
       id: 'p95',
-      labelKey: `${PP}.n.p95`,
+      labelKey: `${P}.n.p95`,
       value: h.p95,
       unit: 'seconds',
       ...(h.p95Usual !== null
-        ? { sub: { key: `${PP}.n.usually`, values: { usual: ms(h.p95Usual) } } }
+        ? { sub: { key: `${P}.n.usually`, values: { usual: ms(h.p95Usual) } } }
         : {}),
       ...(slow ? { severity: 'warning' as Severity } : {}),
     },
     {
       id: 'upstreams',
-      labelKey: `${PP}.n.upstreams`,
+      labelKey: `${P}.n.upstreams`,
       value: ups.length ? healthy : null,
       of: ups.length || null,
       unit: 'count',
@@ -189,7 +189,7 @@ export function heroOf(
     },
   ];
   const bad = reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning');
-  const base = { id: 'hero', title: `${PP}.hero.title`, span: 2 as const, state: 'ok' as const };
+  const base = { id: 'hero', title: `${P}.hero.title`, span: 2 as const, state: 'ok' as const };
   if (failing) {
     // The upstream that sends most of the errors, and since when (its rollout).
     const top = [...ups].sort((a, b) => b.rps * (b.r5 ?? 0) - a.rps * (a.r5 ?? 0))[0];
@@ -200,10 +200,10 @@ export function heroOf(
       cause.push(
         top.lastRollout
           ? {
-              key: `${PP}.hero.rollout`,
+              key: `${P}.hero.rollout`,
               values: { name: top.name, share: pct(share), at: top.lastRollout },
             }
-          : { key: `${PP}.hero.upstream`, values: { name: top.name, share: pct(share) } },
+          : { key: `${P}.hero.upstream`, values: { name: top.name, share: pct(share) } },
       );
     const srv = bad.find(
       (r) => r.facts.upstream === top?.name && /^nginx_(server|upstream_none)/.test(r.code),
@@ -218,7 +218,7 @@ export function heroOf(
             : 'fails';
       const of = Number(srv.facts.of ?? 0);
       const up = Number(srv.facts.up ?? 0);
-      cause.push({ key: `${PP}.hero.server.${kind}`, values: { n: of - up, of } });
+      cause.push({ key: `${P}.hero.server.${kind}`, values: { n: of - up, of } });
     }
     const open: WorkloadLink | undefined =
       workloadOf(top, host) ??
@@ -227,7 +227,7 @@ export function heroOf(
       ...base,
       kind: 'hero',
       severity: r5 >= 0.05 ? 'critical' : 'warning',
-      sentence: { key: `${PP}.hero.failing`, values: { pct: pct(r5) } },
+      sentence: { key: `${P}.hero.failing`, values: { pct: pct(r5) } },
       ...(cause.length ? { cause } : {}),
       target: 'causes',
       ...(open ? { open: { kind: 'workload', id: open.id, name: open.name } as Link } : {}),
@@ -250,7 +250,7 @@ export function heroOf(
       severity: 'warning',
       sentence: first
         ? { key: `integrations.reasons.${first.code}`, values: first.facts }
-        : { key: `${PP}.hero.slow`, values: { p95: ms(h.p95!), usual: ms(h.p95Usual!) } },
+        : { key: `${P}.hero.slow`, values: { p95: ms(h.p95!), usual: ms(h.p95Usual!) } },
       target,
       ...(first?.links?.[0] && first.links[0].kind !== 'alert'
         ? {
@@ -268,8 +268,8 @@ export function heroOf(
     ...base,
     kind: 'hero',
     severity: 'ok',
-    sentence: { key: `${PP}.hero.healthy` },
-    cause: [{ key: `${PP}.hero.healthyLine`, values: { n: ups.length } }],
+    sentence: { key: `${P}.hero.healthy` },
+    cause: [{ key: `${P}.hero.healthyLine`, values: { n: ups.length } }],
     numbers,
   };
 }
@@ -313,7 +313,7 @@ export function chartOf(d: ChartData, markers: Marker[]): ChartPanel {
     sumPoints(d.classes.filter((r) => cls.includes(r.labels.class ?? '')));
   const by = (rows: QuerySeries[], label: string, value: string) =>
     rows.find((r) => r.labels[label] === value)?.points ?? [];
-  const C = `${PP}.chart`;
+  const C = P + '.chart';
   return {
     id: 'chart',
     title: `${C}.title`,
@@ -458,7 +458,7 @@ async function markersOf(
       out.push({
         at,
         kind: 'rollout',
-        text: { key: `${PP}.marker.rollout`, values: { name: u.name, at } },
+        text: { key: `${P}.marker.rollout`, values: { name: u.name, at } },
         severity: u.severity === 'critical' ? 'critical' : u.severity ? 'warning' : 'info',
       });
     }
@@ -467,7 +467,7 @@ async function markersOf(
   for (const [t, y] of reloads[0]?.points ?? []) {
     if (!y || t - last < w.step * 3) continue;
     last = t;
-    out.push({ at: t, kind: 'reload', text: { key: `${PP}.marker.reload`, values: { at: t } } });
+    out.push({ at: t, kind: 'reload', text: { key: `${P}.marker.reload`, values: { at: t } } });
   }
   return out.sort((a, b) => a.at - b.at).slice(-8);
 }
@@ -494,7 +494,7 @@ const NGINX = '-';
 
 export function sankey(ctx: PageContext, sel: LogSel, ups: UpRow[], d: FlowData): SankeyPanel {
   void ctx;
-  const F = `${PP}.flow`;
+  const F = P + '.flow';
   const upBy = new Map(ups.map((u) => [u.name, u]));
   const base = {
     id: 'flow',
@@ -669,7 +669,7 @@ export function worstFirst(rows: PatternRow[]): PatternRow[] {
 }
 
 async function rowsOf(ctx: PageContext, sel: LogSel, pats: PatternRow[]): Promise<RowsPanel> {
-  const U = `${PP}.urls`;
+  const U = P + '.urls';
   const all = worstFirst(pats);
   const top = all.slice(0, 5);
   // The same pattern on two sites: each says its site.
@@ -762,7 +762,7 @@ async function causeQueries(ctx: PageContext, sel: LogSel): Promise<CauseData> {
 }
 
 export function causesOf(ctx: PageContext, d: CauseData): CausesPanel {
-  const C = `${PP}.causes`;
+  const C = P + '.causes';
   const known = d.detail.filter((r) =>
     (CAUSES as readonly string[]).includes(r.labels.cause ?? ''),
   );
@@ -879,7 +879,7 @@ export function summaries(
   d: CardData,
   markers: Marker[],
 ): SummariesPanel {
-  const K = `${PP}.card`;
+  const K = P + '.card';
   const cards: SummariesPanel['cards'] = [];
   // Clients: the busiest address's share of this hour, and who asks (user agents).
   const ua = byLabel(d.classes, 'class');

@@ -812,7 +812,7 @@ const zoom =
     f(zoomed(ctx));
 
 /**
- * The page on one scroll (1.6, ADR-255): its sections from the logs; without them (ingress-
+ * The page on one scroll (1.6, ADR-252): its sections from the logs; without them (ingress-
  * nginx's own metrics, or eBPF) the Overview's panels, drawn under the same header.
  */
 async function onePage(ctx: PageContext): Promise<Panel[]> {

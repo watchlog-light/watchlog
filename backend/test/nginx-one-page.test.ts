@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Nginx page on one scroll (1.6, ADR-255): the period dragged on the chart, the URLs
+// The Nginx page on one scroll (1.6, ADR-252): the period dragged on the chart, the URLs
 // worst first, the flow from sites to upstreams, the causes in plain words, the hero; then
 // the whole page from log series, for an Nginx on Kubernetes and one on a server, broken
 // and (zoomed to before the break) healthy.

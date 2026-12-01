@@ -104,7 +104,7 @@ const SankeyNode = Type.Object({
 });
 
 export const PanelSchema = Type.Union([
-  // The application page (1.6, ADR-255).
+  // The application page (1.6, ADR-252).
   Type.Object({
     ...base,
     kind: Type.Literal('hero'),
