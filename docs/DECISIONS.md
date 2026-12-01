@@ -4523,3 +4523,55 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   counts, codes and URLs; latency, upstream timings and cache shares need variables in
   `log_format` (the Connection tab gives the line). Measured cost in the release's notes:
   see docs/site/integrations/nginx.md.
+
+## ADR-252: The application page on one scroll, in its own style; Nginx first
+
+- Date: 2026-12-01 · Status: accepted (1.6.0)
+- Context: Nginx's page (1.5, ADR-251) had twelve tabs. What someone opens it for (is it
+  answering, what broke, where) was spread over Overview, Sites, Upstreams and Errors; each
+  switch reloaded the panels and lost the place, and a finding's cause sat two tabs from the
+  numbers that showed it. Small bordered cards in a two-column grid gave every number the same
+  weight, so the one that mattered didn't stand out.
+- Decision:
+  - **One scroll, no tab bar.** Header (site, range, Alerts, Setup) · a status hero (one
+    sentence in plain words, the cause, "See what broke" and the workload behind it, four large
+    numbers; the same panel, calm, when healthy) · one large chart · section pills that jump
+    down and stick under the header, never switching the page · 01 where requests go · 02 URLs
+    and 03 why it fails side by side · 04 everything else as summary cards that turn amber or
+    red only with a finding (a critical one moves up beside the cause; Cache is left out
+    without a cache).
+  - **Drawers, not pages.** Every row, ribbon and card opens a drawer from the right (560 px;
+    full screen on phones) with what the item page shows; the earlier tabs open as wide
+    drawers with their panels, lists searchable and sortable. The drawer is in the address
+    (`?open=upstream:checkout-api`, `?open=urls`), so it can be linked and reloaded; an old
+    `?tab=` link opens the same drawer and the item pages keep their own addresses. Esc closes,
+    ↑ and ↓ move to the next row, focus stays inside and returns where it was.
+  - **The chart has views** (Status, Latency, Bandwidth, Connections for Nginx), kept in the
+    address (`?view=`); each keeps the change markers as pills, a tooltip with each series and
+    the total, and click a legend item to show it alone. **Dragging on it** (or Shift and the
+    arrow keys, then Enter) chooses a period that every section and drawer follows: the
+    backend reads `?from=&to=` as the window's end and length (at least 5 minutes, never past
+    now or before the page's range).
+  - **Where requests go needs the pairs.** The agent counts requests per (site, upstream) with
+    class ok or 5xx (`watchlog_nginx_site_upstream_requests_total`; `upstream="-"` when Nginx
+    answered itself). It stays within the caps it had: 20 sites and 20 upstreams (plus
+    "other"), and only the pairs that occur; measured: no change in the parser's cost (2.8 µs a
+    line, 21 allocations, before and after). Agents before 1.6 don't send it: the section shows
+    both sides as lists and says why.
+  - **Its own style, from tokens** (`--page-*` in tokens.css, dark and light): a darker page,
+    borderless panels with a 1 px inner highlight, a white primary button (dark in light),
+    green only for "open the workload that causes it". Shared components (`components/app-page/`:
+    hero, chart with views, section header, pills, flow, state rows, causes, summary cards,
+    drawer) and new panel kinds (`hero`, `chart`, `sankey`, `rows`, `causes`, `summaries`) so the
+    other applications can move one by one; until then they keep their tabs (ADR-135).
+  - **Nothing is lost.** The API, the panels of every tab and item page, the findings, the
+    alerts and the MCP tools are unchanged; the page asks one more hidden tab (`page`). An Nginx
+    whose logs aren't read (ingress-nginx's metrics or eBPF only) gets the same header and
+    drawers with its Overview panels and findings.
+- Alternatives: restyling the tabs (rejected: the switching and the lost place were the
+  problem, not the colours); one long page with every tab's panels in order (rejected: twelve
+  tabs of panels is too long to scan; the drawers keep them one click away); a page per item
+  instead of drawers (rejected: leaving the page to look at a row is what the tabs did).
+- Consequences: Nginx's page is the pilot; the other applications follow one at a time. The
+  page asks one request for its sections and one per drawer. Screens under
+  1024 px get 44 px targets; under 900 px the flow becomes two lists.

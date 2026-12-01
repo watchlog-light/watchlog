@@ -129,24 +129,60 @@ The page says exactly what is missing and the one step that fixes it:
 
 ## What you see
 
-| Tab                     | What it shows                                                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview                | The finding, cause first; the request flow (requests in → Nginx → upstreams → responses); six tiles against their usual; requests by status class; p50, p95, p99; health checks; upstreams |
-| Sites                   | Each server name: requests, 5xx, 4xx, 499, p95, bandwidth, cache hit share, certificate; requests and 5xx share by site; the busiest URLs                                                  |
-| URLs                    | Every URL pattern (top 100, the rest as "other"): requests, 5xx, 499, p95, time spent in the backend, upstream; the slowest, the largest, where clients give up                            |
-| Upstreams               | Each upstream: its backend workload, requests, 5xx, p95, servers up, retries, last rollout                                                                                                 |
-| Errors                  | 502, 504, 499, rate limited, 404 (and from scanners), dropped connections; errors by code; 499 against latency; why, from the error log; the URLs with the most errors                     |
-| Latency                 | The request time distribution; p50/p95/p99; where the time goes (connecting, waiting for the backend, sending); the slowest URLs and upstreams                                             |
-| Clients                 | The busiest addresses with their class, errors and what they ask for; scanners and rate-limited addresses; who sends the requests (browsers, crawlers, apps, scripts)                      |
-| Cache                   | Only when there is one: hit share against the day before, by status, by site and URL pattern, cache zones                                                                                  |
-| Connections and workers | stub_status's connections; connections against `worker_connections`; open files against the limit (servers); workers, CPU, memory, reloads and failed reloads                              |
-| TLS                     | Protocol versions and ciphers in use, by site; certificates and their expiry (servers); SSL handshake failures (with `error_log … info`)                                                   |
-| Connection              | What WatchLog reads (each log and its state, the format's variables) and the line that adds what's missing                                                                                 |
+The page is one scroll (1.6), top to bottom:
 
-Every tab filters by site: pick one in the chips above the panels. **One site, one URL
-pattern, one upstream** (its servers side by side, each with its requests, 5xx, response
-time and connect time, or what its errors say) and **one client address** have pages at their
-own address.
+- **Right now.** One sentence ("6.2% of requests are failing." or "Everything is answering."),
+  the cause in a line ("checkout-api sends 91% of the errors since its 14:00 rollout"), **See
+  what broke** (it scrolls to the cause) and **Open** the workload behind it, and four numbers:
+  requests a second, the 5xx share, p95 against its usual, upstreams healthy.
+- **The chart**, with four views: **Status** (answered fine, 4xx, 5xx stacked, and the p95
+  line), **Latency** (p50, p95, p99), **Bandwidth** (in, out) and **Connections** (waiting,
+  reading, writing, from stub_status). Rollouts of the workloads behind your upstreams and
+  Nginx's reloads are pills on it. Hover for each series and the total; click a legend item to
+  show it alone. **Drag on the chart** to choose a period: every section and drawer below
+  follows it; **Reset** goes back. With the keyboard: focus the chart, Shift and the arrow
+  keys, then Enter.
+- **Where requests go:** each site on the left, the upstream that answers it on the right,
+  ribbons as wide as their requests a second; a failing upstream and its ribbons are red, what
+  Nginx answered itself (cache, static files, its own 4xx) grey. Hover a ribbon for its numbers;
+  click a site or an upstream to open it. (Agents before 1.6 don't send which site goes to
+  which upstream: both sides are lists until they're updated. Under 900 px wide, always lists.)
+- **URLs**, worst first: failing ones, then those clients give up on, then the busiest, each
+  with its rate, p95 and a sparkline. **All N URL patterns** opens the whole list, searchable
+  and sortable.
+- **Why it fails**, from Nginx's error log: each cause's share, in plain words, with the error
+  log's own phrase under it ("connect() failed (111) · 2,460 a minute · since 14:02").
+- **Everything else:** Clients, Cache (only when there is one), Nginx itself and Certificates,
+  each with one number, one sentence and a bar. A card turns amber or red only with a finding.
+
+The pills under the header (**Where requests go, URLs, Why it fails, Clients, Nginx itself**)
+jump to their section; they stay in view while you scroll.
+
+**Drawers.** Every row, ribbon and card opens a drawer with the details: an upstream's servers
+side by side (each with its requests, 5xx, response and connect time, or what its errors say),
+where the time goes, the URLs it serves, the cause, **Open** the workload and **Alert on this
+upstream**. The drawer is in the address, so you can send the link. Esc closes it; ↑ and ↓ move
+to the previous or next row. **Alerts** and **Setup** (what WatchLog reads and the
+`log_format` line that adds what's missing) open the same way. The site menu in the header
+filters every section and drawer.
+
+Everything the earlier tabs showed is in a drawer of its own, with the same panels:
+
+| View                    | What it shows                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sites                   | Each server name: requests, 5xx, 4xx, 499, p95, bandwidth, cache hit share, certificate; requests and 5xx share by site; the busiest URLs                              |
+| URLs                    | Every URL pattern (top 100, the rest as "other"): requests, 5xx, 499, p95, time spent in the backend, upstream; the slowest, the largest, where clients give up        |
+| Upstreams               | Each upstream: its backend workload, requests, 5xx, p95, servers up, retries, last rollout                                                                             |
+| Errors                  | 502, 504, 499, rate limited, 404 (and from scanners), dropped connections; errors by code; 499 against latency; why, from the error log; the URLs with the most errors |
+| Latency                 | The request time distribution; p50/p95/p99; where the time goes (connecting, waiting for the backend, sending); the slowest URLs and upstreams                         |
+| Clients                 | The busiest addresses with their class, errors and what they ask for; scanners and rate-limited addresses; who sends the requests (browsers, crawlers, apps, scripts)  |
+| Cache                   | Only when there is one: hit share against the day before, by status, by site and URL pattern, cache zones                                                              |
+| Connections and workers | stub_status's connections; connections against `worker_connections`; open files against the limit (servers); workers, CPU, memory, reloads and failed reloads          |
+| TLS                     | Protocol versions and ciphers in use, by site; certificates and their expiry (servers); SSL handshake failures (with `error_log … info`)                               |
+| Setup                   | What WatchLog reads (each log and its state, the format's variables) and the line that adds what's missing; the service map, the service's settings                    |
+
+Links from before 1.6 (`?tab=errors`) open the same drawer, and a site's, a URL pattern's, an
+upstream's and a client address's pages keep their own addresses.
 
 Each upstream server is named by the workload behind its address (a Kubernetes Deployment, a
 server's systemd service or process group, a container), the way the service map names

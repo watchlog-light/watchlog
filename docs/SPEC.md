@@ -440,7 +440,7 @@ Access: a login role with `pg_monitor`. It reads statistics views and the WAL di
   - deadlocks detected (warning).
 - **Reasons:** `connections_near_max` (with the workloads holding most), `long_query`, `idle_in_transaction`, `lock_waits` (the blocking client's workload), `deadlocks`, `replica_lag`, `slot_retains_wal`, `wraparound_risk`, `cache_hit_low`, `autovacuum_not_finishing`, `statements_unavailable` (hint).
 
-### Nginx (its logs, read on the machine; ingress-nginx metrics; stub_status; eBPF HTTP) — deepened in 1.5.0 (ADR-251)
+### Nginx (its logs, read on the machine; ingress-nginx metrics; stub_status; eBPF HTTP) — deepened in 1.5.0 (ADR-251), one page in 1.6.0 (ADR-252)
 
 Access:
 - **The logs, turned into metrics on the machine (1.5.0, ADR-251).** The node and server agents
@@ -460,7 +460,21 @@ Access:
 - **eBPF HTTP** stays behind the logs for an Nginx whose logs aren't read (ADR-139).
 - **stub_status** (one location block) adds connections.
 
-| Tab | Panels and sources |
+**The page (1.6.0, ADR-252): one scroll, not tabs.** Header (site, range, Alerts, Setup) ·
+status hero (one sentence, the cause, four numbers: requests a second, 5xx share, p95 against
+its usual, upstreams healthy) · the large chart with its views (Status: answered fine, 4xx, 5xx
+stacked with the p95 line; Latency: p50, p95, p99; Bandwidth: in, out; Connections: waiting,
+reading, writing), rollouts and reloads as pills on it; dragging on it chooses the period every
+section and drawer follows (`?from=&to=`) · section pills (sticky) · 01 where requests go: each
+site to the upstream that answers it, ribbons by requests a second
+(`watchlog_nginx_site_upstream_requests_total{site, upstream, class=ok|5xx}`, `upstream="-"`
+when Nginx answered itself; bounded by the site and upstream caps) · 02 URLs worst first · 03
+why it fails (the error log's causes in plain words) · 04 everything else: Clients, Cache (only
+with one), Nginx itself, Certificates as summary cards. Every row, ribbon and card opens a drawer
+(`?open=upstream:<name>`, `?open=pattern:<id>`, `?open=<view>`); the views below (the 1.5 tabs)
+open in wide drawers with the same panels, and an old `?tab=` link opens the same drawer.
+
+| View (a drawer since 1.6) | Panels and sources |
 |---|---|
 | Overview | The finding, cause first · flow: requests in → Nginx → upstreams → responses · **S** requests (usual), 5xx (an hour before), p95 (usual, p50), connections (dropped), upstreams healthy, certificates · **SA** requests by status class (rollout markers) · **L** p50, p95, p99 · health checks · upstreams |
 | Sites | **T** each server name: requests, 5xx, 4xx, 499, p95, bandwidth, cache hit, certificate · **L** requests and 5xx share by site · **HB** requests by site in the range · **T** busiest URL patterns |
@@ -475,7 +489,7 @@ Access:
 | Connection | what WatchLog reads, the format's variables and what each missing one costs, the log_format line |
 
 - **Item pages:** a site, a URL pattern, an upstream (its servers side by side) and a client
-  address at their own addresses; every tab filters by site (`?site=`).
+  address, each in a drawer and still at its own address; every view filters by site (`?site=`).
 - **Default rules:** 5xx > 5 % for 5 min (critical); an upstream with no server answering
   (critical); p95 > 2× its usual for 10 min; dropped connections; a failed reload (critical); a
   certificate within 14 days; rate-limit rejections above their usual. Per site, URL pattern and
