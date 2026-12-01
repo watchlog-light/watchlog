@@ -252,7 +252,14 @@ watch(
   },
   { immediate: true },
 );
-const drawerPanels = computed<Panel[]>(() => itemPanels.data.value?.panels ?? []);
+/** The answer for this drawer only: another drawer's never shows while this one loads. */
+const fresh = computed(
+  () =>
+    !!drawer.value && itemPanels.data.value?.tab === drawer.value.tab && !itemPanels.loading.value,
+);
+const drawerPanels = computed<Panel[]>(() =>
+  fresh.value ? (itemPanels.data.value?.panels ?? []) : [],
+);
 const drawerTitle = computed(() => {
   const d = drawer.value;
   if (!d) return '';
@@ -655,7 +662,7 @@ watch(drawer, async (d, before) => {
         @retry="itemPanels.load"
       />
       <div
-        v-else-if="!itemPanels.data.value || (itemPanels.loading.value && !drawerPanels.length)"
+        v-else-if="!fresh"
         class="h-40 animate-pulse rounded-[16px] bg-page-panel"
         role="status"
         :aria-label="$t('common.loading')"

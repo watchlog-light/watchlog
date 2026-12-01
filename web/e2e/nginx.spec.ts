@@ -151,15 +151,16 @@ for (const width of [1440, 390]) {
     await page.keyboard.press('Escape');
     // "All N URL patterns": the whole list, searchable and sortable.
     await page.getByTestId('rows-all').click();
-    await expect(page.getByTestId('sortable-table').first()).toBeVisible();
-    const rows = page.getByTestId('list-row');
+    const table = page.getByTestId('sortable-table').first();
+    const rows = table.getByTestId('list-row');
+    await expect(rows.first()).toBeVisible();
     const all = await rows.count();
-    await page.getByTestId('list-search').first().fill('zzzz-nothing');
+    await table.getByTestId('list-search').fill('zzzz-nothing');
     await expect(rows).toHaveCount(0);
-    await page.getByTestId('list-search').first().fill('');
+    await table.getByTestId('list-search').fill('');
     await expect(rows).toHaveCount(all);
-    await page.getByTestId('list-sort').nth(2).click();
-    await expect(page.locator('th[aria-sort="descending"]')).toHaveCount(1);
+    await table.getByTestId('list-sort').nth(2).click();
+    await expect(table.locator('th[aria-sort="descending"]')).toHaveCount(1);
     await layoutOk(page, 'all URLs');
     await shot(page, 'drawer-all-urls', width);
   });
