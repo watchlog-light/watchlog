@@ -212,7 +212,16 @@ export interface KafkaData {
   quorum: { leader: number; voters: number; observers: number } | null;
   latency: { produce: number | null; fetch: number | null };
   owners: Map<string, Owner>;
+  /** The brokers' version as the collector guessed it ("4.1"); null when unknown. */
+  version: string | null;
   now: number;
+}
+
+/** Whether a version string ("4.1", "3.9.1") is at least major.minor; false when unknown. */
+export function atLeast(v: string | null, major: number, minor: number): boolean {
+  const m = /^(\d+)\.(\d+)/.exec(v ?? '');
+  if (!m) return false;
+  return +m[1]! > major || (+m[1]! === major && +m[2]! >= minor);
 }
 
 const groupSeverity = (g: Omit<GroupNow, 'severity'>): Severity | undefined =>
@@ -457,6 +466,8 @@ export async function kafkaData(
   const moveOf = (c: string) => Math.round(num(moves.find((m) => m.labels.c === c)) ?? 0);
   const lat = (r: string) => num(latency.find((x) => x.labels.request === r));
   return {
+    version:
+      (ctx.row.status_details as { service_version?: string } | null)?.service_version ?? null,
     msgIn: pointsOf(msgIn[0]),
     msgOut: pointsOf(msgOut[0]),
     lag,
@@ -1143,7 +1154,9 @@ export function cardsOf(d: KafkaData): SummariesPanel {
         }
       : fullest
         ? { key: `${P}.cards.diskFree`, values: { free: bytes(fullest.usable!), name: fullest.id } }
-        : { key: `${P}.cards.noDisk` },
+        : // Kafka 3.3 and later report the disk under each log directory; a broker that
+          // does and still gave none is said as such, not as too old.
+          { key: atLeast(d.version, 3, 3) ? `${P}.cards.noDiskReported` : `${P}.cards.noDisk` },
     bar:
       usedShare !== null
         ? [

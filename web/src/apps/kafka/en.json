@@ -207,8 +207,8 @@
           "sends": "{v} sent",
           "topic": "{in} in · {n} partitions",
           "topicOffline": "{in} in · {offline} without a leader",
-          "group": "reads {read} · {members} members",
-          "groupBehind": "{behind} behind · {members} members",
+          "group": "reads {read} · {members} in the group",
+          "groupBehind": "{behind} behind · {members} in the group",
           "groupNobody": "{behind} behind · no members",
           "note": "Topics to groups from the groups’ committed offsets. Kafka doesn’t say which client writes which topic: producers are the clients that mostly send, by the bytes they send.",
           "noFlows": "No network flows from the agents: topics and groups only. With them, the clients that produce appear on the left."
@@ -227,7 +227,7 @@
         "cards": {
           "title": "Everything else",
           "brokers": "Brokers",
-          "ofBrokers": "of {of} brokers answering",
+          "ofBrokers": "of {of} answering",
           "answering": "{n} answering",
           "down": "{n} down",
           "latency": "Produce p99 {produce} ms, fetch p99 {fetch} ms (JMX exporter).",
@@ -246,6 +246,7 @@
           "fullHours": "Broker {name}’s disk is full in about {hours} h at this rate.",
           "diskFree": "{free} free on broker {name}; the logs don’t grow.",
           "noDisk": "Disk space needs Kafka 3.3 or later.",
+          "noDiskReported": "The brokers reported no disk space for their log directories.",
           "used": "disk {pct}% used",
           "controller": "Controller",
           "controllerMoves": "controller changes",

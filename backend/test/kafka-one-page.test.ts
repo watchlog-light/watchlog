@@ -15,7 +15,7 @@ import {
   type TestContext,
 } from './helpers.js';
 import { encode, type TestSeries } from './support/remote-write.js';
-import { behindOf, behindText } from '../src/modules/integrations/pages/kafka-page.js';
+import { behindOf, behindText, atLeast } from '../src/modules/integrations/pages/kafka-page.js';
 
 const RUN = `kafka-one-page-${Date.now()}`;
 const MIN = 60_000;
@@ -471,5 +471,16 @@ describe('time behind', () => {
     expect(behindText(22 * 60)).toBe('22 min');
     expect(behindText(3 * 3600 + 600)).toBe('3 h 10 min');
     expect(behindText(6 * 3600, true)).toBe('> 6 h');
+  });
+});
+
+describe("the brokers' version", () => {
+  it('says whether a version is at least 3.3, and no when it is unknown', () => {
+    expect(atLeast('4.1', 3, 3)).toBe(true);
+    expect(atLeast('3.3.2', 3, 3)).toBe(true);
+    expect(atLeast('3.2', 3, 3)).toBe(false);
+    expect(atLeast('2.8', 3, 3)).toBe(false);
+    expect(atLeast(null, 3, 3)).toBe(false);
+    expect(atLeast('', 3, 3)).toBe(false);
   });
 });
