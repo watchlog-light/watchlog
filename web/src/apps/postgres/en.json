@@ -8,7 +8,10 @@
         "locks": "Locks",
         "replication": "Replication",
         "tables": "Tables",
-        "vacuum": "Vacuum"
+        "vacuum": "Vacuum",
+        "page": "PostgreSQL",
+        "client": "Client",
+        "blocking": "Blocking tree"
       },
       "panels": {
         "summary": "At a glance",
@@ -128,6 +131,266 @@
         "tables": {
           "sequences": "Sequences' values need {missing}: GRANT SELECT ON ALL SEQUENCES IN SCHEMA <schema> TO watchlog (it reads only their counters, never a row)."
         }
+      },
+      "page": {
+        "hero": {
+          "title": "Right now",
+          "ok": "Everything is answering.",
+          "lock": "Writes are waiting on a lock.",
+          "lockIdle": "{name} holds a row lock on {table} in a transaction open for {held}, idle since {at}.",
+          "lockHeld": "{name} holds a row lock on {table} in a transaction open for {held}.",
+          "lockWaiting": "{n} sessions wait on it, the longest for {longest}.",
+          "after": "It began after “{change}” at {changeAt}.",
+          "connections": "Connections are almost used up.",
+          "leak": "{name} keeps {n} connections open and idle for {idle}: {pct}% of max_connections are taken.",
+          "near": "{pct}% of max_connections are taken; most by {top}.",
+          "slower": "One query became {word} times slower.",
+          "slowerSince": "{name} takes {mean} since {at}, usually {usual}.",
+          "slowerNow": "{name} takes {mean}, usually {usual}.",
+          "sentBy": "{who} sends most of it.",
+          "finding": {
+            "longQuery": "A query has been running for {duration}.",
+            "lag": "A replica is {duration} behind.",
+            "slot": "A replication slot keeps WAL that fills the disk.",
+            "wraparound": "Transaction IDs are near wraparound.",
+            "waits": "The database mostly waits on {wait}.",
+            "idleTx": "A transaction is held open and idle.",
+            "deadlocks": "Transactions deadlock.",
+            "vacuum": "Autovacuum doesn't finish.",
+            "other": "Something needs a look."
+          }
+        },
+        "n": {
+          "tps": "transactions a second",
+          "usually": "usually {usual}",
+          "mean": "mean query time",
+          "blocked": "waiting on a lock",
+          "connections": "connections"
+        },
+        "pill": {
+          "lock": "waits on a lock",
+          "slower": "{x}× slower",
+          "reads": "reads {n} rows",
+          "noIndex": "no index",
+          "fine": "fine"
+        },
+        "queries": "Queries",
+        "causes": "Why it is slow",
+        "quiet": "Nothing waits: the database is all but idle.",
+        "else": "Everything else",
+        "flow": {
+          "title": "Who uses what",
+          "client": "{pct} of the time · {n} connections",
+          "clientConns": "{n} connections",
+          "restLeft": "everything else",
+          "rest": "{pct} of the time · {n} more",
+          "unknown": "{pct} of the time, sender unknown",
+          "table": "{pct} of the time",
+          "restRight": "everything else",
+          "restTables": "{pct} of the time",
+          "noPairs": "This version can't tell which service uses which table: clients by their connections, tables by size.",
+          "noStatements": "Turn on pg_stat_statements (Setup) to see which service uses which table: clients by their connections, tables by size.",
+          "holdsLock": "holds the lock · open {held}",
+          "lockedTable": "{pct} of the time · {n} sessions wait on its lock",
+          "leaks": "{n} connections, {idle} idle",
+          "scanned": "{pct} of the time · read by full scans",
+          "tableSize": "{size}"
+        },
+        "why": {
+          "lock": {
+            "title": "Sessions wait on a lock",
+            "idle": "{name} holds a row lock on {table} in a transaction open for {held} that does nothing; {n} sessions wait on it.",
+            "held": "{name} holds a row lock on {table} in a transaction open for {held}; {n} sessions wait on it.",
+            "short": "Sessions wait on each other's row locks.",
+            "phrase": "wait_event_type Lock · pg_blocking_pids()"
+          },
+          "io": {
+            "title": "Reads go to the disk",
+            "index": "{name} reads its table by full scans: probably missing an index on {table}.",
+            "reader": "{name} reads the most blocks from disk.",
+            "short": "Sessions wait for blocks to come from the disk.",
+            "phrase": "wait_event_type IO · shared_blks_read"
+          },
+          "cpu": {
+            "title": "Queries run",
+            "index": "{name} takes the most time and reads far more than it returns: probably missing an index on {table}.",
+            "top": "{name} takes {pct} of the time.",
+            "short": "Sessions run their statements.",
+            "phrase": "state active · no wait event"
+          },
+          "client": {
+            "title": "Sessions wait on their application",
+            "idle": "{name} holds a transaction open and has said nothing for {idle}.",
+            "short": "Sessions in a transaction wait for their application to send the next statement.",
+            "phrase": "wait_event_type Client · ClientRead"
+          },
+          "other": {
+            "title": "Everything else",
+            "text": "Background work, WAL writes and short waits.",
+            "phrase": "LWLock · IPC · Timeout"
+          }
+        },
+        "chart": {
+          "title": "Busy with",
+          "busy": "Busy with",
+          "active": "active sessions",
+          "noWaits": "Sessions are read every 15 seconds; none has been read in this range yet.",
+          "cpu": "running",
+          "io": "waiting on the disk",
+          "lock": "waiting on a lock",
+          "client": "waiting on the application",
+          "other": "other",
+          "transactions": "Transactions",
+          "allTx": "all",
+          "commits": "commits",
+          "rollbacks": "rollbacks",
+          "rows": "Rows",
+          "fetched": "read",
+          "inserted": "inserted",
+          "updated": "updated",
+          "deleted": "deleted",
+          "connections": "Connections",
+          "allConns": "open",
+          "cActive": "active",
+          "cIdleTx": "idle in transaction",
+          "cIdle": "idle",
+          "cMax": "max_connections"
+        },
+        "marker": {
+          "event": "{at} · {title}",
+          "rollout": "{at} · {name} rolled out",
+          "lock": "{at} · {name} took the lock"
+        },
+        "cards": {
+          "connections": "Connections",
+          "ofLimit": "of the limit",
+          "connLeak": "{n} of {max}. {who} keeps {k} of them idle.",
+          "connTop": "{n} of {max}. {who} holds {k}.",
+          "connNone": "{n} of {max}.",
+          "legendN": "{name} {n}",
+          "replication": "Replication",
+          "behind": "behind",
+          "replicas": "replicas",
+          "noReplicas": "no replicas",
+          "repText": "{n} replicas streaming. {slots} replication slots, {inactive} inactive.",
+          "repNone": "No replica streams from this server, and no slot keeps WAL for one.",
+          "streaming": "{n} streaming",
+          "storage": "Storage",
+          "gib": "GiB",
+          "mib": "MiB",
+          "storeDays": "Grows {grows} a day: the volume lasts {days} days. About {bloat} is bloat.",
+          "storeGrows": "Grows {grows} a day. About {bloat} is bloat.",
+          "storeFlat": "Growth is known after a day of history. About {bloat} is bloat.",
+          "ofVolume": "{pct} of the volume",
+          "bloat": "{size} bloat",
+          "vacuum": "Vacuum",
+          "toWraparound": "of the way to wraparound",
+          "vacOff": "Autovacuum is off: dead rows stay and transaction IDs age ({age}).",
+          "vacText": "The oldest transaction ID is {age} old. {n} tables wait for vacuum.",
+          "waiting": "{n} tables waiting"
+        },
+        "drawer": {
+          "cause": "Why",
+          "caveat": "From PostgreSQL's own statistics, read every 15 to 30 seconds.",
+          "numbers": "In numbers",
+          "calls": "calls a second",
+          "mean": "mean time",
+          "share": "of the database's time",
+          "size": "size",
+          "stmtLock": "It waits on a lock: {name} holds it in a transaction open for {held}.",
+          "stmtSlower": "It became {x} times slower: {mean} a call, usually {usual}.",
+          "stmtIndex": "It reads far more than it returns: probably missing an index on {table}.",
+          "tableLock": "Its rows are locked: {name} holds them, and {n} sessions wait.",
+          "tableScanned": "It is read by full scans: a statement on it probably misses an index.",
+          "connections": "connections",
+          "idle": "idle",
+          "clientWaits": "Its active sessions, by what they wait on",
+          "sends": "The statements it sends",
+          "sendsNote": "statements it sent at least a tenth of in the last hour",
+          "transactions": "Its open transactions",
+          "clientLockIdle": "It holds a row lock on {table} in a transaction open for {held}, idle for {idle}: {n} sessions wait on it.",
+          "clientLock": "It holds a row lock on {table} in a transaction open for {held}: {n} sessions wait on it.",
+          "clientLeak": "It keeps {n} connections open and idle for {idle}: probably a connection leak.",
+          "blockIdle": "{name} holds the lock on {table} in a transaction open for {held}, idle for {idle}. {n} sessions wait, the longest for {longest}.",
+          "blockHeld": "{name} holds the lock on {table} in a transaction open for {held}. {n} sessions wait, the longest for {longest}.",
+          "waiting": "sessions waiting",
+          "longest": "the longest wait"
+        },
+        "cols": {
+          "open": "Open for",
+          "state": "State",
+          "blocks": "Blocks",
+          "query": "Last statement",
+          "idleFor": "idle for {v}",
+          "active": "active"
+        },
+        "setup": {
+          "reads": "What WatchLog reads",
+          "never": "Statistics views only: never a row of your tables, never a running query's text.",
+          "what": "What",
+          "state": "State",
+          "item": {
+            "pgMonitor": "pg_monitor: sessions, locks, replication, tables, vacuum",
+            "statements": "pg_stat_statements: queries and their history",
+            "pairs": "query_id in pg_stat_activity: which service sends which query",
+            "io": "track_io_timing: how long a disk read takes"
+          },
+          "reading": "reading",
+          "hides": {
+            "pgMonitor": "missing: hides every panel",
+            "statements": "missing: hides Queries, Who uses what and the index hints",
+            "pairs": "missing: Who uses what shows two lists, without who goes where",
+            "pairsVersion": "PostgreSQL 14 and later: Who uses what shows two lists",
+            "io": "off: hides I/O latency"
+          },
+          "step": "The one step that adds it",
+          "lead": {
+            "statements": "Load pg_stat_statements (a restart), then create the extension:",
+            "pairs": "Turn on query ids, with no restart:",
+            "io": "Time disk reads, with no restart:"
+          },
+          "foot": "WatchLog never changes a setting itself: run this yourself, as a superuser."
+        }
+      }
+    }
+  },
+  "appPage": {
+    "postgres": {
+      "flow": "Who uses what",
+      "flowSub": "each service, and the tables it spends the database's time on",
+      "flowHint": "click a service or a table to open it",
+      "flowLeft": "Services",
+      "flowRight": "Tables",
+      "flowAria": "The database's time from each service to the tables it uses",
+      "flowRibbon": "{from} on {to}: {rate}, {pct}%",
+      "flowFailed": "{pct} waiting",
+      "queries": "Queries",
+      "queriesSub": "worst first; values are never read, only normalised text",
+      "queriesNone": "No statements in this range: pg_stat_statements isn't on (Setup).",
+      "causes": "Why it is slow",
+      "causesSub": "where the sessions' time goes",
+      "else": "Everything else",
+      "elseSub": "healthy things stay small",
+      "connections": "Connections",
+      "replication": "Replication",
+      "storage": "Storage",
+      "drawer": {
+        "calls": "{n} calls a second",
+        "mean": "{v} a call",
+        "share": "{pct}% of the time",
+        "connections": "{n} connection | {n} connections",
+        "waiting": "{n} session waiting | {n} sessions waiting",
+        "size": "{v}"
+      },
+      "item": {
+        "statement": "Query",
+        "table": "Table",
+        "client": "Service",
+        "blocking": "Blocking tree"
+      },
+      "alertOn": {
+        "statement": "Alert on this query",
+        "table": "Alert on this table"
       }
     }
   }
