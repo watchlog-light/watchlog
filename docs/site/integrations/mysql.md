@@ -121,7 +121,45 @@ timings. WatchLog's own reads are left out of the statement tables.
 
 ## What you see
 
-| Tab         | What it shows                                                                                                                                                                                                                                                                          |
+The page is one scroll (1.7), top to bottom:
+
+- **Right now.** One sentence ("Connections are almost used up.", "Writes are waiting on a
+  lock.", "One query became five times slower." or "Everything is answering."), the cause in a
+  line ("report-worker keeps 130 connections open and asleep for 9 min: 93% of
+  max_connections are taken"), **See what broke** and **Open** the workload behind it, and four
+  numbers: statements a second, the mean query time against its usual, sessions waiting on a
+  lock, connections of `max_connections`.
+- **The chart**, with four views: **Busy with** (the active sessions by what they wait on:
+  running, the disk, a lock, the application, other), **Statements by type** (SELECT, INSERT,
+  UPDATE, DELETE, other), **Rows** (read, inserted, updated, deleted) and **Connections**
+  (running and asleep, against `max_connections`). Rollouts of the services that use the
+  database and the deploys your scripts report to `POST /api/v1/events` are pills on it.
+  **Drag on the chart** to choose a period; every section and drawer below follows it.
+- **01 Who uses what:** each service on the left, the tables it spends the database's time on
+  on the right, ribbons as wide as their share of the time (statement digests, split over the
+  sessions seen running each one, from `performance_schema`). A service leaking connections or
+  holding a lock is red. When no statement can be paired with a service, two lists: services
+  by their connections, tables by size, and a line that says why (and Setup's step).
+- **02 Queries**, worst first: waiting on a lock, then far slower than usual, then reading far
+  more rows than they send ("reads 4.1 M rows": probably missing an index), then by their share
+  of the time. **All N** opens every statement.
+- **03 Why it is slow:** where the sessions' time goes, each with its share and the server's
+  own words under it: a lock (who holds it in which transaction), the disk, running (the
+  statement with the most time and the index it probably misses), the application, everything
+  else.
+- **04 Everything else:** Connections (by client), Replication, Storage (tables, binary logs and
+  the days the volume lasts) and InnoDB (the buffer pool, the history list, the redo log).
+
+**Drawers.** Every row, ribbon, cause and card opens a drawer: the cause first (in plain
+words, with **Open** the workload behind it), its numbers (the same numbers the page shows),
+its charts (hover or the arrow keys for the values, the changes as pills, drag to choose the
+period) and **Alert on this query** (or table). The drawer is in the address, so you can send the link. Esc
+closes it; ↑ and ↓ move to the previous or next row. **Alerts** and **Setup** open the same way.
+
+Everything the earlier tabs showed is a view of its own, under **Every view**, with the same
+panels:
+
+| View        | What it shows                                                                                                                                                                                                                                                                          |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | The finding first; the query flow (clients, threads, statements, InnoDB); six tiles (connections, queries, slow queries, buffer pool hit, replication lag, refused); connections and statements by type; eight health checks; connections by client; the statements that cost the most |
 | Queries     | Every statement among the top 50 by total time: calls a second, mean, its usual mean, share of time, rows, who sends it mostly, and a hint ("probably missing an index on events", "5× slower than usual"); rows, the latency histogram, temporary tables on disk and full scans       |
@@ -133,18 +171,16 @@ timings. WatchLog's own reads are left out of the statement tables.
 | InnoDB      | The buffer pool; reads from disk; redo written and in use; the history list                                                                                                                                                                                                            |
 | Alerts      | The service's alerts and its defaults                                                                                                                                                                                                                                                  |
 
-**A statement's page** (`/applications/<id>/statements/<digest>`): its mean against its
-usual mean, calls, rows examined against rows sent, calls with no index, temporary tables
-on disk, errors, what it waits on, who sends it, the tables it names with the rows full
-scans read, and alerts for this statement alone.
+Links from before 1.7 (`?tab=locks`) open the same view, and a statement's and a table's pages
+keep their own addresses (on the page they open as drawers).
 
-**A table's page** (`/applications/<id>/tables/<schema>/<table>`): its size and growth,
-full scans, its indexes and which are unused, the statements that name it, and an alert
-for its size.
+The drawers: a **statement**, a **table**, a **service** (its connections and how many sleep,
+its active sessions by what they wait on, the statements it sends, its open transactions) and
+the **blocking tree**.
 
-On the Overview, the server's CPU, memory and disk I/O come from the agent (the pod on
-Kubernetes; its systemd service, process group or container on a server), and the I/O
-latency of the data files from `performance_schema`'s file I/O.
+On Kubernetes, the server's CPU, memory and disk I/O come from the agent (the pod); on a
+server, those of its systemd service, process group or container. A client on the server
+itself is named by its MySQL user.
 
 ## What WatchLog tells you
 
