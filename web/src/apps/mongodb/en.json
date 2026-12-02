@@ -440,7 +440,7 @@
           "clean": "clean {pct}",
           "dirty": "dirty {pct}",
           "replica": "Replica set",
-          "behind": "s behind",
+          "behind": "behind",
           "standalone": "standalone",
           "repText": "{primary} is primary; {n} follow. The oplog covers {window}.",
           "repNoPrimary": "No member is primary. The oplog covers {window}.",
