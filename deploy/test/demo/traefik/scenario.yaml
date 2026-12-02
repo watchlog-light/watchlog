@@ -1,0 +1,270 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Traefik's demo story (1.7, the page on one scroll): in the demo's namespace shop, a Traefik
+# 3.6 (shop/traefik, run the way its Helm chart runs it: web :8000, metrics :9100, the
+# Ingress provider, the access log in JSON on stdout) in front of two backends:
+#   catalog  answers /catalog, always ready
+#   cart     the culprit. Its pods agree on the clock: healthy for HEALTHY_SECONDS (10 min),
+#            then "cart 2.4.0 rolled out" for BROKEN_SECONDS (20 min), during which its
+#            readiness check fails, so the Service has no ready endpoint and Traefik answers
+#            503 for /cart itself; then healthy again, and so on.
+#   shopper  sends about 20 requests a second to both through Traefik, and records the
+#            cause as a change event at each turn ("cart 2.4.0 rolled out: its readiness
+#            check fails on the new config", then "cart 2.4.1 rolled out: ready again").
+# The page then says "Service cart has no server up.", names shop/cart with 0 pods ready and
+# the rollout; ten minutes after it ends it reads "Everything is answering.".
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/traefik/scenario.yaml
+#   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
+#   # (keys url and token: the backend's address and an API token with events:write)
+# Traefik needs no user: monitor it from Applications. Nothing here reads a Secret except
+# the shopper's optional event token, which Kubernetes hands to that pod itself.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: traefik, namespace: shop }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: shop-traefik }
+rules:
+  - apiGroups: ['']
+    resources: [services, nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, ingressclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses/status]
+    verbs: [update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: shop-traefik }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: shop-traefik }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: shop }]
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata: { name: shop-traefik }
+spec: { controller: traefik.io/ingress-controller }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: traefik-story, namespace: shop }
+data:
+  story.py: |
+    # The backends (ROLE=catalog, ROLE=cart) and the shopper (ROLE=shopper). Every pod reads
+    # the same clock, so the cart pods fail their readiness check together.
+    import http.server, json, os, random, socketserver, threading, time, urllib.request
+
+    HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
+    BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+
+    def broken(now=None):
+        return ((now or time.time()) % (HEALTHY + BROKEN)) >= HEALTHY
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, body=b'ok'):
+            self.send_response(code)
+            self.send_header('Content-Type', 'text/plain')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == '/ready':
+                return self.reply(503 if os.environ['ROLE'] == 'cart' and broken() else 200)
+            time.sleep(random.uniform(0.005, 0.04))
+            self.reply(404 if self.path.endswith('/missing') else 200)
+
+        do_POST = do_GET
+
+    class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+
+    def event(title, workload):
+        url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')
+        if not url or not token:
+            return
+        body = json.dumps({'title': title, 'kind': 'deploy', 'workload': workload}).encode()
+        req = urllib.request.Request(url + '/api/v1/events', body, {
+            'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+        except Exception:
+            pass
+
+    PATHS = ['/catalog/products', '/catalog/products/%d', '/catalog/search', '/cart/items',
+             '/cart/items/%d', '/cart/checkout', '/catalog/missing']
+
+    def shop():
+        while True:
+            p = random.choice(PATHS)
+            if '%d' in p:
+                p = p % random.randint(1, 500)
+            try:
+                urllib.request.urlopen('http://traefik' + p, timeout=5).read()
+            except Exception:
+                pass
+            time.sleep(0.3)
+
+    def shopper():
+        for _ in range(8):
+            threading.Thread(target=shop, daemon=True).start()
+        last = broken()
+        while True:
+            now = broken()
+            if now != last:
+                if now:
+                    event('cart 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart')
+                else:
+                    event('cart 2.4.1 rolled out: ready again', 'shop/cart')
+                last = now
+            time.sleep(5)
+
+    if __name__ == '__main__':
+        if os.environ['ROLE'] == 'shopper':
+            shopper()
+        else:
+            Server(('', 8080), Handler).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: traefik, namespace: shop }
+spec:
+  selector: { matchLabels: { app: traefik } }
+  template:
+    metadata: { labels: { app: traefik } }
+    spec:
+      serviceAccountName: traefik
+      containers:
+        - name: traefik
+          image: traefik:v3.6
+          imagePullPolicy: IfNotPresent
+          args:
+            - --entrypoints.web.address=:8000
+            - --entrypoints.metrics.address=:9100
+            - --metrics.prometheus=true
+            - --metrics.prometheus.entrypoint=metrics
+            - --providers.kubernetesingress
+            - --providers.kubernetesingress.ingressclass=shop-traefik
+            - --providers.kubernetesingress.allowemptyservices=true
+            - --accesslog=true
+            - --accesslog.format=json
+            - --ping
+          ports:
+            - { name: web, containerPort: 8000 }
+            - { name: metrics, containerPort: 9100 }
+          resources: { requests: { cpu: 20m, memory: 48Mi }, limits: { memory: 128Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: traefik, namespace: shop }
+spec:
+  selector: { app: traefik }
+  ports: [{ name: web, port: 80, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: catalog, namespace: shop }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: catalog } }
+  template:
+    metadata: { labels: { app: catalog } }
+    spec:
+      containers:
+        - name: catalog
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env: [{ name: ROLE, value: catalog }]
+          command: [python, -u, /story/story.py]
+          ports: [{ containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /ready, port: 8080 }, periodSeconds: 5 }
+          resources: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: traefik-story } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: catalog, namespace: shop }
+spec: { selector: { app: catalog }, ports: [{ name: http, port: 8080 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cart, namespace: shop }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: cart } }
+  template:
+    metadata: { labels: { app: cart } }
+    spec:
+      containers:
+        - name: cart
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ROLE, value: cart }
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+          command: [python, -u, /story/story.py]
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            { httpGet: { path: /ready, port: 8080 }, periodSeconds: 5, failureThreshold: 1 }
+          resources: { requests: { cpu: 10m, memory: 24Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: traefik-story } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cart, namespace: shop }
+spec: { selector: { app: cart }, ports: [{ name: http, port: 8080 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: shop, namespace: shop }
+spec:
+  ingressClassName: shop-traefik
+  rules:
+    - http:
+        paths:
+          - {
+              path: /catalog,
+              pathType: Prefix,
+              backend: { service: { name: catalog, port: { number: 8080 } } },
+            }
+          - {
+              path: /cart,
+              pathType: Prefix,
+              backend: { service: { name: cart, port: { number: 8080 } } },
+            }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: shopper, namespace: shop }
+spec:
+  selector: { matchLabels: { app: shopper } }
+  template:
+    metadata: { labels: { app: shopper } }
+    spec:
+      containers:
+        - name: shopper
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ROLE, value: shopper }
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [python, -u, /story/story.py]
+          resources: { requests: { cpu: 20m, memory: 24Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: traefik-story } }]
