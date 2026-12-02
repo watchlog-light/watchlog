@@ -59,18 +59,43 @@ export interface Src {
   node: string | null;
   /** The status page answers (its series are there). */
   status: boolean;
+  /**
+   * How the agent tied the open connections to the pool's processes: their own sockets
+   * (servers), the workers' user (nobody else beside it runs as that user), or not at all
+   * (another process shares the user and the network: nothing is drawn).
+   */
+  attribution: 'sockets' | 'uid' | 'none' | null;
 }
 
 export async function sourceOf(ctx: PageContext): Promise<Src> {
   const s = one(ctx.row.id);
   const owner = sourceMatchers(ctx.row.target as Parameters<typeof sourceMatchers>[0]);
-  const [st, node] = await Promise.all([
+  const [st, node, attr] = await Promise.all([
     instant(ctx, `count(last_over_time(watchlog_phpfpm_processes{${s}}[1h]))`),
     owner
       ? instant(ctx, `count(last_over_time(watchlog_phpfpm_workers_running{${owner}}[1h]))`)
       : Promise.resolve([] as QuerySeries[]),
+    owner
+      ? instant(
+          ctx,
+          `max by (method) (last_over_time(watchlog_phpfpm_worker_connections_attribution{${owner}}[15m]))`,
+        )
+      : Promise.resolve([] as QuerySeries[]),
   ]);
-  return { s, node: owner && (v(node) ?? 0) > 0 ? owner : null, status: (v(st) ?? 0) > 0 };
+  const m = attr.map((r) => r.labels.method);
+  const attribution = m.includes('none')
+    ? 'none'
+    : m.includes('uid')
+      ? 'uid'
+      : m.includes('sockets')
+        ? 'sockets'
+        : null;
+  return {
+    s,
+    node: owner && (v(node) ?? 0) > 0 ? owner : null,
+    status: (v(st) ?? 0) > 0,
+    attribution,
+  };
 }
 
 // ---- Pools: one query each, every section reads them --------------------------------------
@@ -933,9 +958,11 @@ export function sankeyOf(left: Left, pools: Pool[], dests: Dest[], src: Src): Sa
   }
   const note: Text | undefined = !src.node
     ? { key: `${F}.noAgent` }
-    : left.kind === 'scripts'
-      ? { key: `${F}.scripts` }
-      : { key: `${F}.urls`, values: { name: left.nginx?.name ?? '' } };
+    : src.attribution === 'none'
+      ? { key: `${F}.unattributed` }
+      : left.kind === 'scripts'
+        ? { key: `${F}.scripts` }
+        : { key: `${F}.urls`, values: { name: left.nginx?.name ?? '' } };
   return {
     id: 'flow',
     title: `${F}.title`,

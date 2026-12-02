@@ -596,7 +596,13 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
       {
         cells: [
           `${S}.conns`,
-          (v(conns) ?? 0) > 0 ? `${S}.on` : n ? `${S}.none` : `${S}.noAgent`,
+          src.attribution === 'none'
+            ? `${S}.unattributed`
+            : (v(conns) ?? 0) > 0
+              ? `${S}.on`
+              : n
+                ? `${S}.none`
+                : `${S}.noAgent`,
           `${S}.connsGives`,
         ],
       },
