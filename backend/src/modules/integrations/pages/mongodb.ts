@@ -5,6 +5,14 @@
 // which service, does what to the server.
 import { genericPage } from './generic.js';
 import {
+  clientDrawer,
+  mongodbOnePage,
+  setupPanels,
+  statementDrawer,
+  tableDrawer,
+} from './mongodb-page.js';
+import { zoom } from './one-page.js';
+import {
   clientOf,
   dominantWait,
   MG,
@@ -16,7 +24,6 @@ import {
 import {
   busiestMember,
   clientsTab,
-  collectionPage,
   compact,
   collectionsTab,
   connsBy,
@@ -24,7 +31,6 @@ import {
   operations,
   overview,
   replicaTab,
-  shapePage,
   storageTab,
   TXN_LONG,
   unusedEverywhere,
@@ -312,28 +318,44 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
 
 export const mongodbPage: IntegrationPage = {
   id: 'mongodb',
+  onePage: true,
   tabs: [
-    { id: 'overview', title: 'integrations.mongodb.tabs.overview', panels: overview },
-    { id: 'operations', title: 'integrations.mongodb.tabs.operations', panels: operations },
-    { id: 'waits', title: 'integrations.db.tabs.waits', panels: waitsTab },
-    { id: 'clients', title: 'integrations.mongodb.tabs.clients', panels: clientsTab },
-    { id: 'replica', title: 'integrations.mongodb.tabs.replica', panels: replicaTab },
-    { id: 'collections', title: 'integrations.mongodb.tabs.collections', panels: collectionsTab },
-    { id: 'storage', title: 'integrations.mongodb.tabs.storage', panels: storageTab },
-    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
-    // One shape and one collection at their own addresses (1.4).
-    { id: 'statement', title: 'integrations.mongodb.tabs.shape', panels: shapePage, hidden: true },
+    { id: 'overview', title: 'integrations.mongodb.tabs.overview', panels: zoom(overview) },
+    { id: 'operations', title: 'integrations.mongodb.tabs.operations', panels: zoom(operations) },
+    { id: 'waits', title: 'integrations.db.tabs.waits', panels: zoom(waitsTab) },
+    { id: 'clients', title: 'integrations.mongodb.tabs.clients', panels: zoom(clientsTab) },
+    { id: 'replica', title: 'integrations.mongodb.tabs.replica', panels: zoom(replicaTab) },
     {
-      id: 'table',
-      title: 'integrations.mongodb.tabs.collection',
-      panels: collectionPage,
-      hidden: true,
+      id: 'collections',
+      title: 'integrations.mongodb.tabs.collections',
+      panels: zoom(collectionsTab),
     },
+    { id: 'storage', title: 'integrations.mongodb.tabs.storage', panels: zoom(storageTab) },
+    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',
-      panels: genericPage.tabs[0]!.panels,
+      panels: async (ctx) => [
+        ...(await setupPanels(ctx)),
+        ...(await genericPage.tabs[0]!.panels(ctx)),
+      ],
     },
+    // The page on one scroll, and what opens in its drawers: a shape and a collection (also at
+    // their 1.4 addresses, the drawer's cause above their pages) and a client.
+    { id: 'page', title: 'integrations.mongodb.tabs.page', panels: mongodbOnePage, hidden: true },
+    {
+      id: 'statement',
+      title: 'integrations.mongodb.tabs.shape',
+      panels: statementDrawer,
+      hidden: true,
+    },
+    {
+      id: 'table',
+      title: 'integrations.mongodb.tabs.collection',
+      panels: tableDrawer,
+      hidden: true,
+    },
+    { id: 'client', title: 'integrations.mongodb.tabs.client', panels: clientDrawer, hidden: true },
   ],
 
   async listMetrics({ vm, scope, ids, now }) {
@@ -386,3 +408,8 @@ export const mongodbPage: IntegrationPage = {
 };
 
 export { ms };
+
+/** The page's findings, for the page on one scroll (mongodb-page.ts). */
+export async function mongodbReasons(ctx: PageContext): Promise<Reason[]> {
+  return reasons(ctx);
+}
