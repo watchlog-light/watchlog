@@ -8,5 +8,8 @@ export default defineConfig({
     globalSetup: ['test/global-setup.ts'],
     // Integration tests share one PostgreSQL database; run files one at a time.
     fileParallelism: false,
+    // Many tests build their own instance (an org, a licence, the demo); on a busy CI runner
+    // that has taken over vitest's default 5 s (two releases in one day stopped on it).
+    testTimeout: 20_000,
   },
 });
