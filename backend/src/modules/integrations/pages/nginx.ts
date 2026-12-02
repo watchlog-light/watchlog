@@ -773,12 +773,30 @@ export async function reasons(ctx: PageContext): Promise<Reason[]> {
     out.push({
       severity: 'info',
       code: 'stub_status_missing',
-      facts: { command: STUB_SNIPPET, tried: e.stub_tried ?? null },
+      facts: { command: STUB_SNIPPET, tried: e.stub_tried ? triedWords(e.stub_tried) : null },
     });
   }
   if (!q.src.ingress && !q.src.server)
     out.push({ severity: 'info', code: 'no_http_source', facts: {} });
   return out;
+}
+
+/**
+ * The agent's probes (":80/stub_status isn't stub_status; :8080 refused the connection") as the
+ * end of "WatchLog looked at …": ":80/stub_status (isn't stub_status) and :8080 (refused the
+ * connection)". A part that isn't "place words" stays as it is.
+ */
+export function triedWords(tried: string): string {
+  const parts = tried
+    .split('; ')
+    .filter(Boolean)
+    .map((t) => {
+      const i = t.indexOf(' ');
+      return i > 0 && t.startsWith(':') ? `${t.slice(0, i)} (${t.slice(i + 1)})` : t;
+    });
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+    : (parts[0] ?? '');
 }
 
 /** The access log is read for this Nginx (1.5): the log tabs; else eBPF or ingress-nginx. */

@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { lookupEvaluator } from '../src/modules/alerts/rules.js';
-import { bursts } from '../src/modules/integrations/pages/nginx.js';
+import { bursts, triedWords } from '../src/modules/integrations/pages/nginx.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -768,5 +768,19 @@ describe('error bursts', () => {
       { upstream: 'shop/api', start: 240, end: 300, peak: 0.06, rollout: true },
       { upstream: 'shop/api', start: 60, end: 180, peak: 0.2, rollout: true },
     ]);
+  });
+});
+
+describe("the stub_status probes, as the end of 'WatchLog looked at …'", () => {
+  it('names each place with what it answered, and keeps an older agent’s text', () => {
+    expect(
+      triedWords(
+        ":80/stub_status isn't stub_status; :80/nginx_status answered 404; :8080 refused the connection",
+      ),
+    ).toBe(
+      ":80/stub_status (isn't stub_status), :80/nginx_status (answered 404) and :8080 (refused the connection)",
+    );
+    expect(triedWords(':8080 refused the connection')).toBe(':8080 (refused the connection)');
+    expect(triedWords('/stub_status, /nginx_status')).toBe('/stub_status, /nginx_status');
   });
 });
