@@ -4575,3 +4575,32 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: Nginx's page is the pilot; the other applications follow one at a time. The
   page asks one request for its sections and one per drawer. Screens under
   1024 px get 44 px targets; under 900 px the flow becomes two lists.
+
+## ADR-253: Why Nginx's requests fail, from one source
+
+- Date: 2026-12-02 · Status: accepted (1.6.1)
+- Context: on the live demo, 1.6.0's "Why it fails" said 98 % of the failures were a backend
+  answering too slowly, while the upstream's drawer said catalog.js answered 11 % of its requests
+  with 5xx itself. Both read real data, from different places: the section read only the error
+  log, which never sees a 502 a backend sends itself, and counted timeouts that Nginx had
+  retried on another server (all 432 failed requests in that window were 502s; no 504). The
+  hero's p95 (5 minutes, every request) and the chart's p95 line (2 minutes) also differed, and
+  the hero's "since" could name an earlier bad release still inside the window.
+- Decision:
+  - **One source:** the access log's tries per upstream server and their outcome (an answer, a
+    5xx the backend sent, a timeout, a failed connection, no live server), with the error log
+    naming why a connection failed and adding Nginx's own refusals (limits, worker_connections,
+    TLS handshakes, bodies too large, emerg). Shares are of every failure in the window, so the
+    hero, "Why it fails" and the upstream's and URL's drawers show the same items with the same
+    numbers. A timed-out try is marked as retried when Nginx answered fewer 504s than it timed
+    out.
+  - **Since when and why:** a failure dates from the start of its current episode (after three
+    quiet minutes), and the hero names the change before it only when the change names the
+    failing upstream, its backend or its server's port (or came within 5 minutes). Change events
+    (`POST /api/v1/events`) about the server or a backend's workload are markers on the charts.
+  - **One p95 window:** 5 minutes for the hero, the chart's lines and the upstreams; the hero's
+    number is the chart's p95 line at its end. Latency is drawn on a scale that fits its data
+    (logarithmic when it spans more than 30×), so the usual level isn't drawn at zero beside a
+    spike.
+- Consequences: the drawers start with the same causes as the page, with a link to the upstream.
+  The 1.6.0 error-log-only causes are gone from the page (the Errors view keeps its table).

@@ -150,18 +150,31 @@ The page is one scroll (1.6), top to bottom:
 - **URLs**, worst first: failing ones, then those clients give up on, then the busiest, each
   with its rate, p95 and a sparkline. **All N URL patterns** opens the whole list, searchable
   and sortable.
-- **Why it fails**, from Nginx's error log: each cause's share, in plain words, with the error
-  log's own phrase under it ("connect() failed (111) · 2,460 a minute · since 14:02").
+- **Why it fails**, from Nginx's access and error logs: a backend answering 5xx itself, a backend
+  too slow (and whether Nginx retried elsewhere, so it cost time but no error), a connection
+  refused or reset, no live server, and Nginx's own refusals (limits, worker_connections, TLS,
+  bodies too large). Each with its share of all the failures, in plain words, with the log's
+  phrase under it ("connect() failed (111) · 2,460 a minute · since 14:02"). The hero, this
+  section and the drawers say the same thing with the same shares. When a change that names the
+  failing upstream (a rollout, or a deploy or restart your scripts report to `POST
+  /api/v1/events`) came just before, the hero names it.
 - **Everything else:** Clients, Cache (only when there is one), Nginx itself and Certificates,
   each with one number, one sentence and a bar. A card turns amber or red only with a finding.
 
 The pills under the header (**Where requests go, URLs, Why it fails, Clients, Nginx itself**)
-jump to their section; they stay in view while you scroll.
+jump to their section; they stay under the top bar while you scroll, with the period you chose
+on the chart and **Reset** beside them.
+
+An upstream on a unix socket is named by what listens there (PHP-FPM and its pool, linked to its
+page when you monitor it), with the path beside it. Requests from the server itself (loopback and
+its own addresses) are "this server", never the busiest client.
 
 **Drawers.** Every row, ribbon and card opens a drawer with the details: an upstream's servers
 side by side (each with its requests, 5xx, response and connect time, or what its errors say),
 where the time goes, the URLs it serves, the cause, **Open** the workload and **Alert on this
-upstream**. The drawer is in the address, so you can send the link. Esc closes it; ↑ and ↓ move
+upstream**. A URL's drawer adds where its time goes (Nginx or the backend), its answers in the
+last hour and the clients that ask for it most. Every drawer's chart works like the page's: hover
+or the arrow keys for the values, the changes as pills, drag to choose the period. The drawer is in the address, so you can send the link. Esc closes it; ↑ and ↓ move
 to the previous or next row. **Alerts** and **Setup** (what WatchLog reads and the
 `log_format` line that adds what's missing) open the same way. The site menu in the header
 filters every section and drawer.
