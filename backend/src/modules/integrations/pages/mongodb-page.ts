@@ -27,6 +27,8 @@ import {
 import {
   addrsOf,
   causesPanel,
+  changeBefore,
+  nowLegends,
   clientMarkers,
   duration,
   flowPanel,
@@ -363,17 +365,13 @@ const worst = (r: Reason[]) => [...r].sort((a, b) => rank(b.severity) - rank(a.s
 const times = (x: number) =>
   ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][x] ?? `${x}`;
 
-/** The red change just before the moment a finding began, if any (a rollout, an event). */
-const changeBefore = (markers: Marker[], now: number) =>
-  markers.filter((m) => m.severity === 'critical' && m.at <= now).at(-1);
-
 export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
   const n = numbers(d);
   const bad = worst(d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning'));
   const scan = scanStory(d);
   if (scan) {
     const x = d.p95 && d.p95Usual ? Math.round(d.p95 / d.p95Usual) : 0;
-    const change = changeBefore(markers, d.now);
+    const change = changeBefore(markers, d.now, scan.who);
     const who = scan.who ? short(scan.who) : null;
     const cause: Text[] = [
       {
@@ -626,9 +624,14 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
   const cp = cachePct(d.cache);
   // Running: one shape reading a whole collection, else the shape with the most time.
   if (share('running') > 0) {
-    const top = [...d.stats.values()]
-      .filter((s) => s.seconds > 0)
-      .sort((a, b) => (b.share ?? 0) - (a.share ?? 0))[0];
+    // A shape is named only when running is a real part of the time (5%), so the words match
+    // the share; its share is of the operations' time.
+    const top =
+      share('running') >= 0.05
+        ? [...d.stats.values()]
+            .filter((s) => s.seconds > 0)
+            .sort((a, b) => (b.share ?? 0) - (a.share ?? 0))[0]
+        : undefined;
     const scanning = scan && scan.shape ? scan : null;
     items.push({
       id: 'running',
@@ -1062,7 +1065,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
           },
         ]
       : []),
-    ...base,
+    ...nowLegends(E, base),
   ];
 }
 

@@ -31,6 +31,8 @@ import {
   catalogTables,
   causesPanel,
   compact,
+  changeBefore,
+  nowLegends,
   clientMarkers,
   duration,
   flowPanel,
@@ -392,6 +394,24 @@ const worst = (r: Reason[]) =>
       (a.severity === 'critical' ? 2 : a.severity === 'warning' ? 1 : 0),
   );
 
+/** "It began after “…” at 15:56.": the change as the chart's pill names it. */
+const afterOf = (m: Marker | undefined): Text[] =>
+  !m
+    ? []
+    : m.kind === 'rollout'
+      ? [
+          {
+            key: `${P}.hero.afterRollout`,
+            values: { name: String(m.text.values?.name ?? ''), changeAt: m.at },
+          },
+        ]
+      : [
+          {
+            key: `${P}.hero.after`,
+            values: { change: String(m.text.values?.title ?? ''), changeAt: m.at },
+          },
+        ];
+
 export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
   const n = numbers(d);
   const bad = worst(d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning'));
@@ -415,23 +435,14 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
       key: `${P}.hero.lockWaiting`,
       values: { n: lock.waiting, longest: duration(lock.longest) },
     });
-    const change = markers
-      .filter(
-        (m) =>
-          m.severity === 'critical' &&
-          m.text.key !== `${P}.marker.lock` &&
-          m.at <= d.now &&
-          (!idleSince || m.at <= idleSince + 120),
-      )
-      .at(-1);
-    if (change)
-      cause.push({
-        key: `${P}.hero.after`,
-        values: {
-          change: String(change.text.values?.title ?? change.text.values?.name ?? ''),
-          changeAt: change.at,
-        },
-      });
+    // The change before the transaction began (else before it went idle).
+    const began = lock.txn
+      ? d.now - lock.txn.age
+      : lock.root.xact
+        ? d.now - lock.root.xact
+        : (idleSince ?? d.now);
+    const change = changeBefore(markers, Math.min(began, d.now), lock.holder.name);
+    cause.push(...afterOf(change));
     return heroPanel({
       e: E,
       severity: lock.longest > 60 || lockReason.severity === 'critical' ? 'critical' : 'warning',
@@ -445,8 +456,6 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
   const leak = bad.find((r) => r.code === 'connection_leak');
   const near = bad.find((r) => r.code === 'connections_near_max');
   if (leak || near) {
-    const who = leak ? clientOf(d.owners, '', '') : null;
-    void who;
     const holder = leak
       ? [...d.owners.values()].find((o) => o.name === (leak.facts.who ?? null))
       : undefined;
@@ -465,6 +474,13 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
                 pct: leak.facts.pct ?? null,
               },
             },
+            ...afterOf(
+              changeBefore(
+                markers,
+                d.now - Number(leak.facts.idleFor ?? 0),
+                String(leak.facts.who ?? ''),
+              ),
+            ),
           ]
         : [
             {
@@ -737,8 +753,6 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
   const share = (w: string) => (d.waits.by[w] ?? 0) / total;
   const lock = lockStory(d);
   const items: CauseItem[] = [];
-  const topBy = (pred: (st: StatementStats) => boolean) =>
-    [...d.stats.values()].filter(pred).sort((a, b) => (b.share ?? 0) - (a.share ?? 0))[0];
   const text = (id: string | undefined) =>
     id ? (d.facts.get(id)?.text ?? `queryid ${id}`).slice(0, 80) : null;
   // Locks: who holds it and since when.
@@ -795,8 +809,12 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
     });
   }
   // Running: the statement with the most time; its index hint when it has one.
+  // Its words match its share: a statement is named only when running is a real part of the
+  // time (5%), among the statements that don't wait on a lock, with its share of their time.
   if (share('cpu') > 0) {
-    const top = topBy((s) => s.seconds > 0);
+    const free = [...d.stats.values()].filter((s) => s.seconds > 0 && !d.locked.has(s.id));
+    const freeTotal = free.reduce((a, s) => a + s.seconds, 0);
+    const top = share('cpu') >= 0.05 ? free.sort((a, b) => b.seconds - a.seconds)[0] : undefined;
     const idx = top ? missingIndex(E, d.facts.get(top.id), d.scans) : null;
     items.push({
       id: 'cpu',
@@ -805,7 +823,10 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
       text: idx
         ? { key: `${P}.why.cpu.index`, values: { name: text(top!.id), table: idx.table } }
         : top
-          ? { key: `${P}.why.cpu.top`, values: { name: text(top.id), pct: pct(top.share ?? 0) } }
+          ? {
+              key: `${P}.why.cpu.top`,
+              values: { name: text(top.id), pct: pct(top.seconds / freeTotal) },
+            }
           : { key: `${P}.why.cpu.short` },
       phrase: `${P}.why.cpu.phrase`,
       severity: idx ? 'warning' : 'info',
@@ -1133,7 +1154,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
         { id: 'share', labelKey: `${P}.drawer.share`, value: st?.share ?? null, unit: 'ratio' },
       ],
     },
-    ...base,
+    ...nowLegends(E, base),
   ];
 }
 

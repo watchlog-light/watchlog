@@ -1015,6 +1015,7 @@ async function deepReasons(
           holder: owners.has(String(leak.addr ?? '')) ? who.name : null,
           n: Number(leak.connections),
           idle: deep.duration(Number(leak.idle_min)),
+          idleFor: Number(leak.idle_min),
           pct: Math.round((c / m) * 100),
         },
         ...(who.link && (who.link.kind === 'workload' || who.link.kind === 'container')

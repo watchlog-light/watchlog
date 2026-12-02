@@ -142,16 +142,39 @@ export function verbOf(text: string): { method?: string; name: string } {
   )
     return { name: text.trim() };
   // A MongoDB shape with no filter is "insert · shop.events": the collection alone.
-  // MySQL's digest text spaces every token (`stock` . `qty` , COUNT ( * )): a row reads it plain.
-  const rest = m[2]!
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^·\s*/, '')
-    .replace(/`/g, '')
-    .replace(/ ([,.)]) ?/g, (_, c: string) => (c === '.' ? '.' : `${c} `))
-    .replace(/\( /g, '(')
-    .trim();
+  const rest = statementText(m[2]!).replace(/^·\s*/, '');
   return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: tableFirst(verb, rest) };
+}
+
+// Words a "(" follows that are not a function's name: "IN (", "VALUES (", "AND (".
+const NOT_CALLS = new Set(
+  'IN VALUES AND OR NOT ON AS EXISTS USING WHERE SET BY SELECT FROM JOIN INTO ANY ALL WITH WHEN THEN ELSE CASE'.split(
+    ' ',
+  ),
+);
+
+/**
+ * A statement's text as one reads it, whole (a drawer's title). MySQL's digest spaces every
+ * token and quotes names (`SELECT TYPE , COUNT ( * ) FROM `shop` . `events``); this joins them
+ * back: "SELECT TYPE, COUNT(*) FROM shop.events". A function keeps its "(", a table's column
+ * list ("INTO EVENTS (TYPE, …)") keeps its space. A multi-row insert's "/* , ... *\/" goes.
+ */
+export function statementText(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\/\*[^*]*\*\/\s*/g, ' ')
+    .replace(/`/g, '')
+    .replace(/ ?([,.)]) ?/g, (_, c: string) => (c === '.' ? '.' : `${c} `))
+    .replace(/\( /g, '(')
+    .replace(/\b([A-Z_][A-Z0-9_]*) \(/g, (all, w: string, at: number, s: string) =>
+      NOT_CALLS.has(w) || /\b(INTO|TABLE|JOIN|FROM|UPDATE) [\w.]*$/.test(s.slice(0, at))
+        ? all
+        : `${w}(`,
+    )
+    .replace(/ +\)/g, ')')
+    .replace(/\) ([,)])/g, ')$1')
+    .replace(/ +/g, ' ')
+    .trim();
 }
 
 /**
@@ -267,7 +290,16 @@ export function rowsPanel(
         ],
         ...(pill.severity && pill.severity !== 'info' ? { severity: pill.severity } : {}),
         spark: sparks.get(id) ?? [],
-        link: { kind: 'item', tab: 'statement', id, name: name.slice(0, 60) } as Link,
+        // The whole statement: the drawer's title (the row shows the table first).
+        link: {
+          kind: 'item',
+          tab: 'statement',
+          id,
+          name: `${method ? `${method} ` : ''}${statementText(f?.text ?? id).replace(/^[A-Za-z]+\s+/, '')}`.slice(
+            0,
+            240,
+          ),
+        } as Link,
       };
     }),
   };
@@ -622,22 +654,40 @@ export async function clientMarkers(
     .execute();
   const out: Marker[] = [];
   const seen = new Set<string>();
+  // A change rolled out again (the same service, the same title) is one marker at its latest
+  // time that names the first: the chart's pills then show the change a finding began after,
+  // and not an earlier copy of it. Rows come newest first, so the last one seen is the first.
+  const titleOf = (r: (typeof rows)[number]) =>
+    (
+      (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
+        title?: string;
+      } | null
+    )?.title ?? '';
+  const firstOf = new Map<string, number>();
+  for (const r of rows)
+    if (r.kind === 'external')
+      firstOf.set(`${r.target}\u0000${titleOf(r)}`, Math.floor(new Date(r.ts).getTime() / 1000));
   for (const r of rows) {
     const name = targets.get(r.target)!;
     const at = Math.floor(new Date(r.ts).getTime() / 1000);
-    const d = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
-      title?: string;
-    } | null;
-    const k = `${name}/${r.kind === 'external' ? at : Math.floor(at / (w.step * 2))}`;
+    const title = r.kind === 'external' ? titleOf(r) : '';
+    const k =
+      r.kind === 'external'
+        ? `${r.target}\u0000${title}`
+        : `${name}/${Math.floor(at / (w.step * 2))}`;
     if (seen.has(k)) continue;
     seen.add(k);
     const severity: Severity = sick.has(name) ? 'critical' : 'info';
+    const first = firstOf.get(k);
     out.push(
       r.kind === 'external'
         ? {
             at,
             kind: 'event',
-            text: { key: `${W}.marker.event`, values: { title: d?.title ?? '', at } },
+            text:
+              first !== undefined && first < at
+                ? { key: `${W}.marker.again`, values: { title, at, firstAt: first } }
+                : { key: `${W}.marker.event`, values: { title, at } },
             severity,
           }
         : {
@@ -649,6 +699,52 @@ export async function clientMarkers(
     );
   }
   return out.sort((a, b) => a.at - b.at).slice(-12);
+}
+
+/**
+ * The change a finding began after: the latest red rollout or event at or before `until` (the
+ * moment the finding began, with two minutes' slack), the culprit's own first. The same marker
+ * the chart draws, so the hero and the pill name one event at one time.
+ */
+export function changeBefore(
+  markers: Marker[],
+  until: number,
+  who?: string | null,
+): Marker | undefined {
+  const red = markers.filter(
+    (m) =>
+      m.severity === 'critical' &&
+      (m.kind === 'event' || m.kind === 'rollout') &&
+      !m.text.key.endsWith('.marker.lock') &&
+      m.at <= until + 120,
+  );
+  const name = who ? short(who).toLowerCase() : null;
+  const says = (m: Marker) =>
+    !!name &&
+    (String(m.text.values?.name ?? '').toLowerCase() === name ||
+      String(m.text.values?.title ?? '')
+        .toLowerCase()
+        .startsWith(`${name} `));
+  return red.filter(says).at(-1) ?? red.at(-1);
+}
+
+/**
+ * A statement drawer's charts under its numbers: the numbers are the last 15 minutes (the
+ * row's), a chart's legend is its last point. The mean and calls legends say "now", so the two
+ * values name what they are.
+ */
+export function nowLegends<T extends { id: string; kind: string }>(e: Engine, panels: T[]): T[] {
+  const W = wordsOf(e);
+  const now: Record<string, string> = {
+    mean: `${W}.drawer.meanNow`,
+    calls: `${W}.drawer.callsNow`,
+  };
+  return panels.map((p) => {
+    const key = now[p.id];
+    const series = (p as { series?: { nameKey?: string }[] }).series;
+    if (!key || p.kind !== 'line' || !series?.length) return p;
+    return { ...p, series: series.map((x, i) => (i === 0 ? { ...x, nameKey: key } : x)) };
+  });
 }
 
 // ---------------------------------------------------------------------------- queries

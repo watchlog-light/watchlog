@@ -14,7 +14,9 @@ import {
 } from '../src/modules/integrations/pages/db-deep.js';
 import {
   catalogTables,
+  changeBefore,
   flowPanel,
+  statementText,
   verbOf,
   worstFirst,
 } from '../src/modules/integrations/pages/db-page.js';
@@ -98,6 +100,35 @@ describe('the statements, worst first', () => {
       'events WHERE created_at > ?',
     );
   });
+  it('reads a statement whole for its drawer’s title, from MySQL’s digests as recorded', () => {
+    // Digests from the demo's MySQL (performance_schema.events_statements_summary_by_digest).
+    const cases: [string, string][] = [
+      [
+        'SELECT TYPE , COUNT ( * ) FROM EVENTS WHERE `created_at` > NOW ( ) - INTERVAL ? SQL_TSI_DAY GROUP BY TYPE',
+        'SELECT TYPE, COUNT(*) FROM EVENTS WHERE created_at > NOW() - INTERVAL ? SQL_TSI_DAY GROUP BY TYPE',
+      ],
+      [
+        'INSERT INTO EVENTS ( TYPE , `created_at` , `size` ) VALUES ( ? , NOW ( ) - INTERVAL ? SQL_TSI_SECOND , ? )',
+        'INSERT INTO EVENTS (TYPE, created_at, size) VALUES (?, NOW() - INTERVAL ? SQL_TSI_SECOND, ?)',
+      ],
+      ['INSERT INTO `products` VALUES (...) /* , ... */', 'INSERT INTO products VALUES (...)'],
+      ['SELECT COUNT ( * ) FROM `shop` . `events`', 'SELECT COUNT(*) FROM shop.events'],
+      [
+        'UPDATE `stock` SET `qty` = `qty` - ? WHERE `sku` = ?',
+        'UPDATE stock SET qty = qty - ? WHERE sku = ?',
+      ],
+      [
+        'SELECT * FROM `orders` WHERE `id` IN ( ? , ? ) AND ( `a` = ? OR `b` = ? )',
+        'SELECT * FROM orders WHERE id IN (?, ?) AND (a = ? OR b = ?)',
+      ],
+      // PostgreSQL's text stays as written.
+      [
+        "SELECT o.id, count(*) FROM orders o JOIN items i ON i.order_id = o.id WHERE o.created_at > now() - interval '1 day'",
+        "SELECT o.id, count(*) FROM orders o JOIN items i ON i.order_id = o.id WHERE o.created_at > now() - interval '1 day'",
+      ],
+    ];
+    for (const [digest, plain] of cases) expect(statementText(digest)).toBe(plain);
+  });
   it('finds a statement’s tables in the catalog, by full name or last part, in any case', () => {
     const catalog = [
       { id: 'shop/public.stock', names: ['public.stock', 'stock'] },
@@ -107,6 +138,47 @@ describe('the statements, worst first', () => {
       catalogTables('UPDATE STOCK SET qty = 1; INSERT INTO public.orders VALUES ($1)', catalog),
     ).toEqual(['shop/public.stock', 'shop/public.orders']);
     expect(catalogTables('SELECT 1', catalog)).toEqual([]);
+  });
+});
+
+describe('the change a finding began after', () => {
+  const ev = (at: number, title: string, severity = 'critical') => ({
+    at,
+    kind: 'event' as const,
+    text: { key: 'integrations.postgres.page.marker.event', values: { title, at } },
+    severity: severity as 'critical',
+  });
+  const ro = (at: number, name: string) => ({
+    at,
+    kind: 'rollout' as const,
+    text: { key: 'integrations.postgres.page.marker.rollout', values: { name, at } },
+    severity: 'critical' as const,
+  });
+  const lock = {
+    at: 1000,
+    kind: 'event' as const,
+    text: { key: 'integrations.postgres.page.marker.lock', values: { name: 'inventory-sync' } },
+    severity: 'critical' as const,
+  };
+
+  it('is the culprit’s latest change before the finding began, not a later one of another', () => {
+    const ms = [
+      ev(100, 'inventory-sync 2.4.0 rolled out'),
+      ev(700, 'inventory-sync 2.4.1 rolled out'),
+      ev(950, 'inventory-sync 2.4.0 rolled out'),
+      lock,
+      ro(1050, 'checkout-api'),
+      ev(1500, 'inventory-sync 2.4.1 rolled out'),
+    ];
+    expect(changeBefore(ms, 1000, 'shop/inventory-sync')?.at).toBe(950);
+    // Without a culprit: the latest red change in the slack, never the lock itself.
+    expect(changeBefore(ms, 1000)?.at).toBe(1050);
+    expect(changeBefore([lock], 1000)).toBeUndefined();
+  });
+
+  it('skips a change that did not touch a client with a finding', () => {
+    expect(changeBefore([ev(900, 'catalog-api 1.2', 'info')], 1000)).toBeUndefined();
+    expect(changeBefore([ro(900, 'report-worker')], 1000, 'shop/report-worker')?.at).toBe(900);
   });
 });
 
@@ -498,6 +570,33 @@ describe('the PostgreSQL page on one scroll', () => {
       },
     ]);
     await story(k8s.id, id, true);
+    // The demo's loop: 2.4.0 broke it, 2.4.1 fixed it, 2.4.0 came back a minute before the
+    // transaction began; checkout-api rolled out while it waited.
+    const org = await ctx.db
+      .selectFrom('clusters')
+      .select('org_id')
+      .where('id', '=', k8s.id)
+      .executeTakeFirstOrThrow();
+    const change = (ago: number, target: string, kind: string, title?: string) => ({
+      id: newId(),
+      cluster_id: k8s.id,
+      org_id: org.org_id,
+      kind,
+      target,
+      namespace: 'shop',
+      details: JSON.stringify(title ? { what: 'deploy', title } : { from: '1', to: '2' }),
+      ts: new Date(NOW - ago),
+    });
+    const bad = 'inventory-sync 2.4.0 rolled out: the batch sync keeps its transaction open';
+    await ctx.db
+      .insertInto('change_markers')
+      .values([
+        change(21 * MIN, 'Deployment/shop/inventory-sync', 'external', bad),
+        change(11 * MIN, 'Deployment/shop/inventory-sync', 'external', 'inventory-sync 2.4.1'),
+        change(7 * MIN, 'Deployment/shop/inventory-sync', 'external', bad),
+        change(5 * MIN, 'Deployment/shop/checkout-api', 'rollout'),
+      ])
+      .execute();
 
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.onePage).toBe(true);
@@ -528,6 +627,26 @@ describe('the PostgreSQL page on one scroll', () => {
     });
     expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/Deployment/inventory-sync' });
     expect(hero.target).toBe('causes');
+    // The change it began after is the holder's latest before the transaction, and the chart
+    // draws that one event once, at the same time, naming the first time it rolled out.
+    const now = Math.floor(NOW / 1000);
+    const after = hero.cause.find((c) => c.key === 'integrations.postgres.page.hero.after')!;
+    expect(after.values).toEqual({ change: bad, changeAt: now - 7 * 60 });
+    const markers = (
+      kind(page, 'chart') as unknown as {
+        markers: { at: number; text: { key: string; values: Record<string, unknown> } }[];
+      }
+    ).markers.filter((m) => m.text.values.title === bad);
+    expect(markers).toEqual([
+      expect.objectContaining({
+        at: now - 7 * 60,
+        severity: 'critical',
+        text: {
+          key: 'integrations.postgres.page.marker.again',
+          values: { title: bad, at: now - 7 * 60, firstAt: now - 21 * 60 },
+        },
+      }),
+    ]);
     const blocked = hero.numbers.find((n) => n.id === 'blocked')!.value;
     expect(blocked).toBe(8);
     expect(hero.numbers.find((n) => n.id === 'connections')).toMatchObject({ value: 21, of: 100 });
@@ -545,6 +664,14 @@ describe('the PostgreSQL page on one scroll', () => {
     expect(causes.items[0]!.text.values).toMatchObject({ name: 'inventory-sync', n: blocked });
     expect(causes.items[0]!.link).toMatchObject({ tab: 'blocking', id: '900' });
     expect(causes.items.at(-1)!.id).toBe('other');
+    // Running names a statement only when it is a real part of the time, and never the one
+    // that waits on the lock: its words match its share.
+    const cpu = causes.items.find((x) => x.id === 'cpu') as
+      { share: number; text: { key: string; values?: Record<string, unknown> } } | undefined;
+    if (cpu) {
+      if (cpu.share < 0.05) expect(cpu.text.key).toBe('integrations.postgres.page.why.cpu.short');
+      expect(String(cpu.text.values?.name ?? '')).not.toMatch(/^UPDATE stock/);
+    }
 
     // Who uses what: checkout on stock, report-cron on events, the holder red.
     const flow = kind(page, 'sankey') as unknown as {
@@ -618,7 +745,6 @@ describe('the PostgreSQL page on one scroll', () => {
     expect(setup[0]).toMatchObject({ id: 'reads', kind: 'table' });
 
     // Dragged to before the lock: calm, the same four numbers, no red.
-    const now = Math.floor(NOW / 1000);
     const before = await panels(id, `tab=page&from=${now - 40 * 60}&to=${now - 20 * 60}`);
     expect(before.find((p) => p.kind === 'causes')).toBeTruthy();
     const calmCauses = kind(before, 'causes') as unknown as {
