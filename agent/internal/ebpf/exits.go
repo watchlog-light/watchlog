@@ -168,3 +168,19 @@ func (e *Exits) ScopeTo(ids []uint64) error {
 	}
 	return e.objs.ExitFilter.Put(uint32(0), on)
 }
+
+// splitArgs splits a NUL-separated command line.
+func splitArgs(b []byte) []string {
+	var out []string
+	start := 0
+	for i, c := range b {
+		if c == 0 {
+			out = append(out, string(b[start:i]))
+			start = i + 1
+		}
+	}
+	if start < len(b) {
+		out = append(out, string(b[start:]))
+	}
+	return out
+}

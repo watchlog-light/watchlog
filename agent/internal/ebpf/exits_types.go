@@ -44,19 +44,3 @@ type ExecEvent struct {
 	// Args is the command line, cut at 256 bytes.
 	Args []string
 }
-
-// splitArgs splits a NUL-separated command line.
-func splitArgs(b []byte) []string {
-	var out []string
-	start := 0
-	for i, c := range b {
-		if c == 0 {
-			out = append(out, string(b[start:i]))
-			start = i + 1
-		}
-	}
-	if start < len(b) {
-		out = append(out, string(b[start:]))
-	}
-	return out
-}
