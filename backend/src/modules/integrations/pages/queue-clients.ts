@@ -126,8 +126,9 @@ export async function clientDrawer(
                 values: stateValues(row, ctx.now),
               },
               ...(row.severity ? { severity: row.severity } : {}),
+              // The drawer's card shows the first three rows: the traffic each way and what
+              // the client mostly does; the connections opened are in the drawer's own line.
               rows: [
-                { labelKey: `${P}.client.opened`, value: row.connections, unit: 'count' },
                 { labelKey: `${P}.client.sends`, value: row.sends, unit: 'bytes_per_second' },
                 {
                   labelKey: `${P}.client.receives`,
@@ -139,6 +140,7 @@ export async function clientDrawer(
                   value: null,
                   text: { key: `${P}.client.role.${row.mostly ?? 'unknown'}` },
                 },
+                { labelKey: `${P}.client.opened`, value: row.connections, unit: 'count' },
               ],
             },
           ]

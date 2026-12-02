@@ -476,6 +476,19 @@ describe('the RabbitMQ page', () => {
     const flow = page[2] as unknown as { pairs: boolean; middle: { id: string }[] };
     expect(flow.pairs).toBe(false);
     expect(flow.middle.map((n) => n.id)).toContain('orders');
+    // A client's drawer card: the bytes each way and what it mostly does come first (the
+    // drawer's card shows three rows); the connections opened follow.
+    const left = (page[2] as unknown as { left: { id: string }[] }).left;
+    expect(left.length).toBeGreaterThan(0);
+    const client = (await tabOf(id)(
+      `client&client=${encodeURIComponent(left[0]!.id)}`,
+    )) as unknown as { id: string; items?: { rows: { labelKey: string }[] }[] }[];
+    const card = client.find((p) => p.id === 'client');
+    expect(card?.items?.[0]!.rows.slice(0, 3).map((r) => r.labelKey.split('.').pop())).toEqual([
+      'sends',
+      'receives',
+      'mostly',
+    ]);
 
     // The badge follows the worst finding: critical on the page, in the list and over MCP,
     // with that finding as the reason it is.
