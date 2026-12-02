@@ -12,9 +12,10 @@ allowBuilds:
 overrides:
   # GHSA-g3hv-75wg-m249: denial of service through globparts amplification;
   # GHSA-cf2h-pxjq-68xw: quadratic compile time for long wildcard patterns (11.0.0-11.0.6).
-  'minimatch@>=7.0.0 <11.0.7': 11.0.7
-  # GHSA-3g3m-2fjr-6pw4: AbortSignal cancellation bypass.
-  'glob@>=9.0.0 <14.0.2': 14.0.2
+  # 11.0.8: the next minimatch advisory (Dependabot, 1.7).
+  'minimatch@>=7.0.0 <11.0.8': 11.0.8
+  # GHSA-3g3m-2fjr-6pw4: AbortSignal cancellation bypass; 14.0.6: the next glob advisory (1.7).
+  'glob@>=9.0.0 <14.0.6': 14.0.6
 # Advisories with no fixed release yet that nothing WatchLog runs or ships can reach.
 # Remove each once a patched release exists (then override it as above).
 auditConfig:
