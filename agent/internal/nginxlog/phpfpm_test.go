@@ -3,6 +3,7 @@
 package nginxlog
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -175,6 +176,22 @@ func TestWorkerSocketsAttributeExactly(t *testing.T) {
 	}
 	if sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="sockets"`) != 1 {
 		t.Errorf("attribution: %v", m)
+	}
+}
+
+// A node agent may list a worker's fds but not read them (no ptrace access): that falls
+// back to the user, not to "no connections".
+func TestUnreadableWorkerSocketsFallBackToUser(t *testing.T) {
+	pod := "0::/kubepods/burstable/pod1f2e3d4c-0000-4000-8000-000000000001/" + strings.Repeat("a", 64)
+	proc, c, mk := fakeFPM(t)
+	mk(100, 1, "php-fpm: master process (/usr/local/etc/php-fpm.conf)", "0", pod)
+	mk(101, 100, "php-fpm: pool www", "82", pod, "12550501")
+	readLink = func(string) (string, error) { return "", fs.ErrPermission }
+	t.Cleanup(func() { readLink = os.Readlink })
+	m := connsOf(t, proc, c)
+	if sum(m, "watchlog_phpfpm_worker_connections", `dest="172.27.0.2:3306"`) != 5 ||
+		sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="uid"`) != 1 {
+		t.Errorf("unreadable fds: %v", m)
 	}
 }
 

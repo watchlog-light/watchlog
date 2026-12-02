@@ -5,6 +5,8 @@ package nginxlog
 import (
 	"bufio"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -541,8 +543,13 @@ func WorkerConnections(rows []SockRow, owner func(SockRow) (string, bool)) map[[
 	return out
 }
 
+// readLink is os.Readlink; tests stand in for a kernel that refuses it.
+var readLink = os.Readlink
+
 // socketInodes lists the sockets a process has open ("socket:[123]" in /proc/<pid>/fd).
 // Another user's fds need ptrace access: servers (the agent runs as root), not a node agent.
+// A node agent with CAP_DAC_READ_SEARCH can list the directory but not read its links: that
+// is "can't tell", not "no sockets".
 func socketInodes(proc string, pid int) (map[string]bool, bool) {
 	dir := filepath.Join(proc, strconv.Itoa(pid), "fd")
 	ents, err := os.ReadDir(dir)
@@ -551,7 +558,10 @@ func socketInodes(proc string, pid int) (map[string]bool, bool) {
 	}
 	out := map[string]bool{}
 	for _, e := range ents {
-		l, err := os.Readlink(filepath.Join(dir, e.Name()))
+		l, err := readLink(filepath.Join(dir, e.Name()))
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, false
+		}
 		if err != nil {
 			continue
 		}
