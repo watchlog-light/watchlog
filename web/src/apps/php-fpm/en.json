@@ -61,7 +61,9 @@
           "holdFull": "Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
           "why": {
             "database": "Slow requests wait in {fn} on the database {name}.",
+            "databaseAny": "Slow requests wait in {fn} on a database.",
             "network": "Slow requests wait in {fn} on {name}.",
+            "networkAny": "Slow requests wait in {fn} on the network.",
             "sleep": "Slow requests sleep in {fn}.",
             "php": "Slow requests are busy in PHP itself ({fn}).",
             "hold": "Its workers hold connections to {name}.",

@@ -76,6 +76,8 @@ describe("PHP-FPM's page", () => {
     for (const k of [
       'hero.outOfWorkers',
       'hero.nearlyOut',
+      'hero.why.databaseAny',
+      'hero.why.networkAny',
       'flow.unattributed',
       'setup.unattributed',
     ])
