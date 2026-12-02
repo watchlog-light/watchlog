@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { clock } from '@/lib/app-page';
+import { clock, textValues } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Why requests fail (1.6, ADR-252; the design's causes): one proportional bar, then each
@@ -16,7 +16,7 @@ const props = defineProps<{
   shortKey: (id: string) => string;
 }>();
 const emit = defineEmits<{ open: [id: string] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const segColor = (it: Causes['items'][number], i: number) =>
   it.severity === 'critical'
@@ -59,9 +59,10 @@ const items = computed(() =>
       const [before, after] = has ? s.split(MARK) : [s, ''];
       text = { before: before ?? '', name: has ? name : null, after: after ?? '' };
     }
+    // A part that isn't a key is the evidence itself ("3 of 4 replicas"), shown as is.
     const phrase = it.phrase
       .split('|')
-      .map((k) => t(k))
+      .map((k) => (te(k) ? t(k) : k))
       .join(' · ');
     const parts = [phrase];
     if (it.perMinute !== null && it.id !== 'rest')
@@ -114,7 +115,9 @@ const items = computed(() =>
           >{{ pct(c.it.share) }}</span
         >
         <span class="flex min-w-0 flex-auto flex-col gap-[3px]">
-          <span class="text-[15px] font-semibold text-page-text">{{ $t(c.it.title.key) }}</span>
+          <span class="text-[15px] font-semibold text-page-text">{{
+            $t(c.it.title.key, textValues(c.it.title.values))
+          }}</span>
           <span class="text-13 leading-[1.45] text-page-muted"
             >{{ c.text.before
             }}<b v-if="c.text.name" class="font-bold text-page-text">{{ c.text.name }}</b
