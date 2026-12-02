@@ -2267,6 +2267,10 @@
                           "type": "string",
                           "description": "'generic' until the type's own pages land"
                         },
+                        "onePage": {
+                          "type": "boolean",
+                          "description": "The page on one scroll: its sections come from tab=page"
+                        },
                         "tabs": {
                           "type": "array",
                           "items": {
