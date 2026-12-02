@@ -151,7 +151,7 @@ COMPOSE
   docker compose -f ~/demo-compose/compose.yaml up -d --quiet-pull >/dev/null 2>&1'
 docker_agent() { # token via stdin
   limactl shell "$vm" bash -c "cd ~ && t=\$(cat) && docker rm -f watchlog-agent >/dev/null 2>&1; docker run -d --name watchlog-agent --restart unless-stopped \
-    --pid host --user 0:65532 --cap-drop ALL --cap-add BPF --cap-add PERFMON --security-opt no-new-privileges \
+    --pid host --user 0:65532 --cap-drop ALL --cap-add BPF --cap-add PERFMON --cap-add SYS_PTRACE --cap-add DAC_READ_SEARCH --cap-add SYS_RESOURCE --security-opt no-new-privileges \
     -v /var/run/docker.sock:/var/run/docker.sock:ro -v /proc:/host/proc:ro -v /sys:/host/sys:ro -v /:/host/root:ro,rslave \
     -v watchlog-agent-state:/var/lib/watchlog-agent -e WATCHLOG_TOKEN=\"\$t\" -e WATCHLOG_ENDPOINT=$endpoint \
     ghcr.io/watchlog-light/agent:demo --mode=docker >/dev/null"

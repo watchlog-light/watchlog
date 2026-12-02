@@ -355,7 +355,9 @@ describe('the install code and its manifest (Cloud)', () => {
       'WATCHLOG_ENDPOINT: "https://ingest.watchlog.example"',
     );
     expect(created.install.compose).toContain('image: "ghcr.io/watchlog-light/agent:0.6.0"');
-    expect(created.install.compose).toContain('cap_add: [BPF, PERFMON]');
+    expect(created.install.compose).toContain(
+      'cap_add: [BPF, PERFMON, SYS_PTRACE, DAC_READ_SEARCH, SYS_RESOURCE]',
+    );
   });
 
   it('Community has no /install.yaml, no first-week card and no funnel', async () => {

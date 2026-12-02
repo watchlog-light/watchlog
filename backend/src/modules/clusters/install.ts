@@ -136,7 +136,8 @@ export function dockerComposeSnippet({
     '    pid: host',
     '    user: "0:65532"',
     '    cap_drop: [ALL]',
-    '    cap_add: [BPF, PERFMON]',
+    // As the docker run command: eBPF, and reading workers that run as another user (PHP-FPM).
+    '    cap_add: [BPF, PERFMON, SYS_PTRACE, DAC_READ_SEARCH, SYS_RESOURCE]',
     '    security_opt: [no-new-privileges]',
     '    volumes:',
     '      - /var/run/docker.sock:/var/run/docker.sock:ro',
