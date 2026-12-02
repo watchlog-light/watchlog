@@ -10,6 +10,7 @@ import { endedClients, lastConsumedAt, queueGrowth } from './rabbitmq.js';
 import { esc, queueRows, watermarkIn } from './rabbitmq-queues.js';
 import { aligned, P, rateWindow } from './rabbitmq-tabs.js';
 import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { ONE_MOMENT } from './queue-clients.js';
 import type {
   CausePanel,
   Panel,
@@ -333,6 +334,7 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       consLine[0]?.points ?? [],
       busyLine[0]?.points ?? [],
       ended,
+      lostAt,
     ),
     cause,
     facts,
@@ -404,21 +406,29 @@ export async function timeline(
   consumers: Point[],
   busy: Point[],
   ended: Awaited<ReturnType<typeof endedClients>>,
+  lostAt: number | null = null,
 ): Promise<TimelinePanel> {
   const from = ctx.now / 1000 - ctx.range;
   const events: TimelinePanel['events'] = [];
   let prev: number | null = null;
+  let lastDrop: TimelinePanel['events'][number] | null = null;
   for (const [t, v] of consumers) {
     if (v === null) continue;
-    if (prev !== null && v !== prev)
-      events.push({
+    if (prev !== null && v !== prev) {
+      const e: TimelinePanel['events'][number] = {
         at: t,
         text: { key: `${P}.event.consumers`, values: { from: prev, to: v } },
         sourceKey: `${P}.source.rabbitmq`,
         severity: v === 0 ? 'critical' : v < prev ? 'warning' : 'ok',
-      });
+      };
+      events.push(e);
+      if (v === 0) lastDrop = e;
+    }
     prev = v;
   }
+  // The drop the hero and the chart date: the same time, whatever this chart's step.
+  if (lastDrop && lostAt !== null && Math.abs(lastDrop.at - lostAt) <= ONE_MOMENT)
+    lastDrop.at = lostAt;
   let wasBusy = false;
   for (const [t, v] of busy) {
     if (v === null) continue;

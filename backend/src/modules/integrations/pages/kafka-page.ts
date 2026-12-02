@@ -24,6 +24,9 @@ import {
   changeMarkers,
   clientDrawer,
   clientId,
+  lostLine,
+  lostMarker,
+  ONE_MOMENT,
   shortName,
   stateValues,
   type ClientRow,
@@ -453,7 +456,17 @@ export async function kafkaData(
   let lost: KafkaData['lost'] = null;
   if (gone) {
     const group = String(gone.facts.group ?? '');
-    const since = typeof gone.facts.sinceAt === 'number' ? gone.facts.sinceAt : null;
+    const seen = typeof gone.facts.sinceAt === 'number' ? gone.facts.sinceAt : null;
+    // The collector's member_left, when it is that moment: to the second, and the chart and
+    // the group's drawer show it at that time.
+    const left = (ex.events ?? []).filter(
+      (e) =>
+        e.kind === 'member_left' &&
+        e.group === group &&
+        seen !== null &&
+        Math.abs(e.at - seen) <= ONE_MOMENT,
+    );
+    const since = left.length ? left[left.length - 1]!.at : seen;
     const { ended, last } = await formerMembers(ctx, group, since, owners).catch(() => ({
       ended: [] as Ended[],
       last: null,
@@ -728,21 +741,20 @@ export function heroOf(d: KafkaData, causes: Cause[]): HeroPanel {
     };
     const m = kind === 'nobody' ? lostMember(d, g.group) : null;
     if (m) {
-      cause.splice(0, 1, {
-        key:
-          m.how && m.at
-            ? `${P}.hero.lost`
-            : m.how
-              ? `${P}.hero.lostNoTime`
-              : `${P}.hero.lastMember`,
-        // Dated when the group lost it: a crash-looping pod keeps only its last end.
-        values: {
-          name: m.name,
-          how: m.how,
-          at: d.lost?.since ?? m.at,
-          since: d.lost?.since ?? null,
-        },
-      });
+      const since = d.lost?.since ?? null;
+      cause.splice(
+        0,
+        1,
+        // Each time is its own event's: the chart marks both.
+        m.how && m.at
+          ? since !== null
+            ? lostLine(P, since, { name: m.name, how: m.how, at: m.at })
+            : { key: `${P}.hero.lost`, values: { name: m.name, how: m.how, at: m.at } }
+          : {
+              key: m.how ? `${P}.hero.lostNoTime` : `${P}.hero.lastMember`,
+              values: { name: m.name, how: m.how ?? '', since },
+            },
+      );
       if (m.link) open = { kind: m.link.kind, id: m.link.id, name: m.name };
     }
     if (kind === 'nobody' && g.growth > 0)
@@ -894,6 +906,20 @@ export function eventMarkers(d: KafkaData): ChartPanel['markers'] {
             : 'info',
     });
   }
+  // When the group lost it, unless a member_left or its end already marks that moment.
+  const since = d.lost?.since ?? null;
+  const left = out.some(
+    (m) =>
+      since !== null &&
+      m.text.key === `${P}.marker.member_left` &&
+      Math.abs(m.at - since) <= ONE_MOMENT,
+  );
+  if (d.lost && !left)
+    out.push(
+      ...lostMarker(P, since, d.lost.ended[0]?.at ?? null, d.msgIn[0]?.[0] ?? 0, {
+        name: d.lost.group,
+      }),
+    );
   // The lost member's end, when WatchLog saw it.
   for (const e of d.lost?.ended.slice(0, 1) ?? [])
     if (e.at)

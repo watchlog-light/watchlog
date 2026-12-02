@@ -110,6 +110,8 @@
           "broker": "Broker {name} doesn’t answer.",
           "underMin": "Topic {name} has partitions under min.insync.replicas: producers with acks=all fail.",
           "lost": "{name}, its last member, was {how} at {at}.",
+          "lostThenEnded": "{name}, its last member, left at {lostAt} and has ended since: {how}, last at {at}.",
+          "endedThenLost": "{name}, its last member, was {how} at {at}; the group emptied at {lostAt}.",
           "lostNoTime": "{name}, its last member, was {how}.",
           "lastMember": "Its last member was {name}.",
           "waiting": "{lag} messages wait, {perMin} more a minute.",
@@ -198,6 +200,7 @@
           "isr_expanded": "ISR grew back on {topic}",
           "controller_moved": "Controller {from} → {to}",
           "ended": "{name}: {how}",
+          "lost": "{name} lost its last member",
           "event": "{title}",
           "rollout": "{name} rolled out"
         },

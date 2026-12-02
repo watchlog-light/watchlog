@@ -21,6 +21,8 @@ import {
   changeMarkers,
   clientDrawer,
   clientId,
+  lostLine,
+  lostMarker,
   shortName,
   stateValues,
   type ClientRow,
@@ -386,11 +388,12 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
       if (d.lostAt)
         cause.push(
           lost && lost.at
-            ? {
-                key: `${P}.hero.lost`,
-                // At the time the queue lost them: a crash-looping pod keeps only its last end.
-                values: { name: shortName({ name: lost.name }), how: lost.how, at: d.lostAt },
-              }
+            ? // Each time is its own event's: the chart marks both.
+              lostLine(P, d.lostAt, {
+                name: shortName({ name: lost.name }),
+                how: lost.how,
+                at: lost.at,
+              })
             : { key: `${P}.hero.lastConsumer`, values: { at: d.lostAt } },
         );
       if (lost) open = { kind: lost.kind, id: lost.id, name: shortName({ name: lost.name }) };
@@ -818,8 +821,10 @@ export async function rabbitOnePage(
   const causes = causesOf(d);
   const lost = d.ended[0];
   const from = ctx.now / 1000 - ctx.range;
+  const idle = d.rows.find((q) => q.severity === 'critical' && q.consumers === 0);
   const markers = [
     ...endedMarkers(d, from),
+    ...lostMarker(P, d.lostAt, lost?.at ?? null, from, { name: idle?.queue ?? '' }),
     ...(await changeMarkers(
       ctx,
       d.clients

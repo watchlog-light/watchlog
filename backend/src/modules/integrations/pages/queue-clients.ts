@@ -16,6 +16,7 @@ import type {
   Link,
   PageContext,
   Panel,
+  Point,
   Severity,
   Text,
 } from './types.js';
@@ -240,4 +241,60 @@ export async function changeMarkers(
     });
   }
   return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * When a queue lost its consumers or a group its members: the first point at 0 after the last
+ * point above 0, so the page dates the loss when it was first seen (the drawers' timeline
+ * says the same). The last point above 0 when none follows; null when there was none.
+ */
+export function lostAtOf(points: Point[]): number | null {
+  let last: number | null = null;
+  for (let i = points.length - 1; i >= 0; i--) {
+    const [t, v] = points[i]!;
+    if (v === null) continue;
+    if (v > 0) return last ?? t;
+    last = t;
+  }
+  return null;
+}
+
+/** A client's end and the loss within this many seconds read as one moment. */
+export const ONE_MOMENT = 90;
+
+/**
+ * The hero's line on the client that ended and the loss, each dated by its own event: one
+ * sentence when they are one moment (dated by the end), else the loss and the end apart (a
+ * crash-looping pod keeps only its last end, so that end comes after the loss). The keys are
+ * the application's `hero.lost`, `hero.lostThenEnded` and `hero.endedThenLost`.
+ */
+export function lostLine(
+  P: string,
+  lostAt: number,
+  e: { name: string; how: string; at: number },
+): Text {
+  const values = { name: e.name, how: e.how, at: e.at, lostAt };
+  if (Math.abs(e.at - lostAt) <= ONE_MOMENT) return { key: `${P}.hero.lost`, values };
+  return {
+    key: e.at > lostAt ? `${P}.hero.lostThenEnded` : `${P}.hero.endedThenLost`,
+    values,
+  };
+}
+
+/**
+ * The loss as a chart marker, unless the end of the client that caused it already marks that
+ * moment: the hero's two times are then both on the chart.
+ */
+export function lostMarker(
+  P: string,
+  lostAt: number | null,
+  endedAt: number | null,
+  from: number,
+  values: Record<string, string>,
+): ChartPanel['markers'] {
+  if (lostAt === null || lostAt < from) return [];
+  if (endedAt !== null && Math.abs(endedAt - lostAt) <= ONE_MOMENT) return [];
+  return [
+    { at: lostAt, kind: 'event', text: { key: `${P}.marker.lost`, values }, severity: 'critical' },
+  ];
 }

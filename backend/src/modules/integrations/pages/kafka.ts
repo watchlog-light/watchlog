@@ -10,6 +10,7 @@ import { genericPage } from './generic.js';
 import { drawers, kafkaOnePage } from './kafka-page.js';
 import { duration } from './mysql.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
+import { lostAtOf } from './queue-clients.js';
 import { endedClients, endedOf, rankEnded, type Ended } from './rabbitmq.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -500,7 +501,7 @@ async function internals(ctx: PageContext): Promise<Panel[]> {
 
 // ------------------------------------------------------------------ the lost group
 
-/** The last time a group had members, from the last 6 hours (null: none in them). */
+/** When a group lost its members, from the last 6 hours (null: none in them; lostAtOf). */
 async function lastMembersAt(ctx: PageContext, group: string): Promise<number | null> {
   if (!ctx.vm) return null;
   const end = Math.floor(ctx.now / 1000);
@@ -511,12 +512,7 @@ async function lastMembersAt(ctx: PageContext, group: string): Promise<number | 
     end,
     30,
   );
-  const points = rows[0]?.points ?? [];
-  for (let i = points.length - 1; i >= 0; i--) {
-    const [t, v] = points[i]!;
-    if (v !== null && v > 0) return t;
-  }
-  return null;
+  return lostAtOf(rows[0]?.points ?? []);
 }
 
 /**

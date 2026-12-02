@@ -353,6 +353,146 @@ describe("Kafka's page on one scroll", () => {
     expect(broker.find((p) => p.id === 'disk')!.state).toBe('ok');
   });
 
+  // The demo's story: the member is OOM-killed when the group loses it, then crash-loops;
+  // Kubernetes (and Docker) keep only its last end, minutes later. The hero and the chart date
+  // each event by itself: the group's loss when the collector saw the member leave, the end
+  // when it was.
+  it.each(['kubernetes', 'server'] as const)(
+    'a crash-looping member: the loss and its last end, each at its own time (%s)',
+    async (kind) => {
+      const c = await cluster(`loop-${kind}`, kind);
+      const k8s = kind === 'kubernetes';
+      const lastEnd = new Date(NOW - 1 * MIN).toISOString();
+      const ip = k8s ? '10.244.2.22' : '172.24.0.4';
+      if (k8s)
+        await ctx.db
+          .insertInto('objects')
+          .values({
+            id: newId(),
+            cluster_id: c.id,
+            source: 'kubernetes',
+            kind: 'Pod',
+            namespace: 'shop',
+            name: 'audit-fb96cbd75-xf8n7',
+            uid: newId(),
+            spec_summary: JSON.stringify({ workload: { kind: 'Deployment', name: 'audit' } }),
+            status_summary: JSON.stringify({
+              phase: 'Running',
+              pod_ip: ip,
+              containers: [
+                {
+                  name: 'audit',
+                  state: 'waiting',
+                  reason: 'CrashLoopBackOff',
+                  restart_count: 5,
+                  last_termination: { reason: 'OOMKilled', exit_code: 137, finished_at: lastEnd },
+                },
+              ],
+            }),
+          })
+          .execute();
+      else
+        await container(c.id, 'h1', 'kafka-e2e-audit-1', ip, {
+          state: 'restarting',
+          oom_killed: true,
+          exit_code: 137,
+          restart_count: 5,
+          finished_at: lastEnd,
+        });
+      const id = (
+        await api('POST', '/applications', {
+          clusterId: c.id,
+          type: 'kafka',
+          target: k8s
+            ? {
+                kind: 'workload',
+                namespace: 'shop',
+                workload_kind: 'StatefulSet',
+                workload: 'kafka',
+                port: 9092,
+              }
+            : {
+                kind: 'compose',
+                host: 'h1',
+                compose_project: 'kafka-e2e',
+                compose_service: 'kafka',
+                port: 9092,
+              },
+        })
+      ).json().application.id as string;
+      // The collector saw the member leave at i = 104 (4 minutes before now).
+      const leftAt = Math.floor((NOW - 4 * MIN) / 1000);
+      await status(c.token, k8s ? '' : 'h1', [
+        {
+          id,
+          state: 'ok',
+          service_version: '4.1',
+          members: [{ name: 'kafka-0', up: true }],
+          extra: {
+            brokers: [{ id: 1, host: 'kafka', port: 9092, rack: null, controller: true, up: true }],
+            partitions: [],
+            groups: [{ group: 'audit', state: 'Empty', members: 0, topics: 'orders', lag: 6000 }],
+            members: [],
+            last_members: [
+              { group: 'audit', client_id: 'audit', client_host: ip, left_at: leftAt },
+            ],
+            events: [
+              {
+                at: leftAt,
+                kind: 'member_left',
+                group: 'audit',
+                client_id: 'audit',
+                client_host: ip,
+              },
+            ],
+          },
+        },
+      ]);
+      const svc = (extra: Record<string, string> = {}) => ({
+        service: id,
+        service_type: 'kafka',
+        ...(k8s ? { namespace: 'shop' } : { host: 'h1' }),
+        ...extra,
+      });
+      const lag = (i: number) => (i > KILLED ? (i - KILLED) * 300 : 15);
+      await Promise.all([
+        write(c.id, 'watchlog_kafka_partitions_offline', svc(), () => 0),
+        write(c.id, 'watchlog_kafka_topic_end_offset', svc({ topic: 'orders' }), (i) => i * 300),
+        write(c.id, 'watchlog_kafka_group_members', svc({ group: 'audit' }), (i) =>
+          i > KILLED + 3 ? 0 : 1,
+        ),
+        write(c.id, 'watchlog_kafka_group_state', svc({ group: 'audit', state: 'Empty' }), () => 1),
+        write(c.id, 'watchlog_kafka_group_lag', svc({ group: 'audit', topic: 'orders' }), lag),
+        write(
+          c.id,
+          'watchlog_kafka_group_committed_offset',
+          svc({ group: 'audit', topic: 'orders' }),
+          (i) => i * 300 - lag(i),
+        ),
+      ]);
+      await fetch(`${TEST_VM_URL}/internal/force_flush`);
+
+      const page = (await api('GET', `/applications/${id}/panels?tab=page&range=3600`)).json()
+        .panels as Panel[];
+      const hero = page[0] as unknown as Hero;
+      expect(hero.sentence.key).toBe('integrations.kafka.page.hero.nobody');
+      expect(hero.cause![0]).toMatchObject({
+        key: 'integrations.kafka.page.hero.lostThenEnded',
+        values: { how: expect.stringContaining('OOMKilled') },
+      });
+      const { at, lostAt } = hero.cause![0]!.values as { at: number; lostAt: number };
+      expect(at).toBe(Date.parse(lastEnd) / 1000);
+      // The member_left the collector saw is the loss, to the second.
+      expect(lostAt).toBe(leftAt);
+      // The chart marks both at the hero's times: the member leaving, and its last end.
+      const chart = page[1] as unknown as Chart;
+      expect(chart.markers.find((m) => m.text.key.endsWith('marker.member_left'))?.at).toBe(lostAt);
+      expect(chart.markers.find((m) => m.text.key.endsWith('marker.ended'))?.at).toBe(at);
+      // No second marker for the same loss.
+      expect(chart.markers.filter((m) => m.text.key.endsWith('marker.lost'))).toEqual([]);
+    },
+  );
+
   // Kubernetes, and servers with a systemd service and a process group (ADR-207; the
   // container is the Docker test above).
   it.each([

@@ -274,6 +274,8 @@
           "nobodyGrowing": "A queue is growing and nothing consumes it.",
           "nobody": "A queue has messages and nothing consumes it.",
           "lost": "{name} ended ({how}) at {at}, when the queue lost its consumers.",
+          "lostThenEnded": "The queue lost its consumers at {lostAt}; {name} has ended since: {how}, last at {at}.",
+          "endedThenLost": "{name} ended ({how}) at {at}; the queue lost its consumers at {lostAt}.",
           "lastConsumer": "It last had a consumer at {at}.",
           "busy": "A queue’s consumers can’t keep up.",
           "growing": "A queue grows faster than it drains.",
@@ -355,6 +357,7 @@
         },
         "marker": {
           "ended": "{name}: {how}",
+          "lost": "{name} lost its consumers",
           "event": "{title}",
           "rollout": "{name} rolled out"
         },

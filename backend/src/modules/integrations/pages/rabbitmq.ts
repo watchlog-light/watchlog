@@ -11,6 +11,7 @@
 import { genericPage } from './generic.js';
 import { destination, ownComponents, SOURCE } from './connected.js';
 import { ago } from './owners.js';
+import { lostAtOf } from './queue-clients.js';
 import { instant, one, some, SPARK_RANGE, valueOf } from './query.js';
 import { queueName, QBY, UNACKED_HIGH, watermarkIn } from './rabbitmq-queues.js';
 import { drawers, rabbitOnePage } from './rabbitmq-page.js';
@@ -51,7 +52,7 @@ export async function queueGrowth(ctx: PageContext): Promise<Map<string, number>
   return new Map(rows.map((r) => [queueName(r.labels), r.points[0]?.[1] ?? 0]));
 }
 
-/** The last time a queue had a consumer, from the last 6 hours (null: none in them). */
+/** When a queue lost its consumers, from the last 6 hours (null: none in them; lostAtOf). */
 export async function lastConsumedAt(ctx: PageContext, q: string): Promise<number | null> {
   if (!ctx.vm) return null;
   const end = Math.floor(ctx.now / 1000);
@@ -62,12 +63,7 @@ export async function lastConsumedAt(ctx: PageContext, q: string): Promise<numbe
     end,
     30,
   );
-  const points = rows[0]?.points ?? [];
-  for (let i = points.length - 1; i >= 0; i--) {
-    const [t, v] = points[i]!;
-    if (v !== null && v > 0) return t;
-  }
-  return null;
+  return lostAtOf(rows[0]?.points ?? []);
 }
 const perMin = (perSecond: number) => Math.round(Math.abs(perSecond) * 60);
 

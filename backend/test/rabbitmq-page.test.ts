@@ -811,6 +811,153 @@ describe('the RabbitMQ page', () => {
     ]);
   });
 
+  // The demo's story: the worker is OOM-killed when the queue loses its consumers, then
+  // crash-loops; Kubernetes keeps only its last end, minutes later. The hero, the chart and the
+  // queue's drawer date each event by itself: the loss when it was first seen, the end when
+  // it was.
+  it.each(['kubernetes', 'server'] as const)(
+    'a crash-looping consumer: the loss and its last end, each at its own time everywhere (%s)',
+    async (kind) => {
+      const c = await cluster(`loop-${kind}`, kind);
+      const lastEnd = new Date(NOW - 2 * MIN).toISOString();
+      const k8s = kind === 'kubernetes';
+      if (k8s)
+        await object(
+          c.id,
+          'Pod',
+          'shop',
+          'worker-6d8f-x2',
+          { workload: { kind: 'Deployment', name: 'worker' } },
+          {
+            phase: 'Running',
+            containers: [
+              {
+                name: 'worker',
+                state: 'waiting',
+                reason: 'CrashLoopBackOff',
+                restart_count: 4,
+                last_termination: { reason: 'OOMKilled', exit_code: 137, finished_at: lastEnd },
+              },
+            ],
+          },
+        );
+      else {
+        await object(
+          c.id,
+          'DockerContainer',
+          'shop',
+          'shop-rabbitmq-1',
+          { compose_service: 'rabbitmq', image: 'rabbitmq:4.1' },
+          { state: 'running' },
+          'h1',
+        );
+        await object(
+          c.id,
+          'DockerContainer',
+          'shop',
+          'shop-worker-1',
+          { compose_service: 'worker', image: 'shop/worker' },
+          {
+            state: 'restarting',
+            oom_killed: true,
+            exit_code: 137,
+            restart_count: 4,
+            finished_at: lastEnd,
+          },
+          'h1',
+        );
+      }
+      const id = (
+        await api('POST', '/applications', {
+          clusterId: c.id,
+          type: 'rabbitmq',
+          target: k8s
+            ? {
+                kind: 'workload',
+                namespace: 'shop',
+                workload_kind: 'StatefulSet',
+                workload: 'rabbitmq',
+                port: 5672,
+              }
+            : {
+                kind: 'compose',
+                host: 'h1',
+                compose_project: 'shop',
+                compose_service: 'rabbitmq',
+                port: 5672,
+              },
+        })
+      ).json().application.id as string;
+      const member = k8s ? 'rabbitmq-0' : 'shop-rabbitmq-1';
+      await status(c.token, k8s ? '' : 'h1', [
+        { id, state: 'ok', service_version: '4.1.8', members: [{ name: member, up: true }] },
+      ]);
+      await rabbitSeries(c.id, id, member);
+      const from: Record<string, string> = k8s
+        ? { namespace: 'shop', workload_kind: 'Deployment', workload: 'worker' }
+        : {
+            host: 'h1',
+            container: 'shop-worker-1',
+            compose_project: 'shop',
+            compose_service: 'worker',
+          };
+      const to: Record<string, string> = k8s
+        ? {
+            dst_kind: 'workload',
+            dst_namespace: 'shop',
+            dst_workload_kind: 'StatefulSet',
+            dst_workload: 'rabbitmq',
+            dst_port: '5672',
+          }
+        : { dst_kind: 'container', dst: 'shop-rabbitmq-1', dst_port: '5672' };
+      await Promise.all([
+        write(c.id, 'watchlog_flow_connections_total', { ...from, ...to }, (i) =>
+          i < LOST ? 1 : 1 + (i - LOST),
+        ),
+        write(
+          c.id,
+          'watchlog_flow_bytes_total',
+          { ...from, dir: 'received', ...to },
+          (i) => Math.min(i, LOST) * 150_000,
+        ),
+      ]);
+      await fetch(`${TEST_VM_URL}/internal/force_flush`);
+
+      const page = (await tabOf(id)('page')) as unknown as {
+        [k: string]: unknown;
+      }[];
+      const hero = page[0] as unknown as {
+        cause: { key: string; values: Record<string, unknown> }[];
+      };
+      const line = hero.cause.find((x) => x.key.startsWith('integrations.rabbitmq.page.hero.lost'));
+      expect(line).toMatchObject({
+        key: 'integrations.rabbitmq.page.hero.lostThenEnded',
+        values: { how: expect.stringContaining('OOMKilled') },
+      });
+      const { at, lostAt } = line!.values as { at: number; lostAt: number };
+      // The end is Kubernetes' (or Docker's) last one; the loss is the first point without.
+      expect(at).toBe(Date.parse(lastEnd) / 1000);
+      expect(lostAt).toBeGreaterThanOrEqual((NOW - (120 - LOST) * 15_000) / 1000);
+      expect(lostAt).toBeLessThanOrEqual((NOW - (120 - LOST) * 15_000) / 1000 + 30);
+      // The chart marks both, at the hero's times.
+      const markers = (page[1] as { markers: { at: number; text: { key: string } }[] }).markers;
+      expect(markers.find((m) => m.text.key.endsWith('marker.lost'))?.at).toBe(lostAt);
+      expect(markers.find((m) => m.text.key.endsWith('marker.ended'))?.at).toBe(at);
+      // The queue's drawer: the drop to 0 at the loss, the end at the end.
+      const qp = (await api('GET', `/applications/${id}/panels?tab=queue&queue=orders`)).json()
+        .panels as { id: string; [k: string]: unknown }[];
+      const events = qp.find((p) => p.id === 'timeline')!.events as {
+        at: number;
+        text: { key: string; values?: Record<string, unknown> };
+      }[];
+      const drop = events.filter(
+        (e) => e.text.key.endsWith('event.consumers') && e.text.values?.to === 0,
+      );
+      expect(drop.at(-1)?.at).toBe(lostAt);
+      expect(events.find((e) => e.text.key.endsWith('event.ended'))?.at).toBe(at);
+    },
+  );
+
   it('links the exited container on Docker, and says how to enable the plugin', async () => {
     const docker = await cluster('fleet', 'server');
     await object(
