@@ -21,10 +21,15 @@ metadata: { name: kafka-story, namespace: shop }
 data:
   audit.sh: |
     #!/bin/sh
-    # audit: the time since its pod started (kept in an emptyDir across restarts) says which
-    # part of the story it is in.
+    # audit: the time since the story started says which part of it the pod is in. The story
+    # keeps its start and its turns in the broker (the topic __audit-story, which WatchLog
+    # doesn't list), so a new pod (deleted, evicted, rescheduled) carries on the same story and
+    # sends each change event once; the pod's emptyDir stands in while Kafka can't be read.
     healthy=${HEALTHY_SECONDS:-600}
     broken=${BROKEN_SECONDS:-1200}
+    k=${KAFKA_BIN:-/opt/kafka/bin}
+    state=${STORY_STATE:-/state}
+    b=kafka-0.kafka:9092
     event() {
       [ -n "$EVENTS_URL" ] && [ -n "$EVENTS_TOKEN" ] || return 0
       wget -q -O /dev/null --header "Authorization: Bearer $EVENTS_TOKEN" \
@@ -32,21 +37,40 @@ data:
         --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/audit\"}" \
         "$EVENTS_URL/api/v1/events" || true
     }
+    # The story's records, oldest first, and one more.
+    story() {
+      "$k/kafka-console-consumer.sh" --bootstrap-server $b --topic __audit-story --partition 0 \
+        --offset earliest --timeout-ms 10000 2>/dev/null
+    }
+    note() { echo "$1" | "$k/kafka-console-producer.sh" --bootstrap-server $b --topic __audit-story >/dev/null 2>&1; }
+    # A turn of the story, once: its record, then its event.
+    once() {
+      echo "$told" | grep -qx "$1" || [ -e "$state/$1" ] || { touch "$state/$1"; note "$1"; event "$2"; }
+    }
     # Kafka may still be starting: the consumer is tried again until it stays.
     consume() {
-      until /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka-0.kafka:9092 \
+      until "$k/kafka-console-consumer.sh" --bootstrap-server $b \
         --topic orders --group audit --consumer-property client.id=audit >/dev/null; do sleep 5; done
     }
-    [ -s /state/start ] || date +%s > /state/start
-    t=$(( $(date +%s) - $(cat /state/start) ))
+    "$k/kafka-topics.sh" --bootstrap-server $b --create --if-not-exists --topic __audit-story \
+      --partitions 1 --replication-factor 1 >/dev/null 2>&1
+    told=$(story)
+    start=$(echo "$told" | sed -n 's/^start //p' | head -n 1)
+    if [ -z "$start" ]; then
+      [ -s "$state/start" ] || date +%s > "$state/start"
+      start=$(cat "$state/start")
+      note "start $start"
+    fi
+    echo "$start" > "$state/start"
+    t=$(( $(date +%s) - start ))
     if [ "$t" -lt "$healthy" ]; then
       consume & sleep $(( healthy - t ))
-      event "audit 4.2.0 rolled out: it keeps every record it reads"
+      once broken "audit 4.2.0 rolled out: it keeps every record it reads"
       exec tail /dev/zero
     elif [ "$t" -lt $(( healthy + broken )) ]; then
       exec tail /dev/zero
     fi
-    [ -e /state/fixed ] || { touch /state/fixed; event "audit 4.2.1 rolled out: records are written out and dropped"; }
+    once fixed "audit 4.2.1 rolled out: records are written out and dropped"
     consume
 ---
 apiVersion: v1
