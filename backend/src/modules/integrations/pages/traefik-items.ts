@@ -266,6 +266,9 @@ export async function servicePage(ctx: PageContext): Promise<Panel[]> {
     else u.failed += y;
     urls.set(srv, u);
   }
+  // A server Traefik no longer tries and no health check reports isn't "answering": while a
+  // service has no server up, its old addresses would read as fine.
+  for (const [addr, u] of urls) if (u.up === null && u.ok + u.failed <= 0) urls.delete(addr);
   return [
     ...(await causesFor(ctx, src, name)),
     {
