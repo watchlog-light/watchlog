@@ -56,7 +56,18 @@ export function dbPageSpec(spec: DbSpec) {
     // Loaded first: no request in flight and no skeleton left.
     await page.waitForLoadState('networkidle').catch(() => undefined);
     await expect(page.locator('.animate-pulse:visible')).toHaveCount(0, { timeout: 10_000 });
-    if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${file}.png`, fullPage });
+    if (SHOTS && fullPage) {
+      // The page scrolls inside #main, not the document: the window grows to the whole of it.
+      const vp = page.viewportSize()!;
+      const height = await page.evaluate(() => {
+        const main = document.getElementById('main')!;
+        return Math.ceil(main.getBoundingClientRect().top + main.scrollHeight);
+      });
+      await page.setViewportSize({ width: vp.width, height: Math.max(height, vp.height) });
+      await page.waitForTimeout(300);
+      await guardedShot(page, name, { path: `${SHOTS}/${file}.png` });
+      await page.setViewportSize(vp);
+    } else if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${file}.png` });
     else await assertSignedIn(page, name);
   };
   const loaded = async (page: Page) => {
