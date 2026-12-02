@@ -7,7 +7,8 @@
 #                  connection it closes. Broken (BROKEN_SECONDS, 20 min): it records the cause
 #                  as a change event ("report-worker 3.1.0 rolled out: the pool never returns
 #                  its connections"), then opens a connection for each report and never closes
-#                  it, 130 in all, every one asleep; then it restarts and lets them go.
+#                  it, 130 in all within about a minute, every one asleep; then it restarts and
+#                  lets them go. The leak finding needs every one asleep for 5 minutes.
 # The page then says "Connections are almost used up.", names report-worker and its sleeping
 # connections, the connections card turns red; ten minutes later it is calm.
 #
@@ -121,7 +122,7 @@ data:
                         cur.execute(REPORT)
                         cur.fetchall()
                     leaked.append(c)
-                time.sleep(3)
+                time.sleep(0.2 if len(leaked) < 130 else 3)
             for c in leaked:
                 c.close()
             event('report-worker 3.1.1 rolled out: connections go back to the pool', 'shop/report-worker')
