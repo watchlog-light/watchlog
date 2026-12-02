@@ -32,7 +32,7 @@ function keysOf(d: AppPageDef): string[] {
   return out;
 }
 
-describe.each(['redis'])('the %s definition', (type) => {
+describe.each(['redis', 'rabbitmq'])('the %s definition', (type) => {
   const def = appPageOf(type)!;
   it('is found by its file and names only words that exist', async () => {
     expect(def.type).toBe(type);
