@@ -249,3 +249,10 @@ func DetectTraefik(lines []string) Parser {
 
 // IsInternalRouter: Traefik's own routers (its API, dashboard, ping and metrics).
 func IsInternalRouter(r string) bool { return strings.HasSuffix(r, "@internal") }
+
+// IsOwnProbe: WatchLog's agent asks Traefik's /api/version at each scrape for its version.
+// With the API open the router is api@internal; with it closed Traefik answers 404 with no
+// router, so the line would count as a request from a host named by Traefik's own address.
+func IsOwnProbe(r *Record) bool {
+	return r.Router == "" && r.Method == "GET" && r.Path == "/api/version"
+}

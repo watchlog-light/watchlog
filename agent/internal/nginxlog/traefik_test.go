@@ -234,3 +234,20 @@ func benchTraefik(b *testing.B, p Parser, l string) {
 		a.Add(&r, 1, now, "")
 	}
 }
+
+// The agent's own /api/version probe (404 without a router while the API is closed) isn't
+// counted; a client's request to a missing route is.
+func TestTraefikOwnProbeIsNotTraffic(t *testing.T) {
+	if !IsOwnProbe(&Record{Method: "GET", Path: "/api/version", Status: 404}) {
+		t.Error("the version probe counted as traffic")
+	}
+	for _, r := range []Record{
+		{Method: "GET", Path: "/api/version", Router: "shop@kubernetes", Status: 200},
+		{Method: "GET", Path: "/api/versions", Status: 404},
+		{Method: "POST", Path: "/api/version", Status: 404},
+	} {
+		if IsOwnProbe(&r) {
+			t.Errorf("a client's request dropped: %+v", r)
+		}
+	}
+}

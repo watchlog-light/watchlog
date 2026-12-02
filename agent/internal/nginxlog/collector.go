@@ -374,8 +374,9 @@ func (c *Collector) traefikRecord(in *instance, st *stream, text string, w float
 		return
 	}
 	// Traefik's own API, dashboard and metrics (api@internal, prometheus@internal): not
-	// the traffic it routes, as its metrics' internal services aren't.
-	if IsInternalRouter(r.Router) {
+	// the traffic it routes, as its metrics' internal services aren't. Nor is the agent's
+	// own version probe.
+	if IsInternalRouter(r.Router) || IsOwnProbe(&r) {
 		in.agg.Lines("access", "internal", w)
 		return
 	}
