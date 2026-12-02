@@ -5,8 +5,7 @@
 // (Certificates, Middlewares, Traefik itself, Clients). Its words are in ./en.json; its data is
 // the backend's tab `page` (backend/src/modules/integrations/pages/traefik-page.ts).
 //
-// The item tabs go by the parameters the panels route accepts: a service is `upstream`, a host
-// `site`, a router `group` (phases: a shared request asks for `router`).
+// The item tabs are `service`, `host` and `router`: `?open=service:cart@file`.
 import type { Panel } from '@watchlog/api-types';
 import type { PanelOf } from '@/lib/panels';
 import { definePage, type PageData, type Translate } from '../types';
@@ -58,7 +57,7 @@ export default definePage({
       columns: { left: `${N}.flowLeft`, right: `${N}.flowRight` },
       // The left column is hosts (json log) or routers (common log, metrics): each node's own
       // link says which drawer it opens.
-      open: { left: 'site', right: 'upstream' },
+      open: { left: 'host', right: 'service' },
       ribbonKey: `${N}.flowRibbon`,
       failedKey: `${N}.flowFailed`,
       ariaKey: `${N}.flowAria`,
@@ -70,7 +69,7 @@ export default definePage({
           id: 'routers',
           titleKey: `${N}.routers`,
           subKey: `${N}.routersSub`,
-          item: 'group',
+          item: 'router',
           all: 'routers',
           noneKey: `${N}.routersNone`,
         },
@@ -95,17 +94,17 @@ export default definePage({
     { id: 'card-traefik', labelKey: `${N}.itself` },
   ],
   items: {
-    upstream: {
+    service: {
       eyebrowKey: 'integrations.traefik.tabs.service',
       title: (id, page) => node(id, page)?.name ?? short(id),
       path: (id) => id,
     },
-    group: {
+    router: {
       eyebrowKey: 'integrations.traefik.tabs.router',
       title: (id) => short(id),
       path: (id) => id,
     },
-    site: {
+    host: {
       eyebrowKey: 'integrations.traefik.tabs.host',
       title: (id) => (id.startsWith(ROUTER) ? short(id.slice(ROUTER.length)) : id),
     },
