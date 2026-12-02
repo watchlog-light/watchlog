@@ -21,6 +21,14 @@ export function currentOrgId(): string | null {
   return storage.getStore()?.orgId ?? null;
 }
 
+/**
+ * The current request's (or `withOrg` call's) scope object, or null outside one: a key that
+ * lives as long as the request, for per-request bookkeeping (lib/org-queries.ts).
+ */
+export function currentScope(): object | null {
+  return storage.getStore() ?? null;
+}
+
 /** True inside a support-mode request: its queries run read-only (Cloud). */
 export function isReadOnlyScope(): boolean {
   return storage.getStore()?.readOnly === true;

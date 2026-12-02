@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
-import { OrgQueriesBusy, OrgQueryLimiter } from '../src/lib/org-queries.js';
+import { ORG_QUERIES, OrgQueriesBusy, OrgQueryLimiter } from '../src/lib/org-queries.js';
 import { OrgLimits } from '../src/plugins/org-limits.js';
 import {
   closeTestContext,
@@ -107,7 +107,7 @@ describe('per-org cap on concurrent metric queries (Cloud)', () => {
   };
 
   it('runs a few at once, queues more in order, and refuses beyond the queue or the wait', async () => {
-    const limiter = new OrgQueryLimiter({ running: 2, queued: 1, waitMs: 50 });
+    const limiter = new OrgQueryLimiter({ running: 2, queued: 1, waitMs: 50, perRequest: 64 });
     const gates = [later(), later()];
     const order: number[] = [];
     const first = limiter.run('o', async () => (await gates[0]!.p, order.push(1)));
@@ -141,9 +141,100 @@ describe('per-org cap on concurrent metric queries (Cloud)', () => {
     expect(limiter.load('o')).toEqual({ running: 0, queued: 0 });
   });
 
+  it("one request's queries go into the org's share a few at a time, in order", async () => {
+    // 1.7.2: the MongoDB page asked for about 55 series at once, more than the org's running
+    // slots plus its queue; every load of the page answered 429 within milliseconds.
+    const limiter = new OrgQueryLimiter(ORG_QUERIES);
+    const page = {};
+    let peak = 0;
+    const order: number[] = [];
+    const queries = Array.from({ length: 110 }, (_, i) =>
+      limiter.run(
+        'o',
+        async () => {
+          const { running, queued } = limiter.load('o');
+          peak = Math.max(peak, running + queued);
+          await new Promise((r) => setTimeout(r, 1));
+          order.push(i);
+          return i;
+        },
+        page,
+      ),
+    );
+    // Another request of the same org (the list's polling) has its own line.
+    const other = limiter.run('o', async () => 'list', {});
+    await expect(Promise.all(queries)).resolves.toHaveLength(110);
+    await expect(other).resolves.toBe('list');
+    expect(peak).toBeLessThanOrEqual(ORG_QUERIES.perRequest + 1);
+    expect(order.slice(0, 3)).toEqual([0, 1, 2]);
+    expect(limiter.load('o')).toEqual({ running: 0, queued: 0 });
+  });
+
+  it("once one of a request's queries is refused, its waiting ones are refused at once", async () => {
+    const limiter = new OrgQueryLimiter({ running: 1, queued: 0, waitMs: 1_000, perRequest: 2 });
+    const hold = later();
+    const slow = limiter.run('o', () => hold.p);
+    const page = {};
+    let ran = 0;
+    const started = Date.now();
+    const queries = Array.from({ length: 6 }, () =>
+      limiter.run('o', async () => ran++, page).catch((e: unknown) => e),
+    );
+    for (const r of await Promise.all(queries)) expect(r).toBeInstanceOf(OrgQueriesBusy);
+    expect(ran).toBe(0);
+    expect(Date.now() - started).toBeLessThan(500);
+    // Its later queries too: the request answers 429 anyway.
+    await expect(limiter.run('o', async () => 1, page)).rejects.toBeInstanceOf(OrgQueriesBusy);
+    hold.done();
+    await slow;
+    // A retry is a new request, and the org's share is free.
+    await expect(limiter.run('o', async () => 'again', {})).resolves.toBe('again');
+    expect(limiter.load('o')).toEqual({ running: 0, queued: 0 });
+  });
+
+  it("an overview's queries don't fill a small org queue by themselves (Cloud)", async () => {
+    // Two run, four wait: an overview's ~20 series at once used to be refused outright.
+    let peak = 0;
+    let asked = 0;
+    const limiter = new (class extends OrgQueryLimiter {
+      override run<T>(org: string, fn: () => Promise<T>, request?: object | null): Promise<T> {
+        asked++;
+        return super.run(
+          org,
+          () => {
+            const { running, queued } = this.load(org);
+            peak = Math.max(peak, running + queued);
+            return fn();
+          },
+          request,
+        );
+      }
+    })({ running: 2, queued: 4, waitMs: 2_000, perRequest: 3 });
+    ctx = await createTestContext(
+      { ...CLOUD, victoriaMetricsUrl: TEST_VM_URL },
+      { orgQueries: limiter },
+    );
+    const c = ctx;
+    const res = await c.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      remoteAddress: '10.9.0.3',
+      payload: { email: 'q-c@three.example', password: 'a long enough password' },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+    const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
+      c.app.inject({ method, url: `/api/v1${url}`, cookies: { wl_session: cookie }, payload });
+    const cl = await call('POST', '/clusters', { name: 'prod', kind: 'kubernetes' });
+    const overview = await call('GET', `/clusters/${cl.json().cluster.id}/overview`);
+    expect(overview.statusCode, overview.body).toBe(200);
+    expect(asked).toBeGreaterThan(6);
+    expect(peak).toBeLessThanOrEqual(3);
+  });
+
   it('a chart or an overview over the cap answers 429 with Retry-After; another org is served', async () => {
     // One at a time, the rest wait up to a second: an overview's ~20 queries go one by one.
-    const limiter = new OrgQueryLimiter({ running: 1, queued: 64, waitMs: 1_000 });
+    const limiter = new OrgQueryLimiter({ running: 1, queued: 64, waitMs: 1_000, perRequest: 64 });
     ctx = await createTestContext(
       { ...CLOUD, victoriaMetricsUrl: TEST_VM_URL },
       {
@@ -200,7 +291,7 @@ describe('per-org cap on concurrent metric queries (Cloud)', () => {
     // A limiter that refuses everything: Community never uses it.
     ctx = await createTestContext(
       { victoriaMetricsUrl: TEST_VM_URL },
-      { orgQueries: new OrgQueryLimiter({ running: 0, queued: 0, waitMs: 0 }) },
+      { orgQueries: new OrgQueryLimiter({ running: 0, queued: 0, waitMs: 0, perRequest: 0 }) },
     );
     const cookie = await setupAdmin(ctx.app);
     const cl = await ctx.app.inject({

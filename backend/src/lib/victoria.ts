@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // VictoriaMetrics client. Every call carries the cluster it is scoped to, and the
 // server enforces it with extra_label (measured: it cannot be escaped; ADR-026/028).
-import { currentOrgId } from '../db/org-context.js';
+import { currentOrgId, currentScope } from '../db/org-context.js';
 import type { OrgQueryLimiter } from './org-queries.js';
 
 export class VictoriaError extends Error {
@@ -255,7 +255,7 @@ export class VictoriaQueryClient extends VictoriaClient {
   ): Promise<PromResponse> {
     const orgId = this.limiter ? currentOrgId() : null;
     return orgId
-      ? this.limiter!.run(orgId, () => this.fetchQuery(path, scope, params))
+      ? this.limiter!.run(orgId, () => this.fetchQuery(path, scope, params), currentScope())
       : this.fetchQuery(path, scope, params);
   }
 
