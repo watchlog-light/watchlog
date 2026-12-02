@@ -51,7 +51,7 @@
           "n": {
             "busy": "Busy workers",
             "queue": "Waiting",
-            "rps": "Requests",
+            "rps": "requests a second",
             "p95": "p95"
           },
           "outOfWorkers": "Pool {name} has run out of workers.",

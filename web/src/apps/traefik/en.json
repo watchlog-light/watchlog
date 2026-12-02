@@ -64,7 +64,7 @@
         "hero": {
           "title": "Right now",
           "n": {
-            "rps": "Requests",
+            "rps": "requests a second",
             "r5": "5xx",
             "p95": "p95",
             "services": "Services up"
@@ -201,7 +201,7 @@
         },
         "item": {
           "numbers": "Now",
-          "rps": "Requests",
+          "rps": "requests a second",
           "r5": "5xx",
           "p95": "p95",
           "p95backend": "p95 in the backend",
