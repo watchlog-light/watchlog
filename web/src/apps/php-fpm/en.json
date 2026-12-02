@@ -57,6 +57,7 @@
           "outOfWorkers": "Pool {name} has run out of workers.",
           "nearlyOut": "Pool {name} is nearly out of workers.",
           "allBusy": "{busy} of {of} workers are busy and {queue} requests wait for one.",
+          "allBusyNoQueue": "{busy} of {of} workers are busy.",
           "hold": "Its workers hold {n} connections to {name}.",
           "holdFull": "Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
           "why": {
