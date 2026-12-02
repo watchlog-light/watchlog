@@ -344,7 +344,7 @@ async function story(clusterId: string, id: string, broken: boolean) {
           write(
             clusterId,
             'watchlog_postgres_locked_relation',
-            svc({ db: 'shop', table: 'public.stock' }),
+            svc({ table: 'stock' }),
             (ago) => (ago < lockedFor ? 8 : 0),
           ),
         ]

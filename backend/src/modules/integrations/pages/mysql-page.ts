@@ -399,7 +399,10 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
     const change = markers
       .filter(
         (m) =>
-          m.severity === 'critical' && m.at <= d.now && (!idleSince || m.at <= idleSince + 120),
+          m.severity === 'critical' &&
+          m.text.key !== `${W}.marker.lock` &&
+          m.at <= d.now &&
+          (!idleSince || m.at <= idleSince + 120),
       )
       .at(-1);
     if (change)
@@ -1014,6 +1017,11 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
 export function myFlow(d: MyData) {
   const f = flagged(d);
   const sizes = [...d.catalog].sort((a, b) => b.size - a.size);
+  // Two databases with a table of the same name: each says its database ("shop.orders").
+  const short = new Map<string, number>();
+  for (const t of d.catalog) short.set(tableName(t.id), (short.get(tableName(t.id)) ?? 0) + 1);
+  const named = (id: string) =>
+    (short.get(tableName(id)) ?? 0) > 1 ? id.replace('/', '.') : tableName(id);
   return flowPanel({
     e: E,
     owners: d.owners,
@@ -1021,17 +1029,17 @@ export function myFlow(d: MyData) {
     facts: d.facts,
     sightings: d.sightings,
     tablesOf: (fact) => (fact ? catalogTables(fact.text, d.catalog) : []),
-    tableName,
+    tableName: named,
     connections: d.conns,
     clientSeverity: f.clients,
     tableSeverity: f.tables,
     fallback: {
       right: sizes.slice(0, 5).map((t) => ({
         id: t.id,
-        name: tableName(t.id),
+        name: named(t.id),
         value: t.size,
         text: { key: `${W}.flow.tableSize`, values: { size: bytes(t.size) } },
-        link: { kind: 'item', tab: 'table', id: t.id, name: tableName(t.id) } as Link,
+        link: { kind: 'item', tab: 'table', id: t.id, name: named(t.id) } as Link,
       })),
       rightKey: d.stats.size ? `${W}.flow.noPairs` : `${W}.flow.noStatements`,
     },

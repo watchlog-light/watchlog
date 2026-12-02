@@ -477,13 +477,20 @@ const short = (name: string) => {
  * The tables a statement names, as the drawer's ids: each name matched against the catalog
  * (its own case, or its last part), else dropped. MySQL's digest writes names in capitals.
  */
-export function catalogTables(text: string, catalog: { id: string; names: string[] }[]): string[] {
+export function catalogTables(
+  text: string,
+  catalog: { id: string; names: string[]; busy?: number }[],
+): string[] {
   const out: string[] = [];
+  // Two databases with a table of that name: the busier database's (statements don't say
+  // which database they ran in).
+  const best = (hits: { id: string; busy?: number }[]) =>
+    [...hits].sort((a, b) => (b.busy ?? 0) - (a.busy ?? 0))[0];
   for (const t of tablesIn(text)) {
     const k = t.toLowerCase();
     const last = k.split('.').pop()!;
-    const hit =
-      catalog.find((c) => c.names.includes(k)) ?? catalog.find((c) => c.names.includes(last));
+    const exact = catalog.filter((c) => c.names.includes(k));
+    const hit = best(exact.length ? exact : catalog.filter((c) => c.names.includes(last)));
     if (hit && !out.includes(hit.id)) out.push(hit.id);
   }
   return out;

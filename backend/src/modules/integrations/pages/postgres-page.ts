@@ -73,10 +73,16 @@ const connsOf = (s: string) =>
 
 /** The tables PostgreSQL reported (every 10 minutes): their drawer ids and the names a statement may use. */
 async function catalogOf(ctx: PageContext) {
-  const r = await instant(
-    ctx,
-    `max by (db, table) (last_over_time(watchlog_postgres_table_size_bytes{${one(ctx.row.id)}}[30m]))`,
-  );
+  const s = one(ctx.row.id);
+  const [r, sessions] = await Promise.all([
+    instant(
+      ctx,
+      `max by (db, table) (last_over_time(watchlog_postgres_table_size_bytes{${s}}[30m]))`,
+    ),
+    // Each database's sessions: the busier one's table when two share a name.
+    instant(ctx, `sum by (db) (avg_over_time(watchlog_postgres_sessions{${s}}[1h]))`),
+  ]);
+  const busy = new Map(sessions.map((x) => [x.labels.db ?? '', x.points[0]?.[1] ?? 0]));
   return r.map((x) => {
     const db = x.labels.db ?? '';
     const table = x.labels.table ?? '';
@@ -85,6 +91,7 @@ async function catalogOf(ctx: PageContext) {
       id: `${db}/${table}`,
       names: [k, k.split('.').pop()!],
       size: x.points[0]?.[1] ?? 0,
+      busy: busy.get(db) ?? 0,
     };
   });
 }
@@ -191,14 +198,27 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     instant(ctx, `max(watchlog_postgres_longest_block_seconds{${s}})`),
     instant(ctx, tps()),
     instant(ctx, tps(' offset 15m', '6h')),
-    instant(ctx, `topk(1, max by (db, table) (watchlog_postgres_locked_relation{${s}}))`),
+    instant(ctx, `topk(1, max by (table) (watchlog_postgres_locked_relation{${s}}))`),
   ]);
   const conns = new Map<string, number>();
   for (const x of clientRows(ctx)) {
     const name = clientOf(owners, x.addr, x.app).name;
     conns.set(name, (conns.get(name) ?? 0) + x.connections);
   }
-  const rel = lockedRel[0];
+  // The table the lock is on: the most locked table the server named (it names those of the
+  // database WatchLog connects to), else the table the longest waiting statement writes.
+  const rel = lockedRel[0]?.labels.table;
+  const byName = rel ? catalog.find((t) => t.names.includes(rel.toLowerCase()))?.id : undefined;
+  const waiting = [
+    ...((
+      ctx.row.status_details as {
+        extra?: { blocking?: { blocked_query?: string; seconds?: number }[] };
+      }
+    ).extra?.blocking ?? []),
+  ].sort((a, b) => Number(b.seconds ?? 0) - Number(a.seconds ?? 0))[0];
+  const byText = waiting?.blocked_query
+    ? catalogTables(String(waiting.blocked_query), catalog)[0]
+    : undefined;
   return {
     now,
     reasons,
@@ -219,7 +239,7 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     longestBlock: valueOf(longestBlock) ?? 0,
     tps: valueOf(tpsNow),
     tpsUsual: valueOf(tpsUsual),
-    lockedTable: rel ? `${rel.labels.db ?? ''}/${rel.labels.table ?? ''}` : null,
+    lockedTable: byName ?? byText ?? null,
   };
 }
 
@@ -387,7 +407,10 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
     const change = markers
       .filter(
         (m) =>
-          m.severity === 'critical' && m.at <= d.now && (!idleSince || m.at <= idleSince + 120),
+          m.severity === 'critical' &&
+          m.text.key !== `${W}.marker.lock` &&
+          m.at <= d.now &&
+          (!idleSince || m.at <= idleSince + 120),
       )
       .at(-1);
     if (change)
@@ -989,6 +1012,13 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
 export function pgFlow(d: PgData) {
   const f = flagged(d);
   const sizes = [...d.catalog].sort((a, b) => b.size - a.size);
+  // Two databases with a table of the same name: each says its database ("shop.orders").
+  const short = new Map<string, number>();
+  for (const t of d.catalog) short.set(tableName(t.id), (short.get(tableName(t.id)) ?? 0) + 1);
+  const named = (id: string) =>
+    (short.get(tableName(id)) ?? 0) > 1
+      ? `${id.slice(0, id.indexOf('/'))}.${tableName(id)}`
+      : tableName(id);
   return flowPanel({
     e: E,
     owners: d.owners,
@@ -996,17 +1026,17 @@ export function pgFlow(d: PgData) {
     facts: d.facts,
     sightings: d.sightings,
     tablesOf: (fact) => (fact ? catalogTables(fact.text, d.catalog) : []),
-    tableName,
+    tableName: named,
     connections: d.conns,
     clientSeverity: f.clients,
     tableSeverity: f.tables,
     fallback: {
       right: sizes.slice(0, 5).map((t) => ({
         id: t.id,
-        name: tableName(t.id),
+        name: named(t.id),
         value: t.size,
         text: { key: `${W}.flow.tableSize`, values: { size: bytes(t.size) } },
-        link: { kind: 'item', tab: 'table', id: t.id, name: tableName(t.id) } as Link,
+        link: { kind: 'item', tab: 'table', id: t.id, name: named(t.id) } as Link,
       })),
       rightKey: d.stats.size ? `${W}.flow.noPairs` : `${W}.flow.noStatements`,
     },
