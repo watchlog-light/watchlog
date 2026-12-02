@@ -100,8 +100,16 @@ configs:
       }
   nginx:
     content: |
+      # The log_format WatchLog's Setup offers: upstream times, so URLs join the pool.
+      log_format watchlog '$$remote_addr - $$remote_user [$$time_local] "$$request" '
+                          '$$status $$body_bytes_sent "$$http_referer" "$$http_user_agent" '
+                          'rt=$$request_time uct=$$upstream_connect_time uht=$$upstream_header_time '
+                          'urt=$$upstream_response_time ua="$$upstream_addr" us="$$upstream_status" '
+                          'cs=$$upstream_cache_status sn="$$server_name" rl=$$request_length '
+                          'bs=$$bytes_sent scheme=$$scheme tls=$$ssl_protocol uh="$$proxy_host"';
       server {
         listen 80;
+        access_log /var/log/nginx/access.log watchlog;
         root /var/www/html;
         location / {
           fastcgi_pass storefront-php:9000;
