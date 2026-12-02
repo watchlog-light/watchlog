@@ -9,7 +9,9 @@
         "collection": "Collection",
         "collections": "Collections",
         "replica": "Replica set",
-        "shape": "Operation shape"
+        "shape": "Operation shape",
+        "page": "MongoDB",
+        "client": "Client"
       },
       "panels": {
         "summary": "At a glance",
@@ -302,6 +304,260 @@
         "waits": {
           "waits": "WatchLog's user needs {missing} for this panel: grant it the clusterMonitor role."
         }
+      },
+      "page": {
+        "hero": {
+          "title": "Right now",
+          "ok": "Everything is answering.",
+          "slower": "Reads are {word} times slower than usual.",
+          "scanning": "One query reads a whole collection.",
+          "scan": "{name} scans all of {ns} {perMin} times a minute.",
+          "scanSince": "{name} scans all of {ns} {perMin} times a minute since {at}.",
+          "fills": "The scans fill the cache and slow every other service.",
+          "noPrimary": "The replica set has no primary.",
+          "memberDown": "A member of the replica set is down.",
+          "connections": "Connections are almost used up.",
+          "near": "{pct}% of the connection limit is taken; most by {top}.",
+          "cache": "The cache is full.",
+          "finding": {
+            "lag": "A member is {duration} behind.",
+            "oplog": "The oplog covers only {duration}.",
+            "waits": "Operations mostly wait on {wait}.",
+            "queued": "{n} operations wait for a ticket.",
+            "transaction": "A transaction is held open.",
+            "other": "Something needs a look."
+          }
+        },
+        "n": {
+          "ops": "operations a second",
+          "usually": "usually {usual}",
+          "p95": "p95 read",
+          "cache": "of the cache",
+          "members": "members up",
+          "connections": "connections"
+        },
+        "pill": {
+          "lock": "waits on a lock",
+          "slower": "{x}× slower",
+          "reads": "reads {n} docs",
+          "noIndex": "no index",
+          "fine": "fine"
+        },
+        "queries": "Operations",
+        "causes": "Why it is slow",
+        "quiet": "Nothing waits: the server is all but idle.",
+        "else": "Everything else",
+        "flow": {
+          "title": "Who uses what",
+          "client": "{pct} of the time · {n} connections",
+          "clientConns": "{n} connections",
+          "restLeft": "everything else",
+          "rest": "{pct} of the time · {n} more",
+          "unknown": "{pct} of the time, sender unknown",
+          "table": "{pct} of the time",
+          "restRight": "everything else",
+          "restTables": "{pct} of the time",
+          "noPairs": "No operation shape was caught running with its client yet: clients by their connections, collections by their time.",
+          "blind": "This server keeps no $queryStats and its slow log has no operation over slowms, so WatchLog can't tell which service uses which collection. Lower slowms (Setup has the command): until then, clients by their connections, collections by their time.",
+          "scans": "{pct} of the time · scans {perMin} times a minute",
+          "scanned": "{pct} of the time · scanned {perMin} times a minute",
+          "noIndex": "{pct} of the time · read without an index",
+          "tableSize": "{size}"
+        },
+        "why": {
+          "scan": {
+            "title": "One query reads a whole collection",
+            "text": "{name} reads all of {ns} on each call: {examined} documents.",
+            "fields": "{name} filters {ns} by {fields}. No index covers them, so each call reads {examined} documents.",
+            "fills": "{name} filters {ns} by {fields}. No index covers them, so each call reads {examined} documents and pushes everything else out of the cache ({cache} full).",
+            "phrase": "planSummary COLLSCAN · $currentOp"
+          },
+          "running": {
+            "title": "Operations run",
+            "top": "{name} takes {pct} of the time.",
+            "short": "Operations run, reading from the cache or the disk.",
+            "phrase": "$currentOp · active, no wait"
+          },
+          "ticket": {
+            "title": "Operations wait their turn",
+            "text": "They queue for a read or write ticket: the server runs only so many at once.",
+            "phrase": "currentQueue · tickets in use"
+          },
+          "lock": {
+            "title": "Operations wait on a lock",
+            "txn": "{name} holds a transaction open for {held}.",
+            "text": "Operations wait on each other's locks.",
+            "phrase": "waitingForLock · $currentOp"
+          },
+          "flow": {
+            "title": "Writes are held back",
+            "text": "Flow control: the primary slows writes while most of the set lags behind.",
+            "phrase": "waitingForFlowControl"
+          },
+          "other": {
+            "title": "Everything else",
+            "text": "Latches and short waits.",
+            "phrase": "waitingForLatch"
+          }
+        },
+        "chart": {
+          "title": "Busy with",
+          "busy": "Busy with",
+          "active": "active operations",
+          "noWaits": "Operations are read every 15 seconds; none has been read in this range yet.",
+          "running": "working",
+          "ticket": "waiting for a turn",
+          "lock": "waiting on a lock",
+          "flow_control": "held by flow control",
+          "other": "other",
+          "p95": "p95 read",
+          "operations": "Operations by type",
+          "allOps": "all",
+          "query": "queries",
+          "insert": "inserts",
+          "update": "updates",
+          "delete": "deletes",
+          "getmore": "get more",
+          "command": "commands",
+          "latency": "Latency",
+          "reads": "reads",
+          "writes": "writes",
+          "commands": "commands",
+          "connections": "Connections",
+          "current": "open",
+          "limit": "the limit"
+        },
+        "marker": {
+          "event": "{at} · {title}",
+          "rollout": "{at} · {name} rolled out"
+        },
+        "cards": {
+          "cache": "Cache",
+          "used": "used",
+          "cacheUsual": "Usually {usual} at this hour. {dirty} is dirty, waiting to be written.",
+          "cacheText": "{dirty} is dirty, waiting to be written.",
+          "clean": "clean {pct}",
+          "dirty": "dirty {pct}",
+          "replica": "Replica set",
+          "behind": "s behind",
+          "standalone": "standalone",
+          "repText": "{primary} is primary; {n} follow. The oplog covers {window}.",
+          "repNoPrimary": "No member is primary. The oplog covers {window}.",
+          "repNone": "A single server: no member follows it.",
+          "membersUp": "{up} of {all} members up",
+          "storage": "Storage",
+          "gib": "GiB",
+          "mib": "MiB",
+          "storeDays": "Grows {grows} a day: the disk lasts {days} days.",
+          "storeFlat": "Growth is known after a day of history.",
+          "ofVolume": "{pct} of the volume",
+          "unused": "{n} unused indexes · {size}",
+          "connections": "Connections",
+          "ofLimit": "of the limit",
+          "connTop": "{n} of {max}. {who} holds {k}.",
+          "connTop2": "{n} of {max}. {who} holds {k}, {who2} {k2}.",
+          "connNone": "{n} of {max}.",
+          "legendN": "{name} {n}"
+        },
+        "drawer": {
+          "cause": "Why",
+          "caveat": "From MongoDB's $currentOp, slow log and serverStatus, read every 15 to 30 seconds.",
+          "numbers": "In numbers",
+          "calls": "calls a second",
+          "mean": "mean time",
+          "examined": "documents read for each call",
+          "share": "of the database's time",
+          "size": "size",
+          "shapeScan": "It scans the whole collection: {examined} documents a call, {perMin} calls a minute.",
+          "shapeScanFields": "It scans the whole collection: no index covers {fields}, so each call reads {examined} documents.",
+          "shapeSlower": "It became {x} times slower: {mean} a call, usually {usual}.",
+          "shapeIndex": "It reads far more documents than it returns: probably missing an index on {ns}.",
+          "indexTitle": "An index that would serve it",
+          "indexLead": "From the fields it filters and sorts on:",
+          "indexFoot": "A suggestion from the shape, not a guarantee. WatchLog never creates an index itself.",
+          "collScanned": "{name} scans all of it {perMin} times a minute.",
+          "collNoIndex": "An operation on it reads far more than it returns: probably missing an index.",
+          "connections": "connections",
+          "clientWaits": "Its active operations, by what they wait on",
+          "sends": "The operations it sends",
+          "sendsNote": "shapes it sent at least a tenth of in the last hour",
+          "transactions": "Its open transactions",
+          "clientScan": "It scans all of {ns} {perMin} times a minute, {examined} documents each time.",
+          "clientScanFills": "It scans all of {ns} {perMin} times a minute, {examined} documents each time: the scans fill the cache and slow every other service."
+        },
+        "cols": {
+          "open": "Open for",
+          "state": "State",
+          "member": "Member",
+          "idleFor": "idle for {v}",
+          "active": "active"
+        },
+        "setup": {
+          "reads": "What WatchLog reads",
+          "never": "serverStatus, replSetGetStatus, $currentOp, getLog and collection statistics only: never a document, never an operation with its values.",
+          "what": "What",
+          "state": "State",
+          "item": {
+            "monitor": "clusterMonitor: status, members, operations, clients",
+            "shapes": "operation shapes: the slow log, or $queryStats",
+            "pairs": "operations by client: which service sends which shape",
+            "collections": "collection statistics: sizes and indexes"
+          },
+          "reading": "reading",
+          "hides": {
+            "monitor": "missing: hides most of the page",
+            "slowlog": "nothing yet: no $queryStats and no operation over slowms; hides Who uses what and the operations",
+            "shapes": "missing: hides the operations",
+            "pairs": "none yet: Who uses what shows two lists, without who goes where",
+            "collections": "missing: hides collections and their sizes"
+          },
+          "step": "The one step that adds it",
+          "lead": {
+            "monitor": "Give WatchLog's user the clusterMonitor role:",
+            "slowms": "Lower the slow log's threshold on each member, with no restart (the profiler stays off):"
+          },
+          "foot": "WatchLog never changes a setting itself: run this yourself, as an admin."
+        }
+      }
+    }
+  },
+  "appPage": {
+    "mongodb": {
+      "flow": "Who uses what",
+      "flowSub": "each service, and the collections it spends the database's time on",
+      "flowHint": "click a service or a collection to open it",
+      "flowLeft": "Services",
+      "flowRight": "Collections",
+      "flowAria": "The database's time from each service to the collections it uses",
+      "flowRibbon": "{from} on {to}: {rate}, {pct}%",
+      "flowFailed": "{pct} waiting",
+      "queries": "Operations",
+      "queriesSub": "worst first; values are never read, only shapes",
+      "queriesNone": "No operation shapes: this server keeps no $queryStats and its slow log has no operation over slowms. Lower slowms on each member (Setup has the command) and they appear here.",
+      "causes": "Why it is slow",
+      "causesSub": "where the waiting time goes",
+      "else": "Everything else",
+      "elseSub": "healthy things stay small",
+      "connections": "Connections",
+      "replica": "Replica set",
+      "cache": "Cache and storage",
+      "drawer": {
+        "calls": "{n} calls a second",
+        "mean": "{v} a call",
+        "share": "{pct}% of the time",
+        "connections": "{n} connection | {n} connections",
+        "waiting": "{n} operation waiting | {n} operations waiting",
+        "size": "{v}"
+      },
+      "item": {
+        "statement": "Operation",
+        "table": "Collection",
+        "client": "Service",
+        "blocking": "Blocking"
+      },
+      "alertOn": {
+        "statement": "Alert on this operation",
+        "table": "Alert on this collection"
       }
     }
   }
