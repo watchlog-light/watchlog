@@ -742,7 +742,12 @@ export function flowOf(d: RedisData): SankeyPanel {
       text: {
         key: `${P}.flow.command`,
         values: {
-          rate: x.calls >= 10 ? Math.round(x.calls).toLocaleString('en') : +x.calls.toFixed(1),
+          rate:
+            x.calls >= 10
+              ? Math.round(x.calls).toLocaleString('en')
+              : x.calls >= 0.1 || x.calls === 0
+                ? +x.calls.toFixed(1)
+                : '< 0.1',
           pct: pct(x.share),
           mean: x.mean === null ? '–' : ms(x.mean),
         },
