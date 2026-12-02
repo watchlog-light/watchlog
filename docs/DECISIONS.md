@@ -4604,3 +4604,36 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     spike.
 - Consequences: the drawers start with the same causes as the page, with a link to the upstream.
   The 1.6.0 error-log-only causes are gone from the page (the Errors view keeps its table).
+
+## ADR-254: An application page is one definition in a shared shell
+
+- Date: 2026-12-02 · Status: accepted (1.7.0)
+- Context: 1.6's one-scroll page (ADR-252) was written for Nginx: its component named Nginx's
+  sections, items and words, and the shared English file held every application's words. Moving
+  the other eight applications to the style meant either eight copies of that component or one
+  shell that every application feeds, and three people (or agents) working on them at the same
+  time would collide in the same files.
+- Decision:
+  - **A shared shell** (`web/src/components/app-page/AppPage.vue`) draws the header, the
+    "Right now" hero, the chart and its views, the jump bar, the numbered sections, the drawers,
+    the "All …" lists, Setup and "Every view". It knows no application.
+  - **A definition per application** in its own folder: `web/src/apps/<type>/page.ts` (the
+    sections in order, which may be a flow of two or three columns or two ranked lists, rows
+    with up to three numbers each, causes, cards, or a component of the application's own; the
+    jump bar; the item drawers' words, titles and bodies) and `en.json` (every word of the
+    application, merged into the shared words; a word defined twice fails a test). Definitions
+    and words are found by file. The backend keeps one registry line per application
+    (`pages/index.ts`); its page sets `onePage: true`, and its data comes from the hidden tab
+    `page` as in 1.6.
+  - **The guide** `docs/dev/application-page.md` says how to define a page, its rules (one
+    source per number, cause first, healthy things stay small, a drawer never shows a failing
+    thing without its reason, nothing shown that the data can't support) and how a page is
+    accepted; it lists the shared files that only a release's lead changes.
+  - Four fixes found on Nginx's page go into the shell: every chart view has a value axis, the
+    tooltip is as wide as its words, a card's number and words stay on one line (the words are
+    cut, never the number), and Setup's code scrolls sideways.
+- Alternatives: a copy of the Nginx component per application (rejected: eight copies of the
+  same layout drift apart); one large configuration file for all applications (rejected: every
+  change to one application touches a shared file).
+- Consequences: Nginx's page is unchanged (its Playwright spec and screenshots before and after
+  are the proof). Adding an application adds files under its name and one backend registry line.

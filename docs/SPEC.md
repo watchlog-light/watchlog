@@ -474,6 +474,13 @@ with one), Nginx itself, Certificates as summary cards. Every row, ribbon and ca
 (`?open=upstream:<name>`, `?open=pattern:<id>`, `?open=<view>`); the views below (the 1.5 tabs)
 open in wide drawers with the same panels, and an old `?tab=` link opens the same drawer.
 
+**One shell, one definition per application (1.7, ADR-254).** The page above is a shared shell
+fed by a definition per application (`web/src/apps/<type>/page.ts` with its words in
+`en.json`, and the backend's hidden tab `page`): the sections (a flow in two or three columns
+or ranked lists, rows, causes, cards, or a component of its own), the jump bar and the item
+drawers. Every application page moves to it; how to define one, its rules and its acceptance
+are in `docs/dev/application-page.md`.
+
 | View (a drawer since 1.6) | Panels and sources |
 |---|---|
 | Overview | The finding, cause first · flow: requests in → Nginx → upstreams → responses · **S** requests (usual), 5xx (an hour before), p95 (usual, p50), connections (dropped), upstreams healthy, certificates · **SA** requests by status class (rollout markers) · **L** p50, p95, p99 · health checks · upstreams |
