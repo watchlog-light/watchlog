@@ -1,0 +1,662 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the database pages on one scroll share (1.7, ADR-254; the designs MongoNew and the
+// notes' AppPostgres and AppMysql): the hero from the page's findings, the chart's views, who
+// uses what (services → tables by their share of the database's time), the statements worst
+// first, why it is slow (the waits with their reason), and the markers. Each engine's module
+// (postgres-page.ts, mysql-page.ts, mongodb-page.ts) reads its data once and hands it here, so
+// a number shown twice is the same number. Nothing here reads VictoriaMetrics except the
+// helpers at the end, which every engine calls the same way.
+import { anyOf } from '../../query/catalog.js';
+import type { QuerySeries } from '../../../lib/victoria.js';
+import {
+  clientOf,
+  missingIndex,
+  ownersOf,
+  tablesIn,
+  type ClientName,
+  type Engine,
+  type StatementFact,
+  type StatementStats,
+  type TreeSession,
+  buildTree,
+} from './db-deep.js';
+import type { Owner } from './owners.js';
+import { instant, one, windowOf } from './query.js';
+import type {
+  CausesPanel,
+  ChartPanel,
+  HeroPanel,
+  Link,
+  PageContext,
+  Point,
+  RowsPanel,
+  SankeyNode,
+  SankeyPanel,
+  Severity,
+  Text,
+} from './types.js';
+
+export type Marker = ChartPanel['markers'][number];
+
+/** The words of an engine's page: integrations.<type>.page. */
+export const wordsOf = (e: Engine) => `integrations.${e.type}.page`;
+
+/** "61%", "<1%". */
+export const pct = (x: number) => (x > 0 && x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
+
+/** "4 min", "1 h 20 min", "40 s". */
+export const duration = (s: number) =>
+  s >= 3600
+    ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`
+    : s >= 90
+      ? `${Math.round(s / 60)} min`
+      : `${Math.round(s)} s`;
+
+/** "1.9 s", "84 ms", "0.6 ms". */
+export const ms = (s: number) =>
+  s >= 1
+    ? `${Math.round(s * 10) / 10} s`
+    : s >= 0.01
+      ? `${Math.round(s * 1000)} ms`
+      : `${Math.round(s * 10_000) / 10} ms`;
+
+/** The last value of a line, or null. */
+export const lastPoint = (pts: Point[]): number | null => {
+  for (let i = pts.length - 1; i >= 0; i--) if (pts[i]![1] !== null) return pts[i]![1];
+  return null;
+};
+
+const sevRank = (s: Severity | undefined) =>
+  s === 'critical' ? 3 : s === 'warning' ? 2 : s === 'info' ? 1 : 0;
+
+// ---------------------------------------------------------------------------- clients
+
+/**
+ * A client by its workload or container, else its address, else its application or user: the
+ * name the flow, the hero and the client drawer use, and the drawer's id.
+ */
+export const clientName = (owners: Map<string, Owner>, addr: string, app?: string): ClientName =>
+  clientOf(owners, addr, app);
+
+/** The workload or container link of a client, for "Open …". */
+export const workloadLink = (c: ClientName | null | undefined): Link | undefined =>
+  c?.link && (c.link.kind === 'workload' || c.link.kind === 'container') ? c.link : undefined;
+
+/** The addresses that are this client (a workload's pods, a container's addresses). */
+export function addrsOf(owners: Map<string, Owner>, name: string, known: string[] = []): string[] {
+  const out = new Set<string>();
+  for (const [addr, o] of owners) if (o.name === name) out.add(addr);
+  for (const a of known) if (clientOf(owners, a).name === name) out.add(a);
+  if (!out.size) out.add(name);
+  return [...out];
+}
+
+// ---------------------------------------------------------------------------- the hero
+
+export interface HeroInput {
+  e: Engine;
+  severity: Severity;
+  /** The sentence's key under <words>.hero (e.g. "lock"), and its values. */
+  sentence: Text;
+  cause?: Text[];
+  target?: string;
+  open?: Link;
+  numbers: HeroPanel['numbers'];
+}
+
+export function heroPanel(h: HeroInput): HeroPanel {
+  return {
+    id: 'hero',
+    title: `${wordsOf(h.e)}.hero.title`,
+    kind: 'hero',
+    span: 2,
+    state: 'ok',
+    severity: h.severity,
+    sentence: h.sentence,
+    ...(h.cause?.length ? { cause: h.cause } : {}),
+    ...(h.target ? { target: h.target } : {}),
+    ...(h.open ? { open: h.open } : {}),
+    numbers: h.numbers,
+  };
+}
+
+// ---------------------------------------------------------------------------- statements
+
+/** The statement's verb and the rest ("UPDATE", "stock SET qty = …"). */
+export function verbOf(text: string): { method?: string; name: string } {
+  const m = text.match(/^\s*([A-Za-z]+)\s+([\s\S]*)$/);
+  if (!m) return { name: text };
+  const verb = m[1]!.toUpperCase();
+  if (
+    !/^(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE|CALL|COPY|FIND|AGGR|AGGREGATE|COUNT|DISTINCT|GETMORE|COMMAND|INSERTMANY|UPSERT|REMOVE|FINDANDMODIFY)$/.test(
+      verb,
+    )
+  )
+    return { name: text.trim() };
+  return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: m[2]!.replace(/\s+/g, ' ').trim() };
+}
+
+export interface StatementState {
+  id: string;
+  /** Its share of the active sessions waiting on a lock now (0–1). */
+  lockShare?: number;
+}
+
+/** A row's pill and severity, from the same facts the hint and the causes use. */
+export function statementPill(
+  e: Engine,
+  st: StatementStats | undefined,
+  fact: StatementFact | undefined,
+  fullScans: Map<string, number>,
+  locked: boolean,
+): { text: Text; severity?: Severity } {
+  const W = wordsOf(e);
+  if (locked) return { text: { key: `${W}.pill.lock` }, severity: 'critical' };
+  if (st?.slower)
+    return {
+      text: { key: `${W}.pill.slower`, values: { x: Math.round(st.slower) } },
+      severity: 'warning',
+    };
+  if (missingIndex(e, fact, fullScans)) {
+    const per =
+      fact && (fact.examined ?? 0) > 0 && (fact.calls ?? 0) > 0
+        ? (fact.examined ?? 0) / (fact.calls ?? 1)
+        : null;
+    return per !== null && e.type !== 'postgres'
+      ? { text: { key: `${W}.pill.reads`, values: { n: compact(per) } }, severity: 'warning' }
+      : { text: { key: `${W}.pill.noIndex` }, severity: 'info' };
+  }
+  return { text: { key: `${W}.pill.fine` } };
+}
+
+/** "4.1 M", "310 k", "96". */
+export function compact(n: number): string {
+  if (n >= 1e6) return `${Math.round(n / 1e5) / 10} M`;
+  if (n >= 1e3) return `${Math.round(n / 100) / 10} k`;
+  return `${Math.round(n)}`;
+}
+
+/**
+ * The statements, worst first: waiting on a lock, then far slower than usual, then reading
+ * far more than they return, then by their share of the time. At most `n`.
+ */
+export function worstFirst(
+  e: Engine,
+  ids: string[],
+  stats: Map<string, StatementStats>,
+  facts: Map<string, StatementFact>,
+  fullScans: Map<string, number>,
+  locked: Set<string>,
+): string[] {
+  const rank = (id: string) => {
+    const p = statementPill(e, stats.get(id), facts.get(id), fullScans, locked.has(id));
+    return sevRank(p.severity);
+  };
+  return [...ids].sort(
+    (a, b) => rank(b) - rank(a) || (stats.get(b)?.share ?? 0) - (stats.get(a)?.share ?? 0),
+  );
+}
+
+export function rowsPanel(
+  e: Engine,
+  ids: string[],
+  stats: Map<string, StatementStats>,
+  facts: Map<string, StatementFact>,
+  fullScans: Map<string, number>,
+  locked: Set<string>,
+  sparks: Map<string, Point[]>,
+  total: number,
+): RowsPanel {
+  const W = wordsOf(e);
+  return {
+    id: 'statements',
+    title: `${W}.queries`,
+    kind: 'rows',
+    span: 1,
+    state: ids.length ? 'ok' : 'empty',
+    total,
+    rows: ids.map((id) => {
+      const st = stats.get(id);
+      const f = facts.get(id);
+      const pill = statementPill(e, st, f, fullScans, locked.has(id));
+      const { method, name } = verbOf(f?.text ?? `${e.stmt} ${id}`);
+      return {
+        id,
+        ...(method ? { method } : {}),
+        name,
+        pill,
+        values: [
+          { value: st ? st.calls : null, unit: 'per_second' as const },
+          { value: st?.mean ?? null, unit: 'seconds' as const },
+          { value: st?.share ?? null, unit: 'ratio' as const, severity: undefined },
+        ],
+        ...(pill.severity && pill.severity !== 'info' ? { severity: pill.severity } : {}),
+        spark: sparks.get(id) ?? [],
+        link: { kind: 'item', tab: 'statement', id, name: name.slice(0, 60) } as Link,
+      };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------- who uses what
+
+export interface FlowInput {
+  e: Engine;
+  owners: Map<string, Owner>;
+  stats: Map<string, StatementStats>;
+  facts: Map<string, StatementFact>;
+  /** Each statement's client sessions (1 h), by address. */
+  sightings: Map<string, Map<string, number>>;
+  /** Each statement's tables as the drawer's ids ("db/schema.table"); [] when unknown. */
+  tablesOf: (f: StatementFact | undefined) => string[];
+  /** A table's name in the flow ("shop.events"). */
+  tableName: (id: string) => string;
+  /** Connections by client name (the clients' list), and the addresses seen. */
+  connections: Map<string, number>;
+  /** Clients with a finding: holds the lock others wait on, leaks connections. */
+  clientSeverity: Map<string, { severity: Severity; key: string; values?: Text['values'] }>;
+  /** Tables with a finding (locked, scanned): its words after the share. */
+  tableSeverity: Map<string, { severity: Severity; key: string; values?: Text['values'] }>;
+  /** When no pair can be told: the clients and the right column's items, ranked. */
+  fallback?: {
+    right: { id: string; name: string; value: number; text: Text; link?: Link }[];
+    rightKey?: string;
+  };
+}
+
+const MAX_NODES = 5;
+const REST = '__rest';
+
+/**
+ * Services → tables by share of the database's time (15 min): a statement's time, split over
+ * the clients that send it (their sightings in the last hour) and over the tables it names.
+ * When no statement can be paired with a client or a table (query text off, a version
+ * without query ids in its sessions), two ranked lists, no ribbons.
+ */
+export function flowPanel(f: FlowInput): SankeyPanel {
+  const W = wordsOf(f.e);
+  const total = [...f.stats.values()].reduce((a, s) => a + s.seconds, 0);
+  const pairs = new Map<string, number>();
+  const leftTime = new Map<string, number>();
+  const rightTime = new Map<string, number>();
+  let paired = 0;
+  for (const st of f.stats.values()) {
+    if (st.seconds <= 0) continue;
+    const seen = f.sightings.get(st.id);
+    const tables = f.tablesOf(f.facts.get(st.id));
+    const n = seen ? [...seen.values()].reduce((a, b) => a + b, 0) : 0;
+    if (!seen || n <= 0 || !tables.length) continue;
+    paired += st.seconds;
+    const byClient = new Map<string, number>();
+    for (const [addr, k] of seen) {
+      const c = clientName(f.owners, addr).name;
+      byClient.set(c, (byClient.get(c) ?? 0) + k / n);
+    }
+    for (const [c, share] of byClient)
+      for (const t of tables) {
+        const v = (st.seconds * share) / tables.length;
+        pairs.set(`${c}\u0000${t}`, (pairs.get(`${c}\u0000${t}`) ?? 0) + v);
+        leftTime.set(c, (leftTime.get(c) ?? 0) + v);
+        rightTime.set(t, (rightTime.get(t) ?? 0) + v);
+      }
+  }
+  const canPair = total > 0 && paired / total >= 0.2 && pairs.size > 0;
+  const clientNode = (name: string, value: number, share: number | null): SankeyNode => {
+    const sev = f.clientSeverity.get(name);
+    const conns = f.connections.get(name) ?? null;
+    const c = [...f.owners.values()].find((o) => o.name === name);
+    return {
+      id: name,
+      name: short(name),
+      value,
+      text: sev
+        ? {
+            key: sev.key,
+            values: { ...(sev.values ?? {}), pct: share === null ? null : pct(share), n: conns },
+          }
+        : share !== null
+          ? { key: `${W}.flow.client`, values: { pct: pct(share), n: conns } }
+          : { key: `${W}.flow.clientConns`, values: { n: conns } },
+      ...(sev && sev.severity !== 'info' ? { severity: sev.severity } : {}),
+      link: { kind: 'item', tab: 'client', id: name, name },
+      ...(c?.id ? { app: { kind: c.kind, id: c.id, name: c.name } as Link } : {}),
+    };
+  };
+  if (!canPair) {
+    // Two ranked lists: clients by their connections, and the engine's fallback column.
+    const allConns = [...f.connections.values()].reduce((a, b) => a + b, 0);
+    const left = [...f.connections]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_NODES)
+      .map(([name, n]) => ({
+        ...clientNode(name, n, null),
+        text: f.clientSeverity.get(name)
+          ? {
+              key: f.clientSeverity.get(name)!.key,
+              values: { ...(f.clientSeverity.get(name)!.values ?? {}), n, pct: null },
+            }
+          : {
+              key: `${W}.flow.clientConns`,
+              values: { n, pct: allConns ? pct(n / allConns) : null },
+            },
+      }));
+    const right = (f.fallback?.right ?? []).slice(0, MAX_NODES).map((r) => ({
+      id: r.id,
+      name: r.name,
+      value: r.value,
+      text: r.text,
+      ...(r.link ? { link: r.link } : {}),
+    }));
+    return {
+      id: 'flow',
+      title: `${W}.flow.title`,
+      kind: 'sankey',
+      span: 2,
+      state: left.length || right.length ? 'ok' : 'empty',
+      note: { key: f.fallback?.rightKey ?? `${W}.flow.noPairs` },
+      unit: 'count',
+      left,
+      right,
+      links: [],
+      pairs: false,
+    };
+  }
+  const rank = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]);
+  const leftTop = rank(leftTime)
+    .slice(0, MAX_NODES)
+    .map(([k]) => k);
+  const rightTop = rank(rightTime)
+    .slice(0, MAX_NODES)
+    .map(([k]) => k);
+  const L = (c: string) => (leftTop.includes(c) ? c : REST);
+  const R = (t: string) => (rightTop.includes(t) ? t : `${REST}r`);
+  const links = new Map<string, number>();
+  for (const [k, v] of pairs) {
+    const [c, t] = k.split('\u0000') as [string, string];
+    const key = `${L(c)}\u0000${R(t)}`;
+    links.set(key, (links.get(key) ?? 0) + v);
+  }
+  const sum = (m: Map<string, number>, keep: string[]) =>
+    [...m].filter(([k]) => !keep.includes(k)).reduce((a, [, v]) => a + v, 0);
+  const left: SankeyNode[] = leftTop.map((c) =>
+    clientNode(c, leftTime.get(c)!, leftTime.get(c)! / total),
+  );
+  const restL = sum(leftTime, leftTop);
+  if (restL > 0)
+    left.push({
+      id: REST,
+      name: '',
+      nameKey: `${W}.flow.restLeft`,
+      value: restL,
+      text: {
+        key: `${W}.flow.rest`,
+        values: { pct: pct(restL / total), n: leftTime.size - leftTop.length },
+      },
+      muted: true,
+    });
+  const right: SankeyNode[] = rightTop.map((t) => {
+    const sev = f.tableSeverity.get(t);
+    const share = rightTime.get(t)! / total;
+    return {
+      id: t,
+      name: f.tableName(t),
+      value: rightTime.get(t)!,
+      text: sev
+        ? { key: sev.key, values: { ...(sev.values ?? {}), pct: pct(share) } }
+        : { key: `${W}.flow.table`, values: { pct: pct(share) } },
+      ...(sev && sev.severity !== 'info' ? { severity: sev.severity } : {}),
+      link: { kind: 'item', tab: 'table', id: t, name: f.tableName(t) },
+    };
+  });
+  // Time no pair explains (statements without text or senders) joins "everything else".
+  const restR = sum(rightTime, rightTop) + Math.max(0, total - paired);
+  if (restR > 0) {
+    right.push({
+      id: `${REST}r`,
+      name: '',
+      nameKey: `${W}.flow.restRight`,
+      value: restR,
+      text: { key: `${W}.flow.restTables`, values: { pct: pct(restR / total) } },
+      muted: true,
+    });
+    if (total - paired > 0) {
+      // The unexplained time comes from "everything else" on the left too.
+      const unexplained = total - paired;
+      const restNode = left.find((n) => n.id === REST);
+      if (restNode) restNode.value += unexplained;
+      else
+        left.push({
+          id: REST,
+          name: '',
+          nameKey: `${W}.flow.restLeft`,
+          value: unexplained,
+          text: { key: `${W}.flow.unknown`, values: { pct: pct(unexplained / total) } },
+          muted: true,
+        });
+      links.set(`${REST}\u0000${REST}r`, (links.get(`${REST}\u0000${REST}r`) ?? 0) + unexplained);
+    }
+  }
+  // Every value as its share of the database's time (0–1).
+  for (const n of [...left, ...right]) n.value /= total;
+  return {
+    id: 'flow',
+    title: `${W}.flow.title`,
+    kind: 'sankey',
+    span: 2,
+    state: 'ok',
+    unit: 'ratio',
+    left,
+    right,
+    links: [...links].map(([k, raw]) => {
+      const v = raw / total;
+      const [from, to] = k.split('\u0000') as [string, string];
+      const sev = f.tableSeverity.get(to)?.severity;
+      const csev = f.clientSeverity.get(from)?.severity;
+      const s = sevRank(sev) >= sevRank(csev) ? sev : csev;
+      return {
+        from,
+        to,
+        value: v,
+        failed: null,
+        ...(s && s !== 'info' && f.clientSeverity.has(from) && f.tableSeverity.has(to)
+          ? { severity: s }
+          : {}),
+      };
+    }),
+    pairs: true,
+  };
+}
+
+/** "shop/checkout-api" → "checkout-api": the namespace is the page's. */
+const short = (name: string) => {
+  const i = name.indexOf('/');
+  return i > 0 && !/^\d/.test(name) ? name.slice(i + 1) : name;
+};
+
+/**
+ * The tables a statement names, as the drawer's ids: each name matched against the catalog
+ * (its own case, or its last part), else dropped. MySQL's digest writes names in capitals.
+ */
+export function catalogTables(text: string, catalog: { id: string; names: string[] }[]): string[] {
+  const out: string[] = [];
+  for (const t of tablesIn(text)) {
+    const k = t.toLowerCase();
+    const last = k.split('.').pop()!;
+    const hit =
+      catalog.find((c) => c.names.includes(k)) ?? catalog.find((c) => c.names.includes(last));
+    if (hit && !out.includes(hit.id)) out.push(hit.id);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------- the causes
+
+export interface CauseItem {
+  id: string;
+  share: number;
+  title: Text;
+  text: Text;
+  phrase: string;
+  severity: Severity;
+  since?: number | null;
+  link?: Link;
+}
+
+/** Why it is slow: the waits' shares, largest first; one calm line when nothing waits. */
+export function causesPanel(e: Engine, items: CauseItem[], quiet?: Text): CausesPanel {
+  const W = wordsOf(e);
+  const list = items
+    .filter((x) => x.share > 0.005)
+    .sort((a, b) => {
+      // "Everything else" stays last.
+      if (a.id === 'other') return 1;
+      if (b.id === 'other') return -1;
+      return b.share - a.share;
+    });
+  return {
+    id: 'causes',
+    title: `${W}.causes`,
+    kind: 'causes',
+    span: 1,
+    state: 'ok',
+    items: list.map((x) => ({
+      id: x.id,
+      share: x.share,
+      title: x.title,
+      text: x.text,
+      phrase: x.phrase,
+      perMinute: null,
+      since: x.since ?? null,
+      severity: x.severity,
+      ...(x.link ? { link: x.link } : {}),
+    })),
+    ...(list.length ? {} : { quiet: quiet ?? { key: `${W}.quiet` } }),
+  };
+}
+
+// ---------------------------------------------------------------------------- the tree
+
+/** The session at the root of the blocking tree: it blocks others and waits on nobody. */
+export function rootOf(sessions: TreeSession[]): TreeSession | null {
+  const tree = buildTree(sessions);
+  return tree.find((x) => x.depth === 0)?.s ?? null;
+}
+
+// ---------------------------------------------------------------------------- markers
+
+/**
+ * Rollouts of the services that use the database, and the change events about them, in the
+ * window: red when the change names a client with a finding.
+ */
+export async function clientMarkers(
+  ctx: PageContext,
+  e: Engine,
+  owners: Map<string, Owner>,
+  clients: string[],
+  sick: Set<string>,
+): Promise<Marker[]> {
+  const W = wordsOf(e);
+  const w = windowOf(ctx.range, ctx.now);
+  // owner id "namespace/Kind/name" → the marker target "Kind/namespace/name".
+  const targets = new Map<string, string>();
+  for (const o of owners.values()) {
+    if (!o.id || !clients.includes(o.name) || o.kind !== 'workload') continue;
+    const [ns, kind, ...rest] = o.id.split('/');
+    targets.set(`${kind}/${ns}/${rest.join('/')}`, o.name);
+  }
+  const host = (ctx.row.target as { kind: string; host?: string }).host;
+  if (host) targets.set(`Node/${host}`, host);
+  if (!targets.size) return [];
+  const rows = await ctx.db
+    .selectFrom('change_markers')
+    .select(['target', 'ts', 'kind', 'details'])
+    .where('cluster_id', '=', ctx.row.cluster_id)
+    .where('kind', 'in', ['rollout', 'image', 'external'])
+    .where('target', 'in', [...targets.keys()])
+    .where('ts', '>=', new Date(w.start * 1000))
+    .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+    .orderBy('ts', 'desc')
+    .limit(20)
+    .execute();
+  const out: Marker[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const name = targets.get(r.target)!;
+    const at = Math.floor(new Date(r.ts).getTime() / 1000);
+    const d = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
+      title?: string;
+    } | null;
+    const k = `${name}/${r.kind === 'external' ? at : Math.floor(at / (w.step * 2))}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const severity: Severity = sick.has(name) ? 'critical' : 'info';
+    out.push(
+      r.kind === 'external'
+        ? {
+            at,
+            kind: 'event',
+            text: { key: `${W}.marker.event`, values: { title: d?.title ?? '', at } },
+            severity,
+          }
+        : {
+            at,
+            kind: 'rollout',
+            text: { key: `${W}.marker.rollout`, values: { name: short(name), at } },
+            severity,
+          },
+    );
+  }
+  return out.sort((a, b) => a.at - b.at).slice(-12);
+}
+
+// ---------------------------------------------------------------------------- queries
+
+/** Each statement's client sessions over the last hour, by address (one query). */
+export async function sightingsOf(
+  ctx: PageContext,
+  e: Engine,
+): Promise<Map<string, Map<string, number>>> {
+  const r = await instant(
+    ctx,
+    `sum by (${e.stmt}, addr) (sum_over_time(${e.m}_statement_client_sessions{${one(ctx.row.id)}}[1h]))`,
+  );
+  const out = new Map<string, Map<string, number>>();
+  for (const x of r) {
+    const id = x.labels[e.stmt] ?? '';
+    const m = out.get(id) ?? new Map<string, number>();
+    m.set(x.labels.addr ?? '', x.points[0]?.[1] ?? 0);
+    out.set(id, m);
+  }
+  return out;
+}
+
+/** The statements waiting on a lock now (2 minutes), by their active sessions. */
+export async function lockedStatements(ctx: PageContext, e: Engine): Promise<Set<string>> {
+  const r = await instant(
+    ctx,
+    `sum by (${e.stmt}) (max_over_time(${e.m}_statement_active_sessions{${one(ctx.row.id)}, wait="lock"}[2m])) > 0`,
+  );
+  return new Set(r.map((x) => x.labels[e.stmt] ?? '').filter((x) => x && x !== 'other'));
+}
+
+/** Each listed statement's mean time per 5 minutes over the window: the rows' sparklines. */
+export async function statementSparks(
+  ctx: PageContext,
+  e: Engine,
+  ids: string[],
+): Promise<Map<string, Point[]>> {
+  if (!ids.length || !ctx.vm) return new Map();
+  const w = windowOf(ctx.range, ctx.now);
+  const sel = `${one(ctx.row.id)}, ${e.stmt}=~"${anyOf(ids)}"`;
+  const step = Math.max(w.step, Math.floor(ctx.range / 24));
+  const r: QuerySeries[] = await ctx.vm.queryRange(
+    ctx.scope,
+    `sum by (${e.stmt}) (rate(${e.m}_statement_seconds_total{${sel}}[5m])) / sum by (${e.stmt}) (rate(${e.m}_statement_calls_total{${sel}}[5m]))`,
+    w.start,
+    w.end,
+    step,
+  );
+  return new Map(r.map((x) => [x.labels[e.stmt] ?? '', x.points]));
+}
+
+export { ownersOf };

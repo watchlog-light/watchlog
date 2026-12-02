@@ -10,6 +10,15 @@ import { ago, bytes, ipOwners, type Owner } from './owners.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
 import * as deep from './postgres-deep.js';
+import { zoom } from './one-page.js';
+import {
+  blockingDrawer,
+  clientDrawer,
+  postgresOnePage,
+  setupPanels,
+  statementDrawer,
+  tableDrawer,
+} from './postgres-page.js';
 import {
   capacityPanel,
   clientOf,
@@ -687,6 +696,11 @@ async function vacuum(ctx: PageContext): Promise<Panel[]> {
   ];
 }
 
+/** The page's findings (also the hero's, read at the chosen period's end). */
+export async function postgresReasons(ctx: PageContext): Promise<Reason[]> {
+  return reasons(ctx);
+}
+
 async function reasons(ctx: PageContext): Promise<Reason[]> {
   const s = one(ctx.row.id);
   const [
@@ -1014,39 +1028,66 @@ async function deepReasons(
 
 export const postgresPage: IntegrationPage = {
   id: 'postgres',
+  // One scroll since 1.7 (ADR-254): the hidden tab `page` is drawn by
+  // web/src/apps/postgres/page.ts; every earlier tab opens as a view in a drawer.
+  onePage: true,
   tabs: [
     // 1.2 (ADR-245): Overview, Queries, Waits, Connections, Locks, Replication, Tables,
     // Vacuum, Alerts; a statement's and a table's page at their own addresses.
-    { id: 'overview', title: 'integrations.postgres.tabs.overview', panels: overview },
-    { id: 'queries', title: 'integrations.postgres.tabs.queries', panels: queries },
-    { id: 'waits', title: 'integrations.db.tabs.waits', panels: deep.waitsTab },
-    { id: 'connections', title: 'integrations.postgres.tabs.connections', panels: connections },
+    { id: 'overview', title: 'integrations.postgres.tabs.overview', panels: zoom(overview) },
+    { id: 'queries', title: 'integrations.postgres.tabs.queries', panels: zoom(queries) },
+    { id: 'waits', title: 'integrations.db.tabs.waits', panels: zoom(deep.waitsTab) },
+    {
+      id: 'connections',
+      title: 'integrations.postgres.tabs.connections',
+      panels: zoom(connections),
+    },
     {
       id: 'locks',
       title: 'integrations.postgres.tabs.locks',
-      panels: locks,
+      panels: zoom(locks),
       count: async (ctx) => {
         const n = treeSessions(ctx).filter((t) => t.blockedBy.length).length;
         return n || null;
       },
     },
-    { id: 'replication', title: 'integrations.postgres.tabs.replication', panels: replication },
-    { id: 'tables', title: 'integrations.postgres.tabs.tables', panels: tables },
-    { id: 'vacuum', title: 'integrations.postgres.tabs.vacuum', panels: vacuum },
-    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
-    // A statement's page (/applications/:id/statements/:statement), a table's
-    // (/applications/:id/tables/:db/:table).
     {
-      id: 'statement',
-      title: 'integrations.db.tabs.statement',
-      panels: deep.statementPage,
-      hidden: true,
+      id: 'replication',
+      title: 'integrations.postgres.tabs.replication',
+      panels: zoom(replication),
     },
-    { id: 'table', title: 'integrations.db.tabs.table', panels: deep.tablePage, hidden: true },
+    { id: 'tables', title: 'integrations.postgres.tabs.tables', panels: zoom(tables) },
+    { id: 'vacuum', title: 'integrations.postgres.tabs.vacuum', panels: zoom(vacuum) },
+    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',
-      panels: genericPage.tabs[0]!.panels,
+      panels: async (ctx) => [
+        ...(await setupPanels(ctx)),
+        ...(await genericPage.tabs[0]!.panels(ctx)),
+      ],
+    },
+    // The page on one scroll, and what opens in its drawers: a statement and a table (also
+    // at their 1.2 addresses), a client and the blocking tree.
+    { id: 'page', title: 'integrations.postgres.tabs.page', panels: postgresOnePage, hidden: true },
+    {
+      id: 'statement',
+      title: 'integrations.db.tabs.statement',
+      panels: statementDrawer,
+      hidden: true,
+    },
+    { id: 'table', title: 'integrations.db.tabs.table', panels: tableDrawer, hidden: true },
+    {
+      id: 'client',
+      title: 'integrations.postgres.tabs.client',
+      panels: clientDrawer,
+      hidden: true,
+    },
+    {
+      id: 'blocking',
+      title: 'integrations.postgres.tabs.blocking',
+      panels: blockingDrawer,
+      hidden: true,
     },
   ],
 
