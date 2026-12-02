@@ -751,6 +751,15 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
       : Promise.resolve([] as QuerySeries[]),
   ]);
   const json = info.some((i) => i.labels.format === 'traefik-json');
+  // A path read before its format was known (the first lines after a restart) is the same
+  // path: one entry per path, with its format when any series has one.
+  const reading = [
+    ...new Map(
+      [...info]
+        .sort((a, b) => (a.labels.format ? 1 : 0) - (b.labels.format ? 1 : 0))
+        .map((i) => [i.labels.path ?? '', i.labels.format ?? '']),
+    ),
+  ];
   const t = ctx.row.target as { kind: string };
   const S = P + '.setup';
   const reads: Panel = {
@@ -782,7 +791,7 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
         cells: [
           `${S}.log`,
           owner
-            ? `${S}.reading|${info.map((i) => `${i.labels.path ?? ''} (${i.labels.format ?? ''})`).join(', ')}`
+            ? `${S}.reading|${reading.map(([path, f]) => (f ? `${path} (${f})` : path)).join(', ')}`
             : `${S}.logOff`,
           json ? `${S}.logGivesJson` : owner ? `${S}.logGivesCommon` : `${S}.logGives`,
         ],
