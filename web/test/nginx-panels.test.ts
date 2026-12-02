@@ -328,3 +328,44 @@ describe("Nginx's item pages", () => {
     wrapper.unmount();
   });
 });
+
+describe('the notes under a calm hero', () => {
+  // 1.7 (ADR-259): a setting's warning the hero leaves out (Redis without a password) is said
+  // under it, in amber, as the list counts it; a broken hero keeps only the info notes.
+  const hero = (severity: 'ok' | 'critical') => ({
+    ...base,
+    id: 'hero',
+    kind: 'hero',
+    severity,
+    sentence: { key: 'appPage.hero.now' },
+    numbers: [],
+  });
+  const warn = { severity: 'warning', code: 'no_password', facts: { bind: '*' } };
+  async function notesWith(severity: 'ok' | 'critical') {
+    const d = detail({ type: 'redis' } as Partial<Application>);
+    d.page.id = 'redis';
+    d.reasons = [...d.reasons, warn] as ApplicationDetail['reasons'];
+    mockFetch({
+      [`GET /api/v1/applications/${ID}?range=3600`]: { status: 200, body: d },
+      [`GET /api/v1/applications/${ID}/panels?tab=page&range=3600`]: {
+        status: 200,
+        body: { tab: 'page', range: 3600, panels: [hero(severity)] },
+      },
+      'GET /api/v1/alert-rules': { status: 200, body: { rules: [] } },
+    });
+    const { wrapper } = await mountAt(ApplicationPage, `/applications/${ID}`);
+    return wrapper;
+  }
+  it('says a warning under a calm hero, in amber', async () => {
+    const w = await notesWith('ok');
+    const note = w.get('[data-testid="notes"] span');
+    expect(note.text()).toContain('Redis needs no password');
+    expect(note.classes()).toContain('text-page-amber');
+    w.unmount();
+  });
+  it('leaves it out beside a broken hero', async () => {
+    const w = await notesWith('critical');
+    expect(w.find('[data-testid="notes"]').exists()).toBe(false);
+    w.unmount();
+  });
+});

@@ -622,3 +622,34 @@ describe('Right now on the list', () => {
     expect(wrapper.text()).toContain('Right now');
   });
 });
+
+describe('a calm sentence beside a health that is not', () => {
+  it('says why under it (a setting the hero leaves out)', async () => {
+    const warned = app({
+      id: 'w1',
+      type: 'redis',
+      name: 'shop/redis',
+      version: '7.4',
+      where: { group: 'shop', host: null, address: null },
+      health: 'warning',
+      finding: { severity: 'warning', code: 'no_password', facts: { bind: '*' } },
+    } as Parameters<typeof app>[0]);
+    mockFetch({
+      'GET /api/v1/applications': { status: 200, body: { applications: [warned] } },
+      'GET /api/v1/applications/discovered': { status: 200, body: { discovered: [] } },
+      'GET /api/v1/applications/right-now': {
+        status: 200,
+        body: {
+          rightNow: {
+            w1: { severity: 'ok', sentence: { key: 'integrations.redis.page.hero.healthy' } },
+          },
+        },
+      },
+    });
+    const { wrapper } = await mountPage();
+    const row = wrapper.get('[data-testid="application-row"]');
+    expect(row.get('[data-testid="health"]').text()).toBe('Warning');
+    expect(row.get('[data-testid="right-now"]').text()).toBe('Everything is answering.');
+    expect(row.get('[data-testid="reason"]').text()).toContain('Redis needs no password');
+  });
+});

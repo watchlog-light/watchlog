@@ -188,9 +188,16 @@ function permissionLine(r: ApplicationReason) {
     values: { missing: r.facts.missing },
   };
 }
+// Under the hero: what it doesn't say. A calm hero also leaves out a setting's warning (Redis
+// without a password): the list counts it, so the page says it here, in amber.
 const notes = computed(() =>
   props.detail.reasons
-    .filter((r) => (onePage.value ? r.severity === 'info' : true) && r.code !== 'connected')
+    .filter(
+      (r) =>
+        (onePage.value
+          ? r.severity === 'info' || (r.severity === 'warning' && hero.value?.severity === 'ok')
+          : true) && r.code !== 'connected',
+    )
     .map((r) => ({
       severity: r.severity,
       text: permissionLine(r) ?? reasonLine(r, app.value.cluster, (iso) => formatDateTime(iso)),
@@ -510,7 +517,9 @@ watch(drawer, async (d, before) => {
         data-testid="notes"
       >
         <li v-for="(n, i) in notes" :key="i" class="flex flex-col gap-2">
-          <span>{{ $t(n.text.key, n.text.values) }}</span>
+          <span :class="n.severity === 'warning' ? 'text-page-amber' : ''">{{
+            $t(n.text.key, n.text.values)
+          }}</span>
           <CodeBlock
             v-if="n.command"
             wrap

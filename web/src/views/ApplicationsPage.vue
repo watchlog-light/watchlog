@@ -281,8 +281,10 @@ async function started() {
                       )
                     }}</span
                   >
+                  <!-- A calm sentence beside a health that isn't (a setting's warning, as Redis
+                       without a password) says why under it. -->
                   <span
-                    v-else
+                    v-if="!nowOf(a) || (nowOf(a)!.severity === 'ok' && a.health !== 'ok')"
                     :class="['text-13 leading-snug', REASON_STYLE[a.health]]"
                     data-testid="reason"
                     >{{ $t(reason(a).key, reason(a).values) }}</span
