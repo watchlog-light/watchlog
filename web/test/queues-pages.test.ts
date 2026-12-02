@@ -32,7 +32,7 @@ function keysOf(d: AppPageDef): string[] {
   return out;
 }
 
-describe.each(['redis', 'rabbitmq'])('the %s definition', (type) => {
+describe.each(['redis', 'rabbitmq', 'kafka'])('the %s definition', (type) => {
   const def = appPageOf(type)!;
   it('is found by its file and names only words that exist', async () => {
     expect(def.type).toBe(type);
@@ -89,5 +89,62 @@ describe('Redis', () => {
         t,
       ),
     ).toBe('calls(2,140) · mean(2.1 ms)');
+  });
+});
+
+describe('Kafka', () => {
+  const def = appPageOf('kafka')!;
+  const t = (k: string, v?: Record<string, unknown>) =>
+    `${k.split('.').pop()}${v ? `(${Object.values(v).join(',')})` : ''}`;
+  const facts = (rows: [string, number | string][]): Panel[] => [
+    {
+      id: 'facts',
+      kind: 'facts',
+      title: 'x',
+      span: 2,
+      state: 'ok',
+      rows: rows.map(([k, value]) => ({ labelKey: `integrations.kafka.page.${k}`, value })),
+    } as Panel,
+  ];
+  it("says a group's time behind, lag and members, a topic's rate, a broker's host", () => {
+    expect(
+      def.drawerSub!(
+        facts([
+          ['group.state', 'Empty'],
+          ['group.members', 0],
+          ['group.lag', 6000],
+          ['group.behind', '22 min'],
+        ]),
+        t,
+      ),
+    ).toBe('behind(22 min) · lag(6,000) · members(0)');
+    expect(
+      def.drawerSub!(
+        facts([
+          ['group.members', 2],
+          ['group.lag', 0],
+          ['group.behind', '0 s'],
+        ]),
+        t,
+      ),
+    ).toBe('lag(0) · members(2)');
+    expect(
+      def.drawerSub!(
+        facts([
+          ['topic.in', '20/s'],
+          ['topic.partitions', 3],
+        ]),
+        t,
+      ),
+    ).toBe('in(20/s) · partitions(3)');
+    expect(
+      def.drawerSub!(
+        facts([
+          ['broker.host', 'kafka-0.kafka'],
+          ['broker.controller', '✓'],
+        ]),
+        t,
+      ),
+    ).toBe('host(kafka-0.kafka) · controller');
   });
 });
