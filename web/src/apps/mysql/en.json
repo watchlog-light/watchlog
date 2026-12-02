@@ -249,9 +249,9 @@
           "cSleeping": "asleep"
         },
         "marker": {
-          "event": "{at} · {title}",
-          "rollout": "{at} · {name} rolled out",
-          "lock": "{at} · {name} took the lock"
+          "event": "{title}",
+          "rollout": "{name} rolled out",
+          "lock": "{name} took the lock"
         },
         "cards": {
           "connections": "Connections",

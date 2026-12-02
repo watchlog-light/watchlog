@@ -428,8 +428,8 @@
           "limit": "the limit"
         },
         "marker": {
-          "event": "{at} · {title}",
-          "rollout": "{at} · {name} rolled out"
+          "event": "{title}",
+          "rollout": "{name} rolled out"
         },
         "cards": {
           "cache": "Cache",

@@ -257,9 +257,9 @@
           "cMax": "max_connections"
         },
         "marker": {
-          "event": "{at} · {title}",
-          "rollout": "{at} · {name} rolled out",
-          "lock": "{at} · {name} took the lock"
+          "event": "{title}",
+          "rollout": "{name} rolled out",
+          "lock": "{name} took the lock"
         },
         "cards": {
           "connections": "Connections",
@@ -284,10 +284,10 @@
           "ofVolume": "{pct} of the volume",
           "bloat": "{size} bloat",
           "vacuum": "Vacuum",
-          "toWraparound": "of the way to wraparound",
+          "toWraparound": "to wraparound",
           "vacOff": "Autovacuum is off: dead rows stay and transaction IDs age ({age}).",
-          "vacText": "The oldest transaction ID is {age} old. {n} tables wait for vacuum.",
-          "waiting": "{n} tables waiting"
+          "vacText": "The oldest transaction ID is {age} transactions old. Tables waiting for vacuum: {n}.",
+          "waiting": "waiting for vacuum: {n}"
         },
         "drawer": {
           "cause": "Why",
