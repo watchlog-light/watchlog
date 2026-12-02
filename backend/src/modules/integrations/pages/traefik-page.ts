@@ -486,6 +486,9 @@ export function heroOf(
   // The hero's rate is the flow's: the sum of its left column (one query, W).
   const flowTotal = flow.left.reduce((s, n) => s + n.value, 0);
   const rps = flow.left.length ? flowTotal : h.rps;
+  // And its 5xx share the flow's too: the traefik node beside it reads the same percent.
+  const flowFailed = flow.links.reduce((s, l) => s + (l.failed ?? 0), 0);
+  const r5 = flow.left.length && flowTotal > 0 ? flowFailed / flowTotal : h.r5;
   const withServers = svcs.filter((x) => x.servers !== null || x.ready !== null || x.down);
   const upN = withServers.filter((x) => !x.down).length;
   const down = svcs.filter((x) => x.down);
@@ -494,9 +497,9 @@ export function heroOf(
     {
       id: '5xx',
       labelKey: `${H}.n.r5`,
-      value: h.r5,
+      value: r5,
       unit: 'ratio',
-      ...(sev5(h.r5) ? { severity: sev5(h.r5)! } : {}),
+      ...(sev5(r5) ? { severity: sev5(r5)! } : {}),
     },
     {
       id: 'p95',
@@ -562,7 +565,7 @@ export function heroOf(
       numbers,
     };
   }
-  if (h.r5 !== null && h.r5 >= 0.01) {
+  if (r5 !== null && r5 >= 0.01) {
     const worst = [...svcs].sort((a, b) => b.failed - a.failed)[0];
     const cause: Text[] = [];
     if (worst && worst.failed > 0 && top)
@@ -574,8 +577,8 @@ export function heroOf(
     return {
       ...base,
       kind: 'hero',
-      severity: h.r5 >= 0.05 ? 'critical' : 'warning',
-      sentence: { key: `${H}.failing`, values: { pct: pct(h.r5) } },
+      severity: r5 >= 0.05 ? 'critical' : 'warning',
+      sentence: { key: `${H}.failing`, values: { pct: pct(r5) } },
       ...(cause.length ? { cause } : {}),
       target: 'causes',
       ...(worst?.open ? { open: worst.open } : {}),

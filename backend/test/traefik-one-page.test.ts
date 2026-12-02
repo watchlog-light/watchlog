@@ -395,6 +395,12 @@ describe("Traefik's page on one scroll", () => {
       flow.left.reduce((a, n) => a + n.value, 0),
       6,
     );
+    // And its 5xx share is the flow's: failed over everything the flow carries.
+    const links = (flow as unknown as { links: { value: number; failed: number | null }[] }).links;
+    expect(hero.numbers.find((n) => n.id === '5xx')!.value).toBeCloseTo(
+      links.reduce((a, l) => a + (l.failed ?? 0), 0) / links.reduce((a, l) => a + l.value, 0),
+      6,
+    );
     expect(flow.right.find((n) => n.id === CART)?.severity).toBe('critical');
     // 10 failed requests every 15 s, once, though the reader named them two ways in the window.
     expect(
