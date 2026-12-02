@@ -373,8 +373,11 @@ for label, cluster in (("kubernetes", k_cluster), ("docker", d_cluster)):
 vm_run(f"kubectl -n {ns} scale deployment audit --replicas 0 >/dev/null; {compose} --profile scenario rm -sf audit >/dev/null")
 
 # The broker: a topic with replication factor 1, then its only broker stops.
-vm_run(f"kubectl -n {ns} exec deploy/producer -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka:9092 --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 >/dev/null; "
-       f"{compose} exec -T producer /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 >/dev/null")
+# Retried for a minute: the broker pod may be restarting after the story (a run once lost the
+# Kubernetes topic that way, with the error thrown away).
+create = "/opt/kafka/bin/kafka-topics.sh --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 --bootstrap-server"
+vm_run(f"for i in $(seq 12); do kubectl --context kind-demo -n {ns} exec deploy/producer -- {create} kafka-0.kafka:9092 && break; sleep 5; done; "
+       f"for i in $(seq 12); do {compose} exec -T producer {create} kafka:9092 && break; sleep 5; done")
 for label in apps:
     check(f"{label}: ledger listed", bool(wait(lambda: "ledger" in json.dumps(panels(label, "topics")["topics"]), 120)))
 vm_run(f"kubectl -n {ns} scale statefulset kafka --replicas 0 >/dev/null; {compose} stop kafka >/dev/null")
