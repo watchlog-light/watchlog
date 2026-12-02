@@ -473,11 +473,15 @@ export function heroOf(
   const waitLine = (pool: Pool): Text[] => {
     const d = dests.find((x) => x.pool === pool.name || x.pool === null);
     const out: Text[] = [];
-    if (top && !top.id.startsWith('children:'))
+    if (top && !top.id.startsWith('children:')) {
+      const kind = top.id.slice(0, top.id.indexOf(':'));
+      // Without a destination's name: "on a database", "on the network".
+      const unnamed = (kind === 'database' || kind === 'network') && !top.title.values?.name;
       out.push({
-        key: `${H}.why.${top.id.slice(0, top.id.indexOf(':'))}`,
+        key: `${H}.why.${kind}${unnamed ? 'Any' : ''}`,
         values: top.title.values ?? {},
       });
+    }
     if (d)
       out.push({
         key: dbFull(d) ? `${H}.holdFull` : `${H}.hold`,
