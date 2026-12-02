@@ -779,6 +779,72 @@
           "codes": "Answers in the last hour",
           "clients": "Clients that ask for it most",
           "thisHour": "Requests this hour"
+        },
+        "nolog": {
+          "flowIngress": "from ingress-nginx's metrics: each Ingress to the Service it sends to. Reading the access log adds sites and URLs.",
+          "flowEbpf": "from eBPF: what Nginx answers on its port and the upstreams it calls. Reading the access log adds sites, URLs and which upstream each site uses.",
+          "noBytes": "Bandwidth comes from the access log or ingress-nginx's metrics: Setup says how to read the log.",
+          "urlsIngress": "URLs come from the access log: ingress-nginx's metrics count requests by Ingress, not by URL. Setup says how to read the log; it adds URL patterns worst first, clients and why each request failed.",
+          "urlsEbpf": "URLs come from the access log: eBPF sees requests, not their URLs. Setup says how to read the log; it adds sites, URL patterns worst first, clients and why each request failed.",
+          "causes": {
+            "note": "from status codes and endpoints; the error log names each failure's reason",
+            "quiet": "Nothing answered 5xx in this range.",
+            "noEndpoints": {
+              "title": "{name} has no ready endpoint",
+              "text": "Its Service has no pod ready: Nginx answers 503 for it ({n} requests).",
+              "phrase": "503 · no ready endpoints"
+            },
+            "badGateway": {
+              "title": "{name} answers 502",
+              "text": "{n} requests ({pct}%) got 502: the connection was refused or reset, or the answer wasn't valid. The error log says which.",
+              "phrase": "502 Bad Gateway"
+            },
+            "timeout": {
+              "title": "{name} doesn't answer in time",
+              "text": "{n} requests ({pct}%) got 504: Nginx gave up waiting.",
+              "phrase": "504 Gateway Timeout"
+            },
+            "backend5xx": {
+              "title": "{name} answers {code}",
+              "text": "{n} requests ({pct}%) got {code} from it or for it.",
+              "phrase": "{code} from the backend"
+            },
+            "upstream5xx": {
+              "title": "{name} answers 5xx",
+              "text": "{n} of Nginx's calls to it ({pct}%) got 5xx.",
+              "phrase": "5xx from the upstream"
+            }
+          },
+          "cards": {
+            "upstreams": "Upstreams",
+            "upstreamsWords": "of {of} up",
+            "upstreamsSick": "{n} not ready or failing.",
+            "upstreamsText": "Every upstream answers.",
+            "ready": "up {n}",
+            "notReady": "down or failing {n}",
+            "connections": "Connections",
+            "connsWords": "active now",
+            "connsNone": "not known",
+            "connsIngressNone": "ingress-nginx didn't report its connections.",
+            "connsStub": "Connections come from stub_status: Setup says how to turn it on.",
+            "connsDropped": "{n} connections dropped in 15 minutes.",
+            "connsText": "None dropped.",
+            "waiting": "waiting {n}",
+            "reading": "reading {n}",
+            "writing": "writing {n}",
+            "logs": "The access log",
+            "logsWords": "not read",
+            "logsIngress": "Reading it adds sites, URLs worst first, clients and the reason behind each failure.",
+            "logsEbpf": "Reading it adds sites, URLs worst first, clients, cache and the reason behind each failure."
+          },
+          "item": {
+            "now": "Right now",
+            "ready": "Ready",
+            "requests": "Requests by status",
+            "p95": "p95",
+            "p95Series": "p95",
+            "urls": "URLs"
+          }
         }
       }
     }
