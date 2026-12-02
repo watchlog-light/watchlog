@@ -14,7 +14,7 @@ import {
   type TestContext,
 } from './helpers.js';
 import { encode, type TestSeries } from './support/remote-write.js';
-import { familyOf, families } from '../src/modules/integrations/pages/redis-page.js';
+import { topCommands } from '../src/modules/integrations/pages/redis-page.js';
 
 const RUN = `redis-one-page-${Date.now()}`;
 const MIN = 60_000;
@@ -216,7 +216,10 @@ describe('the Redis page on one scroll', () => {
 
     // One source: the hero's numbers are the chart's lines at their end.
     const chart = panels[1] as Panel & {
-      views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
+      views: {
+        id: string;
+        series: { id: string; name?: string; points: [number, number | null][] }[];
+      }[];
     };
     expect(chart.views.map((v) => v.id)).toEqual(['memory', 'commands', 'hits', 'clients']);
     const view = (v: string) => chart.views.find((x) => x.id === v)!;
@@ -225,7 +228,8 @@ describe('the Redis page on one scroll', () => {
     expect(hero.numbers[0]!.value).toBeCloseTo(used / max, 6);
     const ops = view('commands').series.reduce((a, s) => a + (last(s.points) ?? 0), 0);
     expect(hero.numbers[2]!.value).toBeCloseTo(ops, 6);
-    expect(view('commands').series.map((s) => s.id)).toEqual(['read', 'write', 'scan']);
+    // The busiest commands by name, as Redis calls them.
+    expect(view('commands').series.map((s) => s.name)).toEqual(['GET', 'SET', 'KEYS']);
     const ev = last(view('hits').series.find((s) => s.id === 'evicted')!.points)!;
     expect(hero.numbers[3]!.value).toBe(Math.round(ev * 60));
     expect(hero.numbers[3]!.value).toBeGreaterThan(0);
@@ -301,11 +305,8 @@ describe('the Redis page on one scroll', () => {
   });
 });
 
-describe('command families', () => {
-  it('sorts commands into reads, writes, scans, streams and the rest', () => {
-    expect(
-      ['get', 'HGETALL', 'set', 'del', 'keys', 'xreadgroup', 'client|list'].map(familyOf),
-    ).toEqual(['read', 'read', 'write', 'write', 'scan', 'stream', 'other']);
+describe('the Commands view', () => {
+  it('draws the busiest commands by name and stacks the rest as one', () => {
     const s = (command: string, v: number) => ({
       labels: { command },
       points: [
@@ -313,14 +314,15 @@ describe('command families', () => {
         [2, v],
       ] as [number, number | null][],
     });
-    expect(families([s('get', 2), s('mget', 1), s('set', 0)])).toEqual([
-      {
-        id: 'read',
-        points: [
-          [1, 3],
-          [2, 3],
-        ],
-      },
+    const out = topCommands([s('get', 2), s('mget', 1), s('set', 0), s('del', 0.5)], 2);
+    expect(out.map((c) => [c.id, c.name])).toEqual([
+      ['get', 'GET'],
+      ['mget', 'MGET'],
+      ['other', undefined],
+    ]);
+    expect(out[2]!.points).toEqual([
+      [1, 0.5],
+      [2, 0.5],
     ]);
   });
 });

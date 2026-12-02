@@ -44,59 +44,38 @@ import type {
 } from './types.js';
 
 const P = 'integrations.redis.page';
-/** The command families of the Commands view, in the order they stack. */
-export const FAMILIES = ['read', 'write', 'scan', 'stream', 'other'] as const;
-export type Family = (typeof FAMILIES)[number];
-const FAMILY_TONE = {
-  read: 'green',
-  write: 'blue',
-  scan: 'red',
-  stream: 'violet',
-  other: 'grey',
-} as const;
+/** The commands drawn one by one in the Commands view; the rest stack as one. */
+export const TOP_COMMANDS = 5;
+const COMMAND_TONES = ['blue', 'green', 'violet', 'amber', 'red'] as const;
 
-/** A command's family: reads, writes (deletes and expiries too), whole-keyspace scans, streams and pub/sub, the rest. */
-export function familyOf(command: string): Family {
-  const c = command.toLowerCase();
-  if (/^(keys|scan|sscan|hscan|zscan|sort|sort_ro|flushdb|flushall|randomkey)$/.test(c))
-    return 'scan';
-  if (
-    /^(x[a-z]+|publish|spublish|subscribe|psubscribe|ssubscribe|unsubscribe|punsubscribe|blpop|brpop|blmove|brpoplpush|bzpopmin|bzpopmax|blmpop|bzmpop)$/.test(
-      c,
-    )
-  )
-    return 'stream';
-  if (
-    /^(get|mget|getrange|getex|strlen|exists|hget|hmget|hgetall|hexists|hlen|hkeys|hvals|hstrlen|hrandfield|lrange|llen|lindex|lpos|smembers|sismember|smismember|scard|srandmember|sinter|sunion|sdiff|sintercard|zrange|zrangebyscore|zrangebylex|zrevrange|zrevrangebyscore|zscore|zmscore|zcard|zcount|zrank|zrevrank|zlexcount|ttl|pttl|expiretime|type|dbsize|bitcount|getbit|pfcount|geopos|geodist|georadius_ro|geosearch|json\.get|mget)$/.test(
-      c,
-    )
-  )
-    return 'read';
-  if (
-    /^(set|setex|psetex|setnx|mset|msetnx|getset|getdel|append|incr|incrby|decr|decrby|incrbyfloat|setrange|setbit|hset|hsetnx|hmset|hincrby|hincrbyfloat|hdel|lpush|rpush|lpushx|rpushx|lpop|rpop|lset|linsert|lrem|ltrim|lmove|rpoplpush|sadd|srem|spop|smove|zadd|zincrby|zrem|zpopmin|zpopmax|zremrangebyscore|zremrangebyrank|del|unlink|expire|pexpire|expireat|pexpireat|persist|rename|renamenx|copy|pfadd|pfmerge|geoadd|json\.set|json\.del|restore)$/.test(
-      c,
-    )
-  )
-    return 'write';
-  return 'other';
-}
-
-/** The commands' rates summed by family, over the range; only families with any calls. */
-export function families(commands: QuerySeries[]): { id: Family; points: Point[] }[] {
+/**
+ * The Commands view's stack: the busiest commands by name (by their calls over the range), then
+ * the rest summed, so the stack's top is every command's sum, as the hero's commands a second.
+ */
+export function topCommands(
+  commands: QuerySeries[],
+  n = TOP_COMMANDS,
+): { id: string; name?: string; points: Point[] }[] {
   const times = [...new Set(commands.flatMap((s) => s.points.map((p) => p[0])))].sort(
     (a, b) => a - b,
   );
-  const sums = new Map<Family, Map<number, number>>();
-  for (const s of commands) {
-    const f = familyOf(s.labels.command ?? '');
-    const m = sums.get(f) ?? new Map<number, number>();
-    for (const [t, v] of s.points) if (v !== null) m.set(t, (m.get(t) ?? 0) + v);
-    sums.set(f, m);
+  const total = (s: QuerySeries) => s.points.reduce((a, p) => a + (p[1] ?? 0), 0);
+  const ranked = commands.filter((s) => total(s) > 0).sort((a, b) => total(b) - total(a));
+  const at = (s: QuerySeries) => new Map(s.points.map((p) => [p[0], p[1] ?? 0]));
+  const out: { id: string; name?: string; points: Point[] }[] = ranked.slice(0, n).map((s) => {
+    const m = at(s);
+    const c = s.labels.command ?? '';
+    return { id: c, name: c.toUpperCase(), points: times.map((t) => [t, m.get(t) ?? 0] as Point) };
+  });
+  const rest = ranked.slice(n);
+  if (rest.length) {
+    const ms = rest.map(at);
+    out.push({
+      id: 'other',
+      points: times.map((t) => [t, ms.reduce((a, m) => a + (m.get(t) ?? 0), 0)] as Point),
+    });
   }
-  return FAMILIES.filter((f) => [...(sums.get(f)?.values() ?? [])].some((v) => v > 0)).map((f) => ({
-    id: f,
-    points: times.map((t) => [t, sums.get(f)!.get(t) ?? 0] as Point),
-  }));
+  return out;
 }
 
 /** The last value of a line, or null. */
@@ -582,7 +561,7 @@ export function heroOf(d: RedisData, causes: Cause[], markers: ChartPanel['marke
 export function chartOf(d: RedisData, markers: ChartPanel['markers']): ChartPanel {
   const top = d.prefixes.find((x) => x.prefix !== 'other');
   const topSeries = top ? d.prefixSeries.find((x) => x.labels.prefix === top.prefix) : undefined;
-  const fams = families(d.commands);
+  const cmds = topCommands(d.commands);
   return {
     id: 'chart',
     title: `${P}.chart.title`,
@@ -616,11 +595,11 @@ export function chartOf(d: RedisData, markers: ChartPanel['markers']): ChartPane
         titleKey: `${P}.chart.commands`,
         unit: 'per_second',
         totalKey: `${P}.chart.allCommands`,
-        series: fams.map((f, i) => ({
-          id: f.id,
-          nameKey: `${P}.chart.family.${f.id}`,
-          tone: FAMILY_TONE[f.id],
-          points: f.points,
+        series: cmds.map((c, i) => ({
+          id: c.id,
+          ...(c.name !== undefined ? { name: c.name } : { nameKey: `${P}.chart.otherCommands` }),
+          tone: c.name !== undefined ? COMMAND_TONES[i % COMMAND_TONES.length]! : ('grey' as const),
+          points: c.points,
           stacked: true,
           ...(i === 0 ? { gradient: true } : {}),
         })),

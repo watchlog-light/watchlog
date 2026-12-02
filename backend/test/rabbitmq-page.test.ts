@@ -434,7 +434,18 @@ describe('the RabbitMQ page', () => {
         .series.find((x) => x.id === s)!
         .points.filter((p) => p[1] !== null)
         .at(-1)![1];
-    expect(hero.numbers[0]!.value).toBe(endOf('depth', 'ready'));
+    // Depth: the queues by name, the critical one red, stacked to every queue's ready.
+    const depth = chart.views.find((x) => x.id === 'depth')!.series as {
+      id: string;
+      name?: string;
+      tone?: string;
+      points: [number, number | null][];
+    }[];
+    expect(depth[0]).toMatchObject({ id: 'queue:orders', name: 'orders', tone: 'red' });
+    const ready = depth
+      .filter((x) => x.id !== 'unacked')
+      .reduce((a, x) => a + (x.points.filter((p) => p[1] !== null).at(-1)?.[1] ?? 0), 0);
+    expect(hero.numbers[0]!.value).toBeCloseTo(ready, 6);
     expect(hero.numbers[1]!.value).toBe(endOf('rates', 'publish'));
     const rowsPanel = page[3] as unknown as {
       rows: { id: string; severity?: string; values: { value: number | null }[] }[];

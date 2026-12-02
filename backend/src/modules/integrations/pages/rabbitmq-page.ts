@@ -25,6 +25,7 @@ import {
   stateValues,
   type ClientRow,
 } from './queue-clients.js';
+import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   CausesPanel,
   ChartPanel,
@@ -75,6 +76,8 @@ export interface RabbitData {
   publish: Point[];
   deliver: Point[];
   ready: Point[];
+  /** Ready by queue, for the Depth view's stack: the busiest by name, the rest as one. */
+  readyBy: QuerySeries[];
   unacked: Point[];
   connections: Point[];
   channels: Point[];
@@ -107,6 +110,7 @@ export async function rabbitData(
     publish,
     deliver,
     ready,
+    readyBy,
     unacked,
     connections,
     channels,
@@ -128,6 +132,7 @@ export async function rabbitData(
     range(ctx, g('received')),
     range(ctx, g('delivered')),
     range(ctx, `sum(rabbitmq_detailed_queue_messages_ready{${s}})`),
+    range(ctx, `sum by (vhost, queue) (rabbitmq_detailed_queue_messages_ready{${s}})`),
     range(ctx, `sum(rabbitmq_detailed_queue_messages_unacked{${s}})`),
     range(ctx, `sum(rabbitmq_connections{${s}})`),
     range(ctx, `sum(rabbitmq_channels{${s}})`),
@@ -172,7 +177,10 @@ export async function rabbitData(
   return {
     publish: pointsOf(publish[0]),
     deliver: pointsOf(deliver[0]),
-    ready: pointsOf(ready[0]),
+    // Every queue's ready, summed here from the per-queue lines: the Depth view's stack and the
+    // hero then read one source.
+    ready: readyBy.length ? sumOf(readyBy, pointsOf(ready[0])) : pointsOf(ready[0]),
+    readyBy,
     unacked: pointsOf(unacked[0]),
     connections: pointsOf(connections[0]),
     channels: pointsOf(channels[0]),
@@ -387,6 +395,70 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
 
 // ---- The chart --------------------------------------------------------------------------
 
+/** Lines summed at the times of `at` (a missing point counts as none). */
+function sumOf(lines: QuerySeries[], at: Point[]): Point[] {
+  const ms = lines.map((l) => new Map(l.points.map((p) => [p[0], p[1]])));
+  return at.map(([t]) => {
+    const vs = ms.map((m) => m.get(t)).filter((v): v is number => v !== null && v !== undefined);
+    return [t, vs.length ? vs.reduce((a, v) => a + v, 0) : null] as Point;
+  });
+}
+
+/** Queues drawn one by one in the Depth view; the rest stack as one. */
+export const TOP_QUEUES = 4;
+const QUEUE_TONES = ['amber', 'blue', 'green', 'red'] as const;
+
+/**
+ * The Depth view's ready messages: the queues holding most at the end by name, then the rest
+ * summed, so the stack's top is every queue's ready, as the hero's. The critical queue is red.
+ */
+export function depthOf(
+  d: Pick<RabbitData, 'ready' | 'readyBy' | 'rows'>,
+): ChartPanel['views'][number]['series'] {
+  const end = (s: QuerySeries) => lastOf(pointsOf(s)) ?? 0;
+  const ranked = [...d.readyBy].filter((s) => end(s) > 0).sort((a, b) => end(b) - end(a));
+  if (!ranked.length)
+    return [
+      {
+        id: 'ready',
+        nameKey: `${P}.chart.ready`,
+        tone: 'amber',
+        points: d.ready,
+        stacked: true,
+        gradient: true,
+      },
+    ];
+  const top = ranked.slice(0, TOP_QUEUES);
+  const times = d.ready.map((p) => p[0]);
+  const at = (s: QuerySeries) => new Map(s.points.map((p) => [p[0], p[1] ?? 0]));
+  const tops = top.map(at);
+  const out: ChartPanel['views'][number]['series'] = top.map((s, i) => {
+    const q = { vhost: s.labels.vhost ?? '/', queue: s.labels.queue ?? '' };
+    const row = d.rows.find((r) => r.vhost === q.vhost && r.queue === q.queue);
+    return {
+      id: `queue:${queueId(q)}`,
+      name: q.vhost === '/' ? q.queue : `${q.vhost}/${q.queue}`,
+      tone: row?.severity === 'critical' ? 'red' : QUEUE_TONES[i % QUEUE_TONES.length]!,
+      points: times.map((t) => [t, tops[i]!.get(t) ?? 0] as Point),
+      stacked: true,
+      ...(i === 0 ? { gradient: true } : {}),
+    };
+  });
+  // The rest: every queue's ready minus the ones drawn.
+  if (ranked.length > TOP_QUEUES || d.readyBy.length > top.length)
+    out.push({
+      id: 'otherQueues',
+      nameKey: `${P}.chart.otherQueues`,
+      tone: 'grey',
+      points: d.ready.map(([t, v]) => [
+        t,
+        v === null ? null : Math.max(0, v - tops.reduce((a, m) => a + (m.get(t) ?? 0), 0)),
+      ]),
+      stacked: true,
+    });
+  return out;
+}
+
 export function chartOf(d: RabbitData, markers: ChartPanel['markers']): ChartPanel {
   return {
     id: 'chart',
@@ -416,14 +488,7 @@ export function chartOf(d: RabbitData, markers: ChartPanel['markers']): ChartPan
         unit: 'count',
         totalKey: `${P}.chart.inQueues`,
         series: [
-          {
-            id: 'ready',
-            nameKey: `${P}.chart.ready`,
-            tone: 'amber',
-            points: d.ready,
-            stacked: true,
-            gradient: true,
-          },
+          ...depthOf(d),
           {
             id: 'unacked',
             nameKey: `${P}.chart.unacked`,
