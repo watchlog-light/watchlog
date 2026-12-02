@@ -276,7 +276,7 @@ def wait(fn, timeout=120, every=5):
 
 # The CLI containers run apache/kafka: discovery may offer them too (slice 2's note); only
 # the brokers are wanted here.
-K, D = ("kubernetes", f"{ns}/kafka"), ("docker", "kafka-e2e/kafka")
+K, D = ("kubernetes", f"{ns}/kafka"), ("server", "kafka-e2e/kafka")
 want = {K: "kubernetes", D: "docker"}
 for x in call("GET", "/applications")["applications"]:
     if x["type"] == "kafka" and (x["cluster"]["kind"], x["name"]) in want:
@@ -355,6 +355,9 @@ for label, cluster in (("kubernetes", k_cluster), ("docker", d_cluster)):
     got = wait(lambda: (lambda r: r if r and r["facts"].get("group") == "audit" else None)(reasons(label).get("group_no_members")), 900, 15)
     check(f"{label}: group audit has no members and its lag grows", bool(got), json.dumps(list(reasons(label))))
     if got:
+        # The inventory reports how a pod ended on its own beat: the member is named a little
+        # after the group empties (measured: about a minute on kind).
+        got = wait(lambda: (lambda r: r if r and r["facts"].get("member") else None)(reasons(label).get("group_no_members")), 180, 10) or got
         check(f"{label}: names audit and how it ended ({got['facts'].get('member')}, {got['facts'].get('how')})",
               got["facts"].get("member") == who[label] and "OOMKilled" in (got["facts"].get("how") or ""), json.dumps(got))
         check(f"{label}: links to it", any(l["name"] == who[label] for l in got.get("links", [])), json.dumps(got.get("links")))
