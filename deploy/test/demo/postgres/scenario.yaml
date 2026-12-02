@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# PostgreSQL's demo story (1.7, the page on one scroll): in the demo's namespace shop, on the
+# demo's own PostgreSQL (shop/postgres, deploy/test/k8s/demo/demo.yaml), a database "shop" with
+# four services that use it:
+#   checkout-api   pgbench, 2 replicas: UPDATE stock, INSERT orders and order_items, SELECT price
+#   order-history  pgbench: the last 20 orders of a customer (indexed)
+#   report-cron    every 30 s: counts today's events by a full scan (no index on created_at)
+#   inventory-sync the culprit. Healthy (HEALTHY_SECONDS, 10 min): short updates of stock.
+#                  Broken (BROKEN_SECONDS, 20 min): it records the cause as a change event
+#                  ("inventory-sync 2.4.0 rolled out: the batch sync keeps its transaction
+#                  open"), then holds a row lock on 20 of the 50 SKUs in a transaction that
+#                  stays idle; checkout-api's updates wait on it until it rolls back.
+# The page then says "Writes are waiting on a lock.", names inventory-sync, its idle
+# transaction and since when, and the event on the chart; ten minutes later it is calm.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/postgres/scenario.yaml
+#   # the event (optional): a write-only own-metrics token (Settings → Your metrics → Push token)
+#   kubectl --context kind-demo -n shop create secret generic watchlog-events \
+#     --from-literal=url=http://<backend>:<port> --from-literal=token=wl_mt_…
+# Without the Secret the story is the same, with no event on the chart.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: pg-story, namespace: shop }
+data:
+  schema.sql: |
+    CREATE TABLE IF NOT EXISTS products (sku text PRIMARY KEY, price numeric NOT NULL);
+    CREATE TABLE IF NOT EXISTS stock (sku text PRIMARY KEY, qty int NOT NULL);
+    CREATE TABLE IF NOT EXISTS orders (id bigserial PRIMARY KEY, customer_id int NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(), total numeric NOT NULL);
+    CREATE INDEX IF NOT EXISTS orders_customer ON orders (customer_id, created_at);
+    CREATE TABLE IF NOT EXISTS order_items (order_id bigint NOT NULL, sku text NOT NULL, qty int NOT NULL);
+    CREATE TABLE IF NOT EXISTS events (id bigserial PRIMARY KEY, type text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(), size int NOT NULL);
+    INSERT INTO products SELECT 'sku-' || g, 5 + g FROM generate_series(1, 50) g ON CONFLICT DO NOTHING;
+    INSERT INTO stock SELECT 'sku-' || g, 100000 FROM generate_series(1, 50) g ON CONFLICT DO NOTHING;
+    INSERT INTO events (type, created_at, size)
+      SELECT (ARRAY['view','cart','order','search'])[1 + g % 4], now() - (g || ' seconds')::interval, g % 900
+      FROM generate_series(1, 400000) g WHERE NOT EXISTS (SELECT 1 FROM events LIMIT 1);
+  checkout.sql: |
+    \set sku random(1, 50)
+    \set cust random(1, 5000)
+    BEGIN;
+    UPDATE stock SET qty = qty - 1 WHERE sku = 'sku-' || :sku;
+    INSERT INTO orders (customer_id, total) VALUES (:cust, 12);
+    INSERT INTO order_items (order_id, sku, qty) VALUES (currval('orders_id_seq'), 'sku-' || :sku, 1);
+    COMMIT;
+    SELECT price FROM products WHERE sku = ANY (ARRAY['sku-' || :sku, 'sku-1']);
+  history.sql: |
+    \set cust random(1, 5000)
+    SELECT * FROM orders WHERE customer_id = :cust ORDER BY created_at DESC LIMIT 20;
+  story.sh: |
+    #!/bin/sh
+    # inventory-sync: healthy, then broken, again and again.
+    healthy=${HEALTHY_SECONDS:-600}
+    broken=${BROKEN_SECONDS:-1200}
+    event() {
+      [ -n "$EVENTS_URL" ] && [ -n "$EVENTS_TOKEN" ] || return 0
+      wget -q -O /dev/null --header "Authorization: Bearer $EVENTS_TOKEN" \
+        --header 'Content-Type: application/json' \
+        --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/inventory-sync\"}" \
+        "$EVENTS_URL/api/v1/events" || true
+    }
+    while true; do
+      end=$(( $(date +%s) + healthy ))
+      while [ "$(date +%s)" -lt "$end" ]; do
+        psql -qc "UPDATE stock SET qty = qty + 1 WHERE sku = 'sku-$(( $(date +%s) % 50 + 1 ))'" >/dev/null 2>&1
+        sleep 5
+      done
+      event "inventory-sync 2.4.0 rolled out: the batch sync keeps its transaction open"
+      # The lock: taken, then the session says nothing more until it rolls back.
+      { echo "BEGIN; UPDATE stock SET qty = qty WHERE sku IN (SELECT 'sku-' || g FROM generate_series(1, 20) g);"
+        sleep "$broken"
+        echo "ROLLBACK;"; } | psql -q >/dev/null 2>&1
+      event "inventory-sync 2.4.1 rolled out: the batch sync commits each SKU"
+    done
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: pg-story-schema, namespace: shop }
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: schema
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            [
+              { name: PGPASSWORD, value: demo },
+              { name: PGHOST, value: postgres },
+              { name: PGUSER, value: postgres },
+            ]
+          command:
+            - sh
+            - -c
+            - psql -tAc "select 1 from pg_database where datname = 'shop'" | grep -q 1 || psql -c 'CREATE DATABASE shop';
+              psql -d shop -v ON_ERROR_STOP=1 -f /story/schema.sql
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: pg-story } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: checkout-api, namespace: shop }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: checkout-api } }
+  template:
+    metadata: { labels: { app: checkout-api } }
+    spec:
+      containers:
+        - name: checkout-api
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: PGPASSWORD, value: demo }
+            - { name: PGHOST, value: postgres }
+            - { name: PGUSER, value: postgres }
+            - { name: PGDATABASE, value: shop }
+            - { name: PGAPPNAME, value: checkout-api }
+          command:
+            [
+              sh,
+              -c,
+              'while true; do pgbench -n -c 4 -R 15 -T 3600 -f /story/checkout.sql >/dev/null 2>&1; sleep 2; done',
+            ]
+          resources: { requests: { cpu: 20m, memory: 16Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: pg-story } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: order-history, namespace: shop }
+spec:
+  selector: { matchLabels: { app: order-history } }
+  template:
+    metadata: { labels: { app: order-history } }
+    spec:
+      containers:
+        - name: order-history
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: PGPASSWORD, value: demo }
+            - { name: PGHOST, value: postgres }
+            - { name: PGUSER, value: postgres }
+            - { name: PGDATABASE, value: shop }
+            - { name: PGAPPNAME, value: order-history }
+          command:
+            [
+              sh,
+              -c,
+              'while true; do pgbench -n -c 2 -R 20 -T 3600 -f /story/history.sql >/dev/null 2>&1; sleep 2; done',
+            ]
+          resources: { requests: { cpu: 20m, memory: 16Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: pg-story } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: report-cron, namespace: shop }
+spec:
+  selector: { matchLabels: { app: report-cron } }
+  template:
+    metadata: { labels: { app: report-cron } }
+    spec:
+      containers:
+        - name: report-cron
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: PGPASSWORD, value: demo }
+            - { name: PGHOST, value: postgres }
+            - { name: PGUSER, value: postgres }
+            - { name: PGDATABASE, value: shop }
+            - { name: PGAPPNAME, value: report-cron }
+          command:
+            - sh
+            - -c
+            - while true; do psql -qc "SELECT type, count(*) FROM events WHERE created_at > now() - interval '1 day' GROUP BY type" >/dev/null 2>&1; sleep 30; done
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: inventory-sync, namespace: shop }
+spec:
+  selector: { matchLabels: { app: inventory-sync } }
+  template:
+    metadata: { labels: { app: inventory-sync } }
+    spec:
+      containers:
+        - name: inventory-sync
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: PGPASSWORD, value: demo }
+            - { name: PGHOST, value: postgres }
+            - { name: PGUSER, value: postgres }
+            - { name: PGDATABASE, value: shop }
+            - { name: PGAPPNAME, value: inventory-sync }
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [sh, /story/story.sh]
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: pg-story } }]

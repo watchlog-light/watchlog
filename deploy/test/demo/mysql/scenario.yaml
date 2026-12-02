@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# MySQL's demo story (1.7, the page on one scroll): in the demo's namespace shop, a MySQL 8.4
+# (shop/mysql, max_connections 151, a `watchlog` user with PROCESS and SELECT on
+# performance_schema) and the services that use it:
+#   stock-api    reads products by SKU and updates stock, 6 connections from a small pool
+#   report-worker  the culprit. Healthy (HEALTHY_SECONDS, 10 min): a report every 10 s on one
+#                  connection it closes. Broken (BROKEN_SECONDS, 20 min): it records the cause
+#                  as a change event ("report-worker 3.1.0 rolled out: the pool never returns
+#                  its connections"), then opens a connection for each report and never closes
+#                  it, 130 in all within about a minute, every one asleep; then it restarts and
+#                  lets them go. The leak finding needs every one asleep for 5 minutes.
+# The page then says "Connections are almost used up.", names report-worker and its sleeping
+# connections, the connections card turns red; ten minutes later it is calm.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/mysql/scenario.yaml
+#   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
+# Monitor it from Applications with the user `watchlog` and the password in the Secret
+# watchlog/shop-mysql-watchlog (key password), which the collector may read (the Role below,
+# as WatchLog's option c shows it).
+apiVersion: v1
+kind: Secret
+metadata: { name: shop-mysql-watchlog, namespace: watchlog }
+stringData: { password: demo-watchlog }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: watchlog-read-shop-mysql-watchlog, namespace: watchlog }
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [shop-mysql-watchlog]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: watchlog-read-shop-mysql-watchlog, namespace: watchlog }
+roleRef:
+  { apiGroup: rbac.authorization.k8s.io, kind: Role, name: watchlog-read-shop-mysql-watchlog }
+subjects: [{ kind: ServiceAccount, name: watchlog-agent-integrations, namespace: watchlog }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: mysql-story, namespace: shop }
+data:
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS shop;
+    USE shop;
+    CREATE TABLE IF NOT EXISTS products (sku VARCHAR(32) PRIMARY KEY, price DECIMAL(10,2) NOT NULL);
+    CREATE TABLE IF NOT EXISTS stock (sku VARCHAR(32) PRIMARY KEY, qty INT NOT NULL);
+    CREATE TABLE IF NOT EXISTS events (id BIGINT AUTO_INCREMENT PRIMARY KEY, type VARCHAR(16) NOT NULL,
+      created_at DATETIME NOT NULL, size INT NOT NULL);
+    CREATE USER IF NOT EXISTS 'watchlog'@'%' IDENTIFIED BY 'demo-watchlog';
+    GRANT PROCESS, REPLICATION CLIENT ON *.* TO 'watchlog'@'%';
+    GRANT SELECT ON performance_schema.* TO 'watchlog'@'%';
+    CREATE USER IF NOT EXISTS 'shop'@'%' IDENTIFIED BY 'demo';
+    GRANT SELECT, INSERT, UPDATE ON shop.* TO 'shop'@'%';
+  clients.py: |
+    # The services: stock-api (ROLE=catalog) and report-worker (ROLE=report).
+    import json, os, random, time, urllib.request
+    import pymysql
+
+    def connect():
+        return pymysql.connect(host='mysql', user='shop', password='demo', database='shop', autocommit=True)
+
+    def event(title, workload):
+        url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')
+        if not url or not token:
+            return
+        body = json.dumps({'title': title, 'kind': 'deploy', 'workload': workload}).encode()
+        req = urllib.request.Request(url + '/api/v1/events', body, {
+            'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+        except Exception:
+            pass
+
+    def seed():
+        c = connect()
+        with c.cursor() as cur:
+            cur.execute('SELECT COUNT(*) FROM products')
+            if cur.fetchone()[0] == 0:
+                cur.executemany('INSERT INTO products VALUES (%s, %s)', [('sku-%d' % i, 5 + i) for i in range(1, 501)])
+                cur.executemany('INSERT INTO stock VALUES (%s, %s)', [('sku-%d' % i, 100000) for i in range(1, 501)])
+                for b in range(200):
+                    cur.executemany('INSERT INTO events (type, created_at, size) VALUES (%s, NOW() - INTERVAL %s SECOND, %s)',
+                                    [(random.choice(['view', 'cart', 'order', 'search']), b * 1000 + i, i % 900) for i in range(1000)])
+        c.close()
+
+    def catalog():
+        pool = [connect() for _ in range(6)]
+        while True:
+            for c in pool:
+                with c.cursor() as cur:
+                    sku = 'sku-%d' % random.randint(1, 500)
+                    cur.execute('SELECT price FROM products WHERE sku = %s', (sku,))
+                    cur.fetchall()
+                    if random.random() < 0.3:
+                        cur.execute('UPDATE stock SET qty = qty - 1 WHERE sku = %s', (sku,))
+            time.sleep(0.05)
+
+    REPORT = 'SELECT type, COUNT(*) FROM events WHERE created_at > NOW() - INTERVAL 1 DAY GROUP BY type'
+
+    def report():
+        healthy = int(os.environ.get('HEALTHY_SECONDS', '600'))
+        broken = int(os.environ.get('BROKEN_SECONDS', '1200'))
+        while True:
+            end = time.time() + healthy
+            while time.time() < end:
+                c = connect()
+                with c.cursor() as cur:
+                    cur.execute(REPORT)
+                    cur.fetchall()
+                c.close()
+                time.sleep(10)
+            event('report-worker 3.1.0 rolled out: the pool never returns its connections', 'shop/report-worker')
+            leaked = []
+            end = time.time() + broken
+            while time.time() < end:
+                if len(leaked) < 130:
+                    c = connect()
+                    with c.cursor() as cur:
+                        cur.execute(REPORT)
+                        cur.fetchall()
+                    leaked.append(c)
+                time.sleep(0.2 if len(leaked) < 130 else 3)
+            for c in leaked:
+                c.close()
+            event('report-worker 3.1.1 rolled out: connections go back to the pool', 'shop/report-worker')
+
+    if __name__ == '__main__':
+        for _ in range(60):
+            try:
+                connect().close()
+                break
+            except Exception:
+                time.sleep(5)
+        if os.environ['ROLE'] == 'catalog':
+            seed()
+            catalog()
+        else:
+            report()
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: mysql, namespace: shop }
+spec:
+  serviceName: mysql
+  selector: { matchLabels: { app: mysql } }
+  template:
+    metadata: { labels: { app: mysql } }
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          imagePullPolicy: IfNotPresent
+          args: [--max-connections=151, --innodb-buffer-pool-size=128M, --performance-schema=ON]
+          env: [{ name: MYSQL_ROOT_PASSWORD, value: demo }]
+          ports: [{ containerPort: 3306 }]
+          resources: { requests: { cpu: 100m, memory: 400Mi }, limits: { memory: 800Mi } }
+          volumeMounts: [{ name: init, mountPath: /docker-entrypoint-initdb.d }]
+      volumes:
+        [
+          {
+            name: init,
+            configMap: { name: mysql-story, items: [{ key: init.sql, path: init.sql }] },
+          },
+        ]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mysql, namespace: shop }
+spec: { selector: { app: mysql }, ports: [{ port: 3306 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: stock-api, namespace: shop }
+spec:
+  selector: { matchLabels: { app: stock-api } }
+  template:
+    metadata: { labels: { app: stock-api } }
+    spec:
+      containers:
+        - name: stock-api
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env: [{ name: ROLE, value: catalog }]
+          command:
+            - sh
+            - -c
+            - pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py
+          resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: mysql-story } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: report-worker, namespace: shop }
+spec:
+  selector: { matchLabels: { app: report-worker } }
+  template:
+    metadata: { labels: { app: report-worker } }
+    spec:
+      containers:
+        - name: report-worker
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ROLE, value: report }
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command:
+            - sh
+            - -c
+            - pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py
+          resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: mysql-story } }]

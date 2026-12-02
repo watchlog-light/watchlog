@@ -583,6 +583,10 @@ describe('applications lib', () => {
       'replication',
       'tables',
       'vacuum',
+      // The one page (1.7) and its drawers: a service, the blocking tree.
+      'page',
+      'client',
+      'blocking',
     ]);
   });
 });

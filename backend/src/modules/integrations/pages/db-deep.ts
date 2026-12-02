@@ -201,6 +201,34 @@ export function slowerOf(
   return factor;
 }
 
+/**
+ * What "usually" is measured against: the 6 hours before the last 15 minutes, read as 5-minute
+ * points. It says what is usual only when points with a sample cover nine tenths of it, so a new
+ * install, a replay that starts 20 minutes ago, or a long gap reads without "usually" (the
+ * queues' usual band waits the same way while it learns). A counter reset inside it is a rate's
+ * business, not a gap.
+ */
+export const BASELINE = { window: '6h', offset: '15m', step: '5m', points: 72 };
+export const baselineEnough = (points: number | null | undefined) =>
+  (points ?? 0) >= Math.ceil(BASELINE.points * 0.9);
+/** The baseline's 5-minute points that hold a sample of `selector`, by `by` (or one series). */
+export const baselinePoints = (selector: string, by?: string) =>
+  `count_over_time((count${by ? ` by (${by})` : ''} (${selector}))[${BASELINE.window}:${BASELINE.step}] offset ${BASELINE.offset})`;
+/** Whether the baseline of `selector` holds enough data (one query). */
+export async function baselineCovered(ctx: PageContext, selector: string): Promise<boolean> {
+  return baselineEnough(valueOf(await instant(ctx, baselinePoints(selector))));
+}
+
+/** A baseline query's answer, or none when the baseline of `selector` lacks data. */
+export async function usualIf(
+  ctx: PageContext,
+  expr: string,
+  selector: string,
+): Promise<QuerySeries[]> {
+  const [r, ok] = await Promise.all([instant(ctx, expr), baselineCovered(ctx, selector)]);
+  return ok ? r : [];
+}
+
 /** Every top statement's numbers, read once for the page (15 min against the 6 h before). */
 export async function statementStats(
   ctx: PageContext,
@@ -216,21 +244,24 @@ export async function statementStats(
         : `${e.m}_statement_rows_sent_total`;
   const q = (metric: string, w: string, off = '') =>
     instant(ctx, `sum by (${by}) (rate(${metric}{${s}}[${w}]${off}))`);
-  const [calls, secs, rows, callsU, secsU] = await Promise.all([
+  const [calls, secs, rows, callsU, secsU, seen] = await Promise.all([
     q(`${e.m}_statement_calls_total`, '15m'),
     q(`${e.m}_statement_seconds_total`, '15m'),
     q(rowsMetric, '15m'),
-    q(`${e.m}_statement_calls_total`, '6h', ' offset 15m'),
-    q(`${e.m}_statement_seconds_total`, '6h', ' offset 15m'),
+    q(`${e.m}_statement_calls_total`, BASELINE.window, ` offset ${BASELINE.offset}`),
+    q(`${e.m}_statement_seconds_total`, BASELINE.window, ` offset ${BASELINE.offset}`),
+    instant(ctx, baselinePoints(`${e.m}_statement_calls_total{${s}}`, by)),
   ]);
   const map = (r: QuerySeries[]) => new Map(r.map((x) => [x.labels[by] ?? '', num(x) ?? 0]));
-  const [c, sec, rw, cu, su] = [calls, secs, rows, callsU, secsU].map(map);
+  const [c, sec, rw, cuAll, su, pts] = [calls, secs, rows, callsU, secsU, seen].map(map);
+  // A statement's usual only over a baseline its own samples cover.
+  const cu = new Map([...cuAll!].filter(([id]) => baselineEnough(pts!.get(id))));
   const total = [...sec!.values()].reduce((a, b) => a + b, 0);
   const out = new Map<string, StatementStats>();
   for (const [id, n] of c!) {
     const t = sec!.get(id) ?? 0;
     const mean = n > 0 ? t / n : null;
-    const nu = cu!.get(id) ?? 0;
+    const nu = cu.get(id) ?? 0;
     const usual = nu > 0 ? (su!.get(id) ?? 0) / nu : null;
     out.set(id, {
       id,

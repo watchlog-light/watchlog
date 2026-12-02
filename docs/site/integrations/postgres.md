@@ -99,7 +99,49 @@ service's settings to keep only each statement's id, calls and timings.
 
 ## What you see
 
-| Tab         | What it shows                                                                                                                                                                                                                                                                 |
+The page is one scroll (1.7), top to bottom:
+
+- **Right now.** One sentence ("Writes are waiting on a lock.", "Connections are almost used
+  up.", "One query became five times slower." or "Everything is answering."), the cause in a
+  line ("inventory-sync holds a row lock on stock in a transaction open for 6 min, idle since
+  14:02; 8 sessions wait on it"), **See what broke** (it scrolls to the cause) and **Open** the
+  workload behind it, and four numbers: transactions a second, the mean query time against its
+  usual, sessions waiting on a lock, connections of `max_connections`.
+- **The chart**, with four views: **Busy with** (the active sessions by what they wait on:
+  running, the disk, a lock, the application, other), **Transactions** (commits and
+  rollbacks), **Rows** (read, inserted, updated, deleted) and **Connections** (active, idle,
+  idle in a transaction, against the limit). Rollouts of the services that use the database,
+  the deploys your scripts report to `POST /api/v1/events` and the moment a lock was taken are
+  pills on it. **Drag on the chart** to choose a period: every section and drawer below
+  follows it; **Reset** goes back.
+- **01 Who uses what:** each service on the left, the tables it spends the database's time on
+  on the right, ribbons as wide as their share of the time. A statement's time is split over
+  the services seen running it (`pg_stat_activity`, sampled every 15 seconds) and the tables it
+  names. A service holding a lock, and the table locked, are red. When no statement can be
+  paired with a service (query text off, or no session caught running one yet), two lists:
+  services by their connections, tables by size, and a line that says why.
+- **02 Queries**, worst first: waiting on a lock, then far slower than usual, then reading far
+  more than they return (probably missing an index), then by their share of the time, each
+  with its calls a second, mean and share and a sparkline. **All N** opens every statement.
+- **03 Why it is slow:** where the sessions' time goes, each with its share, in plain words,
+  with the server's own words under it: a lock (who holds it and since when), the disk (the
+  statement reading the most blocks, with the index it probably misses), running (the
+  statement with the most time), the application (a transaction left open), everything else.
+- **04 Everything else:** Connections, Replication, Storage and Vacuum, each with one number,
+  one sentence and a bar. A card turns amber or red only with a finding.
+
+The pills under the header jump to each section; they stay under the top bar while you scroll.
+
+**Drawers.** Every row, ribbon, cause and card opens a drawer: the cause first (in plain
+words, with **Open** the workload behind it), its numbers (the same numbers the page shows),
+its charts (hover or the arrow keys for the values, the changes as pills, drag to choose the
+period) and **Alert on this query** (or table). The drawer is in the address, so you can send the link. Esc
+closes it; ↑ and ↓ move to the previous or next row. **Alerts** and **Setup** open the same way.
+
+Everything the earlier tabs showed is a view of its own, under **Every view**, with the same
+panels:
+
+| View        | What it shows                                                                                                                                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview    | The finding first; the query flow (clients, sessions, queries, storage); six tiles (connections, transactions, lock waits, replication lag, cache hit, disk); transactions and sessions by state; eight health checks; the statements that cost the most, with who sends each |
 | Queries     | Every statement among the top 50 by total time: calls a second, mean, its usual mean, share of time, rows, who sends it mostly, and a hint ("probably missing an index on shop.events", "5× slower than usual"); rows, durations, temporary files                             |
@@ -111,18 +153,19 @@ service's settings to keep only each statement's id, calls and timings.
 | Vacuum      | Tables waiting for vacuum; dead rows; transaction ID age against wraparound; who holds the xmin horizon back (a session, a slot, a prepared transaction, a replica); prepared transactions                                                                                    |
 | Alerts      | The service's alerts and its defaults                                                                                                                                                                                                                                         |
 
-**A statement's page** (`/applications/<id>/statements/<statement>`, from any statement):
-its mean against its usual mean, calls and rows, the blocks it reads, what it waits on,
-who sends it, the tables it names with how much of them full scans read, and alerts for
-this statement alone ("far slower than usual", "mean above 1 s").
+Links from before 1.7 (`?tab=locks`) open the same view, and a statement's and a table's pages
+keep their own addresses (on the page they open as drawers).
 
-**A table's page** (`/applications/<id>/tables/<database>/<table>`): its size and growth,
-dead rows and autovacuum, scans, its indexes, the statements that name it, and alerts for
-this table alone ("dead rows above 1 M", "larger than 100 GiB").
+The drawers: a **statement** (why first, its calls, mean and share, then its page: mean
+against usual, the blocks it reads, what it waits on, who sends it, the tables it names), a
+**table** (locked or read by full scans, its share of the time and size, then its page), a
+**service** (the lock it holds or the connections it keeps, its active sessions by what they
+wait on, the statements it sends, its open transactions) and the **blocking tree** (who holds
+the lock, its transaction, everyone waiting under it).
 
 On Kubernetes, the database pod's CPU, memory and disk I/O come from the agent; on a
-server, those of its systemd service, process group or container. A service known only by
-its address says so.
+server, those of its systemd service, process group or container. A client on the server
+itself (a local socket) is named by its application name, since its address says nothing.
 
 ## What WatchLog tells you
 

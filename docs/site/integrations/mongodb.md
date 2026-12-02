@@ -112,7 +112,53 @@ collection, its plan and timings; the shape is then named by a short hash.
 
 ## What you see
 
-| Tab               | What it shows                                                                                                                                                                                                                                                                                                                                                                 |
+The page is one scroll (1.7), top to bottom:
+
+- **Right now.** One sentence ("Reads are three times slower than usual.", "One query reads a
+  whole collection.", "Connections are almost used up.", "The replica set has no primary." or
+  "Everything is answering."), the cause in a line ("analytics scans all of shop.events 290
+  times a minute since 13:45. The scans fill the cache and slow every other service."), **See
+  what broke** and **Open** the workload behind it, and four numbers: operations a second,
+  the p95 read against its usual, the share of the cache used, members up (connections of the
+  limit on a single server).
+- **The chart**, with four views: **Busy with** (active operations by what they wait on:
+  working, a turn for a ticket, a lock, flow control, other, with the p95 read on its own
+  scale), **Operations by type** (queries, inserts, updates, deletes, get mores, commands),
+  **Latency** (reads, writes, commands) and **Connections** (open, against the limit). Rollouts
+  of the services that use the database and the deploys your scripts report to
+  `POST /api/v1/events` are pills on it. **Drag on the chart** to choose a period.
+- **01 Who uses what:** each service on the left, the collections it spends the database's time
+  on on the right, ribbons as wide as their share of the time. An operation shape's time is split
+  over the clients `$currentOp` caught running it. A service scanning a collection, and that
+  collection, are red. Without pairs, two lists: services by their connections, collections by
+  their time (from `top`, which needs nothing else).
+- **02 Operations**, worst first: waiting on a lock, then far slower than usual, then reading far
+  more documents than they return ("reads 4.1 M docs"), then by their share of the time. Values
+  are never read, only shapes. **All N** opens every shape.
+- **03 Why it is slow:** where the waiting time goes ($currentOp, every 15 seconds): one query
+  reading a whole collection (who sends it, the fields no index covers, what it does to the
+  cache), operations waiting their turn for a ticket, a lock (and the transaction holding it),
+  flow control, everything else.
+- **04 Everything else:** Cache (used, against the usual at this hour, and dirty), Replica set
+  (lag, the primary, the oplog's window), Storage (data, the days the disk lasts, unused
+  indexes) and Connections (by client).
+
+The shapes come from the slow log (operations over `slowms`, 100 ms by default) or
+`$queryStats` where the server keeps it. With neither (a self-hosted server with no slow
+operation yet), Who uses what and Operations say exactly that, and Setup gives the one step:
+`db.setProfilingLevel(0, { slowms: 20 })` on each member, which lowers the log's threshold
+and keeps the profiler off. Why it is slow is filled either way.
+
+**Drawers.** Every row, ribbon, cause and card opens a drawer: the cause first (in plain
+words, with **Open** the workload behind it), its numbers (the same numbers the page shows),
+its charts (hover or the arrow keys for the values, the changes as pills, drag to choose the
+period) and **Alert on this operation** (or collection). The drawer is in the address, so you can send the link. Esc
+closes it; ↑ and ↓ move to the previous or next row. **Alerts** and **Setup** open the same way.
+
+Everything the earlier tabs showed is a view of its own, under **Every view**, with the same
+panels:
+
+| View              | What it shows                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overview          | The finding first; the operation flow (clients, operations, the replica set, the cache); six tiles with what is usual; operations by type (queries, inserts, updates, deletes, get mores and commands a second); read latency and the cache over time; eight health checks; the slow operations of the last hour by shape, with the documents each one reads and who sends it |
 | Operations        | Operations by type and their mean latency; every shape by its share of the time, with calls, mean against usual, "sent mostly by" and the missing-index hint; the shapes probably missing an index (collection, fields, documents examined per one returned); latency; the busiest collections                                                                                |
@@ -123,11 +169,14 @@ collection, its plan and timings; the shape is then named by a short hash.
 | Cache and storage | The cache, dirty bytes and all indexes against it; eviction by application threads; tickets and the queue; checkpoint duration; page faults; the largest collections; the process's CPU, memory and disk I/O                                                                                                                                                                  |
 | Alerts            | The service's alerts, and the defaults you haven't added                                                                                                                                                                                                                                                                                                                      |
 
-A shape opens its own page: its mean against usual over time, calls and documents
-returned, documents and keys examined, what it waits on, who sends it, and the alerts on
-it (add "far slower than usual" or "mean above 1 s" in one click). A collection opens its
-page: size and documents over time, operations and time, its shapes and its index
-findings.
+Links from before 1.7 (`?tab=replica`) open the same view, and a shape's and a collection's pages
+keep their own addresses (on the page they open as drawers).
+
+The drawers: an **operation shape** (why first, its calls, mean time, documents read for each
+call and share of the time, the index its fields suggest, as a suggestion WatchLog never
+applies, then its page), a **collection** (scanned, its share of the time and size, then its
+page) and a **service** (what it scans, its connections, its active operations by what they
+wait on, the shapes it sends, its open transactions).
 
 ## What WatchLog tells you
 

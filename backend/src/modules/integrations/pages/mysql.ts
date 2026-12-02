@@ -7,6 +7,15 @@ import { genericPage } from './generic.js';
 import { bytes, ipOwners, type Owner } from './owners.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import * as deep from './mysql-deep.js';
+import { zoom } from './one-page.js';
+import {
+  blockingDrawer,
+  clientDrawer,
+  mysqlOnePage,
+  setupPanels,
+  statementDrawer,
+  tableDrawer,
+} from './mysql-page.js';
 import { volumeOf } from './postgres.js';
 import {
   capacityPanel,
@@ -484,6 +493,11 @@ async function replication(ctx: PageContext): Promise<Panel[]> {
   ];
 }
 
+/** The page's findings (also the hero's, read at the chosen period's end). */
+export async function mysqlReasons(ctx: PageContext): Promise<Reason[]> {
+  return reasons(ctx);
+}
+
 async function reasons(ctx: PageContext): Promise<Reason[]> {
   const s = one(ctx.row.id);
   const [
@@ -753,6 +767,7 @@ async function deepReasons(
           holder: owners.has(String(leak.addr ?? '')) ? who.name : null,
           n: Number(leak.connections),
           idle: duration(Number(leak.idle_min)),
+          idleFor: Number(leak.idle_min),
           pct: Math.round((c / m) * 100),
         },
         ...(who.link && (who.link.kind === 'workload' || who.link.kind === 'container')
@@ -766,41 +781,57 @@ async function deepReasons(
 
 export const mysqlPage: IntegrationPage = {
   id: 'mysql',
+  // One scroll since 1.7 (ADR-254): the hidden tab `page` is drawn by
+  // web/src/apps/mysql/page.ts; every earlier tab opens as a view in a drawer.
+  onePage: true,
   tabs: [
     // 1.2 (ADR-245): Overview, Queries, Waits, Connections, Locks, Replication, Tables,
     // InnoDB, Alerts; a statement's and a table's page at their own addresses.
-    { id: 'overview', title: 'integrations.mysql.tabs.overview', panels: overview },
-    { id: 'queries', title: 'integrations.mysql.tabs.queries', panels: queries },
-    { id: 'waits', title: 'integrations.db.tabs.waits', panels: deep.waitsTab },
-    { id: 'connections', title: 'integrations.mysql.tabs.connections', panels: connections },
+    { id: 'overview', title: 'integrations.mysql.tabs.overview', panels: zoom(overview) },
+    { id: 'queries', title: 'integrations.mysql.tabs.queries', panels: zoom(queries) },
+    { id: 'waits', title: 'integrations.db.tabs.waits', panels: zoom(deep.waitsTab) },
+    { id: 'connections', title: 'integrations.mysql.tabs.connections', panels: zoom(connections) },
     {
       id: 'locks',
       title: 'integrations.mysql.tabs.locks',
-      panels: locks,
+      panels: zoom(locks),
       count: async (ctx) => treeSessions(ctx).filter((t) => t.blockedBy.length).length || null,
     },
-    { id: 'replication', title: 'integrations.mysql.tabs.replication', panels: replication },
+    { id: 'replication', title: 'integrations.mysql.tabs.replication', panels: zoom(replication) },
     {
       id: 'tables',
       title: 'integrations.db.tabs.tables',
-      panels: async (ctx) => [
+      panels: zoom(async (ctx) => [
         ...(await deep.tablesTab(ctx)),
         await capacityPanel(ctx, MY, await volumeOf(ctx)),
-      ],
+      ]),
     },
-    { id: 'storage', title: 'integrations.mysql.tabs.storage', panels: storage },
+    { id: 'storage', title: 'integrations.mysql.tabs.storage', panels: zoom(storage) },
     { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
-    {
-      id: 'statement',
-      title: 'integrations.db.tabs.statement',
-      panels: deep.statementPage,
-      hidden: true,
-    },
-    { id: 'table', title: 'integrations.db.tabs.table', panels: deep.tablePage, hidden: true },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',
-      panels: genericPage.tabs[0]!.panels,
+      panels: async (ctx) => [
+        ...(await setupPanels(ctx)),
+        ...(await genericPage.tabs[0]!.panels(ctx)),
+      ],
+    },
+    // The page on one scroll, and what opens in its drawers: a statement and a table (also
+    // at their 1.2 addresses), a client and the blocking tree.
+    { id: 'page', title: 'integrations.mysql.tabs.page', panels: mysqlOnePage, hidden: true },
+    {
+      id: 'statement',
+      title: 'integrations.db.tabs.statement',
+      panels: statementDrawer,
+      hidden: true,
+    },
+    { id: 'table', title: 'integrations.db.tabs.table', panels: tableDrawer, hidden: true },
+    { id: 'client', title: 'integrations.mysql.tabs.client', panels: clientDrawer, hidden: true },
+    {
+      id: 'blocking',
+      title: 'integrations.mysql.tabs.blocking',
+      panels: blockingDrawer,
+      hidden: true,
     },
   ],
 
