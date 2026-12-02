@@ -189,10 +189,7 @@ export function whyLine(f: Failure, markers: Marker[]): Text[] {
     },
   ];
   if (f.since) {
-    // The change at or before the start, within 30 minutes.
-    const before = markers
-      .filter((m) => m.at <= f.since! + 120 && m.at >= f.since! - 1800)
-      .sort((a, b) => b.at - a.at)[0];
+    const before = changeBefore(f, markers);
     out.push(
       before
         ? {
@@ -203,6 +200,28 @@ export function whyLine(f: Failure, markers: Marker[]): Text[] {
     );
   }
   return out;
+}
+
+/**
+ * The change that most likely started a failure: one that names its upstream, its backend or
+ * its server's port, in the 30 minutes before it began (the nearest); else any change in the 5
+ * minutes before. Nothing otherwise: an unrelated change is never given as the reason.
+ */
+export function changeBefore(f: Failure, markers: Marker[]): Marker | undefined {
+  const near = (m: Marker, s: number) => m.at <= f.since! + 120 && m.at >= f.since! - s;
+  const port = f.server.match(/:(\d+)$/)?.[1];
+  const words = [f.upstream, f.backend.replace(/\.[a-z]+$/i, ''), port ? `:${port}` : '']
+    .filter((w) => w && w.length > 1)
+    .map((w) => w.toLowerCase());
+  const says = (m: Marker) => {
+    const t = markerWords(m).toLowerCase();
+    return words.some((w) => t.includes(w));
+  };
+  const by = (a: Marker, b: Marker) => b.at - a.at;
+  return (
+    markers.filter((m) => near(m, 1800) && says(m)).sort(by)[0] ??
+    markers.filter((m) => near(m, 300)).sort(by)[0]
+  );
 }
 
 /** A marker in the hero's words: the event's own title, or "checkout-api rolled out". */
@@ -532,7 +551,12 @@ async function markersOf(
       .orderBy('ts', 'desc')
       .limit(20)
       .execute();
-    const anySick = ups.some((u) => u.severity === 'critical');
+    // Red only for a change that names a failing upstream (its name, backend or port).
+    const sickWords = ups
+      .filter((u) => u.severity === 'critical')
+      .flatMap((u) => [u.name, ...u.backends.map((b) => b.name.replace(/\.[a-z]+$/i, ''))])
+      .filter((w) => w.length > 1)
+      .map((w) => w.toLowerCase());
     for (const e of events) {
       const d = (typeof e.details === 'string' ? JSON.parse(e.details) : e.details) as {
         title?: string;
@@ -543,7 +567,11 @@ async function markersOf(
         at,
         kind: 'rollout',
         text: { key: `${P}.marker.event`, values: { title: d?.title ?? '', at } },
-        severity: (u ? u.severity === 'critical' : anySick) ? 'critical' : 'info',
+        severity:
+          u?.severity === 'critical' ||
+          sickWords.some((w) => (d?.title ?? '').toLowerCase().includes(w))
+            ? 'critical'
+            : 'info',
       });
     }
   }

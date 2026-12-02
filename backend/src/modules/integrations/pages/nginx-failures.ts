@@ -10,7 +10,7 @@
 // try that Nginx retried on another server costs time but no failed request, so the error log
 // alone overstated it.
 import type { LogSel } from './nginx-logs.js';
-import { instant } from './query.js';
+import { instant, range } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { CausesPanel, Link, PageContext, Severity, Text } from './types.js';
 
@@ -114,10 +114,8 @@ export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<Fai
       ctx,
       `sum by (cause, zone) (increase(watchlog_nginx_errors_total{${O},cause=~"${Object.keys(OWN).join('|')}"}[${R}])) > 0`,
     ),
-    instant(
-      ctx,
-      `min by (upstream, server, outcome) (min_over_time((timestamp(sum by (upstream, server, outcome) (increase(${T}[2m])) > 0))[${R}:1m]))`,
-    ),
+    // When each failure began: its last start after a quiet stretch, from the range.
+    range(ctx, `sum by (upstream, server, outcome) (increase(${T}[2m]))`),
     instant(
       ctx,
       `max by (upstream, server, dst_workload) (last_over_time(watchlog_nginx_upstream_server_info{${O}}[1h]))`,
@@ -125,6 +123,25 @@ export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<Fai
     instant(ctx, `sum(increase(watchlog_nginx_requests_total{${sel.L},code="504"}[${R}]))`),
   ]);
   return { tries, connect, own, first, info, c504 };
+}
+
+/**
+ * When the current episode began: the start of the last run of failing points, a quiet stretch
+ * of 3 points or more ending a run (so an earlier bad release in the window isn't "since").
+ */
+export function episodeStart(points: (number | null)[][]): number | null {
+  let i = points.length - 1;
+  while (i >= 0 && !((points[i]![1] ?? 0) > 0)) i--;
+  if (i < 0) return null;
+  let start = i;
+  let quiet = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    if ((points[j]![1] ?? 0) > 0) {
+      start = j;
+      quiet = 0;
+    } else if (++quiet >= 3) break;
+  }
+  return points[start]![0] ?? null;
 }
 
 /** Every failure in the window, largest first, with its share of all of them. */
@@ -135,7 +152,7 @@ export function failures(d: FailureData): Failure[] {
       backend.set(`${r.labels.upstream}\u0000${r.labels.server}`, r.labels.dst_workload);
   const first = new Map<string, number>();
   for (const r of d.first) {
-    const t = r.points[0]?.[1];
+    const t = episodeStart(r.points);
     if (t) first.set(`${r.labels.upstream}\u0000${r.labels.server}\u0000${r.labels.outcome}`, t);
   }
   const timeouts = d.tries
@@ -250,7 +267,9 @@ export function failuresPanel(
   };
   const mine = opts.upstream ? list.filter((f) => f.upstream === opts.upstream) : list;
   if (!mine.length) return { ...base, state: 'ok', items: [], quiet: { key: `${P}.quiet` } };
-  const main = opts.upstream ? mine.slice(0, 4) : mine.filter((f, i) => i < 3 && f.share >= 0.03);
+  const main = opts.upstream
+    ? mine.filter((f) => f.share >= 0.01).slice(0, 4)
+    : mine.filter((f, i) => i < 3 && f.share >= 0.03);
   const rest = mine.filter((f) => !main.includes(f));
   const items = main.map((f) => failureItem(f, minutes));
   if (rest.length && !opts.upstream) {

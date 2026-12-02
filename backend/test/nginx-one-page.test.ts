@@ -12,12 +12,17 @@ import {
   sankey,
   socketName,
   sumPoints,
+  changeBefore,
   whyLine,
   worstFirst,
   zoomed,
 } from '../src/modules/integrations/pages/nginx-page.js';
 import type { PatternRow, UpRow } from '../src/modules/integrations/pages/nginx-logs.js';
-import { failures, failuresPanel } from '../src/modules/integrations/pages/nginx-failures.js';
+import {
+  episodeStart,
+  failures,
+  failuresPanel,
+} from '../src/modules/integrations/pages/nginx-failures.js';
 import { isLoopback, ownAddress } from '../src/modules/integrations/pages/nginx-clients.js';
 import type { PageContext } from '../src/modules/integrations/pages/types.js';
 import {
@@ -217,7 +222,19 @@ describe('why it fails: one source for the hero, the section and the drawers (1.
     connect: [],
     own: [],
     first: [
-      series({ upstream: 'catalog', server: '127.0.0.1:3103', outcome: '5xx' }, 1_800_000_300),
+      {
+        labels: { upstream: 'catalog', server: '127.0.0.1:3103', outcome: '5xx' },
+        // The previous bad release, a quiet stretch, then this one from :300.
+        points: [
+          [1_799_999_700, 4],
+          [1_799_999_760, 0],
+          [1_799_999_820, 0],
+          [1_799_999_880, 0],
+          [1_800_000_300, 6],
+          [1_800_000_360, 0],
+          [1_800_000_420, 7],
+        ] as [number, number][],
+      },
     ],
     info: [
       series({ upstream: 'catalog', server: '127.0.0.1:3103', dst_workload: 'catalog.js' }, 1),
@@ -265,6 +282,16 @@ describe('why it fails: one source for the hero, the section and the drawers (1.
         },
       },
     ]);
+    // Two changes at the same second: the one that names the failing backend is the reason.
+    const unrelated = {
+      ...event,
+      text: { key: 'x', values: { title: 'Rolled back orders', at: 1 } },
+    };
+    expect(changeBefore(f!, [unrelated, event])?.text.values?.title).toBe(
+      'Deployed catalog on :3103 (release 8)',
+    );
+    // An unrelated change 20 minutes before is not given as the reason.
+    expect(changeBefore(f!, [{ ...unrelated, at: 1_800_000_300 - 1200 }])).toBeUndefined();
     // No change near the start: only since when.
     expect(whyLine(f!, [{ ...event, at: 1_799_990_000 }])[1]).toEqual({
       key: 'integrations.nginx.page.hero.since',
@@ -285,6 +312,15 @@ describe('why it fails: one source for the hero, the section and the drawers (1.
       ['refused', 85],
       ['limit', 15],
     ]);
+  });
+  it('dates a failure from the start of its current episode, not an earlier one', () => {
+    expect(episodeStart(demo.first[0]!.points)).toBe(1_800_000_300);
+    expect(
+      episodeStart([
+        [1, 0],
+        [2, 0],
+      ]),
+    ).toBeNull();
   });
   it('says one calm line when nothing failed', () => {
     const p = failuresPanel(failures({ ...demo, tries: [], first: [] }), 15);
