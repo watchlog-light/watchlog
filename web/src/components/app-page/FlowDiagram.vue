@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { bigNumber, rowRate } from '@/lib/app-page';
+import { bigNumber, rowRate, textValues } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Who uses what (1.6, ADR-252; the design NginxNew; three columns since 1.7): from each source on
@@ -54,12 +54,26 @@ const fmtValue = (v: number) => {
     const b = bigNumber(v, unit);
     return `${b.n}${b.u}`;
   }
-  return v.toLocaleString('en');
+  // Averages such as busy workers: "5.1", never "5.061".
+  return v.toLocaleString('en', { maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 });
 };
+/** About how wide a character is in Inter, in ems: narrow, wide or ordinary. */
+const em = (c: string) =>
+  /[il.,:;|!'()[\]{} ]/.test(c) ? 0.3 : /[A-Z MW mw@%]/.test(c) ? 0.68 : /\d/.test(c) ? 0.57 : 0.52;
+const textWidth = (text: string, size: number, bold = false) =>
+  [...text].reduce((w, c) => w + em(c), 0) * size * (bold ? 1.06 : 1);
 /** A label cut to the room its column has: an SVG text neither wraps nor stops at the card. */
 const fit = (text: string, room: number, size: number, bold = false) => {
-  const max = Math.max(4, Math.floor(room / (size * (bold ? 0.6 : 0.55))));
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  if (textWidth(text, size, bold) <= room) return text;
+  const chars = [...text];
+  while (chars.length > 3 && textWidth(`${chars.join('')}…`, size, bold) > room) chars.pop();
+  return `${chars.join('')}…`;
+};
+/** The room a right node's address has after its name, or none when it would not fit. */
+const pathFit = (n: Node, room: number) => {
+  if (!n.sub) return '';
+  const left = room - textWidth(fit(name(n), room, 15, true), 15, true) - 8;
+  return left < textWidth('…:1', 12) ? '' : fit(n.sub, left, 12);
 };
 
 const PAD = 21;
@@ -229,7 +243,9 @@ function openRibbon(i: number) {
     data-testid="flow"
     :data-mode="asLists ? 'lists' : 'diagram'"
   >
-    <p v-if="panel.note" class="mb-4 text-13 text-page-muted">{{ $t(panel.note.key) }}</p>
+    <p v-if="panel.note" class="mb-4 text-13 text-page-muted">
+      {{ $t(panel.note.key, textValues(panel.note.values)) }}
+    </p>
     <div v-if="asLists" :class="['grid gap-6 md:grid-cols-2', three ? 'xl:grid-cols-3' : '']">
       <div v-for="side in sides" :key="side" class="flex min-w-0 flex-col">
         <span class="app-eyebrow mb-2 px-2.5">{{ $t(columns[side] ?? columns.right) }}</span>
@@ -402,7 +418,7 @@ function openRibbon(i: number) {
           >
             {{ fit(name(o.n), W - x2 - 22, 15, true) }}
             <tspan
-              v-if="o.n.sub"
+              v-if="pathFit(o.n, W - x2 - 22)"
               font-size="12"
               font-weight="400"
               font-family="JetBrains Mono Variable, ui-monospace, monospace"
@@ -410,7 +426,7 @@ function openRibbon(i: number) {
               dx="8"
               data-testid="flow-node-path"
             >
-              {{ o.n.sub }}
+              {{ pathFit(o.n, W - x2 - 22) }}
             </tspan>
           </text>
           <text

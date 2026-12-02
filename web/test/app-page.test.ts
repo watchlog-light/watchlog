@@ -554,3 +554,109 @@ describe('value scales (1.6.1)', () => {
     expect(tickLabel(0.0002, 'seconds')).toBe('0.2 ms');
   });
 });
+
+describe('shared requests from the web group', () => {
+  const rollout = (at: number, name: string, severity?: 'critical') => ({
+    at,
+    kind: 'rollout' as const,
+    ...(severity ? { severity } : {}),
+    text: { key: 'integrations.nginx.page.marker.rollout', values: { name } },
+  });
+
+  it('when changes meet, the red one and the latest keep their words', async () => {
+    const w = mount(ViewsChart, {
+      props: {
+        panel: {
+          ...chart,
+          markers: [
+            rollout(T0 + 1800, 'old-api'),
+            rollout(T0 + 1860, 'broke-api', 'critical'),
+            rollout(T0 + 1920, 'newest-api'),
+          ],
+        },
+        view: 'status',
+        window: WINDOW,
+      },
+      ...(await plugins()),
+    });
+    const text = w.get('[data-testid="chart-markers"]').text();
+    expect(text).toContain('broke-api');
+    expect(text).toContain('newest-api');
+    expect(text).not.toContain('old-api');
+    // Each change keeps its line.
+    expect(w.findAll('[data-testid="chart-markers"] path')).toHaveLength(3);
+  });
+
+  it("a cause's title keeps its values; a phrase part that isn't a key is shown as is", async () => {
+    const panel: PanelOf<'causes'> = {
+      id: 'causes',
+      title: 't',
+      kind: 'causes',
+      span: 1,
+      state: 'ok',
+      items: [
+        {
+          id: 'refused',
+          share: 0.5,
+          title: { key: 'appPage.causes.since', values: { at: '17:10' } },
+          text: { key: 'integrations.nginx.page.causes.refused.text', values: { upstream: 'x' } },
+          phrase: 'integrations.nginx.page.causes.phrase.upstream_refused|3 of 4 replicas',
+          perMinute: null,
+          since: null,
+          severity: 'critical',
+        },
+      ],
+    };
+    const w = mount(CausesList, {
+      props: { panel, window: WINDOW, shortKey: NGINX_SHORT },
+      ...(await plugins()),
+    });
+    const c = w.get('[data-testid="cause"]').text();
+    expect(c).toContain('since 17:10');
+    expect(c).toContain('3 of 4 replicas');
+  });
+
+  it('a flow note keeps its values, an average reads with one decimal, an address gives way', async () => {
+    const node = (id: string, value: number, sub?: string) => ({
+      id,
+      name: id,
+      value,
+      text: { key: 'appPage.rows.fine' },
+      ...(sub ? { sub } : {}),
+    });
+    const long = 'a-very-long-database-name-that-takes-the-whole-column-room';
+    const w = mount(FlowDiagram, {
+      props: {
+        panel: {
+          id: 'flow',
+          title: 't',
+          kind: 'sankey',
+          span: 2,
+          state: 'ok',
+          unit: 'count',
+          pairs: true,
+          note: { key: 'appPage.causes.since', values: { at: '17:10' } },
+          left: [node('GET /checkout', 5.061)],
+          middle: [node('www', 5.061)],
+          right: [node('orders-db', 3, '10.96.148.183:3306'), node(long, 2, '10.0.0.1:5432')],
+          links: [
+            { from: 'GET /checkout', to: 'www', value: 5.061, failed: null },
+            { from: 'www', to: 'orders-db', value: 3, failed: null },
+            { from: 'www', to: long, value: 2, failed: null },
+          ],
+        } as PanelOf<'sankey'>,
+        columns: {
+          left: 'appPage.flow.aria',
+          middle: 'appPage.flow.aria',
+          right: 'appPage.flow.aria',
+        },
+      },
+      ...(await plugins()),
+    });
+    expect(w.text()).toContain('since 17:10');
+    expect(w.findAll('[data-testid="flow-ribbon"]')[0]!.attributes('aria-label')).toContain('5.1');
+    expect(w.text()).not.toContain('5.061');
+    const paths = w.findAll('[data-testid="flow-node-path"]').map((p) => p.text());
+    expect(paths).toEqual(['10.96.148.183:3306']);
+  });
+});
