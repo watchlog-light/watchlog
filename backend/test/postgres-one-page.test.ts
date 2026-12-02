@@ -576,11 +576,14 @@ describe('the PostgreSQL page on one scroll', () => {
     // holder is the hero's.
     const st = await panels(id, 'tab=statement&statement=101');
     expect(st[0]).toMatchObject({ kind: 'cause' });
-    const share = (
+    const mean = (
       kind(st, 'stat') as unknown as { tiles: { id: string; value: number }[] }
-    ).tiles.find((t) => t.id === 'share')!.value;
-    expect(share).toBeCloseTo(rows.rows[0]!.values[2]!.value, 6);
+    ).tiles.find((t) => t.id === 'mean')!.value;
+    expect(mean).toBeCloseTo(rows.rows[0]!.values[1]!.value, 6);
     const cl = await panels(id, 'tab=client&client=shop%2Fcheckout-api');
+    // A client whose sessions wait: the cause names the holder.
+    expect(JSON.stringify(cl[0])).toContain('drawer.clientBlocked');
+    expect(JSON.stringify(cl[0])).toContain('inventory-sync');
     const clShare = (
       kind(cl, 'stat') as unknown as { tiles: { id: string; value: number }[] }
     ).tiles.find((t) => t.id === 'share')!.value;

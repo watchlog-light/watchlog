@@ -261,6 +261,13 @@ export function lockStory(d: MyData): LockStory | null {
   };
 }
 
+/** How many of a client's sessions wait on the lock (the blocking tree's waiting nodes). */
+function waitingOn(d: MyData, lock: LockStory, name: string): number {
+  if (lock.holder.name === name) return 0;
+  return d.tree.filter((t) => t.blockedBy.length && clientOf(d.owners, t.addr, t.app).name === name)
+    .length;
+}
+
 /** The client leaking connections (the finding's), with its numbers. */
 const leakOf = (d: MyData) => d.reasons.find((r) => r.code === 'connection_leak');
 
@@ -1209,12 +1216,21 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
             n: lock.waiting,
           },
         }
-      : leak && (leak.facts.who ?? null) === name
+      : lock && waitingOn(d, lock, name)
         ? {
-            key: `${W}.drawer.clientLeak`,
-            values: { n: leak.facts.n ?? null, idle: leak.facts.idle ?? null },
+            key: `${W}.drawer.clientBlocked`,
+            values: {
+              n: waitingOn(d, lock, name),
+              holder: lock.holder.name,
+              table: lock.table ? tableName(lock.table) : null,
+            },
           }
-        : null;
+        : leak && (leak.facts.who ?? null) === name
+          ? {
+              key: `${W}.drawer.clientLeak`,
+              values: { n: leak.facts.n ?? null, idle: leak.facts.idle ?? null },
+            }
+          : null;
   // The statements it sends: those it holds a tenth or more of the sightings of.
   const sends: string[] = [];
   for (const [id, m] of d.sightings) {

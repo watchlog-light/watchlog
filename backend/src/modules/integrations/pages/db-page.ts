@@ -238,6 +238,10 @@ export function rowsPanel(
     span: 1,
     state: ids.length ? 'ok' : 'empty',
     total,
+    // Every statement in a view of its own (the earlier Queries tab).
+    ...(total > ids.length
+      ? { more: { key: `${W}.queriesAll`, tab: e.type === 'mongodb' ? 'operations' : 'queries' } }
+      : {}),
     rows: ids.map((id) => {
       const st = stats.get(id);
       const f = facts.get(id);
@@ -251,7 +255,6 @@ export function rowsPanel(
         values: [
           { value: st ? st.calls : null, unit: 'per_second' as const },
           { value: st?.mean ?? null, unit: 'seconds' as const },
-          { value: st?.share ?? null, unit: 'ratio' as const, severity: undefined },
         ],
         ...(pill.severity && pill.severity !== 'info' ? { severity: pill.severity } : {}),
         spark: sparks.get(id) ?? [],
