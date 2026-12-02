@@ -214,6 +214,7 @@
           "groupBehind": "{behind} behind · {members} in the group",
           "groupNobody": "{behind} behind · no members",
           "note": "Topics to groups from the groups’ committed offsets. Kafka doesn’t say which client writes which topic: producers are the clients that mostly send, by the bytes they send.",
+          "noteOne": "Topics to groups from the groups’ committed offsets. Kafka doesn’t say which client writes which topic; only {topic} is written to, so each producer’s share of its messages is the share of the bytes it sends.",
           "noFlows": "No network flows from the agents: topics and groups only. With them, the clients that produce appear on the left."
         },
         "rows": {

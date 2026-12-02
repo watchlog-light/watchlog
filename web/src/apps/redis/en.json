@@ -452,6 +452,7 @@
           "listed": "{n} connections · last {cmd}",
           "listedNoCmd": "{n} connections",
           "command": "{rate}/s · {pct}% of the time · {mean}",
+          "sample": "WatchLog’s key sample",
           "note": "Redis doesn’t say which client sends which command: the clients by their traffic, the commands by their time.",
           "noteListed": "No network flows from the agents: the clients as Redis lists them (CLIENT LIST)."
         },
