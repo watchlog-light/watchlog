@@ -146,6 +146,18 @@ export function verbOf(text: string): { method?: string; name: string } {
   return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: tableFirst(verb, rest) };
 }
 
+/**
+ * A text cut to `n` characters for a sentence: at the last space before the limit (a token
+ * boundary), ending in "…"; whole when it fits.
+ */
+export function cut(text: string, n = 80): string {
+  const t = text.trim();
+  if (t.length <= n) return t;
+  const head = t.slice(0, n - 1);
+  const sp = head.lastIndexOf(' ');
+  return `${(sp >= n / 2 ? head.slice(0, sp) : head).replace(/[\s,(]+$/, '')}…`;
+}
+
 // Words a "(" follows that are not a function's name: "IN (", "VALUES (", "AND (".
 const NOT_CALLS = new Set(
   'IN VALUES AND OR NOT ON AS EXISTS USING WHERE SET BY SELECT FROM JOIN INTO ANY ALL WITH WHEN THEN ELSE CASE'.split(
@@ -760,6 +772,34 @@ export function changeBefore(
         .toLowerCase()
         .startsWith(`${name} `));
   return red.filter(says).at(-1) ?? red.at(-1);
+}
+
+/**
+ * A statement drawer's table of facts reads the drawer's own numbers (the page's one load):
+ * calls, mean, usual and share are the subtitle's and the tiles', never a second read at
+ * another instant.
+ */
+export function sameFacts<T extends { id: string; kind: string }>(
+  panels: T[],
+  st: Pick<StatementStats, 'calls' | 'mean' | 'usual' | 'share'> | undefined,
+): T[] {
+  const of: Record<string, number | null> = {
+    calls: st?.calls ?? null,
+    mean: st?.mean ?? null,
+    usual: st?.usual ?? null,
+    share: st?.share ?? null,
+  };
+  return panels.map((p) => {
+    const rows = (p as { rows?: { labelKey?: string; value?: unknown }[] }).rows;
+    if (p.kind !== 'facts' || !rows) return p;
+    return {
+      ...p,
+      rows: rows.map((r) => {
+        const k = r.labelKey?.match(/\.statement\.(calls|mean|usual|share)$/)?.[1];
+        return k ? { ...r, value: of[k] } : r;
+      }),
+    };
+  });
 }
 
 /**

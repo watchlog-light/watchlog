@@ -26,13 +26,16 @@ import {
   type StatementStats,
   type TreeSession,
   type Txn,
+  usualIf,
 } from './db-deep.js';
 import {
   addrsOf,
   catalogTables,
   causesPanel,
   changeBefore,
+  cut,
   nowLegends,
+  sameFacts,
   statementText,
   clientMarkers,
   duration,
@@ -196,7 +199,7 @@ export async function myData(ctx: PageContext): Promise<MyData> {
     instant(ctx, `sum(watchlog_mysql_blocked_sessions{${s}})`),
     instant(ctx, `max(watchlog_mysql_longest_block_seconds{${s}})`),
     instant(ctx, tps()),
-    instant(ctx, tps(' offset 15m', '6h')),
+    usualIf(ctx, tps(' offset 15m', '6h'), `watchlog_mysql_questions_total{${s}}`),
     Promise.resolve([] as { labels: Record<string, string> }[]),
   ]);
   const conns = new Map<string, number>();
@@ -505,7 +508,7 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
         {
           key: (slow.facts.sinceAt ?? null) ? `${P}.hero.slowerSince` : `${P}.hero.slowerNow`,
           values: {
-            name: String(slow.facts.query ?? null).slice(0, 80),
+            name: cut(statementText(String(slow.facts.query ?? null))),
             mean: st?.mean ? ms(st.mean) : String(slow.facts.mean ?? null),
             usual: st?.usual ? ms(st.usual) : null,
             at: (slow.facts.sinceAt as number | null | undefined) ?? null,
@@ -735,7 +738,7 @@ export function myCauses(d: MyData): ReturnType<typeof causesPanel> {
   const lock = lockStory(d);
   const items: CauseItem[] = [];
   const text = (id: string | undefined) =>
-    id ? statementText(d.facts.get(id)?.text ?? `queryid ${id}`).slice(0, 80) : null;
+    id ? cut(statementText(d.facts.get(id)?.text ?? `queryid ${id}`)) : null;
   // Locks: who holds it and since when.
   if (share('lock') > 0)
     items.push({
@@ -1183,7 +1186,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
         { id: 'share', labelKey: `${P}.drawer.share`, value: st?.share ?? null, unit: 'ratio' },
       ],
     },
-    ...nowLegends(E, base),
+    ...nowLegends(E, sameFacts(base, st)),
   ];
 }
 

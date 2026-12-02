@@ -23,12 +23,15 @@ import {
   waitsOver,
   type StatementFact,
   type StatementStats,
+  usualIf,
 } from './db-deep.js';
 import {
   addrsOf,
   causesPanel,
   changeBefore,
+  cut,
   nowLegends,
+  sameFacts,
   clientMarkers,
   duration,
   flowPanel,
@@ -164,9 +167,13 @@ export async function mgData(ctx: PageContext): Promise<MgData> {
     waitsOver(ctx, E, now, waitWindow(ctx)),
     instant(ctx, connsBy(s)),
     instant(ctx, ops()),
-    instant(ctx, ops(' offset 15m', '6h')),
+    usualIf(ctx, ops(' offset 15m', '6h'), `watchlog_mongodb_ops_total{${s}}`),
     instant(ctx, p95('15m')),
-    instant(ctx, p95('6h', ' offset 15m')),
+    usualIf(
+      ctx,
+      p95('6h', ' offset 15m'),
+      `watchlog_mongodb_op_latency_bucket{${s}, type="reads"}`,
+    ),
     instant(ctx, `max by (state) (watchlog_mongodb_cache_bytes{${s}})`),
     instant(ctx, `max(watchlog_mongodb_replica_set{${s}})`),
     instant(
@@ -620,7 +627,7 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
   const items: CauseItem[] = [];
   const scan = scanStory(d);
   const text = (id: string | undefined) =>
-    id ? (d.facts.get(id)?.text ?? `shape ${id}`).slice(0, 80) : null;
+    id ? cut(d.facts.get(id)?.text ?? `shape ${id}`) : null;
   const cp = cachePct(d.cache);
   // Running: one shape reading a whole collection, else the shape with the most time.
   if (share('running') > 0) {
@@ -724,9 +731,10 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
 async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
   const s = one(ctx.row.id);
   const [usualCache, lag, window, data, fs, growth] = await Promise.all([
-    instant(
+    usualIf(
       ctx,
       `avg_over_time(max(watchlog_mongodb_cache_bytes{${s}, state="used"})[6h:5m] offset 15m) / max(watchlog_mongodb_cache_bytes{${s}, state="max"})`,
+      `watchlog_mongodb_cache_bytes{${s}, state="used"}`,
     ),
     instant(ctx, `max(watchlog_mongodb_replication_lag_seconds{${s}})`),
     instant(ctx, `min(watchlog_mongodb_oplog_window_seconds{${s}})`),
@@ -1065,7 +1073,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
           },
         ]
       : []),
-    ...nowLegends(E, base),
+    ...nowLegends(E, sameFacts(base, st)),
   ];
 }
 

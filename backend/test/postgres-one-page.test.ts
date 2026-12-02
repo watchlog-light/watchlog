@@ -15,7 +15,9 @@ import {
 import {
   catalogTables,
   changeBefore,
+  cut,
   flowPanel,
+  sameFacts,
   statementText,
   verbOf,
   worstFirst,
@@ -128,6 +130,32 @@ describe('the statements, worst first', () => {
       ],
     ];
     for (const [digest, plain] of cases) expect(statementText(digest)).toBe(plain);
+  });
+  it('cuts a statement for a sentence at a word, with "…"', () => {
+    const insert =
+      'INSERT INTO EVENTS (TYPE, created_at, size) VALUES (?, NOW() - INTERVAL ? SQL_TSI_SECOND, ?)';
+    expect(cut(insert)).toBe(
+      'INSERT INTO EVENTS (TYPE, created_at, size) VALUES (?, NOW() - INTERVAL ?…',
+    );
+    expect(cut(insert).length).toBeLessThanOrEqual(80);
+    expect(cut('UPDATE stock SET qty = qty - $1 WHERE sku = $2')).toBe(
+      'UPDATE stock SET qty = qty - $1 WHERE sku = $2',
+    );
+    // No space to cut at: the characters, still with "…".
+    expect(cut('x'.repeat(100), 10)).toBe(`${'x'.repeat(9)}…`);
+  });
+  it('fills a statement drawer’s facts from the drawer’s own numbers', () => {
+    const facts = {
+      id: 'facts',
+      kind: 'facts',
+      rows: [
+        { labelKey: 'integrations.mysql.panels.statement.text', value: 'SELECT 1' },
+        { labelKey: 'integrations.mysql.panels.statement.share', value: 0.18 },
+        { labelKey: 'integrations.mysql.panels.statement.mean', value: 0.2 },
+      ],
+    };
+    const [out] = sameFacts([facts], { calls: 1, mean: 0.351, usual: null, share: 0.19 });
+    expect((out as typeof facts).rows.map((r) => r.value)).toEqual(['SELECT 1', 0.19, 0.351]);
   });
   it('finds a statement’s tables in the catalog, by full name or last part, in any case', () => {
     const catalog = [
@@ -302,9 +330,10 @@ async function write(
   name: string,
   labels: Record<string, string>,
   value: (ago: number) => number,
+  minutes = 7 * 60,
 ) {
   const series: TestSeries[] = [];
-  for (let t = NOW - 7 * 60 * MIN; t <= NOW; t += t < NOW - 30 * MIN ? MIN : 15_000)
+  for (let t = NOW - minutes * MIN; t <= NOW; t += t < NOW - 30 * MIN ? MIN : 15_000)
     series.push({
       labels: { __name__: name, run: RUN, ...labels },
       value: value(NOW - t),
@@ -795,6 +824,113 @@ describe('the PostgreSQL page on one scroll', () => {
     expect(hero.open).toBeUndefined();
     const cl = await panels(id, 'tab=client&client=inventory-sync');
     expect(cl[0]).toMatchObject({ kind: 'cause' });
+  });
+
+  it('says what is usual only over a baseline with data: through a counter reset, not after 20 minutes', async () => {
+    const app = async (name: string) => {
+      const c = await cluster(name, 'kubernetes');
+      const id = (
+        await api('POST', '/applications', {
+          clusterId: c.id,
+          type: 'postgres',
+          target: {
+            kind: 'workload',
+            namespace: 'shop',
+            workload_kind: 'StatefulSet',
+            workload: 'pg',
+            port: 5432,
+          },
+        })
+      ).json().application.id as string;
+      await status(c.token, '', [
+        {
+          id,
+          state: 'ok',
+          service_version: '16.4',
+          members: [{ name: 'pg-0', up: true }],
+          extra: extra(false, '10.0.0.9'),
+        },
+      ]);
+      return { id, c: c.id };
+    };
+    const old = await app('usual-old');
+    const fresh = await app('usual-new');
+    const svc = (id: string, extraLabels: Record<string, string> = {}) => ({
+      service: id,
+      service_type: 'postgres',
+      member: 'pg-0',
+      db: 'shop',
+      ...extraLabels,
+    });
+    // Connections, so the page has something to say (the old one 7 hours, the new 20 minutes).
+    for (const [a, minutes] of [
+      [old, 7 * 60],
+      [fresh, 20],
+    ] as const)
+      await write(
+        a.c,
+        'watchlog_postgres_backends',
+        { ...svc(a.id), db: '', state: 'active' },
+        () => 3,
+        minutes,
+      );
+    // 7 hours at 20 a second; the server restarted 3 hours ago and its counter began at 0.
+    const restart = 3 * 3600;
+    await write(old.c, 'watchlog_postgres_xact_commit_total', svc(old.id), (ago) => {
+      const s = ago / 1000;
+      return s > restart ? (7 * 3600 - s) * 20 : (restart - s) * 20;
+    });
+    await write(old.c, 'watchlog_postgres_xact_rollback_total', svc(old.id), () => 0);
+    // A new install: 20 minutes of the same, at 200 a second, a burst like a seed.
+    await write(
+      fresh.c,
+      'watchlog_postgres_xact_commit_total',
+      svc(fresh.id),
+      (ago) => (1200 - ago / 1000) * 200,
+      20,
+    );
+    await write(fresh.c, 'watchlog_postgres_xact_rollback_total', svc(fresh.id), () => 0, 20);
+    await write(
+      fresh.c,
+      'watchlog_postgres_statement_calls_total',
+      svc(fresh.id, { queryid: '7' }),
+      (ago) => (1200 - ago / 1000) * 10,
+      20,
+    );
+    await write(
+      fresh.c,
+      'watchlog_postgres_statement_seconds_total',
+      svc(fresh.id, { queryid: '7' }),
+      (ago) => (1200 - ago / 1000) * 0.01,
+      20,
+    );
+
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    type Hero = {
+      numbers: {
+        id: string;
+        value: number;
+        sub?: { key: string; values: Record<string, unknown> };
+      }[];
+    };
+    const tps = async (id: string) =>
+      (kind(await panels(id, 'tab=page'), 'hero') as unknown as Hero).numbers.find(
+        (n) => n.id === 'tps',
+      )!;
+    const was = await tps(old.id);
+    expect(was.value).toBeCloseTo(20, 0);
+    // The reset is a rate's business: usually 20, not a gap and not a jump.
+    expect(was.sub).toEqual({
+      key: 'integrations.postgres.page.n.usually',
+      values: { usual: '20' },
+    });
+    const now = await tps(fresh.id);
+    expect(now.value).toBeCloseTo(200, -1);
+    expect(now.sub).toBeUndefined();
+    const mean = (kind(await panels(fresh.id, 'tab=page'), 'hero') as unknown as Hero).numbers.find(
+      (n) => n.id === 'mean',
+    )!;
+    expect(mean.sub).toBeUndefined();
   });
 
   it('is calm when nothing waits: everything answers, the same four numbers, no red', async () => {

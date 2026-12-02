@@ -25,6 +25,7 @@ import {
   type StatementStats,
   type TreeSession,
   type Txn,
+  usualIf,
 } from './db-deep.js';
 import {
   addrsOf,
@@ -32,7 +33,9 @@ import {
   causesPanel,
   compact,
   changeBefore,
+  cut,
   nowLegends,
+  sameFacts,
   statementText,
   clientMarkers,
   duration,
@@ -203,7 +206,7 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     instant(ctx, `sum(watchlog_postgres_blocked_sessions{${s}})`),
     instant(ctx, `max(watchlog_postgres_longest_block_seconds{${s}})`),
     instant(ctx, tps()),
-    instant(ctx, tps(' offset 15m', '6h')),
+    usualIf(ctx, tps(' offset 15m', '6h'), `watchlog_postgres_xact_commit_total{${s}}`),
     instant(ctx, `topk(1, max by (table) (watchlog_postgres_locked_relation{${s}}))`),
   ]);
   const conns = new Map<string, number>();
@@ -516,7 +519,7 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
         {
           key: (slow.facts.sinceAt ?? null) ? `${P}.hero.slowerSince` : `${P}.hero.slowerNow`,
           values: {
-            name: String(slow.facts.query ?? null).slice(0, 80),
+            name: cut(statementText(String(slow.facts.query ?? null))),
             mean: st?.mean ? ms(st.mean) : String(slow.facts.mean ?? null),
             usual: st?.usual ? ms(st.usual) : null,
             at: (slow.facts.sinceAt as number | null | undefined) ?? null,
@@ -755,7 +758,7 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
   const lock = lockStory(d);
   const items: CauseItem[] = [];
   const text = (id: string | undefined) =>
-    id ? statementText(d.facts.get(id)?.text ?? `queryid ${id}`).slice(0, 80) : null;
+    id ? cut(statementText(d.facts.get(id)?.text ?? `queryid ${id}`)) : null;
   // Locks: who holds it and since when.
   if (share('lock') > 0)
     items.push({
@@ -1155,7 +1158,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
         { id: 'share', labelKey: `${P}.drawer.share`, value: st?.share ?? null, unit: 'ratio' },
       ],
     },
-    ...nowLegends(E, base),
+    ...nowLegends(E, sameFacts(base, st)),
   ];
 }
 
