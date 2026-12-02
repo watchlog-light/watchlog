@@ -266,7 +266,8 @@ async function flush() {
   await fetch(`${TEST_VM_URL}/internal/force_flush`);
 }
 
-describe('the gate', () => {
+// Each test builds its own instance (a Cloud org, the demo's); a busy CI runner has taken over 5 s.
+describe('the gate', { timeout: 20_000 }, () => {
   it('Community answers 404, as if the route were not there', async () => {
     ctx = await createTestContext({ version: VERSION });
     const cookie = await setupAdmin(ctx.app);
