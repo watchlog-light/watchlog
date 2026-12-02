@@ -343,7 +343,7 @@
           "lead": {
             "performanceSchema": "Turn performance_schema on (a restart):",
             "consumers": "Turn on the statement consumers, with no restart:",
-            "tables": "Let WatchLog read performance_schema:"
+            "tables": "Let WatchLog read the tables' statistics:"
           },
           "foot": "WatchLog never changes a setting itself: run this yourself, as an admin."
         }
