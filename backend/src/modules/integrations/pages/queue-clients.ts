@@ -283,7 +283,9 @@ export function lostLine(
 
 /**
  * The loss as a chart marker, unless the end of the client that caused it already marks that
- * moment: the hero's two times are then both on the chart.
+ * moment: the hero's two times are then both on the chart. It is calm ('info'): the loss
+ * follows its cause, so when pills meet, the red change that explains it (a rollout) and the
+ * client's end keep their words, and the loss is its line alone.
  */
 export function lostMarker(
   P: string,
@@ -295,6 +297,6 @@ export function lostMarker(
   if (lostAt === null || lostAt < from) return [];
   if (endedAt !== null && Math.abs(endedAt - lostAt) <= ONE_MOMENT) return [];
   return [
-    { at: lostAt, kind: 'event', text: { key: `${P}.marker.lost`, values }, severity: 'critical' },
+    { at: lostAt, kind: 'event', text: { key: `${P}.marker.lost`, values }, severity: 'info' },
   ];
 }

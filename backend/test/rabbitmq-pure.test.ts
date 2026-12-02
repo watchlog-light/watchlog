@@ -246,12 +246,13 @@ describe('the loss and the end that caused it', () => {
   });
 
   it('marks the loss on the chart unless the end marks that moment, and only in the range', () => {
+    // Calm: when pills meet, the red rollout that caused the loss keeps its words.
     expect(lostMarker(P, 1000, 1300, 0, { name: 'orders' })).toEqual([
       {
         at: 1000,
         kind: 'event',
         text: { key: `${P}.marker.lost`, values: { name: 'orders' } },
-        severity: 'critical',
+        severity: 'info',
       },
     ]);
     expect(lostMarker(P, 1000, 1030, 0, { name: 'orders' })).toEqual([]);
