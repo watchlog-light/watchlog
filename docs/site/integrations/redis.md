@@ -180,7 +180,7 @@ consumer, **probable cause** follows the finding to that workload or container.
 ## Default alerts
 
 Created when you start monitoring; the drawer's ticks decide which start on. The Alerts
-tab offers the ones a service monitored before 1.4 doesn't have yet.
+view offers the ones a service monitored before 1.4 doesn't have yet.
 
 - Keys evicted where none were the day before (warning)
 - The main thread saturated for 5 minutes (critical)
@@ -197,12 +197,12 @@ Each can be changed, and reset to its default, in the rule editor.
 ## Not available
 
 - **Which service writes a prefix:** without `MONITOR`, Redis doesn't say who wrote a key.
-  `CLIENT LIST` shows each connection's last command, not its key, so the Clients tab
+  `CLIENT LIST` shows each connection's last command, not its key, so the Clients view
   shows what each workload runs, and the prefixes show what fills the memory.
 - **Latency percentiles on 6.2:** `INFO latencystats` comes with Redis 7.
 - **Stream lag on 6.2:** `XINFO GROUPS` reports lag from Redis 7; on 6.2 the pending
   entries are shown.
-- **Latency events with the monitor off:** the Persistence tab says so and gives
+- **Latency events with the monitor off:** the Persistence card says so and gives
   `CONFIG SET latency-monitor-threshold 100`.
 - **Replication lag in seconds:** Redis reports offsets, not time. WatchLog shows how many
   bytes a replica is behind, and how many seconds of writes the backlog holds.

@@ -151,7 +151,7 @@ under-replicated partitions are listed one by one (the first 50).
 
 If your brokers already expose a Prometheus endpoint (the JMX exporter, Strimzi's or
 Bitnami's), WatchLog finds it on its own on port 9404 (Strimzi), 5556 (Bitnami) or 7071,
-at `/metrics`, and reads it into the **Broker internals** tab, and the median and 99th
+at `/metrics`, and reads it into the **Broker internals** view (in the list under the cards), and the median and 99th
 percentile of Produce and consumer Fetch requests into the Brokers card. Nothing else
 depends on it, and WatchLog never asks you to install it.
 
