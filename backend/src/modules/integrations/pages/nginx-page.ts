@@ -360,7 +360,7 @@ export function heroOf(
 
 // ---- The chart -----------------------------------------------------------------------
 
-interface ChartData {
+export interface ChartData {
   classes: QuerySeries[];
   p50: QuerySeries[];
   p95: QuerySeries[];
@@ -599,7 +599,7 @@ async function markersOf(
 
 // ---- Where requests go ---------------------------------------------------------------
 
-interface FlowData {
+export interface FlowData {
   pairs: QuerySeries[];
   sites: Awaited<ReturnType<typeof siteRows>> | null;
 }

@@ -386,6 +386,56 @@ describe('the Nginx page', () => {
     expect((await fire('nginx_certificate_expiring'))[0]).toMatchObject({
       labels: expect.objectContaining({ tls_host: 'shop.example.com' }),
     });
+
+    // Without its logs (1.7): the page's blocks from ingress-nginx's own metrics.
+    const page = await tab('page');
+    expect(page.map((p) => p.kind)).toEqual([
+      'hero',
+      'chart',
+      'sankey',
+      'rows',
+      'causes',
+      'summaries',
+    ]);
+    const hero = page[0] as unknown as {
+      severity: string;
+      sentence: { key: string };
+      cause?: { values?: Record<string, unknown> }[];
+      numbers: { id: string; value: number | null; of?: number | null }[];
+    };
+    expect(hero.severity).toBe('critical');
+    expect(hero.sentence.key).toBe('integrations.nginx.page.hero.failing');
+    expect(hero.cause?.[0]?.values?.name).toBe('shop/api');
+    // api answers 10 % 503 and cart has no endpoint: neither counts as up.
+    expect(hero.numbers.find((n) => n.id === 'upstreams')).toMatchObject({ value: 0, of: 2 });
+    const flow = page[2] as unknown as {
+      left: { id: string; value: number }[];
+      right: { id: string; severity?: string }[];
+      note: { key: string };
+    };
+    expect(flow.left.map((n) => n.id)).toEqual(expect.arrayContaining(['shop/shop', 'shop/cart']));
+    expect(flow.right.find((n) => n.id === 'shop/cart')?.severity).toBe('critical');
+    expect(flow.note.key).toBe('integrations.nginx.page.nolog.flowIngress');
+    // The hero's rate is the flow's left column; URLs need the log, and say so.
+    expect(hero.numbers.find((n) => n.id === 'rps')!.value).toBeCloseTo(
+      flow.left.reduce((a, n) => a + n.value, 0),
+      6,
+    );
+    expect(page[3]).toMatchObject({
+      state: 'empty',
+      note: { key: 'integrations.nginx.page.nolog.urlsIngress' },
+    });
+    const causes = page[4] as unknown as { items: { id: string; share: number }[] };
+    expect(causes.items.map((c) => c.id)).toEqual(
+      expect.arrayContaining(['backend5xx:shop/api', 'noEndpoints:shop/cart']),
+    );
+    const drawer = (
+      await api('GET', `/applications/${id}/panels?tab=upstream&upstream=shop%2Fcart`)
+    ).json().panels as { kind: string; items?: { id: string }[] }[];
+    expect(drawer[0]!.kind).toBe('causes');
+    expect(drawer[0]!.items![0]!.id).toBe('noEndpoints:shop/cart');
+    const siteDrawer = await api('GET', `/applications/${id}/panels?tab=site&site=shop%2Fshop`);
+    expect(siteDrawer.statusCode).toBe(200);
   });
 
   it('reads plain Nginx in Docker from eBPF, and says how to add stub_status', async () => {
@@ -499,6 +549,24 @@ describe('the Nginx page', () => {
       'store-app-1:8080',
     ]);
 
+    // Without its logs (1.7), on a server: the blocks from eBPF, Nginx's port on the left.
+    const page = await tab('page');
+    expect(page.map((p) => p.kind)).toEqual([
+      'hero',
+      'chart',
+      'sankey',
+      'rows',
+      'causes',
+      'summaries',
+    ]);
+    expect((page[0] as unknown as { severity: string }).severity).toBe('critical');
+    const flow = page[2] as unknown as { left: { id: string }[]; right: { id: string }[] };
+    expect(flow.left[0]!.id).toBe(':80');
+    expect(flow.right.map((n) => n.id)).toContain('store-app-1:8080');
+    expect(page[3]).toMatchObject({ note: { key: 'integrations.nginx.page.nolog.urlsEbpf' } });
+    const causes = page[4] as unknown as { items: { id: string }[] };
+    expect(causes.items[0]!.id).toBe('upstream5xx:store-app-1:8080');
+
     const list = (await api('GET', '/applications/metrics')).json().metrics[id];
     expect(list.keyMetrics[0].value).toBeCloseTo(66.7, 0);
     expect(list.spark.length).toBeGreaterThan(0);
@@ -604,7 +672,7 @@ describe('the Nginx page', () => {
       value: 12,
       sub: { values: { n: 8 } },
     });
-  });
+  }, 60_000);
 
   it('says how to turn on ingress-nginx metrics, Helm or not, and uses eBPF meanwhile', async () => {
     const k8s = await cluster('prod', 'kubernetes');
