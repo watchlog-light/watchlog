@@ -55,6 +55,33 @@ export function queuesPageSpec(s: QueuesPageSpec) {
       await guardedShot(page, name, { path: `${SHOTS}/${s.name}-${THEME}-${width}-${name}.png` });
     else await assertSignedIn(page, name);
   };
+  /**
+   * The whole page in one picture (dark only, for the block-by-block comparison with Nginx's):
+   * the viewport grows to the page's height, so every section draws, then goes back.
+   */
+  const fullShot = async (page: Page, name: string, width: number) => {
+    if (!SHOTS || THEME !== 'dark') return;
+    const before = page.viewportSize()!;
+    const height = () =>
+      page.evaluate(() =>
+        Math.max(
+          ...[document.scrollingElement, ...document.querySelectorAll('main, main *')]
+            .filter((e): e is Element => !!e && e.scrollHeight > e.clientHeight + 1)
+            .map((e) => e.scrollHeight + e.getBoundingClientRect().top),
+          document.documentElement.scrollHeight,
+        ),
+      );
+    let h = 0;
+    for (let i = 0; i < 4; i++) {
+      const next = Math.min(Math.ceil(await height()), 20_000);
+      if (next <= h) break;
+      h = next;
+      await page.setViewportSize({ width: before.width, height: h });
+      await expect(page.locator('[role="status"]')).toHaveCount(0, { timeout: 15_000 });
+    }
+    await guardedShot(page, name, { path: `${SHOTS}/${s.name}-${THEME}-${width}-${name}.png` });
+    await page.setViewportSize(before);
+  };
   const loaded = async (page: Page) => {
     await assertSignedIn(page, `the ${s.name} page`);
     await expect(page.getByTestId('hero')).toBeVisible();
@@ -73,6 +100,7 @@ export function queuesPageSpec(s: QueuesPageSpec) {
       await expect(page.getByTestId('hero-numbers').locator('dd')).toHaveCount(4);
       await layoutOk(page, 'broken page');
       await shot(page, 'broken', width);
+      await fullShot(page, 'broken-full', width);
 
       for (const v of [...s.views.slice(1), s.views[0]!]) {
         await page.getByTestId(`chart-view-${v}`).click();
@@ -162,6 +190,7 @@ export function queuesPageSpec(s: QueuesPageSpec) {
       ).toHaveCount(0);
       await layoutOk(page, 'healthy page');
       await shot(page, 'healthy', width);
+      if (width === 1440) await fullShot(page, 'healthy-full', width);
     });
   }
 }
