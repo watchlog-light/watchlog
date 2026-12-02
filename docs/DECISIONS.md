@@ -4637,3 +4637,102 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   change to one application touches a shared file).
 - Consequences: Nginx's page is unchanged (its Playwright spec and screenshots before and after
   are the proof). Adding an application adds files under its name and one backend registry line.
+
+## ADR-255: The other eight applications on one scroll, every old tab kept as a drawer (1.7.0)
+
+- Date: 2026-12-02 · Status: accepted (1.7.0)
+- Context: after Nginx (ADR-252) and the shared shell (ADR-254), PostgreSQL, MySQL, MongoDB,
+  Redis, RabbitMQ, Kafka, Traefik, PHP-FPM and Nginx without its logs still had tabbed pages.
+  Their tabs held what people use (a statement's page, a queue's page, a key prefix), so moving
+  them could not drop anything, and three groups built them at the same time.
+- Decision:
+  - **Each application opens with "Right now"**: one sentence, its cause in words and the change
+    it began after, four numbers, then a chart with the application's own views, then numbered
+    sections (who uses what, the ranked lists worst first, why it is slow or fails, everything
+    else). Every earlier tab is a drawer reached from "Every view" or from the row that names it;
+    its address keeps working (`?tab=` opens the drawer).
+  - **One source per number.** Where the hero, a row and the flow show the same quantity they
+    read the same query over the same window (`increase(…[5m]) / 300` for rates), so the page
+    never says 10/s in one place and 21/s in another. A cause has one time, the same in the hero,
+    the section and the chart's pills.
+  - **"Usually"** is shown only when nine tenths of the six hours before are covered: a short
+    history made MySQL say "usually 1" beside 116 statements a second.
+  - **Landing pictures are replays** of the public demo stories (`deploy/test/demo/<type>`),
+    recorded once on kind or on a Server fleet and replayed into a throwaway instance so each
+    moment is now; each recorded minute is played once.
+  - Both sides (ADR-124, ADR-207): every page is checked on a Kubernetes cluster and on a Server
+    fleet; the healthy pictures of the databases come from a Server fleet.
+- Dropped (each said in the application's docs): Kafka's producer → topic ribbons (ADR-256),
+  Traefik's middlewares by name (neither 2.11 nor 3.6 exports them), PHP-FPM's request URIs from
+  the status page (a front controller leaves only `/index.php?query`: URLs come from Nginx's
+  log) and its per-worker wait channel and open files (they need ptrace, which the node agent on
+  Kubernetes does not have).
+- Consequences: nine applications share one look; a page is accepted by its full-page pictures
+  in both states, both themes, at 1440 and 390 px, and its Playwright spec.
+
+## ADR-256: Kafka's producers are a ranked list, not ribbons into topics (1.7.0)
+
+- Date: 2026-12-02 · Status: accepted (1.7.0)
+- Context: the flow "producers → topics → consumer groups" needs to know which client writes to
+  which topic. Kafka's admin API offers DescribeProducers, which sees only idempotent producers
+  and gives no host: on Kafka 4.1 (KRaft) and 3.9 (KRaft and ZooKeeper) with `acks=1` it returned
+  no rows.
+- Decision: the flow draws topic → group ribbons only, in messages a second. Producers are a
+  ranked list by the bytes they send to the brokers, from the agents' network flows (named by
+  workload or container), as RabbitMQ's publishers are (ADR-243). The page says why.
+- Alternatives: JMX per-client metrics (rejected: an agent inside the JVM, against ADR-166's
+  "no JMX"); guessing a topic from bytes (rejected: a wrong ribbon is worse than none).
+- Consequences: a producer that writes to two topics is one row; the topic's own "in" rate still
+  comes from its end offsets.
+
+## ADR-257: PHP-FPM's slow requests are classified on the machine, and need ptrace in a container (1.7.0)
+
+- Date: 2026-12-02 · Status: accepted (1.7.0)
+- Context: "why workers are busy" needs to know what a slow request waits on. PHP-FPM writes a
+  stack to its slow log only when it can ptrace its workers; Docker and Kubernetes drop
+  CAP_SYS_PTRACE, and PHP-FPM then logs `failed to ptrace(ATTACH)` and counts nothing.
+- Decision: the collector reads `slowlog` on the machine and keeps only a class per entry
+  (`query`, `execute`, `mysqli_*`, `pg_*` → database; `curl_*`, sockets → network; `sleep` →
+  sleep; else PHP) and the script, never the stack or the arguments (0.6 µs a line). The Docker
+  agent's documented capabilities (`docker run`, the Compose install, the demo) add SYS_PTRACE,
+  DAC_READ_SEARCH and SYS_RESOURCE to BPF and PERFMON, so it can read workers that run as another
+  user. Without ptrace the page says what to add.
+- Consequences: on Kubernetes the slow log works when the pod grants SYS_PTRACE to PHP-FPM
+  itself; per-worker wait channels stay out (ADR-255).
+
+## ADR-258: The Applications list says each service's "Right now" (1.7.0)
+
+- Date: 2026-12-02 · Status: accepted (1.7.0)
+- Context: the list showed a health pill and the finding's reason ("Lock waits: 8 sessions"),
+  while each page now opens with a sentence ("Writes are waiting on a lock."). The two read
+  differently, and the hero's sentence needs the page's own data, not only the findings.
+- Decision: `GET /applications/right-now` returns, for each connected one-page service, its
+  hero's severity and sentence: the page's `page` tab computed as the page does, four services
+  at a time, each shared for 15 s. The list loads it beside its rows (as the key numbers), so a
+  slow store never holds the list back; a row shows its reason until its sentence is there, and
+  a service that isn't connected keeps its reason. The list takes the one-page style (a panel of
+  rows, the "Right now" column).
+- Alternatives: the sentence from the finding's code alone (rejected: Redis's, RabbitMQ's and
+  Kafka's heroes come from causes, not findings, so the list and the page would disagree).
+- Consequences: opening the list costs one page computation per connected service every 15 s at
+  most; a test checks the list's sentence equals the hero's.
+
+## ADR-259: What the consistency pass changed in the shared shell (1.7.0)
+
+- Date: 2026-12-02 · Status: accepted (1.7.0); amends ADR-254's card rule
+- Context: the nine pages side by side, broken and healthy, showed the same thing said in
+  different ways.
+- Decision:
+  - A card's words wrap to two lines and are cut only after that (ADR-254 cut them on one line:
+    "dead-lettered in the last …" said nothing). The number still never wraps.
+  - One of a thing reads in the singular everywhere ("1 queue", "1 restart"): every count
+    passes its number to the plural form.
+  - Rates read "a second" in hero labels, hero labels are lower case, every "Everything else"
+    says "healthy things stay small", a calm hero says its rate under "Everything is answering."
+  - A missing grant is said in the application's own words, never by a tab's name.
+  - A setting's warning that the hero leaves out (Redis without a password) is said under a
+    calm hero in amber, and on the list under the row's calm sentence: the list's health
+    counts it, so the page and the row say why.
+  - A flow node is at least as tall as its ribbons (a topic with no known rate drew its bands
+    over the page); the right axis is as wide as its longest label.
+- Consequences: `web/test/app-page-shell.test.ts` checks each rule.

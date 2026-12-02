@@ -479,7 +479,10 @@ fed by a definition per application (`web/src/apps/<type>/page.ts` with its word
 `en.json`, and the backend's hidden tab `page`): the sections (a flow in two or three columns
 or ranked lists, rows, causes, cards, or a component of its own), the jump bar and the item
 drawers. Every application page moves to it; how to define one, its rules and its acceptance
-are in `docs/dev/application-page.md`.
+are in `docs/dev/application-page.md`. **In 1.7.0 all nine are on it** (PostgreSQL, MySQL and
+MariaDB, MongoDB, Redis, RabbitMQ, Kafka, Traefik, PHP-FPM, Nginx with and without its logs;
+ADR-255 to ADR-257, ADR-259), every earlier tab a drawer, and the Applications list shows each
+connected service's "Right now" sentence (`GET /applications/right-now`, ADR-258).
 
 | View (a drawer since 1.6) | Panels and sources |
 |---|---|
