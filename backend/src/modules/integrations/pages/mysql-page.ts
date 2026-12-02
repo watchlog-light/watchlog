@@ -540,7 +540,24 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
       numbers: n,
     });
   }
-  return heroPanel({ e: E, severity: 'ok', sentence: { key: `${P}.hero.ok` }, numbers: n });
+  return heroPanel({
+    e: E,
+    severity: 'ok',
+    sentence: { key: `${P}.hero.ok` },
+    cause: calmLine(d),
+    numbers: n,
+  });
+}
+
+/** The calm hero's line, as the other applications have one: the rate and the connections. */
+function calmLine(d: { tps: number | null; c: number | null; max: number | null }): Text[] {
+  if (d.tps === null) return [];
+  const rate = Math.round(d.tps).toLocaleString('en-US');
+  return [
+    d.c !== null && d.max
+      ? { key: `${P}.hero.okLine`, values: { rate, n: d.c, max: d.max } }
+      : { key: `${P}.hero.okRate`, values: { rate } },
+  ];
 }
 
 /** The hero's sentence for a finding the page has no story of its own for. */

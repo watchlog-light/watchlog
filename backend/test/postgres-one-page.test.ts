@@ -656,6 +656,11 @@ describe('the PostgreSQL page on one scroll', () => {
     });
     expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/Deployment/inventory-sync' });
     expect(hero.target).toBe('causes');
+    // The Applications list says the same "Right now" as the page's hero.
+    const list = (await api('GET', '/applications/right-now')).json() as {
+      rightNow: Record<string, unknown>;
+    };
+    expect(list.rightNow[id]).toEqual({ severity: 'critical', sentence: hero.sentence });
     // The change it began after is the holder's latest before the transaction, and the chart
     // draws that one event once, at the same time, naming the first time it rolled out.
     const now = Math.floor(NOW / 1000);
@@ -962,10 +967,18 @@ describe('the PostgreSQL page on one scroll', () => {
     const hero = kind(page, 'hero') as unknown as {
       severity: string;
       sentence: { key: string };
+      cause?: { key: string; values: Record<string, unknown> }[];
       numbers: { id: string; severity?: string }[];
     };
     expect(hero.severity).toBe('ok');
     expect(hero.sentence.key).toBe('integrations.postgres.page.hero.ok');
+    // The calm says its rate and its connections, as the other applications' calm does.
+    expect(hero.cause?.[0]?.key).toMatch(/^integrations\.postgres\.page\.hero\.ok(Line|Rate)$/);
+    // The Applications list says the same "Right now" as the page's hero.
+    const list = (await api('GET', '/applications/right-now')).json() as {
+      rightNow: Record<string, { severity: string; sentence: { key: string } }>;
+    };
+    expect(list.rightNow[id]).toEqual({ severity: 'ok', sentence: hero.sentence });
     expect(hero.numbers.map((n) => n.id)).toEqual(['tps', 'mean', 'blocked', 'connections']);
     expect(hero.numbers.some((n) => n.severity === 'critical')).toBe(false);
     const causes = kind(page, 'causes') as unknown as { items: { severity: string }[] };

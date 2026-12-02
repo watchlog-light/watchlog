@@ -331,6 +331,7 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/applications/collectors': org,
   'GET /api/v1/applications/alert-defaults': org,
   'GET /api/v1/applications/metrics': org,
+  'GET /api/v1/applications/right-now': org,
   'GET /api/v1/applications/:id': org,
   'GET /api/v1/applications/:id/panels': org,
   // RabbitMQ's own reads (1.1.0): the seed's service isn't RabbitMQ, so A gets 404 too; the

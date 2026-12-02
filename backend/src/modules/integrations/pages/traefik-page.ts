@@ -1419,7 +1419,14 @@ export function summariesOf(c: CardData, src: Src): SummariesPanel {
                   restarts: c.restarts,
                 },
               },
-        bar: [{ share: 1, tone: c.reloadFailed ? 'amber' : c.memory === null ? 'empty' : 'green' }],
+        // Amber like the number: a failed reload or a restart in the range.
+        bar: [
+          {
+            share: 1,
+            tone:
+              c.reloadFailed || c.restarts > 0 ? 'amber' : c.memory === null ? 'empty' : 'green',
+          },
+        ],
         legend: [],
         ...(c.reloadFailed || c.restarts > 0 ? { severity: 'warning' as Severity } : {}),
         open: 'entrypoints',

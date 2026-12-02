@@ -660,6 +660,9 @@ export const KeyMetricSchema = Type.Object({
   severity: Type.Optional(Severity),
 });
 
+/** The list's "Right now" for one service: its page hero's severity and sentence (1.7). */
+export const RightNowSchema = Type.Object({ severity: Severity, sentence: Text });
+
 export const RowMetricsSchema = Type.Object({
   keyMetrics: Type.Array(KeyMetricSchema),
   spark: Type.Array(Point),

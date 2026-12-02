@@ -37118,6 +37118,129 @@
         }
       }
     },
+    "/api/v1/applications/right-now": {
+      "get": {
+        "summary": "Each service's \"Right now\" sentence, as its page's hero says it",
+        "tags": ["applications"],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["rightNow"],
+                  "properties": {
+                    "rightNow": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": ["severity", "sentence"],
+                        "properties": {
+                          "severity": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["ok"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["info"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["warning"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["critical"]
+                              }
+                            ]
+                          },
+                          "sentence": {
+                            "type": "object",
+                            "required": ["key"],
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "values": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/applications/metrics": {
       "get": {
         "summary": "The list rows' key numbers and 6-hour sparklines",

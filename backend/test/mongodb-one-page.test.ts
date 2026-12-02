@@ -536,6 +536,9 @@ describe('the MongoDB page on one scroll', () => {
     const page = await panels(id, 'tab=page');
     const hero = kind(page, 'hero') as unknown as Hero;
     expect(hero.sentence.key).toBe(`${W}.hero.ok`);
+    expect((hero as unknown as { cause?: { key: string }[] }).cause?.[0]?.key).toBe(
+      `${W}.hero.okMembers`,
+    );
     expect(hero.numbers.map((n) => n.id)).toEqual(['ops', 'p95', 'cache', 'members']);
     expect(hero.numbers.some((n) => n.severity === 'critical')).toBe(false);
     const cards = kind(page, 'summaries') as unknown as { cards: { severity?: string }[] };

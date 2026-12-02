@@ -208,6 +208,10 @@ export type Panel = ApplicationPanels['panels'][number];
 export type PanelKind = Panel['kind'];
 export type ApplicationMetrics = JsonBody<Responses<'/api/v1/applications/metrics', 'get'>[200]>;
 export type RowMetrics = ApplicationMetrics['metrics'][string];
+export type ApplicationsRightNow = JsonBody<
+  Responses<'/api/v1/applications/right-now', 'get'>[200]
+>;
+export type RightNow = ApplicationsRightNow['rightNow'][string];
 export type KeyMetric = RowMetrics['keyMetrics'][number];
 // The connect flow (ADR-133, ADR-134).
 export type CreateProbeRequest = RequestBody<'/api/v1/applications/probes', 'post'>;

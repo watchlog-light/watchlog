@@ -13468,6 +13468,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/applications/right-now': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Each service's "Right now" sentence, as its page's hero says it */
+    get: {
+      parameters: {
+        query?: {
+          cluster?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              rightNow: {
+                [key: string]: {
+                  severity: 'ok' | 'info' | 'warning' | 'critical';
+                  sentence: {
+                    key: string;
+                    values?: {
+                      [key: string]: string | number | null;
+                    };
+                  };
+                };
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/applications/metrics': {
     parameters: {
       query?: never;

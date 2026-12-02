@@ -460,7 +460,27 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
       numbers: n,
     });
   }
-  return heroPanel({ e: E, severity: 'ok', sentence: { key: `${P}.hero.ok` }, numbers: n });
+  return heroPanel({
+    e: E,
+    severity: 'ok',
+    sentence: { key: `${P}.hero.ok` },
+    cause: calmLine(d),
+    numbers: n,
+  });
+}
+
+/** The calm hero's line, as the other applications have one: the rate, the cache, the members. */
+function calmLine(d: MgData): Text[] {
+  if (d.ops === null) return [];
+  const rate = Math.round(d.ops).toLocaleString('en-US');
+  const cp = cachePct(d.cache);
+  const m = membersUp(d);
+  const cache = cp === null ? null : `${Math.round(cp * 100)}%`;
+  return [
+    d.replicaSet && m.all
+      ? { key: `${P}.hero.okMembers`, values: { rate, up: m.up, n: m.all, cache: cache ?? '–' } }
+      : { key: cache ? `${P}.hero.okLine` : `${P}.hero.okRate`, values: { rate, cache } },
+  ];
 }
 
 /** The hero's sentence for a finding the page has no story of its own for. */

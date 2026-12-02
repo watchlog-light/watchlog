@@ -60,6 +60,7 @@ import {
   PanelSchema,
   TabFilterSchema,
   ReasonSchema,
+  RightNowSchema,
   RowMetricsSchema,
   TabSchema,
 } from './pages/schema.js';
@@ -704,6 +705,90 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
       },
     },
     async (request) => ({ defaults: alertDefaultsFor(request.query.type) }),
+  );
+
+  // The list's "Right now" (1.7): each connected one-page service's hero sentence, the same
+  // words its page opens with. A hero needs its page's data, so the list loads these beside
+  // its rows (never holding them back), four services at a time, each shared for 15 s.
+  const rightNowCache = new Map<string, { at: number; v: Static<typeof RightNowSchema> | null }>();
+  async function rightNowOf(
+    row: ApplicationRow,
+    collectors: CollectorRow[],
+    usual: boolean,
+    now: number,
+    log: { warn: (o: object, msg: string) => void },
+  ): Promise<Static<typeof RightNowSchema> | null> {
+    const key = `${row.id}:${extraHash(row)}`;
+    const hit = rightNowCache.get(key);
+    if (hit && now - hit.at <= PAGE_CACHE_MS) return hit.v;
+    const tab = pageOf(row.type).tabs.find((t) => t.id === 'page');
+    let v: Static<typeof RightNowSchema> | null = null;
+    if (victoria && tab) {
+      const ctx: PageContext = {
+        db,
+        vm: victoria,
+        scope: scopeOf(row),
+        row,
+        collector: collectorOf(row, collectors),
+        range: 3600,
+        now,
+        usual,
+      };
+      const hero = (
+        await tab.panels(ctx).catch((err: Error) => {
+          log.warn({ err: err.message }, 'right now failed');
+          return [];
+        })
+      ).find((p) => p.kind === 'hero');
+      if (hero && hero.kind === 'hero') v = { severity: hero.severity, sentence: hero.sentence };
+    }
+    rightNowCache.set(key, { at: now, v });
+    if (rightNowCache.size > 500) {
+      for (const [k, x] of rightNowCache) if (now - x.at > PAGE_CACHE_MS) rightNowCache.delete(k);
+    }
+    return v;
+  }
+
+  app.get(
+    '/applications/right-now',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'Each service\'s "Right now" sentence, as its page\'s hero says it',
+        tags: ['applications'],
+        querystring: Type.Object({ cluster: Type.Optional(Type.String({ format: 'uuid' })) }),
+        response: {
+          200: Type.Object({ rightNow: Type.Record(Type.String(), RightNowSchema) }),
+          401: ProblemSchema,
+        },
+      },
+    },
+    async (request) => {
+      const orgId = request.user!.org.id;
+      const rows = await listApplicationRows(db, orgId, { clusterId: request.query.cluster });
+      if (!victoria || rows.length === 0) return { rightNow: {} };
+      const collectors = await listCollectors(db, [...new Set(rows.map((r) => r.cluster_id))]);
+      const now = Date.now();
+      // Only a connected service has a hero to tell; the others' line is their reason.
+      const asked = rows.filter(
+        (r) => pageOf(r.type).onePage && toView(r, collectors, now).reason.code === 'connected',
+      );
+      const usual = config
+        ? await proFeatures(config, app.license, orgId, app.entitlements).catch(() => false)
+        : false;
+      const rightNow: Record<string, Static<typeof RightNowSchema>> = {};
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(4, asked.length) }, async () => {
+          while (next < asked.length) {
+            const row = asked[next++]!;
+            const v = await rightNowOf(row, collectors, usual, now, request.log);
+            if (v) rightNow[row.id] = v;
+          }
+        }),
+      );
+      return { rightNow };
+    },
   );
 
   app.get(
