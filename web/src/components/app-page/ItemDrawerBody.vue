@@ -4,7 +4,7 @@ import type { Panel } from '@watchlog/api-types';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
-import { bigNumber, rowRate, rowSeconds } from '@/lib/app-page';
+import { bigNumber, rowRate, rowSeconds, textValues } from '@/lib/app-page';
 import { ownWords, type PanelOf } from '@/lib/panels';
 import type { PlotMarker } from './ChartPlot.vue';
 import DrawerChart from './DrawerChart.vue';
@@ -176,7 +176,7 @@ function cardLines(rows: CardRow[]): string[] {
     <div v-for="l in failureLines" :key="l.it.id" class="flex gap-3" data-testid="drawer-failure">
       <span class="w-11 shrink-0 font-bold tabular-nums">{{ Math.round(l.it.share * 100) }}%</span>
       <span class="min-w-0">
-        <b class="font-bold">{{ $t(l.it.title.key) }}.</b>
+        <b class="font-bold">{{ $t(l.it.title.key, textValues(l.it.title.values)) }}.</b>
         {{ l.before }}<b v-if="l.name" class="font-semibold">{{ l.name }}</b
         >{{ l.after }}
         <button

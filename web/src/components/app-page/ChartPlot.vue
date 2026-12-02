@@ -199,16 +199,33 @@ const pills = computed(() => {
   const inWindow = [...props.markers]
     .filter((m) => m.at >= props.window[0] && m.at <= props.window[1])
     .sort((a, b) => a.at - b.at);
+  const red = (x: PlotMarker) =>
+    x.kind !== 'reload' && (x.severity === 'critical' || x.severity === 'warning');
   const groups: { m: PlotMarker; n: number }[] = [];
   for (const m of inWindow) {
     const g = groups.at(-1);
     if (g && Math.abs(xOf(m.at) - xOf(g.m.at)) < 6) {
       g.n++;
-      const red = (x: PlotMarker) => x.severity === 'critical' || x.severity === 'warning';
       if (red(m) && !red(g.m)) g.m = m;
     } else groups.push({ m, n: 1 });
   }
-  return groups.map(({ m, n }) => {
+  // Placed red first, then newest first: when two meet, the change that explains the line
+  // and the latest one keep their words, and the older, calm one is the line alone.
+  const order = groups
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => Number(red(b.g.m)) - Number(red(a.g.m)) || b.g.m.at - a.g.m.at);
+  const out: {
+    x: number;
+    px: number;
+    w: number;
+    y: number;
+    label: string;
+    hidden: boolean;
+    red: boolean;
+  }[] = [];
+  for (const { g, i } of order) out[i] = place(g);
+  return out;
+  function place({ m, n }: { m: PlotMarker; n: number }) {
     const x = xOf(m.at);
     const label = `${clock(m.at)} · ${t(m.text.key, textValues(m.text.values))}${n > 1 ? ` +${n - 1}` : ''}`;
     const w = Math.round(label.length * 6.7 + 28);
@@ -222,7 +239,7 @@ const pills = computed(() => {
     )
       row++;
     const hidden = placed.some((p) => p.row === row && px < p.x + p.w + 8 && px + w + 8 > p.x);
-    placed.push({ x: px, w, row });
+    if (!hidden) placed.push({ x: px, w, row });
     return {
       x,
       px,
@@ -231,9 +248,9 @@ const pills = computed(() => {
       label,
       hidden,
       // A rollout or an event that went wrong is red; a reload never is.
-      red: m.kind !== 'reload' && (m.severity === 'critical' || m.severity === 'warning'),
+      red: red(m),
     };
-  });
+  }
 });
 
 const ticks = computed(() =>
