@@ -102,6 +102,11 @@ type Agg struct {
 	routerSvc map[string]string
 	rtLat     map[string]*sketch
 	rt        string // this record's router key
+
+	// PHP-FPM (1.7): its error log and slow log, counted by the collector (phpfpm.go);
+	// slow keeps the (pool, script, function) keys of the slow log.
+	PHPFPM bool
+	slow   *topSet
 }
 
 type siteClients struct {
@@ -130,6 +135,7 @@ func NewAgg() *Agg {
 		patLat: map[[2]string]*sketch{}, patMax: map[[2]string]float64{}, srvLat: map[[2]string]*sketch{},
 		clients: map[string]*siteClients{},
 		routers: newTop(MaxRouters), routerSvc: map[string]string{}, rtLat: map[string]*sketch{},
+		slow: newTop(MaxSlow),
 	}
 }
 
@@ -628,15 +634,21 @@ func (a *Agg) Flush(now time.Time) []metrics.Sample {
 	}
 	if now.Sub(a.lastRank) >= rerankEvery {
 		a.lastRank = now
-		for _, t := range []*topSet{a.sites, a.pats, a.ups, a.servers, a.cachePat, a.ciphers, a.routers} {
+		for _, t := range []*topSet{a.sites, a.pats, a.ups, a.servers, a.cachePat, a.ciphers, a.routers, a.slow} {
 			t.rerank()
 		}
 	}
 	out := a.out
 	a.out = nil
-	if a.Traefik {
+	if a.Traefik || a.PHPFPM {
+		app := "watchlog_traefik_"
+		if a.PHPFPM {
+			app = "watchlog_phpfpm_"
+		}
 		for i := range out {
-			out[i].Name = "watchlog_traefik_" + strings.TrimPrefix(out[i].Name, "watchlog_nginx_")
+			if n, ok := strings.CutPrefix(out[i].Name, "watchlog_nginx_"); ok {
+				out[i].Name = app + n
+			}
 		}
 	}
 	return out

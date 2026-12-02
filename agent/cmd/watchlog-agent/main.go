@@ -155,6 +155,8 @@ func run(args []string, stdout io.Writer) int {
 		"send health probe output (redacted, one line, at most 512 bytes); false sends exit codes only")
 	traefikLogsOn := fs.Bool("traefik-logs", envOr("WATCHLOG_TRAEFIK_LOGS", "true") != "false",
 		"read Traefik's access log on this machine and send only counters (1.7; WATCHLOG_TRAEFIK_LOGS)")
+	phpfpmLogsOn := fs.Bool("phpfpm-logs", envOr("WATCHLOG_PHPFPM_LOGS", "true") != "false",
+		"read PHP-FPM's error and slow logs, its workers and what they hold open on this machine; only counters leave (1.7; WATCHLOG_PHPFPM_LOGS)")
 	nginxLogsOn := fs.Bool("nginx-logs", envOr("WATCHLOG_NGINX_LOGS", "true") != "false",
 		"turn Nginx's access and error logs into metrics on this machine (ADR-251); false never reads them")
 	logsOn := fs.Bool("logs", envOr("WATCHLOG_LOGS", "true") != "false",
@@ -538,6 +540,9 @@ func run(args []string, stdout io.Writer) int {
 	}
 	if *traefikLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
 		sources = append(sources, runner.Source{Name: "traefik-logs", Collect: newLogs(nginxlog.AppTraefik).Collect})
+	}
+	if *phpfpmLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
+		sources = append(sources, runner.Source{Name: "phpfpm-node", Collect: newLogs(nginxlog.AppPHPFPM).Collect})
 	}
 
 	if *once {

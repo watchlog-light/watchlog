@@ -1,0 +1,25 @@
+[02-Dec-2026 11:45:04] NOTICE: fpm is running, pid 1
+[02-Dec-2026 11:45:04] NOTICE: ready to handle connections
+[02-Dec-2026 11:45:22] WARNING: [pool www] child 7 exited on signal 9 (SIGKILL) after 18.437529 seconds from start
+[02-Dec-2026 11:45:22] NOTICE: [pool www] child 14 started
+[02-Dec-2026 11:45:34] ERROR: failed to ptrace(ATTACH) child 14: Operation not permitted (1)
+[02-Dec-2026 11:45:34] WARNING: [pool www] child 14, script '/var/www/html/index.php' (request: "GET /index.php") executing too slow (1.131125 sec), logging
+[02-Dec-2026 11:45:34] ERROR: failed to ptrace(ATTACH) child 15: Operation not permitted (1)
+[02-Dec-2026 11:45:34] WARNING: [pool www] child 15, script '/var/www/html/index.php' (request: "GET /index.php") executing too slow (1.049053 sec), logging
+[02-Dec-2026 11:45:35] WARNING: [pool www] server reached pm.max_children setting (3), consider raising it
+[02-Dec-2026 11:45:35] ERROR: failed to ptrace(ATTACH) child 16: Operation not permitted (1)
+[02-Dec-2026 11:45:35] WARNING: [pool www] child 16, script '/var/www/html/index.php' (request: "GET /index.php") executing too slow (1.045602 sec), logging
+[02-Dec-2026 11:45:36] WARNING: [pool www] child 14, script '/var/www/html/index.php' (request: "GET /index.php") execution timed out (3.137936 sec), terminating
+[02-Dec-2026 11:45:36] WARNING: [pool www] child 14 exited on signal 15 (SIGTERM) after 13.347954 seconds from start
+[02-Dec-2026 11:45:36] NOTICE: [pool www] child 17 started
+[02-Dec-2026 11:45:36] WARNING: [pool www] child 15, script '/var/www/html/index.php' (request: "GET /index.php") execution timed out (3.055876 sec), terminating
+[02-Dec-2026 11:45:36] WARNING: [pool www] child 15 exited on signal 15 (SIGTERM) after 3.060003 seconds from start
+[02-Dec-2026 11:45:36] NOTICE: [pool www] child 18 started
+[02-Dec-2026 11:45:37] ERROR: failed to ptrace(ATTACH) child 17: Operation not permitted (1)
+[02-Dec-2026 11:45:37] WARNING: [pool www] child 17, script '/var/www/html/index.php' (request: "GET /index.php") executing too slow (1.332973 sec), logging
+[02-Dec-2026 11:45:37] WARNING: [pool www] child 16, script '/var/www/html/index.php' (request: "GET /index.php") execution timed out (3.053350 sec), terminating
+[02-Dec-2026 11:45:37] WARNING: [pool www] child 16 exited on signal 15 (SIGTERM) after 3.057450 seconds from start
+[02-Dec-2026 11:45:37] NOTICE: [pool www] child 19 started
+[02-Dec-2026 11:45:39] WARNING: [pool www] child 17, script '/var/www/html/index.php' (request: "GET /index.php") execution timed out (3.009210 sec), terminating
+[02-Dec-2026 11:45:39] WARNING: [pool www] child 17 exited on signal 15 (SIGTERM) after 3.018328 seconds from start
+[02-Dec-2026 11:45:39] NOTICE: [pool www] child 20 started

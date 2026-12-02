@@ -1,0 +1,82 @@
+[02-Dec-2026 11:38:56] NOTICE: fpm is running, pid 1
+[02-Dec-2026 11:38:56] NOTICE: ready to handle connections
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 13, script '/var/www/html/index.php' (request: "GET /index.php?order=7&token=secret") executing too slow (1.003966 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 12, script '/var/www/html/index.php' (request: "GET /index.php?q=shoes") executing too slow (1.006992 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 11, script '/var/www/html/index.php' (request: "GET /index.php?q=shoes") executing too slow (1.007491 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 10, script '/var/www/html/index.php' (request: "GET /index.php?order=2&token=secret") executing too slow (1.002448 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 9, script '/var/www/html/index.php' (request: "GET /index.php?order=1&token=secret") executing too slow (1.009630 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 8, script '/var/www/html/index.php' (request: "GET /index.php?order=4&token=secret") executing too slow (1.003464 sec), logging
+[02-Dec-2026 11:38:57] WARNING: [pool www] child 7, script '/var/www/html/index.php' (request: "GET /index.php?order=1&token=secret") executing too slow (1.008515 sec), logging
+[02-Dec-2026 11:38:57] NOTICE: child 9 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 9
+
+[02-Dec-2026 11:38:57]  [pool www] pid 9
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] query() /var/www/html/index.php:5
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 9
+[02-Dec-2026 11:38:57] NOTICE: child 7 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 7
+
+[02-Dec-2026 11:38:57]  [pool www] pid 7
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] query() /var/www/html/index.php:5
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 7
+[02-Dec-2026 11:38:57] NOTICE: child 8 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 8
+
+[02-Dec-2026 11:38:57]  [pool www] pid 8
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] query() /var/www/html/index.php:5
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 8
+[02-Dec-2026 11:38:57] NOTICE: child 10 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 10
+
+[02-Dec-2026 11:38:57]  [pool www] pid 10
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] query() /var/www/html/index.php:5
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 10
+[02-Dec-2026 11:38:57] NOTICE: child 11 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 11
+
+[02-Dec-2026 11:38:57]  [pool www] pid 11
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] file_get_contents() /var/www/html/index.php:8
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 11
+[02-Dec-2026 11:38:57] NOTICE: child 12 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 12
+
+[02-Dec-2026 11:38:57]  [pool www] pid 12
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] file_get_contents() /var/www/html/index.php:8
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 12
+[02-Dec-2026 11:38:57] NOTICE: child 13 stopped for tracing
+[02-Dec-2026 11:38:57] NOTICE: about to trace 13
+
+[02-Dec-2026 11:38:57]  [pool www] pid 13
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa150d0] query() /var/www/html/index.php:5
+[02-Dec-2026 11:38:57] NOTICE: finished trace of 13
+[02-Dec-2026 11:38:58] WARNING: [pool www] child 14, script '/var/www/html/index.php' (request: "GET /index.php?q=shoes") executing too slow (1.314373 sec), logging
+[02-Dec-2026 11:38:58] NOTICE: child 14 stopped for tracing
+[02-Dec-2026 11:38:58] NOTICE: about to trace 14
+
+[02-Dec-2026 11:38:58]  [pool www] pid 14
+script_filename = /var/www/html/index.php
+[0x0000ffffbaa130d0] file_get_contents() /var/www/html/index.php:8
+[02-Dec-2026 11:38:58] NOTICE: finished trace of 14
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:56 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+172.27.0.5 -  02/Dec/2026:11:38:58 +0000 "GET /index.php" 200
+[02-Dec-2026 11:39:37] NOTICE: [pool www] child 8 exited with code 0 after 41.025992 seconds from start
+[02-Dec-2026 11:39:43] NOTICE: [pool www] child 12 exited with code 0 after 46.581191 seconds from start

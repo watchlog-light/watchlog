@@ -98,6 +98,9 @@ type instance struct {
 	found   time.Time
 	lastAt  time.Time
 	loc     *time.Location
+	// PHP-FPM: its workers between scans and its configuration (servers).
+	fpmProcs *fpmProcs
+	fpmCfg   *FPMConfig
 	// sampled is the share of lines left out in the last read (over budget).
 	sampled float64
 	// readSecs is the time spent reading and counting its lines (its cost, shown on the
@@ -123,6 +126,7 @@ type stream struct {
 	dec    decoder
 	detect []string
 	state  string
+	fpm    *fpmStream
 }
 
 type savedInstance struct {
@@ -137,8 +141,11 @@ func New(mode, proc, root, stateDir string) *Collector {
 }
 
 func (c *Collector) statePath() string {
-	if c.App == AppTraefik {
+	switch c.App {
+	case AppTraefik:
 		return filepath.Join(c.StateDir, "traefiklog.json")
+	case AppPHPFPM:
+		return filepath.Join(c.StateDir, "phpfpmlog.json")
 	}
 	return filepath.Join(c.StateDir, "nginxlog.json")
 }
@@ -259,8 +266,12 @@ func (c *Collector) line(in *instance, st *stream, raw []byte, w float64, now ti
 	if !ok {
 		return
 	}
-	if c.App == AppTraefik {
+	switch c.App {
+	case AppTraefik:
 		c.traefikLine(in, st, l, w, now)
+		return
+	case AppPHPFPM:
+		c.fpmLine(in, st, l, w, now)
 		return
 	}
 	kind := st.kind
@@ -393,6 +404,18 @@ func (c *Collector) extra(in *instance, now time.Time) []metrics.Sample {
 	if len(in.streams) == 0 {
 		add("watchlog_nginx_log_info", 1, "log", "access", "state", "none")
 	}
+	if c.App == AppPHPFPM {
+		out = append(out, stamp(metrics.New("watchlog_phpfpm_read_seconds_total", in.readSecs), ts))
+		for i := range out {
+			if n, ok := strings.CutPrefix(out[i].Name, "watchlog_nginx_"); ok {
+				out[i].Name = "watchlog_phpfpm_" + n
+			}
+		}
+		for _, m := range in.masters {
+			out = append(out, c.fpmExtra(in, m, now)...)
+		}
+		return out
+	}
 	h := in.agg.Has
 	if c.App == AppTraefik {
 		for name, v := range map[string]bool{"host": h.Host, "router": h.Router, "service": h.ProxyHost,
@@ -489,9 +512,12 @@ func b2f(b bool) float64 {
 // find looks for Nginx masters and sets up each instance's streams.
 func (c *Collector) find(now time.Time) {
 	var masters []Master
-	if c.App == AppTraefik {
+	switch c.App {
+	case AppTraefik:
 		masters = FindTraefik(c.Proc)
-	} else {
+	case AppPHPFPM:
+		masters = FindPHPFPM(c.Proc)
+	default:
 		masters = FindMasters(c.Proc)
 	}
 	seen := map[string]bool{}
@@ -513,6 +539,7 @@ func (c *Collector) find(now time.Time) {
 		if in == nil {
 			in = &instance{owner: owners[k], agg: NewAgg(), streams: map[string]*stream{}, procs: map[int]*workers{}, found: now}
 			in.agg.Traefik = c.App == AppTraefik
+			in.agg.PHPFPM = c.App == AppPHPFPM
 			if s, ok := c.restored[k]; ok {
 				in.agg.Restore(s.Agg)
 			}
@@ -571,6 +598,15 @@ func (c *Collector) setup(in *instance, now time.Time) {
 		case pod != "":
 			for _, p := range c.podLogs(pod, id) {
 				want[p] = &stream{path: p, shown: "stdout and stderr", wrap: WrapCRI, kind: "both", state: "reading"}
+			}
+		case c.App == AppPHPFPM && id != "":
+			croot := filepath.Join(c.Proc, strconv.Itoa(m.Pid), "root")
+			for p, s := range c.fpmStreams(in, croot, m.Cmdline, filepath.Join(c.Root, "var/lib/docker/containers", id, id+"-json.log")) {
+				want[p] = s
+			}
+		case c.App == AppPHPFPM:
+			for p, s := range c.fpmStreams(in, c.Root, m.Cmdline, "") {
+				want[p] = s
 			}
 		case c.App == AppTraefik && id != "":
 			croot := filepath.Join(c.Proc, strconv.Itoa(m.Pid), "root")
@@ -671,6 +707,12 @@ func (c *Collector) isNginxContainer(dir, _ string) bool {
 		n, _ := fh.Read(b)
 		_ = fh.Close()
 		s := string(b[:n])
+		if c.App == AppPHPFPM {
+			if strings.Contains(s, "NOTICE: fpm is running") || strings.Contains(s, "[pool ") || strings.Contains(s, "NOTICE: ready to handle connections") {
+				return true
+			}
+			continue
+		}
 		if c.App == AppTraefik {
 			if strings.Contains(s, "traefik") || strings.Contains(s, "RouterName") || strings.Contains(s, "@kubernetes") {
 				return true

@@ -4,6 +4,7 @@ package phpfpm
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/fcgi"
@@ -180,4 +181,38 @@ func TestRealPool(t *testing.T) {
 		}
 	}
 	t.Logf("facts %v", res.Facts)
+}
+
+// A real 8.3 pool under load (lab: eight workers waiting on a database), its full view.
+func TestBusyWorkersByScript(t *testing.T) {
+	b, err := os.ReadFile("testdata/status-8.3-busy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st Status
+	if err := json.Unmarshal(b, &st); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, s := range Samples(&st) {
+		k := s.Name
+		for _, l := range s.Labels {
+			k += " " + l.Name + "=" + l.Value
+			if strings.Contains(l.Value, "?") || strings.Contains(l.Value, "/var/www") {
+				t.Errorf("a literal left: %s", k)
+			}
+		}
+		got[k] = s.Value
+	}
+	if got["watchlog_phpfpm_busy_workers pool=www script=index.php"] != 7 {
+		t.Errorf("busy by script: %v", got)
+	}
+	if v := got["watchlog_phpfpm_running_request_max_seconds pool=www"]; v < 0.4 || v > 1 {
+		t.Errorf("longest running: %v", v)
+	}
+	for p, w := range map[string]string{"/var/www/html/index.php": "index.php", "/srv/app/admin/run.php": "admin/run.php", "-": "-"} {
+		if ScriptName(p) != w {
+			t.Errorf("%s: %s", p, ScriptName(p))
+		}
+	}
 }

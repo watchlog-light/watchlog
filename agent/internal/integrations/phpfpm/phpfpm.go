@@ -3,8 +3,10 @@
 // Package phpfpm is the PHP-FPM integration (ADR-212): a pool's status page, read over
 // FastCGI from the pool's own listener or its status listener (pm.status_listen), as
 // JSON. One request a scrape, `GET <status path>?json&full`; nothing else is executed.
-// From the full view only numbers leave: request durations and memory per process,
-// summarised per pool. A request's URI, query string, script path and user stay here.
+// From the full view only numbers leave: request durations, CPU and memory per process,
+// summarised per pool, and the busy workers counted by script (its last two path parts,
+// "index.php" or "admin/index.php", at most MaxScripts a pool). A request's URI, query
+// string, the full script path and the user stay here.
 package phpfpm
 
 import (
@@ -27,6 +29,9 @@ var StatusPaths = []string{"/status", "/fpm-status", "/php-fpm-status"}
 
 // Recheck is how long a member's missing status page is remembered.
 const Recheck = 2 * time.Minute
+
+// MaxScripts caps the scripts busy workers are counted by, per pool.
+const MaxScripts = 20
 
 // MaxBody bounds one status page (a pool of a few hundred processes is about 100 KB).
 const MaxBody = 4 << 20
@@ -56,6 +61,9 @@ type Process struct {
 	RequestDuration   float64 `json:"request duration"`
 	LastRequestMemory float64 `json:"last request memory"`
 	Requests          float64 `json:"requests"`
+	LastRequestCPU    float64 `json:"last request cpu"`
+	// Script is read only to count busy workers by its short name.
+	Script string `json:"script"`
 }
 
 // PHPFPM is the integration; it remembers which status path each member answers on.
@@ -253,7 +261,8 @@ func Samples(st *Status) []metrics.Sample {
 		return out
 	}
 	durations := make([]float64, 0, len(st.Processes))
-	var memMax float64
+	var memMax, running, cpuSum, cpuN float64
+	busy := map[string]float64{}
 	for _, pr := range st.Processes {
 		if pr.Requests > 0 || strings.EqualFold(pr.State, "Running") {
 			durations = append(durations, pr.RequestDuration/1e6)
@@ -261,6 +270,28 @@ func Samples(st *Status) []metrics.Sample {
 		if pr.LastRequestMemory > memMax {
 			memMax = pr.LastRequestMemory
 		}
+		switch {
+		case strings.EqualFold(pr.State, "Running") && (pr.Script == "" || pr.Script == "-"):
+			// The status page's own request.
+		case strings.EqualFold(pr.State, "Running"):
+			running = max(running, pr.RequestDuration/1e6)
+			k := ScriptName(pr.Script)
+			if _, ok := busy[k]; !ok && len(busy) >= MaxScripts {
+				k = "other"
+			}
+			busy[k]++
+		case pr.Requests > 0:
+			// The last request's CPU, as a share of its time (PHP-FPM says it only once done).
+			cpuSum += pr.LastRequestCPU
+			cpuN++
+		}
+	}
+	out = append(out, metrics.New("watchlog_phpfpm_running_request_max_seconds", running, l()...))
+	for k, n := range busy {
+		out = append(out, metrics.New("watchlog_phpfpm_busy_workers", n, l("script", k)...))
+	}
+	if cpuN > 0 {
+		out = append(out, metrics.New("watchlog_phpfpm_last_request_cpu_percent", cpuSum/cpuN, l()...))
 	}
 	if len(durations) > 0 {
 		sort.Float64s(durations)
@@ -291,4 +322,24 @@ func shortError(err error) string {
 		s = s[:200]
 	}
 	return s
+}
+
+// ScriptName shortens a script's path to what tells it apart: "index.php",
+// "admin/index.php"; "-" when none.
+func ScriptName(p string) string {
+	if p == "" || p == "-" {
+		return "-"
+	}
+	p = strings.ReplaceAll(p, "\\", "/")
+	parts := strings.Split(strings.TrimRight(p, "/"), "/")
+	base := parts[len(parts)-1]
+	if len(parts) < 2 {
+		return base
+	}
+	switch dir := parts[len(parts)-2]; dir {
+	case "", "html", "public", "www", "web", "htdocs", "public_html":
+		return base
+	default:
+		return dir + "/" + base
+	}
 }
