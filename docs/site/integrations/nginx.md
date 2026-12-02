@@ -157,7 +157,7 @@ The page is one scroll (1.6), top to bottom:
   phrase under it ("connect() failed (111) · 2,460 a minute · since 14:02"). The hero, this
   section and the drawers say the same thing with the same shares. When a change that names the
   failing upstream (a rollout, or a deploy or restart your scripts report to `POST
-  /api/v1/events`) came just before, the hero names it.
+/api/v1/events`) came just before, the hero names it.
 - **Everything else:** Clients, Cache (only when there is one), Nginx itself and Certificates,
   each with one number, one sentence and a bar. A card turns amber or red only with a finding.
 
