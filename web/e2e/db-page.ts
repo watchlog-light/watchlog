@@ -51,12 +51,12 @@ export function dbPageSpec(spec: DbSpec) {
   const HEALTHY = process.env[`WATCHLOG_E2E_${spec.env}_HEALTHY`] ?? '';
   const skip = () =>
     test.skip(!SESSION || !BROKEN, `set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_${spec.env}_BROKEN`);
-  const shot = async (page: Page, name: string, width: number) => {
+  const shot = async (page: Page, name: string, width: number, fullPage = false) => {
     const file = `${spec.env.toLowerCase()}-${THEME}-${width}-${name}`;
     // Loaded first: no request in flight and no skeleton left.
     await page.waitForLoadState('networkidle').catch(() => undefined);
     await expect(page.locator('.animate-pulse:visible')).toHaveCount(0, { timeout: 10_000 });
-    if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${file}.png` });
+    if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${file}.png`, fullPage });
     else await assertSignedIn(page, name);
   };
   const loaded = async (page: Page) => {
@@ -80,6 +80,8 @@ export function dbPageSpec(spec: DbSpec) {
       await expect(page.getByTestId('hero-numbers').locator('dd')).toHaveCount(4);
       await layoutOk(page, 'broken page');
       await shot(page, 'broken', width);
+      // The whole page at 1440, every block, to set beside Nginx's.
+      if (width === 1440) await shot(page, 'broken-full', width, true);
 
       // The chart's views: the choice is in the address.
       await page
@@ -217,6 +219,7 @@ export function dbPageSpec(spec: DbSpec) {
       ).toHaveCount(0);
       await layoutOk(page, 'healthy page');
       await shot(page, 'healthy', width);
+      if (width === 1440) await shot(page, 'healthy-full', width, true);
     });
   }
 }

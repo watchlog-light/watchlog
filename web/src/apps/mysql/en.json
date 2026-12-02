@@ -253,6 +253,7 @@
         "marker": {
           "event": "{title}",
           "again": "{title} (also at {firstAt})",
+          "againAfter": "{title} (first at {firstAt}, changed at {betweenAt})",
           "rollout": "{name} rolled out",
           "lock": "{name} took the lock"
         },
