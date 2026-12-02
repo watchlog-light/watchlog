@@ -361,7 +361,18 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
       numbers,
     };
   }
-  const cause: Text[] = [{ key: first.text.key, values: first.text.values }];
+  // The hero names the lost consumer in its own line, with the time: its first line is the
+  // queue alone.
+  const lostKey = `${P}.causes.nobody.lost`;
+  const cause: Text[] = [
+    {
+      key:
+        first.text.key !== lostKey
+          ? first.text.key
+          : `${P}.causes.nobody.${first.perMinute ? 'growing' : 'text'}`,
+      values: first.text.values,
+    },
+  ];
   let open: Link | undefined;
   let sentence: Text;
   if (first.id.startsWith('alarm:')) {
@@ -385,7 +396,8 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
     } else {
       sentence = { key: `${P}.hero.${q.busy !== null && q.busy >= 0.95 ? 'busy' : 'growing'}` };
     }
-    if (d.watermarkIn !== null && g > 0)
+    // The memory watermark only when it is near (a day): further out it is noise.
+    if (d.watermarkIn !== null && g > 0 && d.watermarkIn <= 86_400)
       cause.push({ key: `${P}.hero.watermark`, values: { mins: Math.round(d.watermarkIn / 60) } });
   }
   return {

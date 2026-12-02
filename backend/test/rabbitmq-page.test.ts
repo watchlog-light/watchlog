@@ -459,7 +459,11 @@ describe('the RabbitMQ page', () => {
       items: { id: string; share: number; link?: { id: string } }[];
     };
     expect(causes.items[0]).toMatchObject({ id: 'queue:orders', link: { id: 'orders' } });
-    expect(hero.cause[0]!.key).toBe('integrations.rabbitmq.page.causes.nobody.lost');
+    // The hero says the queue in its first line and the lost consumer once, in its own.
+    expect(hero.cause[0]!.key).toMatch(
+      /^integrations\.rabbitmq\.page\.causes\.nobody\.(growing|text)$/,
+    );
+    expect(hero.cause.filter((c) => c.key.endsWith('.lost'))).toHaveLength(1);
     const drawer = (await tabOf(id)('queue&queue=orders')) as unknown as {
       kind: string;
       items?: { share: number }[];
