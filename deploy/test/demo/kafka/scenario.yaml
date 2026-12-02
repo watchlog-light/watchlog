@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Kafka's demo story (1.7, the page on one scroll): in the demo's namespace shop, a Kafka 4.1
+# (shop/kafka, one KRaft node, apache/kafka-native) and the services that use it:
+#   checkout     produces to the topic "orders" (3 partitions), 20 messages a second
+#   billing      the consumer group billing, reads "orders" and keeps up
+#   audit        the culprit, the consumer group audit. Healthy (HEALTHY_SECONDS, 10 min): it
+#                reads "orders". Broken (BROKEN_SECONDS, 20 min): it records the cause as a
+#                change event ("audit 4.2.0 rolled out: it keeps every record it reads"), then
+#                grows until its memory limit kills it (OOMKilled) and crash-loops: the group has
+#                no member and falls behind; then it is fixed (the event), reads again and
+#                catches up.
+# The page then says "Group audit is 12 min behind and has no members.", names the audit pod
+# and how it ended; when it reads again the lag goes and the page is calm.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/kafka/scenario.yaml
+#   # the event (optional): the Secret watchlog-events in shop, as for Redis's story
+# Monitor shop/kafka from Applications (a PLAINTEXT listener: nothing to enter).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: kafka-story, namespace: shop }
+data:
+  audit.sh: |
+    #!/bin/sh
+    # audit: the time since its pod started (kept in an emptyDir across restarts) says which
+    # part of the story it is in.
+    healthy=${HEALTHY_SECONDS:-600}
+    broken=${BROKEN_SECONDS:-1200}
+    event() {
+      [ -n "$EVENTS_URL" ] && [ -n "$EVENTS_TOKEN" ] || return 0
+      wget -q -O /dev/null --header "Authorization: Bearer $EVENTS_TOKEN" \
+        --header 'Content-Type: application/json' \
+        --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/audit\"}" \
+        "$EVENTS_URL/api/v1/events" || true
+    }
+    consume() { /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka-0.kafka:9092 --topic orders --group audit --consumer-property client.id=audit >/dev/null; }
+    [ -s /state/start ] || date +%s > /state/start
+    t=$(( $(date +%s) - $(cat /state/start) ))
+    if [ "$t" -lt "$healthy" ]; then
+      consume & sleep $(( healthy - t ))
+      event "audit 4.2.0 rolled out: it keeps every record it reads"
+      exec tail /dev/zero
+    elif [ "$t" -lt $(( healthy + broken )) ]; then
+      exec tail /dev/zero
+    fi
+    [ -e /state/fixed ] || { touch /state/fixed; event "audit 4.2.1 rolled out: records are written out and dropped"; }
+    consume
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kafka, namespace: shop }
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: { app: kafka }
+  ports: [{ name: kafka, port: 9092 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: kafka, namespace: shop }
+spec:
+  serviceName: kafka
+  selector: { matchLabels: { app: kafka } }
+  template:
+    metadata: { labels: { app: kafka } }
+    spec:
+      containers:
+        - name: kafka
+          image: apache/kafka-native:4.1.1
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: kafka, containerPort: 9092 }]
+          readinessProbe: { tcpSocket: { port: 9092 }, periodSeconds: 3 }
+          resources: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
+          env:
+            - { name: KAFKA_NODE_ID, value: '1' }
+            - { name: KAFKA_PROCESS_ROLES, value: 'broker,controller' }
+            - { name: KAFKA_LISTENERS, value: 'PLAINTEXT://:9092,CONTROLLER://:9093' }
+            - {
+                name: KAFKA_ADVERTISED_LISTENERS,
+                value: 'PLAINTEXT://kafka-0.kafka.shop.svc.cluster.local:9092',
+              }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER }
+            - {
+                name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP,
+                value: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT',
+              }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: '1@localhost:9093' }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: '1' }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: '1' }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: '1' }
+            - { name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: '0' }
+            - { name: KAFKA_NUM_PARTITIONS, value: '3' }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: checkout, namespace: shop }
+spec:
+  selector: { matchLabels: { app: checkout } }
+  template:
+    metadata: { labels: { app: checkout } }
+    spec:
+      containers:
+        - name: checkout
+          image: apache/kafka:4.1.1
+          imagePullPolicy: IfNotPresent
+          env: &jvm
+            - { name: KAFKA_HEAP_OPTS, value: '-Xms16m -Xmx48m' }
+            - {
+                name: KAFKA_JVM_PERFORMANCE_OPTS,
+                value: '-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.awt.headless=true',
+              }
+          command:
+            [
+              sh,
+              -c,
+              '/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka:9092 --create --if-not-exists --topic orders --partitions 3 --replication-factor 1 && exec /opt/kafka/bin/kafka-producer-perf-test.sh --topic orders --num-records 1000000000 --record-size 400 --throughput 20 --producer-props bootstrap.servers=kafka-0.kafka:9092 client.id=checkout acks=1 >/dev/null',
+            ]
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 192Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: billing, namespace: shop }
+spec:
+  selector: { matchLabels: { app: billing } }
+  template:
+    metadata: { labels: { app: billing } }
+    spec:
+      containers:
+        - name: billing
+          image: apache/kafka:4.1.1
+          imagePullPolicy: IfNotPresent
+          env: *jvm
+          command:
+            [
+              sh,
+              -c,
+              'until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka:9092 --describe --topic orders >/dev/null 2>&1; do sleep 5; done; exec /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka-0.kafka:9092 --topic orders --group billing --consumer-property client.id=billing >/dev/null',
+            ]
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 192Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: audit, namespace: shop }
+spec:
+  selector: { matchLabels: { app: audit } }
+  template:
+    metadata: { labels: { app: audit } }
+    spec:
+      containers:
+        - name: audit
+          image: apache/kafka:4.1.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: KAFKA_HEAP_OPTS, value: '-Xms16m -Xmx48m' }
+            - {
+                name: KAFKA_JVM_PERFORMANCE_OPTS,
+                value: '-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Djava.awt.headless=true',
+              }
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [sh, /story/audit.sh]
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 192Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }, { name: state, mountPath: /state }]
+      volumes:
+        - { name: story, configMap: { name: kafka-story } }
+        - { name: state, emptyDir: {} }

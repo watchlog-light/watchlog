@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Redis's demo story (1.7, the page on one scroll): in the demo's namespace shop, a Redis 7
+# (shop/cache, maxmemory 64 MB, allkeys-lru) and the services that use it:
+#   web             sessions: SET session:<id> with a TTL of 30 min, and GETs, about 300 a second
+#   catalog-import  the culprit. Healthy (HEALTHY_SECONDS, 10 min): product:<id> with a TTL of an
+#                   hour, a few a second. Broken (BROKEN_SECONDS, 20 min): it records the cause
+#                   as a change event ("catalog-import 1.8.0 rolled out: cart snapshots without a
+#                   TTL"), then writes cart:<id> of 3 KB with no TTL, 60 a second, until Redis is
+#                   full and evicts web's sessions (about 5 minutes in); then it is fixed: the
+#                   event, and the cart:* keys are unlinked.
+# The page then says "Keys are being evicted.", names cart:* (no TTL) as what fills the memory
+# and catalog-import as the client that sends most bytes; ten minutes later it is calm.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/redis/scenario.yaml
+#   # the event (optional): a write-only own-metrics token (Settings → Your metrics → Push token)
+#   kubectl --context kind-demo -n shop create secret generic watchlog-events \
+#     --from-literal=url=http://<backend>:<port> --from-literal=token=wl_mt_…
+# Monitor shop/cache from Applications (no password).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: redis-story, namespace: shop }
+data:
+  story.sh: |
+    #!/bin/sh
+    # catalog-import: healthy, then broken, again and again.
+    healthy=${HEALTHY_SECONDS:-600}
+    broken=${BROKEN_SECONDS:-1200}
+    v=$(head -c 3000 /dev/zero | tr '\0' x)
+    event() {
+      [ -n "$EVENTS_URL" ] && [ -n "$EVENTS_TOKEN" ] || return 0
+      wget -q -O /dev/null --header "Authorization: Bearer $EVENTS_TOKEN" \
+        --header 'Content-Type: application/json' \
+        --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/catalog-import\"}" \
+        "$EVENTS_URL/api/v1/events" || true
+    }
+    while true; do
+      end=$(( $(date +%s) + healthy ))
+      while [ "$(date +%s)" -lt "$end" ]; do
+        redis-benchmark -h cache -n 5 -c 1 -r 2000 SET product:__rand_int__ "$v" EX 3600 >/dev/null
+        sleep 1
+      done
+      event "catalog-import 1.8.0 rolled out: cart snapshots without a TTL"
+      end=$(( $(date +%s) + broken ))
+      while [ "$(date +%s)" -lt "$end" ]; do
+        redis-benchmark -h cache -n 60 -c 1 -r 100000000 SET cart:__rand_int__ "$v" >/dev/null
+        sleep 1
+      done
+      event "catalog-import 1.8.1 rolled out: cart snapshots expire after an hour"
+      redis-cli -h cache --scan --pattern 'cart:*' --count 1000 | xargs -n 500 redis-cli -h cache UNLINK >/dev/null
+    done
+  web.sh: |
+    #!/bin/sh
+    # web: sessions with a TTL, read back.
+    while true; do
+      redis-benchmark -h cache -n 100 -c 1 -r 20000 SET session:__rand_int__ user-data-0123456789 EX 1800 >/dev/null
+      redis-benchmark -h cache -n 200 -c 1 -r 20000 GET session:__rand_int__ >/dev/null
+      sleep 1
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cache, namespace: shop }
+spec:
+  selector: { matchLabels: { app: cache } }
+  template:
+    metadata: { labels: { app: cache } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          args: [--maxmemory, 64mb, --maxmemory-policy, allkeys-lru, --save, '']
+          ports: [{ containerPort: 6379 }]
+          resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 160Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cache, namespace: shop }
+spec: { selector: { app: cache }, ports: [{ port: 6379 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web, namespace: shop }
+spec:
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata: { labels: { app: web } }
+    spec:
+      containers:
+        - name: web
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          command: [sh, /story/web.sh]
+          resources: { requests: { cpu: 10m, memory: 8Mi }, limits: { memory: 32Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: redis-story } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: catalog-import, namespace: shop }
+spec:
+  selector: { matchLabels: { app: catalog-import } }
+  template:
+    metadata: { labels: { app: catalog-import } }
+    spec:
+      containers:
+        - name: catalog-import
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [sh, /story/story.sh]
+          resources: { requests: { cpu: 10m, memory: 8Mi }, limits: { memory: 32Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: redis-story } }]

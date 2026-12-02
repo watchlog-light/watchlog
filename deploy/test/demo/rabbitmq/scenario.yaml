@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# RabbitMQ's demo story (1.7, the page on one scroll): in the demo's namespace shop, a RabbitMQ
+# 4.1 (shop/rabbitmq) and the services that use it:
+#   orders-api      publishes to the queue "orders", 20 messages a second (perf-test)
+#   invoice-worker  the culprit. Healthy (HEALTHY_SECONDS, 10 min): it consumes "orders".
+#                   Broken (BROKEN_SECONDS, 20 min): it records the cause as a change event
+#                   ("invoice-worker 2.3.0 rolled out: the PDF cache has no limit"), then grows
+#                   until its memory limit kills it (OOMKilled), and crash-loops; then it is
+#                   fixed (the event), consumes again and the queue drains.
+# The page then says "A queue is growing and nothing consumes it.", names invoice-worker and
+# how it ended; when it consumes again the backlog drains and the page is calm.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/rabbitmq/scenario.yaml
+#   # the event (optional): the Secret watchlog-events in shop, as for Redis's story
+# Monitor shop/rabbitmq from Applications with the user guest and the password guest.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: rabbitmq-story, namespace: shop }
+data:
+  # The guest user may log in from other pods (a demo only).
+  rabbitmq.conf: |
+    loopback_users = none
+  worker.sh: |
+    #!/bin/sh
+    # invoice-worker: the time since its pod started (kept in an emptyDir across restarts)
+    # says which part of the story it is in.
+    healthy=${HEALTHY_SECONDS:-600}
+    broken=${BROKEN_SECONDS:-1200}
+    consume() { exec java -Xmx64m -jar /perf_test/perf-test.jar --uri amqp://guest:guest@rabbitmq -x 0 -y 1 -u orders -ad false -f persistent >/dev/null; }
+    [ -s /state/start ] || date +%s > /state/start
+    t=$(( $(date +%s) - $(cat /state/start) ))
+    if [ "$t" -lt "$healthy" ]; then
+      java -Xmx64m -jar /perf_test/perf-test.jar --uri amqp://guest:guest@rabbitmq -x 0 -y 1 -u orders -ad false -f persistent >/dev/null &
+      sleep $(( healthy - t ))
+      exec tail /dev/zero
+    elif [ "$t" -lt $(( healthy + broken )) ]; then
+      exec tail /dev/zero
+    fi
+    consume
+  events.sh: |
+    #!/bin/sh
+    # The worker's change events, at the story's turns (the worker's image has no HTTP client).
+    healthy=${HEALTHY_SECONDS:-600}
+    broken=${BROKEN_SECONDS:-1200}
+    event() {
+      [ -n "$EVENTS_URL" ] && [ -n "$EVENTS_TOKEN" ] || return 0
+      wget -q -O /dev/null --header "Authorization: Bearer $EVENTS_TOKEN" \
+        --header 'Content-Type: application/json' \
+        --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/invoice-worker\"}" \
+        "$EVENTS_URL/api/v1/events" || true
+    }
+    until [ -s /state/start ]; do sleep 1; done
+    at() { while [ $(( $(date +%s) - $(cat /state/start) )) -lt "$1" ]; do sleep 5; done; }
+    at "$healthy"
+    event "invoice-worker 2.3.0 rolled out: the PDF cache has no limit"
+    at $(( healthy + broken ))
+    event "invoice-worker 2.3.1 rolled out: the PDF cache keeps 100 files"
+    exec sleep 2147483647
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: rabbitmq, namespace: shop }
+spec:
+  serviceName: rabbitmq
+  selector: { matchLabels: { app: rabbitmq } }
+  template:
+    metadata: { labels: { app: rabbitmq } }
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4.1
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 5672 }, { containerPort: 15692 }]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
+          volumeMounts:
+            - { name: conf, mountPath: /etc/rabbitmq/conf.d/90-story.conf, subPath: rabbitmq.conf }
+      volumes: [{ name: conf, configMap: { name: rabbitmq-story } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rabbitmq, namespace: shop }
+spec:
+  selector: { app: rabbitmq }
+  ports: [{ name: amqp, port: 5672 }, { name: prometheus, port: 15692 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: orders-api, namespace: shop }
+spec:
+  selector: { matchLabels: { app: orders-api } }
+  template:
+    metadata: { labels: { app: orders-api } }
+    spec:
+      containers:
+        - name: orders-api
+          image: pivotalrabbitmq/perf-test:2.25.0
+          imagePullPolicy: IfNotPresent
+          env: [{ name: JAVA_TOOL_OPTIONS, value: -Xmx64m }]
+          args:
+            [
+              --uri,
+              amqp://guest:guest@rabbitmq,
+              -x,
+              '1',
+              -y,
+              '0',
+              -u,
+              orders,
+              -r,
+              '20',
+              -s,
+              '600',
+              -ad,
+              'false',
+              -f,
+              persistent,
+            ]
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 192Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: invoice-worker, namespace: shop }
+spec:
+  selector: { matchLabels: { app: invoice-worker } }
+  template:
+    metadata: { labels: { app: invoice-worker } }
+    spec:
+      containers:
+        - name: invoice-worker
+          image: pivotalrabbitmq/perf-test:2.25.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+          command: [sh, /story/worker.sh]
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 192Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }, { name: state, mountPath: /state }]
+        - name: events
+          image: busybox:1.37
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [sh, /story/events.sh]
+          resources: { requests: { cpu: 5m, memory: 4Mi }, limits: { memory: 16Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }, { name: state, mountPath: /state }]
+      volumes:
+        - { name: story, configMap: { name: rabbitmq-story } }
+        - { name: state, emptyDir: {} }
