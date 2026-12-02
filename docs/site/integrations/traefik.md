@@ -1,16 +1,54 @@
 ---
 title: Traefik
-description: Monitor Traefik on Kubernetes (k3s's default ingress), Docker and Linux servers with WatchLog: requests, 5xx and latency per entrypoint and service, TLS included, the backends with no server up, certificates and reloads, from Traefik's own metrics.
+description: Monitor Traefik on Kubernetes (k3s's default ingress), Docker and Linux servers with WatchLog: hosts, routers, URL patterns, services with no server up, retries, latency in Traefik and in the backend, certificates and reloads, from Traefik's access log (read on your machine) and its metrics.
 ---
 
 # Traefik
 
-WatchLog finds Traefik from the images your agents already see: the official image, and
-k3s's bundled one (`rancher/mirrored-library-traefik`), on Kubernetes clusters and Docker
-hosts. Open **Applications** and press **Monitor**: Traefik needs no user or password.
-Traefik 2.10 and later, and 3.x.
+WatchLog finds Traefik from the images and processes your agents already see: the official
+image and k3s's bundled one (`rancher/mirrored-library-traefik`) on Kubernetes and Docker, and
+a `traefik` binary on a Linux server. Open **Applications** and press **Monitor**: Traefik
+needs no user or password. Traefik 2.10 and later, and 3.x.
+
+## How it works
+
+Two sources, either or both:
+
+- **Its access log, read on the machine.** The WatchLog agent where Traefik runs reads its
+  access log (the pod's stdout on Kubernetes, the container's on Docker, the file
+  `accessLog.filePath` names on a server) and turns each line into counts there: hosts,
+  routers, services, URL patterns, status codes, the time in Traefik and in the backend,
+  retries, client addresses. **Lines never leave the machine and are never stored.** Query
+  strings are cut before anything else; ids, UUIDs, hashes and tokens in a path become
+  placeholders (`/cart/{id}`). Traefik's own routers (`api@internal`, `prometheus@internal`)
+  are left out.
+- **Its Prometheus metrics** (entrypoints, services, servers up with health checks, TLS
+  certificates, reloads, Traefik's own memory and CPU), read where Traefik serves them.
+
+Requests, 5xx and p95 come from the log when it is read (it has hosts and URLs), else from the
+metrics, else from eBPF: one source for each number, so the page agrees with itself.
+
+Client addresses are kept like Nginx's: the 50 busiest for 24 hours, shortened to their
+networks or not kept at all, from **Settings → General → Client addresses**.
 
 ## What it needs
+
+- **Its access log, in JSON for everything.** Traefik writes none by default. Turn it on:
+
+  ```yaml
+  # Helm (the traefik chart): values.yaml
+  logs:
+    access:
+      enabled: true
+      format: json
+  ```
+
+  or the flags `--accesslog=true --accesslog.format=json`, or in `traefik.yml`
+  `accessLog: {format: json}`. On a server whose Traefik writes to the journal, give it a
+  file: `accessLog: {filePath: /var/log/traefik/access.log, format: json}`. Traefik's default
+  (common) format works too, with less: no host (routers stand in), no service name, no time in
+  the backend, no retries. The **Setup** drawer says which you have and the one step to add
+  the rest.
 
 - **Traefik's Prometheus metrics.** WatchLog reads them where Traefik serves them:
   `:9100/metrics` (the `metrics` entrypoint of Traefik's Helm chart and of k3s's bundled
@@ -50,11 +88,44 @@ Traefik 2.10 and later, and 3.x.
 
 ## What you see
 
-| Tab                 | What it shows                                                                                                                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview            | Requests per second and their peak, the 5xx share over 15 minutes, p95 (and p50), open connections, services with a server up out of all, the soonest certificate expiry; requests by status class; p50, p95 and p99; the busiest services |
-| Services            | Each service with its backend (workload or container), requests per second, 5xx share, p95, servers up and retries; 5xx by service over time; the slowest services by p95                                                                  |
-| Entrypoints and TLS | Requests by entrypoint (`web`, `websecure`; which carry TLS), open connections by entrypoint, your certificates and when each expires, configuration reloads                                                                               |
+The page is one scroll, top to bottom:
+
+- **Right now.** One sentence ("Service cart has no server up." or "4% of requests fail." or
+  "Everything is answering."), the cause in a line ("Traefik answers 503 for cart itself: 38/s
+  turned away. Its backend shop/cart has 0 pods ready. Since 14:02, after "cart rolled out"
+  at 14:01."), **See what broke** and **Open** the backend's workload, and four numbers:
+  requests a second, the 5xx share, p95, services up.
+- **The chart**, with four views: **Status** (answered fine, 4xx, 5xx, and the p95 line),
+  **Latency** (p50, p95, p99), **Bandwidth** (in and out) and **Connections** (open, by
+  entrypoint). Rollouts of the backends and Traefik's reloads are pills on it. Drag on it to
+  choose a period: every section and drawer follows.
+- **Where requests go:** each host on the left, the service that answers it on the right
+  (routers stand in for hosts with the common format or the metrics alone). A service with no
+  server up is red, with the requests Traefik turned away for it.
+- **Routers**, worst first, each with its rate, 5xx and p95; **All routers** opens the whole
+  list.
+- **Why it fails:** no server up (Traefik's own 503), the backend answering 5xx itself, a
+  backend Traefik can't reach or that doesn't answer in time, and what Traefik answered itself
+  (a rate or in-flight limit's 429), each with its share and since when.
+- **Everything else:** Certificates, Middlewares (requests a limit turned away, retries),
+  Traefik itself (memory, CPU, reloads, restarts) and Clients.
+
+**Drawers.** A service's drawer has its cause first, its servers, its routers and its URL
+patterns; a router's, its service, URLs and failures; a host's, its routers. They are in the
+address (`?open=service:cart@file`), so a link can be sent.
+
+Everything the earlier tabs showed is in a drawer of its own:
+
+| View        | What it shows                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Overview    | The tab from before 1.7, as it was                                                                        |
+| Services    | Each service with its backend, requests, 5xx, p95, servers up and retries                                 |
+| Entrypoints | Requests and open connections by entrypoint, certificates and their expiry, configuration reloads         |
+| Routers     | Every router with its service, requests, 5xx and p95 (from the log, or `addRoutersLabels`)                |
+| URLs        | Every URL pattern with its router, requests, 5xx and p95 (the log)                                        |
+| Clients     | The busiest addresses (the log; your Client addresses setting applies)                                    |
+| Middlewares | Requests turned away by a limit, retries, what Traefik answered itself                                    |
+| Setup       | What WatchLog reads (the log, its format, the metrics, health checks) and the one step that adds the rest |
 
 **Backends.** Traefik names its services after where they come from. WatchLog maps them
 back: `<namespace>-<service>-<port>@kubernetes` (an Ingress) is that Service and its
@@ -96,11 +167,22 @@ Created when you start monitoring; the drawer's ticks decide which start on.
 - The last configuration reload failed (warning, Traefik 2)
 - The service unreachable, or slow to connect (every service has these)
 
+## What it costs
+
+Parsing and counting one access-log line takes about 2.3 µs in JSON and 1.6 µs in the common
+format (one core: 1,000 lines a second is 0.2 % of it). Each Traefik sends at most about 1,500
+series for its log (50 routers, 100 URL patterns, 20 services, 50 addresses). The Setup drawer
+shows the reader's own time. `--traefik-logs=false` (`WATCHLOG_TRAEFIK_LOGS=false`) turns it
+off.
+
 ## Not available
 
-- **Request paths and hosts:** WatchLog never collects them.
-- **Routers,** unless Traefik exports them (`addRoutersLabels`, off by default): services
-  are the closest.
+- **Middleware names:** neither Traefik 2 nor 3 exports them, in its metrics or its access
+  log; the requests a limit turned away are counted, not which middleware.
+- **A circuit breaker apart from no server up:** both answer 503 without a server; they are
+  told apart only by servers up (health checks).
+- **Routers without the log,** unless Traefik exports them (`addRoutersLabels`, off by
+  default): services are the closest.
 - **Servers up and down,** unless the service has a health check: WatchLog uses the
   Service's ready endpoints (Kubernetes) and the container's state (Docker) instead.
 - **A failed reload on Traefik 3:** it no longer reports failures, only the last success.
