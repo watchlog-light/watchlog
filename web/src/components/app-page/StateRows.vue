@@ -64,7 +64,8 @@ const values = (r: Row) =>
         class="w-[38px] shrink-0 font-mono text-11 font-medium text-page-muted uppercase"
         >{{ r.method }}</span
       >
-      <span class="min-w-0 flex-auto truncate font-mono text-14 text-page-text"
+      <!-- A name keeps at least min(16ch, 30%) of the row; the sparkline gives way first. -->
+      <span class="min-w-[min(16ch,30%)] flex-auto truncate font-mono text-14 text-page-text"
         >{{ r.name
         }}<span v-if="r.sub" class="ml-2 font-sans text-12 text-page-muted">{{ r.sub }}</span></span
       >
@@ -94,7 +95,9 @@ const values = (r: Row) =>
           >{{ rowSeconds(r.p95 ?? null) }}</span
         >
       </template>
-      <SparkLine :points="r.spark ?? []" :color="spark(r.severity)" class="max-lg:hidden" />
+      <span class="flex min-w-0 shrink overflow-hidden max-lg:hidden">
+        <SparkLine :points="r.spark ?? []" :color="spark(r.severity)" />
+      </span>
     </button>
     <button
       v-if="panel.more && panel.total"
