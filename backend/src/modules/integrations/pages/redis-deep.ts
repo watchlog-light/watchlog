@@ -173,7 +173,7 @@ export type PrefixStat = Awaited<ReturnType<typeof prefixStats>>['rows'][number]
 export const star = (p: string) => (p === '(no prefix)' || p === 'other' ? p : `${p}*`);
 
 /** Each client address's detail summed over members (the collector reports per member). */
-function clientRows(ex: Extra, owners: Map<string, Owner>) {
+export function clientRows(ex: Extra, owners: Map<string, Owner>) {
   const out = new Map<
     string,
     {
