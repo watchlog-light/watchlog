@@ -1102,7 +1102,13 @@ export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
         phrase: f.phrase,
         perMinute: Math.round((f.count / minutes) * 10) / 10,
         since: sinceOf(f.points),
-        severity: CAUSE_SEVERITY[f.kind],
+        // Critical while the service still fails (down, or 5xx now); a cause earlier in the
+        // range that has stopped is a warning, as Nginx's are.
+        severity:
+          CAUSE_SEVERITY[f.kind] === 'critical' &&
+          !(s ? s.down || s.severity === 'critical' : (f.points.at(-1)?.[1] ?? 0) > 0)
+            ? 'warning'
+            : CAUSE_SEVERITY[f.kind],
         ...(s?.open ? { link: s.open } : { link: itemLink(TAB.service, f.service, f.service) }),
       };
     });
