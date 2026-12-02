@@ -187,7 +187,14 @@ export async function rabbitData(
     opened: pointsOf(opened[0]),
     memory: pointsOf(memory[0]),
     limit: pointsOf(limit[0]),
-    rows,
+    // A queue's ready in its row and its cause is its Depth line's end, as the hero's total.
+    rows: rows.map((r) => {
+      const line = readyBy.find(
+        (x) => (x.labels.vhost ?? '/') === r.vhost && (x.labels.queue ?? '') === r.queue,
+      );
+      const end = line ? lastOf(pointsOf(line)) : null;
+      return end === null || end === undefined ? r : { ...r, ready: end };
+    }),
     growth,
     clients,
     ended,
