@@ -938,10 +938,18 @@ export function eventMarkers(d: KafkaData): ChartPanel['markers'] {
 // ---- 01 Producers → topics → consumer groups --------------------------------------------
 
 export function flowOf(d: KafkaData): SankeyPanel {
+  // Kafka doesn't say which client writes which topic. When exactly one topic is written to,
+  // every producer writes it: each producer's messages are the topic's, shared by the bytes it
+  // sends, so all three columns are in messages a second. Otherwise the columns are lists.
+  const written = d.topics.filter((t) => (t.in ?? 0) > 0);
+  const one = written.length === 1 ? written[0]! : null;
+  const publishing = d.clients.filter((c) => c.mostly === 'publishes');
+  const sent = publishing.reduce((a, c) => a + (c.sends ?? 0), 0);
+  const share = (c: ClientRow) => (one && sent > 0 ? ((one.in ?? 0) * (c.sends ?? 0)) / sent : 0);
   const node = (c: ClientRow): SankeyNode => ({
     id: clientId(c),
     name: shortName(c),
-    value: c.sends ?? 0,
+    value: one ? share(c) : (c.sends ?? 0),
     text:
       c.severity && c.state.key === 'ended'
         ? { key: `${P}.flow.ended`, values: stateValues(c, d.now) }
@@ -949,7 +957,7 @@ export function flowOf(d: KafkaData): SankeyPanel {
     ...(c.severity ? { severity: c.severity } : {}),
     link: { kind: 'item', tab: 'client', id: clientId(c), name: c.name },
   });
-  const producers = d.clients.filter((c) => c.mostly === 'publishes').slice(0, 6);
+  const producers = publishing.slice(0, 6);
   const shown = d.groups.slice(0, 6);
   const read = new Set(shown.flatMap((g) => g.topics));
   const topics = [...d.topics]
@@ -1015,19 +1023,34 @@ export function flowOf(d: KafkaData): SankeyPanel {
         ...(g?.severity ? { severity: g.severity } : {}),
       };
     });
+  const written1 = one && ids.has(one.topic) ? one : null;
+  const sends = written1
+    ? producers
+        .filter((c) => share(c) > 0)
+        .map((c) => ({ from: clientId(c), to: written1.topic, value: share(c), failed: null }))
+    : [];
+  // Producers that can't be paired to a topic: no ribbons anywhere, ranked lists instead.
+  const paired = producers.length === 0 || written1 !== null;
   return {
     id: 'flow',
     title: `${P}.flow.title`,
     kind: 'sankey',
     span: 2,
     state: middle.length || right.length ? 'ok' : 'empty',
-    note: { key: d.clients.length ? `${P}.flow.note` : `${P}.flow.noFlows` },
+    note: {
+      key: !d.clients.length
+        ? `${P}.flow.noFlows`
+        : written1 && producers.length
+          ? `${P}.flow.noteOne`
+          : `${P}.flow.note`,
+      values: { topic: written1?.topic ?? '' },
+    },
     unit: 'per_second',
     left: producers.map(node),
     middle,
     right,
-    links,
-    pairs: links.length > 0,
+    links: [...sends, ...links],
+    pairs: paired && links.length + sends.length > 0,
   };
 }
 
