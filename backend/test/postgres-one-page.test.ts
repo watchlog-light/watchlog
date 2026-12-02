@@ -80,6 +80,7 @@ describe('the statements, worst first', () => {
       name: 'stock SET qty = qty - $1 WHERE sku = $2',
     });
     expect(verbOf('queryid 123')).toEqual({ name: 'queryid 123' });
+    expect(verbOf('insert · shop.events')).toEqual({ method: 'INSERT', name: 'shop.events' });
     expect(verbOf('INSERT INTO orders (customer_id, total) VALUES ($1, $2)').name).toBe(
       'orders (customer_id, total) VALUES ($1, $2)',
     );

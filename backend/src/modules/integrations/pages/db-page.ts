@@ -141,7 +141,8 @@ export function verbOf(text: string): { method?: string; name: string } {
     )
   )
     return { name: text.trim() };
-  const rest = m[2]!.replace(/\s+/g, ' ').trim();
+  // A MongoDB shape with no filter is "insert · shop.events": the collection alone.
+  const rest = m[2]!.replace(/\s+/g, ' ').trim().replace(/^·\s*/, '');
   return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: tableFirst(verb, rest) };
 }
 
