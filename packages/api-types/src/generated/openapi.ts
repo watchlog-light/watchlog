@@ -13981,6 +13981,15 @@ export interface paths {
           pattern?: string;
           upstream?: string;
           client?: string;
+          router?: string;
+          service?: string;
+          host?: string;
+          pool?: string;
+          worker?: string;
+          script?: string;
+          topic?: string;
+          broker?: string;
+          node?: string;
           from?: number;
           to?: number;
         };

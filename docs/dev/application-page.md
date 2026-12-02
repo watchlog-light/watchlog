@@ -127,7 +127,11 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
      header. It gets `page` (the panels) and `window`, and emits `open` with a drawer.
 6. **Drawers.** `?open=<item tab>:<id>` opens an item, and `?open=<view>` opens a view (an old
    `?tab=` link opens the same view). An item drawer loads the backend's hidden tab with
-   `?<tab>=<id>`. The shared body (`ItemDrawerBody`) puts the cause first (a `causes` panel with
+   `?<tab>=<id>`, which reaches the page as `ctx.params[<tab>]`. Name the item tab after one of
+   the parameters `backend/src/modules/integrations/routes.ts` accepts (`site`, `upstream`,
+   `pattern`, `client`, `statement`, `table`, `prefix`, `command`, `group`, `queue`, and since 1.7
+   `router`, `service`, `host`, `pool`, `worker`, `script`, `topic`, `broker`, `node`); ask the
+   lead for another. The shared body (`ItemDrawerBody`) puts the cause first (a `causes` panel with
    the page's shares, else the `cause` panel), then cards side by side, charts with hover and
    axes, bars and rows. A definition can give an item its own `body`. The footer has the
    workload's green button and "Alert on this …" (`alertKey`), when the item's panels have
