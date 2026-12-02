@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -344,6 +345,11 @@ kafka_server_brokertopicmetrics_messagesin_total 120.0
 kafka_network_requestmetrics_requests_total{request="Produce",version="9"} 40.0
 kafka_network_requestmetrics_requests_total{request="Produce",version="11"} 2.0
 kafka_network_requestmetrics_requests_total{request="Fetch",version="16"} 70.0
+kafka_network_requestmetrics_totaltimems{request="Produce",quantile="0.99"} 41.0
+kafka_network_requestmetrics_totaltimems{request="Produce",quantile="0.50"} 2.0
+kafka_network_requestmetrics_totaltimems{request="FetchConsumer",quantile="0.99"} 502.0
+kafka_network_requestmetrics_totaltimems{request="FetchFollower",quantile="0.99"} 500.0
+kafka_network_requestmetrics_totaltimems{request="Produce",quantile="0.75"} 3.0
 kafka_server_brokertopicmetrics_bytesin_oneminuterate 33.0
 jvm_memory_bytes_used{area="heap"} 1.0e8
 `
@@ -363,12 +369,15 @@ func TestInternals(t *testing.T) {
 		{"watchlog_kafka_internal_messages_in_total", 120, nil},
 		{"watchlog_kafka_internal_requests_total", 42, []string{"request", "Produce"}},
 		{"watchlog_kafka_internal_requests_total", 70, []string{"request", "Fetch"}},
+		{"watchlog_kafka_internal_request_ms", 41, []string{"request", "Produce", "quantile", "p99"}},
+		{"watchlog_kafka_internal_request_ms", 2, []string{"request", "Produce", "quantile", "p50"}},
+		{"watchlog_kafka_internal_request_ms", 502, []string{"request", "FetchConsumer", "quantile", "p99"}},
 	} {
 		if got := value(t, out, c.name, c.pairs...); got != c.want {
 			t.Errorf("%s %v = %v, want %v", c.name, c.pairs, got, c.want)
 		}
 	}
-	if len(out) != 5 {
+	if len(out) != 8 {
 		t.Errorf("%d samples: %v", len(out), out)
 	}
 }
@@ -410,5 +419,186 @@ func TestInternalsProbesBackOff(t *testing.T) {
 		if gap := at[i] - at[i-1]; gap > InternalsRecheckMax+time.Minute {
 			t.Fatalf("gap %v over the cap: %v", gap, at)
 		}
+	}
+}
+
+// Between two scrapes a broker took over as controller, a partition's leader moved, an
+// ISR shrank and the group's member came back with a new id (1.7): each is counted and
+// named once; the scrape after that adds nothing.
+func TestChanges(t *testing.T) {
+	f := recorded(1)
+	now := time.Unix(1_794_535_000, 0)
+	k := New()
+	k.Ports = nil
+	k.Now = func() time.Time { return now }
+	k.Connect = func(context.Context, integrations.Target) (Admin, error) { return f, nil }
+	first := k.Scrape(context.Background(), target(), true)
+	for _, n := range []string{"watchlog_kafka_leader_moves_total", "watchlog_kafka_isr_shrinks_total", "watchlog_kafka_controller_moves_total"} {
+		if v := value(t, first.Samples, n); v != 0 {
+			t.Errorf("first scrape %s = %v", n, v)
+		}
+	}
+	if v := value(t, first.Samples, "watchlog_kafka_group_rebalances_total", "group", "audit"); v != 0 {
+		t.Errorf("first scrape rebalances %v", v)
+	}
+	now = now.Add(time.Minute)
+	f.meta.Controller = 2
+	orders := f.meta.Topics["orders"]
+	p0 := orders.Partitions[0]
+	p0.Leader = 2
+	orders.Partitions[0] = p0
+	p1 := orders.Partitions[1]
+	p1.ISR = []int32{}
+	orders.Partitions[1] = p1
+	f.meta.Topics["orders"] = orders
+	f.lags["audit"].Members[0].MemberID = "kmeasure-consume-new"
+	res := k.Scrape(context.Background(), target(), true)
+	for _, c := range []struct {
+		name string
+		want float64
+	}{
+		{"watchlog_kafka_leader_moves_total", 1},
+		{"watchlog_kafka_isr_shrinks_total", 1},
+		{"watchlog_kafka_isr_expands_total", 0},
+		{"watchlog_kafka_controller_moves_total", 1},
+	} {
+		if v := value(t, res.Samples, c.name); v != c.want {
+			t.Errorf("%s = %v, want %v", c.name, v, c.want)
+		}
+	}
+	if v := value(t, res.Samples, "watchlog_kafka_group_rebalances_total", "group", "audit"); v != 1 {
+		t.Errorf("rebalances %v", v)
+	}
+	evs := res.Extra["events"].([]event)
+	kinds := map[string]event{}
+	for _, e := range evs {
+		kinds[e.Kind] = e
+	}
+	if len(evs) != 5 || kinds["controller_moved"].To == nil || *kinds["controller_moved"].To != 2 ||
+		kinds["leader_moved"].Topic != "orders" || *kinds["leader_moved"].Partition != 0 || *kinds["leader_moved"].From != 1 ||
+		kinds["isr_shrunk"].Count != 1 || kinds["member_left"].Host != "172.24.0.4" || kinds["member_joined"].Group != "audit" {
+		t.Errorf("events %+v", evs)
+	}
+	now = now.Add(time.Minute)
+	again := k.Scrape(context.Background(), target(), true)
+	if n := len(again.Extra["events"].([]event)); n != 5 {
+		t.Errorf("a quiet scrape added events: %d", n)
+	}
+	if v := value(t, again.Samples, "watchlog_kafka_group_rebalances_total", "group", "audit"); v != 1 {
+		t.Errorf("rebalances after a quiet scrape %v", v)
+	}
+	// A day later the events are gone; the counters stay.
+	now = now.Add(Remember + time.Minute)
+	later := k.Scrape(context.Background(), target(), true)
+	if n := len(later.Extra["events"].([]event)); n != 0 || value(t, later.Samples, "watchlog_kafka_leader_moves_total") != 1 {
+		t.Errorf("after a day: %d events", n)
+	}
+}
+
+// The lag of each partition (the 50 lagging most) with who has it, the disk under the log
+// directories, and partitions under min.insync.replicas once a heavy scrape read it (1.7).
+func TestPartitionsDiskMinISR(t *testing.T) {
+	f := recorded(1)
+	d := f.dirs[1]["/tmp/kafka-logs"]
+	d.TotalBytes, d.UsableBytes = 62_671_097_856, 10_760_536_064
+	f.dirs[1]["/tmp/kafka-logs"] = d
+	f.dirs[1]["/data2"] = kadm.DescribedLogDir{Broker: 1, Dir: "/data2", TotalBytes: 62_671_097_856, UsableBytes: 10_760_536_064}
+	f.cfgs[0].Configs = append(f.cfgs[0].Configs, kadm.Config{Key: "min.insync.replicas", Value: str("2")})
+	// 60 lagging partitions in a second group: only the 50 lagging most are kept.
+	big := kadm.GroupLag{"orders": {}}
+	for i := range int32(60) {
+		big["orders"][i] = kadm.GroupMemberLag{Topic: "orders", Partition: i, Commit: kadm.Offset{At: 1}, Lag: int64(100 + i)}
+	}
+	f.groups["etl"] = kadm.ListedGroup{Group: "etl", State: "Empty"}
+	f.lags["etl"] = kadm.DescribedGroupLag{Group: "etl", State: "Empty", Lag: big}
+	k := New()
+	k.Ports = nil
+	k.Connect = func(context.Context, integrations.Target) (Admin, error) { return f, nil }
+	res := k.Scrape(context.Background(), target(), true)
+	if v := value(t, res.Samples, "watchlog_kafka_broker_disk_total_bytes", "broker", "1"); v != 62_671_097_856 {
+		t.Errorf("disk total %v (two directories on one filesystem count once)", v)
+	}
+	if v := value(t, res.Samples, "watchlog_kafka_broker_disk_usable_bytes", "broker", "1"); v != 10_760_536_064 {
+		t.Errorf("disk usable %v", v)
+	}
+	if value(t, res.Samples, "watchlog_kafka_topic_min_insync_replicas", "topic", "orders") != 2 {
+		t.Error("min.insync.replicas")
+	}
+	if has(res.Samples, "watchlog_kafka_partitions_under_min_isr") {
+		t.Error("under min ISR before any heavy scrape read it")
+	}
+	n := 0
+	for _, s := range res.Samples {
+		if s.Name == "watchlog_kafka_group_partition_lag" {
+			n++
+		}
+	}
+	pl := res.Extra["partition_lag"].([]map[string]any)
+	if n != TopPartitionLag || len(pl) != TopPartitionLag || pl[0]["lag"] != int64(159) || pl[0]["group"] != "etl" {
+		t.Errorf("%d partition series, rows %v", n, pl[:2])
+	}
+	if v := value(t, res.Samples, "watchlog_kafka_group_partition_lag", "group", "etl", "partition", "59"); v != 159 {
+		t.Errorf("partition 59 lag %v", v)
+	}
+	light := k.Scrape(context.Background(), target(), false)
+	if v := value(t, light.Samples, "watchlog_kafka_partitions_under_min_isr"); v != 3 {
+		t.Errorf("under min ISR %v", v)
+	}
+	if v := value(t, light.Samples, "watchlog_kafka_topic_under_min_isr_partitions", "topic", "orders"); v != 3 {
+		t.Errorf("orders under min ISR %v", v)
+	}
+	heavy := k.Scrape(context.Background(), target(), true)
+	parts := heavy.Extra["partitions"].([]map[string]any)
+	if parts[2]["state"] != "under_min_isr" {
+		t.Errorf("partitions %v", parts)
+	}
+}
+
+// BenchmarkScrape is a light scrape at the caps' shape (SPEC §6.1): 200 topics of 12
+// partitions on 3 brokers, 100 groups of 4 members, each lagging on one topic's 12
+// partitions, compared with the scrape before.
+func BenchmarkScrape(b *testing.B) {
+	f := recorded(1)
+	f.meta.Brokers = kadm.BrokerDetails{{NodeID: 1, Host: "k1"}, {NodeID: 2, Host: "k2"}, {NodeID: 3, Host: "k3"}}
+	f.meta.Topics = kadm.TopicDetails{}
+	f.ends = kadm.ListedOffsets{}
+	f.groups = kadm.ListedGroups{}
+	f.lags = kadm.DescribedGroupLags{}
+	for i := range 200 {
+		name := "topic-" + strconv.Itoa(i)
+		ps := kadm.PartitionDetails{}
+		ends := map[int32]kadm.ListedOffset{}
+		for p := range int32(12) {
+			ps[p] = kadm.PartitionDetail{Topic: name, Partition: p, Leader: p%3 + 1, Replicas: []int32{1, 2, 3}, ISR: []int32{1, 2, 3}}
+			ends[p] = kadm.ListedOffset{Topic: name, Partition: p, Offset: 1_000_000}
+		}
+		f.meta.Topics[name] = kadm.TopicDetail{Topic: name, Partitions: ps}
+		f.ends[name] = ends
+	}
+	for g := range 100 {
+		name := "group-" + strconv.Itoa(g)
+		topic := "topic-" + strconv.Itoa(g)
+		var ms []kadm.DescribedGroupMember
+		for m := range 4 {
+			ms = append(ms, kadm.DescribedGroupMember{MemberID: name + "-" + strconv.Itoa(m), ClientID: name, ClientHost: "/10.0.0." + strconv.Itoa(m)})
+		}
+		lag := kadm.GroupLag{topic: {}}
+		for p := range int32(12) {
+			lag[topic][p] = kadm.GroupMemberLag{Member: &ms[p%4], Topic: topic, Partition: p, Commit: kadm.Offset{At: 999_000}, Lag: int64(g*10 + int(p))}
+		}
+		f.groups[name] = kadm.ListedGroup{Group: name, State: "Stable"}
+		f.lags[name] = kadm.DescribedGroupLag{Group: name, State: "Stable", Members: ms, Lag: lag}
+	}
+	k := New()
+	k.Ports = nil
+	k.Connect = func(context.Context, integrations.Target) (Admin, error) { return f, nil }
+	tgt := target()
+	tgt.Members = nil
+	tgt.Members = []integrations.Member{{Name: "k1", Address: "127.0.0.1:1"}}
+	k.Scrape(context.Background(), tgt, true)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		k.Scrape(context.Background(), tgt, false)
 	}
 }
