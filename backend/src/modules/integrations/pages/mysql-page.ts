@@ -16,6 +16,7 @@ import {
   statementFacts,
   statementRows,
   statementStats,
+  tablesIn,
   sentBy,
   transactionsOf,
   treePanel,
@@ -920,8 +921,9 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
   cards.push({
     id: 'replication',
     titleKey: `${C}.replication`,
-    value: replica ? lagS : null,
-    unit: 'seconds',
+    // A source shows how many replicas WatchLog reads from it: none.
+    value: replica ? lagS : 0,
+    unit: replica ? 'seconds' : 'count',
     words: { key: replica ? `${C}.behind` : `${C}.source` },
     text: {
       key: replica ? (valueOf(running) === 0 ? `${C}.repStopped` : `${C}.repText`) : `${C}.repNone`,
@@ -948,9 +950,26 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
   cards.push({
     id: 'storage',
     titleKey: `${C}.storage`,
-    value: gib === null ? null : gib >= 1 ? gib : (sz ?? 0) / 2 ** 20,
+    // Without the tables' sizes (no SELECT on mysql.innodb_table_stats), the binary logs'.
+    value:
+      gib === null
+        ? bl >= 2 ** 30
+          ? bl / 2 ** 30
+          : bl / 2 ** 20
+        : gib >= 1
+          ? gib
+          : (sz ?? 0) / 2 ** 20,
     unit: 'count',
-    words: { key: gib !== null && gib >= 1 ? `${C}.gib` : `${C}.mib` },
+    words: {
+      key:
+        gib === null
+          ? bl >= 2 ** 30
+            ? `${C}.binlogGib`
+            : `${C}.binlogMib`
+          : gib >= 1
+            ? `${C}.gib`
+            : `${C}.mib`,
+    },
     text: {
       key: days !== null ? `${C}.storeDays` : g !== null ? `${C}.storeGrows` : `${C}.storeFlat`,
       values: { grows: bytes(Math.abs(g ?? 0)), days, binlog: bytes(bl) },
@@ -1033,7 +1052,21 @@ export function myFlow(d: MyData) {
     stats: d.stats,
     facts: d.facts,
     sightings: d.sightings,
-    tablesOf: (fact) => (fact ? catalogTables(fact.text, d.catalog) : []),
+    // Without the tables' sizes (no SELECT on mysql.innodb_table_stats) the statement's own
+    // table names, their database unknown ("/events").
+    tablesOf: (fact) =>
+      !fact
+        ? []
+        : d.catalog.length
+          ? catalogTables(fact.text, d.catalog)
+          : [
+              ...new Set(
+                tablesIn(fact.text).map((t) => {
+                  const k = t.toLowerCase().replace(/`/g, '');
+                  return k.includes('.') ? k.replace('.', '/') : `/${k}`;
+                }),
+              ),
+            ],
     tableName: named,
     connections: d.conns,
     clientSeverity: f.clients,

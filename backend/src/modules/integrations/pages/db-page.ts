@@ -142,7 +142,15 @@ export function verbOf(text: string): { method?: string; name: string } {
   )
     return { name: text.trim() };
   // A MongoDB shape with no filter is "insert · shop.events": the collection alone.
-  const rest = m[2]!.replace(/\s+/g, ' ').trim().replace(/^·\s*/, '');
+  // MySQL's digest text spaces every token (`stock` . `qty` , COUNT ( * )): a row reads it plain.
+  const rest = m[2]!
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^·\s*/, '')
+    .replace(/`/g, '')
+    .replace(/ ([,.)]) ?/g, (_, c: string) => (c === '.' ? '.' : `${c} `))
+    .replace(/\( /g, '(')
+    .trim();
   return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: tableFirst(verb, rest) };
 }
 

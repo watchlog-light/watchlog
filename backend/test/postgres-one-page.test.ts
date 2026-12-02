@@ -81,6 +81,13 @@ describe('the statements, worst first', () => {
     });
     expect(verbOf('queryid 123')).toEqual({ name: 'queryid 123' });
     expect(verbOf('insert · shop.events')).toEqual({ method: 'INSERT', name: 'shop.events' });
+    expect(verbOf('SELECT TYPE , COUNT ( * ) FROM EVENTS WHERE `created_at` > ?').name).toBe(
+      'EVENTS WHERE created_at > ?',
+    );
+    expect(verbOf('UPDATE `stock` SET `qty` = `qty` - ? WHERE `sku` = ?').name).toBe(
+      'stock SET qty = qty - ? WHERE sku = ?',
+    );
+    expect(verbOf('SELECT `a` . `b` , f ( x ) FROM t').name).toBe('t');
     expect(verbOf('INSERT INTO orders (customer_id, total) VALUES ($1, $2)').name).toBe(
       'orders (customer_id, total) VALUES ($1, $2)',
     );
@@ -88,7 +95,7 @@ describe('the statements, worst first', () => {
       'events WHERE created_at > now()',
     );
     expect(verbOf('SELECT `type` , COUNT ( * ) FROM `events` WHERE `created_at` > ?').name).toBe(
-      'events WHERE `created_at` > ?',
+      'events WHERE created_at > ?',
     );
   });
   it('finds a statement’s tables in the catalog, by full name or last part, in any case', () => {
