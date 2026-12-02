@@ -13,7 +13,9 @@ export interface Scale {
 }
 
 export function tickLabel(v: number, unit: string): string {
-  if (unit === 'seconds') return rowSeconds(v);
+  // Below a millisecond: "0.2 ms", never "0 ms" on a log scale.
+  if (unit === 'seconds')
+    return v > 0 && v < 0.001 ? `${Number((v * 1000).toPrecision(1))} ms` : rowSeconds(v);
   if (unit === 'per_second') return rowRate(v);
   if (unit === 'ratio') return `${Math.round(v * 1000) / 10}%`;
   const b = bigNumber(v, unit);
@@ -34,7 +36,8 @@ export function plotScale(
   if (max <= 0) return flat;
   const minPos = positive.length ? Math.min(...positive) : 0;
   if (!o.fromZero && o.unit === 'seconds' && minPos > 0 && max / minPos > 30) {
-    const lo = minPos / 1.3;
+    // Room below the lowest value, so the usual level reads clearly above the floor.
+    const lo = minPos / 2;
     const hi = max * 1.3;
     const L = (v: number) => Math.log10(Math.max(v, lo));
     const y = (v: number) => o.bottom - ((L(v) - L(lo)) / (L(hi) - L(lo))) * h;

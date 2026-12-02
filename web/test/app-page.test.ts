@@ -221,8 +221,14 @@ describe('the drawer’s chart (1.6.1)', () => {
     ],
   };
   it('stacks the classes in the page’s colours, says each one’s value, and has both axes', async () => {
-    const w = mount(DrawerChart, { props: { panel, window: WINDOW, markers: chart.markers }, ...(await plugins()), attachTo: document.body });
-    const legend = w.findAll('[data-testid="drawer-legend"]').map((l) => l.text().replace(/\s+/g, ' '));
+    const w = mount(DrawerChart, {
+      props: { panel, window: WINDOW, markers: chart.markers },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    const legend = w
+      .findAll('[data-testid="drawer-legend"]')
+      .map((l) => l.text().replace(/\s+/g, ' '));
     // Answered fine first (green, at the bottom), then 5xx (red), each with its current value.
     expect(legend).toEqual(['●2xx9/s', '●5xx1/s']);
     expect(w.html()).toContain('--page-green');
@@ -506,5 +512,24 @@ describe('rows, causes and cards', () => {
     expect(b!.text()).toContain('1 instance, 8 workers');
     await b!.trigger('click');
     expect(w.emitted('open')?.[0]).toEqual(['connections']);
+  });
+});
+
+describe('value scales (1.6.1)', () => {
+  it('fits latency to its data, on a log scale when it spans more than 30×', async () => {
+    const { plotScale, tickLabel } = await import('@/lib/plot-scale');
+    const log = plotScale([0.048, 0.05, 20], {
+      unit: 'seconds',
+      fromZero: false,
+      bottom: 250,
+      top: 30,
+    });
+    expect(log.log).toBe(true);
+    // 49 ms sits well above the floor, not at zero beside the 20 s spike.
+    expect(log.y(0.049)).toBeLessThan(240);
+    expect(log.ticks.map((t) => t.label)).toEqual(['100 ms', '1 s', '10 s']);
+    const rate = plotScale([0, 5, 9], { unit: 'per_second', fromZero: true, bottom: 150, top: 8 });
+    expect(rate.y(0)).toBe(150);
+    expect(tickLabel(0.0002, 'seconds')).toBe('0.2 ms');
   });
 });
