@@ -32,28 +32,55 @@ still works, and RabbitMQ's own counts of publishing channels and consumers stan
 
 ## What you see
 
-| Tab      | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview | The finding first, when there is one. The **message flow**: publishers, exchanges, queues and consumers, with the rate between each. Six tiles (ready, unacked, publish, deliver, consumers, memory) with what is usual for this hour. Publish against deliver, with what happened marked on it. Ready messages by queue. The health checks. The queues that need a look: only those with a finding, or one line saying none does |
-| Queues   | Every queue: its type (classic, quorum or stream), ready messages with a bar, unacked, in and out per second, consumers and how busy they are, and **drains in**. Sorts, searches, and filters the queues with no consumers. Each name opens the queue's page. Below, what was redelivered, dropped, returned or dead-lettered: one line when nothing was                                                                         |
-| Clients  | Every workload or container that opened a connection to the broker in the last 24 hours: where it runs, the connections it opened, the bytes it sends and receives now, **Mostly** publishes or consumes when its traffic clearly says so, and how it ended when it did (OOM-killed, crash-looping, exited, gone). A client whose restarted pod or container is connected again shows as running, with when it restarted          |
-| Nodes    | Each node against its own limits: memory against the high watermark, the disk alarm's limit against free disk, file descriptors, sockets (where the version reports them), Erlang processes; its version, connections, queue leaders (4.x) and uptime. Connection churn, and memory over time against the watermark                                                                                                               |
-| Alerts   | The rules on this broker and its queues, switched on and off in place                                                                                                                                                                                                                                                                                                                                                             |
+The page is one scroll (1.7), top to bottom:
+
+- **Right now.** One sentence ("A queue is growing and nothing consumes it.", "A queue's
+  consumers can't keep up.", "RabbitMQ blocks its publishers." or "Every queue is consumed."),
+  the cause in a line ("invoice-worker ended (OOMKilled) at 14:02, when the queue lost its
+  consumers"), **See what broke**, **Open** the workload that ended, and four numbers: messages
+  ready, published and delivered a second, and consumers.
+- **The chart**, with four views: **Publish against deliver**, **Queue depth** (the queues
+  holding most by name, stacked, the rest as one, then unacknowledged), **Connections** (open,
+  channels, opened a second) and **Memory** (against the high watermark). The clients that ended,
+  rollouts and your change events are pills on it. Drag to choose a period; everything below
+  follows it.
+- **Message flow**, in three columns: publishers, queues, consumers. Publishers and consumers
+  are the clients by the direction of their traffic ("mostly publishes"); RabbitMQ doesn't say
+  which client publishes to or consumes which queue, so the columns are ranked lists. Click a
+  queue or a client to open it.
+- **Queues**, worst first: no consumer, consumers too busy, growing, then the busiest, each
+  with in a second, consumers and ready. **All N queues** opens the whole list.
+- **Why it backs up**: a queue nothing consumes (and the client that ended when it lost its
+  consumers), consumers that can't keep up, messages held without an ack, a queue that grows,
+  a node over its memory or disk watermark. Each with its share of the backlog, in plain words,
+  with the metric it comes from.
+- **Everything else:** Nodes, Alarms (memory, disk), Connections and churn, Dead letters.
+
+**Drawers.** A **queue** (the cause first, then its own page below), a **client** (how it ended,
+the bytes each way, the connections it opened) and a **node** (its limits, memory against the
+watermark). The drawer is in the address, so you can send the link.
+
+Everything the earlier tabs showed is in a drawer of its own:
+
+| View     | What it shows                                                                                                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview | The finding, the message flow with exchanges, six tiles with what is usual, publish against deliver, ready by queue, the health checks, the queues that need a look                                                |
+| Queues   | Every queue: type, ready with a bar, unacked, in and out a second, consumers and how busy they are, **drains in**; sorts, searches, filters those with no consumers; redelivered, dropped, returned, dead-lettered |
+| Clients  | Every workload or container that opened a connection in the last 24 hours: where it runs, connections, bytes each way, **Mostly** publishes or consumes, how it ended                                              |
+| Nodes    | Each node against its limits: memory and the watermark, free disk and its limit, file descriptors, sockets, Erlang processes; version, connections, queue leaders, uptime; churn                                   |
+| Setup    | What WatchLog reads, what is missing and the one step that adds it                                                                                                                                                 |
 
 Queues are the 200 deepest of each node, plus every queue that has messages and no consumer,
-however small. The Queues tab says so.
+however small.
 
 **Drains in** is ready ÷ (out − in) while the queue shrinks. Otherwise it says **growing**
-(more comes in than goes out) or **never** (nothing takes from it). A stream keeps what it
-holds, so it has nothing to drain.
-
-**What is usual** comes from [What changed](../what-changed.md): the same hour of the week over
-the last 14 days. Organisations without it see the tiles without that line.
+(more comes in than goes out) or **never** (nothing takes from it).
 
 ## A queue's page
 
 Every queue has a page of its own, with a stable address
-(`/applications/<id>/queues/<queue>`, and `?vhost=` outside the default virtual host):
+(`/applications/<id>/queues/<queue>`, and `?vhost=` outside the default virtual host), and the
+same panels in its drawer on the application's page:
 
 - Ready, unacked, consumers (and how many there were until when), the time since the last ack,
   and how long it takes to drain, or when memory reaches the high watermark at this rate.
