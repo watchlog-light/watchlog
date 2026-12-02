@@ -122,6 +122,8 @@ const WEB = 'shop-storefront-80@kubernetes';
 const RCART = 'websecure-shop-cart-7b1c@kubernetescrd';
 const RWEB = 'websecure-shop-web-2f4e@kubernetescrd';
 const DOWN_AT = 80;
+/** The log reader's restart, inside the last 5 minutes (i = 100…120). */
+const RESTART = 108;
 const LE = [
   '0.005',
   '0.01',
@@ -203,7 +205,8 @@ async function traefikData(clusterId: string, id: string, broken: boolean, workl
       (i) => i * 30,
     ),
     // Traefik's 503 lines without a server name no service: the reader writes "-", and the
-    // router's earlier lines say whose they are.
+    // router's earlier lines say whose they are. The reader restarts 3 minutes before the end:
+    // the 5xx it named stop, and the same requests go on as "-". Counted once, not twice.
     write(
       clusterId,
       'watchlog_traefik_route_requests_total',
@@ -213,8 +216,14 @@ async function traefikData(clusterId: string, id: string, broken: boolean, workl
     write(
       clusterId,
       'watchlog_traefik_route_requests_total',
+      { ...o, site, router: RCART, upstream: CART, class: '5xx' },
+      (i) => (broken && i <= RESTART ? bad(i) : null),
+    ),
+    write(
+      clusterId,
+      'watchlog_traefik_route_requests_total',
       { ...o, site, router: RCART, upstream: '-', class: '5xx' },
-      bad,
+      (i) => (!broken ? 0 : i >= RESTART ? bad(i) - bad(RESTART) : null),
     ),
     write(
       clusterId,
@@ -369,6 +378,10 @@ describe("Traefik's page on one scroll", () => {
       6,
     );
     expect(flow.right.find((n) => n.id === CART)?.severity).toBe('critical');
+    // 10 failed requests every 15 s, once, though the reader named them two ways in the window.
+    expect(
+      (flow.right as { id: string; value: number }[]).find((n) => n.id === CART)?.value,
+    ).toBeCloseTo(10 / 15, 2);
     const chart = kind<{
       views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
     }>(page, 'chart');

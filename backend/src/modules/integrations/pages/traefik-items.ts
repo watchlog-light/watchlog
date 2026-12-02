@@ -23,6 +23,7 @@ import {
   sourceOf,
   TAB,
   W,
+  WS,
   type Src,
 } from './traefik-page.js';
 import { instant, pointsOf, range } from './query.js';
@@ -92,7 +93,7 @@ export async function routerPage(ctx: PageContext): Promise<Panel[]> {
     src.log
       ? instant(
           ctx,
-          `sum by (site, pattern, class) (rate(watchlog_traefik_pattern_requests_total{${src.log},router=${R}}[${W}]))`,
+          `sum by (site, pattern, class) (increase(watchlog_traefik_pattern_requests_total{${src.log},router=${R}}[${W}]) / ${WS})`,
         )
       : Promise.resolve([] as QuerySeries[]),
     src.log
@@ -245,7 +246,7 @@ export async function servicePage(ctx: PageContext): Promise<Panel[]> {
     src.log
       ? instant(
           ctx,
-          `sum by (server, outcome) (rate(watchlog_traefik_upstream_server_tries_total{${src.log},upstream=${N}}[${W}]))`,
+          `sum by (server, outcome) (increase(watchlog_traefik_upstream_server_tries_total{${src.log},upstream=${N}}[${W}]) / ${WS})`,
         )
       : Promise.resolve([] as QuerySeries[]),
     routersOf(ctx, src),
@@ -417,7 +418,7 @@ export async function hostPage(ctx: PageContext): Promise<Panel[]> {
   const [now, classes, pats, p95, svcs] = await Promise.all([
     instant(
       ctx,
-      `sum by (upstream, class) (rate(watchlog_traefik_site_upstream_requests_total{${src.log},site=${H}}[${W}]))`,
+      `sum by (upstream, class) (increase(watchlog_traefik_site_upstream_requests_total{${src.log},site=${H}}[${W}]) / ${WS})`,
     ),
     range(
       ctx,
@@ -425,7 +426,7 @@ export async function hostPage(ctx: PageContext): Promise<Panel[]> {
     ),
     instant(
       ctx,
-      `sum by (site, pattern, class) (rate(watchlog_traefik_pattern_requests_total{${src.log},site=${H}}[${W}]))`,
+      `sum by (site, pattern, class) (increase(watchlog_traefik_pattern_requests_total{${src.log},site=${H}}[${W}]) / ${WS})`,
     ),
     instant(
       ctx,
@@ -554,7 +555,7 @@ export async function urlsView(ctx: PageContext): Promise<Panel[]> {
   const [pats, p95] = await Promise.all([
     instant(
       ctx,
-      `sum by (site, pattern, class) (rate(watchlog_traefik_pattern_requests_total{${src.log}}[${W}]))`,
+      `sum by (site, pattern, class) (increase(watchlog_traefik_pattern_requests_total{${src.log}}[${W}]) / ${WS})`,
     ),
     instant(
       ctx,

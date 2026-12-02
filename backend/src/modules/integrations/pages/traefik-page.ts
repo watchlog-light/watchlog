@@ -44,6 +44,12 @@ export const TAB = { service: 'service', host: 'host', router: 'router' } as con
 const DAY = 86_400;
 /** Every rate and p95 on the page is over this window, the hero's and the sections' alike. */
 export const W = '5m';
+/**
+ * W in seconds. A rate over W is increase(W) / WS, never rate(): a series that stops inside W
+ * (a reader restarted and names the upstream "-" now) keeps its whole rate() until it leaves
+ * W, so the old and the new series would count the same requests twice.
+ */
+export const WS = 300;
 const EP = 'entrypoint!~"metrics|traefik"';
 
 const v = (rows: QuerySeries[]) => rows[0]?.points[0]?.[1] ?? null;
@@ -186,7 +192,7 @@ export async function flowOf(
     const routes = withRouterServices(
       await instant(
         ctx,
-        `sum by (site, router, upstream, class) (rate(watchlog_traefik_route_requests_total{${src.log}}[${W}]))`,
+        `sum by (site, router, upstream, class) (increase(watchlog_traefik_route_requests_total{${src.log}}[${W}]) / ${WS})`,
       ),
       svcOf,
     );
@@ -202,7 +208,7 @@ export async function flowOf(
   }
   const routes = await instant(
     ctx,
-    `sum by (router, traefik_service, code) (rate(traefik_router_requests_total{${src.s}}[${W}]))`,
+    `sum by (router, traefik_service, code) (increase(traefik_router_requests_total{${src.s}}[${W}]) / ${WS})`,
   );
   return {
     left: 'routers',
@@ -337,13 +343,13 @@ async function answeredOf(ctx: PageContext, src: Src): Promise<Map<string, numbe
   const rows = src.log
     ? await instant(
         ctx,
-        `sum by (upstream) (rate(watchlog_traefik_answered_total{${src.log},code=~"5.."}[${W}]))`,
+        `sum by (upstream) (increase(watchlog_traefik_answered_total{${src.log},code=~"5.."}[${W}]) / ${WS})`,
       )
     : src.metrics
       ? // 3.6 counts a 503 it answers itself on the router, never on the service.
         await instant(
           ctx,
-          `sum by (traefik_service) (rate(traefik_router_requests_total{${src.s},code="503"}[${W}])) - on (traefik_service) (sum by (traefik_service) (rate(traefik_service_requests_total{${src.s},code="503"}[${W}])) or sum by (traefik_service) (rate(traefik_router_requests_total{${src.s}}[${W}])) * 0)`,
+          `sum by (traefik_service) (increase(traefik_router_requests_total{${src.s},code="503"}[${W}]) / ${WS}) - on (traefik_service) (sum by (traefik_service) (increase(traefik_service_requests_total{${src.s},code="503"}[${W}]) / ${WS}) or sum by (traefik_service) (increase(traefik_router_requests_total{${src.s}}[${W}]) / ${WS}) * 0)`,
         )
       : [];
   return new Map(
@@ -359,11 +365,11 @@ export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
     src.log
       ? instant(
           ctx,
-          `sum by (router, upstream, class) (rate(watchlog_traefik_route_requests_total{${src.log}}[${W}]))`,
+          `sum by (router, upstream, class) (increase(watchlog_traefik_route_requests_total{${src.log}}[${W}]) / ${WS})`,
         )
       : instant(
           ctx,
-          `sum by (router, traefik_service, code) (rate(traefik_router_requests_total{${src.s}}[${W}]))`,
+          `sum by (router, traefik_service, code) (increase(traefik_router_requests_total{${src.s}}[${W}]) / ${WS})`,
         ),
     src.log
       ? instant(
@@ -442,10 +448,10 @@ interface Head {
 
 async function headOf(ctx: PageContext, src: Src): Promise<Head> {
   const [rps, r5] = await Promise.all([
-    instant(ctx, `sum(rate(${src.req()}[${W}]))`),
+    instant(ctx, `sum(increase(${src.req()}[${W}]) / ${WS})`),
     instant(
       ctx,
-      `(sum(rate(${src.req('code=~"5.."')}[${W}])) or vector(0)) / (sum(rate(${src.req()}[${W}])) > 0)`,
+      `(sum(increase(${src.req('code=~"5.."')}[${W}]) / ${WS}) or vector(0)) / (sum(increase(${src.req()}[${W}]) / ${WS}) > 0)`,
     ),
   ]);
   return { rps: v(rps), r5: v(r5), p95: null };
@@ -1252,7 +1258,9 @@ async function cardQueries(ctx: PageContext, src: Src): Promise<CardData> {
       ? instant(ctx, `sum(increase(watchlog_traefik_answered_total{${src.log}}[${R}]))`)
       : none,
     src.metrics ? instant(ctx, `sum(traefik_process_resident_memory_bytes{${s}})`) : none,
-    src.metrics ? instant(ctx, `sum(rate(traefik_process_cpu_seconds_total{${s}}[${W}]))`) : none,
+    src.metrics
+      ? instant(ctx, `sum(increase(traefik_process_cpu_seconds_total{${s}}[${W}]) / ${WS})`)
+      : none,
     src.metrics ? instant(ctx, `max(traefik_process_start_time_seconds{${s}})`) : none,
     src.metrics
       ? instant(ctx, `sum(changes(traefik_process_start_time_seconds{${s}}[${R}]))`)
