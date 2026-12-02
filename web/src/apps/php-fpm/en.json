@@ -72,6 +72,7 @@
             "crashed": "Workers are killed or crash."
           },
           "since": "Since {at}.",
+          "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
           "terminated": "{n} requests ran past request_terminate_timeout and were stopped.",
           "crashed": "{n} workers were killed or crashed.",
           "healthy": "Everything is answering.",
