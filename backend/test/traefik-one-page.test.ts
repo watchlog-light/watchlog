@@ -10,6 +10,7 @@
 // entrypoint, never on a service), probable cause's link to the backend, and metrics_off.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
+import { changeBefore } from '../src/modules/integrations/pages/traefik-page.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   TEST_VM_URL,
@@ -470,5 +471,21 @@ describe("Traefik's page on one scroll", () => {
     expect(hero.numbers).toHaveLength(4);
     expect(JSON.stringify(page)).not.toContain('"severity":"critical"');
     expect(kind<{ items: unknown[]; quiet?: unknown }>(page, 'causes').quiet).toBeTruthy();
+  });
+});
+
+describe('the change the hero names', () => {
+  const m = (at: number, title: string) => ({
+    at,
+    kind: 'rollout' as const,
+    text: { key: 'e', values: { title } },
+  });
+  it('is the latest one before the trouble began, not a later one on the same server', () => {
+    const since = 10_000;
+    const marks = [m(since - 600, 'fix'), m(since - 40, 'break'), m(since + 100, 'other app')];
+    expect(changeBefore(since, marks)?.text.values?.title).toBe('break');
+    // With none before, one that arrived within two minutes after.
+    expect(changeBefore(since, [m(since + 100, 'late')])?.text.values?.title).toBe('late');
+    expect(changeBefore(since, [m(since + 300, 'unrelated')])).toBeUndefined();
   });
 });

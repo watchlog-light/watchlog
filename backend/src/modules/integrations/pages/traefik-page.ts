@@ -617,9 +617,14 @@ export function heroOf(
 
 /** The change nearest before a failure began (30 minutes), else none: never an unrelated one. */
 export function changeBefore(since: number, markers: Marker[]): Marker | undefined {
-  return markers
-    .filter((m) => m.kind !== 'reload' && m.at <= since + 120 && m.at >= since - 1800)
-    .sort((a, b) => b.at - a.at)[0];
+  // The latest change before the trouble began; only when there is none, one up to two
+  // minutes after (the chart's step can put "since" a little early). Never a later one when
+  // an earlier one explains it: another application's event on the same server comes later.
+  const near = markers.filter(
+    (m) => m.kind !== 'reload' && m.at <= since + 120 && m.at >= since - 1800,
+  );
+  const latest = (xs: Marker[]) => xs.sort((a, b) => b.at - a.at)[0];
+  return latest(near.filter((m) => m.at <= since)) ?? latest(near);
 }
 
 /** The change the hero names (changeBefore the top cause's since) takes the cause's severity. */
