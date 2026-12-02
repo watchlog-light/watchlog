@@ -195,7 +195,12 @@ function openRibbon(i: number) {
             aria-hidden="true"
           />
           <span class="flex min-w-0 flex-col">
-            <span class="truncate text-[15px] font-semibold text-page-text">{{ name(n) }}</span>
+            <span class="truncate text-[15px] font-semibold text-page-text"
+              >{{ name(n)
+              }}<span v-if="n.sub" class="ml-2 font-mono text-12 font-normal text-page-faint">{{
+                n.sub
+              }}</span></span
+            >
             <span class="truncate text-13" :style="{ color: subColor(n) }">{{ sub(n) }}</span>
           </span>
         </component>
@@ -295,6 +300,17 @@ function openRibbon(i: number) {
             style="fill: var(--page-text)"
           >
             {{ name(o.n) }}
+            <tspan
+              v-if="o.n.sub"
+              font-size="12"
+              font-weight="400"
+              font-family="JetBrains Mono Variable, ui-monospace, monospace"
+              style="fill: var(--page-faint)"
+              dx="8"
+              data-testid="flow-node-path"
+            >
+              {{ o.n.sub }}
+            </tspan>
           </text>
           <text :x="x2 + 22" :y="o.mid + 17" font-size="13" :style="{ fill: subColor(o.n) }">
             {{ sub(o.n) }}

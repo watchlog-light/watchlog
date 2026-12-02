@@ -12,6 +12,7 @@
 // WATCHLOG_E2E_SHOT_DIR saves a screenshot of each step.
 import { expect, test, type Page } from '@playwright/test';
 import { layoutProblems, report, viewportFor } from './layout-checks';
+import { assertSignedIn, shot as guardedShot } from './shots';
 
 const SHOTS = process.env.WATCHLOG_E2E_SHOT_DIR?.replace(/\/+$/, '');
 const THEME = process.env.WATCHLOG_E2E_THEME === 'light' ? 'light' : 'dark';
@@ -48,9 +49,11 @@ async function layoutOk(page: Page, where: string) {
   expect(problems, report(where, page.viewportSize()?.width ?? 0, problems)).toEqual([]);
 }
 async function shot(page: Page, name: string, width: number) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${THEME}-${width}-${name}.png` });
+  if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${THEME}-${width}-${name}.png` });
+  else await assertSignedIn(page, name);
 }
 async function loaded(page: Page) {
+  await assertSignedIn(page, 'the Nginx page');
   await expect(page.getByTestId('hero')).toBeVisible();
   await expect(page.getByTestId('views-chart')).toBeVisible();
 }
@@ -192,6 +195,94 @@ for (const width of [1440, 390]) {
     await page.goto(`/applications/${BROKEN}?tab=errors`);
     await expect(drawer(page)).toBeVisible();
     await expect(page.getByRole('tab')).toHaveCount(0);
+  });
+
+  test(`${width} px: a drawer's chart hovers and reads its values`, async ({ page }) => {
+    test.skip(!SESSION || !BROKEN, 'set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_NGINX_SERVER');
+    await setup(page, width);
+    await page.goto(`/applications/${BROKEN}`);
+    await loaded(page);
+    await page.getByTestId('state-row').first().click();
+    const chart = drawer(page).getByTestId('drawer-chart').first();
+    await expect(chart).toBeVisible();
+    await expect(chart.getByTestId('chart-time-tick').first()).toBeVisible();
+    await expect(chart.getByTestId('chart-value-tick').first()).toBeVisible();
+    const plot = chart.getByTestId('chart-plot');
+    const box = (await plot.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2);
+    const tip = chart.getByTestId('chart-tooltip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText(/\d+:\d\d/);
+    await expect(tip).toContainText(/\/s|ms|\bs\b/);
+    // The keyboard moves the guide as well.
+    await plot.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(tip).toBeVisible();
+    await shot(page, 'drawer-chart-hover', width);
+  });
+
+  test(`${width} px: the section bar sticks flush under the top bar, expanded and collapsed`, async ({
+    page,
+  }) => {
+    test.skip(!SESSION || !BROKEN, 'set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_NGINX_SERVER');
+    await setup(page, width);
+    await page.goto(`/applications/${BROKEN}`);
+    await loaded(page);
+    const sidebars = width >= 1024 ? ['expanded', 'collapsed'] : ['phone'];
+    for (const sb of sidebars) {
+      if (sb === 'collapsed')
+        await page
+          .getByRole('button', { name: /collapse/i })
+          .first()
+          .click();
+      const main = page.locator('#main');
+      await main.evaluate((m) => m.scrollTo(0, m.scrollHeight / 2));
+      const bar = page.getByTestId('jump-pills');
+      await expect(bar).toHaveAttribute('data-stuck', 'true');
+      // Flush: the bar's top is the content pane's top, i.e. the bottom of what is above it.
+      const [barTop, mainTop] = await Promise.all([
+        bar.evaluate((b) => b.getBoundingClientRect().top),
+        main.evaluate((m) => m.getBoundingClientRect().top),
+      ]);
+      expect(Math.abs(barTop - mainTop), `${sb}: bar ${barTop} vs content ${mainTop}`).toBeLessThan(
+        1,
+      );
+      // Opaque: what is under the bar's middle is the bar itself, not the content behind it.
+      const covered = await bar.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const el = document.elementFromPoint(r.right - 4, r.top + 3);
+        return !!el && b.contains(el);
+      });
+      expect(covered, `${sb}: the bar covers what scrolls under it`).toBe(true);
+      const before = await page
+        .locator('[data-testid="jump-pill"][aria-current="true"]')
+        .getAttribute('data-target');
+      await main.evaluate((m) => m.scrollTo(0, m.scrollHeight));
+      await expect(
+        page.locator('[data-testid="jump-pill"][aria-current="true"]'),
+      ).not.toHaveAttribute('data-target', before ?? '');
+      await main.evaluate((m) => m.scrollTo(0, m.scrollHeight / 2));
+      await shot(page, `scrolled-${sb}`, width);
+      await main.evaluate((m) => m.scrollTo(0, 0));
+    }
+    // A pill lands its section's title just under the bar, not behind it.
+    await page.locator('[data-testid="jump-pill"][data-target="sec-urls"]').click();
+    const gap = () =>
+      page.evaluate(() => {
+        const t = document.getElementById('h-urls')!.getBoundingClientRect().top;
+        const b = document
+          .querySelector('[data-testid="jump-pills"]')!
+          .getBoundingClientRect().bottom;
+        return Math.round(t - b);
+      });
+    const atEnd = () =>
+      page.locator('#main').evaluate((m) => m.scrollTop + m.clientHeight >= m.scrollHeight - 2);
+    // Once the smooth scroll settles, the title sits just under the bar (or the page has no
+    // more to scroll), and never behind it.
+    await expect
+      .poll(async () => (await gap()) < 60 || (await atEnd()), { timeout: 4_000 })
+      .toBe(true);
+    expect(await gap()).toBeGreaterThanOrEqual(-1);
   });
 
   test(`${width} px: the healthy page`, async ({ page }) => {

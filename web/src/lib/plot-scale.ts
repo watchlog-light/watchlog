@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The application page's value scales (1.6.1, ADR-252). Stacked charts and rates start at zero;
+// levels such as latency fit their data, so a line that sits at 49 ms isn't drawn at zero
+// beside a 20 s spike: when it spans more than 30× the scale is logarithmic. Three ticks with
+// their units.
+import { bigNumber, rowRate, rowSeconds } from './app-page';
+import { niceStep } from './units';
+
+export interface Scale {
+  y: (v: number) => number;
+  ticks: { y: number; v: number; label: string }[];
+  log: boolean;
+}
+
+export function tickLabel(v: number, unit: string): string {
+  if (unit === 'seconds') return rowSeconds(v);
+  if (unit === 'per_second') return rowRate(v);
+  if (unit === 'ratio') return `${Math.round(v * 1000) / 10}%`;
+  const b = bigNumber(v, unit);
+  return `${b.n}${b.u}`;
+}
+
+export function plotScale(
+  values: number[],
+  o: { unit: string; fromZero: boolean; bottom: number; top: number },
+): Scale {
+  const vs = values.filter((v) => Number.isFinite(v));
+  const flat: Scale = { y: () => o.bottom, ticks: [], log: false };
+  if (!vs.length) return flat;
+  const max = Math.max(...vs);
+  const positive = vs.filter((v) => v > 0);
+  const min = Math.min(...vs);
+  const h = o.bottom - o.top;
+  if (max <= 0) return flat;
+  const minPos = positive.length ? Math.min(...positive) : 0;
+  if (!o.fromZero && o.unit === 'seconds' && minPos > 0 && max / minPos > 30) {
+    const lo = minPos / 1.3;
+    const hi = max * 1.3;
+    const L = (v: number) => Math.log10(Math.max(v, lo));
+    const y = (v: number) => o.bottom - ((L(v) - L(lo)) / (L(hi) - L(lo))) * h;
+    const decades: number[] = [];
+    for (let e = Math.ceil(Math.log10(lo)); 10 ** e <= hi; e++) decades.push(10 ** e);
+    // Three ticks, spread over the decades in range.
+    const pick =
+      decades.length <= 3
+        ? decades
+        : [decades[0]!, decades[Math.floor((decades.length - 1) / 2)]!, decades.at(-1)!];
+    return { y, ticks: pick.map((v) => ({ v, y: y(v), label: tickLabel(v, o.unit) })), log: true };
+  }
+  const lo = o.fromZero || min <= max * 0.15 ? 0 : min * 0.9;
+  const step = niceStep(Math.max(max - lo, max * 0.01), 2);
+  const first = Math.ceil(lo / step) * step;
+  const ticks: number[] = [];
+  for (let v = first; v <= max * 1.0001 && ticks.length < 4; v += step) ticks.push(v);
+  const hi = Math.max(max, ticks.at(-1) ?? max) * 1.04;
+  const y = (v: number) => o.bottom - ((v - lo) / (hi - lo || 1)) * h;
+  const shown = ticks.filter((v) => v > lo || o.fromZero).slice(-3);
+  return {
+    y,
+    ticks: (shown.length ? shown : [max]).map((v) => ({ v, y: y(v), label: tickLabel(v, o.unit) })),
+    log: false,
+  };
+}

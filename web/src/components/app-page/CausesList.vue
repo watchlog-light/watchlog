@@ -48,8 +48,9 @@ const items = computed(() =>
     } else {
       const name = typeof v.upstream === 'string' && v.upstream ? v.upstream : null;
       const s = t(it.text.key, { ...v, ...(name ? { upstream: MARK } : {}) });
-      const [before, after] = name ? s.split(MARK) : [s, ''];
-      text = { before: before ?? '', name, after: after ?? '' };
+      const has = !!name && s.includes(MARK);
+      const [before, after] = has ? s.split(MARK) : [s, ''];
+      text = { before: before ?? '', name: has ? name : null, after: after ?? '' };
     }
     const phrase = it.phrase
       .split('|')

@@ -6,6 +6,8 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import CausesList from '@/components/app-page/CausesList.vue';
+import DrawerChart from '@/components/app-page/DrawerChart.vue';
+import JumpPills from '@/components/app-page/JumpPills.vue';
 import FlowDiagram from '@/components/app-page/FlowDiagram.vue';
 import StateRows from '@/components/app-page/StateRows.vue';
 import StatusHero from '@/components/app-page/StatusHero.vue';
@@ -174,8 +176,9 @@ describe('the chart', () => {
       toJSON: () => ({}),
     });
     (svg.element as SVGSVGElement).setPointerCapture = () => {};
-    await svg.trigger('pointerdown', { button: 0, clientX: 648, pointerId: 1 });
-    await svg.trigger('pointermove', { clientX: 972, pointerId: 1 });
+    // The plot is 1296 wide less the right-hand scale's 46: half-way is 625.
+    await svg.trigger('pointerdown', { button: 0, clientX: 625, pointerId: 1 });
+    await svg.trigger('pointermove', { clientX: 937.5, pointerId: 1 });
     expect(w.find('[data-testid="chart-selection"]').exists()).toBe(true);
     await svg.trigger('pointerup', { pointerId: 1 });
     // Half-way to three quarters of the hour.
@@ -200,10 +203,53 @@ describe('the chart', () => {
     expect(w.find('[data-testid="chart-selection"]').exists()).toBe(true);
     await svg.trigger('keydown', { key: 'Enter' });
     expect(w.emitted('zoom')?.[0]).toEqual([T0 + 50 * 60, T0 + 60 * 60]);
-    await w.setProps({ zoomText: '14:00–14:10' });
+    w.unmount();
+  });
+});
+
+describe('the drawer’s chart (1.6.1)', () => {
+  const panel = {
+    id: 'classes',
+    title: 'integrations.nginx.logs.panels.byClass',
+    kind: 'stack' as const,
+    span: 1 as const,
+    unit: 'per_second' as const,
+    state: 'ok' as const,
+    series: [
+      { name: '5xx', points: pts((i) => (i > 30 ? 1 : 0)), severity: 'critical' as const },
+      { name: '2xx', points: pts(() => 9) },
+    ],
+  };
+  it('stacks the classes in the page’s colours, says each one’s value, and has both axes', async () => {
+    const w = mount(DrawerChart, { props: { panel, window: WINDOW, markers: chart.markers }, ...(await plugins()), attachTo: document.body });
+    const legend = w.findAll('[data-testid="drawer-legend"]').map((l) => l.text().replace(/\s+/g, ' '));
+    // Answered fine first (green, at the bottom), then 5xx (red), each with its current value.
+    expect(legend).toEqual(['●2xx9/s', '●5xx1/s']);
+    expect(w.html()).toContain('--page-green');
+    expect(w.html()).toContain('--page-red');
+    expect(w.findAll('[data-testid="chart-time-tick"]').length).toBeGreaterThanOrEqual(3);
+    expect(w.findAll('[data-testid="chart-value-tick"]').map((t) => t.text())).toContain('10/s');
+    expect(w.get('[data-testid="chart-markers"]').text()).toContain('checkout-api rolled out');
+    // The arrow keys move the guide; the tooltip has each series and their total.
+    await w.get('[data-testid="chart-plot"]').trigger('keydown', { key: 'End' });
+    const tip = w.get('[data-testid="chart-tooltip"]').text();
+    expect(tip).toContain('9/s');
+    expect(tip).toContain('10/s');
+    w.unmount();
+  });
+});
+
+describe('the sticky section bar (1.6.1)', () => {
+  it('offers Reset while a period is chosen, and nothing of the design’s notes', async () => {
+    const w = mount(JumpPills, {
+      props: { items: [{ id: 'a', label: 'A' }], zoomText: '14:00–14:10' },
+      ...(await plugins()),
+    });
+    expect(w.text()).not.toContain('jump down');
     await w.get('[data-testid="zoom-reset"]').trigger('click');
     expect(w.emitted('reset')).toHaveLength(1);
-    w.unmount();
+    await w.setProps({ zoomText: null });
+    expect(w.find('[data-testid="zoom-reset"]').exists()).toBe(false);
   });
 });
 

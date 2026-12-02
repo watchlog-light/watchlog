@@ -44,7 +44,9 @@ export function clock(unix: number, now = Date.now()): string {
 /** A Text's values for the page: `at` (unix seconds) as a clock time. */
 export function textValues(values: Record<string, unknown> | undefined): Record<string, unknown> {
   const v = { ...(values ?? {}) };
-  if (typeof v.at === 'number') v.at = clock(v.at);
+  // `at` and any `…At` value hold unix seconds: the viewer's clock time.
+  for (const k of Object.keys(v))
+    if ((k === 'at' || /At$/.test(k)) && typeof v[k] === 'number') v[k] = clock(v[k] as number);
   return v;
 }
 

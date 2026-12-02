@@ -11,7 +11,9 @@ export type PanelLink =
   /** A database's statement or table page (1.2). */
   | { kind: 'statement' | 'table'; id: string; name: string }
   /** Another item page (1.4: a Redis key prefix, command or stream group). */
-  | { kind: 'item'; tab: string; id: string; name: string };
+  | { kind: 'item'; tab: string; id: string; name: string }
+  /** Another monitored application's page (1.6.1: the PHP-FPM behind a socket). */
+  | { kind: 'application'; id: string; name: string };
 
 /** A RabbitMQ queue's page: /applications/:id/queues/:queue, ?vhost= outside the default. */
 export function queueRoute(appId: string, vhost: string, queue: string): RouteLocationRaw {
@@ -74,6 +76,8 @@ export function linkRoute(l: PanelLink, appId: string, clusterId: string): Route
           }
         : { name: 'containers', query: { ...cluster, q: l.id } };
     }
+    case 'application':
+      return { name: 'application', params: { id: l.id } };
     case 'statement':
       return statementRoute(appId, l.id);
     case 'table':

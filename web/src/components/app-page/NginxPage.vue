@@ -273,7 +273,16 @@ const drawerTitle = computed(() => {
     const sp = d.id.indexOf(' ');
     return sp > 0 ? d.id.slice(sp + 1) : d.id;
   }
+  // An upstream as the flow names it (a socket by what listens there, 1.6.1).
+  if (d.tab === 'upstream') return flow.value?.right.find((n) => n.id === d.id)?.name ?? d.id;
   return d.id;
+});
+/** A socket's path, said under the drawer's title. */
+const drawerPath = computed(() => {
+  const d = drawer.value;
+  return d?.kind === 'item' && d.tab === 'upstream'
+    ? (flow.value?.right.find((n) => n.id === d.id)?.sub ?? null)
+    : null;
 });
 const drawerEyebrow = computed(() => {
   const d = drawer.value;
@@ -323,6 +332,13 @@ const workload = computed<PanelLink | null>(() => {
       if (c && (c.kind === 'workload' || c.kind === 'container')) return c as PanelLink;
     }
   }
+  // The application listening on a socket (PHP-FPM), when it is monitored (1.6.1).
+  const d = drawer.value;
+  const node =
+    d?.kind === 'item' && d.tab === 'upstream'
+      ? flow.value?.right.find((n) => n.id === d.id)
+      : null;
+  if (node?.app) return node.app as PanelLink;
   return null;
 });
 const hasAlerts = computed(() => drawerPanels.value.some((p) => p.kind === 'scoped_alerts'));
@@ -496,14 +512,21 @@ watch(drawer, async (d, before) => {
         :panel="chart"
         :view="view"
         :window="window"
-        :zoom-text="zoomText"
         @update:view="(v) => setQuery({ view: v === 'status' ? undefined : v })"
         @zoom="onZoom"
+      />
+      <JumpPills
+        ref="pills"
+        :items="jump"
+        :zoom-text="zoomText"
         @reset="setQuery({ from: undefined, to: undefined })"
       />
-      <JumpPills ref="pills" :items="jump" />
 
-      <section id="sec-flow" class="flex scroll-mt-16 flex-col gap-3.5" aria-labelledby="h-flow">
+      <section
+        id="sec-flow"
+        class="flex [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
+        aria-labelledby="h-flow"
+      >
         <SectionHeader
           id="h-flow"
           index="01"
@@ -517,7 +540,7 @@ watch(drawer, async (d, before) => {
       <div class="grid items-start gap-[22px] lg:grid-cols-2">
         <section
           id="sec-urls"
-          class="flex min-w-0 scroll-mt-16 flex-col gap-3.5"
+          class="flex min-w-0 [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
           aria-labelledby="h-urls"
         >
           <SectionHeader
@@ -541,7 +564,7 @@ watch(drawer, async (d, before) => {
         </section>
         <section
           id="sec-causes"
-          class="flex min-w-0 scroll-mt-16 flex-col gap-3.5"
+          class="flex min-w-0 [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
           aria-labelledby="h-causes"
         >
           <SectionHeader
@@ -560,13 +583,12 @@ watch(drawer, async (d, before) => {
         </section>
       </div>
 
-      <section id="sec-cards" class="flex scroll-mt-16 flex-col gap-3.5" aria-labelledby="h-cards">
-        <SectionHeader
-          id="h-cards"
-          index="04"
-          :title="$t('appPage.nginx.else')"
-          :subtitle="$t('appPage.nginx.elseSub')"
-        />
+      <section
+        id="sec-cards"
+        class="flex [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
+        aria-labelledby="h-cards"
+      >
+        <SectionHeader id="h-cards" index="04" :title="$t('appPage.nginx.else')" />
         <SummaryCards :cards="restCards" @open="(v) => open({ kind: 'view', tab: v })" />
       </section>
     </template>
@@ -644,7 +666,12 @@ watch(drawer, async (d, before) => {
       @prev="step(-1)"
       @next="step(1)"
     >
-      <template v-if="drawer.kind === 'item' && drawerSub" #sub>{{ drawerSub }}</template>
+      <template v-if="drawer.kind === 'item' && (drawerSub || drawerPath)" #sub
+        ><span v-if="drawerPath" class="font-mono text-page-faint" data-testid="drawer-path">{{
+          drawerPath
+        }}</span
+        ><template v-if="drawerPath && drawerSub"> · </template>{{ drawerSub }}</template
+      >
       <div
         v-if="drawer.kind === 'view' && drawer.tab === 'alerts'"
         class="flex"
@@ -670,7 +697,10 @@ watch(drawer, async (d, before) => {
         :panels="drawerPanels"
         :window="window"
         :alerting="alerting"
+        :markers="chart?.markers ?? []"
+        :self="`${drawer.tab}:${drawer.id}`"
         @open="openItem"
+        @zoom="onZoom"
       />
       <template v-else>
         <div

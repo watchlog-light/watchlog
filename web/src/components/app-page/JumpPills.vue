@@ -1,34 +1,65 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-// The section pills (1.6, ADR-252): they scroll to their section, stick under the header while
-// the page scrolls and light up the section in view. They never switch the page.
-const props = defineProps<{ items: { id: string; label: string }[] }>();
+// The section pills (1.6, ADR-252; 1.6.1): a full-width, opaque strip of the content column
+// that sticks flush under what is above the content (the top bar, and a banner when there is
+// one): its offset is measured from the scroll container, never written down. A hairline under
+// it only while it is stuck. A pill scrolls its section's title to just under the strip (the
+// strip's height is the sections' scroll margin), the pill of the section in view lights up,
+// and on a phone the pills scroll sideways with the lit one kept in view. While a period is
+// chosen on the chart, the strip says it and offers Reset, from anywhere on the page.
+const props = defineProps<{ items: { id: string; label: string }[]; zoomText?: string | null }>();
+const emit = defineEmits<{ reset: [] }>();
 const active = ref(props.items[0]?.id ?? '');
 const bar = ref<HTMLElement | null>(null);
-let scroller: HTMLElement | Window = window;
+const strip = ref<HTMLElement | null>(null);
+const stuck = ref(false);
+const top = ref(0);
+let scroller: HTMLElement | null = null;
+let ro: ResizeObserver | null = null;
 /** The section a pill (or "See what broke") went to: it stays lit until the user scrolls. */
 let wanted: string | null = null;
 const release = () => (wanted = null);
 
-function scrollParent(el: HTMLElement | null): HTMLElement | Window {
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
   for (let p = el?.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
     if (o === 'auto' || o === 'scroll') return p;
   }
-  return window;
+  return null;
+}
+/** Flush with the scroll container's top edge: its padding, measured. */
+function measure() {
+  if (!scroller || !bar.value) return;
+  top.value = -parseFloat(getComputedStyle(scroller).paddingTop || '0');
+  const page =
+    bar.value.closest<HTMLElement>('[data-testid="nginx-page"]') ?? bar.value.parentElement;
+  page?.style.setProperty('--app-bar-h', `${Math.round(bar.value.offsetHeight)}px`);
 }
 function spy() {
-  const top = (bar.value?.getBoundingClientRect().bottom ?? 0) + 48;
+  if (!bar.value) return;
+  const b = bar.value.getBoundingClientRect();
+  const edge = scroller ? scroller.getBoundingClientRect().top : 0;
+  stuck.value = b.top <= edge + 0.5 && (scroller?.scrollTop ?? 0) > 0;
+  // The section that fills most of what is visible under the strip (ties: the earlier one).
+  const viewBottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
   let current = props.items[0]?.id ?? '';
+  let most = -1;
   for (const it of props.items) {
     const el = document.getElementById(it.id);
-    if (el && el.getBoundingClientRect().top <= top) current = it.id;
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    const seen = Math.min(r.bottom, viewBottom) - Math.max(r.top, b.bottom);
+    if (seen > most + 1) {
+      most = seen;
+      current = it.id;
+    }
   }
-  // At the very end, the last section is the one in view, unless one was asked for.
-  const s = scroller instanceof Window ? document.documentElement : scroller;
-  if (s.scrollTop + s.clientHeight >= s.scrollHeight - 4)
+  // Nothing scrolled (or nothing to scroll): the first section is the one in view.
+  const s = scroller ?? document.documentElement;
+  if (s.scrollTop <= 0) current = props.items[0]?.id ?? current;
+  else if (s.scrollTop + s.clientHeight >= s.scrollHeight - 4)
     current = props.items.at(-1)?.id ?? current;
   active.value = wanted ?? current;
 }
@@ -48,17 +79,38 @@ function go(id: string) {
   h.setAttribute('tabindex', '-1');
   h.focus({ preventScroll: true });
 }
+// The lit pill stays in view in the strip (sideways on a phone), without moving the page.
+watch(active, async (id) => {
+  await nextTick();
+  const s = strip.value;
+  const pill = s?.querySelector<HTMLElement>(`[data-target="${id}"]`);
+  if (!s || !pill) return;
+  const l = pill.offsetLeft - s.offsetLeft;
+  if (l < s.scrollLeft) s.scrollLeft = l - 8;
+  else if (l + pill.offsetWidth > s.scrollLeft + s.clientWidth)
+    s.scrollLeft = l + pill.offsetWidth - s.clientWidth + 8;
+});
 onMounted(() => {
   scroller = scrollParent(bar.value);
-  scroller.addEventListener('scroll', spy, { passive: true });
+  const target: HTMLElement | Window = scroller ?? window;
+  target.addEventListener('scroll', spy, { passive: true });
   for (const e of ['wheel', 'touchstart', 'keydown'] as const)
-    scroller.addEventListener(e, release, { passive: true });
+    target.addEventListener(e, release, { passive: true });
+  ro = new ResizeObserver(() => {
+    measure();
+    spy();
+  });
+  if (scroller) ro.observe(scroller);
+  if (bar.value) ro.observe(bar.value);
+  measure();
   spy();
 });
 onBeforeUnmount(() => {
-  scroller.removeEventListener('scroll', spy);
+  const target: HTMLElement | Window = scroller ?? window;
+  target.removeEventListener('scroll', spy);
   for (const e of ['wheel', 'touchstart', 'keydown'] as const)
-    scroller.removeEventListener(e, release);
+    target.removeEventListener(e, release);
+  ro?.disconnect();
 });
 defineExpose({ go });
 </script>
@@ -66,11 +118,16 @@ defineExpose({ go });
 <template>
   <nav
     ref="bar"
-    class="sticky top-0 z-20 -mx-10 flex items-center gap-2 bg-page-bg px-10 py-2.5 text-14 max-md:-mx-4 max-md:px-4"
+    :class="[
+      'sticky z-30 -mx-10 flex items-center gap-3 bg-page-bg px-10 py-[11px] text-14 max-md:-mx-4 max-md:px-4',
+      stuck ? 'shadow-[0_1px_0_var(--page-hairline)]' : '',
+    ]"
+    :style="{ top: `${top}px` }"
     :aria-label="$t('appPage.pills.label')"
     data-testid="jump-pills"
+    :data-stuck="stuck ? 'true' : 'false'"
   >
-    <div class="flex min-w-0 gap-2 overflow-x-auto">
+    <div ref="strip" class="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]">
       <a
         v-for="it in items"
         :key="it.id"
@@ -88,8 +145,16 @@ defineExpose({ go });
         >{{ it.label }}</a
       >
     </div>
-    <span class="ml-auto shrink-0 self-center text-13 text-page-muted max-lg:hidden">{{
-      $t('appPage.pills.hint')
-    }}</span>
+    <span v-if="zoomText" class="flex shrink-0 items-center gap-2.5" data-testid="zoom-bar">
+      <span class="text-13 text-page-muted tabular-nums max-md:hidden">{{ zoomText }}</span>
+      <button
+        type="button"
+        class="inline-flex items-center rounded-full bg-page-secondary px-3.5 py-1.5 text-13 font-semibold text-page-text hover:bg-page-secondary-hover max-lg:min-h-11"
+        data-testid="zoom-reset"
+        @click="emit('reset')"
+      >
+        {{ $t('appPage.chart.reset') }}
+      </button>
+    </span>
   </nav>
 </template>

@@ -4476,14 +4476,28 @@
           },
           "slow": "Requests take {p95} at p95, usually {usual}.",
           "healthy": "Everything is answering.",
-          "healthyLine": "Nothing answers 5xx to speak of, and every upstream has a server that answers."
+          "healthyLine": "Nothing answers 5xx to speak of, and every upstream has a server that answers.",
+          "why": {
+            "answers5xx": "{backend} on {server} answers 5xx itself ({share}% of the failures)",
+            "timeout": "{backend} on {server} doesn't answer in time ({share}% of the failures)",
+            "timeoutRetried": "{backend} on {server} doesn't answer in time and is retried elsewhere ({share}% of the failures)",
+            "refused": "{backend} on {server} refuses connections ({share}% of the failures)",
+            "unreachable": "{backend} on {server} can't be reached ({share}% of the failures)",
+            "broken": "{backend} on {server} breaks off its answers ({share}% of the failures)",
+            "failed": "Connections to {backend} on {server} fail ({share}% of the failures)",
+            "noLive": "No server of it answers ({share}% of the failures)"
+          },
+          "since": "since {at}.",
+          "sinceAfter": "since {at}, after “{change}” at {changeAt}."
         },
         "n": {
           "rps": "requests a second",
           "r5": "answer 5xx",
           "p95": "p95",
           "usually": "usually {usual}",
-          "upstreams": "upstreams healthy"
+          "upstreams": "upstreams healthy",
+          "usuallySlowest": "usually {usual} · {name} {p95}",
+          "slowest": "{name} {p95}"
         },
         "chart": {
           "title": "Traffic",
@@ -4510,7 +4524,8 @@
         },
         "marker": {
           "rollout": "{name} rolled out",
-          "reload": "config reload"
+          "reload": "config reload",
+          "event": "{title}"
         },
         "flow": {
           "title": "Where requests go",
@@ -4537,67 +4552,76 @@
         },
         "causes": {
           "title": "Why it fails",
-          "note": "from Nginx's own error log",
-          "quiet": "Nothing failed in this range: no 5xx cause in the error log.",
+          "note": "from Nginx's access and error logs",
+          "quiet": "Nothing failed in this range.",
           "rest": {
             "title": "Everything else",
             "text": "{causes}"
           },
           "refused": {
             "title": "A backend refuses connections",
-            "text": "Server {server} of {upstream} is not listening.",
-            "plain": "A backend is not listening.",
-            "zone": "A backend is not listening.",
-            "short": "refused connections"
+            "text": "Server {server} of {upstream} isn't listening.",
+            "plain": "A backend isn't listening.",
+            "zone": "A backend isn't listening.",
+            "short": "refused connections",
+            "backend": "{backend} on {server} isn't listening ({upstream})."
           },
           "unreachable": {
             "title": "A backend can't be reached",
-            "text": "{upstream} has a server Nginx can't reach ({server}).",
+            "text": "{server} of {upstream} can't be reached.",
             "plain": "A backend can't be reached.",
             "zone": "A backend can't be reached.",
-            "short": "unreachable backends"
+            "short": "unreachable backends",
+            "backend": "{backend} on {server} can't be reached ({upstream})."
           },
           "timeout": {
             "title": "A backend answers too slowly",
-            "text": "{upstream} doesn't answer in time ({server}).",
+            "text": "{server} of {upstream} doesn't answer in time.",
             "plain": "A backend doesn't answer in time.",
             "zone": "A backend doesn't answer in time.",
-            "short": "slow backends"
+            "short": "slow backends",
+            "backend": "{backend} on {server} doesn't answer in time ({upstream}).",
+            "retried": "{server} of {upstream} doesn't answer in time; Nginx retries on another server, so it costs time, not errors."
           },
           "broken": {
             "title": "A backend breaks off its answer",
-            "text": "{upstream} closes or resets connections ({server}).",
+            "text": "{server} of {upstream} closes or resets the connection.",
             "plain": "A backend closes or resets connections.",
             "zone": "A backend closes or resets connections.",
-            "short": "broken answers"
+            "short": "broken answers",
+            "backend": "{backend} on {server} closes or resets the connection ({upstream})."
           },
           "limit": {
             "title": "Nginx turns requests away on purpose",
             "text": "{upstream}: a limit rejects requests.",
             "plain": "A rate or connection limit rejects requests.",
             "zone": "Rate limit {zone} rejects requests.",
-            "short": "rate limits"
+            "short": "rate limits",
+            "backend": "{upstream}: a limit rejects requests."
           },
           "capacity": {
             "title": "Nginx runs out of connections",
             "text": "Nginx refuses connections for {upstream}.",
             "plain": "worker_connections or open files are used up.",
             "zone": "worker_connections or open files are used up.",
-            "short": "too many connections"
+            "short": "too many connections",
+            "backend": "Nginx refuses connections for {upstream}."
           },
           "client": {
             "title": "Clients send what Nginx refuses",
             "text": "Requests to {upstream} are refused.",
             "plain": "Old TLS clients, or uploads over the size limit.",
             "zone": "Old TLS clients, or uploads over the size limit.",
-            "short": "old TLS clients and big uploads"
+            "short": "old TLS clients and big uploads",
+            "backend": "Requests to {upstream} are refused."
           },
           "config": {
             "title": "Nginx reports errors of its own",
             "text": "{upstream}: Nginx logs emerg or alert lines.",
             "plain": "emerg or alert lines in the error log.",
             "zone": "emerg or alert lines in the error log.",
-            "short": "Nginx's own errors"
+            "short": "Nginx's own errors",
+            "backend": "{upstream}: Nginx logs emerg or alert lines."
           },
           "phrase": {
             "upstream_refused": "connect() failed (111)",
@@ -4614,7 +4638,32 @@
             "body_too_large": "client intended to send too large body",
             "ssl_handshake": "SSL handshake failed",
             "emerg": "[emerg]",
-            "alert": "[alert]"
+            "alert": "[alert]",
+            "answers5xx": "the backend's own 5xx, in the access log"
+          },
+          "answers5xx": {
+            "title": "A backend answers with an error itself",
+            "backend": "{backend} on {server} answers 5xx itself ({upstream}).",
+            "text": "{server} of {upstream} answers 5xx itself.",
+            "plain": "A backend answers 5xx itself.",
+            "zone": "A backend answers 5xx itself.",
+            "short": "5xx from a backend"
+          },
+          "failed": {
+            "title": "A connection to a backend fails",
+            "backend": "{backend} on {server}: the connection fails ({upstream}).",
+            "text": "{server} of {upstream}: the connection fails.",
+            "plain": "Connections to a backend fail.",
+            "zone": "Connections to a backend fail.",
+            "short": "failed connections"
+          },
+          "noLive": {
+            "title": "No server of an upstream answers",
+            "backend": "Every server of {upstream} is down.",
+            "text": "Every server of {upstream} is down.",
+            "plain": "Every server of an upstream is down.",
+            "zone": "Every server of an upstream is down.",
+            "short": "upstreams with no live server"
           }
         },
         "card": {
@@ -4629,7 +4678,9 @@
             "browsers": "browsers {pct}%",
             "crawlers": "crawlers {pct}%",
             "apps": "apps {pct}%",
-            "other": "other {pct}%"
+            "other": "other {pct}%",
+            "textSelf": "{address} sends the most requests this hour; this server itself sends {self}%.",
+            "onlySelf": "Only this server's own requests stand out ({self}%)."
           },
           "cache": {
             "title": "Cache",
@@ -4663,6 +4714,14 @@
             "t12": "TLS 1.2 {pct}%",
             "old": "older {pct}%"
           }
+        },
+        "drawer": {
+          "split": "Where the time goes",
+          "inBackend": "in the backend",
+          "inNginx": "in Nginx",
+          "codes": "Answers in the last hour",
+          "clients": "Clients that ask for it most",
+          "thisHour": "Requests this hour"
         }
       }
     },
@@ -9397,10 +9456,10 @@
       "views": "Chart views",
       "legend": "Series: click one to show it alone",
       "reset": "Reset",
-      "hint": "drag on the chart to zoom every section below to that moment",
       "noData": "No data in this range.",
       "aria": "{view} over time",
-      "keys": "Arrow keys read the values. Shift and the arrow keys choose a period, Enter zooms every section to it, Escape clears it."
+      "keys": "Arrow keys read the values. Shift and the arrow keys choose a period, Enter zooms every section to it, Escape clears it.",
+      "hintShort": "Drag on the chart to zoom the page to that moment"
     },
     "flow": {
       "left": "Sites",
@@ -9420,8 +9479,7 @@
       "quiet": "Nothing failed in this range."
     },
     "pills": {
-      "label": "Sections",
-      "hint": "one page: these jump down, they don't switch"
+      "label": "Sections"
     },
     "drawer": {
       "keys": "Esc to close",
@@ -9439,7 +9497,8 @@
         "client": "Alert on this address"
       },
       "since": "since",
-      "tried": "{v} tried"
+      "tried": "{v} tried",
+      "openUpstream": "Open {name}"
     },
     "list": {
       "search": "Search",
@@ -9457,11 +9516,10 @@
       "urls": "URLs",
       "urlsSub": "worst first",
       "causes": "Why it fails",
-      "causesSub": "from Nginx's own error log",
+      "causesSub": "from Nginx's access and error logs",
       "clients": "Clients",
       "itself": "Nginx itself",
-      "else": "Everything else",
-      "elseSub": "healthy things stay small"
+      "else": "Everything else"
     },
     "views": {
       "label": "Every view"

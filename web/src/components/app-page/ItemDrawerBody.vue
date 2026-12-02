@@ -6,15 +6,24 @@ import { useI18n } from 'vue-i18n';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
 import { rowRate, rowSeconds } from '@/lib/app-page';
 import { ownWords, type PanelOf } from '@/lib/panels';
-import MiniChart from './MiniChart.vue';
+import type { PlotMarker } from './ChartPlot.vue';
+import DrawerChart from './DrawerChart.vue';
 import StatePill from './StatePill.vue';
 
 // What an item's page shows (a site, a URL pattern, an upstream, a client address), in the
 // drawer's style (1.6, ADR-252; the design NginxDrawer): the cause in a red box, the servers
 // side by side, the charts small with their legend, the lists as rows; the rest as the panels
 // they are. The two buttons (open the workload, add an alert) are the page's footer.
-const props = defineProps<{ panels: Panel[]; window: [number, number]; alerting: boolean }>();
-const emit = defineEmits<{ open: [tab: string, id: string] }>();
+const props = defineProps<{
+  panels: Panel[];
+  window: [number, number];
+  alerting: boolean;
+  /** The page's changes, drawn on every chart (1.6.1). */
+  markers?: PlotMarker[];
+  /** The item this drawer shows ("upstream:catalog"): its own link isn't offered again. */
+  self?: string;
+}>();
+const emit = defineEmits<{ open: [tab: string, id: string]; zoom: [from: number, to: number] }>();
 const { t, te } = useI18n();
 
 const cause = computed(
@@ -22,17 +31,63 @@ const cause = computed(
 );
 /** The cause's first sentence in bold, as the design does. */
 const causeText = computed(() => {
+  // The page's failures say why; the item page's older words would only repeat it.
+  if (failures.value) return null;
   const c = cause.value?.text;
   if (!c) return null;
   const s = t(c.key, c.values ?? {});
   const i = s.search(/[.:](\s|$)/);
   return i > 0 ? { lead: s.slice(0, i + 1), rest: s.slice(i + 1) } : { lead: s, rest: '' };
 });
+/** Why it fails, from the page's source with the page's shares (1.6.1): first in the drawer. */
+const failures = computed(
+  () =>
+    props.panels.find((p) => p.kind === 'causes' && p.items.length) as
+      PanelOf<'causes'> | undefined,
+);
+const MARK = '\u0000';
+const failureLines = computed(() =>
+  (failures.value?.items ?? []).map((it) => {
+    const v = it.text.values ?? {};
+    const name = typeof v.backend === 'string' && v.backend ? v.backend : null;
+    const s = t(it.text.key, { ...v, ...(name ? { backend: MARK } : {}) });
+    // Bold only where the sentence names the backend.
+    const parts = name && s.includes(MARK) ? s.split(MARK) : [s, ''];
+    const [before, after] = parts;
+    const up = it.link && it.link.kind === 'item' ? it.link : null;
+    return {
+      it,
+      before: before ?? '',
+      name: name && s.includes(MARK) ? name : null,
+      after: after ?? '',
+      up: up && `${up.tab}:${up.id}` !== props.self ? up : null,
+    };
+  }),
+);
 const body = computed(() =>
   props.panels.filter(
-    (p) => !['cause', 'stat', 'scoped_alerts'].includes(p.kind) && p.state !== 'empty',
+    (p) => !['cause', 'causes', 'stat', 'scoped_alerts'].includes(p.kind) && p.state !== 'empty',
   ),
 );
+const BAR_TONE: Record<string, string> = {
+  '1xx': 'var(--page-green)',
+  '2xx': 'var(--page-green)',
+  '3xx': 'var(--page-green)',
+  '4xx': 'var(--page-amber)',
+  '499': 'var(--page-amber)',
+  '5xx': 'var(--page-red)',
+};
+const SPLIT = ['var(--page-violet)', 'var(--page-blue)', 'var(--page-green)', 'var(--page-amber)'];
+const barWords = (l: string) => (te(l) ? t(l) : l);
+function barsOf(p: PanelOf<'bars'>) {
+  const total = p.items.reduce((a, b) => a + b.value, 0) || 1;
+  return p.items.map((b, i) => ({
+    label: barWords(b.label),
+    share: b.value / total,
+    value: p.unit === 'ratio' ? `${Math.round(b.value * 100)}%` : b.value.toLocaleString('en'),
+    color: BAR_TONE[b.label] ?? SPLIT[i % SPLIT.length]!,
+  }));
+}
 const alerts = computed(() => props.panels.find((p) => p.kind === 'scoped_alerts'));
 const changed = ref(0);
 
@@ -110,7 +165,30 @@ function cardLines(rows: CardRow[]): string[] {
 
 <template>
   <div
-    v-if="causeText"
+    v-if="failureLines.length"
+    class="flex flex-col gap-2.5 rounded-[16px] bg-page-cause px-[18px] py-4 text-[15px] leading-normal shadow-[inset_0_0_0_1px_var(--page-cause-ring)]"
+    data-testid="drawer-cause"
+  >
+    <div v-for="l in failureLines" :key="l.it.id" class="flex gap-3" data-testid="drawer-failure">
+      <span class="w-11 shrink-0 font-bold tabular-nums">{{ Math.round(l.it.share * 100) }}%</span>
+      <span class="min-w-0">
+        <b class="font-bold">{{ $t(l.it.title.key) }}.</b>
+        {{ l.before }}<b v-if="l.name" class="font-semibold">{{ l.name }}</b
+        >{{ l.after }}
+        <button
+          v-if="l.up"
+          type="button"
+          class="ml-1 font-semibold whitespace-nowrap text-page-green-text hover:text-page-green-hover"
+          data-testid="drawer-failure-upstream"
+          @click="emit('open', l.up.tab, l.up.id)"
+        >
+          {{ $t('appPage.drawer.openUpstream', { name: l.up.name }) }} →
+        </button>
+      </span>
+    </div>
+  </div>
+  <div
+    v-else-if="causeText"
     class="rounded-[16px] bg-page-cause px-[18px] py-4 text-[15px] leading-normal shadow-[inset_0_0_0_1px_var(--page-cause-ring)]"
     data-testid="drawer-cause"
   >
@@ -144,11 +222,29 @@ function cardLines(rows: CardRow[]): string[] {
         >
       </div>
     </div>
-    <MiniChart
+    <DrawerChart
       v-else-if="p.kind === 'line' || p.kind === 'stack'"
       :panel="p as PanelOf<'line'>"
       :window="window"
+      :markers="markers"
+      @zoom="(a, b) => emit('zoom', a, b)"
     />
+    <div v-else-if="p.kind === 'bars'" class="flex flex-col gap-2" data-testid="drawer-bars">
+      <span class="text-[15px] font-semibold text-page-text">{{ $t(p.title) }}</span>
+      <div class="flex h-2 gap-0.5 overflow-hidden rounded-[4px]" aria-hidden="true">
+        <span
+          v-for="b in barsOf(p as PanelOf<'bars'>)"
+          :key="b.label"
+          :style="{ flex: b.share, background: b.color }"
+        />
+      </div>
+      <div class="flex flex-wrap gap-x-3.5 gap-y-1 text-13 text-page-muted">
+        <span v-for="b in barsOf(p as PanelOf<'bars'>)" :key="b.label"
+          ><span :style="{ color: b.color }" aria-hidden="true">●</span> {{ b.label }}
+          <span class="font-semibold text-page-text tabular-nums">{{ b.value }}</span></span
+        >
+      </div>
+    </div>
     <div v-else-if="p.kind === 'table'" class="flex flex-col" data-testid="drawer-rows">
       <span class="mb-1 text-[15px] font-semibold text-page-text">{{ $t(p.title) }}</span>
       <component

@@ -29,7 +29,7 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
       :id="`card-${c.id}`"
       :key="c.id"
       type="button"
-      class="flex min-w-0 flex-col gap-1.5 rounded-[18px] bg-page-panel px-[22px] py-5 text-left shadow-page-panel hover:bg-page-raised"
+      class="flex min-w-0 [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-1.5 rounded-[18px] bg-page-panel px-[22px] py-5 text-left shadow-page-panel hover:bg-page-raised"
       data-testid="summary-card"
       :data-id="c.id"
       :data-severity="c.severity ?? ''"
