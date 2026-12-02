@@ -13,7 +13,7 @@ import { destination, ownComponents, SOURCE } from './connected.js';
 import { ago } from './owners.js';
 import { instant, one, some, SPARK_RANGE, valueOf } from './query.js';
 import { queueName, QBY, UNACKED_HIGH, watermarkIn } from './rabbitmq-queues.js';
-import { queuePage } from './rabbitmq-queue.js';
+import { drawers, rabbitOnePage } from './rabbitmq-page.js';
 import { aligned, clientsTab, nodesTab, overview, queueCount, queuesTab } from './rabbitmq-tabs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Reason, RowMetrics } from './types.js';
@@ -384,8 +384,12 @@ async function reasons(input: PageContext): Promise<Reason[]> {
 
 const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
+const items = drawers(reasons);
+
 export const rabbitmqPage: IntegrationPage = {
   id: 'rabbitmq',
+  // One scroll since 1.7 (rabbitmq-page.ts): the tabs below open in drawers.
+  onePage: true,
   tabs: [
     { id: 'overview', title: 'integrations.rabbitmq.tabs.overview', panels: overview },
     {
@@ -410,8 +414,25 @@ export const rabbitmqPage: IntegrationPage = {
       panels: async () => [],
       view: 'alerts',
     },
-    // One queue's page, at /applications/:id/queues/:queue (?vhost=).
-    { id: 'queue', title: 'integrations.rabbitmq.tabs.queue', panels: queuePage, hidden: true },
+    // One queue's page, at /applications/:id/queues/:queue (?vhost=), and the page's drawer
+    // for a queue (?queue=, "vhost\u0000queue" outside the default vhost), a client, a node.
+    { id: 'queue', title: 'integrations.rabbitmq.tabs.queue', panels: items.queue, hidden: true },
+    {
+      id: 'client',
+      title: 'integrations.rabbitmq.tabs.client',
+      panels: items.client,
+      hidden: true,
+    },
+    { id: 'node', title: 'integrations.rabbitmq.tabs.node', panels: items.node, hidden: true },
+    {
+      id: 'page',
+      title: 'integrations.rabbitmq.tabs.page',
+      panels: async (ctx) => {
+        const panels = await rabbitOnePage(ctx, reasons);
+        return panels.length ? panels : overview(ctx);
+      },
+      hidden: true,
+    },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',

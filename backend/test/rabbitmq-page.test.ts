@@ -394,6 +394,74 @@ describe('the RabbitMQ page', () => {
     // When the consumers left, for the page to write in the reader's time.
     expect(r.facts.sinceAt).toBeCloseTo((NOW - (120 - LOST) * 15_000) / 1000 - 15, -2);
 
+    // The page on one scroll (1.7): the same queue, the same lost consumer, the same numbers in
+    // the hero, the chart, the rows, the causes and the queue's drawer.
+    expect(d.page.onePage).toBe(true);
+    const page = (await tabOf(id)('page')) as unknown as {
+      kind: string;
+      [k: string]: unknown;
+    }[];
+    expect(page.map((p) => p.kind)).toEqual([
+      'hero',
+      'chart',
+      'sankey',
+      'rows',
+      'causes',
+      'summaries',
+    ]);
+    const hero = page[0] as unknown as {
+      severity: string;
+      sentence: { key: string };
+      cause: { key: string; values: Record<string, unknown> }[];
+      open?: { kind: string; id: string };
+      numbers: { id: string; value: number | null }[];
+    };
+    expect(hero.severity).toBe('critical');
+    expect(hero.sentence.key).toBe('integrations.rabbitmq.page.hero.nobodyGrowing');
+    expect(hero.cause[1]).toMatchObject({
+      key: 'integrations.rabbitmq.page.hero.lost',
+      values: { name: 'worker', how: 'OOMKilled, CrashLoopBackOff' },
+    });
+    expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/Deployment/worker' });
+    expect(hero.numbers.map((n) => n.id)).toEqual(['ready', 'publish', 'deliver', 'consumers']);
+    const chart = page[1] as unknown as {
+      views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
+    };
+    expect(chart.views.map((v) => v.id)).toEqual(['rates', 'depth', 'connections', 'memory']);
+    const endOf = (v: string, s: string) =>
+      chart.views
+        .find((x) => x.id === v)!
+        .series.find((x) => x.id === s)!
+        .points.filter((p) => p[1] !== null)
+        .at(-1)![1];
+    expect(hero.numbers[0]!.value).toBe(endOf('depth', 'ready'));
+    expect(hero.numbers[1]!.value).toBe(endOf('rates', 'publish'));
+    const rowsPanel = page[3] as unknown as {
+      rows: { id: string; severity?: string; values: { value: number | null }[] }[];
+    };
+    expect(rowsPanel.rows[0]).toMatchObject({ id: 'orders', severity: 'critical' });
+    // Consumers: the rows' sum, as the hero says it.
+    expect(hero.numbers[3]!.value).toBe(
+      rowsPanel.rows.reduce((a, x) => a + (x.values[1]!.value ?? 0), 0),
+    );
+    const causes = page[4] as unknown as {
+      items: { id: string; share: number; link?: { id: string } }[];
+    };
+    expect(causes.items[0]).toMatchObject({ id: 'queue:orders', link: { id: 'orders' } });
+    expect(hero.cause[0]!.key).toBe('integrations.rabbitmq.page.causes.nobody.lost');
+    const drawer = (await tabOf(id)('queue&queue=orders')) as unknown as {
+      kind: string;
+      items?: { share: number }[];
+    }[];
+    expect(drawer[0]!.kind).toBe('causes');
+    expect(drawer[0]!.items![0]!.share).toBeCloseTo(causes.items[0]!.share, 6);
+    // The old queue page's address still answers (vhost and queue as before).
+    expect((await tabOf(id)('queue&vhost=%2F&queue=orders'))[0]!.kind).toBe('causes');
+    // The flow: queues in the middle, the lost consumer red on the right when the flows say so.
+    const flow = page[2] as unknown as { pairs: boolean; middle: { id: string }[] };
+    expect(flow.pairs).toBe(false);
+    expect(flow.middle.map((n) => n.id)).toContain('orders');
+
     // The badge follows the worst finding: critical on the page, in the list and over MCP,
     // with that finding as the reason it is.
     expect(d.application).toMatchObject({
