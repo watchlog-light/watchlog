@@ -6,6 +6,17 @@
 import { bigNumber, rowRate, rowSeconds } from './app-page';
 import { niceStep } from './units';
 
+/** Units whose labels keep decimals; any other is drawn as whole numbers. */
+const FRACTIONAL = new Set([
+  'seconds',
+  'per_second',
+  'ratio',
+  'bytes',
+  'bytes_per_second',
+  'cores',
+  'load',
+]);
+
 export interface Scale {
   y: (v: number) => number;
   ticks: { y: number; v: number; label: string }[];
@@ -53,16 +64,21 @@ export function plotScale(
     return { y, ticks: pick.map((v) => ({ v, y: y(v), label: tickLabel(v, o.unit) })), log: true };
   }
   const lo = o.fromZero || min <= max * 0.15 ? 0 : min * 0.9;
-  const step = niceStep(Math.max(max - lo, max * 0.01), 2);
+  // A unit drawn as whole numbers (a count, sessions) steps by 1 at least: "0, 0" or "1, 1, 0"
+  // were 0.25 and 0.5 rounded.
+  const whole = !FRACTIONAL.has(o.unit);
+  const step = Math.max(niceStep(Math.max(max - lo, max * 0.01), 2), whole ? 1 : 0);
   const first = Math.ceil(lo / step) * step;
   const ticks: number[] = [];
   for (let v = first; v <= max * 1.0001 && ticks.length < 4; v += step) ticks.push(v);
+  // Whole numbers below the top: one tick above it ("0, 1" for a count that peaks at 0.4).
+  if (whole && (ticks.at(-1) ?? 0) < max) ticks.push((ticks.at(-1) ?? first - step) + step);
   const hi = Math.max(max, ticks.at(-1) ?? max) * 1.04;
   const y = (v: number) => o.bottom - ((v - lo) / (hi - lo || 1)) * h;
   const shown = ticks.filter((v) => v > lo || o.fromZero).slice(-3);
-  return {
-    y,
-    ticks: (shown.length ? shown : [max]).map((v) => ({ v, y: y(v), label: tickLabel(v, o.unit) })),
-    log: false,
-  };
+  // Never the same label twice (a safety net for any unit's rounding).
+  const labelled = (shown.length ? shown : [max])
+    .map((v) => ({ v, y: y(v), label: tickLabel(v, o.unit) }))
+    .filter((t, i, all) => all.findIndex((x) => x.label === t.label) === i);
+  return { y, ticks: labelled, log: false };
 }

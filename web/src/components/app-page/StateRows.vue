@@ -41,7 +41,10 @@ const values = (r: Row) =>
 </script>
 
 <template>
-  <div class="rounded-[18px] bg-page-panel px-3 py-2.5 shadow-page-panel" data-testid="state-rows">
+  <div
+    class="@container rounded-[18px] bg-page-panel px-3 py-2.5 shadow-page-panel"
+    data-testid="state-rows"
+  >
     <p v-if="!panel.rows.length" class="px-2.5 py-3 text-14 text-page-muted">
       <!-- Why there are none and what fills it (the panel's missing or note: "the URLs need the
            access log"), else the definition's words. -->
@@ -64,7 +67,7 @@ const values = (r: Row) =>
         class="w-[38px] shrink-0 font-mono text-11 font-medium text-page-muted uppercase"
         >{{ r.method }}</span
       >
-      <!-- A name keeps at least min(16ch, 30%) of the row; the sparkline gives way first. -->
+      <!-- A name keeps at least min(16ch, 30%) of the row. -->
       <span class="min-w-[min(16ch,30%)] flex-auto truncate font-mono text-14 text-page-text"
         >{{ r.name
         }}<span v-if="r.sub" class="ml-2 font-sans text-12 text-page-muted">{{ r.sub }}</span></span
@@ -95,9 +98,13 @@ const values = (r: Row) =>
           >{{ rowSeconds(r.p95 ?? null) }}</span
         >
       </template>
-      <span class="flex min-w-0 shrink overflow-hidden max-lg:hidden">
-        <SparkLine :points="r.spark ?? []" :color="spark(r.severity)" />
-      </span>
+      <!-- Rows with their own numbers drop the trend line in a narrow section (a half-width pair),
+           so the name keeps its room; it never shrinks to a dash. -->
+      <SparkLine
+        :points="r.spark ?? []"
+        :color="spark(r.severity)"
+        :class="['max-lg:hidden', r.values ? '@max-[40rem]:hidden' : '']"
+      />
     </button>
     <button
       v-if="panel.more && panel.total"
