@@ -39,10 +39,20 @@ verdict() { # ok|fail, message
 # CI's paths-ignore: docs/** and **/*.md.
 docs_only() { ! git diff --name-only "$1" "$2" | grep -vE '^docs/|\.md$' | grep -q .; }
 
+# CI's runs on a commit. GitHub's head_sha filter can return nothing for several minutes
+# after a push (v1.7.0's gate failed so while CI was green on the commit), so the latest runs
+# are read too and matched here.
+runs_on() { # sha, limit
+  {
+    gh run list -R "$repo" --workflow ci.yml --commit "$1" -L "$2" --json headSha,status,conclusion,url
+    gh run list -R "$repo" --workflow ci.yml -L 100 --json headSha,status,conclusion,url
+  } | jq -s --arg sha "$1" --argjson n "$2" 'add | unique_by(.url) | map(select(.headSha == $sha)) | .[:$n]'
+}
+
 # The commit whose CI decides: <sha>, or the nearest earlier one past docs-only commits.
 c=$sha
 for _ in $(seq 1 50); do
-  [ "$(gh run list -R "$repo" --workflow ci.yml --commit "$c" -L 1 --json url --jq length)" -gt 0 ] && break
+  [ "$(runs_on "$c" 1 | jq length)" -gt 0 ] && break
   parent=$(git rev-parse -q --verify "$c^1") || verdict fail "CI never ran on $sha or any commit before it."
   docs_only "$parent" "$c" || verdict fail "CI never ran on $c, which changes more than docs. Run CI on it (workflow_dispatch) first."
   c=$parent
@@ -51,7 +61,7 @@ where=$([ "$c" = "$sha" ] && echo "$c" || echo "$c (the commits up to $sha chang
 
 deadline=$(($(date +%s) + wait_minutes * 60))
 while :; do
-  runs=$(gh run list -R "$repo" --workflow ci.yml --commit "$c" -L 20 --json status,conclusion,url)
+  runs=$(runs_on "$c" 20)
   [ "$(jq length <<<"$runs")" -gt 0 ] || verdict fail "CI never ran on $where."
   ok=$(jq -r '[.[] | select(.conclusion == "success")][0].url // empty' <<<"$runs")
   [ -n "$ok" ] && verdict ok "CI passed on $where: $ok"
