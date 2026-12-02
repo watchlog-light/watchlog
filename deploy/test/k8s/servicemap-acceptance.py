@@ -103,7 +103,12 @@ def main():
         settled = poll(lambda: (lambda now: now if all(now.get(k, {}).get("health") == "ok" for k in EXPECTED)
                                 else None)(edges_now()), 150, every=10) or edges_now()
         check("all demo edges are healthy", all(settled.get(k, {}).get("health") == "ok" for k in EXPECTED),
-              str({k: settled.get(k, {}).get("health") for k in EXPECTED}))
+              str({k: settled.get(k, {}).get("health") for k in EXPECTED})
+              # An edge that isn't ok: the numbers its health came from.
+              + "".join(f"\n      {k}: " + str({f: settled.get(k, {}).get(f) for f in (
+                  "connectionsPerSecond", "failedRatio", "failedLastMinute", "latencyMeanSeconds",
+                  "latencyP95Seconds", "http")})
+                  for k in EXPECTED if settled.get(k, {}).get("health") != "ok"))
         via = got[(W("Deployment", "frontend"), W("Deployment", "cart"), 9898)]
         check("ClusterIP connections are attributed through their Service", via["service"] == "cart", str(via))
 
