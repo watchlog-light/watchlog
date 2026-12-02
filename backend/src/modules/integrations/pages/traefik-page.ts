@@ -40,7 +40,7 @@ export const P = 'integrations.traefik.page';
  * Traefik's upstream, a host its site; a router goes by `group` until the route takes
  * `router` (a shared request, phases/apps-web.md).
  */
-export const TAB = { service: 'upstream', host: 'site', router: 'group' } as const;
+export const TAB = { service: 'service', host: 'host', router: 'router' } as const;
 const DAY = 86_400;
 /** Every rate and p95 on the page is over this window, the hero's and the sections' alike. */
 export const W = '5m';

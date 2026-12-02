@@ -714,18 +714,18 @@ export const traefikPage: IntegrationPage = {
     { id: 'connection', title: 'integrations.tabs.connection', panels: connectionTab },
     { id: 'page', title: 'integrations.traefik.tabs.page', panels: traefikOnePage, hidden: true },
     {
-      id: 'group',
+      id: 'router',
       title: 'integrations.traefik.tabs.router',
       panels: zoom(routerPage),
       hidden: true,
     },
     {
-      id: 'upstream',
+      id: 'service',
       title: 'integrations.traefik.tabs.service',
       panels: zoom(servicePage),
       hidden: true,
     },
-    { id: 'site', title: 'integrations.traefik.tabs.host', panels: zoom(hostPage), hidden: true },
+    { id: 'host', title: 'integrations.traefik.tabs.host', panels: zoom(hostPage), hidden: true },
   ],
 
   async listMetrics({ vm, scope, ids, now }) {

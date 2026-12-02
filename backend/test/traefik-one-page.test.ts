@@ -382,10 +382,10 @@ describe("Traefik's page on one scroll", () => {
     expect(causes.items[0]!.since).not.toBeNull();
 
     // The router's drawer starts with the same cause and the same share.
-    const drawer = await panels(id, 'group', `&group=${encodeURIComponent(RCART)}`);
+    const drawer = await panels(id, 'router', `&router=${encodeURIComponent(RCART)}`);
     const dc = kind<{ items: { id: string; share: number }[] }>(drawer, 'causes');
     expect(dc.items[0]).toMatchObject({ id: causes.items[0]!.id, share: causes.items[0]!.share });
-    const svc = await panels(id, 'upstream', `&upstream=${encodeURIComponent(CART)}`);
+    const svc = await panels(id, 'service', `&service=${encodeURIComponent(CART)}`);
     expect(kind<{ items: { id: string }[] }>(svc, 'causes').items[0]!.id).toBe(causes.items[0]!.id);
 
     // Every earlier tab is a view; Setup says what is read.
