@@ -212,6 +212,7 @@
         },
         "mem": {
           "fullIn": "full in {d} at the last hour’s growth",
+          "fullNow": "full: each new key evicts another, or fails under noeviction",
           "noTtl": "Keys without a TTL",
           "noTtlNote": "they stay until deleted or evicted"
         },
@@ -460,7 +461,7 @@
           "all": "All {n} prefixes",
           "noTtlGrowing": "no TTL · +{pt} pt",
           "growing": "+{pt} pt in 2 h",
-          "noTtl": "{pct}% without a TTL",
+          "noTtl": "{pct}% no TTL",
           "fine": "with a TTL"
         },
         "cards": {

@@ -853,10 +853,13 @@ export async function memoryTab(input: PageContext): Promise<Panel[]> {
                 max: maxB,
                 unit: 'bytes' as const,
                 warnAt: 0.9,
+                // At maxmemory (eviction keeps it a hair below): full, not "full in 0 s".
                 note:
-                  fullIn !== null
-                    ? { key: `${P}.mem.fullIn`, values: { d: duration(fullIn) } }
-                    : { key: `${D}.capacity.notGrowing` },
+                  u >= maxB * 0.99
+                    ? { key: `${P}.mem.fullNow` }
+                    : fullIn !== null
+                      ? { key: `${P}.mem.fullIn`, values: { d: duration(fullIn) } }
+                      : { key: `${D}.capacity.notGrowing` },
               },
             ]
           : []),
