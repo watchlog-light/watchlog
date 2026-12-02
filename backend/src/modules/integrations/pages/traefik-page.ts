@@ -779,7 +779,9 @@ async function markersOf(
       targets.set(`${b.workloadKind}/${b.namespace}/${b.name}`, s);
   }
   const t = ctx.row.target as { kind?: string; host?: string };
-  const host = t.kind === 'native' && t.host ? `Node/${t.host}` : null;
+  // On a server (a unit, a process group, a container or a Compose service): its server's
+  // events, as Nginx's page has them.
+  const host = t.kind !== 'workload' && t.host ? `Node/${t.host}` : null;
   const keys = [...targets.keys(), ...(host ? [host] : [])];
   const out: Marker[] = [];
   if (keys.length) {

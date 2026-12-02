@@ -780,7 +780,8 @@ async function markersOf(
   const targets = new Map<string, string>();
   if (t.kind === 'workload' && t.namespace && t.workload_kind && t.workload)
     targets.set(`${t.workload_kind}/${t.namespace}/${t.workload}`, t.workload);
-  if (t.kind === 'native' && t.host) targets.set(`Node/${t.host}`, t.host);
+  // On a server, whatever runs PHP-FPM (a unit, a container, a Compose service): its server's.
+  if (t.kind !== 'workload' && t.host) targets.set(`Node/${t.host}`, t.host);
   for (const d of dests)
     if (d.open?.kind === 'workload') {
       const [ns, kind, name] = d.open.id.split('/');
