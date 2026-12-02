@@ -263,10 +263,11 @@ describe("PHP-FPM's page on one scroll", () => {
 
     // 02: index.php first, in query(); 03: waiting on the database first, with since.
     const rows = kind<{
-      rows: { id: string; severity?: string; pill: { text: { key: string } } }[];
+      rows: { id: string; severity?: string; sub?: string; pill: { text: { key: string } } }[];
     }>(page, 'rows');
     expect(rows.rows[0]).toMatchObject({ id: 'index.php', severity: 'critical' });
-    expect(rows.rows[0]!.pill.text.key).toBe('integrations.php-fpm.page.slow.in.database');
+    expect(rows.rows[0]!.pill.text.key).toBe('integrations.php-fpm.page.slow.kind.database');
+    expect(rows.rows[0]!.sub).toMatch(/\(\)$/);
     const causes = kind<{ items: { id: string; share: number; since: number | null }[] }>(
       page,
       'causes',

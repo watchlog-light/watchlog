@@ -1010,9 +1010,10 @@ export function rowsOf(slow: SlowData, left: Left, src: Src): RowsPanel {
         return {
           id: top.script,
           name: top.script,
-          sub: top.pool,
+          // The function beside the name, its kind in the pill: short enough for a phone.
+          sub: `${top.fn}()`,
           pill: {
-            text: { key: `${S}.in.${top.kind}`, values: { fn: `${top.fn}()` } },
+            text: { key: `${S}.kind.${top.kind}` },
             ...(sev ? { severity: sev } : {}),
           },
           values: [
