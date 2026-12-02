@@ -144,29 +144,29 @@
           "textFull": "The workers hold {conns} connections to {name}, which is at its limit ({used} of {max}).",
           "quiet": "No worker is stuck: nothing slow, nothing stopped, nothing crashed.",
           "database": {
-            "title": "Waiting on the database {name}",
+            "title": "Waiting on the database",
             "titleAny": "Waiting on a database",
             "phrase": "slow log: in a database call",
             "short": "the database"
           },
           "network": {
-            "title": "Waiting on {name}",
+            "title": "Waiting on the network",
             "titleAny": "Waiting on the network",
             "phrase": "slow log: in a network call",
             "short": "the network"
           },
           "sleep": {
-            "title": "Sleeping in {fn}",
+            "title": "Sleeping",
             "phrase": "slow log: in sleep()",
             "short": "sleep"
           },
           "php": {
-            "title": "Busy in PHP ({fn})",
+            "title": "Busy in PHP",
             "phrase": "slow log: in PHP code",
             "short": "PHP"
           },
           "hold": {
-            "title": "Holding connections to {name}",
+            "title": "Holding connections",
             "text": "The workers hold {conns} connections to {name}.",
             "phrase": "open connections of the workers",
             "short": "connections"
@@ -184,7 +184,7 @@
             "short": "crashes"
           },
           "children": {
-            "title": "Pool {name} reached pm.max_children",
+            "title": "The pool reached pm.max_children",
             "text": "Reached {n} times; the limit is {of}.",
             "phrase": "server reached pm.max_children setting",
             "short": "max_children"
