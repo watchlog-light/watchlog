@@ -99,7 +99,8 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
    `numbers` (each with its unit, an optional "of" and "usually …"). A healthy page has the same
    four numbers and no red.
 3. **The chart** (`chart`). It has `views`, each with its unit, series (`stacked`, `gradient`,
-   `right` for a line on its own scale), `totalKey` for the tooltip's total and `emptyKey` for
+   `right` for a line on its own scale; named by `nameKey`, or by `name` when the data names it: a
+   queue, a consumer group), `totalKey` for the tooltip's total and `emptyKey` for
    what to set up. `markers` are drawn as pills: `rollout`, `reload` or `event` (red when warning
    or critical, except a reload). Every view has a value axis. A drag chooses the period that
    every section and drawer follows (`?from=&to=`; in the backend, wrap a tab in `zoom()` from
