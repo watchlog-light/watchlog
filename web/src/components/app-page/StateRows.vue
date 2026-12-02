@@ -26,8 +26,8 @@ function cell(v: { value: number | null; unit: string }): string {
   if (v.value === null) return '–';
   if (v.unit === 'per_second') return rowRate(v.value);
   if (v.unit === 'seconds') return rowSeconds(v.value);
-  const b = bigNumber(v.value, v.unit === 'bytes' ? 'bytes_per_second' : v.unit);
-  return v.unit === 'bytes' ? `${b.n}${b.u.replace('/s', '')}` : `${b.n}${b.u}`;
+  const b = bigNumber(v.value, v.unit);
+  return `${b.n}${b.u}`;
 }
 const values = (r: Row) =>
   (r.values ?? []).map((v, i, all) => ({
@@ -43,7 +43,12 @@ const values = (r: Row) =>
 <template>
   <div class="rounded-[18px] bg-page-panel px-3 py-2.5 shadow-page-panel" data-testid="state-rows">
     <p v-if="!panel.rows.length" class="px-2.5 py-3 text-14 text-page-muted">
-      {{ $t(noneKey ?? 'appPage.rows.none') }}
+      <!-- Why there are none and what fills it (the panel's missing or note: "the URLs need the
+           access log"), else the definition's words. -->
+      <template v-if="panel.missing ?? panel.note">{{
+        $t((panel.missing ?? panel.note)!.key, (panel.missing ?? panel.note)!.values ?? {})
+      }}</template>
+      <template v-else>{{ $t(noneKey ?? 'appPage.rows.none') }}</template>
     </p>
     <button
       v-for="r in panel.rows"
