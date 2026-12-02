@@ -176,21 +176,25 @@ export function backendLink(b: TraefikService['backend']): Link | undefined {
   return undefined;
 }
 
-export async function flowOf(ctx: PageContext, src: Src): Promise<Flow> {
+export async function flowOf(
+  ctx: PageContext,
+  src: Src,
+  svcOf: Map<string, string> = new Map(),
+): Promise<Flow> {
   if (src.log) {
-    const hosts = await instant(
-      ctx,
-      `sum by (site, upstream, class) (rate(watchlog_traefik_site_upstream_requests_total{${src.log}}[${W}]))`,
+    // By router too, so a 503 without its service name is drawn to its router's service.
+    const routes = withRouterServices(
+      await instant(
+        ctx,
+        `sum by (site, router, upstream, class) (rate(watchlog_traefik_route_requests_total{${src.log}}[${W}]))`,
+      ),
+      svcOf,
     );
-    if (hosts.some((r) => r.labels.site && r.labels.site !== '-'))
+    if (routes.some((r) => r.labels.site && r.labels.site !== '-'))
       return {
         left: 'hosts',
-        pairs: pairsOf(hosts, 'site', 'upstream', (r) => r.labels.class === '5xx'),
+        pairs: pairsOf(routes, 'site', 'upstream', (r) => r.labels.class === '5xx'),
       };
-    const routes = await instant(
-      ctx,
-      `sum by (router, upstream, class) (rate(watchlog_traefik_route_requests_total{${src.log}}[${W}]))`,
-    );
     return {
       left: 'routers',
       pairs: pairsOf(routes, 'router', 'upstream', (r) => r.labels.class === '5xx'),
@@ -225,6 +229,45 @@ function pairsOf(
     m.set(k, p);
   }
   return [...m.values()].filter((p) => p.value > 0);
+}
+
+/**
+ * Each router's service, from the log lines that named it (or Traefik's metrics). While a
+ * service has no server up, Traefik's 503 lines have no ServiceName, so a reader that started
+ * then never learns it: those lines carry upstream "-" and the router alone says whose they are.
+ */
+export async function routerServicesOf(ctx: PageContext, src: Src): Promise<Map<string, string>> {
+  const [log, met] = await Promise.all([
+    src.log
+      ? instant(
+          ctx,
+          `count by (router, upstream) (last_over_time(watchlog_traefik_route_requests_total{${src.log},upstream!="-"}[1d]))`,
+        )
+      : Promise.resolve([] as QuerySeries[]),
+    src.metrics
+      ? instant(
+          ctx,
+          `count by (router, traefik_service) (last_over_time(traefik_router_requests_total{${src.s}}[1d]))`,
+        )
+      : Promise.resolve([] as QuerySeries[]),
+  ]);
+  const seen = new Map<string, Set<string>>();
+  for (const r of [...log, ...met]) {
+    const router = r.labels.router;
+    const svc = r.labels.upstream ?? r.labels.traefik_service;
+    if (!router || router === '-' || !svc || svc === '-') continue;
+    seen.set(router, (seen.get(router) ?? new Set()).add(svc));
+  }
+  // Only a router with one service: a weighted or mirrored router can't be told apart.
+  return new Map([...seen].filter(([, s]) => s.size === 1).map(([r, s]) => [r, [...s][0]!]));
+}
+
+/** Rows whose upstream is "-" take their router's service when it is known. */
+export function withRouterServices(rows: QuerySeries[], svcOf: Map<string, string>): QuerySeries[] {
+  return rows.map((r) => {
+    const svc = r.labels.upstream === '-' && r.labels.router ? svcOf.get(r.labels.router) : null;
+    return svc ? { ...r, labels: { ...r.labels, upstream: svc } } : r;
+  });
 }
 
 /** Every service: the flow's numbers, its servers (metrics) and its backend. */
@@ -312,7 +355,7 @@ async function answeredOf(ctx: PageContext, src: Src): Promise<Map<string, numbe
 }
 
 export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
-  const [reqs, p95] = await Promise.all([
+  const [reqs, p95, svcOf] = await Promise.all([
     src.log
       ? instant(
           ctx,
@@ -331,6 +374,7 @@ export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
           ctx,
           quantileExpr(0.95, `traefik_router_request_duration_seconds_bucket{${src.s}}`, 'router'),
         ),
+    routerServicesOf(ctx, src),
   ]);
   const m = new Map<string, Router>();
   for (const r of reqs) {
@@ -342,6 +386,8 @@ export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
     if (r.labels.class === '5xx' || /^5/.test(r.labels.code ?? '')) x.failed += y;
     const svc = r.labels.upstream ?? r.labels.traefik_service;
     if (svc && svc !== '-' && y > 0) x.service = svc;
+    // Every line "-" while its service has no server up: the router's earlier lines name it.
+    x.service ??= svcOf.get(name) ?? null;
     m.set(name, x);
   }
   for (const r of p95) {
@@ -362,13 +408,14 @@ export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
 export async function traefikOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
   const src = await sourceOf(ctx);
-  const flow = await flowOf(ctx, src);
+  const svcOf = await routerServicesOf(ctx, src);
+  const flow = await flowOf(ctx, src, svcOf);
   const [svcs, routers, chart, head, fails, cards] = await Promise.all([
     servicesOf(ctx, src, flow),
     routersOf(ctx, src),
     chartQueries(ctx, src),
     headOf(ctx, src),
-    failuresOf(ctx, src),
+    failuresOf(ctx, src, svcOf),
     cardQueries(ctx, src),
   ]);
   const markers = await markersOf(ctx, src, svcs, chart.reloads);
@@ -955,19 +1002,23 @@ export interface Fail {
 }
 
 /** Failed requests by service and kind, over the window: one source for the hero, 03 and drawers. */
-export async function failuresOf(ctx: PageContext, src: Src): Promise<Fail[]> {
+export async function failuresOf(
+  ctx: PageContext,
+  src: Src,
+  svcOf: Map<string, string> = new Map(),
+): Promise<Fail[]> {
   const w = windowOf(ctx.range, ctx.now);
   const R = `${ctx.range}s`;
   if (src.log) {
     const L = src.log;
-    const [ans, ansR, tries, triesR] = await Promise.all([
+    const [ansRaw, ansRRaw, tries, triesR] = await Promise.all([
       instant(
         ctx,
-        `sum by (upstream, code) (increase(watchlog_traefik_answered_total{${L},code=~"5.."}[${R}]))`,
+        `sum by (router, upstream, code) (increase(watchlog_traefik_answered_total{${L},code=~"5.."}[${R}]))`,
       ),
       range(
         ctx,
-        `sum by (upstream, code) (increase(watchlog_traefik_answered_total{${L},code=~"5.."}[${w.step}s]))`,
+        `sum by (router, upstream, code) (increase(watchlog_traefik_answered_total{${L},code=~"5.."}[${w.step}s]))`,
       ),
       instant(
         ctx,
@@ -978,6 +1029,9 @@ export async function failuresOf(ctx: PageContext, src: Src): Promise<Fail[]> {
         `sum by (upstream, outcome) (increase(watchlog_traefik_upstream_server_tries_total{${L},outcome=~"5xx|failed|timeout"}[${w.step}s]))`,
       ),
     ]);
+    // A 503 line without its service is its router's service's (see routerServicesOf).
+    const ans = byUpstreamCode(withRouterServices(ansRaw, svcOf));
+    const ansR = byUpstreamCode(withRouterServices(ansRRaw, svcOf));
     const out: Fail[] = [];
     for (const r of ans) {
       const svc = r.labels.upstream ?? '-';
@@ -1061,6 +1115,19 @@ export async function failuresOf(ctx: PageContext, src: Src): Promise<Fail[]> {
     });
   }
   return out.filter((f) => f.count >= 0.5);
+}
+
+/** Rows summed by (upstream, code), the router dropped: their points added up. */
+function byUpstreamCode(rows: QuerySeries[]): QuerySeries[] {
+  const m = new Map<string, QuerySeries[]>();
+  for (const r of rows) {
+    const k = `${r.labels.upstream ?? '-'}\u0000${r.labels.code ?? ''}`;
+    m.set(k, [...(m.get(k) ?? []), r]);
+  }
+  return [...m.values()].map((rs) => ({
+    labels: { upstream: rs[0]!.labels.upstream ?? '-', code: rs[0]!.labels.code ?? '' },
+    points: sumPoints(rs),
+  }));
 }
 
 const CAUSE_SEVERITY: Record<CauseKind, Severity> = {

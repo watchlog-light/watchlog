@@ -16,6 +16,7 @@ import {
   pct,
   ROUTER,
   quantileExpr,
+  routerServicesOf,
   routersOf,
   servicesOf,
   short,
@@ -53,8 +54,12 @@ const relabel = (expr: string) =>
 /** The page's failures for one service, with the page's shares. */
 async function causesFor(ctx: PageContext, src: Src, service: string | null): Promise<Panel[]> {
   if (!service) return [];
-  const flow = await flowOf(ctx, src);
-  const [fails, svcs] = await Promise.all([failuresOf(ctx, src), servicesOf(ctx, src, flow)]);
+  const svcOf = await routerServicesOf(ctx, src);
+  const flow = await flowOf(ctx, src, svcOf);
+  const [fails, svcs] = await Promise.all([
+    failuresOf(ctx, src, svcOf),
+    servicesOf(ctx, src, flow),
+  ]);
   const all = causesOf(fails, svcs);
   const items = all.items.filter((i) => i.id.endsWith(`:${service}`));
   return items.length ? [{ ...all, items }] : [];
@@ -208,7 +213,7 @@ function patternTable(
 export async function servicePage(ctx: PageContext): Promise<Panel[]> {
   const name = ctx.params?.[TAB.service] ?? '';
   const src = await sourceOf(ctx);
-  const flow = await flowOf(ctx, src);
+  const flow = await flowOf(ctx, src, await routerServicesOf(ctx, src));
   const svcs = await servicesOf(ctx, src, flow);
   const s = svcs.find((x) => x.name === name);
   const N = q(name);
@@ -423,7 +428,9 @@ export async function hostPage(ctx: PageContext): Promise<Panel[]> {
       ctx,
       `max by (site, pattern) (max_over_time(watchlog_traefik_pattern_seconds{${src.log},site=${H},quantile="0.95"}[${W}]))`,
     ),
-    flowOf(ctx, src).then((f) => servicesOf(ctx, src, f)),
+    routerServicesOf(ctx, src)
+      .then((m) => flowOf(ctx, src, m))
+      .then((f) => servicesOf(ctx, src, f)),
   ]);
   let rps = 0;
   let failed = 0;

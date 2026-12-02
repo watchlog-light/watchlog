@@ -202,16 +202,24 @@ async function traefikData(clusterId: string, id: string, broken: boolean, workl
       { ...o, site, router: RWEB, upstream: WEB, class: '2xx' },
       (i) => i * 30,
     ),
+    // Traefik's 503 lines without a server name no service: the reader writes "-", and the
+    // router's earlier lines say whose they are.
     write(
       clusterId,
       'watchlog_traefik_route_requests_total',
-      { ...o, site, router: RCART, upstream: CART, class: '5xx' },
+      { ...o, site, router: RCART, upstream: CART, class: '2xx' },
+      (i) => (i < DOWN_AT || !broken ? i * 5 : DOWN_AT * 5),
+    ),
+    write(
+      clusterId,
+      'watchlog_traefik_route_requests_total',
+      { ...o, site, router: RCART, upstream: '-', class: '5xx' },
       bad,
     ),
     write(
       clusterId,
       'watchlog_traefik_answered_total',
-      { ...o, router: RCART, upstream: CART, code: '503' },
+      { ...o, router: RCART, upstream: '-', code: '503' },
       bad,
     ),
     write(
