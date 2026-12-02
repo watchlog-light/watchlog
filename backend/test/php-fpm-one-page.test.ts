@@ -6,6 +6,7 @@
 // sentence, the flow's red nodes, the first slow script, the first cause and the pool's drawer,
 // with the same numbers, on Kubernetes; a server's PHP-FPM, healthy, is calm.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   TEST_VM_URL,
@@ -208,6 +209,24 @@ describe("PHP-FPM's page on one scroll", () => {
     await write(k8s.id, 'watchlog_mysql_threads_connected', dbs, (i) => (i >= FULL_AT ? 6 : 2));
     await write(k8s.id, 'watchlog_mysql_setting', { ...dbs, name: 'max_connections' }, () => 6);
     await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    // The release before the queue began, and the fix after: only the release is red.
+    const queueAt = NOW - 30 * MIN + FULL_AT * 15_000;
+    for (const [at, title] of [
+      [queueAt - 60_000, 'storefront 5.2.0 rolled out'],
+      [NOW - MIN, 'storefront 5.2.1 rolled out: the lock is taken after pricing'],
+    ] as const)
+      await ctx.db
+        .insertInto('change_markers')
+        .values({
+          id: newId(),
+          cluster_id: k8s.id,
+          ts: new Date(at),
+          kind: 'external',
+          target: 'Deployment/shop/storefront',
+          namespace: 'shop',
+          details: JSON.stringify({ title }),
+        })
+        .execute();
 
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.onePage).toBe(true);
@@ -232,6 +251,21 @@ describe("PHP-FPM's page on one scroll", () => {
     });
     expect(hero.cause?.map((c) => c.key)).toContain('integrations.php-fpm.page.hero.holdFull');
     expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/StatefulSet/mysql' });
+    expect(hero.cause?.at(-1)).toMatchObject({
+      key: 'integrations.php-fpm.page.hero.sinceAfter',
+      values: { change: 'storefront 5.2.0 rolled out' },
+    });
+    const pills = (
+      page.find((p) => p.kind === 'chart') as unknown as {
+        markers: { kind: string; text: { values: { title?: string } }; severity?: string }[];
+      }
+    ).markers
+      .filter((m) => m.kind === 'rollout')
+      .map((m) => [m.text.values.title, m.severity]);
+    expect(pills).toEqual([
+      ['storefront 5.2.0 rolled out', 'critical'],
+      ['storefront 5.2.1 rolled out: the lock is taken after pricing', 'info'],
+    ]);
 
     // One source per number: the hero's are the chart's last points.
     const chart = kind<{

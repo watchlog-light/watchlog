@@ -424,10 +424,14 @@ export async function traefikOnePage(input: PageContext): Promise<Panel[]> {
     failuresOf(ctx, src, svcOf),
     cardQueries(ctx, src),
   ]);
-  const markers = await markersOf(ctx, src, svcs, chart.reloads);
+  const causes = causesOf(fails, svcs);
+  const markers = withCause(
+    await markersOf(ctx, src, svcs, chart.reloads),
+    causes.items[0]?.since ?? null,
+    causes.items[0]?.severity,
+  );
   const sankey = sankeyOf(flow, svcs, src);
   const p95 = lastPoint(chart.p95[0]?.points ?? []);
-  const causes = causesOf(fails, svcs);
   return [
     heroOf(ctx, { ...head, p95 }, svcs, sankey, causes, markers, cards),
     chartOf(chart, markers, src),
@@ -618,6 +622,17 @@ export function changeBefore(since: number, markers: Marker[]): Marker | undefin
     .sort((a, b) => b.at - a.at)[0];
 }
 
+/** The change the hero names (changeBefore the top cause's since) takes the cause's severity. */
+export function withCause(
+  markers: Marker[],
+  since: number | null,
+  severity: Severity | undefined,
+): Marker[] {
+  const change = since === null ? undefined : changeBefore(since, markers);
+  if (!change || !severity || severity === 'ok' || severity === 'info') return markers;
+  return markers.map((m) => (m === change ? { ...m, severity } : m));
+}
+
 const markerWords = (m: Marker): string =>
   typeof m.text.values?.title === 'string'
     ? m.text.values.title
@@ -792,7 +807,8 @@ async function markersOf(
           r.kind === 'external' && d?.title
             ? { key: `${P}.marker.event`, values: { title: d.title, at } }
             : { key: `${P}.marker.rollout`, values: { name: s?.label ?? r.target, at } },
-        severity: s?.down || s?.severity === 'critical' ? 'critical' : 'info',
+        // Calm until the hero names it: a fix after the break must never read red.
+        severity: 'info',
       });
     }
   }

@@ -385,10 +385,23 @@ export async function phpFpmOnePage(input: PageContext): Promise<Panel[]> {
     cardQueries(ctx, src),
   ]);
   const markers = await markersOf(ctx, src, chart, dests);
-  const chartPanel = chartOf(chart, markers);
   const causes = causesOf(pools, dests, slow);
+  // The change that explains the trouble is the one red pill; a later fix stays calm.
+  const plain = chartOf(chart, markers);
+  const since = troubleSince(plain, pools, causes);
+  const change = since === null ? undefined : changeBefore(since, markers);
+  const sev = pools[0]?.severity;
+  const chartPanel =
+    change && sev
+      ? {
+          ...plain,
+          markers: plain.markers.map((m) =>
+            m.at === change.at && m.text.key === change.text.key ? { ...m, severity: sev } : m,
+          ),
+        }
+      : plain;
   return [
-    heroOf(chartPanel, pools, dests, causes, slow, src),
+    heroOf(chartPanel, pools, dests, causes, slow, src, change),
     chartPanel,
     sankeyOf(flowIn, pools, dests, src),
     rowsOf(slow, flowIn, src),
@@ -403,6 +416,24 @@ type Marker = ChartPanel['markers'][number];
 
 const seriesOf = (chart: ChartPanel, view: string, id: string) =>
   chart.views.find((x) => x.id === view)?.series.find((s) => s.id === id)?.points ?? [];
+
+/** When the pool's trouble began: requests waiting, else the top cause. */
+function troubleSince(chart: ChartPanel, pools: Pool[], causes: CausesPanel): number | null {
+  if (!pools[0]?.severity) return null;
+  return sinceOf(seriesOf(chart, 'workers', 'queue')) ?? causes.items[0]?.since ?? null;
+}
+
+/** The rollout nearest before the trouble began (30 minutes), else none: never an unrelated one. */
+export function changeBefore(since: number, markers: Marker[]): Marker | undefined {
+  return markers
+    .filter((m) => m.kind === 'rollout' && m.at <= since + 120 && m.at >= since - 1800)
+    .sort((a, b) => b.at - a.at)[0];
+}
+
+const markerWords = (m: Marker): string =>
+  typeof m.text.values?.title === 'string'
+    ? m.text.values.title
+    : `${String(m.text.values?.name ?? '')} rolled out`;
 
 /** The first moment of the window from which a series stays above zero. */
 export function sinceOf(points: Point[]): number | null {
@@ -421,6 +452,7 @@ export function heroOf(
   causes: CausesPanel,
   slow: SlowData,
   src: Src,
+  change?: Marker,
 ): HeroPanel {
   const H = P + '.hero';
   // The numbers are the chart's last points: Workers (busy, all), Requests, Request time.
@@ -515,19 +547,26 @@ export function heroOf(
       });
     return out;
   };
+  const since = troubleSince(chart, pools, causes);
+  const sinceLine = (): Text[] =>
+    since === null
+      ? []
+      : change
+        ? [
+            {
+              key: `${H}.sinceAfter`,
+              values: { at: since, change: markerWords(change), changeAt: change.at },
+            },
+          ]
+        : [{ key: `${H}.since`, values: { at: since } }];
   if (worst?.severity === 'critical') {
-    const since = sinceOf(seriesOf(chart, 'workers', 'queue')) ?? top?.since ?? null;
     const d = dests.find((x) => x.pool === worst.name || x.pool === null);
     return {
       ...base,
       kind: 'hero',
       severity: 'critical',
       sentence: { key: `${H}.outOfWorkers`, values: { name: worst.name } },
-      cause: [
-        allBusy(worst),
-        ...waitLine(worst),
-        ...(since ? [{ key: `${H}.since`, values: { at: since } }] : []),
-      ],
+      cause: [allBusy(worst), ...waitLine(worst), ...sinceLine()],
       target: 'causes',
       ...(d?.open ? { open: d.open } : {}),
       numbers,
@@ -542,7 +581,7 @@ export function heroOf(
       kind: 'hero',
       severity: 'warning',
       sentence: { key: `${H}.nearlyOut`, values: { name: worst.name } },
-      cause: [allBusy(worst), ...waitLine(worst)],
+      cause: [allBusy(worst), ...waitLine(worst), ...sinceLine()],
       target: 'causes',
       ...(dWorst?.open ? { open: dWorst.open } : {}),
       numbers,

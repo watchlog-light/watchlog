@@ -344,6 +344,23 @@ describe("Traefik's page on one scroll", () => {
     await service(k8s.id, 'shop', 'storefront', 2);
     const id = await traefikApp(k8s);
     await traefikData(k8s.id, id, true);
+    // The break's event before the 503s began, and the fix's after: only the break is red.
+    for (const [ago, title] of [
+      [11, 'cart 2.4.0 rolled out'],
+      [2, 'cart 2.4.1 rolled out: ready again'],
+    ] as const)
+      await ctx.db
+        .insertInto('change_markers')
+        .values({
+          id: newId(),
+          cluster_id: k8s.id,
+          ts: new Date(NOW - ago * MIN),
+          kind: 'external',
+          target: 'Deployment/shop/cart',
+          namespace: 'shop',
+          details: JSON.stringify({ title }),
+        })
+        .execute();
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.onePage).toBe(true);
 
@@ -386,6 +403,19 @@ describe("Traefik's page on one scroll", () => {
       views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
     }>(page, 'chart');
     expect(chart.views.map((x) => x.id)).toEqual(['status', 'latency', 'bandwidth', 'connections']);
+    const pills = (
+      page.find((p) => p.kind === 'chart') as unknown as {
+        markers: { text: { values: { title?: string } }; severity?: string }[];
+      }
+    ).markers.map((m) => [m.text.values.title, m.severity]);
+    expect(pills).toEqual([
+      ['cart 2.4.0 rolled out', 'critical'],
+      ['cart 2.4.1 rolled out: ready again', 'info'],
+    ]);
+    expect(hero.cause?.at(-1)).toMatchObject({
+      key: 'integrations.traefik.page.hero.sinceAfter',
+      values: { change: 'cart 2.4.0 rolled out' },
+    });
     const p95Line = chart.views[0]!.series.find((x) => x.id === 'p95')!.points;
     const p95 = hero.numbers.find((n) => n.id === 'p95')!.value;
     expect(p95).toBe([...p95Line].reverse().find((p) => p[1] !== null)?.[1] ?? null);
