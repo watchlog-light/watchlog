@@ -1428,7 +1428,8 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
     : !hasStatements || !hasPairs
       ? "UPDATE performance_schema.setup_consumers SET ENABLED = 'YES'\n  WHERE NAME IN ('events_statements_current', 'events_statements_history', 'statements_digest');"
       : !hasTables
-        ? "GRANT SELECT ON performance_schema.* TO 'watchlog'@'%';"
+        ? // The sizes and full scans come from InnoDB's persistent statistics.
+          "GRANT SELECT ON mysql.innodb_table_stats TO 'watchlog'@'%';"
         : null;
   return [
     {
