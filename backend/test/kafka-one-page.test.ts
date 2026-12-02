@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Kafka's page on one scroll (1.7, docs/dev/application-page.md): the hero, the chart's four
+// views, the flow, the groups, why it lags and the cards from the collector's series; one
+// source per number (the hero's numbers are the chart's lines at their end; the hero, the
+// causes, the rows and the group's drawer say the same cause); a group's time behind from
+// the topic's end offsets; broken on a Docker host, calm on Kubernetes.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
