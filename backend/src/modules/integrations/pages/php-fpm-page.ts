@@ -1070,6 +1070,7 @@ export function causesOf(pools: Pool[], dests: Dest[], slow: SlowData): CausesPa
   const terminated = slow.events.terminated ?? 0;
   const crashed = (slow.events.crashed ?? 0) + (slow.events.killed ?? 0);
   const total = [...kinds.values()].reduce((s, k) => s + k.n, 0) + terminated + crashed;
+  const outOfWorkers = pools.some((p) => p.severity === 'critical');
   for (const [kind, k] of [...kinds.entries()].sort((a, b) => b[1].n - a[1].n)) {
     const fn = [...k.fn.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
     const d =
@@ -1082,7 +1083,14 @@ export function causesOf(pools: Pool[], dests: Dest[], slow: SlowData): CausesPa
     items.push({
       id: `${kind}:${d?.label ?? fn}`,
       share: total ? k.n / total : 0,
-      title: { key: `${C}.${kind}.title`, values: { name: d?.label ?? '', fn: `${fn}()` } },
+      // Without a destination (no agent data, or none held open) the title names no one.
+      title: {
+        key:
+          d || (kind !== 'database' && kind !== 'network')
+            ? `${C}.${kind}.title`
+            : `${C}.${kind}.titleAny`,
+        values: { name: d?.label ?? '', fn: `${fn}()` },
+      },
       text: {
         key: d ? (full ? `${C}.textFull` : `${C}.textHold`) : `${C}.text`,
         values: {
@@ -1097,7 +1105,9 @@ export function causesOf(pools: Pool[], dests: Dest[], slow: SlowData): CausesPa
       phrase: `${C}.${kind}.phrase`,
       perMinute: null,
       since: k.since,
-      severity: full || (total && k.n / total >= 0.5) ? 'critical' : 'warning',
+      // Critical while it hurts: a pool out of workers or a database at its limit. Slow
+      // requests on their own, earlier in the range, are a warning.
+      severity: full || (outOfWorkers && total && k.n / total >= 0.5) ? 'critical' : 'warning',
       ...(d?.open ? { link: d.open } : {}),
     });
   }
