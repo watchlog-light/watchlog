@@ -5,7 +5,8 @@
 # may write it) and MariaDB (orders-db, max_connections 9). For BROKEN_SECONDS (20 min) after
 # HEALTHY_SECONDS (10 min) every checkout holds its stock lock for 2 s, so the workers pile up
 # in PDOStatement->execute() holding their connections; the shopper records the cause as a
-# change event at each turn when EVENTS_URL and EVENTS_TOKEN are set.
+# change event at each turn when EVENTS_URL and EVENTS_TOKEN are set, about the server
+# EVENTS_SERVER names (its name in WatchLog) when it is set.
 # STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
 # HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
 #
@@ -49,6 +50,7 @@ services:
       STORY_START: '${STORY_START:-0}'
       EVENTS_URL: ${EVENTS_URL:-}
       EVENTS_TOKEN: ${EVENTS_TOKEN:-}
+      EVENTS_SERVER: ${EVENTS_SERVER:-}
     configs: [{ source: shopper, target: /shopper.py }]
     mem_limit: 64m
 configs:
@@ -142,7 +144,10 @@ configs:
           url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')
           if not url or not token:
               return
-          body = json.dumps({'title': title, 'kind': 'deploy', 'workload': workload}).encode()
+          # On a fleet an event is about a server: EVENTS_SERVER, the host's name in WatchLog.
+          server = os.environ.get('EVENTS_SERVER')
+          about = {'server': server} if server else {'workload': workload}
+          body = json.dumps({'title': title, 'kind': 'deploy', **about}).encode()
           req = urllib.request.Request(url + '/api/v1/events', body, {
               'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
           try:
