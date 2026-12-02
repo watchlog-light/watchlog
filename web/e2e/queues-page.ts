@@ -42,6 +42,12 @@ async function layoutOk(page: Page, where: string) {
   expect(problems, report(where, page.viewportSize()?.width ?? 0, problems)).toEqual([]);
 }
 const drawer = (page: Page) => page.getByTestId('drawer');
+/** The drawer open with its panels in, not the grey block that stands in while they load. */
+async function drawerLoaded(page: Page, wide?: boolean) {
+  await expect(drawer(page)).toBeVisible();
+  if (wide) await expect(drawer(page)).toHaveAttribute('data-wide', 'true');
+  await expect(drawer(page).locator('[role="status"]')).toHaveCount(0, { timeout: 15_000 });
+}
 
 export function queuesPageSpec(s: QueuesPageSpec) {
   const shot = async (page: Page, name: string, width: number) => {
@@ -71,7 +77,10 @@ export function queuesPageSpec(s: QueuesPageSpec) {
       for (const v of [...s.views.slice(1), s.views[0]!]) {
         await page.getByTestId(`chart-view-${v}`).click();
         await expect(page.getByTestId('views-chart')).toHaveAttribute('data-view', v);
-        await expect(page.getByTestId('chart-plot')).toBeVisible();
+        // A view with nothing to draw says why ("every partition had its leader").
+        await expect(
+          page.getByTestId('chart-plot').or(page.getByTestId('chart-empty')),
+        ).toBeVisible();
         if (width === 1440) await shot(page, `view-${v}`, width);
       }
 
@@ -86,7 +95,7 @@ export function queuesPageSpec(s: QueuesPageSpec) {
       const row = page.getByTestId('state-row').first();
       await row.scrollIntoViewIfNeeded();
       await row.click();
-      await expect(drawer(page)).toBeVisible();
+      await drawerLoaded(page);
       await expect(page).toHaveURL(new RegExp(`open=${s.rowItem}(%3A|:)`));
       const chart = drawer(page).getByTestId('drawer-chart').first();
       await expect(chart).toBeVisible();
@@ -107,7 +116,7 @@ export function queuesPageSpec(s: QueuesPageSpec) {
 
       // A card opens its view in a wide drawer; a flow node opens its drawer.
       await page.getByTestId('summary-card').first().click();
-      await expect(drawer(page)).toHaveAttribute('data-wide', 'true');
+      await drawerLoaded(page, true);
       await layoutOk(page, 'card drawer');
       await shot(page, 'drawer-card', width);
       await page.keyboard.press('Escape');
@@ -116,7 +125,7 @@ export function queuesPageSpec(s: QueuesPageSpec) {
         .first();
       if (await node.count()) {
         await node.click();
-        await expect(drawer(page)).toBeVisible();
+        await drawerLoaded(page);
         await layoutOk(page, 'flow drawer');
         await shot(page, 'drawer-flow', width);
         await page.keyboard.press('Escape');

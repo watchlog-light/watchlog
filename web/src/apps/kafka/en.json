@@ -186,7 +186,8 @@
           "inTrouble": "in trouble",
           "offline": "without a leader",
           "underMin": "under min ISR",
-          "under": "under-replicated"
+          "under": "under-replicated",
+          "healthNone": "Every partition had its leader and all its replicas in this range."
         },
         "marker": {
           "member_left": "{name} left {group}",
