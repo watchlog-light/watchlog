@@ -812,6 +812,10 @@ export function chartOf(d: KafkaData, markers: ChartPanel['markers']): ChartPane
         titleKey: `${P}.chart.health`,
         unit: 'count',
         totalKey: `${P}.chart.inTrouble`,
+        // No partition in trouble the whole range says so, not "no data".
+        ...([d.offline, d.under, d.underMin].some((pts) => pts.some((x) => (x[1] ?? 0) > 0))
+          ? {}
+          : { emptyKey: `${P}.chart.healthNone` }),
         series: [
           {
             id: 'offline',
