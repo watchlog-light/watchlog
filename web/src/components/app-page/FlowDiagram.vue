@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { rowRate } from '@/lib/app-page';
+import { bigNumber, rowRate } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Who uses what (1.6, ADR-252; the design NginxNew; three columns since 1.7): from each source on
@@ -46,8 +46,21 @@ const nodesOf = (side: Side): Node[] => props.panel[side] ?? [];
 
 const name = (n: Node) => (n.nameKey ? t(n.nameKey) : n.name);
 const sub = (n: Node) => t(n.text.key, n.text.values ?? {});
-const fmtValue = (v: number) =>
-  props.panel.unit === 'per_second' ? rowRate(v) : v.toLocaleString('en');
+const fmtValue = (v: number) => {
+  const unit = props.panel.unit;
+  if (unit === 'per_second') return rowRate(v);
+  // A share of the database's time reads "61%", bytes and durations in their units.
+  if (unit === 'ratio' || unit === 'bytes' || unit === 'bytes_per_second' || unit === 'seconds') {
+    const b = bigNumber(v, unit);
+    return `${b.n}${b.u}`;
+  }
+  return v.toLocaleString('en');
+};
+/** A label cut to the room its column has: an SVG text neither wraps nor stops at the card. */
+const fit = (text: string, room: number, size: number, bold = false) => {
+  const max = Math.max(4, Math.floor(room / (size * (bold ? 0.6 : 0.55))));
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+};
 
 const PAD = 21;
 const MIN_SLOT = 40;
@@ -293,6 +306,7 @@ function openRibbon(i: number) {
             rx="3"
             :style="{ fill: barColor(o.n, 'left') }"
           />
+          <title>{{ name(o.n) }} · {{ sub(o.n) }}</title>
           <text
             :x="x1 - 22"
             :y="o.mid - 2"
@@ -301,7 +315,7 @@ function openRibbon(i: number) {
             font-weight="600"
             style="fill: var(--page-text)"
           >
-            {{ name(o.n) }}
+            {{ fit(name(o.n), x1 - 22, 15, true) }}
           </text>
           <text
             :x="x1 - 22"
@@ -309,8 +323,9 @@ function openRibbon(i: number) {
             text-anchor="end"
             font-size="13"
             :style="{ fill: subColor(o.n) }"
+            data-testid="flow-node-sub"
           >
-            {{ sub(o.n) }}
+            {{ fit(sub(o.n), x1 - 22, 13) }}
           </text>
         </g>
         <g
@@ -369,6 +384,7 @@ function openRibbon(i: number) {
           @click="openable(o.n) && emit('open', 'right', o.n.id)"
           @keydown.enter.prevent="openable(o.n) && emit('open', 'right', o.n.id)"
         >
+          <title>{{ name(o.n) }} · {{ sub(o.n) }}</title>
           <rect
             :x="x2"
             :y="o.y"
@@ -384,7 +400,7 @@ function openRibbon(i: number) {
             font-weight="600"
             style="fill: var(--page-text)"
           >
-            {{ name(o.n) }}
+            {{ fit(name(o.n), W - x2 - 22, 15, true) }}
             <tspan
               v-if="o.n.sub"
               font-size="12"
@@ -397,8 +413,14 @@ function openRibbon(i: number) {
               {{ o.n.sub }}
             </tspan>
           </text>
-          <text :x="x2 + 22" :y="o.mid + 17" font-size="13" :style="{ fill: subColor(o.n) }">
-            {{ sub(o.n) }}
+          <text
+            :x="x2 + 22"
+            :y="o.mid + 17"
+            font-size="13"
+            :style="{ fill: subColor(o.n) }"
+            data-testid="flow-node-sub"
+          >
+            {{ fit(sub(o.n), W - x2 - 22, 13) }}
           </text>
         </g>
       </svg>
