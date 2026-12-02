@@ -18,6 +18,7 @@ import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
 import CodePanel from '@/components/panels/CodePanel.vue';
 import { bigNumber, panelOf } from '@/lib/app-page';
+import { plotScale } from '@/lib/plot-scale';
 import type { PanelOf } from '@/lib/panels';
 import { createPlugins } from './helpers';
 
@@ -471,7 +472,7 @@ describe('durations and long names (shared requests from the queues group)', () 
     expect(w.get('[data-testid="state-row-value"]').text()).toBe('8 min');
   });
 
-  it('a row’s name keeps its room; the sparkline gives way first', async () => {
+  it('a row’s name keeps its room; the sparkline gives way in a narrow section', async () => {
     const rows: PanelOf<'rows'> = {
       id: 'prefixes',
       title: 't',
@@ -494,8 +495,49 @@ describe('durations and long names (shared requests from the queues group)', () 
       .findAll('[data-testid="state-row"] > span')
       .find((s) => s.text().startsWith('cart'))!;
     expect(name.classes()).toContain('min-w-[min(16ch,30%)]');
-    const spark = w.get('[data-testid="state-row"] svg').element.parentElement!;
-    expect(spark.className).toContain('shrink');
-    expect(spark.className).toContain('min-w-0');
+    // A row with its own numbers drops the trend line in a narrow section, never a dash.
+    const spark = w.get('[data-testid="state-row"] svg');
+    expect(spark.classes()).toContain('@max-[40rem]:hidden');
+    expect(w.get('[data-testid="state-rows"]').classes()).toContain('@container');
+  });
+});
+
+describe('ticks, flow labels and shares (shared requests from the databases group)', () => {
+  it('a count draws whole-number ticks, each label once', () => {
+    const at = (values: number[], unit: string) =>
+      plotScale(values, { unit, fromZero: true, bottom: 200, top: 0 }).ticks.map((t) => t.label);
+    expect(at([0, 0.2, 0.4], 'count')).toEqual(['0', '1']);
+    const sessions = at([0, 1, 2, 3], 'count');
+    expect(new Set(sessions).size).toBe(sessions.length);
+    expect(sessions.every((l) => /^\d+$/.test(l))).toBe(true);
+    // Fractional units keep their decimals.
+    expect(at([0, 0.2, 0.4], 'ratio')).toContain('20%');
+  });
+
+  it('a long name is cut to its column with the full text as a title; a share reads as %', async () => {
+    const long = 'SELECT * FROM events WHERE tenant_id = $1 AND created_at > $2 ORDER BY id';
+    const w = mount(FlowDiagram, {
+      props: {
+        panel: {
+          ...three,
+          unit: 'ratio',
+          left: [node(long, 0.61, 'client'), node('billing', 0.1, 'client')],
+          links: [
+            { from: long, to: 'q:orders', value: 0.61, failed: null },
+            { from: 'billing', to: 'q:billing', value: 0.1, failed: null },
+            { from: 'q:billing', to: 'c:worker', value: 0.1, failed: null },
+          ],
+        },
+        columns: COLUMNS,
+      },
+      ...(await plugins()),
+    });
+    const first = w.findAll('[data-testid="flow-node"]')[0]!;
+    const label = first.findAll('text')[0]!.text();
+    expect(label.endsWith('…')).toBe(true);
+    expect(label.length).toBeLessThan(long.length);
+    expect(first.get('title').text()).toContain(long);
+    expect(first.attributes('aria-label')).toContain(long);
+    expect(w.findAll('[data-testid="flow-ribbon"]')[0]!.attributes('aria-label')).toContain('61%');
   });
 });
