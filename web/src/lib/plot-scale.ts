@@ -32,7 +32,8 @@ export function tickLabel(v: number, unit: string): string {
   // The axis's floor is "0 B/s", never "0.0 B/s".
   if (v === 0) return `0${bigNumber(1, unit).u}`;
   const b = bigNumber(v, unit);
-  return `${b.n}${b.u}`;
+  // An axis in bytes steps by powers of two: "32 MB", never "32.0 MB".
+  return `${b.n.replace(/\.0$/, '')}${b.u}`;
 }
 
 export function plotScale(
@@ -67,12 +68,20 @@ export function plotScale(
   // A unit drawn as whole numbers (a count, sessions) steps by 1 at least: "0, 0" or "1, 1, 0"
   // were 0.25 and 0.5 rounded.
   const whole = !FRACTIONAL.has(o.unit);
-  const step = Math.max(niceStep(Math.max(max - lo, max * 0.01), 2), whole ? 1 : 0);
+  // Bytes step by powers of two in the unit they are read in (16, 32, 64 MB), never
+  // 50,000,000 B drawn as "47.7 MB".
+  const bytes = o.unit === 'bytes' || o.unit === 'bytes_per_second';
+  const k = 1024 ** Math.max(0, Math.floor(Math.log(Math.max(max, 1)) / Math.log(1024)));
+  const span = Math.max(max - lo, max * 0.01);
+  const step = bytes
+    ? 2 ** Math.ceil(Math.log2(span / k / 2)) * k
+    : Math.max(niceStep(span, 2), whole ? 1 : 0);
   const first = Math.ceil(lo / step) * step;
   const ticks: number[] = [];
   for (let v = first; v <= max * 1.0001 && ticks.length < 4; v += step) ticks.push(v);
-  // Whole numbers below the top: one tick above it ("0, 1" for a count that peaks at 0.4).
-  if (whole && (ticks.at(-1) ?? 0) < max) ticks.push((ticks.at(-1) ?? first - step) + step);
+  // The top tick below the peak: one tick above it, so the line never stands on a lone "0/s"
+  // and keeps room under the pills ("0, 1" for a count that peaks at 0.4; "0, 50/s" for 41/s).
+  if ((ticks.at(-1) ?? 0) < max) ticks.push((ticks.at(-1) ?? first - step) + step);
   const hi = Math.max(max, ticks.at(-1) ?? max) * 1.04;
   const y = (v: number) => o.bottom - ((v - lo) / (hi - lo || 1)) * h;
   const shown = ticks.filter((v) => v > lo || o.fromZero).slice(-3);

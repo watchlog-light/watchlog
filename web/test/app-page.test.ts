@@ -587,6 +587,26 @@ describe('shared requests from the web group', () => {
     expect(w.findAll('[data-testid="chart-markers"] path')).toHaveLength(3);
   });
 
+  it('a pill stays inside the chart on both sides, cut with its full words as a title', async () => {
+    const long = 'x'.repeat(400);
+    const w = mount(ViewsChart, {
+      props: {
+        panel: { ...chart, markers: [rollout(T0 + 3500, long, 'critical')] },
+        view: 'status',
+        window: WINDOW,
+      },
+      ...(await plugins()),
+    });
+    const rect = w.get('[data-testid="chart-markers"] rect');
+    const x = Number(rect.attributes('x'));
+    const width = Number(rect.attributes('width'));
+    // jsdom has no layout: the plot is the design's width.
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(1296);
+    expect(w.get('[data-testid="chart-markers"] text').text().endsWith('…')).toBe(true);
+    expect(w.get('[data-testid="chart-markers"] title').text()).toContain(long);
+  });
+
   it("a cause's title keeps its values; a phrase part that isn't a key is shown as is", async () => {
     const panel: PanelOf<'causes'> = {
       id: 'causes',

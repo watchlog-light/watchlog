@@ -541,3 +541,29 @@ describe('ticks, flow labels and shares (shared requests from the databases grou
     expect(w.findAll('[data-testid="flow-ribbon"]')[0]!.attributes('aria-label')).toContain('61%');
   });
 });
+
+describe('a byte axis', () => {
+  it('steps in the unit it is read in', () => {
+    const MB = 1024 ** 2;
+    const labels = plotScale([0, 10 * MB, 64 * MB], {
+      unit: 'bytes',
+      fromZero: false,
+      bottom: 200,
+      top: 0,
+    }).ticks.map((t) => t.label);
+    expect(labels.every((l) => /^\d+ MB$/.test(l))).toBe(true);
+    expect(labels).toContain('64 MB');
+  });
+});
+
+describe('a rate that peaks between ticks', () => {
+  it('gets a tick above its peak, never a lone "0/s"', () => {
+    const labels = plotScale([18, 20, 22, 40, 41], {
+      unit: 'per_second',
+      fromZero: true,
+      bottom: 240,
+      top: 43,
+    }).ticks.map((t) => t.label);
+    expect(labels).toEqual(['0/s', '50/s']);
+  });
+});

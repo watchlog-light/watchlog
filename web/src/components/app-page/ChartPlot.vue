@@ -220,6 +220,7 @@ const pills = computed(() => {
     w: number;
     y: number;
     label: string;
+    full: string;
     hidden: boolean;
     red: boolean;
   }[] = [];
@@ -227,11 +228,16 @@ const pills = computed(() => {
   return out;
   function place({ m, n }: { m: PlotMarker; n: number }) {
     const x = xOf(m.at);
-    const label = `${clock(m.at)} · ${t(m.text.key, textValues(m.text.values))}${n > 1 ? ` +${n - 1}` : ''}`;
+    const full = `${clock(m.at)} · ${t(m.text.key, textValues(m.text.values))}${n > 1 ? ` +${n - 1}` : ''}`;
+    // A pill never runs past either edge: in a phone's chart or a drawer it is cut with "…",
+    // the full words stay in its title.
+    const room = W.value - PADR.value - PADL.value;
+    const chars = Math.max(8, Math.floor((room - 28) / 6.7));
+    const label = full.length > chars ? `${full.slice(0, chars - 1)}…` : full;
     const w = Math.round(label.length * 6.7 + 28);
     let px = x + 10;
     if (px + w > W.value - PADR.value) px = x - 10 - w;
-    px = Math.max(PADL.value, px);
+    px = Math.max(PADL.value, Math.min(px, W.value - PADR.value - w));
     let row = 0;
     while (
       row < rows - 1 &&
@@ -246,6 +252,7 @@ const pills = computed(() => {
       w,
       y: (small.value ? 2 : 6) + row * 32,
       label,
+      full,
       hidden,
       // A rollout or an event that went wrong is red; a reload never is.
       red: red(m),
@@ -485,6 +492,7 @@ defineExpose({ fmt });
               :style="{ stroke: p.red ? 'var(--page-red)' : 'var(--page-marker-line)' }"
             />
             <template v-if="!p.hidden">
+              <title>{{ p.full }}</title>
               <rect
                 :x="p.px"
                 :y="p.y"
