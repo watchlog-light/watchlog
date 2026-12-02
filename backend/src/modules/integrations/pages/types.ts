@@ -420,7 +420,10 @@ export interface ChartPanel extends Base {
     emptyKey?: string;
     series: {
       id: string;
-      nameKey: string;
+      /** WatchLog's words for the series ("Answered fine"); or `name`. */
+      nameKey?: string;
+      /** A name from the data, drawn as it is (a queue, a consumer group, a pool). */
+      name?: string;
       tone: Tone;
       points: Point[];
       /** Stacked areas from the bottom, in order; else a line. */
