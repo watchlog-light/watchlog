@@ -228,6 +228,12 @@ describe('the Traefik page', () => {
       'overview',
       'services',
       'entrypoints',
+      // 1.7: the "All …" views of the page on one scroll, and Alerts.
+      'routers',
+      'urls',
+      'clients',
+      'middlewares',
+      'alerts',
       'connection',
     ]);
     const reasons = d.reasons as {
