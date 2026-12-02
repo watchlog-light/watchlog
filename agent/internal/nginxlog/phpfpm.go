@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -379,6 +380,8 @@ func (c *Collector) fpmExtra(in *instance, m Master, now time.Time) []metrics.Sa
 	}
 	pools := map[string]*agg{}
 	uids := map[string]bool{}
+	// uidPool: the pool a workers' user runs, "" when several pools share it.
+	uidPool := map[string]string{}
 	cur := map[int]string{}
 	for _, e := range ents {
 		pid, err := strconv.Atoi(e.Name())
@@ -414,6 +417,11 @@ func (c *Collector) fpmExtra(in *instance, m Master, now time.Time) []metrics.Sa
 				p.max = max(p.max, kb*1024)
 			case strings.HasPrefix(line, "Uid:"):
 				if f := strings.Fields(line); len(f) > 1 {
+					if q, seen := uidPool[f[1]]; seen && q != pool {
+						uidPool[f[1]] = ""
+					} else if !seen {
+						uidPool[f[1]] = pool
+					}
 					uids[f[1]] = true
 				}
 			}
@@ -434,33 +442,25 @@ func (c *Collector) fpmExtra(in *instance, m Master, now time.Time) []metrics.Sa
 		add("watchlog_phpfpm_workers_started_total", n, "pool", pool)
 	}
 	add("watchlog_phpfpm_master_start_time_seconds", float64(m.Start.Unix()))
-	// What the workers hold open.
-	dests := map[string]float64{}
-	netDir := filepath.Join(c.Proc, strconv.Itoa(m.Pid), "net")
-	for d, n := range WorkerConnections([]string{filepath.Join(netDir, "tcp"), filepath.Join(netDir, "tcp6")}, uids) {
-		dests[d] += n
-	}
+	// What the workers hold open: sockets attributed to the pool's own processes.
+	conns, method := c.fpmConnections(m, cur, uids, uidPool, ents)
+	add("watchlog_phpfpm_worker_connections_attribution", 1, "method", method)
 	type kv struct {
-		k string
+		k [2]string
 		v float64
 	}
 	var list []kv
-	for k, v := range dests {
+	for k, v := range conns {
 		list = append(list, kv{k, v})
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].v > list[j].v })
 	if len(list) > MaxDests {
-		sortKV := func(i, j int) bool { return list[i].v > list[j].v }
-		for i := 1; i < len(list); i++ {
-			for j := i; j > 0 && sortKV(j, j-1); j-- {
-				list[j], list[j-1] = list[j-1], list[j]
-			}
-		}
 		list = list[:MaxDests]
 	}
 	for _, d := range list {
-		labels := []string{"dest", d.k}
+		labels := []string{"pool", d.k[0], "dest", d.k[1]}
 		if c.Resolve != nil {
-			if r, ok := c.Resolve(d.k); ok {
+			if r, ok := c.Resolve(d.k[1]); ok {
 				labels = append(labels, r.Labels...)
 			}
 		}
@@ -485,13 +485,17 @@ func b2s(b bool) string {
 	return "off"
 }
 
-// WorkerConnections counts the established outbound TCP connections in a network
-// namespace's /proc/<pid>/net/tcp and tcp6 tables owned by one of uids, by remote
-// "addr:port". A connection to a port the namespace listens on (Nginx → PHP-FPM's :9000) is
-// inbound and left out, as are loopback addresses.
-func WorkerConnections(paths []string, uids map[string]bool) map[string]float64 {
+// SockRow is one established outbound TCP socket of a /proc/<pid>/net/tcp{,6} table.
+type SockRow struct {
+	UID, Inode, Remote string
+}
+
+// OutboundSockets reads a network namespace's TCP tables: its established sockets to a
+// remote address that isn't loopback, leaving out those on a port the namespace listens on
+// (Nginx → PHP-FPM's :9000 is inbound).
+func OutboundSockets(paths []string) []SockRow {
 	listen := map[string]bool{}
-	type row struct{ local, remote, uid string }
+	type row struct{ local, remote, uid, inode string }
 	var est []row
 	for _, path := range paths {
 		b, err := readFile(path)
@@ -501,27 +505,141 @@ func WorkerConnections(paths []string, uids map[string]bool) map[string]float64 
 		lines := strings.Split(string(b), "\n")
 		for _, l := range lines[min(1, len(lines)):] {
 			f := strings.Fields(l)
-			if len(f) < 8 {
+			if len(f) < 10 {
 				continue
 			}
 			switch f[3] {
 			case "0A":
 				listen[portOf(f[1])] = true
 			case "01":
-				est = append(est, row{f[1], f[2], f[7]})
+				est = append(est, row{f[1], f[2], f[7], f[9]})
 			}
 		}
 	}
-	out := map[string]float64{}
+	var out []SockRow
 	for _, r := range est {
-		if !uids[r.uid] || listen[portOf(r.local)] {
+		if listen[portOf(r.local)] {
 			continue
 		}
 		if a := hexAddr(r.remote); a != "" {
-			out[a]++
+			out = append(out, SockRow{UID: r.uid, Inode: r.inode, Remote: a})
 		}
 	}
 	return out
+}
+
+// WorkerConnections counts sockets by (owner, remote): owner names the pool a socket is
+// attributed to ("" for "this PHP-FPM, pool unknown"); a socket it returns false for isn't
+// the pool's.
+func WorkerConnections(rows []SockRow, owner func(SockRow) (string, bool)) map[[2]string]float64 {
+	out := map[[2]string]float64{}
+	for _, r := range rows {
+		if pool, ok := owner(r); ok {
+			out[[2]string{pool, r.Remote}]++
+		}
+	}
+	return out
+}
+
+// socketInodes lists the sockets a process has open ("socket:[123]" in /proc/<pid>/fd).
+// Another user's fds need ptrace access: servers (the agent runs as root), not a node agent.
+func socketInodes(proc string, pid int) (map[string]bool, bool) {
+	dir := filepath.Join(proc, strconv.Itoa(pid), "fd")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	out := map[string]bool{}
+	for _, e := range ents {
+		l, err := os.Readlink(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		if in, ok := strings.CutPrefix(l, "socket:["); ok {
+			out[strings.TrimSuffix(in, "]")] = true
+		}
+	}
+	return out, true
+}
+
+// fpmConnections attributes a master's network namespace's outbound sockets to its pools:
+//   - "sockets": each worker's own sockets (its fds; servers): exact, by pool;
+//   - "uid": by the workers' user, when no other process that shares the namespace (the
+//     same pod or container, or the host's) runs as that user: an Nginx or a cron job as
+//     www-data beside PHP-FPM would otherwise be counted as PHP-FPM's;
+//   - "none": neither can tell; nothing is sent (the page says so).
+func (c *Collector) fpmConnections(m Master, workers map[int]string, uids map[string]bool, uidPool map[string]string, ents []os.DirEntry) (map[[2]string]float64, string) {
+	netDir := filepath.Join(c.Proc, strconv.Itoa(m.Pid), "net")
+	rows := OutboundSockets([]string{filepath.Join(netDir, "tcp"), filepath.Join(netDir, "tcp6")})
+	inodePool := map[string]string{}
+	exact := len(workers) > 0
+	for pid, pool := range workers {
+		ins, ok := socketInodes(c.Proc, pid)
+		if !ok {
+			exact = false
+			break
+		}
+		for in := range ins {
+			inodePool[in] = pool
+		}
+	}
+	if exact {
+		return WorkerConnections(rows, func(r SockRow) (string, bool) {
+			p, ok := inodePool[r.Inode]
+			return p, ok
+		}), "sockets"
+	}
+	// By user: only when no process outside this PHP-FPM that shares its network runs as
+	// one of its workers' users.
+	_, pod := ContainerOf(m.Cgroup)
+	id, _ := ContainerOf(m.Cgroup)
+	for _, e := range ents {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == m.Pid {
+			continue
+		}
+		if _, ok := workers[pid]; ok {
+			continue
+		}
+		cg, _ := readFile(filepath.Join(c.Proc, e.Name(), "cgroup"))
+		oid, opod := ContainerOf(string(cg))
+		shares := false
+		switch {
+		case pod != "":
+			shares = opod == pod
+		case id != "":
+			shares = oid == id
+		default:
+			shares = oid == "" && opod == ""
+		}
+		if !shares {
+			continue
+		}
+		if u := procUID(c.Proc, pid); u != "" && uids[u] {
+			return nil, "none"
+		}
+	}
+	return WorkerConnections(rows, func(r SockRow) (string, bool) {
+		if !uids[r.UID] {
+			return "", false
+		}
+		return uidPool[r.UID], true
+	}), "uid"
+}
+
+func procUID(proc string, pid int) string {
+	b, err := readFile(filepath.Join(proc, strconv.Itoa(pid), "status"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "Uid:") {
+			if f := strings.Fields(line); len(f) > 1 {
+				return f[1]
+			}
+		}
+	}
+	return ""
 }
 
 func portOf(hexAP string) string {

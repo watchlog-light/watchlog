@@ -86,15 +86,117 @@ func TestFuncKind(t *testing.T) {
 // connections (172.27.0.2:3306), three in an HTTP call (172.27.0.3:80), Nginx's inbound
 // FastCGI connections on :9000 left out.
 func TestWorkerConnections(t *testing.T) {
-	got := WorkerConnections([]string{"testdata/phpfpm-net-tcp.txt", "testdata/phpfpm-net-tcp6.txt"}, map[string]bool{"82": true})
-	if got["172.27.0.2:3306"] != 5 || got["172.27.0.3:80"] != 3 || len(got) != 2 {
+	rows := OutboundSockets([]string{"testdata/phpfpm-net-tcp.txt", "testdata/phpfpm-net-tcp6.txt"})
+	byUID := func(uid string) func(SockRow) (string, bool) {
+		return func(r SockRow) (string, bool) { return "www", r.UID == uid }
+	}
+	got := WorkerConnections(rows, byUID("82"))
+	if got[[2]string{"www", "172.27.0.2:3306"}] != 5 || got[[2]string{"www", "172.27.0.3:80"}] != 3 || len(got) != 2 {
 		t.Errorf("connections: %v", got)
 	}
-	if n := len(WorkerConnections([]string{"testdata/phpfpm-net-tcp.txt"}, map[string]bool{"0": true})); n != 0 {
+	if n := len(WorkerConnections(rows, byUID("0"))); n != 0 {
 		t.Errorf("root's sockets counted: %d", n)
 	}
 	if hexAddr("0100007F:1F90") != "" || hexAddr("0500A8C0:0050") != "192.168.0.5:80" {
 		t.Error("hexAddr")
+	}
+}
+
+// fakeFPM writes a /proc with a PHP-FPM master (pid 100) and two www workers (uid 82),
+// the lab's TCP table as the master's, and returns the collector and the master.
+func fakeFPM(t *testing.T) (string, *Collector, func(pid, ppid int, argv, uid, cgroup string, sockets ...string)) {
+	t.Helper()
+	proc := t.TempDir()
+	mk := func(pid, ppid int, argv, uid, cgroup string, sockets ...string) {
+		d := filepath.Join(proc, strconv.Itoa(pid))
+		_ = os.MkdirAll(filepath.Join(d, "net"), 0o755)
+		_ = os.WriteFile(filepath.Join(d, "cmdline"), []byte(argv+"\x00"), 0o600)
+		_ = os.WriteFile(filepath.Join(d, "stat"), []byte(strconv.Itoa(pid)+" (x) S "+strconv.Itoa(ppid)+" 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 100 0"), 0o600)
+		_ = os.WriteFile(filepath.Join(d, "status"), []byte("Uid:\t"+uid+"\t"+uid+"\t"+uid+"\t"+uid+"\nVmRSS:\t 1000 kB\n"), 0o600)
+		_ = os.WriteFile(filepath.Join(d, "cgroup"), []byte(cgroup+"\n"), 0o600)
+		if sockets != nil {
+			_ = os.MkdirAll(filepath.Join(d, "fd"), 0o755)
+			for i, in := range sockets {
+				_ = os.Symlink("socket:["+in+"]", filepath.Join(d, "fd", strconv.Itoa(i+3)))
+			}
+		}
+	}
+	_ = os.WriteFile(filepath.Join(proc, "stat"), []byte("btime 1764670000\n"), 0o600)
+	c := New("server", proc, t.TempDir(), t.TempDir())
+	c.App = AppPHPFPM
+	return proc, c, mk
+}
+
+func connsOf(t *testing.T, proc string, c *Collector) map[string]float64 {
+	t.Helper()
+	tcp, _ := os.ReadFile("testdata/phpfpm-net-tcp.txt")
+	_ = os.WriteFile(filepath.Join(proc, "100", "net", "tcp"), tcp, 0o600)
+	ms := FindPHPFPM(proc)
+	if len(ms) != 1 {
+		t.Fatalf("masters: %+v", ms)
+	}
+	return last(c.fpmExtra(&instance{agg: NewAgg()}, ms[0], time.Now()))
+}
+
+const host = "0::/system.slice/php8.2-fpm.service"
+
+// Nginx's workers run as www-data too (Debian, Ubuntu) and hold upstream connections. When
+// the workers' sockets can't be read, user alone can't tell them apart: nothing is sent.
+func TestSharedUserIsNotAttributedByUser(t *testing.T) {
+	proc, c, mk := fakeFPM(t)
+	mk(100, 1, "php-fpm: master process (/etc/php/8.2/fpm/php-fpm.conf)", "0", host)
+	mk(101, 100, "php-fpm: pool www", "82", host)
+	mk(102, 100, "php-fpm: pool www", "82", host)
+	mk(200, 1, "nginx: master process /usr/sbin/nginx", "0", "0::/system.slice/nginx.service")
+	mk(201, 200, "nginx: worker process", "82", "0::/system.slice/nginx.service")
+	m := connsOf(t, proc, c)
+	if sum(m, "watchlog_phpfpm_worker_connections") != 0 {
+		t.Errorf("Nginx's connections counted as PHP-FPM's: %v", m)
+	}
+	if sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="none"`) != 1 {
+		t.Errorf("attribution: %v", m)
+	}
+}
+
+// With the workers' sockets readable (a server's agent runs as root), each socket is the
+// pool's or not, whoever else runs as www-data: Nginx's upstream connection is left out.
+func TestWorkerSocketsAttributeExactly(t *testing.T) {
+	proc, c, mk := fakeFPM(t)
+	mk(100, 1, "php-fpm: master process (/etc/php/8.2/fpm/php-fpm.conf)", "0", host)
+	// The lab's five MySQL sockets and two of its three HTTP ones are the workers'.
+	mk(101, 100, "php-fpm: pool www", "82", host, "12550501", "12555299", "12551589")
+	mk(102, 100, "php-fpm: pool www", "82", host, "12554546", "12550506", "12550458", "12546711")
+	mk(200, 1, "nginx: master process /usr/sbin/nginx", "0", "0::/system.slice/nginx.service")
+	mk(201, 200, "nginx: worker process", "82", "0::/system.slice/nginx.service", "12554533")
+	m := connsOf(t, proc, c)
+	if sum(m, "watchlog_phpfpm_worker_connections", `pool="www"`, `dest="172.27.0.2:3306"`) != 5 ||
+		sum(m, "watchlog_phpfpm_worker_connections", `dest="172.27.0.3:80"`) != 2 {
+		t.Errorf("connections: %v", m)
+	}
+	if sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="sockets"`) != 1 {
+		t.Errorf("attribution: %v", m)
+	}
+}
+
+// In a pod, by user when nothing else in the pod runs as the workers' user; an Nginx
+// container beside it as the same user makes it "none".
+func TestPodAttributionByUser(t *testing.T) {
+	pod := "0::/kubepods/burstable/pod1f2e3d4c-0000-4000-8000-000000000001/" + strings.Repeat("a", 64)
+	other := "0::/kubepods/burstable/pod1f2e3d4c-0000-4000-8000-000000000001/" + strings.Repeat("b", 64)
+	proc, c, mk := fakeFPM(t)
+	mk(100, 1, "php-fpm: master process (/usr/local/etc/php-fpm.conf)", "0", pod)
+	mk(101, 100, "php-fpm: pool www", "82", pod)
+	mk(300, 1, "nginx: worker process", "101", other)
+	m := connsOf(t, proc, c)
+	if sum(m, "watchlog_phpfpm_worker_connections", `dest="172.27.0.2:3306"`) != 5 ||
+		sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="uid"`) != 1 {
+		t.Errorf("pod, own user: %v", m)
+	}
+	mk(301, 1, "nginx: worker process", "82", other)
+	m = connsOf(t, proc, c)
+	if sum(m, "watchlog_phpfpm_worker_connections") != 0 ||
+		sum(m, "watchlog_phpfpm_worker_connections_attribution", `method="none"`) != 1 {
+		t.Errorf("pod, shared user: %v", m)
 	}
 }
 
@@ -187,7 +289,9 @@ func TestFPMProcesses(t *testing.T) {
 	if sum(m, "watchlog_phpfpm_workers_started_total", `pool="www"`) != 1 {
 		t.Errorf("started: %v", m)
 	}
-	if sum(m, "watchlog_phpfpm_worker_connections", `dest="172.27.0.2:3306"`, `dest_workload="mysql"`) != 5 {
+	// www and api share uid 82: the connections can't be told apart by pool.
+	if sum(m, "watchlog_phpfpm_worker_connections", `dest="172.27.0.2:3306"`, `dest_workload="mysql"`) != 5 ||
+		sum(m, "watchlog_phpfpm_worker_connections", `pool=`) != 0 {
 		t.Errorf("connections: %v", m)
 	}
 	if sum(m, "watchlog_phpfpm_config_read") != 0 {
