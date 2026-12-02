@@ -46,6 +46,9 @@ export const itemLink = (tab: string, id: string, name = id): Link => ({
   name,
 });
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
+/** "26 MB", "1.2 GB" (a card's words). */
+export const mb = (b: number | null) =>
+  b === null ? '—' : b >= 1e9 ? `${round(b / 1e9)} GB` : `${Math.round(b / 1e6)} MB`;
 
 // ---- Sources -------------------------------------------------------------------------
 
@@ -1242,7 +1245,7 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
         text:
           c.memory === null
             ? { key: src.node ? `${K}.memoryNoneText` : `${K}.needsAgent` }
-            : { key: `${K}.memoryText`, values: { max: c.memoryMax } },
+            : { key: `${K}.memoryText`, values: { max: mb(c.memoryMax) } },
         bar:
           c.memory && pools.length
             ? pools.map((p, i) => ({
@@ -1251,7 +1254,7 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
               }))
             : [{ share: 1, tone: 'empty' }],
         legend: pools.slice(0, 4).map((p, i) => ({
-          text: { key: `${K}.poolMemory`, values: { name: p.name, bytes: p.memory } },
+          text: { key: `${K}.poolMemory`, values: { name: p.name, bytes: mb(p.memory) } },
           tone: TONES[i % 4]!,
         })),
         open: 'memory',
