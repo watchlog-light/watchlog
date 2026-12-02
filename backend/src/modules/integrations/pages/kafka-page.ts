@@ -725,7 +725,13 @@ export function heroOf(d: KafkaData, causes: Cause[]): HeroPanel {
             : m.how
               ? `${P}.hero.lostNoTime`
               : `${P}.hero.lastMember`,
-        values: { name: m.name, how: m.how, at: m.at, since: d.lost?.since ?? null },
+        // Dated when the group lost it: a crash-looping pod keeps only its last end.
+        values: {
+          name: m.name,
+          how: m.how,
+          at: d.lost?.since ?? m.at,
+          since: d.lost?.since ?? null,
+        },
       });
       if (m.link) open = { kind: m.link.kind, id: m.link.id, name: m.name };
     }
@@ -1267,19 +1273,19 @@ async function groupDrawer(
       rows: g
         ? [
             { labelKey: `${P}.group.state`, value: g.state || '–' },
-            { labelKey: `${P}.group.members`, value: g.members },
-            { labelKey: `${P}.group.lag`, value: g.lag },
+            { labelKey: `${P}.group.members`, value: g.members, unit: 'count' },
+            { labelKey: `${P}.group.lag`, value: g.lag, unit: 'count' },
             {
               labelKey: `${P}.group.behind`,
               value: g.behind
                 ? behindText(g.behind.seconds, g.behind.more)
                 : g.lag > 0
                   ? '–'
-                  : '0 s',
+                  : behindText(0),
             },
             { labelKey: `${P}.group.read`, value: rate(g.consumed) },
             { labelKey: `${P}.group.topics`, value: g.topics.join(', ') || '–' },
-            { labelKey: `${P}.group.rebalances`, value: g.rebalances },
+            { labelKey: `${P}.group.rebalances`, value: g.rebalances, unit: 'count' },
           ]
         : [],
     } as Panel,
@@ -1435,7 +1441,7 @@ async function topicDrawer(
       rows: t
         ? [
             { labelKey: `${P}.topic.in`, value: rate(t.in) },
-            { labelKey: `${P}.topic.partitions`, value: t.partitions },
+            { labelKey: `${P}.topic.partitions`, value: t.partitions, unit: 'count' },
             { labelKey: `${P}.topic.size`, value: t.size === null ? '–' : bytes(t.size) },
             {
               labelKey: `${P}.topic.retention`,
