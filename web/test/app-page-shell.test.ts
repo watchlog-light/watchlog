@@ -8,9 +8,11 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { APP_PAGES, appPageOf } from '@/apps';
+import type { Panel } from '@watchlog/api-types';
 import type { PageData, SectionDef } from '@/apps/types';
 import AppSection from '@/components/app-page/AppSection.vue';
 import FlowDiagram from '@/components/app-page/FlowDiagram.vue';
+import ItemDrawerBody from '@/components/app-page/ItemDrawerBody.vue';
 import StateRows from '@/components/app-page/StateRows.vue';
 import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
@@ -388,5 +390,38 @@ describe('units', () => {
     await svg.trigger('keydown', { key: 'ArrowRight' });
     expect(w.get('[data-testid="chart-tooltip"]').text()).toContain('1.9 GB');
     w.unmount();
+  });
+});
+
+describe("a drawer's cards", () => {
+  it('say a byte rate, bytes and a count in their units, three parts at most', async () => {
+    const cards = {
+      id: 'clients',
+      title: 't',
+      kind: 'cards',
+      span: 2,
+      state: 'ok',
+      items: [
+        {
+          name: 'orders-api',
+          state: { key: 'appPage.rows.fine' },
+          rows: [
+            { labelKey: 'appPage.chart.all', value: 15_639, unit: 'bytes_per_second' },
+            { labelKey: 'appPage.chart.all', value: 1_204, unit: 'count' },
+            { labelKey: 'appPage.chart.all', value: 3 * 1024 ** 3, unit: 'bytes' },
+            { labelKey: 'appPage.chart.all', value: 77_777, unit: 'count' },
+          ],
+        },
+      ],
+    } as unknown as Panel;
+    const w = mount(ItemDrawerBody, {
+      props: { panels: [cards], window: WINDOW, alerting: false },
+      ...(await plugins()),
+    });
+    const text = w.get('[data-testid="drawer-card"]').text();
+    expect(text).toMatch(/15\.3 KB\/s · \S+ 1,204/);
+    expect(text).toContain('3.0 GB');
+    expect(text).not.toContain('77,777'); // a fourth part waits for the drawer's own rows
+    expect(text).not.toMatch(/15639|3221225472/);
   });
 });
