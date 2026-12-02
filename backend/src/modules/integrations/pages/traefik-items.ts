@@ -14,6 +14,7 @@ import {
   ms,
   P,
   pct,
+  ROUTER,
   quantileExpr,
   routersOf,
   servicesOf,
@@ -27,7 +28,7 @@ import { instant, pointsOf, range } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { PageContext, Panel, Severity, TablePanel } from './types.js';
 
-const I = `${P}.item`;
+const I = P + '.item';
 const v = (rows: QuerySeries[]) => rows[0]?.points[0]?.[1] ?? null;
 const q = (s: string) => `"${escapeLabelValue(s)}"`;
 const sev5 = (r: number | null): Severity | undefined =>
@@ -396,6 +397,12 @@ export async function servicePage(ctx: PageContext): Promise<Panel[]> {
 
 export async function hostPage(ctx: PageContext): Promise<Panel[]> {
   const name = ctx.params?.[TAB.host] ?? '';
+  // The flow's left column is routers when there are no hosts: their nodes open here.
+  if (name.startsWith(ROUTER))
+    return routerPage({
+      ...ctx,
+      params: { ...ctx.params, [TAB.router]: name.slice(ROUTER.length) },
+    });
   const src = await sourceOf(ctx);
   if (!src.log) return [];
   const H = q(name);
@@ -735,7 +742,7 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
   ]);
   const json = info.some((i) => i.labels.format === 'traefik-json');
   const t = ctx.row.target as { kind: string };
-  const S = `${P}.setup`;
+  const S = P + '.setup';
   const reads: Panel = {
     id: 'reads',
     title: `${S}.reads`,

@@ -360,7 +360,7 @@ describe("Traefik's page on one scroll", () => {
       flow.left.reduce((a, n) => a + n.value, 0),
       6,
     );
-    expect(flow.right.find((n) => n.id === `r:${CART}`)?.severity).toBe('critical');
+    expect(flow.right.find((n) => n.id === CART)?.severity).toBe('critical');
     const chart = kind<{
       views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
     }>(page, 'chart');

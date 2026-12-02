@@ -425,7 +425,7 @@ export function heroOf(
   markers: Marker[],
   cards: CardData,
 ): HeroPanel {
-  const H = `${P}.hero`;
+  const H = P + '.hero';
   // The hero's rate is the flow's: the sum of its left column (one query, W).
   const flowTotal = flow.left.reduce((s, n) => s + n.value, 0);
   const rps = flow.left.length ? flowTotal : h.rps;
@@ -510,12 +510,8 @@ export function heroOf(
     const cause: Text[] = [];
     if (worst && worst.failed > 0 && top)
       cause.push({
-        key: `${H}.causeLine`,
-        values: {
-          name: worst.label,
-          share: pct(top.share),
-          what: top.title.key.replace(/\.title$/, '.short'),
-        },
+        key: `${H}.why.${top.id.slice(0, top.id.indexOf(':'))}`,
+        values: { name: String(top.text.values?.name ?? worst.label), share: pct(top.share) },
       });
     cause.push(...changeLine());
     return {
@@ -613,7 +609,7 @@ async function chartQueries(ctx: PageContext, src: Src): Promise<ChartData> {
 }
 
 export function chartOf(d: ChartData, markers: Marker[], src: Src): ChartPanel {
-  const C = `${P}.chart`;
+  const C = P + '.chart';
   const group = (cls: string[]) =>
     sumPoints(d.classes.filter((r) => cls.includes(r.labels.class ?? '')));
   const by = (label: string, value: string) =>
@@ -684,16 +680,15 @@ export function chartOf(d: ChartData, markers: Marker[], src: Src): ChartPanel {
         unit: 'count',
         totalKey: `${C}.open`,
         ...(d.conns.length ? {} : { emptyKey: src.metrics ? `${C}.noConns` : `${C}.needsMetrics` }),
-        series: [
-          {
-            id: 'open',
-            nameKey: `${C}.openSeries`,
-            tone: 'blue',
-            points: sumPoints(d.conns),
-            stacked: true,
-            gradient: true,
-          },
-        ],
+        // One series per entrypoint (web, websecure), named as Traefik names them.
+        series: d.conns.map((r, i) => ({
+          id: `ep-${r.labels.entrypoint ?? i}`,
+          name: r.labels.entrypoint ?? '',
+          tone: (['blue', 'green', 'violet', 'amber'] as const)[i % 4]!,
+          points: r.points,
+          stacked: true,
+          ...(i === 0 ? { gradient: true } : {}),
+        })),
       },
     ],
     markers,
@@ -759,10 +754,12 @@ async function markersOf(
 
 const MAX_LEFT = 6;
 const REST = '__rest';
+/** The prefix of a router's node id in the flow's left column. */
+export const ROUTER = 'router ';
 const TRAEFIK = '-';
 
 export function sankeyOf(flow: Flow, svcs: Svc[], src: Src): SankeyPanel {
-  const F = `${P}.flow`;
+  const F = P + '.flow';
   const byName = new Map(svcs.map((s) => [s.name, s]));
   const leftTotals = new Map<string, { value: number; failed: number }>();
   for (const p of flow.pairs) {
@@ -775,26 +772,28 @@ export function sankeyOf(flow: Flow, svcs: Svc[], src: Src): SankeyPanel {
     .filter(([k]) => k !== '-' && k !== 'other')
     .sort((a, b) => b[1].value - a[1].value);
   const shown = new Set(named.slice(0, MAX_LEFT).map(([k]) => k));
-  const leftOf = (k: string) => (shown.has(k) ? k : REST);
+  // A router on the left opens the host drawer's router form ("router <name>"): node ids are
+  // unique across columns, and a router may share its name with its service.
+  const leftId = (k: string) => (flow.left === 'hosts' ? k : `${ROUTER}${k}`);
   const left: SankeyNode[] = named
     .filter(([k]) => shown.has(k))
     .map(([k, t]) => {
       const r5 = t.value > 0 ? t.failed / t.value : 0;
       const s = sev5(r5);
       return {
-        id: `l:${k}`,
+        id: leftId(k),
         name: flow.left === 'hosts' ? k : short(k),
         value: t.value,
         text: { key: `${F}.left`, values: { rate: rate(t.value), pct: pct(r5) } },
         ...(s ? { severity: s } : {}),
-        link: itemLink(flow.left === 'hosts' ? TAB.host : TAB.router, k, k),
+        link: itemLink(TAB.host, leftId(k), k),
       };
     });
   const rest = [...leftTotals.entries()].filter(([k]) => !shown.has(k));
   const restValue = rest.reduce((a, [, t]) => a + t.value, 0);
   if (restValue > 0)
     left.push({
-      id: `l:${REST}`,
+      id: REST,
       name: '',
       nameKey: flow.left === 'hosts' ? `${F}.restHosts` : `${F}.restRouters`,
       value: restValue,
@@ -816,7 +815,7 @@ export function sankeyOf(flow: Flow, svcs: Svc[], src: Src): SankeyPanel {
     .map(([name, t]) => {
       if (name === TRAEFIK || name === 'other')
         return {
-          id: `r:${name}`,
+          id: name,
           name: '',
           nameKey: name === TRAEFIK ? `${F}.traefik` : `${F}.otherSvcs`,
           value: t.value,
@@ -847,7 +846,7 @@ export function sankeyOf(flow: Flow, svcs: Svc[], src: Src): SankeyPanel {
             };
       const severity = s?.severity ?? sev5(r5);
       return {
-        id: `r:${name}`,
+        id: name,
         name: s?.label ?? short(name),
         ...(s && s.label !== short(name) ? { sub: name } : {}),
         value: t.value,
@@ -859,8 +858,8 @@ export function sankeyOf(flow: Flow, svcs: Svc[], src: Src): SankeyPanel {
   const sevOf = new Map(right.map((n) => [n.id, n.severity]));
   const links = new Map<string, SankeyPanel['links'][number]>();
   for (const p of flow.pairs) {
-    const from = `l:${leftOf(p.from)}`;
-    const to = `r:${p.to}`;
+    const from = shown.has(p.from) ? leftId(p.from) : REST;
+    const to = p.to;
     const k = `${from}\u0000${to}`;
     const l = links.get(k) ?? { from, to, value: 0, failed: 0 };
     l.value += p.value;
@@ -898,7 +897,7 @@ export function worstRouters(rows: Router[]): Router[] {
 }
 
 export function rowsOf(routers: Router[], svcs: Svc[]): RowsPanel {
-  const U = `${P}.routers`;
+  const U = P + '.routers';
   const all = worstRouters(routers);
   const byName = new Map(svcs.map((s) => [s.name, s]));
   return {
@@ -1073,7 +1072,7 @@ const CAUSE_SEVERITY: Record<CauseKind, Severity> = {
 };
 
 export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
-  const C = `${P}.causes`;
+  const C = P + '.causes';
   const total = fails.reduce((s, f) => s + f.count, 0);
   const byName = new Map(svcs.map((s) => [s.name, s]));
   const items = [...fails]
@@ -1231,7 +1230,7 @@ async function cardQueries(ctx: PageContext, src: Src): Promise<CardData> {
 }
 
 export function summariesOf(c: CardData, src: Src): SummariesPanel {
-  const K = `${P}.cards`;
+  const K = P + '.cards';
   const certSev: Severity | undefined =
     c.certDays === null
       ? undefined
