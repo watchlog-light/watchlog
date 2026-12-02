@@ -183,7 +183,10 @@ spec:
           image: python:3.12-alpine
           imagePullPolicy: IfNotPresent
           env: [{ name: ROLE, value: catalog }]
-          command: [sh, -c, 'pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py']
+          command:
+            - sh
+            - -c
+            - pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py
           resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
           volumeMounts: [{ name: story, mountPath: /story }]
       volumes: [{ name: story, configMap: { name: mysql-story } }]
@@ -208,7 +211,10 @@ spec:
               valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
             - name: EVENTS_TOKEN
               valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
-          command: [sh, -c, 'pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py']
+          command:
+            - sh
+            - -c
+            - pip install -q pymysql==1.1.1 cryptography==44.0.2 && python -u /story/clients.py
           resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
           volumeMounts: [{ name: story, mountPath: /story }]
       volumes: [{ name: story, configMap: { name: mysql-story } }]
