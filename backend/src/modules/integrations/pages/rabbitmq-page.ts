@@ -388,7 +388,8 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
           lost && lost.at
             ? {
                 key: `${P}.hero.lost`,
-                values: { name: shortName({ name: lost.name }), how: lost.how, at: lost.at },
+                // At the time the queue lost them: a crash-looping pod keeps only its last end.
+                values: { name: shortName({ name: lost.name }), how: lost.how, at: d.lostAt },
               }
             : { key: `${P}.hero.lastConsumer`, values: { at: d.lostAt } },
         );
