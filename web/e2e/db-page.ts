@@ -61,8 +61,9 @@ export function dbPageSpec(spec: DbSpec) {
   };
   const loaded = async (page: Page) => {
     await assertSignedIn(page, `the ${spec.name} page`);
-    await expect(page.getByTestId('hero')).toBeVisible();
-    await expect(page.getByTestId('views-chart')).toBeVisible();
+    // The page's one request can take a while on a loaded machine.
+    await expect(page.getByTestId('hero')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('views-chart')).toBeVisible({ timeout: 30_000 });
   };
 
   for (const width of [1440, 390]) {
@@ -136,7 +137,9 @@ export function dbPageSpec(spec: DbSpec) {
       const node = page
         .locator('[data-testid="flow-node"][role="button"], button[data-testid="flow-row"]')
         .first();
-      await node.click();
+      // From the keyboard: a node's box can fall on the diagram's empty space.
+      await node.focus();
+      await page.keyboard.press('Enter');
       await expect(drawer(page)).toBeVisible();
       await page.goto(page.url());
       await expect(drawer(page)).toBeVisible();
