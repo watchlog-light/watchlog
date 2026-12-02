@@ -14,6 +14,8 @@
 # The page then says "Pool www has run out of workers.", names execute() on the database and
 # what the workers hold open (orders-db, at its limit when MariaDB is monitored too); ten
 # minutes after it ends it reads "Everything is answering.".
+# STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
+# HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
 #
 #   kubectl --context kind-demo apply -f deploy/test/demo/php-fpm/scenario.yaml
 #   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
@@ -51,7 +53,7 @@ data:
     <?php
     // The storefront. Every pod reads the same clock: broken for BROKEN seconds after HEALTHY.
     $healthy = (int) (getenv('HEALTHY_SECONDS') ?: 600);
-    $broken = (time() % ($healthy + (int) (getenv('BROKEN_SECONDS') ?: 1200))) >= $healthy;
+    $broken = ((time() - (int) getenv('STORY_START')) % ($healthy + (int) (getenv('BROKEN_SECONDS') ?: 1200))) >= $healthy;
     $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
     function db() {
       return new PDO('mysql:host=orders-db;dbname=orders', 'shop', 'demo',
@@ -101,9 +103,10 @@ data:
 
     HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
     BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+    START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
 
     def broken():
-        return (time.time() % (HEALTHY + BROKEN)) >= HEALTHY
+        return (time.time() - START) % (HEALTHY + BROKEN) >= HEALTHY
 
     def event(title, workload):
         url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')
@@ -187,6 +190,7 @@ spec:
           env:
             - { name: HEALTHY_SECONDS, value: '600' }
             - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
           ports: [{ containerPort: 9000 }]
           # PHP-FPM traces its own workers to write the slow log.
           securityContext: { capabilities: { add: [SYS_PTRACE] } }
@@ -239,6 +243,7 @@ spec:
           env:
             - { name: HEALTHY_SECONDS, value: '600' }
             - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
             - name: EVENTS_URL
               valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
             - name: EVENTS_TOKEN

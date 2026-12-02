@@ -5,6 +5,8 @@
 # BROKEN_SECONDS (20 min) after HEALTHY_SECONDS (10 min), so Traefik has no server up for it and
 # answers 503 itself; the shopper records the cause as a change event at each turn when
 # EVENTS_URL and EVENTS_TOKEN are set (an API token with events:write).
+# STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
+# HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
 #
 #   docker compose -p shop-traefik -f deploy/test/demo/traefik/compose.yaml up -d
 # Compose 2.23 or later (configs with content).
@@ -39,7 +41,13 @@ services:
   cart-api:
     image: python:3.12-alpine
     command: [python, -u, /story.py]
-    environment: { ROLE: cart, HEALTHY_SECONDS: '600', BROKEN_SECONDS: '1200' }
+    environment:
+      {
+        ROLE: cart,
+        HEALTHY_SECONDS: '${HEALTHY_SECONDS:-600}',
+        BROKEN_SECONDS: '${BROKEN_SECONDS:-1200}',
+        STORY_START: '${STORY_START:-0}',
+      }
     configs: [{ source: story, target: /story.py }]
     labels:
       - traefik.enable=true
@@ -54,8 +62,9 @@ services:
     command: [python, -u, /story.py]
     environment:
       ROLE: shopper
-      HEALTHY_SECONDS: '600'
-      BROKEN_SECONDS: '1200'
+      HEALTHY_SECONDS: '${HEALTHY_SECONDS:-600}'
+      BROKEN_SECONDS: '${BROKEN_SECONDS:-1200}'
+      STORY_START: '${STORY_START:-0}'
       EVENTS_URL: ${EVENTS_URL:-}
       EVENTS_TOKEN: ${EVENTS_TOKEN:-}
     configs: [{ source: story, target: /story.py }]
@@ -69,9 +78,10 @@ configs:
 
       HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
       BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+      START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
 
       def broken(now=None):
-          return ((now or time.time()) % (HEALTHY + BROKEN)) >= HEALTHY
+          return ((now or time.time()) - START) % (HEALTHY + BROKEN) >= HEALTHY
 
       class Handler(http.server.BaseHTTPRequestHandler):
           def log_message(self, *a):

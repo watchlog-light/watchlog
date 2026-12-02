@@ -6,6 +6,8 @@
 # HEALTHY_SECONDS (10 min) every checkout holds its stock lock for 2 s, so the workers pile up
 # in PDOStatement->execute() holding their connections; the shopper records the cause as a
 # change event at each turn when EVENTS_URL and EVENTS_TOKEN are set.
+# STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
+# HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
 #
 #   docker compose -p shop-php -f deploy/test/demo/php-fpm/compose.yaml up -d
 # Compose 2.23 or later (configs with content). PHP-FPM's pdo_mysql is built when it starts.
@@ -23,7 +25,12 @@ services:
       - sh
       - -c
       - docker-php-ext-install pdo_mysql >/dev/null 2>&1 && rm -f /usr/local/etc/php-fpm.d/zz-docker.conf && exec php-fpm -F
-    environment: { HEALTHY_SECONDS: '600', BROKEN_SECONDS: '1200' }
+    environment:
+      {
+        HEALTHY_SECONDS: '${HEALTHY_SECONDS:-600}',
+        BROKEN_SECONDS: '${BROKEN_SECONDS:-1200}',
+        STORY_START: '${STORY_START:-0}',
+      }
     cap_add: [SYS_PTRACE]
     configs:
       - { source: www, target: /usr/local/etc/php-fpm.d/www.conf }
@@ -37,8 +44,9 @@ services:
     image: python:3.12-alpine
     command: [python, -u, /shopper.py]
     environment:
-      HEALTHY_SECONDS: '600'
-      BROKEN_SECONDS: '1200'
+      HEALTHY_SECONDS: '${HEALTHY_SECONDS:-600}'
+      BROKEN_SECONDS: '${BROKEN_SECONDS:-1200}'
+      STORY_START: '${STORY_START:-0}'
       EVENTS_URL: ${EVENTS_URL:-}
       EVENTS_TOKEN: ${EVENTS_TOKEN:-}
     configs: [{ source: shopper, target: /shopper.py }]
@@ -73,7 +81,7 @@ configs:
       <?php
       // The storefront. Every pod reads the same clock: broken for BROKEN seconds after HEALTHY.
       $$healthy = (int) (getenv('HEALTHY_SECONDS') ?: 600);
-      $$broken = (time() % ($$healthy + (int) (getenv('BROKEN_SECONDS') ?: 1200))) >= $$healthy;
+      $$broken = ((time() - (int) getenv('STORY_START')) % ($$healthy + (int) (getenv('BROKEN_SECONDS') ?: 1200))) >= $$healthy;
       $$path = parse_url($$_SERVER['REQUEST_URI'], PHP_URL_PATH);
       function db() {
         return new PDO('mysql:host=orders-db;dbname=orders', 'shop', 'demo',
@@ -125,9 +133,10 @@ configs:
 
       HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
       BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+      START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
 
       def broken():
-          return (time.time() % (HEALTHY + BROKEN)) >= HEALTHY
+          return (time.time() - START) % (HEALTHY + BROKEN) >= HEALTHY
 
       def event(title, workload):
           url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')

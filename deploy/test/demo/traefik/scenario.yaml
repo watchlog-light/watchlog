@@ -12,6 +12,8 @@
 #            check fails on the new config", then "cart-api 2.4.1 rolled out: ready again").
 # The page then says "Service cart-api has no server up.", names shop/cart-api with 0 pods ready and
 # the rollout; ten minutes after it ends it reads "Everything is answering.".
+# STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
+# HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
 #
 #   kubectl --context kind-demo apply -f deploy/test/demo/traefik/scenario.yaml
 #   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
@@ -62,9 +64,10 @@ data:
 
     HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
     BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+    START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
 
     def broken(now=None):
-        return ((now or time.time()) % (HEALTHY + BROKEN)) >= HEALTHY
+        return ((now or time.time()) - START) % (HEALTHY + BROKEN) >= HEALTHY
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -213,6 +216,7 @@ spec:
             - { name: ROLE, value: cart }
             - { name: HEALTHY_SECONDS, value: '600' }
             - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
           command: [python, -u, /story/story.py]
           ports: [{ containerPort: 8080 }]
           readinessProbe:
@@ -261,6 +265,7 @@ spec:
             - { name: ROLE, value: shopper }
             - { name: HEALTHY_SECONDS, value: '600' }
             - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
             - name: EVENTS_URL
               valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
             - name: EVENTS_TOKEN
