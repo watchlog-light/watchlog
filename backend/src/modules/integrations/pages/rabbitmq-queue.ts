@@ -122,6 +122,12 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
     `max_over_time(sum(rabbitmq_detailed_queue_consumers{${q}})[6h:1m])`,
   );
   const acking = (valueOf(acks) ?? 0) > 0.01;
+  // The tiles read the Depth chart's line ends, as the page's hero, rows and cause do: an
+  // instant query can be a step ahead of the line under it.
+  const endOf = (pts: [number, number | null][]) =>
+    pts.filter((p) => p[1] !== null).at(-1)?.[1] ?? null;
+  const readyNow = endOf(pointsOf(ready[0])) ?? row.ready;
+  const unackedNow = endOf(pointsOf(unacked[0])) ?? row.unacked;
 
   const tiles: Panel = {
     id: 'summary',
@@ -133,7 +139,7 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       {
         id: 'ready',
         labelKey: `${P}.ready`,
-        value: row.ready,
+        value: readyNow,
         unit: 'count',
         ...(Math.abs(growth) >= 0.05
           ? {
@@ -149,9 +155,9 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       {
         id: 'unacked',
         labelKey: `${P}.unacked`,
-        value: row.unacked,
+        value: unackedNow,
         unit: 'count',
-        ...(row.unacked === 0 ? { sub: { key: `${P}.noneHeld` } } : {}),
+        ...(unackedNow === 0 ? { sub: { key: `${P}.noneHeld` } } : {}),
       },
       {
         id: 'consumers',

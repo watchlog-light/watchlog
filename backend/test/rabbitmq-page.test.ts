@@ -470,6 +470,19 @@ describe('the RabbitMQ page', () => {
     }[];
     expect(drawer[0]!.kind).toBe('causes');
     expect(drawer[0]!.items![0]!.share).toBeCloseTo(causes.items[0]!.share, 6);
+    // The drawer's tiles read its Depth line's end, as the hero does.
+    const dp = drawer as unknown as {
+      id: string;
+      tiles?: { id: string; value: number }[];
+      series?: { points: [number, number | null][] }[];
+    }[];
+    const readyEnd = dp
+      .find((p) => p.id === 'depth')!
+      .series![0]!.points.filter((p) => p[1] !== null)
+      .at(-1)![1];
+    expect(dp.find((p) => p.id === 'summary')!.tiles!.find((t) => t.id === 'ready')!.value).toBe(
+      readyEnd,
+    );
     // The consumers were busy before they left: the busy line stays, with the count under it.
     expect((drawer as unknown as { id: string }[]).map((p) => p.id)).toEqual(
       expect.arrayContaining(['consumers', 'consumerCount']),
