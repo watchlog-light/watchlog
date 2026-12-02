@@ -148,11 +148,13 @@
           "quiet": "No worker is stuck: nothing slow, nothing stopped, nothing crashed.",
           "database": {
             "title": "Waiting on the database {name}",
+            "titleAny": "Waiting on a database",
             "phrase": "slow log: in a database call",
             "short": "the database"
           },
           "network": {
             "title": "Waiting on {name}",
+            "titleAny": "Waiting on the network",
             "phrase": "slow log: in a network call",
             "short": "the network"
           },
