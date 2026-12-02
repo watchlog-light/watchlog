@@ -112,7 +112,8 @@
           "lost": "{name}, its last member, was {how} at {at}.",
           "lostNoTime": "{name}, its last member, was {how}.",
           "lastMember": "Its last member was {name}.",
-          "waiting": "{lag} messages wait, {perMin} more a minute."
+          "waiting": "{lag} messages wait, {perMin} more a minute.",
+          "healthyLineOne": "One group, {name}, reads {out} of the {in} coming in, and is {behind} behind."
         },
         "n": {
           "in": "messages in a second",

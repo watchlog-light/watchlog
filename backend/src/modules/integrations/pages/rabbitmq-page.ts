@@ -354,7 +354,7 @@ export function heroOf(d: RabbitData, causes: Cause[]): HeroPanel {
       sentence: { key: `${P}.hero.healthy` },
       cause: [
         {
-          key: `${P}.hero.healthyLine`,
+          key: `${P}.hero.${d.rows.length === 1 ? 'healthyLineOne' : 'healthyLine'}`,
           values: { deliver: rate(n.deliver), publish: rate(n.publish), queues: d.rows.length },
         },
       ],

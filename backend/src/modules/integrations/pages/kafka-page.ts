@@ -677,7 +677,7 @@ export function heroOf(d: KafkaData, causes: Cause[]): HeroPanel {
       cause: [
         furthest
           ? {
-              key: `${P}.hero.healthyLine`,
+              key: `${P}.hero.${d.groups.length === 1 ? 'healthyLineOne' : 'healthyLine'}`,
               values: {
                 groups: d.groups.length,
                 out: rate(n.out),

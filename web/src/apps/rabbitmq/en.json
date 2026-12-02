@@ -270,7 +270,7 @@
         "hero": {
           "title": "Status",
           "healthy": "Every queue is consumed.",
-          "healthyLine": "{deliver} delivered of {publish} published, over {queues} queues; no queue waits for nobody.",
+          "healthyLine": "{deliver} delivered of {publish} published, over {queues} queues; every queue has a consumer.",
           "nobodyGrowing": "A queue is growing and nothing consumes it.",
           "nobody": "A queue has messages and nothing consumes it.",
           "lost": "{name} ended ({how}) at {at}, when the queue lost its consumers.",
@@ -278,7 +278,8 @@
           "busy": "A queue’s consumers can’t keep up.",
           "growing": "A queue grows faster than it drains.",
           "watermark": "At this rate the first node reaches its memory watermark in about {mins} min, and RabbitMQ then blocks every publisher.",
-          "alarm": "RabbitMQ blocks its publishers."
+          "alarm": "RabbitMQ blocks its publishers.",
+          "healthyLineOne": "{deliver} delivered of {publish} published, on its one queue, which has a consumer."
         },
         "n": {
           "ready": "messages ready",
