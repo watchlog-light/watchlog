@@ -116,7 +116,8 @@
           "rest": "everything else",
           "noAgent": "What the workers hold open comes from the WatchLog agent on PHP-FPM's machine.",
           "scripts": "busy workers by script; with a monitored Nginx in front, by its URLs",
-          "urls": "busy workers by {name}'s URLs"
+          "urls": "busy workers by {name}'s URLs",
+          "unattributed": "Another program beside PHP-FPM runs as its workers' user, so their open connections can't be told apart: none are drawn."
         },
         "slow": {
           "title": "Slow requests",
@@ -325,7 +326,8 @@
           "stepSlow": "Turn on the slow log",
           "leadSlow": "The slow log says where slow requests wait. WatchLog counts it on the machine; no line leaves.",
           "leadPtrace": "PHP-FPM tries to write its slow log but can't trace its workers: give its container SYS_PTRACE.",
-          "footSlow": "Only the pool, the script and the function are counted; no URL, query string or line leaves the machine."
+          "footSlow": "Only the pool, the script and the function are counted; no URL, query string or line leaves the machine.",
+          "unattributed": "not told apart (another program runs as the workers' user)"
         }
       }
     }
