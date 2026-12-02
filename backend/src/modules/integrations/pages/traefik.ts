@@ -15,7 +15,18 @@ import {
   resolveTraefikService,
   type TraefikBackend,
 } from '../traefik-backends.js';
-import { genericPage } from './generic.js';
+import { zoom } from './one-page.js';
+import {
+  clientsView,
+  connectionTab,
+  hostPage,
+  middlewaresView,
+  routerPage,
+  routersView,
+  servicePage,
+  urlsView,
+} from './traefik-items.js';
+import { traefikOnePage } from './traefik-page.js';
 import { ago } from './owners.js';
 import { instant, one, pointsOf, range } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -681,15 +692,40 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
 
 export const traefikPage: IntegrationPage = {
   id: 'traefik',
+  // One scroll since 1.7 (traefik-page.ts); every earlier tab opens in a drawer.
+  onePage: true,
   tabs: [
-    { id: 'overview', title: 'integrations.traefik.tabs.overview', panels: overview },
-    { id: 'services', title: 'integrations.traefik.tabs.services', panels: services },
-    { id: 'entrypoints', title: 'integrations.traefik.tabs.entrypoints', panels: entrypoints },
+    { id: 'overview', title: 'integrations.traefik.tabs.overview', panels: zoom(overview) },
+    { id: 'services', title: 'integrations.traefik.tabs.services', panels: zoom(services) },
     {
-      id: 'connection',
-      title: 'integrations.tabs.connection',
-      panels: genericPage.tabs[0]!.panels,
+      id: 'entrypoints',
+      title: 'integrations.traefik.tabs.entrypoints',
+      panels: zoom(entrypoints),
     },
+    { id: 'routers', title: 'integrations.traefik.tabs.routers', panels: zoom(routersView) },
+    { id: 'urls', title: 'integrations.traefik.tabs.urls', panels: zoom(urlsView) },
+    { id: 'clients', title: 'integrations.traefik.tabs.clients', panels: zoom(clientsView) },
+    {
+      id: 'middlewares',
+      title: 'integrations.traefik.tabs.middlewares',
+      panels: zoom(middlewaresView),
+    },
+    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
+    { id: 'connection', title: 'integrations.tabs.connection', panels: connectionTab },
+    { id: 'page', title: 'integrations.traefik.tabs.page', panels: traefikOnePage, hidden: true },
+    {
+      id: 'router',
+      title: 'integrations.traefik.tabs.router',
+      panels: zoom(routerPage),
+      hidden: true,
+    },
+    {
+      id: 'service',
+      title: 'integrations.traefik.tabs.service',
+      panels: zoom(servicePage),
+      hidden: true,
+    },
+    { id: 'host', title: 'integrations.traefik.tabs.host', panels: zoom(hostPage), hidden: true },
   ],
 
   async listMetrics({ vm, scope, ids, now }) {

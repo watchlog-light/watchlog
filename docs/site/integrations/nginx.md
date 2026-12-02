@@ -201,6 +201,24 @@ Each upstream server is named by the workload behind its address (a Kubernetes D
 server's systemd service or process group, a container), the way the service map names
 connections.
 
+### Without its logs
+
+When no access log is read (the agent isn't on Nginx's machine yet, the log is off, or it goes
+to syslog), the page keeps the same blocks with what ingress-nginx's own metrics or eBPF can
+say, and says what reading the log adds:
+
+| Block             | ingress-nginx's metrics                                              | eBPF (plain Nginx)                                   |
+| ----------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
+| Right now         | 5xx share, p95, upstreams up from the Services' ready endpoints      | 5xx share, p95, upstreams from the calls Nginx makes |
+| The chart         | Status, Latency, Bandwidth, Connections                              | Status, Latency; Connections with stub_status        |
+| Where requests go | each Ingress to its Service                                          | Nginx's port to each upstream                        |
+| URLs              | not without the log                                                  | not without the log                                  |
+| Why it fails      | no ready endpoint (503), 502, 504, other 5xx, by Service, since when | 5xx by upstream, since when                          |
+| Everything else   | Upstreams, Connections, and what the access log adds                 | the same                                             |
+
+The log adds sites, URLs worst first, clients, cache, and the reason behind each failure from
+the error log.
+
 ## What WatchLog tells you
 
 Findings name the cause first, for example: "6 % of requests answer 5xx: 91 % of them come

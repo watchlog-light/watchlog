@@ -2,7 +2,14 @@
   "integrations": {
     "php-fpm": {
       "tabs": {
-        "requests": "Requests"
+        "requests": "Requests",
+        "pools": "Pools",
+        "slow": "Slow requests",
+        "memory": "Memory",
+        "restarts": "Restarts",
+        "page": "Page",
+        "pool": "Pool",
+        "script": "Script"
       },
       "panels": {
         "summary": "At a glance",
@@ -37,6 +44,320 @@
       },
       "missing": {
         "overview": "The pool's status page is off. Add pm.status_path = /status to the pool's configuration (and pm.status_listen = 127.0.0.1:9001 when the pool listens on a socket), then reload PHP-FPM."
+      },
+      "page": {
+        "hero": {
+          "title": "Right now",
+          "n": {
+            "busy": "Busy workers",
+            "queue": "Waiting",
+            "rps": "requests a second",
+            "p95": "p95"
+          },
+          "outOfWorkers": "Pool {name} has run out of workers.",
+          "nearlyOut": "Pool {name} is nearly out of workers.",
+          "allBusy": "{busy} of {of} workers are busy and {queue} requests wait for one.",
+          "allBusyNoQueue": "{busy} of {of} workers are busy.",
+          "hold": "Its workers hold {n} connections to {name}.",
+          "holdFull": "Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
+          "why": {
+            "database": "Slow requests wait in {fn} on the database {name}.",
+            "databaseAny": "Slow requests wait in {fn} on a database.",
+            "network": "Slow requests wait in {fn} on {name}.",
+            "networkAny": "Slow requests wait in {fn} on the network.",
+            "sleep": "Slow requests sleep in {fn}.",
+            "php": "Slow requests are busy in PHP itself ({fn}).",
+            "hold": "Its workers hold connections to {name}.",
+            "terminated": "Requests run past request_terminate_timeout and are stopped.",
+            "crashed": "Workers are killed or crash."
+          },
+          "since": "Since {at}.",
+          "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
+          "terminated": "{n} requests ran past request_terminate_timeout and were stopped.",
+          "crashed": "{n} workers were killed or crashed.",
+          "healthy": "Everything is answering.",
+          "healthyLine": "{busy} of {of} workers busy, none waiting.",
+          "noData": "No data from PHP-FPM yet: Setup says what is read."
+        },
+        "chart": {
+          "title": "Workers",
+          "workers": "Workers",
+          "requests": "Requests",
+          "time": "Request time",
+          "memory": "Memory",
+          "all": "all workers",
+          "allRequests": "all pools",
+          "busy": "busy",
+          "idle": "idle",
+          "limit": "pm.max_children",
+          "queue": "waiting for a worker",
+          "p50": "p50",
+          "p95": "p95",
+          "max": "slowest",
+          "requestMemory": "largest request",
+          "needsStatus": "Workers and requests come from the pool's status page: Setup says how to turn it on.",
+          "needsFull": "Request times come from the status page's full view (?full).",
+          "needsAgent": "Workers' memory comes from the WatchLog agent on PHP-FPM's machine."
+        },
+        "marker": {
+          "event": "{title}",
+          "rollout": "{name} rolled out",
+          "killed": "{n} workers killed",
+          "crashed": "{n} workers crashed",
+          "terminated": "{n} requests stopped",
+          "recycled": "{n} workers recycled",
+          "slow": "{n} slow requests",
+          "ptrace_denied": "slow log blocked",
+          "spawn_busy": "spawning workers",
+          "exited": "{n} workers exited"
+        },
+        "flow": {
+          "title": "Where the work goes",
+          "busy": "{n} busy",
+          "poolOf": "{busy} of {of} busy",
+          "holds": "{n} connections held",
+          "dbFull": "at its limit: {used} of {max}",
+          "rest": "everything else",
+          "noAgent": "What the workers hold open comes from the WatchLog agent on PHP-FPM's machine.",
+          "scripts": "busy workers by script; with a monitored Nginx in front, by its URLs",
+          "urls": "busy workers by the URLs of the Nginx in front",
+          "unattributed": "Another program beside PHP-FPM runs as its workers' user, so their open connections can't be told apart: none are drawn."
+        },
+        "slow": {
+          "title": "Slow requests",
+          "all": "All slow requests",
+          "kind": {
+            "database": "database",
+            "network": "network",
+            "sleep": "sleep",
+            "php": "PHP"
+          },
+          "busyNow": "{n} workers busy",
+          "noAgent": "The slow log is read by the WatchLog agent on PHP-FPM's machine.",
+          "noPtrace": "PHP-FPM can't write its slow log here: its container lacks SYS_PTRACE (Setup).",
+          "notRead": "PHP-FPM counts slow requests but WatchLog can't read its slow log (Setup).",
+          "none": "No slow requests in this range."
+        },
+        "causes": {
+          "title": "Why workers are busy",
+          "text": "{n} slow requests in {fn}.",
+          "textHold": "{n} slow requests in {fn}; the workers hold {conns} connections to {name}.",
+          "textFull": "The workers hold {conns} connections to {name}, which is at its limit ({used} of {max}).",
+          "quiet": "No worker is stuck: nothing slow, nothing stopped, nothing crashed.",
+          "database": {
+            "title": "Waiting on the database",
+            "titleAny": "Waiting on a database",
+            "phrase": "slow log: in a database call",
+            "short": "the database"
+          },
+          "network": {
+            "title": "Waiting on the network",
+            "titleAny": "Waiting on the network",
+            "phrase": "slow log: in a network call",
+            "short": "the network"
+          },
+          "sleep": {
+            "title": "Sleeping",
+            "phrase": "slow log: in sleep()",
+            "short": "sleep"
+          },
+          "php": {
+            "title": "Busy in PHP",
+            "phrase": "slow log: in PHP code",
+            "short": "PHP"
+          },
+          "hold": {
+            "title": "Holding connections",
+            "text": "The workers hold {conns} connections to {name}.",
+            "phrase": "open connections of the workers",
+            "short": "connections"
+          },
+          "terminated": {
+            "title": "Stopped at request_terminate_timeout",
+            "text": "{n} requests ran too long and were stopped.",
+            "phrase": "execution timed out, terminating",
+            "short": "timeouts"
+          },
+          "crashed": {
+            "title": "Workers killed or crashed",
+            "text": "{killed} killed (often out of memory), {crashed} crashed.",
+            "phrase": "exited on signal",
+            "short": "crashes"
+          },
+          "children": {
+            "title": "The pool reached pm.max_children",
+            "text": "Reached {n} times; the limit is {of}.",
+            "phrase": "server reached pm.max_children setting",
+            "short": "max_children"
+          }
+        },
+        "cards": {
+          "title": "Everything else",
+          "pools": "Pools",
+          "poolsWords": "pools",
+          "poolsText": "{busy} of {of} workers busy.",
+          "poolsFull": "{n} pools out of workers.",
+          "busy": "busy {n}",
+          "idle": "idle {n}",
+          "memory": "Memory",
+          "memoryWords": "held by the workers",
+          "memoryNone": "not known",
+          "memoryText": "The largest worker held {max}.",
+          "memoryNoneText": "No worker memory reported yet.",
+          "poolMemory": "{name} {bytes}",
+          "queue": "Listen queue",
+          "queueWords": "requests waiting now",
+          "queueText": "At most {max} waited in this range; the backlog holds {len}.",
+          "queuePeak": "peak {n}",
+          "queueLen": "backlog {n}",
+          "restarts": "Restarts",
+          "restartsWords": "workers started",
+          "restartsText": "{recycled} recycled by pm.max_requests; none killed.",
+          "restartsKilled": "{n} workers killed or crashed.",
+          "recycled": "recycled {n}",
+          "terminated": "stopped {n}",
+          "killed": "killed {n}",
+          "needsAgent": "Needs the WatchLog agent on PHP-FPM's machine."
+        },
+        "item": {
+          "workers": "Workers",
+          "busy": "busy",
+          "idle": "idle",
+          "limit": "pm.max_children {n}",
+          "queue": "Waiting for a worker",
+          "waiting": "waiting",
+          "requests": "Requests",
+          "rps": "requests/s",
+          "time": "Request time",
+          "timeNote": "each worker's current or last request, from the status page",
+          "p50": "p50",
+          "p95": "p95",
+          "max": "slowest",
+          "memory": "Workers' memory",
+          "memorySeries": "memory",
+          "needsAgent": "Needs the WatchLog agent on PHP-FPM's machine.",
+          "settings": "Settings",
+          "settingsPod": "In a pod the configuration is a ConfigMap, which WatchLog never reads: only the status page's numbers.",
+          "slowFns": "Slow requests by function",
+          "functions": "Where its slow requests were",
+          "functionsNote": "{n} slow requests in this range",
+          "slowOverTime": "Slow requests over time",
+          "busyScript": "Workers busy in this script",
+          "urlBusy": "Workers this URL takes",
+          "urlNote": "time in PHP-FPM a second, from {name}'s log",
+          "allPools": "Every pool",
+          "allSlow": "Every slow request",
+          "memoryByPool": "Memory by pool",
+          "largestWorker": "Largest worker",
+          "largestRequest": "Largest request",
+          "largestRequestNote": "from the status page",
+          "workersRunning": "Workers running",
+          "restarts": "Restarts",
+          "events": "What PHP-FPM logged",
+          "started": "Workers started",
+          "eventsTable": "Events in this range",
+          "event": {
+            "max_children": "pm.max_children reached",
+            "killed": "killed",
+            "crashed": "crashed",
+            "terminated": "stopped at the timeout",
+            "recycled": "recycled",
+            "slow": "slow request",
+            "exited": "exited",
+            "spawn_busy": "spawning",
+            "ptrace_denied": "slow log blocked"
+          },
+          "col": {
+            "setting": "Setting",
+            "value": "Value",
+            "script": "Script",
+            "function": "Function",
+            "kind": "Waits on",
+            "count": "Count",
+            "share": "Share",
+            "pool": "Pool",
+            "pm": "pm",
+            "busy": "Busy",
+            "idle": "Idle",
+            "limit": "Limit",
+            "queue": "Waiting",
+            "reached": "Out of workers",
+            "rps": "Requests/s",
+            "p95": "p95",
+            "since": "Since",
+            "workers": "Workers",
+            "event": "Event"
+          }
+        },
+        "setup": {
+          "reads": "What WatchLog reads",
+          "cost": "Reading the logs costs {cpu} of a core.",
+          "col": {
+            "what": "What",
+            "state": "State",
+            "gives": "What it gives"
+          },
+          "on": "on",
+          "off": "off",
+          "none": "none",
+          "reading": "reading {v}",
+          "notFound": "not found",
+          "noAgent": "no agent on its machine",
+          "noPtrace": "blocked (no SYS_PTRACE)",
+          "notSeen": "no entries yet",
+          "configPod": "not read in a pod",
+          "status": "Status page (pm.status_path)",
+          "statusGives": "busy and idle workers, the queue, requests, out-of-workers count",
+          "full": "Full view (?full)",
+          "fullGives": "request times, memory per request, busy workers by script",
+          "logs": "Error log",
+          "logsGives": "out of workers, stopped requests, killed and crashed workers",
+          "slowlog": "Slow log",
+          "slowGives": "where slow requests wait: database, network, PHP",
+          "workers": "Worker processes",
+          "workersGives": "workers per pool, their memory, restarts",
+          "conns": "Workers' connections",
+          "connsGives": "what busy workers hold open, by destination",
+          "config": "Configuration",
+          "configGives": "pm.max_children and the timeouts (servers)",
+          "stepStatus": "Turn on the status page",
+          "leadStatus": "Without it WatchLog sees no workers. Add to the pool's configuration:",
+          "footReload": "Then reload PHP-FPM.",
+          "stepSlow": "Turn on the slow log",
+          "leadSlow": "The slow log says where slow requests wait. WatchLog counts it on the machine; no line leaves.",
+          "leadPtrace": "PHP-FPM tries to write its slow log but can't trace its workers: give its container SYS_PTRACE.",
+          "footSlow": "Only the pool, the script and the function are counted; no URL, query string or line leaves the machine.",
+          "unattributed": "not told apart (another program runs as the workers' user)"
+        }
+      }
+    }
+  },
+  "appPage": {
+    "php-fpm": {
+      "flow": "Where the work goes",
+      "flowSub": "busy workers, from what they serve to what they hold open",
+      "flowHint": "click a script or a pool to open it",
+      "flowLeft": "Serving",
+      "flowMiddle": "Pools",
+      "flowRight": "Holding open",
+      "flowAria": "Busy workers from each script to its pool and what the workers hold open",
+      "flowRibbon": "{from} to {to}: {rate}",
+      "slow": "Slow requests",
+      "slowSub": "worst first",
+      "slowNone": "No slow requests in this range.",
+      "causes": "Why workers are busy",
+      "causesSub": "the database, the network, PHP, timeouts",
+      "else": "Everything else",
+      "pools": "Pools",
+      "memory": "Memory",
+      "queue": "Listen queue",
+      "restarts": "Restarts",
+      "drawer": {
+        "busy": "{busy} of {of} busy",
+        "queue": "{n} waiting"
+      },
+      "alertOn": {
+        "pool": "Alert on this pool"
       }
     }
   }

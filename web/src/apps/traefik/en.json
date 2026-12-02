@@ -4,7 +4,15 @@
       "tabs": {
         "overview": "Overview",
         "services": "Services",
-        "entrypoints": "Entrypoints and TLS"
+        "entrypoints": "Entrypoints and TLS",
+        "routers": "Routers",
+        "urls": "URL patterns",
+        "clients": "Clients",
+        "middlewares": "Answered by Traefik",
+        "page": "Page",
+        "router": "Router",
+        "service": "Service",
+        "host": "Host"
       },
       "panels": {
         "summary": "At a glance",
@@ -51,6 +59,266 @@
           "p95": "p95",
           "p99": "p99"
         }
+      },
+      "page": {
+        "hero": {
+          "title": "Right now",
+          "n": {
+            "rps": "requests a second",
+            "r5": "5xx",
+            "p95": "p95",
+            "services": "Services up"
+          },
+          "noServer": "Service {name} has no server up.",
+          "noServerMany": "Service {name} and {n} more have no server up.",
+          "answers503": "Traefik answers 503 for {name} itself: {rate} turned away.",
+          "backendReady": "Its backend {name} has {ready} pods ready.",
+          "serversUp": "{up} of {of} servers of {name} pass the health check.",
+          "failing": "{pct}% of requests fail.",
+          "why": {
+            "noServer": "{name} has no server up ({share}% of the failures).",
+            "backend5xx": "{name} answers 5xx itself ({share}% of the failures).",
+            "unreachable": "Traefik can't reach {name} ({share}% of the failures).",
+            "timeout": "{name} doesn't answer in time ({share}% of the failures).",
+            "other5xx": "Traefik answers 5xx for {name} itself ({share}% of the failures)."
+          },
+          "since": "Since {at}.",
+          "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
+          "cert": "The certificate for {name} expires in {days} days.",
+          "reloadFailed": "Traefik's last configuration reload failed ({at}).",
+          "healthy": "Everything is answering.",
+          "healthyLine": "Every service has a server up, and nothing answers 5xx to speak of.",
+          "healthyNoChecks": "{n} services answer, and nothing answers 5xx to speak of."
+        },
+        "chart": {
+          "title": "Traffic",
+          "status": "Status",
+          "latency": "Latency",
+          "bandwidth": "Bandwidth",
+          "connections": "Connections",
+          "all": "all",
+          "ok": "answered fine",
+          "c4xx": "4xx",
+          "c5xx": "5xx",
+          "p95": "p95 latency",
+          "p50": "p50",
+          "p95short": "p95",
+          "p99": "p99",
+          "out": "out",
+          "in": "in",
+          "both": "both ways",
+          "open": "open",
+          "noBytes": "Bandwidth comes from Traefik's metrics or its access log: Setup says how to turn either on.",
+          "noConns": "No open connections in this range.",
+          "needsMetrics": "Open connections come from Traefik's metrics: Setup says how to turn them on."
+        },
+        "marker": {
+          "event": "{title}",
+          "rollout": "{name} rolled out",
+          "reload": "configuration reloaded"
+        },
+        "flow": {
+          "title": "Where requests go",
+          "left": "{rate} · {pct}% 5xx",
+          "restHosts": "other hosts",
+          "restRouters": "other routers",
+          "restText": "{rate}",
+          "traefik": "answered by Traefik",
+          "otherSvcs": "other services",
+          "traefikText": "{rate} · no route, redirects, limits",
+          "svcDown": "{rate} · {up} of {of} servers up · 503",
+          "svcDownReady": "{rate} · {of} pods ready · 503",
+          "svcServers": "{rate} · {up} of {of} up · {p95}",
+          "svc": "{rate} · {p95}",
+          "svcFailing": "{rate} · {pct}% 5xx",
+          "noHosts": "Traefik's common log has no host: routers stand in. The json format adds hosts.",
+          "metricsOnly": "From Traefik's metrics: routers to services. Its access log adds hosts and URLs."
+        },
+        "routers": {
+          "title": "Routers",
+          "all": "All {n} routers",
+          "fail": "{pct}% fail",
+          "fine": "fine",
+          "slow": "slow",
+          "noServer": "no server up"
+        },
+        "causes": {
+          "title": "Why it fails",
+          "quiet": "Nothing failed in this range.",
+          "noServer": {
+            "title": "No server up",
+            "text": "{name} has no server up, so Traefik answers 503 itself.",
+            "short": "no server up"
+          },
+          "backend5xx": {
+            "title": "The backend's own errors",
+            "text": "{name} answers 5xx itself; Traefik passes them on.",
+            "short": "the backend's errors"
+          },
+          "unreachable": {
+            "title": "A server can't be reached",
+            "text": "Traefik can't connect to a server of {name} and answers 502.",
+            "short": "unreachable servers"
+          },
+          "timeout": {
+            "title": "A server answers too slowly",
+            "text": "A server of {name} doesn't answer in time and Traefik answers 504.",
+            "short": "timeouts"
+          },
+          "other5xx": {
+            "title": "Traefik answers 5xx itself",
+            "text": "Traefik answers 5xx for {name} before it reaches a server.",
+            "short": "Traefik's own 5xx"
+          }
+        },
+        "cards": {
+          "title": "Everything else",
+          "certificates": "Certificates",
+          "certWords": "days until the soonest expires",
+          "certNone": "no certificates",
+          "certText": "Soonest: {cn}. {n} certificates in all.",
+          "certNoneText": "Traefik serves no certificate it reports.",
+          "certFine": "{n} fine",
+          "certSoon": "{n} within 14 days",
+          "middlewares": "Middlewares",
+          "limitedWords": "turned away by a limit",
+          "middlewaresText": "{retries} retries; {answered} answered by Traefik itself in all.",
+          "limited": "rate or in-flight limit {n}",
+          "retries": "retries {n}",
+          "itself": "Traefik itself",
+          "memoryWords": "of memory",
+          "noProcess": "not known",
+          "itselfText": "CPU {cpu}; {reloads} reloads, the last {last}; {restarts} restarts.",
+          "itselfReloadFailed": "CPU {cpu}; the last reload failed {last}.",
+          "clients": "Clients",
+          "clientsWords": "addresses this hour",
+          "clientsText": "The busiest sends {pct}% of the requests.",
+          "topClient": "busiest",
+          "otherClients": "everyone else",
+          "noLog": "needs the access log",
+          "needsLog": "Client addresses come from the access log: Setup says how to turn it on.",
+          "needsMetrics": "From Traefik's metrics: Setup says how to turn them on."
+        },
+        "item": {
+          "numbers": "Now",
+          "rps": "requests a second",
+          "r5": "5xx",
+          "p95": "p95",
+          "p95backend": "p95 in the backend",
+          "requests": "Requests by status",
+          "latency": "p95 latency",
+          "backendLatency": "Time in the backend, p95",
+          "serviceOf": "Its service",
+          "urls": "URL patterns",
+          "urlsNeedLog": "URL patterns come from the access log: Setup says how to turn it on.",
+          "servers": "Servers",
+          "serverDown": "No answer to the health check",
+          "serverFailing": "Failing",
+          "serverUp": "Answering",
+          "healthCheck": "Health check",
+          "passes": "passes",
+          "fails": "fails",
+          "failedShare": "Failed",
+          "routersTo": "Routers that send to it",
+          "backend": "Backend",
+          "backendName": "Backend",
+          "readyPods": "Pods ready",
+          "serversUp": "Servers up",
+          "servicesOf": "Services it goes to",
+          "allRouters": "Routers",
+          "allUrls": "URL patterns",
+          "clients": "Client addresses",
+          "clientsNeedLog": "Client addresses come from the access log: Setup says how to turn it on.",
+          "clientsNote": "This hour, the busiest 50. The org's privacy setting decides whether they are kept, shortened or dropped.",
+          "answeredTitle": "Requests Traefik answered itself",
+          "answeredNote": "No line or series of Traefik names the middleware: a 429 is a rate or in-flight limit, a 503 no server up or an open circuit breaker.",
+          "answered": {
+            "limit": "a rate or in-flight limit",
+            "noServer": "no server up, or a circuit breaker",
+            "noRoute": "no router matched",
+            "other": "Traefik's own answer"
+          },
+          "retriesTitle": "Retries",
+          "col": {
+            "url": "URL pattern",
+            "host": "Host",
+            "rps": "Req /s",
+            "r5": "5xx",
+            "p95": "p95",
+            "service": "Service",
+            "router": "Router",
+            "provider": "Provider",
+            "client": "Address",
+            "share": "Share",
+            "requests": "Requests",
+            "r4": "4xx",
+            "kind": "What",
+            "top": "Busiest URL",
+            "code": "Code",
+            "what": "Why",
+            "retries": "Retries"
+          }
+        },
+        "setup": {
+          "reads": "What WatchLog reads",
+          "cost": "{lines} lines a second read on the machine, {cpu} of a core.",
+          "col": {
+            "what": "Source",
+            "state": "State",
+            "gives": "What it gives"
+          },
+          "metrics": "Traefik's metrics",
+          "on": "read at {v}",
+          "off": "off",
+          "metricsGives": "Services, servers up, certificates, reloads, open connections, Traefik's memory",
+          "log": "Traefik's access log",
+          "reading": "read: {v}",
+          "logOff": "not read (off, or written where the agent can't follow it)",
+          "logGives": "Hosts, URL patterns, the backend's time, retries, what Traefik answered itself, client addresses",
+          "logGivesJson": "Hosts, routers, URL patterns, the backend's time, retries, client addresses",
+          "logGivesCommon": "Routers and URL patterns; json adds hosts, the backend's time and retries",
+          "healthChecks": "Health checks",
+          "yes": "on",
+          "no": "off",
+          "healthGives": "Servers up per service (without them, the backend's ready pods)",
+          "stepLog": "Turn on the access log",
+          "leadLog": "Add these to Traefik's static configuration, then restart it. Lines stay on the machine: WatchLog counts them there.",
+          "leadJson": "WatchLog reads the common format. Json adds hosts, the time in the backend and retries:",
+          "footLog": "WatchLog never changes Traefik's configuration. Query strings and headers are never kept.",
+          "stepMetrics": "Turn on the metrics",
+          "leadMetrics": "Traefik's metrics add servers up, certificates and reloads:"
+        }
+      }
+    }
+  },
+  "appPage": {
+    "traefik": {
+      "flow": "Where requests go",
+      "flowSub": "from each host to the service that answers it",
+      "flowHint": "click a host or a service to open it",
+      "flowLeft": "From",
+      "flowRight": "Services",
+      "flowAria": "Requests from each host to the service that answers it",
+      "flowRibbon": "{from} to {to}: {rate}, {pct}% answer 5xx",
+      "flowFailed": "{pct} answer 5xx",
+      "routers": "Routers",
+      "routersSub": "worst first",
+      "routersNone": "No router served requests in this range.",
+      "causes": "Why it fails",
+      "causesSub": "no server up, the backend's errors, timeouts",
+      "else": "Everything else",
+      "certificates": "Certificates",
+      "middlewares": "Middlewares",
+      "itself": "Traefik itself",
+      "clients": "Clients",
+      "drawer": {
+        "rps": "{n} requests a second",
+        "r5": "{pct}% 5xx",
+        "p95": "p95 {v}"
+      },
+      "alertOn": {
+        "service": "Alert on this service",
+        "router": "Alert on this router"
       }
     }
   }

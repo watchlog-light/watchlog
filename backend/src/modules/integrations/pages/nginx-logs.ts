@@ -1211,7 +1211,10 @@ export async function noLogs(ctx: PageContext): Promise<Panel> {
         `max by (log, path, state, format) (last_over_time(watchlog_nginx_log_info{${sel.owner}}[1h]))`,
       )
     : [];
-  const access = info.find((i) => i.labels.log === 'access' || i.labels.log === 'both');
+  // Over the hour a reader may have seen the log read and then turned off: what stops it wins.
+  const isAccess = (i: QuerySeries) => i.labels.log === 'access' || i.labels.log === 'both';
+  const access =
+    info.find((i) => isAccess(i) && i.labels.state !== 'reading') ?? info.find(isAccess);
   const state = access?.labels.state ?? 'none';
   const key =
     state === 'off'

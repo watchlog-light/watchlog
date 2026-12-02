@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# PHP-FPM's demo story (1.7, the page on one scroll): in the demo's namespace shop, a shop
+# front written in PHP: Nginx (shop/storefront, its access log on stdout) in front of PHP-FPM
+# 8.3 (shop/storefront-php: pool www, pm static with 8 workers, the status page on /status, the
+# slow log after 1 s on stderr, SYS_PTRACE so PHP-FPM may write it), and MariaDB 11.4
+# (shop/orders-db, max_connections 9) behind it.
+#   shopper  about 15 requests a second: /products, /products/<id>, /search, /checkout. It
+#            records the cause as a change event at each turn.
+#   PHP      healthy for HEALTHY_SECONDS (10 min); then "storefront-php 5.2.0 rolled out" for
+#            BROKEN_SECONDS (20 min): every checkout waits on a row lock in orders-db (SELECT
+#            … FOR UPDATE held for 2 s), so the workers pile up in PDOStatement->execute(),
+#            each holding its connection, orders-db reaches its 9 connections, requests queue
+#            for a worker and Nginx answers 504 to some; then healthy again.
+# The page then says "Pool www has run out of workers.", names execute() on the database and
+# what the workers hold open (orders-db, at its limit when MariaDB is monitored too); ten
+# minutes after it ends it reads "Everything is answering.".
+# STORY_START (unix seconds) is the clock's zero: a run starts healthy at that moment, and
+# HEALTHY_SECONDS and BROKEN_SECONDS may be shortened (5 min each) for a short recorded run.
+#
+#   kubectl --context kind-demo apply -f deploy/test/demo/php-fpm/scenario.yaml
+#   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
+# PHP-FPM needs no user: monitor it (and Nginx) from Applications. To see orders-db's
+# connections on the flow, monitor it as MySQL with the user `watchlog` and the password
+# `demo-watchlog` (PROCESS only; it reads no table).
+# PHP-FPM's pdo_mysql is built when the pod starts (about a minute on first start).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: php-fpm-story, namespace: shop }
+data:
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS orders;
+    USE orders;
+    CREATE TABLE IF NOT EXISTS stock (sku VARCHAR(32) PRIMARY KEY, qty INT NOT NULL);
+    INSERT IGNORE INTO stock VALUES ('sku-1', 1000000), ('sku-2', 1000000), ('sku-3', 1000000);
+    CREATE USER IF NOT EXISTS 'shop'@'%' IDENTIFIED BY 'demo';
+    GRANT SELECT, UPDATE ON orders.* TO 'shop'@'%';
+    CREATE USER IF NOT EXISTS 'watchlog'@'%' IDENTIFIED BY 'demo-watchlog';
+    GRANT PROCESS ON *.* TO 'watchlog'@'%';
+  www.conf: |
+    [www]
+    user = www-data
+    group = www-data
+    listen = 9000
+    pm = static
+    pm.max_children = 8
+    pm.max_requests = 500
+    pm.status_path = /status
+    request_slowlog_timeout = 1s
+    slowlog = /proc/self/fd/2
+    request_terminate_timeout = 30s
+    clear_env = no
+  index.php: |
+    <?php
+    // The storefront. Every pod reads the same clock: broken for BROKEN seconds after HEALTHY.
+    $healthy = (int) (getenv('HEALTHY_SECONDS') ?: 600);
+    $broken = ((time() - (int) getenv('STORY_START')) % ($healthy + (int) (getenv('BROKEN_SECONDS') ?: 1200))) >= $healthy;
+    $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    function db() {
+      return new PDO('mysql:host=orders-db;dbname=orders', 'shop', 'demo',
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
+    }
+    if (str_starts_with($path, '/checkout')) {
+      $db = db();
+      $db->beginTransaction();
+      $q = $db->prepare('SELECT qty FROM stock WHERE sku = ? FOR UPDATE');
+      $q->execute(['sku-' . random_int(1, 3)]);
+      if ($broken) {
+        // 5.2.0: the lock is held while the order is "priced", so the next checkout waits.
+        $db->prepare('SELECT SLEEP(2)')->execute();
+      }
+      $db->prepare('UPDATE stock SET qty = qty - 1 WHERE sku = ?')->execute(['sku-1']);
+      $db->commit();
+      echo 'ordered';
+    } elseif (str_starts_with($path, '/search')) {
+      usleep(random_int(20000, 80000));
+      echo 'results';
+    } else {
+      usleep(random_int(2000, 15000));
+      echo 'products';
+    }
+  nginx.conf: |
+    # The log_format WatchLog's Setup offers: upstream times, so URLs join the pool.
+    log_format watchlog '$remote_addr - $remote_user [$time_local] "$request" '
+                        '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
+                        'rt=$request_time uct=$upstream_connect_time uht=$upstream_header_time '
+                        'urt=$upstream_response_time ua="$upstream_addr" us="$upstream_status" '
+                        'cs=$upstream_cache_status sn="$server_name" rl=$request_length '
+                        'bs=$bytes_sent scheme=$scheme tls=$ssl_protocol uh="$proxy_host"';
+    server {
+      listen 80;
+      access_log /var/log/nginx/access.log watchlog;
+      root /var/www/html;
+      location / {
+        fastcgi_pass storefront-php:9000;
+        fastcgi_read_timeout 10s;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+      }
+    }
+  shopper.py: |
+    import json, os, random, threading, time, urllib.request
+
+    HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
+    BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
+    START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
+
+    def broken():
+        return (time.time() - START) % (HEALTHY + BROKEN) >= HEALTHY
+
+    def event(title, workload):
+        url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')
+        if not url or not token:
+            return
+        body = json.dumps({'title': title, 'kind': 'deploy', 'workload': workload}).encode()
+        req = urllib.request.Request(url + '/api/v1/events', body, {
+            'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+        except Exception:
+            pass
+
+    def shop():
+        while True:
+            p = random.choice(['/products', '/products/%d' % random.randint(1, 500), '/search',
+                               '/checkout', '/products', '/search'])
+            try:
+                urllib.request.urlopen('http://storefront' + p, timeout=15).read()
+            except Exception:
+                pass
+            time.sleep(0.4)
+
+    if __name__ == '__main__':
+        for _ in range(8):
+            threading.Thread(target=shop, daemon=True).start()
+        last = broken()
+        while True:
+            now = broken()
+            if now != last:
+                if now:
+                    event('storefront-php 5.2.0 rolled out: checkout holds its stock lock while pricing', 'shop/storefront-php')
+                else:
+                    event('storefront-php 5.2.1 rolled out: the lock is taken after pricing', 'shop/storefront-php')
+                last = now
+            time.sleep(5)
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: orders-db, namespace: shop }
+spec:
+  serviceName: orders-db
+  selector: { matchLabels: { app: orders-db } }
+  template:
+    metadata: { labels: { app: orders-db } }
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:11.4
+          imagePullPolicy: IfNotPresent
+          args: [--max-connections=9, --innodb-buffer-pool-size=64M]
+          env: [{ name: MARIADB_ROOT_PASSWORD, value: demo }]
+          ports: [{ containerPort: 3306 }]
+          resources: { requests: { cpu: 50m, memory: 200Mi }, limits: { memory: 400Mi } }
+          volumeMounts: [{ name: init, mountPath: /docker-entrypoint-initdb.d }]
+      volumes:
+        - name: init
+          configMap: { name: php-fpm-story, items: [{ key: init.sql, path: init.sql }] }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: orders-db, namespace: shop }
+spec: { selector: { app: orders-db }, ports: [{ port: 3306 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: storefront-php, namespace: shop }
+spec:
+  selector: { matchLabels: { app: storefront-php } }
+  template:
+    metadata: { labels: { app: storefront-php } }
+    spec:
+      containers:
+        - name: php-fpm
+          image: php:8.3-fpm-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - docker-php-ext-install pdo_mysql >/dev/null 2>&1 && rm -f /usr/local/etc/php-fpm.d/zz-docker.conf && exec php-fpm -F
+          env:
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
+          ports: [{ containerPort: 9000 }]
+          # PHP-FPM traces its own workers to write the slow log.
+          securityContext: { capabilities: { add: [SYS_PTRACE] } }
+          resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 256Mi } }
+          volumeMounts:
+            - { name: story, mountPath: /usr/local/etc/php-fpm.d/www.conf, subPath: www.conf }
+            - { name: story, mountPath: /var/www/html/index.php, subPath: index.php }
+      volumes: [{ name: story, configMap: { name: php-fpm-story } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: storefront-php, namespace: shop }
+spec: { selector: { app: storefront-php }, ports: [{ port: 9000 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: storefront, namespace: shop }
+spec:
+  selector: { matchLabels: { app: storefront } }
+  template:
+    metadata: { labels: { app: storefront } }
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          volumeMounts:
+            - { name: story, mountPath: /etc/nginx/conf.d/default.conf, subPath: nginx.conf }
+      volumes: [{ name: story, configMap: { name: php-fpm-story } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: storefront, namespace: shop }
+spec: { selector: { app: storefront }, ports: [{ port: 80 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: storefront-shopper, namespace: shop }
+spec:
+  selector: { matchLabels: { app: storefront-shopper } }
+  template:
+    metadata: { labels: { app: storefront-shopper } }
+    spec:
+      containers:
+        - name: shopper
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HEALTHY_SECONDS, value: '600' }
+            - { name: BROKEN_SECONDS, value: '1200' }
+            - { name: STORY_START, value: '0' }
+            - name: EVENTS_URL
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: url, optional: true } }
+            - name: EVENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: watchlog-events, key: token, optional: true } }
+          command: [python, -u, /story/shopper.py]
+          resources: { requests: { cpu: 20m, memory: 24Mi }, limits: { memory: 64Mi } }
+          volumeMounts: [{ name: story, mountPath: /story }]
+      volumes: [{ name: story, configMap: { name: php-fpm-story } }]

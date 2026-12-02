@@ -259,3 +259,35 @@ func BenchmarkParse(b *testing.B) {
 		}
 	}
 }
+
+// 1.7: the Bandwidth view's bytes, each router's time and Traefik's own process are kept
+// (process_* under Traefik's name); its internal routers are not.
+func TestBytesRoutersAndProcess(t *testing.T) {
+	f, err := os.Open("testdata/metrics-v3.6-lab.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	p, found := Parse(f)
+	if !found {
+		t.Fatal("not found")
+	}
+	names := map[string]bool{}
+	for _, s := range p.samples {
+		names[s.Name] = true
+		for _, l := range s.Labels {
+			if strings.HasSuffix(l.Value, "@internal") {
+				t.Errorf("internal kept: %s %v", s.Name, s.Labels)
+			}
+		}
+	}
+	for _, n := range []string{"traefik_entrypoint_responses_bytes_total", "traefik_router_request_duration_seconds_bucket",
+		"traefik_process_resident_memory_bytes", "traefik_process_start_time_seconds"} {
+		if !names[n] {
+			t.Errorf("%s missing", n)
+		}
+	}
+	if names["process_resident_memory_bytes"] {
+		t.Error("process_* kept under its own name")
+	}
+}

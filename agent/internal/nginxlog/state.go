@@ -73,7 +73,7 @@ func (a *Agg) State() AggState {
 
 func (a *Agg) tops() map[string]*topSet {
 	return map[string]*topSet{"sites": a.sites, "patterns": a.pats, "upstreams": a.ups,
-		"servers": a.servers, "cache": a.cachePat, "ciphers": a.ciphers}
+		"servers": a.servers, "cache": a.cachePat, "ciphers": a.ciphers, "routers": a.routers, "slow": a.slow}
 }
 
 // Restore loads a saved state into a new aggregator.

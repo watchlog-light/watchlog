@@ -3,6 +3,17 @@
 // (pm.max_children), request rate and durations, from the status page the collector reads
 // over FastCGI (agent/internal/integrations/phpfpm). The status page must be on
 // (pm.status_path); without it the page says how to turn it on.
+import { zoom } from './one-page.js';
+import {
+  connectionTab,
+  memoryView,
+  poolPage,
+  poolsView,
+  restartsView,
+  scriptPage,
+  slowView,
+} from './php-fpm-items.js';
+import { phpFpmOnePage } from './php-fpm-page.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics } from './types.js';
 
@@ -217,9 +228,26 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
 
 export const phpFpmPage: IntegrationPage = {
   id: 'php-fpm',
+  // One page (1.7): the tab `page` is the scroll; the others open in drawers, the old
+  // Overview and Requests among them (a saved link keeps working).
+  onePage: true,
   tabs: [
-    { id: 'overview', title: 'integrations.tabs.overview', panels: overview },
-    { id: 'requests', title: 'integrations.php-fpm.tabs.requests', panels: requests },
+    { id: 'overview', title: 'integrations.tabs.overview', panels: zoom(overview) },
+    { id: 'requests', title: 'integrations.php-fpm.tabs.requests', panels: zoom(requests) },
+    { id: 'pools', title: 'integrations.php-fpm.tabs.pools', panels: zoom(poolsView) },
+    { id: 'slow', title: 'integrations.php-fpm.tabs.slow', panels: zoom(slowView) },
+    { id: 'memory', title: 'integrations.php-fpm.tabs.memory', panels: zoom(memoryView) },
+    { id: 'restarts', title: 'integrations.php-fpm.tabs.restarts', panels: zoom(restartsView) },
+    { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
+    { id: 'connection', title: 'integrations.tabs.connection', panels: connectionTab },
+    { id: 'page', title: 'integrations.php-fpm.tabs.page', panels: phpFpmOnePage, hidden: true },
+    { id: 'pool', title: 'integrations.php-fpm.tabs.pool', panels: zoom(poolPage), hidden: true },
+    {
+      id: 'script',
+      title: 'integrations.php-fpm.tabs.script',
+      panels: zoom(scriptPage),
+      hidden: true,
+    },
   ],
 
   async listMetrics({ vm, scope, ids, now }) {

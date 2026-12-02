@@ -31,6 +31,7 @@ import {
 } from './nginx-logs-tabs.js';
 import { clientPage, logReasons, patternPage, sitePage, upstreamPage } from './nginx-items.js';
 import { nginxOnePage } from './nginx-page.js';
+import { noLogOnePage, noLogSite, noLogUpstream, type Deps } from './nginx-nologs.js';
 import { zoom, zoomed } from './one-page.js';
 import { ago } from './owners.js';
 import { instant, one, pointsOf, range, windowOf, type Window } from './query.js';
@@ -55,7 +56,7 @@ const extra = (ctx: PageContext): Extra =>
   (ctx.row.status_details as { extra?: { nginx?: Extra[] } } | null)?.extra?.nginx?.[0] ?? {};
 
 /** The expressions of one service, whichever source it has. */
-interface Q {
+export interface Q {
   src: NginxSource;
   /** Requests (a counter), with an extra matcher: 5xx, 4xx or none. */
   req(m?: '5xx' | '4xx'): string | null;
@@ -75,7 +76,7 @@ interface Q {
   handled: string | null;
 }
 
-function queries(ctx: PageContext): Q {
+export function queries(ctx: PageContext): Q {
   const src = nginxSource(ctx.row);
   const s = one(ctx.row.id);
   // Plain Nginx's connections: only once its stub_status was found.
@@ -138,7 +139,7 @@ export function upstreamName(l: Record<string, string>): string {
   return l.dst_port ? `${dst}:${l.dst_port}` : dst;
 }
 
-interface Upstream {
+export interface Upstream {
   name: string;
   /** null: not known (no Service object, no connection tried). */
   ready: boolean | null;
@@ -152,7 +153,7 @@ interface Upstream {
  * endpoints (Kubernetes, from the cluster-agent's Service status), or one whose
  * connections don't all fail (Docker, from the flow series).
  */
-async function upstreams(ctx: PageContext, q: Q): Promise<Upstream[]> {
+export async function upstreams(ctx: PageContext, q: Q): Promise<Upstream[]> {
   const up = q.upReq();
   if (!up) return [];
   const docker = ctx.row.target.kind === 'compose' || ctx.row.target.kind === 'container';
@@ -662,7 +663,7 @@ export const STUB_SNIPPET = `server {
     }
 }`;
 
-async function reasons(ctx: PageContext): Promise<Reason[]> {
+export async function reasons(ctx: PageContext): Promise<Reason[]> {
   const q = queries(ctx);
   const e = extra(ctx);
   const up5 = q.upReq('5xx');
@@ -772,12 +773,30 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
     out.push({
       severity: 'info',
       code: 'stub_status_missing',
-      facts: { command: STUB_SNIPPET, tried: e.stub_tried ?? null },
+      facts: { command: STUB_SNIPPET, tried: e.stub_tried ? triedWords(e.stub_tried) : null },
     });
   }
   if (!q.src.ingress && !q.src.server)
     out.push({ severity: 'info', code: 'no_http_source', facts: {} });
   return out;
+}
+
+/**
+ * The agent's probes (":80/stub_status isn't stub_status; :8080 refused the connection") as the
+ * end of "WatchLog looked at …": ":80/stub_status (isn't stub_status) and :8080 (refused the
+ * connection)". A part that isn't "place words" stays as it is.
+ */
+export function triedWords(tried: string): string {
+  const parts = tried
+    .split('; ')
+    .filter(Boolean)
+    .map((t) => {
+      const i = t.indexOf(' ');
+      return i > 0 && t.startsWith(':') ? `${t.slice(0, i)} (${t.slice(i + 1)})` : t;
+    });
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+    : (parts[0] ?? '');
 }
 
 /** The access log is read for this Nginx (1.5): the log tabs; else eBPF or ingress-nginx. */
@@ -812,8 +831,22 @@ const site = { filter: siteFilter };
  */
 async function onePage(ctx: PageContext): Promise<Panel[]> {
   const panels = await nginxOnePage(ctx);
-  return panels.length ? panels : overviewTab(zoomed(ctx));
+  if (panels.length) return panels;
+  // Without the logs (1.7): the same blocks from ingress-nginx's metrics or eBPF.
+  const without = await noLogOnePage(zoomed(ctx), deps);
+  return without.length ? without : overviewTab(zoomed(ctx));
 }
+
+const deps: Deps = { queries, upstreams, reasons, upstreamName };
+
+/** An item drawer from the logs when they're read, else from the metrics or eBPF (1.7). */
+const orNoLogs =
+  (
+    logs: (ctx: PageContext) => Promise<Panel[]>,
+    without: (ctx: PageContext, d: Deps) => Promise<Panel[]>,
+  ) =>
+  async (ctx: PageContext): Promise<Panel[]> =>
+    (await fromLogs(ctx)) ? logs(ctx) : without(ctx, deps);
 
 export const nginxPage: IntegrationPage = {
   id: 'nginx',
@@ -866,7 +899,12 @@ export const nginxPage: IntegrationPage = {
     // One site, URL pattern, upstream and client address at their own addresses (1.5).
     // The page on one scroll (1.6): the web draws it; the tabs above open in its drawers.
     { id: 'page', title: 'integrations.nginx.tabs.page', panels: onePage, hidden: true, ...site },
-    { id: 'site', title: 'integrations.nginx.tabs.site', panels: zoom(sitePage), hidden: true },
+    {
+      id: 'site',
+      title: 'integrations.nginx.tabs.site',
+      panels: zoom(orNoLogs(sitePage, noLogSite)),
+      hidden: true,
+    },
     {
       id: 'pattern',
       title: 'integrations.nginx.tabs.pattern',
@@ -876,7 +914,7 @@ export const nginxPage: IntegrationPage = {
     {
       id: 'upstream',
       title: 'integrations.nginx.tabs.upstream',
-      panels: zoom(upstreamPage),
+      panels: zoom(orNoLogs(upstreamPage, noLogUpstream)),
       hidden: true,
     },
     {
