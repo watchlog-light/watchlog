@@ -22,7 +22,8 @@ function drawerSub(panels: Panel[], t: Translate): string {
     const v = (k: string) => facts.find((r) => r.labelKey.endsWith(`.${k}`))?.value;
     if (facts.some((r) => r.labelKey.includes('.group.'))) {
       const behind = v('behind');
-      if (typeof behind === 'string' && behind !== '–' && behind !== '0 s')
+      // "< 30 s" is keeping up: not said under the title.
+      if (typeof behind === 'string' && behind !== '–' && !behind.startsWith('<'))
         parts.push(t(`${N}.drawer.behind`, { t: behind }));
       const lag = v('lag');
       if (typeof lag === 'number')

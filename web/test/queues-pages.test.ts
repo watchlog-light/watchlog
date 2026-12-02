@@ -123,7 +123,7 @@ describe('Kafka', () => {
         facts([
           ['group.members', 2],
           ['group.lag', 0],
-          ['group.behind', '0 s'],
+          ['group.behind', '< 30 s'],
         ]),
         t,
       ),
