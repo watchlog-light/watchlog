@@ -14,7 +14,7 @@ const to = computed(() => linkRoute(props.link, page.appId, page.clusterId));
   <button
     v-if="link.kind === 'item' && page.openItem"
     type="button"
-    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center"
     @click="page.openItem(link.tab, link.id)"
   >
     <slot />
@@ -22,7 +22,7 @@ const to = computed(() => linkRoute(props.link, page.appId, page.clusterId));
   <button
     v-else-if="link.kind === 'tab' && page.openTab"
     type="button"
-    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+    class="text-left text-primary hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center"
     @click="page.openTab(link.tab)"
   >
     <slot />
