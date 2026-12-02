@@ -24,6 +24,7 @@ import {
   failuresPanel,
 } from '../src/modules/integrations/pages/nginx-failures.js';
 import { isLoopback, ownAddress } from '../src/modules/integrations/pages/nginx-clients.js';
+import { pageOf } from '../src/modules/integrations/pages/index.js';
 import type { PageContext } from '../src/modules/integrations/pages/types.js';
 import {
   TEST_VM_URL,
@@ -647,5 +648,47 @@ describe('the page from the logs', () => {
     ).json().panels as AnyPanel[];
     const tiles = item.find((p) => p.id === 'tiles')!.tiles as { id: string; value: number }[];
     expect(tiles.find((t) => t.id === '5xx')!.value ?? 0).toBe(0);
+  });
+});
+
+describe("the other applications' item drawers (1.7)", () => {
+  it('pass their item to the page as ?<tab>=<id>, as the shell asks', async () => {
+    const c = (await api('POST', '/clusters', { name: 'c-items', kind: 'server' })).json();
+    const target = {
+      kind: 'native',
+      host: 'web-01',
+      source: 'service',
+      workload: 'nginx',
+      port: 80,
+    };
+    const id = (
+      await api('POST', '/applications', { clusterId: c.cluster.id, type: 'nginx', target })
+    ).json().application.id as string;
+    const tab = pageOf('nginx').tabs.find((t) => t.id === 'page')!;
+    const original = tab.panels;
+    const seen: Record<string, string>[] = [];
+    tab.panels = (pc) => {
+      seen.push({ ...pc.params });
+      return original(pc);
+    };
+    try {
+      for (const k of [
+        'router',
+        'service',
+        'host',
+        'pool',
+        'worker',
+        'script',
+        'topic',
+        'broker',
+        'node',
+      ]) {
+        const r = await api('GET', `/applications/${id}/panels?tab=page&${k}=a%20b%2Fc`);
+        expect(r.statusCode, k).toBe(200);
+        expect(seen.at(-1)?.[k], k).toBe('a b/c');
+      }
+    } finally {
+      tab.panels = original;
+    }
   });
 });

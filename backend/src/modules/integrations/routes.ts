@@ -77,6 +77,19 @@ import {
   type CollectorRow,
 } from './service.js';
 
+/** Item drawers' query parameters besides the ones named in the schema (1.7). */
+const ITEM_PARAMS = [
+  'router',
+  'service',
+  'host',
+  'pool',
+  'worker',
+  'script',
+  'topic',
+  'broker',
+  'node',
+] as const;
+
 const Health = Type.Union([
   Type.Literal('ok'),
   Type.Literal('warning'),
@@ -882,6 +895,17 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
           pattern: Type.Optional(Type.String({ minLength: 1, maxLength: 600 })),
           upstream: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
           client: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+          /**
+           * The other applications' item drawers (1.7, `?open=<tab>:<id>` asks `?<tab>=<id>`):
+           * Traefik's router, service and host; PHP-FPM's pool, worker and script; Kafka's topic
+           * and broker; RabbitMQ's node.
+           */
+          ...Object.fromEntries(
+            ITEM_PARAMS.map((k) => [
+              k,
+              Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+            ]),
+          ),
           /** The Waits tab's chosen period, unix seconds (1.2). */
           from: Type.Optional(Type.Integer({ minimum: 0 })),
           to: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -917,6 +941,12 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
         ...(pattern ? { pattern } : {}),
         ...(upstream ? { upstream } : {}),
         ...(client ? { client } : {}),
+        ...Object.fromEntries(
+          ITEM_PARAMS.flatMap((k) => {
+            const v = (request.query as Record<string, unknown>)[k];
+            return typeof v === 'string' ? [[k, v]] : [];
+          }),
+        ),
         ...(from !== undefined && to !== undefined ? { from: String(from), to: String(to) } : {}),
       };
       const found = await contextOf(

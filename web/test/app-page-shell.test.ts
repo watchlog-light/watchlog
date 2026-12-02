@@ -15,7 +15,7 @@ import StateRows from '@/components/app-page/StateRows.vue';
 import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
 import CodePanel from '@/components/panels/CodePanel.vue';
-import { panelOf } from '@/lib/app-page';
+import { bigNumber, panelOf } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 import { createPlugins } from './helpers';
 
@@ -141,6 +141,38 @@ describe('rows with their own numbers', () => {
     const v = w.findAll('[data-testid="state-row-value"]');
     expect(v.map((x) => x.text())).toEqual(['12/s', '840 ms']);
     expect(v[1]!.attributes('style')).toContain('--page-red-text');
+  });
+});
+
+describe('rows without rows', () => {
+  it('say why and what fills them when the panel says so, else the definition’s words', async () => {
+    const empty: PanelOf<'rows'> = {
+      id: 'urls',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'empty',
+      total: 0,
+      rows: [],
+    };
+    const plain = mount(StateRows, {
+      props: { panel: empty, noneKey: 'appPage.rows.fine' },
+      ...(await plugins()),
+    });
+    const { en } = await import('@/i18n');
+    const words = (k: string) =>
+      k
+        .split('.')
+        .reduce<unknown>((o, x) => (o as Record<string, unknown> | undefined)?.[x], en) as string;
+    expect(plain.text()).toBe(words('appPage.rows.fine'));
+    const noted = mount(StateRows, {
+      props: {
+        panel: { ...empty, note: { key: 'appPage.chart.all' } },
+        noneKey: 'appPage.rows.fine',
+      },
+      ...(await plugins()),
+    });
+    expect(noted.text()).toBe(words('appPage.chart.all'));
   });
 });
 
@@ -318,5 +350,43 @@ describe('the four fixes found on the Nginx page', () => {
     const pre = w.get('pre');
     expect(pre.classes()).toContain('overflow-x-auto');
     expect(pre.classes()).not.toContain('whitespace-pre-wrap');
+  });
+});
+
+describe('units', () => {
+  it('bytes in B, KB, MB, GB and TB, on the axis and in the tooltip, like a rate without its /s', async () => {
+    expect(bigNumber(2_000_000_000, 'bytes')).toEqual({ n: '1.9', u: ' GB' });
+    expect(bigNumber(512, 'bytes')).toEqual({ n: '512', u: ' B' });
+    expect(bigNumber(3 * 1024 ** 4, 'bytes')).toEqual({ n: '3.0', u: ' TB' });
+    expect(bigNumber(12_288, 'bytes_per_second')).toEqual({ n: '12.0', u: ' KB/s' });
+    const memory: PanelOf<'chart'> = {
+      id: 'chart',
+      title: 't',
+      kind: 'chart',
+      span: 2,
+      state: 'ok',
+      markers: [],
+      views: [
+        {
+          id: 'memory',
+          titleKey: 'appPage.chart.all',
+          unit: 'bytes',
+          series: [{ id: 'used', name: 'used', tone: 'blue', points: pts(() => 2_000_000_000) }],
+        },
+      ],
+    };
+    const w = mount(ViewsChart, {
+      props: { panel: memory, view: 'memory', window: WINDOW },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    const ticks = w.findAll('[data-testid="chart-value-tick"]').map((t) => t.text());
+    expect(ticks.some((t) => /GB$/.test(t))).toBe(true);
+    expect(ticks.join(' ')).not.toMatch(/\d{4,}/);
+    const svg = w.get('[data-testid="chart-plot"]');
+    await svg.trigger('focus');
+    await svg.trigger('keydown', { key: 'ArrowRight' });
+    expect(w.get('[data-testid="chart-tooltip"]').text()).toContain('1.9 GB');
+    w.unmount();
   });
 });
