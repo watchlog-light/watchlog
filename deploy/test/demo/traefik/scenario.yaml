@@ -2,22 +2,22 @@
 # Traefik's demo story (1.7, the page on one scroll): in the demo's namespace shop, a Traefik
 # 3.6 (shop/traefik, run the way its Helm chart runs it: web :8000, metrics :9100, the
 # Ingress provider, the access log in JSON on stdout) in front of two backends:
-#   catalog  answers /catalog, always ready
-#   cart     the culprit. Its pods agree on the clock: healthy for HEALTHY_SECONDS (10 min),
-#            then "cart 2.4.0 rolled out" for BROKEN_SECONDS (20 min), during which its
+#   catalog-api  answers /catalog, always ready
+#   cart-api     the culprit. Its pods agree on the clock: healthy for HEALTHY_SECONDS (10 min),
+#            then "cart-api 2.4.0 rolled out" for BROKEN_SECONDS (20 min), during which its
 #            readiness check fails, so the Service has no ready endpoint and Traefik answers
 #            503 for /cart itself; then healthy again, and so on.
 #   shopper  sends about 20 requests a second to both through Traefik, and records the
-#            cause as a change event at each turn ("cart 2.4.0 rolled out: its readiness
-#            check fails on the new config", then "cart 2.4.1 rolled out: ready again").
-# The page then says "Service cart has no server up.", names shop/cart with 0 pods ready and
+#            cause as a change event at each turn ("cart-api 2.4.0 rolled out: its readiness
+#            check fails on the new config", then "cart-api 2.4.1 rolled out: ready again").
+# The page then says "Service cart-api has no server up.", names shop/cart-api with 0 pods ready and
 # the rollout; ten minutes after it ends it reads "Everything is answering.".
 #
 #   kubectl --context kind-demo apply -f deploy/test/demo/traefik/scenario.yaml
 #   # the event (optional), as for PostgreSQL's story: the Secret watchlog-events in shop
 #   # (keys url and token: the backend's address and an API token with events:write)
-# Traefik needs no user: monitor it from Applications. Nothing here reads a Secret except
-# the shopper's optional event token, which Kubernetes hands to that pod itself.
+# Traefik needs no user: monitor it from Applications. Traefik itself may list Secrets (its
+# Ingress provider needs them); WatchLog reads none.
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: traefik, namespace: shop }
@@ -26,8 +26,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: { name: shop-traefik }
 rules:
+  # Secrets: the Ingress provider lists them (for TLS) and routes nothing until it can.
   - apiGroups: ['']
-    resources: [services, nodes]
+    resources: [services, nodes, secrets]
     verbs: [get, list, watch]
   - apiGroups: [discovery.k8s.io]
     resources: [endpointslices]
@@ -56,7 +57,7 @@ metadata: { name: traefik-story, namespace: shop }
 data:
   story.py: |
     # The backends (ROLE=catalog, ROLE=cart) and the shopper (ROLE=shopper). Every pod reads
-    # the same clock, so the cart pods fail their readiness check together.
+    # the same clock, so the cart-api pods fail their readiness check together.
     import http.server, json, os, random, socketserver, threading, time, urllib.request
 
     HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
@@ -121,9 +122,9 @@ data:
             now = broken()
             if now != last:
                 if now:
-                    event('cart 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart')
+                    event('cart-api 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart-api')
                 else:
-                    event('cart 2.4.1 rolled out: ready again', 'shop/cart')
+                    event('cart-api 2.4.1 rolled out: ready again', 'shop/cart-api')
                 last = now
             time.sleep(5)
 
@@ -171,15 +172,15 @@ spec:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: catalog, namespace: shop }
+metadata: { name: catalog-api, namespace: shop }
 spec:
   replicas: 2
-  selector: { matchLabels: { app: catalog } }
+  selector: { matchLabels: { app: catalog-api } }
   template:
-    metadata: { labels: { app: catalog } }
+    metadata: { labels: { app: catalog-api } }
     spec:
       containers:
-        - name: catalog
+        - name: catalog-api
           image: python:3.12-alpine
           imagePullPolicy: IfNotPresent
           env: [{ name: ROLE, value: catalog }]
@@ -192,20 +193,20 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: catalog, namespace: shop }
-spec: { selector: { app: catalog }, ports: [{ name: http, port: 8080 }] }
+metadata: { name: catalog-api, namespace: shop }
+spec: { selector: { app: catalog-api }, ports: [{ name: http, port: 8080 }] }
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: cart, namespace: shop }
+metadata: { name: cart-api, namespace: shop }
 spec:
   replicas: 2
-  selector: { matchLabels: { app: cart } }
+  selector: { matchLabels: { app: cart-api } }
   template:
-    metadata: { labels: { app: cart } }
+    metadata: { labels: { app: cart-api } }
     spec:
       containers:
-        - name: cart
+        - name: cart-api
           image: python:3.12-alpine
           imagePullPolicy: IfNotPresent
           env:
@@ -222,8 +223,8 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: cart, namespace: shop }
-spec: { selector: { app: cart }, ports: [{ name: http, port: 8080 }] }
+metadata: { name: cart-api, namespace: shop }
+spec: { selector: { app: cart-api }, ports: [{ name: http, port: 8080 }] }
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -236,12 +237,12 @@ spec:
           - {
               path: /catalog,
               pathType: Prefix,
-              backend: { service: { name: catalog, port: { number: 8080 } } },
+              backend: { service: { name: catalog-api, port: { number: 8080 } } },
             }
           - {
               path: /cart,
               pathType: Prefix,
-              backend: { service: { name: cart, port: { number: 8080 } } },
+              backend: { service: { name: cart-api, port: { number: 8080 } } },
             }
 ---
 apiVersion: apps/v1

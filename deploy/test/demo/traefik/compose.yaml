@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Traefik's demo story on a Docker host (a server fleet): the same story as scenario.yaml next
 # to it, with the Docker provider. Traefik 3.6 (its access log in JSON on stdout, its metrics on
-# :8082) in front of catalog and cart; cart's health check (Traefik's own, on /ready) fails for
+# :8082) in front of catalog-api and cart-api; cart-api's health check (Traefik's own, on /ready) fails for
 # BROKEN_SECONDS (20 min) after HEALTHY_SECONDS (10 min), so Traefik has no server up for it and
 # answers 503 itself; the shopper records the cause as a change event at each turn when
 # EVENTS_URL and EVENTS_TOKEN are set (an API token with events:write).
@@ -25,29 +25,29 @@ services:
       - --ping
     volumes: ['/var/run/docker.sock:/var/run/docker.sock:ro']
     mem_limit: 128m
-  catalog:
+  catalog-api:
     image: python:3.12-alpine
     command: [python, -u, /story.py]
     environment: { ROLE: catalog }
     configs: [{ source: story, target: /story.py }]
     labels:
       - traefik.enable=true
-      - traefik.http.routers.catalog.rule=PathPrefix(`/catalog`)
-      - traefik.http.routers.catalog.entrypoints=web
-      - traefik.http.services.catalog.loadbalancer.server.port=8080
+      - traefik.http.routers.catalog-api.rule=PathPrefix(`/catalog`)
+      - traefik.http.routers.catalog-api.entrypoints=web
+      - traefik.http.services.catalog-api.loadbalancer.server.port=8080
     mem_limit: 64m
-  cart:
+  cart-api:
     image: python:3.12-alpine
     command: [python, -u, /story.py]
     environment: { ROLE: cart, HEALTHY_SECONDS: '600', BROKEN_SECONDS: '1200' }
     configs: [{ source: story, target: /story.py }]
     labels:
       - traefik.enable=true
-      - traefik.http.routers.cart.rule=PathPrefix(`/cart`)
-      - traefik.http.routers.cart.entrypoints=web
-      - traefik.http.services.cart.loadbalancer.server.port=8080
-      - traefik.http.services.cart.loadbalancer.healthcheck.path=/ready
-      - traefik.http.services.cart.loadbalancer.healthcheck.interval=5s
+      - traefik.http.routers.cart-api.rule=PathPrefix(`/cart`)
+      - traefik.http.routers.cart-api.entrypoints=web
+      - traefik.http.services.cart-api.loadbalancer.server.port=8080
+      - traefik.http.services.cart-api.loadbalancer.healthcheck.path=/ready
+      - traefik.http.services.cart-api.loadbalancer.healthcheck.interval=5s
     mem_limit: 64m
   shopper:
     image: python:3.12-alpine
@@ -64,7 +64,7 @@ configs:
   story:
     content: |
       # The backends (ROLE=catalog, ROLE=cart) and the shopper (ROLE=shopper). Every pod reads
-      # the same clock, so the cart pods fail their readiness check together.
+      # the same clock, so the cart-api pods fail their readiness check together.
       import http.server, json, os, random, socketserver, threading, time, urllib.request
 
       HEALTHY = int(os.environ.get('HEALTHY_SECONDS', '600'))
@@ -129,9 +129,9 @@ configs:
               now = broken()
               if now != last:
                   if now:
-                      event('cart 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart')
+                      event('cart-api 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart-api')
                   else:
-                      event('cart 2.4.1 rolled out: ready again', 'shop/cart')
+                      event('cart-api 2.4.1 rolled out: ready again', 'shop/cart-api')
                   last = now
               time.sleep(5)
 
