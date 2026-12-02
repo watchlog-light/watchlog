@@ -50,8 +50,9 @@ data:
         rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo-0.mongo.shop.svc.cluster.local:27017" }] })
       }
       while (!db.hello().isWritablePrimary) sleep(1000);
-      const admin = db.getSiblingDB("admin");
-      if (!admin.getUser("root")) admin.createUser({ user: "root", pwd: "demo", roles: ["root"] });
+      // The localhost exception allows createUser while no user exists, nothing else (not
+      // getUser): a second run fails here and goes on.
+      try { db.getSiblingDB("admin").createUser({ user: "root", pwd: "demo", roles: ["root"] }) } catch (e) {}
     ' || true
     mongosh --quiet -u root -p demo --authenticationDatabase admin --eval '
       const admin = db.getSiblingDB("admin");
