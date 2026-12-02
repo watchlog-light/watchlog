@@ -142,7 +142,10 @@ export const PanelSchema = Type.Union([
         series: Type.Array(
           Type.Object({
             id: Type.String(),
-            nameKey: Type.String(),
+            nameKey: Type.Optional(Type.String()),
+            name: Type.Optional(
+              Type.String({ description: 'A name from the data, drawn as it is' }),
+            ),
             tone: Tone,
             points: Type.Array(Point),
             stacked: Type.Optional(Type.Boolean()),

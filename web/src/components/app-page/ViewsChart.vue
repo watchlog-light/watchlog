@@ -22,6 +22,9 @@ const { t } = useI18n();
 const current = computed<View>(
   () => props.panel.views.find((v) => v.id === props.view) ?? props.panel.views[0]!,
 );
+// A series is named by WatchLog's words (nameKey) or by the data (a queue, a group: name).
+const seriesName = (s: { id: string; nameKey?: string; name?: string }) =>
+  s.nameKey ? t(s.nameKey) : (s.name ?? s.id);
 // Click a legend item: that series alone; again: all of them. Per view.
 const alone = ref<string | null>(null);
 watch(
@@ -31,7 +34,7 @@ watch(
 const series = computed(() =>
   current.value.series
     .filter((s) => (alone.value ? s.id === alone.value : true))
-    .map((s) => ({ ...s, name: t(s.nameKey) })),
+    .map((s) => ({ ...s, name: seriesName(s) })),
 );
 
 // "Drag on the chart…" in words the first three times, then behind a small icon (1.6.1).
@@ -94,7 +97,7 @@ onMounted(() => {
           <span :style="{ color: TONE[s.tone] }" aria-hidden="true">{{
             s.stacked ? '●' : '━'
           }}</span>
-          <span class="text-page-muted">{{ $t(s.nameKey) }}</span>
+          <span class="text-page-muted">{{ seriesName(s) }}</span>
         </button>
       </div>
       <span
