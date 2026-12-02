@@ -952,6 +952,44 @@ describe('the RabbitMQ page', () => {
 
   // 1.1.1: the demo's healthy moment. The consumer was OOM-killed 20 minutes ago and its
   // restarted pod (Kubernetes) or container (server) is connected again; the backlog drained.
+  // Servers' other two sources (ADR-207): a systemd service and a process group; the
+  // container is the Docker test above.
+  it.each([
+    ['service', 'rabbitmq-server.service'],
+    ['process', 'beam.smp'],
+  ] as const)('reads a broker installed as a %s on a server', async (source, workload) => {
+    const c = await cluster(`native-${source}`, 'server');
+    const id = (
+      await api('POST', '/applications', {
+        clusterId: c.id,
+        type: 'rabbitmq',
+        target: { kind: 'native', host: 'mq-01', source, workload, port: 5672 },
+      })
+    ).json().application.id as string;
+    await status(c.token, 'mq-01', [
+      {
+        id,
+        state: 'ok',
+        service_version: '4.1.8',
+        members: [{ name: 'mq-01', up: true }],
+        extra: {
+          rabbitmq: [{ member: 'mq-01', node: 'rabbit@mq-01', cluster: 'c', plugin: true }],
+        },
+      },
+    ]);
+    await rabbitSeries(c.id, id, 'mq-01');
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    const page = await tabOf(id)('page');
+    const hero = page[0] as unknown as {
+      severity: string;
+      numbers: { id: string; value: number | null }[];
+    };
+    expect(hero.severity).toBe('critical');
+    expect(hero.numbers.map((n) => n.id)).toEqual(['ready', 'publish', 'deliver', 'consumers']);
+    // orders lost its consumer; emails keeps its two.
+    expect(hero.numbers[3]!.value).toBe(2);
+  });
+
   for (const kind of ['kubernetes', 'server'] as const) {
     it(`a restarted consumer that is connected again is no problem anywhere (${kind})`, async () => {
       const c = await cluster(`healthy-${kind}`, kind);

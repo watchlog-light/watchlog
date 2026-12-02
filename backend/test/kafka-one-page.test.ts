@@ -353,84 +353,104 @@ describe("Kafka's page on one scroll", () => {
     expect(broker.find((p) => p.id === 'disk')!.state).toBe('ok');
   });
 
-  it('Kubernetes, healthy: the calm hero with the same four numbers, nothing red', async () => {
-    const k8s = await cluster('prod', 'kubernetes');
-    const id = (
-      await api('POST', '/applications', {
-        clusterId: k8s.id,
-        type: 'kafka',
-        target: {
-          kind: 'workload',
-          namespace: 'kafka',
-          workload_kind: 'StatefulSet',
-          workload: 'kafka',
-          port: 9092,
-        },
-      })
-    ).json().application.id as string;
-    await status(k8s.token, '', [
+  // Kubernetes, and servers with a systemd service and a process group (ADR-207; the
+  // container is the Docker test above).
+  it.each([
+    [
+      'Kubernetes',
+      'kubernetes',
+      '',
       {
-        id,
-        state: 'ok',
-        service_version: '3.9',
-        members: [{ name: 'kafka-0', up: true }],
-        extra: {
-          brokers: [
-            { id: 0, host: 'kafka-0.kafka', port: 9092, rack: null, controller: true, up: true },
-          ],
-          partitions: [],
-          groups: [{ group: 'billing', state: 'Stable', members: 2, topics: 'orders', lag: 12 }],
-          members: [
-            { group: 'billing', client_id: 'billing', client_host: '10.244.1.7', assigned: 2 },
-            { group: 'billing', client_id: 'billing', client_host: '10.244.1.8', assigned: 1 },
-          ],
-        },
+        kind: 'workload',
+        namespace: 'kafka',
+        workload_kind: 'StatefulSet',
+        workload: 'kafka',
+        port: 9092,
       },
-    ]);
-    const svc = (extra: Record<string, string> = {}) => ({
-      service: id,
-      service_type: 'kafka',
-      namespace: 'kafka',
-      ...extra,
-    });
-    await Promise.all([
-      write(k8s.id, 'watchlog_kafka_partitions_offline', svc(), () => 0),
-      write(k8s.id, 'watchlog_kafka_partitions_under_replicated', svc(), () => 0),
-      write(k8s.id, 'watchlog_kafka_topic_end_offset', svc({ topic: 'orders' }), (i) => i * 150),
-      write(k8s.id, 'watchlog_kafka_topic_partitions', svc({ topic: 'orders' }), () => 3),
-      write(k8s.id, 'watchlog_kafka_group_members', svc({ group: 'billing' }), () => 2),
-      write(
-        k8s.id,
-        'watchlog_kafka_group_state',
-        svc({ group: 'billing', state: 'Stable' }),
-        () => 1,
-      ),
-      write(
-        k8s.id,
-        'watchlog_kafka_group_lag',
-        svc({ group: 'billing', topic: 'orders' }),
-        () => 12,
-      ),
-      write(
-        k8s.id,
-        'watchlog_kafka_group_committed_offset',
-        svc({ group: 'billing', topic: 'orders' }),
-        (i) => i * 150 - 12,
-      ),
-    ]);
-    await fetch(`${TEST_VM_URL}/internal/force_flush`);
-    const page = (await api('GET', `/applications/${id}/panels?tab=page&range=3600`)).json()
-      .panels as Panel[];
-    const hero = page[0] as unknown as Hero;
-    expect(hero.severity).toBe('ok');
-    expect(hero.sentence.key).toBe('integrations.kafka.page.hero.healthy');
-    expect(hero.cause![0]!.values).toMatchObject({ groups: 1, name: 'billing' });
-    expect(hero.numbers.map((n) => n.id)).toEqual(['in', 'out', 'lag', 'partitions']);
-    expect(hero.numbers.filter((n) => n.severity)).toEqual([]);
-    expect(hero.numbers.find((n) => n.id === 'in')!.value).toBeCloseTo(10, 0);
-    expect(hero.numbers.find((n) => n.id === 'lag')!.value).toBe(12);
-    expect((page[4] as unknown as { items: unknown[] }).items).toEqual([]);
-  });
+    ],
+    [
+      'a server service',
+      'server',
+      'mq-01',
+      { kind: 'native', host: 'mq-01', source: 'service', workload: 'kafka.service', port: 9092 },
+    ],
+    [
+      'a server process group',
+      'server',
+      'mq-01',
+      { kind: 'native', host: 'mq-01', source: 'process', workload: 'kafka', port: 9092 },
+    ],
+  ] as const)(
+    '%s, healthy: the calm hero with the same four numbers, nothing red',
+    async (what, kind, host, target) => {
+      const k8s = await cluster(`prod-${what.split(' ').pop()!.toLowerCase()}`, kind);
+      const id = (
+        await api('POST', '/applications', { clusterId: k8s.id, type: 'kafka', target })
+      ).json().application.id as string;
+      await status(k8s.token, host, [
+        {
+          id,
+          state: 'ok',
+          service_version: '3.9',
+          members: [{ name: 'kafka-0', up: true }],
+          extra: {
+            brokers: [
+              { id: 0, host: 'kafka-0.kafka', port: 9092, rack: null, controller: true, up: true },
+            ],
+            partitions: [],
+            groups: [{ group: 'billing', state: 'Stable', members: 2, topics: 'orders', lag: 12 }],
+            members: [
+              { group: 'billing', client_id: 'billing', client_host: '10.244.1.7', assigned: 2 },
+              { group: 'billing', client_id: 'billing', client_host: '10.244.1.8', assigned: 1 },
+            ],
+          },
+        },
+      ]);
+      const svc = (extra: Record<string, string> = {}) => ({
+        service: id,
+        service_type: 'kafka',
+        namespace: 'kafka',
+        ...extra,
+      });
+      await Promise.all([
+        write(k8s.id, 'watchlog_kafka_partitions_offline', svc(), () => 0),
+        write(k8s.id, 'watchlog_kafka_partitions_under_replicated', svc(), () => 0),
+        write(k8s.id, 'watchlog_kafka_topic_end_offset', svc({ topic: 'orders' }), (i) => i * 150),
+        write(k8s.id, 'watchlog_kafka_topic_partitions', svc({ topic: 'orders' }), () => 3),
+        write(k8s.id, 'watchlog_kafka_group_members', svc({ group: 'billing' }), () => 2),
+        write(
+          k8s.id,
+          'watchlog_kafka_group_state',
+          svc({ group: 'billing', state: 'Stable' }),
+          () => 1,
+        ),
+        write(
+          k8s.id,
+          'watchlog_kafka_group_lag',
+          svc({ group: 'billing', topic: 'orders' }),
+          () => 12,
+        ),
+        write(
+          k8s.id,
+          'watchlog_kafka_group_committed_offset',
+          svc({ group: 'billing', topic: 'orders' }),
+          (i) => i * 150 - 12,
+        ),
+      ]);
+      await fetch(`${TEST_VM_URL}/internal/force_flush`);
+      const page = (await api('GET', `/applications/${id}/panels?tab=page&range=3600`)).json()
+        .panels as Panel[];
+      const hero = page[0] as unknown as Hero;
+      expect(hero.severity).toBe('ok');
+      expect(hero.sentence.key).toBe('integrations.kafka.page.hero.healthy');
+      expect(hero.cause![0]!.values).toMatchObject({ groups: 1, name: 'billing' });
+      expect(hero.numbers.map((n) => n.id)).toEqual(['in', 'out', 'lag', 'partitions']);
+      expect(hero.numbers.filter((n) => n.severity)).toEqual([]);
+      expect(hero.numbers.find((n) => n.id === 'in')!.value).toBeCloseTo(10, 0);
+      expect(hero.numbers.find((n) => n.id === 'lag')!.value).toBe(12);
+      expect((page[4] as unknown as { items: unknown[] }).items).toEqual([]);
+    },
+  );
 });
 
 describe('time behind', () => {

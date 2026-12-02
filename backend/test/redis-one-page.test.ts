@@ -272,37 +272,47 @@ describe('the Redis page on one scroll', () => {
     expect(flow.right[0]!.id).toBe('get');
   });
 
-  it('is calm with the same four numbers when nothing is wrong (server)', async () => {
-    const srv = await cluster('fleet', 'server');
-    const id = (
-      await api('POST', '/applications', {
-        clusterId: srv.id,
-        type: 'redis',
-        target: {
-          kind: 'native',
-          host: 'web-01',
-          source: 'service',
-          workload: 'redis-server.service',
-          port: 6379,
-        },
-      })
-    ).json().application.id as string;
-    await status(srv.token, 'web-01', id);
-    await seed(srv.id, id, false);
-    const panels = await panelsOf(id);
-    const hero = panels[0] as Panel & {
-      severity: string;
-      sentence: { key: string };
-      numbers: { id: string; value: number | null; severity?: string }[];
-    };
-    expect(hero.severity).toBe('ok');
-    expect(hero.sentence.key).toBe('integrations.redis.page.hero.healthy');
-    expect(hero.numbers.map((n) => n.id)).toEqual(['memory', 'hit', 'ops', 'evicted']);
-    expect(hero.numbers.some((n) => n.severity)).toBe(false);
-    expect(hero.numbers[0]!.value).toBeCloseTo(0.4, 2);
-    const causes = panels.find((p) => p.kind === 'causes') as Panel & { items: unknown[] };
-    expect(causes.items).toEqual([]);
-  });
+  // Servers, all three sources (ADR-207): a systemd service, a process group, a container.
+  it.each([
+    [
+      'a service',
+      {
+        kind: 'native',
+        host: 'web-01',
+        source: 'service',
+        workload: 'redis-server.service',
+        port: 6379,
+      },
+    ],
+    [
+      'a process group',
+      { kind: 'native', host: 'web-01', source: 'process', workload: 'redis-server', port: 6379 },
+    ],
+    ['a container', { kind: 'container', host: 'web-01', container: 'redis', port: 6379 }],
+  ])(
+    'is calm with the same four numbers when nothing is wrong (server, %s)',
+    async (what, target) => {
+      const srv = await cluster(`fleet-${what.split(' ').pop()}`, 'server');
+      const id = (
+        await api('POST', '/applications', { clusterId: srv.id, type: 'redis', target })
+      ).json().application.id as string;
+      await status(srv.token, 'web-01', id);
+      await seed(srv.id, id, false);
+      const panels = await panelsOf(id);
+      const hero = panels[0] as Panel & {
+        severity: string;
+        sentence: { key: string };
+        numbers: { id: string; value: number | null; severity?: string }[];
+      };
+      expect(hero.severity).toBe('ok');
+      expect(hero.sentence.key).toBe('integrations.redis.page.hero.healthy');
+      expect(hero.numbers.map((n) => n.id)).toEqual(['memory', 'hit', 'ops', 'evicted']);
+      expect(hero.numbers.some((n) => n.severity)).toBe(false);
+      expect(hero.numbers[0]!.value).toBeCloseTo(0.4, 2);
+      const causes = panels.find((p) => p.kind === 'causes') as Panel & { items: unknown[] };
+      expect(causes.items).toEqual([]);
+    },
+  );
 });
 
 describe('the Commands view', () => {
