@@ -44,7 +44,9 @@ for (const width of [1440, 390]) {
     if (SHOTS)
       await guardedShot(page, 'nologs', { path: `${SHOTS}/nginx-${THEME}-${width}-nologs.png` });
     // The access log's card opens Setup.
-    const card = page.locator('[data-testid="summary-card"]').filter({ hasText: 'not read' });
+    const card = page
+      .locator('[data-testid="summary-card"]')
+      .filter({ hasText: /The access log\s*not read/ });
     await expect(card).toHaveCount(1);
     await card.click();
     await expect(page.getByTestId('drawer')).toBeVisible();

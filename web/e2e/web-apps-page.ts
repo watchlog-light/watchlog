@@ -86,6 +86,8 @@ export function webAppPageSpec(s: WebAppPageSpec) {
         ).toBeVisible();
         const plot = page.getByTestId('views-chart').getByTestId('chart-plot').first();
         if (await plot.count()) {
+          // On a phone the views wrap above the plot: bring the plot into view first.
+          await plot.scrollIntoViewIfNeeded();
           const box = (await plot.boundingBox())!;
           await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
           await expect(page.getByTestId('views-chart').getByTestId('chart-tooltip')).toBeVisible();
