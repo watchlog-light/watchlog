@@ -293,16 +293,23 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
         { nameKey: `${P}.series.redeliver`, points: pointsOf(redLine[0]), severity: 'warning' },
       ],
     },
-    {
-      id: 'consumers',
-      title: `${P}.consumersBusy`,
-      kind: 'line',
-      span: 1,
-      unit: 'ratio',
-      state: busyLine.length ? 'ok' : 'empty',
-      ...(before !== null && before > 0.9 ? { note: { key: `${P}.busyBeforeDrop` } } : {}),
-      series: [{ nameKey: `${P}.series.busy`, points: pointsOf(busyLine[0]) }],
-    },
+    // How busy the consumers were: only while there were some to be busy. A queue whose
+    // consumers were gone the whole range has a line of zeros, which says nothing the
+    // consumer count doesn't.
+    ...(pointsOf(busyLine[0]).some(([, v]) => v !== null && v > 0)
+      ? [
+          {
+            id: 'consumers',
+            title: `${P}.consumersBusy`,
+            kind: 'line' as const,
+            span: 1 as const,
+            unit: 'ratio' as const,
+            state: 'ok' as const,
+            ...(before !== null && before > 0.9 ? { note: { key: `${P}.busyBeforeDrop` } } : {}),
+            series: [{ nameKey: `${P}.series.busy`, points: pointsOf(busyLine[0]) }],
+          },
+        ]
+      : []),
     {
       id: 'consumerCount',
       title: `${P}.consumerCount`,

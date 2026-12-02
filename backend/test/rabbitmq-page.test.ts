@@ -470,6 +470,9 @@ describe('the RabbitMQ page', () => {
     }[];
     expect(drawer[0]!.kind).toBe('causes');
     expect(drawer[0]!.items![0]!.share).toBeCloseTo(causes.items[0]!.share, 6);
+    // No busy line without a reading above zero: the consumer count says why.
+    expect((drawer as unknown as { id: string }[]).map((p) => p.id)).not.toContain('consumers');
+    expect((drawer as unknown as { id: string }[]).map((p) => p.id)).toContain('consumerCount');
     // The old queue page's address still answers (vhost and queue as before).
     expect((await tabOf(id)('queue&vhost=%2F&queue=orders'))[0]!.kind).toBe('causes');
     // The flow: queues in the middle, the lost consumer red on the right when the flows say so.
