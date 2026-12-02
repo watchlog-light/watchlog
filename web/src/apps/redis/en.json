@@ -11,7 +11,9 @@
         "replication": "Replication",
         "prefix": "Key prefix",
         "command": "Command",
-        "group": "Stream group"
+        "group": "Stream group",
+        "page": "Page",
+        "client": "Client"
       },
       "panels": {
         "summary": "At a glance",
@@ -210,6 +212,7 @@
         },
         "mem": {
           "fullIn": "full in {d} at the last hour’s growth",
+          "fullNow": "full: each new key evicts another, or fails under noeviction",
           "noTtl": "Keys without a TTL",
           "noTtlNote": "they stay until deleted or evicted"
         },
@@ -333,6 +336,237 @@
         "replication": {
           "cluster": "Add {missing} to the user's ACL."
         }
+      },
+      "item": {
+        "prefix": "Key prefix",
+        "command": "Command",
+        "client": "Client",
+        "group": "Stream group"
+      },
+      "page": {
+        "hero": {
+          "title": "Status",
+          "healthy": "Everything is answering.",
+          "healthyLine": "{hit}% of reads find their key, memory is at {mem}% of maxmemory, and nothing is evicted.",
+          "healthyNoMax": "{hit}% of reads find their key, and nothing is evicted.",
+          "evicting": "Keys are being evicted.",
+          "nearlyFull": "Memory is almost full.",
+          "evicted": "{n} keys a minute are evicted (policy {policy}).",
+          "evictedSince": "{n} keys a minute are evicted since {at} (policy {policy}).",
+          "sender": "{name} sends {share}% of the bytes Redis receives.",
+          "senderAfter": "{name} sends {share}% of the bytes Redis receives; “{change}” at {changeAt}.",
+          "saturated": "Redis is saturated by one command.",
+          "slowCommand": "One command blocks Redis now and then.",
+          "save": "The next save may not fit in memory.",
+          "group": "A stream group has no reader."
+        },
+        "n": {
+          "memory": "of maxmemory",
+          "memoryOf": "{used} of {max}",
+          "memoryUsed": "memory used",
+          "noMax": "no maxmemory set",
+          "hit": "reads hit",
+          "ops": "commands a second",
+          "evicted": "keys evicted a minute"
+        },
+        "causes": {
+          "title": "Why it is slow or full",
+          "quiet": "Nothing is slow or full in this range.",
+          "prefix": {
+            "title": "Keys without a TTL fill the memory",
+            "titleGrows": "One prefix grows into the memory",
+            "text": "{name} holds {pct}% of the memory, {from}% two hours ago, and {noTtl}% of its keys have no TTL.",
+            "textNow": "{name} holds {pct}% of the memory, and {noTtl}% of its keys have no TTL.",
+            "short": "a growing prefix"
+          },
+          "full": {
+            "title": "Memory is full",
+            "evicting": "Redis is at {pct}% of maxmemory and evicts keys ({name}).",
+            "text": "Redis is at {pct}% of maxmemory ({name}).",
+            "short": "full memory"
+          },
+          "command": {
+            "title": "One command holds the main thread",
+            "titleSlow": "A command that reads everything",
+            "text": "{name} takes {pct}% of the time Redis spends on commands, {mean} a call; the main thread is {main}% busy.",
+            "short": "a slow command"
+          },
+          "group": {
+            "title": "A stream group has no reader",
+            "text": "{name} has {n} entries waiting and no consumer has read in 5 minutes.",
+            "short": "unread streams"
+          },
+          "save": {
+            "title": "The next save may not fit",
+            "text": "Its fork needs about {need} of copy-on-write memory, and {left} is left under the limit.",
+            "short": "the next save"
+          },
+          "save_failed": "The last save failed",
+          "replica_down": "A replica is down",
+          "clients_rejected": "Clients are turned away",
+          "client_buffer_near_limit": "A client’s output buffer is nearly full",
+          "cluster_unhealthy": "The cluster has failing slots",
+          "sentinel_master_down": "Sentinel sees the primary down"
+        },
+        "ev": {
+          "sampler": "SCAN + MEMORY USAGE sample",
+          "ttl": "TTL -1",
+          "evicted": "INFO stats evicted_keys",
+          "policy": "maxmemory-policy",
+          "commandstats": "INFO commandstats",
+          "slowlog": "SLOWLOG GET",
+          "xinfo": "XINFO GROUPS",
+          "cow": "INFO persistence rdb_last_cow_size",
+          "save_failed": "rdb_last_bgsave_status:err",
+          "replica_down": "INFO replication",
+          "clients_rejected": "rejected_connections",
+          "client_buffer_near_limit": "CLIENT LIST omem",
+          "cluster_unhealthy": "CLUSTER INFO",
+          "sentinel_master_down": "SENTINEL MASTERS"
+        },
+        "chart": {
+          "title": "Redis",
+          "memory": "Memory",
+          "used": "used",
+          "prefix": "largest prefix",
+          "maxmemory": "maxmemory",
+          "commands": "Commands",
+          "allCommands": "all commands",
+          "hits": "Hit rate",
+          "hitRate": "reads that hit",
+          "evicted": "evicted a second",
+          "clients": "Clients",
+          "connected": "connected",
+          "blocked": "blocked",
+          "otherCommands": "every other command"
+        },
+        "marker": {
+          "event": "{title}",
+          "rollout": "{name} rolled out",
+          "evictions": "evictions start"
+        },
+        "flow": {
+          "title": "Who uses what",
+          "ended": "{how} {ago}",
+          "client": "{sent} sent · {received} received",
+          "listed": "{n} connections · last {cmd}",
+          "listedNoCmd": "{n} connections",
+          "command": "{rate}/s · {pct}% of the time · {mean}",
+          "sample": "WatchLog’s key sample",
+          "note": "Redis doesn’t say which client sends which command: the clients by their traffic, the commands by their time.",
+          "noteListed": "No network flows from the agents: the clients as Redis lists them (CLIENT LIST)."
+        },
+        "rows": {
+          "title": "What fills the memory",
+          "note": "worst first",
+          "all": "All {n} prefixes",
+          "noTtlGrowing": "no TTL · +{pt} pt",
+          "growing": "+{pt} pt in 2 h",
+          "noTtl": "{pct}% no TTL",
+          "fine": "with a TTL"
+        },
+        "cards": {
+          "title": "Everything else",
+          "persistence": "Persistence",
+          "saveOff": "saving is off",
+          "sinceSave": "since the last save",
+          "saveFailed": "The last save failed: Redis refuses writes when stop-writes-on-bgsave-error is on.",
+          "fits": "The next save fits: its fork needs {need}, {left} is left. AOF {aof}.",
+          "wontFit": "The next save may not fit: its fork needs {need}, {left} is left. AOF {aof}.",
+          "aofOn": "AOF is on and its last write succeeded.",
+          "aofOff": "AOF is off; snapshots only.",
+          "forkNeeds": "fork needs {v}",
+          "left": "{v} left",
+          "lastFailed": "last save failed",
+          "lastOk": "last save succeeded",
+          "replication": "Replication",
+          "replicas": "of {of} replicas in sync",
+          "linkDown": "link to the primary down",
+          "linkUp": "link to the primary up",
+          "behind": "The furthest replica is {size} behind.",
+          "noReplica": "No replica is connected.",
+          "replicaDown": "This replica has lost its primary.",
+          "replicaOk": "This replica follows its primary.",
+          "inSync": "{n} in sync",
+          "down": "{n} down",
+          "clients": "Clients and buffers",
+          "ofMaxclients": "of maxclients {n}",
+          "connected": "connected",
+          "bufferNear": "A client’s output buffer is at {pct}% of its limit: Redis disconnects it at 100%.",
+          "buffersFine": "No client near its output-buffer limit; {n} blocked.",
+          "blocked": "{n} blocked",
+          "streams": "Streams",
+          "groups": "consumer groups",
+          "orphaned": "{name} has {n} entries waiting and nobody reading.",
+          "read": "Every group has a reader; {n} entries waiting in all.",
+          "groupsRead": "{n} read",
+          "groupsUnread": "{n} unread"
+        },
+        "client": {
+          "cause": "Why",
+          "ended": "{name} ended: {how}, {ago}.",
+          "caveat": "From the cluster’s pods and containers: what WatchLog saw end.",
+          "card": "Client",
+          "whereWorkload": "{kind} in {namespace}",
+          "whereContainer": "container {project}",
+          "state": {
+            "running": "Connected",
+            "quiet": "Not connected now",
+            "ended": "Ended: {how}, {ago}",
+            "restarted": "Restarted ({how}, {ago}), connected again"
+          },
+          "opened": "connections opened in 24 h",
+          "sends": "sends",
+          "receives": "receives",
+          "mostly": "mostly",
+          "role": {
+            "publishes": "writes (sends more than it receives)",
+            "consumes": "reads (receives more than it sends)",
+            "unknown": "reads and writes"
+          },
+          "bytes": "Bytes each way",
+          "sent": "sent to Redis",
+          "received": "received from Redis",
+          "openedOverTime": "Connections opened",
+          "openedSeries": "opened a second",
+          "listed": "As Redis lists it",
+          "listedNote": "CLIENT LIST, summed over its connections",
+          "connections": "connections",
+          "blocked": "blocked",
+          "subscribed": "subscribed",
+          "idle": "idle for",
+          "buffer": "output buffer",
+          "lastCommand": "last command"
+        }
+      }
+    }
+  },
+  "appPage": {
+    "redis": {
+      "flow": "Who uses what",
+      "flowSub": "the busiest clients and the heaviest commands",
+      "flowHint": "click a client or a command to open it",
+      "flowLeft": "Clients",
+      "flowRight": "Commands",
+      "flowAria": "Redis’s clients and its commands",
+      "prefixes": "What fills the memory",
+      "prefixesSub": "worst first · share, keys, with a TTL",
+      "prefixesNone": "The key sampler hasn’t sampled this Redis yet.",
+      "causes": "Why it is slow or full",
+      "causesSub": "from INFO, the slow log and the key sample",
+      "else": "Everything else",
+      "persistence": "Persistence",
+      "replication": "Replication",
+      "clients": "Clients",
+      "drawer": {
+        "share": "{pct}% of the memory",
+        "keys": "{n} keys",
+        "ttl": "{pct}% with a TTL",
+        "calls": "{n} calls a second",
+        "mean": "{v} each",
+        "waiting": "{n} waiting",
+        "consumers": "{v} consumers active",
+        "opened": "{n} connection opened in 24 h | {n} connections opened in 24 h"
       }
     }
   }

@@ -11,9 +11,10 @@
 import { genericPage } from './generic.js';
 import { destination, ownComponents, SOURCE } from './connected.js';
 import { ago } from './owners.js';
+import { lostAtOf } from './queue-clients.js';
 import { instant, one, some, SPARK_RANGE, valueOf } from './query.js';
 import { queueName, QBY, UNACKED_HIGH, watermarkIn } from './rabbitmq-queues.js';
-import { queuePage } from './rabbitmq-queue.js';
+import { drawers, rabbitOnePage } from './rabbitmq-page.js';
 import { aligned, clientsTab, nodesTab, overview, queueCount, queuesTab } from './rabbitmq-tabs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Reason, RowMetrics } from './types.js';
@@ -51,7 +52,7 @@ export async function queueGrowth(ctx: PageContext): Promise<Map<string, number>
   return new Map(rows.map((r) => [queueName(r.labels), r.points[0]?.[1] ?? 0]));
 }
 
-/** The last time a queue had a consumer, from the last 6 hours (null: none in them). */
+/** When a queue lost its consumers, from the last 6 hours (null: none in them; lostAtOf). */
 export async function lastConsumedAt(ctx: PageContext, q: string): Promise<number | null> {
   if (!ctx.vm) return null;
   const end = Math.floor(ctx.now / 1000);
@@ -62,12 +63,7 @@ export async function lastConsumedAt(ctx: PageContext, q: string): Promise<numbe
     end,
     30,
   );
-  const points = rows[0]?.points ?? [];
-  for (let i = points.length - 1; i >= 0; i--) {
-    const [t, v] = points[i]!;
-    if (v !== null && v > 0) return t;
-  }
-  return null;
+  return lostAtOf(rows[0]?.points ?? []);
 }
 const perMin = (perSecond: number) => Math.round(Math.abs(perSecond) * 60);
 
@@ -384,8 +380,12 @@ async function reasons(input: PageContext): Promise<Reason[]> {
 
 const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
+const items = drawers(reasons);
+
 export const rabbitmqPage: IntegrationPage = {
   id: 'rabbitmq',
+  // One scroll since 1.7 (rabbitmq-page.ts): the tabs below open in drawers.
+  onePage: true,
   tabs: [
     { id: 'overview', title: 'integrations.rabbitmq.tabs.overview', panels: overview },
     {
@@ -410,8 +410,25 @@ export const rabbitmqPage: IntegrationPage = {
       panels: async () => [],
       view: 'alerts',
     },
-    // One queue's page, at /applications/:id/queues/:queue (?vhost=).
-    { id: 'queue', title: 'integrations.rabbitmq.tabs.queue', panels: queuePage, hidden: true },
+    // One queue's page, at /applications/:id/queues/:queue (?vhost=), and the page's drawer
+    // for a queue (?queue=, "vhost\u0000queue" outside the default vhost), a client, a node.
+    { id: 'queue', title: 'integrations.rabbitmq.tabs.queue', panels: items.queue, hidden: true },
+    {
+      id: 'client',
+      title: 'integrations.rabbitmq.tabs.client',
+      panels: items.client,
+      hidden: true,
+    },
+    { id: 'node', title: 'integrations.rabbitmq.tabs.node', panels: items.node, hidden: true },
+    {
+      id: 'page',
+      title: 'integrations.rabbitmq.tabs.page',
+      panels: async (ctx) => {
+        const panels = await rabbitOnePage(ctx, reasons);
+        return panels.length ? panels : overview(ctx);
+      },
+      hidden: true,
+    },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',

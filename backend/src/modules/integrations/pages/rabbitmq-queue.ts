@@ -10,6 +10,7 @@ import { endedClients, lastConsumedAt, queueGrowth } from './rabbitmq.js';
 import { esc, queueRows, watermarkIn } from './rabbitmq-queues.js';
 import { aligned, P, rateWindow } from './rabbitmq-tabs.js';
 import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { ONE_MOMENT } from './queue-clients.js';
 import type {
   CausePanel,
   Panel,
@@ -122,6 +123,12 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
     `max_over_time(sum(rabbitmq_detailed_queue_consumers{${q}})[6h:1m])`,
   );
   const acking = (valueOf(acks) ?? 0) > 0.01;
+  // The tiles read the Depth chart's line ends, as the page's hero, rows and cause do: an
+  // instant query can be a step ahead of the line under it.
+  const endOf = (pts: [number, number | null][]) =>
+    pts.filter((p) => p[1] !== null).at(-1)?.[1] ?? null;
+  const readyNow = endOf(pointsOf(ready[0])) ?? row.ready;
+  const unackedNow = endOf(pointsOf(unacked[0])) ?? row.unacked;
 
   const tiles: Panel = {
     id: 'summary',
@@ -133,7 +140,7 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       {
         id: 'ready',
         labelKey: `${P}.ready`,
-        value: row.ready,
+        value: readyNow,
         unit: 'count',
         ...(Math.abs(growth) >= 0.05
           ? {
@@ -149,9 +156,9 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       {
         id: 'unacked',
         labelKey: `${P}.unacked`,
-        value: row.unacked,
+        value: unackedNow,
         unit: 'count',
-        ...(row.unacked === 0 ? { sub: { key: `${P}.noneHeld` } } : {}),
+        ...(unackedNow === 0 ? { sub: { key: `${P}.noneHeld` } } : {}),
       },
       {
         id: 'consumers',
@@ -293,16 +300,23 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
         { nameKey: `${P}.series.redeliver`, points: pointsOf(redLine[0]), severity: 'warning' },
       ],
     },
-    {
-      id: 'consumers',
-      title: `${P}.consumersBusy`,
-      kind: 'line',
-      span: 1,
-      unit: 'ratio',
-      state: busyLine.length ? 'ok' : 'empty',
-      ...(before !== null && before > 0.9 ? { note: { key: `${P}.busyBeforeDrop` } } : {}),
-      series: [{ nameKey: `${P}.series.busy`, points: pointsOf(busyLine[0]) }],
-    },
+    // How busy the consumers were: only while there were some to be busy. A queue whose
+    // consumers were gone the whole range has a line of zeros, which says nothing the
+    // consumer count doesn't.
+    ...(pointsOf(busyLine[0]).some(([, v]) => v !== null && v > 0)
+      ? [
+          {
+            id: 'consumers',
+            title: `${P}.consumersBusy`,
+            kind: 'line' as const,
+            span: 1 as const,
+            unit: 'ratio' as const,
+            state: 'ok' as const,
+            ...(before !== null && before > 0.9 ? { note: { key: `${P}.busyBeforeDrop` } } : {}),
+            series: [{ nameKey: `${P}.series.busy`, points: pointsOf(busyLine[0]) }],
+          },
+        ]
+      : []),
     {
       id: 'consumerCount',
       title: `${P}.consumerCount`,
@@ -320,6 +334,7 @@ export async function queuePage(input: PageContext): Promise<Panel[]> {
       consLine[0]?.points ?? [],
       busyLine[0]?.points ?? [],
       ended,
+      lostAt,
     ),
     cause,
     facts,
@@ -391,21 +406,29 @@ export async function timeline(
   consumers: Point[],
   busy: Point[],
   ended: Awaited<ReturnType<typeof endedClients>>,
+  lostAt: number | null = null,
 ): Promise<TimelinePanel> {
   const from = ctx.now / 1000 - ctx.range;
   const events: TimelinePanel['events'] = [];
   let prev: number | null = null;
+  let lastDrop: TimelinePanel['events'][number] | null = null;
   for (const [t, v] of consumers) {
     if (v === null) continue;
-    if (prev !== null && v !== prev)
-      events.push({
+    if (prev !== null && v !== prev) {
+      const e: TimelinePanel['events'][number] = {
         at: t,
         text: { key: `${P}.event.consumers`, values: { from: prev, to: v } },
         sourceKey: `${P}.source.rabbitmq`,
         severity: v === 0 ? 'critical' : v < prev ? 'warning' : 'ok',
-      });
+      };
+      events.push(e);
+      if (v === 0) lastDrop = e;
+    }
     prev = v;
   }
+  // The drop the hero and the chart date: the same time, whatever this chart's step.
+  if (lastDrop && lostAt !== null && Math.abs(lastDrop.at - lostAt) <= ONE_MOMENT)
+    lastDrop.at = lostAt;
   let wasBusy = false;
   for (const [t, v] of busy) {
     if (v === null) continue;

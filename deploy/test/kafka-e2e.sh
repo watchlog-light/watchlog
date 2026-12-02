@@ -276,7 +276,7 @@ def wait(fn, timeout=120, every=5):
 
 # The CLI containers run apache/kafka: discovery may offer them too (slice 2's note); only
 # the brokers are wanted here.
-K, D = ("kubernetes", f"{ns}/kafka"), ("docker", "kafka-e2e/kafka")
+K, D = ("kubernetes", f"{ns}/kafka"), ("server", "kafka-e2e/kafka")
 want = {K: "kubernetes", D: "docker"}
 for x in call("GET", "/applications")["applications"]:
     if x["type"] == "kafka" and (x["cluster"]["kind"], x["name"]) in want:
@@ -355,6 +355,10 @@ for label, cluster in (("kubernetes", k_cluster), ("docker", d_cluster)):
     got = wait(lambda: (lambda r: r if r and r["facts"].get("group") == "audit" else None)(reasons(label).get("group_no_members")), 900, 15)
     check(f"{label}: group audit has no members and its lag grows", bool(got), json.dumps(list(reasons(label))))
     if got:
+        # The inventory reports how a pod or container ended on its own beat: the member is
+        # named, and how it ended, a little after the group empties (measured: about a minute
+        # on kind). Until then the finding names the client id the collector remembers.
+        got = wait(lambda: (lambda r: r if r and r["facts"].get("how") else None)(reasons(label).get("group_no_members")), 180, 10) or got
         check(f"{label}: names audit and how it ended ({got['facts'].get('member')}, {got['facts'].get('how')})",
               got["facts"].get("member") == who[label] and "OOMKilled" in (got["facts"].get("how") or ""), json.dumps(got))
         check(f"{label}: links to it", any(l["name"] == who[label] for l in got.get("links", [])), json.dumps(got.get("links")))
@@ -370,8 +374,11 @@ for label, cluster in (("kubernetes", k_cluster), ("docker", d_cluster)):
 vm_run(f"kubectl -n {ns} scale deployment audit --replicas 0 >/dev/null; {compose} --profile scenario rm -sf audit >/dev/null")
 
 # The broker: a topic with replication factor 1, then its only broker stops.
-vm_run(f"kubectl -n {ns} exec deploy/producer -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-0.kafka:9092 --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 >/dev/null; "
-       f"{compose} exec -T producer /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 >/dev/null")
+# Retried for a minute: the broker pod may be restarting after the story (a run once lost the
+# Kubernetes topic that way, with the error thrown away).
+create = "/opt/kafka/bin/kafka-topics.sh --create --if-not-exists --topic ledger --partitions 3 --replication-factor 1 --bootstrap-server"
+vm_run(f"for i in $(seq 12); do kubectl --context kind-demo -n {ns} exec deploy/producer -- {create} kafka-0.kafka:9092 && break; sleep 5; done; "
+       f"for i in $(seq 12); do {compose} exec -T producer {create} kafka:9092 && break; sleep 5; done")
 for label in apps:
     check(f"{label}: ledger listed", bool(wait(lambda: "ledger" in json.dumps(panels(label, "topics")["topics"]), 120)))
 vm_run(f"kubectl -n {ns} scale statefulset kafka --replicas 0 >/dev/null; {compose} stop kafka >/dev/null")

@@ -9,6 +9,7 @@ import { duration } from './mysql.js';
 import { bytes, ipOwners } from './owners.js';
 import { instant, one, some, SPARK_RANGE, valueOf } from './query.js';
 import * as deep from './redis-deep.js';
+import { drawers, redisOnePage } from './redis-page.js';
 import type { IntegrationPage, PageContext, Reason, RowMetrics } from './types.js';
 
 const P = 'integrations.redis.panels';
@@ -296,8 +297,12 @@ export function consumerOf(owner: string, consumer: string): boolean {
   return consumer === name || consumer.startsWith(`${name}-`) || name.startsWith(consumer);
 }
 
+const items = drawers(reasons);
+
 export const redisPage: IntegrationPage = {
   id: 'redis',
+  // One scroll since 1.7 (redis-page.ts): the tabs below open in drawers.
+  onePage: true,
   tabs: [
     { id: 'overview', title: 'integrations.redis.tabs.overview', panels: deep.overview },
     { id: 'memory', title: 'integrations.redis.tabs.memory', panels: deep.memoryTab },
@@ -322,19 +327,25 @@ export const redisPage: IntegrationPage = {
     },
     { id: 'alerts', title: 'integrations.db.tabs.alerts', panels: async () => [], view: 'alerts' },
     // One key prefix, one command, one stream group at their own addresses (1.4).
-    {
-      id: 'prefix',
-      title: 'integrations.redis.tabs.prefix',
-      panels: deep.prefixPage,
-      hidden: true,
-    },
+    // One key prefix, command, stream group or client: the page's drawers (1.7), the cause first.
+    { id: 'prefix', title: 'integrations.redis.tabs.prefix', panels: items.prefix, hidden: true },
     {
       id: 'command',
       title: 'integrations.redis.tabs.command',
-      panels: deep.commandPage,
+      panels: items.command,
       hidden: true,
     },
-    { id: 'group', title: 'integrations.redis.tabs.group', panels: deep.groupPage, hidden: true },
+    { id: 'group', title: 'integrations.redis.tabs.group', panels: items.group, hidden: true },
+    { id: 'client', title: 'integrations.redis.tabs.client', panels: items.client, hidden: true },
+    {
+      id: 'page',
+      title: 'integrations.redis.tabs.page',
+      panels: async (ctx) => {
+        const panels = await redisOnePage(ctx, reasons);
+        return panels.length ? panels : deep.overview(ctx);
+      },
+      hidden: true,
+    },
     // Reachability, as every service has it.
     {
       id: 'connection',

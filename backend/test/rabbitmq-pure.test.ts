@@ -16,6 +16,7 @@ import {
   pctText,
 } from '../src/modules/integrations/pages/rabbitmq-tabs.js';
 import { busyBefore } from '../src/modules/integrations/pages/rabbitmq-queue.js';
+import { lostAtOf, lostLine, lostMarker } from '../src/modules/integrations/pages/queue-clients.js';
 import { busyOf, drainOf, severityOf } from '../src/modules/integrations/pages/rabbitmq-queues.js';
 
 const q = (over: object) => ({
@@ -208,5 +209,54 @@ describe('A5: only queues with a finding need a look', () => {
       'orders.dlq',
     ]);
     expect(needALook([qrow({ queue: 'orders' })])).toEqual([]);
+  });
+});
+
+describe('the loss and the end that caused it', () => {
+  const P = 'integrations.rabbitmq.page';
+  it('dates the loss at the first point without, after the last point with', () => {
+    expect(
+      lostAtOf([
+        [0, 2],
+        [30, 2],
+        [60, 0],
+        [90, null],
+        [120, 0],
+      ]),
+    ).toBe(60);
+    expect(
+      lostAtOf([
+        [0, 1],
+        [30, 1],
+      ]),
+    ).toBe(30);
+    expect(lostAtOf([[0, 0]])).toBeNull();
+    expect(lostAtOf([])).toBeNull();
+  });
+
+  it('says one moment when the end and the loss are within 90 s, else each at its own time', () => {
+    const e = { name: 'invoice-worker', how: 'OOMKilled, CrashLoopBackOff' };
+    expect(lostLine(P, 1000, { ...e, at: 1060 })).toEqual({
+      key: `${P}.hero.lost`,
+      values: { ...e, at: 1060, lostAt: 1000 },
+    });
+    // A crash loop: Kubernetes keeps only the last end, after the loss.
+    expect(lostLine(P, 1000, { ...e, at: 1300 }).key).toBe(`${P}.hero.lostThenEnded`);
+    expect(lostLine(P, 1000, { ...e, at: 700 }).key).toBe(`${P}.hero.endedThenLost`);
+  });
+
+  it('marks the loss on the chart unless the end marks that moment, and only in the range', () => {
+    // Calm: when pills meet, the red rollout that caused the loss keeps its words.
+    expect(lostMarker(P, 1000, 1300, 0, { name: 'orders' })).toEqual([
+      {
+        at: 1000,
+        kind: 'event',
+        text: { key: `${P}.marker.lost`, values: { name: 'orders' } },
+        severity: 'info',
+      },
+    ]);
+    expect(lostMarker(P, 1000, 1030, 0, { name: 'orders' })).toEqual([]);
+    expect(lostMarker(P, 1000, null, 2000, { name: 'orders' })).toEqual([]);
+    expect(lostMarker(P, null, 1300, 0, { name: 'orders' })).toEqual([]);
   });
 });

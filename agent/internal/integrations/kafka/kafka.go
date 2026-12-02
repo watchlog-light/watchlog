@@ -14,9 +14,16 @@
 // The dialer then connects to the discovered member instead: the one whose pod or
 // container name is the advertised host's first label, or the only member.
 //
+// From one scrape to the next it compares what it read (1.7): a group whose member ids
+// changed rebalanced, a partition whose leader changed moved, an ISR that got smaller
+// shrank, a new controller took over. Each is a counter, so the page can mark when, and
+// an event in Extra (the last day's, capped), so it can say who. Lag is also kept per
+// partition (the 50 lagging most), the disk under each broker's log directories (Kafka
+// 3.3+), and min.insync.replicas per topic, to count partitions under it.
+//
 // If a broker exposes a Prometheus endpoint (the JMX exporter: Strimzi's :9404,
-// Bitnami's :5556, :7071), its traffic counters are read with promtext into the
-// "Broker internals" tab; nothing else depends on it.
+// Bitnami's :5556, :7071), its traffic counters and request times are read with promtext
+// into the "Broker internals" tab and the page's latency; nothing else depends on it.
 package kafka
 
 import (
@@ -56,8 +63,15 @@ const (
 	TopMembers = 200
 	// Remember is how long a group's last members are kept once it is empty.
 	Remember = 24 * time.Hour
-	// requestTime bounds one admin request.
-	requestTime = 5 * time.Second
+	// requestTime bounds one admin request (1.7: two seconds; Lag is three requests in a
+	// row, so it gets two of these).
+	requestTime = 2 * time.Second
+	// TopPartitionLag caps the partitions whose lag is kept one by one (1.7).
+	TopPartitionLag = 50
+	// TopEvents caps the changes kept per target, the last day's (1.7).
+	TopEvents = 100
+	// eventsPerScrape caps the joins and leaves one group adds in one scrape.
+	eventsPerScrape = 10
 	// MaxBody bounds one Prometheus endpoint read.
 	MaxBody = 8 << 20
 	// InternalsRecheck is how long a missing Prometheus endpoint is remembered.
@@ -76,9 +90,11 @@ var InternalsPorts = []string{"9404", "5556", "7071"}
 // lost them can name who they were, and the heavy scrape's numbers for the light ones.
 type Kafka struct {
 	mu        sync.Mutex
-	last      map[string]map[string]lastMembers // target → group
-	heavy     map[string]heavyState             // target
-	internals map[string]internalsState         // target/member
+	last      map[string]map[string]lastMembers     // target → group
+	heavy     map[string]heavyState                 // target
+	internals map[string]internalsState             // target/member
+	changes   map[string]*changeState               // target
+	ends      map[string]map[string]map[int32]int64 // target → topic → partition → end offset
 	Now       func() time.Time
 	Client    *http.Client
 	Ports     []string
@@ -93,13 +109,58 @@ type lastMembers struct {
 }
 
 type member struct {
-	clientID, host string
-	assigned       int
+	id, clientID, host string
+	assigned           int
 }
 
 type heavyState struct {
 	samples []metrics.Sample
 	perms   map[string]string
+	// minISR is each kept topic's min.insync.replicas, for the light scrapes.
+	minISR map[string]int
+}
+
+// changeState is what the last scrape of a target saw, to tell what changed since, and
+// the counters and events that came of it (1.7).
+type changeState struct {
+	seen       bool
+	controller int32
+	// parts is each partition's leader and ISR size; spare is last time's map, reused.
+	parts, spare map[tp]partState
+	members      map[string]map[string]member
+	rebalances   map[string]float64 // group → rebalances seen
+
+	// counters since the agent started
+	leaderMoves, isrShrinks, isrExpands, controllerMoves float64
+	events                                               []event
+}
+
+type partState struct {
+	leader int32
+	isr    int
+}
+
+// tp names one partition.
+type tp struct {
+	topic     string
+	partition int32
+}
+
+// event is one change, for the page's markers and drawers. Kinds: member_joined,
+// member_left (group, client_id, client_host), leader_moved (count, from, to; topic and
+// partition when one), isr_shrunk and isr_expanded (topic, count, partition when one),
+// controller_moved (from, to).
+type event struct {
+	At        int64  `json:"at"`
+	Kind      string `json:"kind"`
+	Group     string `json:"group,omitempty"`
+	ClientID  string `json:"client_id,omitempty"`
+	Host      string `json:"client_host,omitempty"`
+	Topic     string `json:"topic,omitempty"`
+	Partition *int32 `json:"partition,omitempty"`
+	From      *int32 `json:"from,omitempty"`
+	To        *int32 `json:"to,omitempty"`
+	Count     int    `json:"count,omitempty"`
 }
 
 type internalsState struct {
@@ -115,6 +176,7 @@ func New() *Kafka {
 		last:      map[string]map[string]lastMembers{},
 		heavy:     map[string]heavyState{},
 		internals: map[string]internalsState{},
+		changes:   map[string]*changeState{},
 		Now:       time.Now,
 		Client: &http.Client{
 			Timeout:       integrations.DialTimeout,
@@ -492,7 +554,11 @@ func (s *scrape) light(ctx context.Context) error {
 	s.add("watchlog_kafka_brokers_up", float64(up))
 
 	replicas, leaders := map[int32]int{}, map[int32]int{}
-	total, offline, under := 0, 0, 0
+	total, offline, under, underMin := 0, 0, 0, 0
+	s.k.mu.Lock()
+	minISR := s.k.heavy[s.t.ID].minISR
+	s.k.mu.Unlock()
+	topicUnderMin := map[string]int{}
 	var bad []map[string]any
 	type topicStat struct{ partitions, rf, offline, under int }
 	stats := map[string]*topicStat{}
@@ -518,6 +584,11 @@ func (s *scrape) light(ctx context.Context) error {
 				under++
 				ts.under++
 				state = "under_replicated"
+				if m := minISR[t.Topic]; m > 0 && len(p.ISR) < m {
+					underMin++
+					topicUnderMin[t.Topic]++
+					state = "under_min_isr"
+				}
 			}
 			if p.Leader >= 0 && live[p.Leader] {
 				leaders[p.Leader]++
@@ -535,6 +606,9 @@ func (s *scrape) light(ctx context.Context) error {
 	s.add("watchlog_kafka_partitions", float64(total))
 	s.add("watchlog_kafka_partitions_offline", float64(offline))
 	s.add("watchlog_kafka_partitions_under_replicated", float64(under))
+	if minISR != nil {
+		s.add("watchlog_kafka_partitions_under_min_isr", float64(underMin))
+	}
 	s.add("watchlog_kafka_topics", float64(len(stats)))
 	if bad == nil {
 		bad = []map[string]any{}
@@ -567,6 +641,9 @@ func (s *scrape) light(ctx context.Context) error {
 		s.add("watchlog_kafka_topic_replication_factor", float64(st.rf), "topic", n)
 		s.add("watchlog_kafka_topic_offline_partitions", float64(st.offline), "topic", n)
 		s.add("watchlog_kafka_topic_under_replicated_partitions", float64(st.under), "topic", n)
+		if minISR != nil {
+			s.add("watchlog_kafka_topic_under_min_isr_partitions", float64(topicUnderMin[n]), "topic", n)
+		}
 	}
 	if len(names) > 0 {
 		rctx, cancel := context.WithTimeout(ctx, requestTime)
@@ -575,20 +652,19 @@ func (s *scrape) light(ctx context.Context) error {
 		if err != nil && denied(err) {
 			s.perms["overview/rate"] = "Describe on every topic"
 		}
+		parts := make(map[string]int, len(names))
 		for _, n := range names {
-			sum, ok := 0.0, false
-			for _, o := range ends[n] {
-				if o.Err == nil && o.Offset >= 0 {
-					sum += float64(o.Offset)
-					ok = true
-				}
-			}
-			if ok {
+			parts[n] = stats[n].partitions
+		}
+		sums := s.k.endSums(s.t.ID, names, parts, ends)
+		for _, n := range names {
+			if sum, ok := sums[n]; ok {
 				s.add("watchlog_kafka_topic_end_offset", sum, "topic", n)
 			}
 		}
 	}
-	s.groups(ctx)
+	rows := s.groups(ctx)
+	s.changes(rows)
 	return nil
 }
 
@@ -598,11 +674,21 @@ type groupRow struct {
 	lag         map[string]int64 // topic → lag
 	committed   map[string]int64 // topic → sum of committed offsets
 	total       int64
+	parts       []partLag
+}
+
+// partLag is one partition's lag in a group, and the member that has it.
+type partLag struct {
+	topic     string
+	partition int32
+	lag       int64
+	// who has it, when a member does
+	clientID, host string
 }
 
 // groups: ListGroups, then kadm's Lag (DescribeGroups, OffsetFetch, ListOffsets); the
-// 100 lagging most are kept.
-func (s *scrape) groups(ctx context.Context) {
+// 100 lagging most are kept, and returned for the changes (nil when they weren't read).
+func (s *scrape) groups(ctx context.Context) []*groupRow {
 	rctx, cancel := context.WithTimeout(ctx, requestTime)
 	listed, err := s.a.ListGroups(rctx)
 	cancel()
@@ -610,13 +696,14 @@ func (s *scrape) groups(ctx context.Context) {
 		if denied(err) {
 			s.perms["consumer_groups/lag"] = "Describe on every group"
 		}
-		return
+		return nil
 	}
 	s.add("watchlog_kafka_groups", float64(len(listed)))
 	if len(listed) == 0 {
 		s.extra["groups"], s.extra["members"], s.extra["last_members"] = []map[string]any{}, []map[string]any{}, []map[string]any{}
+		s.extra["partition_lag"] = []map[string]any{}
 		s.k.remember(s.t.ID, nil, s.now)
-		return
+		return []*groupRow{}
 	}
 	rctx, cancel = context.WithTimeout(ctx, 2*requestTime)
 	lags, err := s.a.Lag(rctx, listed.Groups()...)
@@ -625,7 +712,7 @@ func (s *scrape) groups(ctx context.Context) {
 		if denied(err) {
 			s.perms["consumer_groups/lag"] = "Describe on every group"
 		}
-		return
+		return nil
 	}
 	rows := make([]*groupRow, 0, len(lags))
 	for _, l := range lags {
@@ -653,10 +740,17 @@ func (s *scrape) groups(ctx context.Context) {
 					n += len(t.Partitions)
 				}
 			}
-			g.members = append(g.members, member{clientID: mm.ClientID, host: strings.TrimPrefix(mm.ClientHost, "/"), assigned: n})
+			g.members = append(g.members, member{id: mm.MemberID, clientID: mm.ClientID, host: strings.TrimPrefix(mm.ClientHost, "/"), assigned: n})
 		}
 		for topic, ps := range l.Lag {
 			for _, p := range ps {
+				if p.Lag > 0 {
+					pl := partLag{topic: topic, partition: p.Partition, lag: p.Lag}
+					if p.Member != nil {
+						pl.clientID, pl.host = p.Member.ClientID, strings.TrimPrefix(p.Member.ClientHost, "/")
+					}
+					g.parts = append(g.parts, pl)
+				}
 				if p.Lag > 0 {
 					g.lag[topic] += p.Lag
 					g.total += p.Lag
@@ -708,6 +802,193 @@ func (s *scrape) groups(ctx context.Context) {
 	s.extra["groups"] = groupRows
 	s.extra["members"] = memberRows
 	s.extra["last_members"] = s.k.remember(s.t.ID, rows, s.now)
+	s.partitionLag(rows)
+	return rows
+}
+
+// partitionLag keeps the 50 partitions lagging most, over every kept group, one by one:
+// the group drawer's "lag per partition" and who has each.
+func (s *scrape) partitionLag(rows []*groupRow) {
+	type row struct {
+		group string
+		partLag
+	}
+	n := 0
+	for _, g := range rows {
+		n += len(g.parts)
+	}
+	all := make([]row, 0, n)
+	for _, g := range rows {
+		for _, p := range g.parts {
+			all = append(all, row{g.name, p})
+		}
+	}
+	sort.Slice(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		if a.lag != b.lag {
+			return a.lag > b.lag
+		}
+		if a.group != b.group {
+			return a.group < b.group
+		}
+		if a.topic != b.topic {
+			return a.topic < b.topic
+		}
+		return a.partition < b.partition
+	})
+	if len(all) > TopPartitionLag {
+		all = all[:TopPartitionLag]
+	}
+	out := make([]map[string]any, 0, len(all))
+	for _, r := range all {
+		s.add("watchlog_kafka_group_partition_lag", float64(r.lag), "group", r.group, "topic", r.topic, "partition", id(r.partition))
+		m := map[string]any{"group": r.group, "topic": r.topic, "partition": r.partition, "lag": r.lag}
+		if r.clientID != "" || r.host != "" {
+			m["client_id"], m["client_host"] = r.clientID, r.host
+		}
+		out = append(out, m)
+	}
+	s.extra["partition_lag"] = out
+}
+
+// changes compares this scrape with the last one of the same target: rebalances per
+// group (its member ids changed), leaders moved, ISRs shrunk or grown back, a new
+// controller. The first scrape only remembers. Counters start at zero with the agent.
+func (s *scrape) changes(rows []*groupRow) {
+	k := s.k
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	c := k.changes[s.t.ID]
+	if c == nil {
+		c = &changeState{rebalances: map[string]float64{}, members: map[string]map[string]member{}}
+		k.changes[s.t.ID] = c
+	}
+	at := s.now.Unix()
+	var evs []event
+	parts := c.spare
+	if parts == nil {
+		parts = make(map[tp]partState, len(c.parts))
+	}
+	clear(parts)
+	type move struct{ from, to int32 }
+	moves := map[move][]event{}
+	shrunk, grown := map[string][]int32{}, map[string][]int32{}
+	for _, t := range s.meta.Topics {
+		for _, p := range t.Partitions {
+			key := tp{t.Topic, p.Partition}
+			now := partState{p.Leader, len(p.ISR)}
+			parts[key] = now
+			was, ok := c.parts[key]
+			if !c.seen || !ok {
+				continue
+			}
+			if was.leader != now.leader {
+				c.leaderMoves++
+				part := p.Partition
+				moves[move{was.leader, now.leader}] = append(moves[move{was.leader, now.leader}], event{Topic: t.Topic, Partition: &part})
+			}
+			if was.isr != now.isr {
+				if now.isr < was.isr {
+					c.isrShrinks++
+					shrunk[t.Topic] = append(shrunk[t.Topic], p.Partition)
+				} else {
+					c.isrExpands++
+					grown[t.Topic] = append(grown[t.Topic], p.Partition)
+				}
+			}
+		}
+	}
+	for m, es := range moves {
+		from, to := m.from, m.to
+		e := event{At: at, Kind: "leader_moved", From: &from, To: &to, Count: len(es)}
+		if len(es) == 1 {
+			e.Topic, e.Partition = es[0].Topic, es[0].Partition
+		}
+		evs = append(evs, e)
+	}
+	for kind, by := range map[string]map[string][]int32{"isr_shrunk": shrunk, "isr_expanded": grown} {
+		for topic, ps := range by {
+			e := event{At: at, Kind: kind, Topic: topic, Count: len(ps)}
+			if len(ps) == 1 {
+				e.Partition = &ps[0]
+			}
+			evs = append(evs, e)
+		}
+	}
+	if c.seen && s.meta.Controller != c.controller && s.meta.Controller >= 0 {
+		c.controllerMoves++
+		from, to := c.controller, s.meta.Controller
+		evs = append(evs, event{At: at, Kind: "controller_moved", From: &from, To: &to})
+	}
+	c.spare, c.parts, c.controller = c.parts, parts, s.meta.Controller
+	if rows != nil {
+		now := map[string]map[string]member{}
+		for _, g := range rows {
+			ids := map[string]member{}
+			for _, m := range g.members {
+				ids[m.id] = m
+			}
+			now[g.name] = ids
+			was, known := c.members[g.name]
+			if !c.seen || !known && len(ids) == 0 {
+				continue
+			}
+			var joined, left []member
+			for mid, m := range ids {
+				if _, ok := was[mid]; !ok {
+					joined = append(joined, m)
+				}
+			}
+			for mid, m := range was {
+				if _, ok := ids[mid]; !ok {
+					left = append(left, m)
+				}
+			}
+			if len(joined)+len(left) == 0 {
+				continue
+			}
+			c.rebalances[g.name]++
+			n := 0
+			for kind, ms := range map[string][]member{"member_left": left, "member_joined": joined} {
+				sort.Slice(ms, func(i, j int) bool { return ms[i].host+ms[i].id < ms[j].host+ms[j].id })
+				for _, m := range ms {
+					if n >= eventsPerScrape {
+						break
+					}
+					n++
+					evs = append(evs, event{At: at, Kind: kind, Group: g.name, ClientID: m.clientID, Host: m.host})
+				}
+			}
+		}
+		// A group that disappeared keeps its last members until it is seen again.
+		for name, ids := range c.members {
+			if _, ok := now[name]; !ok && len(now) < TopGroups {
+				now[name] = ids
+			}
+		}
+		c.members = now
+	}
+	c.seen = true
+	sort.SliceStable(evs, func(i, j int) bool {
+		return evs[i].Kind+evs[i].Group+evs[i].Topic < evs[j].Kind+evs[j].Group+evs[j].Topic
+	})
+	c.events = append(c.events, evs...)
+	cut := 0
+	for cut < len(c.events) && s.now.Unix()-c.events[cut].At > int64(Remember/time.Second) {
+		cut++
+	}
+	c.events = c.events[cut:]
+	if len(c.events) > TopEvents {
+		c.events = c.events[len(c.events)-TopEvents:]
+	}
+	s.extra["events"] = append([]event(nil), c.events...)
+	for _, g := range rows {
+		s.add("watchlog_kafka_group_rebalances_total", c.rebalances[g.name], "group", g.name)
+	}
+	s.add("watchlog_kafka_leader_moves_total", c.leaderMoves)
+	s.add("watchlog_kafka_isr_shrinks_total", c.isrShrinks)
+	s.add("watchlog_kafka_isr_expands_total", c.isrExpands)
+	s.add("watchlog_kafka_controller_moves_total", c.controllerMoves)
 }
 
 // remember keeps each group's members while it has them, and once it is empty says who
@@ -765,6 +1046,46 @@ func (k *Kafka) remember(target string, rows []*groupRow, now time.Time) []map[s
 }
 
 // sizes: the last heavy scrape's topic sizes, to keep the largest topics.
+// endSums: each topic's end offset, summed over its partitions. A partition that didn't
+// answer this time counts with its last answer: a sum over fewer partitions would read as
+// the topic going back, which a rate takes for a counter reset (a recorded scrape that lost
+// one of three partitions drew 377/s against 20/s). A topic with a partition that has never
+// answered, or with none answering now, has no sum this time.
+func (k *Kafka) endSums(target string, names []string, parts map[string]int, ends kadm.ListedOffsets) map[string]float64 {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.ends == nil {
+		k.ends = map[string]map[string]map[int32]int64{}
+	}
+	prev := k.ends[target]
+	next := make(map[string]map[int32]int64, len(names))
+	out := map[string]float64{}
+	for _, n := range names {
+		m := make(map[int32]int64, parts[n])
+		for p, o := range prev[n] {
+			m[p] = o
+		}
+		fresh := false
+		for p, o := range ends[n] {
+			if o.Err == nil && o.Offset >= 0 {
+				m[p] = o.Offset
+				fresh = true
+			}
+		}
+		next[n] = m
+		if !fresh || len(m) < parts[n] {
+			continue
+		}
+		sum := 0.0
+		for _, o := range m {
+			sum += float64(o)
+		}
+		out[n] = sum
+	}
+	k.ends[target] = next
+	return out
+}
+
 func (k *Kafka) sizes(target string) map[string]float64 {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -807,9 +1128,19 @@ func (s *scrape) heavy(ctx context.Context) heavyState {
 	}
 	topicSize := map[string]float64{}
 	brokerSize := map[int32]float64{}
+	// The disk under each broker's log directories (Kafka 3.3+; -1 before): directories on
+	// one filesystem report the same numbers, counted once.
+	type disk struct{ total, usable int64 }
+	disks := map[int32]map[disk]bool{}
 	dirs.Each(func(d kadm.DescribedLogDir) {
 		if d.Err != nil {
 			return
+		}
+		if d.TotalBytes > 0 && d.UsableBytes >= 0 {
+			if disks[d.Broker] == nil {
+				disks[d.Broker] = map[disk]bool{}
+			}
+			disks[d.Broker][disk{d.TotalBytes, d.UsableBytes}] = true
 		}
 		for topic, ps := range d.Topics {
 			for _, p := range ps {
@@ -820,6 +1151,15 @@ func (s *scrape) heavy(ctx context.Context) heavyState {
 			}
 		}
 	})
+	for b, ds := range disks {
+		var total, usable float64
+		for d := range ds {
+			total += float64(d.total)
+			usable += float64(d.usable)
+		}
+		add("watchlog_kafka_broker_disk_total_bytes", total, "broker", id(b))
+		add("watchlog_kafka_broker_disk_usable_bytes", usable, "broker", id(b))
+	}
 	if err == nil || len(brokerSize) > 0 {
 		for b, v := range brokerSize {
 			add("watchlog_kafka_broker_log_bytes", v, "broker", id(b))
@@ -862,6 +1202,12 @@ func (s *scrape) heavy(ctx context.Context) heavyState {
 					continue
 				}
 				switch c.Key {
+				case "min.insync.replicas":
+					if hs.minISR == nil {
+						hs.minISR = map[string]int{}
+					}
+					hs.minISR[rc.Name] = int(v)
+					add("watchlog_kafka_topic_min_insync_replicas", v, "topic", rc.Name)
 				case "retention.ms":
 					if v >= 0 {
 						v /= 1000
@@ -900,7 +1246,16 @@ var internalFamilies = []struct {
 	{regexp.MustCompile(`^kafka_server_brokertopicmetrics_bytesout(persec)?(_total|_count)$`), "watchlog_kafka_internal_bytes_out_total"},
 	{regexp.MustCompile(`^kafka_server_brokertopicmetrics_messagesin(persec)?(_total|_count)$`), "watchlog_kafka_internal_messages_in_total"},
 	{regexp.MustCompile(`^kafka_network_requestmetrics_requests(persec)?(_total|_count)$`), "watchlog_kafka_internal_requests_total"},
+	{requestTimeRe, "watchlog_kafka_internal_request_ms"},
 }
+
+// requestTimeRe is the JMX exporter's request time percentiles (TotalTimeMs, a gauge per
+// quantile); the median and the 99th of Produce and the consumers' Fetch are kept (1.7).
+var requestTimeRe = regexp.MustCompile(`^kafka_network_requestmetrics_totaltimems$`)
+
+// requestTimes are the requests and quantiles kept, by the exporter's label values.
+var requestTimes = map[string]bool{"Produce": true, "FetchConsumer": true}
+var quantiles = map[string]string{"0.5": "p50", "0.50": "p50", "0.99": "p99"}
 
 // Internals turns a JMX exporter's page into WatchLog's traffic counters for one member:
 // bytes and messages summed over topics (each topic's own rows and the all-topics row
@@ -920,6 +1275,7 @@ func Internals(r io.Reader, memberName string) ([]metrics.Sample, error) {
 	}
 	type key struct{ name, request string }
 	all, perTopic := map[key]float64{}, map[key]float64{}
+	var times []metrics.Sample
 	hasAll := map[key]bool{}
 	for _, smp := range samples {
 		for _, f := range internalFamilies {
@@ -927,6 +1283,14 @@ func Internals(r io.Reader, memberName string) ([]metrics.Sample, error) {
 				continue
 			}
 			k := key{name: f.name}
+			if f.name == "watchlog_kafka_internal_request_ms" {
+				q := quantiles[smp.Labels["quantile"]]
+				if !requestTimes[smp.Labels["request"]] || q == "" {
+					continue
+				}
+				times = append(times, metrics.New(f.name, smp.Value, "member", memberName, "request", smp.Labels["request"], "quantile", q))
+				continue
+			}
 			if f.name == "watchlog_kafka_internal_requests_total" {
 				k.request = smp.Labels["request"]
 				if k.request == "" {
@@ -958,7 +1322,8 @@ func Internals(r io.Reader, memberName string) ([]metrics.Sample, error) {
 			out = append(out, metrics.New(k.name, v, "member", memberName))
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	out = append(out, times...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 

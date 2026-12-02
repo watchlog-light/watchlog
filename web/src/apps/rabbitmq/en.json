@@ -9,7 +9,10 @@
         "clients": "Clients",
         "nodes": "Nodes",
         "alerts": "Alerts",
-        "queue": "Queue"
+        "queue": "Queue",
+        "page": "Page",
+        "client": "Client",
+        "node": "Node"
       },
       "panels": {
         "summary": "At a glance",
@@ -257,6 +260,209 @@
         "allQueuesPlain": "All queues →",
         "unroutableEmpty": "Nothing was redelivered, dropped, returned or dead-lettered in this range.",
         "busyBeforeDrop": "above 90% busy before they left"
+      },
+      "item": {
+        "queue": "Queue",
+        "client": "Client",
+        "node": "Node"
+      },
+      "page": {
+        "hero": {
+          "title": "Status",
+          "healthy": "Every queue is consumed.",
+          "healthyLine": "{deliver} delivered of {publish} published, over {queues} queues; every queue has a consumer.",
+          "nobodyGrowing": "A queue is growing and nothing consumes it.",
+          "nobody": "A queue has messages and nothing consumes it.",
+          "lost": "{name} ended ({how}) at {at}, when the queue lost its consumers.",
+          "lostThenEnded": "The queue lost its consumers at {lostAt}; {name} has ended since: {how}, last at {at}.",
+          "endedThenLost": "{name} ended ({how}) at {at}; the queue lost its consumers at {lostAt}.",
+          "lastConsumer": "It last had a consumer at {at}.",
+          "busy": "A queue’s consumers can’t keep up.",
+          "growing": "A queue grows faster than it drains.",
+          "watermark": "At this rate the first node reaches its memory watermark in about {mins} min, and RabbitMQ then blocks every publisher.",
+          "alarm": "RabbitMQ blocks its publishers.",
+          "healthyLineOne": "{deliver} delivered of {publish} published, on its one queue, which has a consumer."
+        },
+        "n": {
+          "ready": "messages ready",
+          "publish": "published a second",
+          "deliver": "delivered a second",
+          "consumers": "consumers"
+        },
+        "causes": {
+          "title": "Why it backs up",
+          "quiet": "No queue backs up in this range.",
+          "alarm": {
+            "title": "A node blocks publishers",
+            "text": "{name} is over its memory or disk watermark: publishers wait until it is under again.",
+            "short": "alarms"
+          },
+          "nobody": {
+            "title": "Nothing consumes it",
+            "text": "{name} holds {ready} ready messages and has no consumer.",
+            "growing": "{name} holds {ready} ready messages, {perMin} more a minute, and has no consumer.",
+            "lost": "{name} holds {ready} ready messages, {perMin} more a minute; {consumer} ended ({how}) when its consumers left.",
+            "short": "no consumer"
+          },
+          "busy": {
+            "title": "Its consumers can’t keep up",
+            "text": "{name}’s consumers are {busy}% busy with {ready} ready.",
+            "growing": "{name}’s consumers are {busy}% busy, and it grows by {perMin} a minute.",
+            "short": "busy consumers"
+          },
+          "unacked": {
+            "title": "Consumers hold messages without acking",
+            "text": "{name} has {unacked} delivered and not acknowledged.",
+            "growing": "{name} has {unacked} unacknowledged and grows by {perMin} a minute.",
+            "short": "unacked messages"
+          },
+          "growing": {
+            "title": "More comes in than goes out",
+            "text": "{name} holds {ready} ready and doesn’t drain.",
+            "growing": "{name} grows by {perMin} a minute with {ready} ready.",
+            "short": "growing queues"
+          },
+          "never": {
+            "title": "It doesn’t drain",
+            "text": "{name} holds {ready} ready and nothing takes from it.",
+            "growing": "{name} grows by {perMin} a minute and nothing takes from it.",
+            "short": "stuck queues"
+          }
+        },
+        "ev": {
+          "alarm": "rabbitmq_alarms_*_watermark 1",
+          "nobody": "rabbitmq_detailed_queue_consumers 0",
+          "busy": "consumer_utilisation",
+          "unacked": "messages_unacked",
+          "growing": "deriv(messages_ready) > 0",
+          "never": "messages_delivered 0"
+        },
+        "chart": {
+          "title": "RabbitMQ",
+          "rates": "Publish against deliver",
+          "publish": "published",
+          "deliver": "delivered",
+          "depth": "Queue depth",
+          "inQueues": "in the queues",
+          "ready": "ready",
+          "unacked": "unacknowledged",
+          "connections": "Connections",
+          "open": "open",
+          "channels": "channels",
+          "opened": "opened a second",
+          "memory": "Memory",
+          "used": "used",
+          "watermark": "memory watermark",
+          "otherQueues": "ready in other queues"
+        },
+        "marker": {
+          "ended": "{name}: {how}",
+          "lost": "{name} lost its consumers",
+          "event": "{title}",
+          "rollout": "{name} rolled out"
+        },
+        "flow": {
+          "title": "Message flow",
+          "ended": "{how} {ago}",
+          "sends": "{v} sent",
+          "receives": "{v} received",
+          "queue": "{in} in · {ready} ready · {consumers} consumers",
+          "queueNobody": "{in} in · {ready} ready · no consumer",
+          "note": "RabbitMQ doesn’t say which client publishes to or consumes which queue: publishers and consumers are the clients by the direction of their traffic, queues by what comes in.",
+          "noFlows": "No network flows from the agents: the queues alone. With them, the clients that publish and consume appear on either side."
+        },
+        "rows": {
+          "title": "Queues",
+          "note": "worst first",
+          "all": "All {n} queues",
+          "nobody": "no consumer",
+          "busy": "consumers {pct}% busy",
+          "growing": "+{n} a minute",
+          "draining": "drains in {mins} min",
+          "fine": "keeps up"
+        },
+        "cards": {
+          "title": "Everything else",
+          "nodes": "Nodes",
+          "ofNodes": "of {of} nodes answering",
+          "mixed": "Versions differ: {versions}.",
+          "version": "Every node runs {version}.",
+          "answering": "{n} answering",
+          "down": "{n} down",
+          "alarms": "Alarms",
+          "alarmsOn": "alarms on",
+          "alarmOn": "{name} is over its watermark: publishers are blocked.",
+          "noAlarm": "Memory at {mem}% of the watermark, {disk} above the disk limit.",
+          "memoryOf": "memory {pct}% of watermark",
+          "connections": "Connections and churn",
+          "open": "connections open",
+          "churnHigh": "{opened} opened and {closed} closed a minute: clients reconnect instead of keeping a connection.",
+          "churnLow": "{opened} opened and {closed} closed a minute.",
+          "openedMin": "{n} opened a minute",
+          "dead": "Dead letters",
+          "deadHeld": "in dead-letter queues",
+          "deadHour": "dead-lettered in the last hour",
+          "dlq": "{n} dead-letter queues hold {held} messages.",
+          "noDlq": "No dead-letter queue.",
+          "held": "{n} held"
+        },
+        "client": {
+          "cause": "Why",
+          "ended": "{name} ended: {how}, {ago}.",
+          "caveat": "From the cluster’s pods and containers: what WatchLog saw end.",
+          "card": "Client",
+          "whereWorkload": "{kind} in {namespace}",
+          "whereContainer": "container {project}",
+          "state": {
+            "running": "Connected",
+            "quiet": "Not connected now",
+            "ended": "Ended: {how}, {ago}",
+            "restarted": "Restarted ({how}, {ago}), connected again"
+          },
+          "opened": "connections opened in 24 h",
+          "sends": "sends",
+          "receives": "receives",
+          "mostly": "mostly",
+          "role": {
+            "publishes": "publishes (sends more than it receives)",
+            "consumes": "consumes (receives more than it sends)",
+            "unknown": "publishes and consumes"
+          },
+          "bytes": "Bytes each way",
+          "sent": "sent to RabbitMQ",
+          "received": "received from RabbitMQ",
+          "openedOverTime": "Connections opened",
+          "openedSeries": "opened a second"
+        }
+      }
+    }
+  },
+  "appPage": {
+    "rabbitmq": {
+      "flow": "Message flow",
+      "flowSub": "publishers, queues, consumers",
+      "flowHint": "click a queue or a client to open it",
+      "flowLeft": "Publishers",
+      "flowMiddle": "Queues",
+      "flowRight": "Consumers",
+      "flowAria": "RabbitMQ’s publishers, queues and consumers",
+      "queues": "Queues",
+      "queuesSub": "worst first · in, consumers, ready",
+      "queuesNone": "No queue yet.",
+      "causes": "Why it backs up",
+      "causesSub": "from RabbitMQ’s metrics and the cluster’s pods",
+      "else": "Everything else",
+      "nodes": "Nodes",
+      "alarms": "Alarms",
+      "connections": "Connections",
+      "dead": "Dead letters",
+      "drawer": {
+        "ready": "{n} ready",
+        "consumers": "{n} consumer | {n} consumers",
+        "unacked": "{n} unacknowledged",
+        "opened": "{n} connection opened in 24 h | {n} connections opened in 24 h",
+        "connections": "{n} connections",
+        "version": "RabbitMQ {v}"
       }
     }
   }

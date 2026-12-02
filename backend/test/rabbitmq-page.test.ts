@@ -394,6 +394,119 @@ describe('the RabbitMQ page', () => {
     // When the consumers left, for the page to write in the reader's time.
     expect(r.facts.sinceAt).toBeCloseTo((NOW - (120 - LOST) * 15_000) / 1000 - 15, -2);
 
+    // The page on one scroll (1.7): the same queue, the same lost consumer, the same numbers in
+    // the hero, the chart, the rows, the causes and the queue's drawer.
+    expect(d.page.onePage).toBe(true);
+    const page = (await tabOf(id)('page')) as unknown as {
+      kind: string;
+      [k: string]: unknown;
+    }[];
+    expect(page.map((p) => p.kind)).toEqual([
+      'hero',
+      'chart',
+      'sankey',
+      'rows',
+      'causes',
+      'summaries',
+    ]);
+    const hero = page[0] as unknown as {
+      severity: string;
+      sentence: { key: string };
+      cause: { key: string; values: Record<string, unknown> }[];
+      open?: { kind: string; id: string };
+      numbers: { id: string; value: number | null }[];
+    };
+    expect(hero.severity).toBe('critical');
+    expect(hero.sentence.key).toBe('integrations.rabbitmq.page.hero.nobodyGrowing');
+    expect(hero.cause[1]).toMatchObject({
+      key: 'integrations.rabbitmq.page.hero.lost',
+      values: { name: 'worker', how: 'OOMKilled, CrashLoopBackOff' },
+    });
+    expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/Deployment/worker' });
+    expect(hero.numbers.map((n) => n.id)).toEqual(['ready', 'publish', 'deliver', 'consumers']);
+    const chart = page[1] as unknown as {
+      views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
+    };
+    expect(chart.views.map((v) => v.id)).toEqual(['rates', 'depth', 'connections', 'memory']);
+    const endOf = (v: string, s: string) =>
+      chart.views
+        .find((x) => x.id === v)!
+        .series.find((x) => x.id === s)!
+        .points.filter((p) => p[1] !== null)
+        .at(-1)![1];
+    // Depth: the queues by name, the critical one red, stacked to every queue's ready.
+    const depth = chart.views.find((x) => x.id === 'depth')!.series as {
+      id: string;
+      name?: string;
+      tone?: string;
+      points: [number, number | null][];
+    }[];
+    expect(depth[0]).toMatchObject({ id: 'queue:orders', name: 'orders', tone: 'red' });
+    const ready = depth
+      .filter((x) => x.id !== 'unacked')
+      .reduce((a, x) => a + (x.points.filter((p) => p[1] !== null).at(-1)?.[1] ?? 0), 0);
+    expect(hero.numbers[0]!.value).toBeCloseTo(ready, 6);
+    expect(hero.numbers[1]!.value).toBe(endOf('rates', 'publish'));
+    const rowsPanel = page[3] as unknown as {
+      rows: { id: string; severity?: string; values: { value: number | null }[] }[];
+    };
+    expect(rowsPanel.rows[0]).toMatchObject({ id: 'orders', severity: 'critical' });
+    // Consumers: the rows' sum, as the hero says it.
+    expect(hero.numbers[3]!.value).toBe(
+      rowsPanel.rows.reduce((a, x) => a + (x.values[1]!.value ?? 0), 0),
+    );
+    const causes = page[4] as unknown as {
+      items: { id: string; share: number; link?: { id: string } }[];
+    };
+    expect(causes.items[0]).toMatchObject({ id: 'queue:orders', link: { id: 'orders' } });
+    // The hero says the queue in its first line and the lost consumer once, in its own.
+    expect(hero.cause[0]!.key).toMatch(
+      /^integrations\.rabbitmq\.page\.causes\.nobody\.(growing|text)$/,
+    );
+    expect(hero.cause.filter((c) => c.key.endsWith('.lost'))).toHaveLength(1);
+    const drawer = (await tabOf(id)('queue&queue=orders')) as unknown as {
+      kind: string;
+      items?: { share: number }[];
+    }[];
+    expect(drawer[0]!.kind).toBe('causes');
+    expect(drawer[0]!.items![0]!.share).toBeCloseTo(causes.items[0]!.share, 6);
+    // The drawer's tiles read its Depth line's end, as the hero does.
+    const dp = drawer as unknown as {
+      id: string;
+      tiles?: { id: string; value: number }[];
+      series?: { points: [number, number | null][] }[];
+    }[];
+    const readyEnd = dp
+      .find((p) => p.id === 'depth')!
+      .series![0]!.points.filter((p) => p[1] !== null)
+      .at(-1)![1];
+    expect(dp.find((p) => p.id === 'summary')!.tiles!.find((t) => t.id === 'ready')!.value).toBe(
+      readyEnd,
+    );
+    // The consumers were busy before they left: the busy line stays, with the count under it.
+    expect((drawer as unknown as { id: string }[]).map((p) => p.id)).toEqual(
+      expect.arrayContaining(['consumers', 'consumerCount']),
+    );
+    // The old queue page's address still answers (vhost and queue as before).
+    expect((await tabOf(id)('queue&vhost=%2F&queue=orders'))[0]!.kind).toBe('causes');
+    // The flow: queues in the middle, the lost consumer red on the right when the flows say so.
+    const flow = page[2] as unknown as { pairs: boolean; middle: { id: string }[] };
+    expect(flow.pairs).toBe(false);
+    expect(flow.middle.map((n) => n.id)).toContain('orders');
+    // A client's drawer card: the bytes each way and what it mostly does come first (the
+    // drawer's card shows three rows); the connections opened follow.
+    const left = (page[2] as unknown as { left: { id: string }[] }).left;
+    expect(left.length).toBeGreaterThan(0);
+    const client = (await tabOf(id)(
+      `client&client=${encodeURIComponent(left[0]!.id)}`,
+    )) as unknown as { id: string; items?: { rows: { labelKey: string }[] }[] }[];
+    const card = client.find((p) => p.id === 'client');
+    expect(card?.items?.[0]!.rows.slice(0, 3).map((r) => r.labelKey.split('.').pop())).toEqual([
+      'sends',
+      'receives',
+      'mostly',
+    ]);
+
     // The badge follows the worst finding: critical on the page, in the list and over MCP,
     // with that finding as the reason it is.
     expect(d.application).toMatchObject({
@@ -698,6 +811,153 @@ describe('the RabbitMQ page', () => {
     ]);
   });
 
+  // The demo's story: the worker is OOM-killed when the queue loses its consumers, then
+  // crash-loops; Kubernetes keeps only its last end, minutes later. The hero, the chart and the
+  // queue's drawer date each event by itself: the loss when it was first seen, the end when
+  // it was.
+  it.each(['kubernetes', 'server'] as const)(
+    'a crash-looping consumer: the loss and its last end, each at its own time everywhere (%s)',
+    async (kind) => {
+      const c = await cluster(`loop-${kind}`, kind);
+      const lastEnd = new Date(NOW - 2 * MIN).toISOString();
+      const k8s = kind === 'kubernetes';
+      if (k8s)
+        await object(
+          c.id,
+          'Pod',
+          'shop',
+          'worker-6d8f-x2',
+          { workload: { kind: 'Deployment', name: 'worker' } },
+          {
+            phase: 'Running',
+            containers: [
+              {
+                name: 'worker',
+                state: 'waiting',
+                reason: 'CrashLoopBackOff',
+                restart_count: 4,
+                last_termination: { reason: 'OOMKilled', exit_code: 137, finished_at: lastEnd },
+              },
+            ],
+          },
+        );
+      else {
+        await object(
+          c.id,
+          'DockerContainer',
+          'shop',
+          'shop-rabbitmq-1',
+          { compose_service: 'rabbitmq', image: 'rabbitmq:4.1' },
+          { state: 'running' },
+          'h1',
+        );
+        await object(
+          c.id,
+          'DockerContainer',
+          'shop',
+          'shop-worker-1',
+          { compose_service: 'worker', image: 'shop/worker' },
+          {
+            state: 'restarting',
+            oom_killed: true,
+            exit_code: 137,
+            restart_count: 4,
+            finished_at: lastEnd,
+          },
+          'h1',
+        );
+      }
+      const id = (
+        await api('POST', '/applications', {
+          clusterId: c.id,
+          type: 'rabbitmq',
+          target: k8s
+            ? {
+                kind: 'workload',
+                namespace: 'shop',
+                workload_kind: 'StatefulSet',
+                workload: 'rabbitmq',
+                port: 5672,
+              }
+            : {
+                kind: 'compose',
+                host: 'h1',
+                compose_project: 'shop',
+                compose_service: 'rabbitmq',
+                port: 5672,
+              },
+        })
+      ).json().application.id as string;
+      const member = k8s ? 'rabbitmq-0' : 'shop-rabbitmq-1';
+      await status(c.token, k8s ? '' : 'h1', [
+        { id, state: 'ok', service_version: '4.1.8', members: [{ name: member, up: true }] },
+      ]);
+      await rabbitSeries(c.id, id, member);
+      const from: Record<string, string> = k8s
+        ? { namespace: 'shop', workload_kind: 'Deployment', workload: 'worker' }
+        : {
+            host: 'h1',
+            container: 'shop-worker-1',
+            compose_project: 'shop',
+            compose_service: 'worker',
+          };
+      const to: Record<string, string> = k8s
+        ? {
+            dst_kind: 'workload',
+            dst_namespace: 'shop',
+            dst_workload_kind: 'StatefulSet',
+            dst_workload: 'rabbitmq',
+            dst_port: '5672',
+          }
+        : { dst_kind: 'container', dst: 'shop-rabbitmq-1', dst_port: '5672' };
+      await Promise.all([
+        write(c.id, 'watchlog_flow_connections_total', { ...from, ...to }, (i) =>
+          i < LOST ? 1 : 1 + (i - LOST),
+        ),
+        write(
+          c.id,
+          'watchlog_flow_bytes_total',
+          { ...from, dir: 'received', ...to },
+          (i) => Math.min(i, LOST) * 150_000,
+        ),
+      ]);
+      await fetch(`${TEST_VM_URL}/internal/force_flush`);
+
+      const page = (await tabOf(id)('page')) as unknown as {
+        [k: string]: unknown;
+      }[];
+      const hero = page[0] as unknown as {
+        cause: { key: string; values: Record<string, unknown> }[];
+      };
+      const line = hero.cause.find((x) => x.key.startsWith('integrations.rabbitmq.page.hero.lost'));
+      expect(line).toMatchObject({
+        key: 'integrations.rabbitmq.page.hero.lostThenEnded',
+        values: { how: expect.stringContaining('OOMKilled') },
+      });
+      const { at, lostAt } = line!.values as { at: number; lostAt: number };
+      // The end is Kubernetes' (or Docker's) last one; the loss is the first point without.
+      expect(at).toBe(Date.parse(lastEnd) / 1000);
+      expect(lostAt).toBeGreaterThanOrEqual((NOW - (120 - LOST) * 15_000) / 1000);
+      expect(lostAt).toBeLessThanOrEqual((NOW - (120 - LOST) * 15_000) / 1000 + 30);
+      // The chart marks both, at the hero's times.
+      const markers = (page[1] as { markers: { at: number; text: { key: string } }[] }).markers;
+      expect(markers.find((m) => m.text.key.endsWith('marker.lost'))?.at).toBe(lostAt);
+      expect(markers.find((m) => m.text.key.endsWith('marker.ended'))?.at).toBe(at);
+      // The queue's drawer: the drop to 0 at the loss, the end at the end.
+      const qp = (await api('GET', `/applications/${id}/panels?tab=queue&queue=orders`)).json()
+        .panels as { id: string; [k: string]: unknown }[];
+      const events = qp.find((p) => p.id === 'timeline')!.events as {
+        at: number;
+        text: { key: string; values?: Record<string, unknown> };
+      }[];
+      const drop = events.filter(
+        (e) => e.text.key.endsWith('event.consumers') && e.text.values?.to === 0,
+      );
+      expect(drop.at(-1)?.at).toBe(lostAt);
+      expect(events.find((e) => e.text.key.endsWith('event.ended'))?.at).toBe(at);
+    },
+  );
+
   it('links the exited container on Docker, and says how to enable the plugin', async () => {
     const docker = await cluster('fleet', 'server');
     await object(
@@ -856,6 +1116,44 @@ describe('the RabbitMQ page', () => {
 
   // 1.1.1: the demo's healthy moment. The consumer was OOM-killed 20 minutes ago and its
   // restarted pod (Kubernetes) or container (server) is connected again; the backlog drained.
+  // Servers' other two sources (ADR-207): a systemd service and a process group; the
+  // container is the Docker test above.
+  it.each([
+    ['service', 'rabbitmq-server.service'],
+    ['process', 'beam.smp'],
+  ] as const)('reads a broker installed as a %s on a server', async (source, workload) => {
+    const c = await cluster(`native-${source}`, 'server');
+    const id = (
+      await api('POST', '/applications', {
+        clusterId: c.id,
+        type: 'rabbitmq',
+        target: { kind: 'native', host: 'mq-01', source, workload, port: 5672 },
+      })
+    ).json().application.id as string;
+    await status(c.token, 'mq-01', [
+      {
+        id,
+        state: 'ok',
+        service_version: '4.1.8',
+        members: [{ name: 'mq-01', up: true }],
+        extra: {
+          rabbitmq: [{ member: 'mq-01', node: 'rabbit@mq-01', cluster: 'c', plugin: true }],
+        },
+      },
+    ]);
+    await rabbitSeries(c.id, id, 'mq-01');
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    const page = await tabOf(id)('page');
+    const hero = page[0] as unknown as {
+      severity: string;
+      numbers: { id: string; value: number | null }[];
+    };
+    expect(hero.severity).toBe('critical');
+    expect(hero.numbers.map((n) => n.id)).toEqual(['ready', 'publish', 'deliver', 'consumers']);
+    // orders lost its consumer; emails keeps its two.
+    expect(hero.numbers[3]!.value).toBe(2);
+  });
+
   for (const kind of ['kubernetes', 'server'] as const) {
     it(`a restarted consumer that is connected again is no problem anywhere (${kind})`, async () => {
       const c = await cluster(`healthy-${kind}`, kind);

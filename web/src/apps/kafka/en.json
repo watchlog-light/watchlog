@@ -6,7 +6,12 @@
         "topics": "Topics",
         "consumer_groups": "Consumer groups",
         "brokers": "Brokers",
-        "internals": "Broker internals"
+        "internals": "Broker internals",
+        "group": "Consumer group",
+        "topic": "Topic",
+        "broker": "Broker",
+        "client": "Client",
+        "page": "Kafka"
       },
       "panels": {
         "stats": "At a glance",
@@ -81,6 +86,314 @@
         "brokers": {
           "brokers": "WatchLog's user needs {missing} for this panel: add the ACL as an admin."
         }
+      },
+      "item": {
+        "group": "Consumer group",
+        "topic": "Topic",
+        "broker": "Broker",
+        "client": "Client"
+      },
+      "page": {
+        "hero": {
+          "title": "Status",
+          "healthy": "Every consumer group keeps up.",
+          "healthyLine": "{groups} groups read {out} of the {in} coming in; the furthest behind, {name}, is {behind} behind.",
+          "healthyNone": "{groups} groups read {out} of the {in} coming in; none is behind.",
+          "nobody": "Group {name} is {behind} behind and has no members.",
+          "nobodyNoTime": "Group {name} has messages waiting and no members.",
+          "leaderless": "Group {name} is {behind} behind: {topic} has partitions without a leader.",
+          "leaderlessNoTime": "Group {name} can’t read: {topic} has partitions without a leader.",
+          "rebalancing": "Group {name} is {behind} behind and keeps rebalancing.",
+          "rebalancingNoTime": "Group {name} keeps rebalancing.",
+          "slow": "Group {name} is {behind} behind and falling further.",
+          "slowNoTime": "Group {name} falls behind.",
+          "broker": "Broker {name} doesn’t answer.",
+          "underMin": "Topic {name} has partitions under min.insync.replicas: producers with acks=all fail.",
+          "lost": "{name}, its last member, was {how} at {at}.",
+          "lostThenEnded": "{name}, its last member, left at {lostAt} and has ended since: {how}, last at {at}.",
+          "endedThenLost": "{name}, its last member, was {how} at {at}; the group emptied at {lostAt}.",
+          "lostNoTime": "{name}, its last member, was {how}.",
+          "lastMember": "Its last member was {name}.",
+          "waiting": "{lag} messages wait, {perMin} more a minute.",
+          "healthyLineOne": "One group, {name}, reads {out} of the {in} coming in, and is {behind} behind."
+        },
+        "n": {
+          "in": "messages in a second",
+          "out": "read a second",
+          "lag": "largest lag",
+          "lagOf": "{group}",
+          "partitions": "partitions in trouble"
+        },
+        "causes": {
+          "title": "Why it lags",
+          "quiet": "No group lags in this range.",
+          "nobody": {
+            "title": "No members",
+            "text": "{name} is {behind} behind ({lag} messages, {perMin} more a minute) and has no members.",
+            "lost": "{name} is {behind} behind ({lag} messages, {perMin} more a minute): {member}, its last member, was {how}.",
+            "last": "{name} is {behind} behind ({lag} messages, {perMin} more a minute); its last member was {member}.",
+            "short": "no members"
+          },
+          "leaderless": {
+            "title": "A partition without a leader",
+            "text": "{name} reads {topic}, which has partitions without a leader: they can be neither written nor read.",
+            "short": "no leader"
+          },
+          "rebalancing": {
+            "title": "It keeps rebalancing",
+            "text": "{name} rebalanced {n} times in 15 minutes: while it rebalances, nobody reads. It is {behind} behind.",
+            "short": "rebalances"
+          },
+          "slow": {
+            "title": "Members too slow",
+            "text": "{name}’s {members} members read {read} of the {in} coming in; it is {behind} behind and the lag grows by {perMin} a minute.",
+            "short": "slow members"
+          },
+          "broker": {
+            "title": "A broker is down",
+            "text": "Broker {name} ({host}) doesn’t answer: the partitions it leads move or go offline.",
+            "short": "broker down"
+          },
+          "underMin": {
+            "title": "Under min.insync.replicas",
+            "text": "{name} has {n} partitions with fewer in-sync replicas than min.insync.replicas: producers with acks=all get errors.",
+            "short": "under min ISR"
+          }
+        },
+        "ev": {
+          "nobody": "watchlog_kafka_group_members 0",
+          "leaderless": "leader -1",
+          "rebalancing": "member ids changed",
+          "slow": "deriv(lag) > 0",
+          "broker": "watchlog_kafka_broker_up 0",
+          "underMin": "ISR < min.insync.replicas"
+        },
+        "chart": {
+          "title": "Kafka",
+          "messages": "Messages in and out",
+          "in": "in (end offsets)",
+          "out": "read (committed offsets)",
+          "lag": "Lag",
+          "noGroups": "No consumer group commits offsets yet.",
+          "bytes": "Bytes",
+          "noBytes": "Bytes need the agents’ network flows or a JMX exporter on the brokers.",
+          "bytesIn": {
+            "jmx": "bytes in (brokers)",
+            "flows": "sent to Kafka"
+          },
+          "bytesOut": {
+            "jmx": "bytes out (brokers)",
+            "flows": "received from Kafka"
+          },
+          "health": "Partition health",
+          "inTrouble": "in trouble",
+          "offline": "without a leader",
+          "underMin": "under min ISR",
+          "under": "under-replicated",
+          "healthNone": "Every partition had its leader and all its replicas in this range."
+        },
+        "marker": {
+          "member_left": "{name} left {group}",
+          "member_joined": "{name} joined {group}",
+          "leader_moved": "{n} leaders moved {from} → {to}",
+          "isr_shrunk": "ISR shrank on {topic}",
+          "isr_expanded": "ISR grew back on {topic}",
+          "controller_moved": "Controller {from} → {to}",
+          "ended": "{name}: {how}",
+          "lost": "{name} lost its last member",
+          "event": "{title}",
+          "rollout": "{name} rolled out"
+        },
+        "flow": {
+          "title": "Producers, topics, consumer groups",
+          "ended": "{how} {ago}",
+          "sends": "{v} sent",
+          "topic": "{in} in · {n} partitions",
+          "topicOffline": "{in} in · {offline} without a leader",
+          "group": "reads {read} · {members} in the group",
+          "groupBehind": "{behind} behind · {members} in the group",
+          "groupNobody": "{behind} behind · no members",
+          "note": "Topics to groups from the groups’ committed offsets. Kafka doesn’t say which client writes which topic: producers are the clients that mostly send, by the bytes they send.",
+          "noteOne": "Topics to groups from the groups’ committed offsets. Kafka doesn’t say which client writes which topic; only {topic} is written to, so each producer’s share of its messages is the share of the bytes it sends.",
+          "noFlows": "No network flows from the agents: topics and groups only. With them, the clients that produce appear on the left."
+        },
+        "rows": {
+          "title": "Consumer groups",
+          "note": "worst first",
+          "all": "All {n} groups",
+          "nobody": "no members",
+          "leaderless": "no leader",
+          "rebalancing": "{n} rebalances",
+          "growing": "+{n} a minute",
+          "idle": "idle",
+          "fine": "keeps up"
+        },
+        "cards": {
+          "title": "Everything else",
+          "brokers": "Brokers",
+          "ofBrokers": "of {of} answering",
+          "answering": "{n} answering",
+          "down": "{n} down",
+          "latency": "Produce p99 {produce} ms, fetch p99 {fetch} ms (JMX exporter).",
+          "noLatency": "Request times need a JMX exporter on the brokers.",
+          "partitions": "Partitions",
+          "inTrouble": "of {of} in trouble",
+          "offline": "{n} partitions have no leader.",
+          "under": "{n} under-replicated, {min} of them under min ISR.",
+          "allInSync": "All in sync; {moves} leader moves and {shrinks} ISR shrinks in this range.",
+          "inSync": "{n} in sync",
+          "underN": "{n} under-replicated",
+          "offlineN": "{n} without a leader",
+          "disk": "Disk",
+          "logs": "of logs",
+          "fullDays": "Broker {name}’s disk is full in about {days} days at this rate.",
+          "fullHours": "Broker {name}’s disk is full in about {hours} h at this rate.",
+          "diskFree": "{free} free on broker {name}; the logs don’t grow.",
+          "noDisk": "Disk space needs Kafka 3.3 or later.",
+          "noDiskReported": "The brokers reported no disk space for their log directories.",
+          "used": "disk {pct}% used",
+          "controller": "Controller",
+          "controllerMoves": "controller changes",
+          "kraft": "Broker {name} is the controller; KRaft quorum led by {leader}, {voters} voters.",
+          "controllerIs": "Broker {name} is the controller.",
+          "noController": "No controller answers.",
+          "leaderMoves": "{n} leader moves"
+        },
+        "group": {
+          "facts": "Group",
+          "state": "state",
+          "members": "members",
+          "lag": "lag",
+          "behind": "behind",
+          "read": "reads",
+          "topics": "topics",
+          "rebalances": "rebalances in 15 min",
+          "lagOverTime": "Lag by topic",
+          "readOverTime": "Read a second by topic",
+          "partitions": "Lag per partition",
+          "partitionsNote": "The 50 partitions lagging most over all groups, and the member that has each.",
+          "partitionLag": "Partitions lagging most",
+          "rebalancesOverTime": "Rebalances",
+          "rebalancesSeries": "rebalances in 5 min",
+          "membersNow": "Members",
+          "events": "Joins and leaves",
+          "eventsNote": "What the collector saw change, the last day.",
+          "cols": {
+            "topic": "Topic",
+            "partition": "Partition",
+            "lag": "Lag",
+            "member": "Member",
+            "clientId": "Client id",
+            "assigned": "Partitions",
+            "state": "State",
+            "when": "When",
+            "what": "",
+            "group": "Group",
+            "read": "Reads"
+          }
+        },
+        "topic": {
+          "facts": "Topic",
+          "in": "in",
+          "partitions": "partitions",
+          "size": "size",
+          "retention": "retention",
+          "growth": "grows",
+          "trouble": "partitions in trouble",
+          "inOverTime": "Messages in",
+          "sizeOverTime": "Size",
+          "sizeSeries": "size on disk",
+          "readers": "Groups that read it",
+          "lagOverTime": "Lag by group",
+          "bad": "Partitions in trouble",
+          "cols": {
+            "leader": "Leader",
+            "replicas": "Replicas",
+            "isr": "In sync"
+          }
+        },
+        "broker": {
+          "facts": "Broker",
+          "host": "host",
+          "answers": "answers",
+          "controller": "controller",
+          "log": "logs",
+          "free": "disk free",
+          "full": "full in",
+          "diskOverTime": "Logs and free disk",
+          "logSeries": "logs",
+          "freeSeries": "free disk",
+          "partitionsOverTime": "Partitions",
+          "replicas": "replicas",
+          "leaders": "leaders",
+          "moves": "Leaders and controller moved",
+          "cols": {
+            "leaders": "Leaders",
+            "controller": "Controller",
+            "from": "From",
+            "to": "To"
+          }
+        },
+        "client": {
+          "cause": "Why",
+          "ended": "{name} ended: {how}, {ago}.",
+          "caveat": "From the cluster’s pods and containers: what WatchLog saw end.",
+          "card": "Client",
+          "whereWorkload": "{kind} in {namespace}",
+          "whereContainer": "container {project}",
+          "state": {
+            "running": "Connected",
+            "quiet": "Not connected now",
+            "ended": "Ended: {how}, {ago}",
+            "restarted": "Restarted ({how}, {ago}), connected again"
+          },
+          "opened": "connections opened in 24 h",
+          "sends": "sends",
+          "receives": "receives",
+          "mostly": "mostly",
+          "role": {
+            "publishes": "produces (sends more than it receives)",
+            "consumes": "consumes (receives more than it sends)",
+            "unknown": "produces and consumes"
+          },
+          "bytes": "Bytes each way",
+          "sent": "sent to Kafka",
+          "received": "received from Kafka",
+          "openedOverTime": "Connections opened",
+          "openedSeries": "opened a second"
+        }
+      }
+    }
+  },
+  "appPage": {
+    "kafka": {
+      "flow": "Producers, topics, consumer groups",
+      "flowSub": "who writes, what is read, who lags",
+      "flowHint": "click a topic, a group or a client to open it",
+      "flowLeft": "Producers",
+      "flowMiddle": "Topics",
+      "flowRight": "Consumer groups",
+      "flowAria": "Kafka’s producers, topics and consumer groups",
+      "flowRibbon": "{to} reads {from}: {rate}",
+      "groups": "Consumer groups",
+      "groupsSub": "worst first · members, lag, behind",
+      "groupsNone": "No consumer group yet.",
+      "causes": "Why it lags",
+      "causesSub": "from Kafka’s admin API and the cluster’s pods",
+      "else": "Everything else",
+      "brokers": "Brokers",
+      "partitions": "Partitions",
+      "disk": "Disk",
+      "controller": "Controller",
+      "drawer": {
+        "behind": "{t} behind",
+        "lag": "lag {n}",
+        "members": "{n} member | {n} members",
+        "in": "{v} in",
+        "partitions": "{n} partitions",
+        "host": "{h}",
+        "controller": "controller",
+        "opened": "{n} connection opened in 24 h | {n} connections opened in 24 h"
       }
     }
   }

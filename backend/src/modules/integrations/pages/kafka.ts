@@ -7,8 +7,10 @@
 // Messages in/s is end-offset growth ("offsets/s"); lag in time is lag ÷ the topic's
 // in-rate ("about"). Broker internals only when a Prometheus endpoint answered.
 import { genericPage } from './generic.js';
+import { drawers, kafkaOnePage } from './kafka-page.js';
 import { duration } from './mysql.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
+import { lostAtOf } from './queue-clients.js';
 import { endedClients, endedOf, rankEnded, type Ended } from './rabbitmq.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -499,7 +501,7 @@ async function internals(ctx: PageContext): Promise<Panel[]> {
 
 // ------------------------------------------------------------------ the lost group
 
-/** The last time a group had members, from the last 6 hours (null: none in them). */
+/** When a group lost its members, from the last 6 hours (null: none in them; lostAtOf). */
 async function lastMembersAt(ctx: PageContext, group: string): Promise<number | null> {
   if (!ctx.vm) return null;
   const end = Math.floor(ctx.now / 1000);
@@ -510,12 +512,7 @@ async function lastMembersAt(ctx: PageContext, group: string): Promise<number | 
     end,
     30,
   );
-  const points = rows[0]?.points ?? [];
-  for (let i = points.length - 1; i >= 0; i--) {
-    const [t, v] = points[i]!;
-    if (v !== null && v > 0) return t;
-  }
-  return null;
+  return lostAtOf(rows[0]?.points ?? []);
 }
 
 /**
@@ -657,8 +654,12 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
   return out;
 }
 
+const items = drawers(reasons);
+
 export const kafkaPage: IntegrationPage = {
   id: 'kafka',
+  // One scroll since 1.7 (kafka-page.ts): the tabs below open in drawers.
+  onePage: true,
   tabs: [
     { id: 'overview', title: 'integrations.kafka.tabs.overview', panels: overview },
     { id: 'topics', title: 'integrations.kafka.tabs.topics', panels: topics },
@@ -669,6 +670,20 @@ export const kafkaPage: IntegrationPage = {
     },
     { id: 'brokers', title: 'integrations.kafka.tabs.brokers', panels: brokersTab },
     { id: 'internals', title: 'integrations.kafka.tabs.internals', panels: internals },
+    // A consumer group, a topic, a broker or a client: the page's drawers (1.7), the cause first.
+    { id: 'group', title: 'integrations.kafka.tabs.group', panels: items.group, hidden: true },
+    { id: 'topic', title: 'integrations.kafka.tabs.topic', panels: items.topic, hidden: true },
+    { id: 'broker', title: 'integrations.kafka.tabs.broker', panels: items.broker, hidden: true },
+    { id: 'client', title: 'integrations.kafka.tabs.client', panels: items.client, hidden: true },
+    {
+      id: 'page',
+      title: 'integrations.kafka.tabs.page',
+      panels: async (ctx) => {
+        const panels = await kafkaOnePage(ctx, reasons);
+        return panels.length ? panels : overview(ctx);
+      },
+      hidden: true,
+    },
     {
       id: 'connection',
       title: 'integrations.tabs.connection',

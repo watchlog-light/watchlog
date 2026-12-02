@@ -103,20 +103,56 @@ from Redis's own counters, and "does the next save fit" isn't said.
 
 ## What you see
 
-| Tab         | What it shows                                                                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview    | The finding first; the command flow (clients, commands, memory, persistence); six tiles with what is usual; memory against `maxmemory` with the largest prefix beneath it; evicted and expired keys; eight health checks; what fills the memory |
-| Memory      | Dataset, overhead and fragmentation; `maxmemory`, its policy, and when it fills at the last hour's growth; every prefix with its share, keys, TTL share, growth and type; the largest sampled keys; keys without a TTL over time                |
-| Commands    | The main thread's share of one core; each command's calls, mean, p50, p99 and p99.9 (7.0+) and failures; calls over time; latency; the slow log, each entry with the workload that sent it                                                      |
-| Clients     | Each workload's connections, blocked ones, subscribers, idle time, output buffer against its limit, connections opened since the last look and its last command; connections, churn and refusals over time; `maxclients`                        |
-| Streams     | Shown when there are streams: each group's consumers, lag, pending entries and the oldest pending; length and lag over time; each consumer and when it last read                                                                                |
-| Persistence | The last save, how long it and its fork took; does the next save fit in the memory left; AOF size, rewrites and delayed fsyncs; changes since the last save; latency events                                                                     |
-| Replication | Role, the link to the primary and how long it has been down, how many seconds of writes the backlog holds; each replica's offset lag; role changes; a Sentinel's masters; a cluster's state, slots and nodes                                    |
-| Alerts      | The service's alerts, and the defaults you haven't added                                                                                                                                                                                        |
+The page is one scroll (1.7), top to bottom:
 
-A prefix opens its own page (its memory and keys over time, its largest keys), as do a
-command (calls, failures and latency over time, its slow log entries) and a stream group
-(lag and pending over time, its consumers).
+- **Right now.** One sentence ("Keys are being evicted.", "Redis is saturated by one command.",
+  "The next save may not fit in memory." or "Everything is answering."), the cause in a line
+  ("cart:* holds 58% of the memory, 92% of its keys without a TTL; catalog-import sends 71% of
+  the bytes Redis receives"), **See what broke** (it scrolls to the cause), **Open** the
+  workload behind it, and four numbers: memory used against `maxmemory`, the hit rate, commands
+  a second and keys evicted a minute.
+- **The chart**, with four views: **Memory** (used, the largest prefix, `maxmemory`),
+  **Commands** (the busiest commands by name, stacked, the rest as one), **Hit rate** (with
+  evictions a second on its own scale) and **Clients** (connected, blocked). Rollouts of the
+  workloads that connect to Redis and the change events your scripts send to
+  `POST /api/v1/events` are pills on it. Hover for each series; drag to choose a period, and
+  every section and drawer below follows it.
+- **Who uses what:** the busiest clients on the left (the workloads and containers whose
+  network flows reach Redis, with the bytes each way; `CLIENT LIST` when there are no flows)
+  and the heaviest commands on the right, by their share of Redis's time. Redis doesn't say
+  which client sends which command, so these are two lists, not ribbons.
+- **What fills the memory:** the key prefixes worst first, each with its share of the memory,
+  its keys and the share with a TTL, a pill ("no TTL", "grows 2 MB a minute") and a sparkline.
+  **All N prefixes** opens the whole Memory view.
+- **Why it is slow or full**, from Redis's own numbers: a prefix that fills the memory, Redis
+  full and evicting, one command taking the main thread, a stream group falling behind, a save
+  that failed or may not fit, a replica down, clients refused. Each with its share, in plain
+  words, with the field it comes from under it (`evicted_keys`, `commandstats`, the slow log).
+  The hero, this section and the drawers say the same thing with the same shares.
+- **Everything else:** Persistence, Replication, Clients and buffers, and Streams (only when
+  there are streams), each with one number, one sentence and a bar.
+
+**Drawers.** Every row and card opens a drawer, cause first: a **prefix** (its memory and keys
+over time, its largest keys), a **command** (calls, failures and latency over time, its slow
+log entries), a **client** (how it ended when it did, the bytes each way, the connections it
+opened, its `CLIENT LIST` entries) and a **stream group** (lag and pending over time, its
+consumers). The drawer is in the address, so you can send the link; Esc closes it.
+
+Everything the earlier tabs showed is in a drawer of its own, with the same panels:
+
+| View        | What it shows                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview    | The finding, the command flow, six tiles with what is usual, memory against `maxmemory`, evicted and expired keys, eight health checks                                                             |
+| Memory      | Dataset, overhead and fragmentation; `maxmemory`, its policy, and when it fills at the last hour's growth; every prefix with its share, keys, TTL share, growth and type; the largest sampled keys |
+| Commands    | The main thread's share of one core; each command's calls, mean, p50, p99 and p99.9 (7.0+) and failures; latency; the slow log, each entry with the workload that sent it                          |
+| Clients     | Each workload's connections, blocked ones, subscribers, idle time, output buffer against its limit, connections opened and its last command; churn and refusals over time; `maxclients`            |
+| Streams     | Only when there are streams: each group's consumers, lag, pending entries and the oldest pending; each consumer and when it last read                                                              |
+| Persistence | The last save, how long it and its fork took; does the next save fit in the memory left; AOF size, rewrites and delayed fsyncs; changes since the last save                                        |
+| Replication | Role, the link to the primary, how many seconds of writes the backlog holds; each replica's offset lag; role changes; a Sentinel's masters; a cluster's state, slots and nodes                     |
+| Setup       | What WatchLog reads, what is missing and the one step that adds it; the service's settings                                                                                                         |
+
+Links from before 1.7 (`?tab=memory`) open the same drawer, and a prefix's, a command's and a
+stream group's pages keep their addresses.
 
 ## What WatchLog tells you
 
@@ -144,7 +180,7 @@ consumer, **probable cause** follows the finding to that workload or container.
 ## Default alerts
 
 Created when you start monitoring; the drawer's ticks decide which start on. The Alerts
-tab offers the ones a service monitored before 1.4 doesn't have yet.
+view offers the ones a service monitored before 1.4 doesn't have yet.
 
 - Keys evicted where none were the day before (warning)
 - The main thread saturated for 5 minutes (critical)
@@ -161,12 +197,12 @@ Each can be changed, and reset to its default, in the rule editor.
 ## Not available
 
 - **Which service writes a prefix:** without `MONITOR`, Redis doesn't say who wrote a key.
-  `CLIENT LIST` shows each connection's last command, not its key, so the Clients tab
+  `CLIENT LIST` shows each connection's last command, not its key, so the Clients view
   shows what each workload runs, and the prefixes show what fills the memory.
 - **Latency percentiles on 6.2:** `INFO latencystats` comes with Redis 7.
 - **Stream lag on 6.2:** `XINFO GROUPS` reports lag from Redis 7; on 6.2 the pending
   entries are shown.
-- **Latency events with the monitor off:** the Persistence tab says so and gives
+- **Latency events with the monitor off:** the Persistence card says so and gives
   `CONFIG SET latency-monitor-threshold 100`.
 - **Replication lag in seconds:** Redis reports offsets, not time. WatchLog shows how many
   bytes a replica is behind, and how many seconds of writes the backlog holds.
