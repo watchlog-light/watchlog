@@ -141,6 +141,8 @@ export const waitWindow = (ctx: PageContext) =>
 /** Everything the page and its drawers read, once. */
 export interface PgData {
   now: number;
+  /** The server's major version (0 when unknown): who runs a query needs 14. */
+  major: number;
   reasons: Reason[];
   owners: Map<string, Owner>;
   stats: Map<string, StatementStats>;
@@ -222,6 +224,7 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     : undefined;
   return {
     now,
+    major: Number((ctx.row.version ?? '').split('.')[0]) || 0,
     reasons,
     owners,
     stats,
@@ -1046,7 +1049,11 @@ export function pgFlow(d: PgData) {
         text: { key: `${W}.flow.tableSize`, values: { size: bytes(t.size) } },
         link: { kind: 'item', tab: 'table', id: t.id, name: named(t.id) } as Link,
       })),
-      rightKey: d.stats.size ? `${W}.flow.noPairs` : `${W}.flow.noStatements`,
+      rightKey: !d.stats.size
+        ? `${W}.flow.noStatements`
+        : d.major && d.major < 14
+          ? `${W}.flow.noPairs`
+          : `${W}.flow.noSightings`,
     },
   });
 }
@@ -1219,7 +1226,7 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
             key: `${W}.drawer.clientBlocked`,
             values: {
               n: waitingOn(d, lock, name),
-              holder: lock.holder.name,
+              holder: lock.holder.name.slice(lock.holder.name.lastIndexOf('/') + 1),
               table: lock.table ? tableName(lock.table) : null,
             },
           }

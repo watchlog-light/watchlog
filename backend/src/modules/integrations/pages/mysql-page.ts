@@ -1219,7 +1219,7 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
             key: `${W}.drawer.clientBlocked`,
             values: {
               n: waitingOn(d, lock, name),
-              holder: lock.holder.name,
+              holder: lock.holder.name.slice(lock.holder.name.lastIndexOf('/') + 1),
               table: lock.table ? tableName(lock.table) : null,
             },
           }
