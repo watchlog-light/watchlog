@@ -76,8 +76,9 @@ export function bigNumber(
       return value >= 1
         ? { n: (Math.round(value * 10) / 10).toString(), u: ' s' }
         : { n: Math.round(value * 1000).toLocaleString('en'), u: ' ms' };
+    case 'bytes':
     case 'bytes_per_second': {
-      const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'].map((u) => (unit === 'bytes' ? u : `${u}/s`));
       let x = value;
       let i = 0;
       while (x >= 1024 && i < units.length - 1) {
