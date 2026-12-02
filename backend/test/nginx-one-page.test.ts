@@ -613,16 +613,21 @@ describe('the page from the logs', () => {
     expect(
       (hero.numbers as { id: string; value: number }[]).find((n) => n.id === 'p95')!.value,
     ).toBe(p95Line.at(-1)![1]);
-    // One cause: the page and the upstream's drawer list the same failures, same shares.
+    // One cause: the page and the upstream's drawer list the same failures, same shares. Both
+    // over the same period (two unpinned requests a moment apart see windows a moment apart).
+    const end = Math.floor(Date.now() / 1000);
+    const period = `from=${end - 30 * 60}&to=${end}`;
+    const pinned = (await api('GET', `/applications/${id}/panels?tab=page&${period}`)).json()
+      .panels as AnyPanel[];
     const drawer = (
-      await api('GET', `/applications/${id}/panels?tab=upstream&upstream=checkout`)
+      await api('GET', `/applications/${id}/panels?tab=upstream&upstream=checkout&${period}`)
     ).json().panels as AnyPanel[];
     const mine = drawer.find((p) => p.id === 'failures')!;
     const shares = (p: AnyPanel) =>
       (p.items as { title: { key: string }; share: number; link?: { id: string } }[])
         .filter((i) => i.link?.id === 'checkout')
         .map((i) => [i.title.key, i.share]);
-    expect(shares(mine)).toEqual(shares(causes));
+    expect(shares(mine)).toEqual(shares(pinned.find((p) => p.id === 'causes')!));
     expect(shares(mine).length).toBeGreaterThan(0);
 
     // Zoomed to the healthy first quarter hour: every section follows.
