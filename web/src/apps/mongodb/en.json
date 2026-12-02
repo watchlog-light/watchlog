@@ -329,7 +329,7 @@
           }
         },
         "n": {
-          "ops": "operations a second",
+          "ops": "operations/s",
           "usually": "usually {usual}",
           "p95": "p95 read",
           "cache": "of the cache",
@@ -344,6 +344,7 @@
           "fine": "fine"
         },
         "queries": "Operations",
+        "queriesAll": "All {n} operation shapes",
         "causes": "Why it is slow",
         "quiet": "Nothing waits: the server is all but idle.",
         "else": "Everything else",

@@ -53,6 +53,9 @@ export function dbPageSpec(spec: DbSpec) {
     test.skip(!SESSION || !BROKEN, `set WATCHLOG_E2E_SESSION and WATCHLOG_E2E_${spec.env}_BROKEN`);
   const shot = async (page: Page, name: string, width: number) => {
     const file = `${spec.env.toLowerCase()}-${THEME}-${width}-${name}`;
+    // Loaded first: no request in flight and no skeleton left.
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await expect(page.locator('.animate-pulse:visible')).toHaveCount(0, { timeout: 10_000 });
     if (SHOTS) await guardedShot(page, name, { path: `${SHOTS}/${file}.png` });
     else await assertSignedIn(page, name);
   };
@@ -78,6 +81,9 @@ export function dbPageSpec(spec: DbSpec) {
       await shot(page, 'broken', width);
 
       // The chart's views: the choice is in the address.
+      await page
+        .getByTestId('views-chart')
+        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
       for (const v of spec.views) {
         await page.getByTestId(`chart-view-${v}`).click();
         await expect(page.getByTestId('views-chart')).toHaveAttribute('data-view', v);

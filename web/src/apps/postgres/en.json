@@ -161,9 +161,9 @@
           }
         },
         "n": {
-          "tps": "transactions a second",
+          "tps": "transactions/s",
           "usually": "usually {usual}",
-          "mean": "mean query time",
+          "mean": "mean query",
           "blocked": "waiting on a lock",
           "connections": "connections"
         },
@@ -175,6 +175,7 @@
           "fine": "fine"
         },
         "queries": "Queries",
+        "queriesAll": "All {n} queries",
         "causes": "Why it is slow",
         "quiet": "Nothing waits: the database is all but idle.",
         "else": "Everything else",
@@ -311,6 +312,7 @@
           "clientLockIdle": "It holds a row lock on {table} in a transaction open for {held}, idle for {idle}: {n} sessions wait on it.",
           "clientLock": "It holds a row lock on {table} in a transaction open for {held}: {n} sessions wait on it.",
           "clientLeak": "It keeps {n} connections open and idle for {idle}: probably a connection leak.",
+          "clientBlocked": "{n} of its sessions wait on a row lock on {table} that {holder} holds.",
           "blockIdle": "{name} holds the lock on {table} in a transaction open for {held}, idle for {idle}. {n} sessions wait, the longest for {longest}.",
           "blockHeld": "{name} holds the lock on {table} in a transaction open for {held}. {n} sessions wait, the longest for {longest}.",
           "waiting": "sessions waiting",
