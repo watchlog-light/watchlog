@@ -183,6 +183,8 @@ declare module 'fastify' {
     entitlements: EntitlementsService | null;
     /** The installation's Enterprise licence (ADR-232); Cloud's never has one. */
     license: LicenseService;
+    /** Cloud: the nodes ingest saw, for the bill (SR-8); null in Community. */
+    nodeSightings: NodeSightings | null;
   }
 }
 
@@ -315,6 +317,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   const nodeGate = entitlements ? new NodeGate(systemDb, entitlements, app.log) : null;
   // Cloud: the nodes the written series name, counted for the bill next to heartbeats (SR-8).
   const nodeSightings = entitlements ? new NodeSightings(deps.db, app.log) : null;
+  app.decorate('nodeSightings', nodeSightings);
   // Cloud: each org's active series, capped at ingest (SR-3).
   const seriesGate = entitlements ? new SeriesGate(entitlements, app.log) : null;
   // Send test and Telegram's getMe go out through the outbound proxy (ADR-080).

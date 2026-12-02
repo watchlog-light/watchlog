@@ -682,7 +682,7 @@ const dockerEvents = (c: TestContext, token: string, header: string | null, host
 
 /** The usage job's row for the current hour, after the sightings in flight landed. */
 async function usageNow(c: TestContext, orgId: string) {
-  await new Promise((r) => setTimeout(r, 50)); // sightings are written off the request
+  await c.app.nodeSightings?.flush(); // sightings are written off the request
   await recordUsage({ systemDb: c.db, db: c.db }, Date.now());
   return c.db
     .selectFrom('usage_hourly')
