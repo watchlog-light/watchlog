@@ -30,7 +30,8 @@ import {
   workersTab,
 } from './nginx-logs-tabs.js';
 import { clientPage, logReasons, patternPage, sitePage, upstreamPage } from './nginx-items.js';
-import { nginxOnePage, zoomed } from './nginx-page.js';
+import { nginxOnePage } from './nginx-page.js';
+import { zoom, zoomed } from './one-page.js';
 import { ago } from './owners.js';
 import { instant, one, pointsOf, range, windowOf, type Window } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -805,12 +806,6 @@ async function overviewTab(ctx: PageContext): Promise<Panel[]> {
 
 const site = { filter: siteFilter };
 
-/** A tab that follows the period dragged on the page's chart (1.6: ?from=&to=). */
-const zoom =
-  (f: (ctx: PageContext) => Promise<Panel[]>) =>
-  (ctx: PageContext): Promise<Panel[]> =>
-    f(zoomed(ctx));
-
 /**
  * The page on one scroll (1.6, ADR-252): its sections from the logs; without them (ingress-
  * nginx's own metrics, or eBPF) the Overview's panels, drawn under the same header.
@@ -822,6 +817,7 @@ async function onePage(ctx: PageContext): Promise<Panel[]> {
 
 export const nginxPage: IntegrationPage = {
   id: 'nginx',
+  onePage: true,
   tabs: [
     {
       id: 'overview',

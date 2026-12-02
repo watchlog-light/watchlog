@@ -155,7 +155,7 @@ export const PanelSchema = Type.Union([
     markers: Type.Array(
       Type.Object({
         at: Type.Number(),
-        kind: Type.Union([Type.Literal('rollout'), Type.Literal('reload')]),
+        kind: Type.Union([Type.Literal('rollout'), Type.Literal('reload'), Type.Literal('event')]),
         text: Text,
         severity: Type.Optional(Severity),
       }),
@@ -166,6 +166,7 @@ export const PanelSchema = Type.Union([
     kind: Type.Literal('sankey'),
     unit: Unit,
     left: Type.Array(SankeyNode),
+    middle: Type.Optional(Type.Array(SankeyNode)),
     right: Type.Array(SankeyNode),
     links: Type.Array(
       Type.Object({
@@ -188,8 +189,13 @@ export const PanelSchema = Type.Union([
         name: Type.String(),
         sub: Type.Optional(Type.String()),
         pill: Type.Object({ text: Text, severity: Type.Optional(Severity) }),
-        rate: Num,
-        p95: Num,
+        rate: Type.Optional(Num),
+        p95: Type.Optional(Num),
+        values: Type.Optional(
+          Type.Array(Type.Object({ value: Num, unit: Unit, severity: Type.Optional(Severity) }), {
+            maxItems: 3,
+          }),
+        ),
         severity: Type.Optional(Severity),
         spark: Type.Optional(Type.Array(Point)),
         link: Type.Optional(Link),

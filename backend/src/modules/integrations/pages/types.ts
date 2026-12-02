@@ -373,7 +373,8 @@ export interface CodePanel extends Base {
 }
 
 // The application page (1.6, ADR-252): one scroll instead of tabs, drawn by the shared
-// components (hero, traffic chart, flow, state rows, causes, summary cards). Nginx first.
+// components (hero, traffic chart, flow, state rows, causes, summary cards). Nginx first; since
+// 1.7 every application is one definition on the same shell (docs/dev/application-page.md).
 
 /** A tone the page's colours come from (the --page-* tokens). */
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
@@ -430,7 +431,12 @@ export interface ChartPanel extends Base {
       right?: Unit;
     }[];
   }[];
-  markers: { at: number; kind: 'rollout' | 'reload'; text: Text; severity?: Severity }[];
+  /**
+   * Changes drawn on the chart as pills: a rollout, a reload, or any other event the
+   * application records (a member lost, a failover); red when warning or critical, except a
+   * reload.
+   */
+  markers: { at: number; kind: 'rollout' | 'reload' | 'event'; text: Text; severity?: Severity }[];
 }
 
 export interface SankeyNode {
@@ -451,18 +457,27 @@ export interface SankeyNode {
   app?: Link;
 }
 
-/** From each site to the upstream that answers it, ribbons by requests a second. */
+/**
+ * Who uses what: from each source on the left to what answers it on the right (Nginx: site →
+ * upstream), ribbons as wide as their value; with a middle column, three (publishers → queues →
+ * consumers). Node ids are unique across the columns; a link goes from one column to the next.
+ */
 export interface SankeyPanel extends Base {
   kind: 'sankey';
   unit: Unit;
   left: SankeyNode[];
+  /** The middle column of a three-column flow. */
+  middle?: SankeyNode[];
   right: SankeyNode[];
   links: { from: string; to: string; value: number; failed: number | null; severity?: Severity }[];
-  /** False when the agents don't send the pairs yet (before 1.6): two lists, no ribbons. */
+  /**
+   * False when there is no honest "who goes where" data (Nginx before 1.6, a version that can't
+   * attribute): the columns are drawn as ranked lists, no ribbons.
+   */
   pairs: boolean;
 }
 
-/** Rows with a state pill, worst first (the page's URLs). */
+/** Rows with a state pill, worst first (Nginx's URLs, a database's queries). */
 export interface RowsPanel extends Base {
   kind: 'rows';
   rows: {
@@ -473,8 +488,14 @@ export interface RowsPanel extends Base {
     /** Said after the name when two rows share it (the site). */
     sub?: string;
     pill: { text: Text; severity?: Severity };
-    rate: number | null;
-    p95: number | null;
+    /** Nginx's two numbers: requests a second and the p95 (coloured by the row's severity). */
+    rate?: number | null;
+    p95?: number | null;
+    /**
+     * Instead of rate and p95, up to three numbers in their units ("12/s", "840 ms", "31%");
+     * the last is coloured by the row's severity unless it has its own.
+     */
+    values?: { value: number | null; unit: Unit; severity?: Severity }[];
     severity?: Severity;
     spark?: Point[];
     link?: Link;
@@ -636,6 +657,12 @@ export interface RowMetrics {
 export interface IntegrationPage {
   /** 'generic' until the service's own integration lands; the web says so. */
   id: string;
+  /**
+   * The page on one scroll (1.6, ADR-252): a hidden tab `page` returns its sections (hero,
+   * chart, …) and the web draws them with the application's definition
+   * (web/src/apps/<type>/page.ts); the other tabs open in drawers.
+   */
+  onePage?: boolean;
   tabs: TabDef[];
   /** The list rows' numbers, for many services of one cluster at once (one query each). */
   listMetrics(ctx: ListContext): Promise<Map<string, RowMetrics>>;

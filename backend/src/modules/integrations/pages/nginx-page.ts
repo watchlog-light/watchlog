@@ -33,6 +33,7 @@ import { logReasons } from './nginx-items.js';
 import { failureQueries, failures, failuresPanel, type Failure } from './nginx-failures.js';
 import { ownAddressMatcher } from './nginx-clients.js';
 import { instant, one, range, windowOf } from './query.js';
+import { zoomed } from './one-page.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   ChartPanel,
@@ -53,26 +54,10 @@ import type {
 
 const P = 'integrations.nginx.page';
 const DAY = 86_400;
-/** The shortest period a drag on the chart may choose. */
-export const MIN_ZOOM = 300;
 /** Every p95 on the page and in its drawers is over this window (1.6.1). */
 export const P95_WINDOW = '5m';
-
-/**
- * The period chosen by dragging on the chart (?from=&to=, unix seconds): every section and
- * drawer reads it as its window, so "now" is its end and the range its length. A period
- * that ends in the future ends now; one shorter than 5 minutes grows to 5 minutes.
- */
-export function zoomed(ctx: PageContext): PageContext {
-  const from = Number(ctx.params?.from);
-  const to = Number(ctx.params?.to);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return ctx;
-  const end = Math.min(to, Math.floor(ctx.now / 1000));
-  const length = Math.max(MIN_ZOOM, end - from);
-  // Never further back than the page's own range.
-  const start = Math.max(end - length, Math.floor(ctx.now / 1000) - ctx.range);
-  return { ...ctx, now: end * 1000, range: Math.max(MIN_ZOOM, end - start) };
-}
+// The period dragged on the chart is every application page's (one-page.ts).
+export { MIN_ZOOM, zoomed } from './one-page.js';
 
 /** "1,640/s", "4.2/s", "0.3/s". */
 export function rate(x: number): string {

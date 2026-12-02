@@ -743,6 +743,11 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
             }),
             page: Type.Object({
               id: Type.String({ description: "'generic' until the type's own pages land" }),
+              onePage: Type.Optional(
+                Type.Boolean({
+                  description: 'The page on one scroll: its sections come from tab=page',
+                }),
+              ),
               tabs: Type.Array(TabSchema),
             }),
             range: RangeQuery,
@@ -806,6 +811,7 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
         connected,
         page: {
           id: page.id,
+          ...(page.onePage ? { onePage: true } : {}),
           // A sub-page (a queue) has its own address, not a tab.
           // A tab shown only when it has something (1.4: Redis's Streams) is left out otherwise.
           tabs: (

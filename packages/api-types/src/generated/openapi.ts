@@ -13721,6 +13721,8 @@ export interface paths {
               page: {
                 /** @description 'generic' until the type's own pages land */
                 id: string;
+                /** @description The page on one scroll: its sections come from tab=page */
+                onePage?: boolean;
                 tabs: {
                   id: string;
                   title: string;
@@ -14169,7 +14171,7 @@ export interface paths {
                     }[];
                     markers: {
                       at: number;
-                      kind: 'rollout' | 'reload';
+                      kind: 'rollout' | 'reload' | 'event';
                       text: {
                         key: string;
                         values?: {
@@ -14215,6 +14217,109 @@ export interface paths {
                       | 'seconds'
                       | 'per_second';
                     left: {
+                      id: string;
+                      name: string;
+                      nameKey?: string;
+                      value: number;
+                      text: {
+                        key: string;
+                        values?: {
+                          [key: string]: string | number | null;
+                        };
+                      };
+                      severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      muted?: boolean;
+                      link?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
+                          };
+                      sub?: string;
+                      app?:
+                        | {
+                            kind: 'workload' | 'container';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'queue';
+                            vhost: string;
+                            queue: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'tab';
+                            tab: string;
+                            filter?: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'docs';
+                            href: string;
+                            name: string;
+                          }
+                        | {
+                            kind: 'statement' | 'table';
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'item';
+                            tab: string;
+                            id: string;
+                            name: string;
+                          }
+                        | {
+                            /** @enum {string} */
+                            kind: 'application';
+                            id: string;
+                            name: string;
+                          };
+                    }[];
+                    middle?: {
                       id: string;
                       name: string;
                       nameKey?: string;
@@ -14468,8 +14573,22 @@ export interface paths {
                         };
                         severity?: 'ok' | 'info' | 'warning' | 'critical';
                       };
-                      rate: number | null;
-                      p95: number | null;
+                      rate?: number | null;
+                      p95?: number | null;
+                      values?: {
+                        value: number | null;
+                        /** @description The dashboard's unit names */
+                        unit:
+                          | 'ratio'
+                          | 'bytes'
+                          | 'bytes_per_second'
+                          | 'cores'
+                          | 'load'
+                          | 'count'
+                          | 'seconds'
+                          | 'per_second';
+                        severity?: 'ok' | 'info' | 'warning' | 'critical';
+                      }[];
                       severity?: 'ok' | 'info' | 'warning' | 'critical';
                       spark?: (number | null)[][];
                       link?:
