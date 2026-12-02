@@ -541,3 +541,17 @@ describe('ticks, flow labels and shares (shared requests from the databases grou
     expect(w.findAll('[data-testid="flow-ribbon"]')[0]!.attributes('aria-label')).toContain('61%');
   });
 });
+
+describe('a byte axis', () => {
+  it('steps in the unit it is read in', () => {
+    const MB = 1024 ** 2;
+    const labels = plotScale([0, 10 * MB, 64 * MB], {
+      unit: 'bytes',
+      fromZero: false,
+      bottom: 200,
+      top: 0,
+    }).ticks.map((t) => t.label);
+    expect(labels.every((l) => /^\d+ MB$/.test(l))).toBe(true);
+    expect(labels).toContain('64 MB');
+  });
+});
