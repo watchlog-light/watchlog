@@ -497,7 +497,7 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
           key: (slow.facts.sinceAt ?? null) ? `${W}.hero.slowerSince` : `${W}.hero.slowerNow`,
           values: {
             name: String(slow.facts.query ?? null).slice(0, 80),
-            mean: String(slow.facts.mean ?? null),
+            mean: st?.mean ? ms(st.mean) : String(slow.facts.mean ?? null),
             usual: st?.usual ? ms(st.usual) : null,
             at: (slow.facts.sinceAt as number | null | undefined) ?? null,
           },

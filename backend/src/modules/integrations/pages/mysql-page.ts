@@ -433,8 +433,6 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
   const leak = bad.find((r) => r.code === 'connection_leak');
   const near = bad.find((r) => r.code === 'connections_near_max');
   if (leak || near) {
-    const who = leak ? clientOf(d.owners, '', '') : null;
-    void who;
     const holder = leak
       ? [...d.owners.values()].find((o) => o.name === (leak.facts.who ?? null))
       : undefined;
@@ -488,7 +486,7 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
           key: (slow.facts.sinceAt ?? null) ? `${W}.hero.slowerSince` : `${W}.hero.slowerNow`,
           values: {
             name: String(slow.facts.query ?? null).slice(0, 80),
-            mean: String(slow.facts.mean ?? null),
+            mean: st?.mean ? ms(st.mean) : String(slow.facts.mean ?? null),
             usual: st?.usual ? ms(st.usual) : null,
             at: (slow.facts.sinceAt as number | null | undefined) ?? null,
           },
