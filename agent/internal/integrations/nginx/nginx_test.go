@@ -177,7 +177,8 @@ func TestPlainNginxStubStatus(t *testing.T) {
 	mainHits.Store(0)
 	res = n2.Scrape(context.Background(), target, false)
 	if info(res)["stub_status"] != "" || info(res)["stub_missing"] != 1 || res.State != integrations.StateOK ||
-		!strings.Contains(info(res)["stub_tried"].(string), "/stub_status: 404") {
+		!strings.Contains(info(res)["stub_tried"].(string), "/stub_status answered 404") ||
+		!strings.HasSuffix(info(res)["stub_tried"].(string), "; :1 refused the connection") {
 		t.Fatalf("extra %v state %s", info(res), res.State)
 	}
 	first := mainHits.Load()

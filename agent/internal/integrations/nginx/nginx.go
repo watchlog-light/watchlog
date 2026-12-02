@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/integrations"
@@ -346,7 +347,8 @@ func (n *Nginx) ingressMetrics(ctx context.Context, host string) (out []metrics.
 }
 
 // findStub looks for stub_status on the service's port, then on StubPort. When none
-// answers it, why says what each place answered (":8080/stub_status: 404").
+// answers it, why says in words what each place answered (":80/nginx_status answered
+// 503; :8080 refused the connection"): a port that can't be reached is said once.
 func (n *Nginx) findStub(ctx context.Context, host, port string) (url, why string) {
 	ports := []string{port}
 	if port != n.StubPort {
@@ -360,26 +362,43 @@ func (n *Nginx) findStub(ctx context.Context, host, port string) (url, why strin
 			if err == nil {
 				return u, ""
 			}
-			tried = append(tried, ":"+p+path+": "+stubError(err))
-			if ctx.Err() != nil {
-				return "", strings.Join(tried, "; ")
+			words, answered := stubError(err)
+			if !answered {
+				tried = append(tried, ":"+p+" "+words)
+				break
 			}
+			tried = append(tried, ":"+p+path+" "+words)
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		if ctx.Err() != nil {
+			break
 		}
 	}
 	return "", strings.Join(tried, "; ")
 }
 
-// stubError is a short reason a place isn't stub_status: an HTTP code, "not
-// stub_status" for another page, or the connection error.
-func stubError(err error) string {
+// stubError says in words why a place isn't stub_status, and whether the port answered
+// HTTP at all: "answered 404", "isn't stub_status", "refused the connection".
+func stubError(err error) (words string, answered bool) {
 	var code statusError
+	var nerr net.Error
 	switch {
 	case errors.As(err, &code):
-		return strconv.Itoa(int(code))
+		return "answered " + strconv.Itoa(int(code)), true
 	case errors.Is(err, errNotStub):
-		return "not stub_status"
+		return "isn't stub_status", true
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "refused the connection", false
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "closed the connection", false
+	case errors.As(err, &nerr) && nerr.Timeout():
+		return "didn't answer in time", false
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return "can't be reached", false
 	}
-	return shortError(err)
+	return "didn't answer HTTP", false
 }
 
 type statusError int
