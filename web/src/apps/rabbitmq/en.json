@@ -349,7 +349,8 @@
           "opened": "opened a second",
           "memory": "Memory",
           "used": "used",
-          "watermark": "memory watermark"
+          "watermark": "memory watermark",
+          "otherQueues": "ready in other queues"
         },
         "marker": {
           "ended": "{name}: {how}",

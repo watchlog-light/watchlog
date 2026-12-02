@@ -431,19 +431,13 @@
           "maxmemory": "maxmemory",
           "commands": "Commands",
           "allCommands": "all commands",
-          "family": {
-            "read": "reads",
-            "write": "writes",
-            "scan": "scans",
-            "stream": "streams and pub/sub",
-            "other": "other"
-          },
           "hits": "Hit rate",
           "hitRate": "reads that hit",
           "evicted": "evicted a second",
           "clients": "Clients",
           "connected": "connected",
-          "blocked": "blocked"
+          "blocked": "blocked",
+          "otherCommands": "every other command"
         },
         "marker": {
           "event": "{title}",
