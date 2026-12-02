@@ -466,8 +466,7 @@ export async function kafkaData(
   const moveOf = (c: string) => Math.round(num(moves.find((m) => m.labels.c === c)) ?? 0);
   const lat = (r: string) => num(latency.find((x) => x.labels.request === r));
   return {
-    version:
-      (ctx.row.status_details as { service_version?: string } | null)?.service_version ?? null,
+    version: ctx.row.version ?? null,
     msgIn: pointsOf(msgIn[0]),
     msgOut: pointsOf(msgOut[0]),
     lag,

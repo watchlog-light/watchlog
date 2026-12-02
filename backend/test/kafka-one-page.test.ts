@@ -449,6 +449,15 @@ describe("Kafka's page on one scroll", () => {
       expect(hero.numbers.find((n) => n.id === 'in')!.value).toBeCloseTo(10, 0);
       expect(hero.numbers.find((n) => n.id === 'lag')!.value).toBe(12);
       expect((page[4] as unknown as { items: unknown[] }).items).toEqual([]);
+      // Kafka 3.9 reports its disk; without the numbers the card says none came, not "too old".
+      const cards = (
+        page.find((p) => p.kind === 'summaries') as unknown as {
+          cards: { id: string; text: { key: string } }[];
+        }
+      ).cards;
+      expect(cards.find((c) => c.id === 'disk')!.text.key).toBe(
+        'integrations.kafka.page.cards.noDiskReported',
+      );
     },
   );
 });
