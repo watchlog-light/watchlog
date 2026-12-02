@@ -4,7 +4,7 @@ import type { Panel } from '@watchlog/api-types';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
-import { rowRate, rowSeconds } from '@/lib/app-page';
+import { bigNumber, rowRate, rowSeconds } from '@/lib/app-page';
 import { ownWords, type PanelOf } from '@/lib/panels';
 import type { PlotMarker } from './ChartPlot.vue';
 import DrawerChart from './DrawerChart.vue';
@@ -158,7 +158,9 @@ function cardLines(rows: CardRow[]): string[] {
       return `${Math.round(v * 1000) / 10}% ${k === 'r5' ? '5xx' : t(r.labelKey).toLowerCase()}`;
     if (r.unit === 'seconds')
       return `${k === 'p95' ? 'p95' : t(r.labelKey).toLowerCase()} ${rowSeconds(v)}`;
-    return `${t(r.labelKey)} ${v}`;
+    // Bytes, a byte rate, a count, cores: in its unit ("sends 15.3 KB/s", "opened 1,204").
+    const b = bigNumber(v, r.unit ?? 'count');
+    return `${t(r.labelKey)} ${b.n}${b.u}`;
   };
   const parts = rows.map(short);
   return parts.length > 1 ? [`${parts[0]} · ${parts[1]}`, ...parts.slice(2, 3)] : parts;

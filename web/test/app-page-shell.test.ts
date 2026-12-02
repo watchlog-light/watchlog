@@ -8,9 +8,11 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { APP_PAGES, appPageOf } from '@/apps';
+import type { Panel } from '@watchlog/api-types';
 import type { PageData, SectionDef } from '@/apps/types';
 import AppSection from '@/components/app-page/AppSection.vue';
 import FlowDiagram from '@/components/app-page/FlowDiagram.vue';
+import ItemDrawerBody from '@/components/app-page/ItemDrawerBody.vue';
 import StateRows from '@/components/app-page/StateRows.vue';
 import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
@@ -388,5 +390,112 @@ describe('units', () => {
     await svg.trigger('keydown', { key: 'ArrowRight' });
     expect(w.get('[data-testid="chart-tooltip"]').text()).toContain('1.9 GB');
     w.unmount();
+  });
+});
+
+describe("a drawer's cards", () => {
+  it('say a byte rate, bytes and a count in their units, three parts at most', async () => {
+    const cards = {
+      id: 'clients',
+      title: 't',
+      kind: 'cards',
+      span: 2,
+      state: 'ok',
+      items: [
+        {
+          name: 'orders-api',
+          state: { key: 'appPage.rows.fine' },
+          rows: [
+            { labelKey: 'appPage.chart.all', value: 15_639, unit: 'bytes_per_second' },
+            { labelKey: 'appPage.chart.all', value: 1_204, unit: 'count' },
+            { labelKey: 'appPage.chart.all', value: 3 * 1024 ** 3, unit: 'bytes' },
+            { labelKey: 'appPage.chart.all', value: 77_777, unit: 'count' },
+          ],
+        },
+      ],
+    } as unknown as Panel;
+    const w = mount(ItemDrawerBody, {
+      props: { panels: [cards], window: WINDOW, alerting: false },
+      ...(await plugins()),
+    });
+    const text = w.get('[data-testid="drawer-card"]').text();
+    expect(text).toMatch(/15\.3 KB\/s · \S+ 1,204/);
+    expect(text).toContain('3.0 GB');
+    expect(text).not.toContain('77,777'); // a fourth part waits for the drawer's own rows
+    expect(text).not.toMatch(/15639|3221225472/);
+  });
+});
+
+describe('durations and long names (shared requests from the queues group)', () => {
+  it('a duration reads in minutes and hours from 90 s, in a card with its unit and in a row', async () => {
+    expect(bigNumber(4985, 'seconds')).toEqual({ n: '1 h 23 min', u: '' });
+    expect(bigNumber(480, 'seconds')).toEqual({ n: '8 min', u: '' });
+    expect(bigNumber(0.84, 'seconds')).toEqual({ n: '840', u: ' ms' });
+    expect(bigNumber(0, 'seconds')).toEqual({ n: '0', u: ' s' });
+    const card = mount(SummaryCards, {
+      props: {
+        cards: [
+          {
+            id: 'persistence',
+            titleKey: 'appPage.chart.all',
+            value: 2.5 * 1024 ** 3,
+            unit: 'bytes',
+            words: { key: 'appPage.chart.all' },
+            text: { key: 'appPage.rows.fine' },
+            bar: [],
+            legend: [],
+            open: 'persistence',
+          },
+        ],
+      },
+      ...(await plugins()),
+    });
+    expect(card.get('[data-testid="summary-number"]').text()).toContain('2.5 GB');
+    const rows: PanelOf<'rows'> = {
+      id: 'groups',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      rows: [
+        {
+          id: 'audit',
+          name: 'audit',
+          pill: { text: { key: 'appPage.rows.fine' } },
+          values: [{ value: 480, unit: 'seconds' }],
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel: rows }, ...(await plugins()) });
+    expect(w.get('[data-testid="state-row-value"]').text()).toBe('8 min');
+  });
+
+  it('a row’s name keeps its room; the sparkline gives way first', async () => {
+    const rows: PanelOf<'rows'> = {
+      id: 'prefixes',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      rows: [
+        {
+          id: 'cart',
+          name: 'cart:{id}:items',
+          pill: { text: { key: 'appPage.rows.fine' } },
+          values: [{ value: 1, unit: 'bytes' }],
+          spark: [[T0, 1]],
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel: rows }, ...(await plugins()) });
+    const name = w
+      .findAll('[data-testid="state-row"] > span')
+      .find((s) => s.text().startsWith('cart'))!;
+    expect(name.classes()).toContain('min-w-[min(16ch,30%)]');
+    const spark = w.get('[data-testid="state-row"] svg').element.parentElement!;
+    expect(spark.className).toContain('shrink');
+    expect(spark.className).toContain('min-w-0');
   });
 });

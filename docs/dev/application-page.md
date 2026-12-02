@@ -132,7 +132,8 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
    `pattern`, `client`, `statement`, `table`, `prefix`, `command`, `group`, `queue`, and since 1.7
    `router`, `service`, `host`, `pool`, `worker`, `script`, `topic`, `broker`, `node`); ask the
    lead for another. The shared body (`ItemDrawerBody`) puts the cause first (a `causes` panel with
-   the page's shares, else the `cause` panel), then cards side by side, charts with hover and
+   the page's shares, else the `cause` panel), then cards side by side (each card shows its first three rows, in their units: put the ones that
+   matter first), charts with hover and
    axes, bars and rows. A definition can give an item its own `body`. The footer has the
    workload's green button and "Alert on this …" (`alertKey`), when the item's panels have
    scoped alerts.
