@@ -101,6 +101,7 @@ type Agg struct {
 	routers   *topSet
 	routerSvc map[string]string
 	rtLat     map[string]*sketch
+	rt        string // this record's router key
 }
 
 type siteClients struct {
@@ -250,7 +251,16 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 	if pk == Other {
 		pat = Other
 	}
-	a.add("watchlog_nginx_pattern_requests_total", w, "site", st, "pattern", pat, "class", class)
+	if a.Traefik {
+		// Traefik's URL patterns say their router too (the page's routers and URLs).
+		a.rt = "-"
+		if r.Router != "" {
+			a.rt = a.routers.key(r.Router, w)
+		}
+		a.add("watchlog_nginx_pattern_requests_total", w, "site", st, "pattern", pat, "class", class, "router", a.rt)
+	} else {
+		a.add("watchlog_nginx_pattern_requests_total", w, "site", st, "pattern", pat, "class", class)
+	}
 	if r.HasBytesOut {
 		a.add("watchlog_nginx_pattern_bytes_total", float64(r.BytesOut)*w, "site", st, "pattern", pat)
 		k := [2]string{st, pat}
@@ -407,10 +417,7 @@ func (a *Agg) traefik(r *Record, w float64, st, up, class, code string) string {
 			svc = a.ups.key(name, w)
 		}
 	}
-	rt := "-"
-	if r.Router != "" {
-		rt = a.routers.key(r.Router, w)
-	}
+	rt := a.rt
 	s := svc
 	if s == "" {
 		s = "-"
