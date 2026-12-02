@@ -471,7 +471,12 @@ export function heroOf(
     };
   const top = causes.items[0];
   // With one pool the sentence reads the numbers beside it, so the two never disagree.
-  const allBusy = (pool: Pool): Text => ({
+  const allBusy = (pool: Pool): Text => {
+    const t = allBusyOf(pool);
+    // "and 0 requests wait for one" says nothing: without a queue, the busy workers alone.
+    return t.values?.queue ? t : { ...t, key: `${H}.allBusyNoQueue` };
+  };
+  const allBusyOf = (pool: Pool): Text => ({
     key: `${H}.allBusy`,
     values:
       pools.length === 1 && busy !== null
