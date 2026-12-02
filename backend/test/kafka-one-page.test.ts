@@ -447,6 +447,7 @@ describe('time behind', () => {
     expect(behindOf(50, h, 1100)).toEqual({ seconds: 100, more: true });
     expect(behindOf(50, [], 1100)).toBeNull();
     expect(behindText(40)).toBe('40 s');
+    expect(behindText(0)).toBe('< 30 s');
     expect(behindText(22 * 60)).toBe('22 min');
     expect(behindText(3 * 3600 + 600)).toBe('3 h 10 min');
     expect(behindText(6 * 3600, true)).toBe('> 6 h');

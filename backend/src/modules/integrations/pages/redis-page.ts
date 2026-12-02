@@ -44,6 +44,17 @@ import type {
 } from './types.js';
 
 const P = 'integrations.redis.page';
+/** Findings about the settings, not about now: never the hero's sentence. */
+export const ADVICE = new Set([
+  'no_password',
+  'no_maxmemory',
+  'noeviction_cache',
+  'no_persistence_store',
+  'overcommit_off',
+  'thp_always',
+  'backlog_short',
+]);
+
 /** The commands drawn one by one in the Commands view; the rest stack as one. */
 export const TOP_COMMANDS = 5;
 const COMMAND_TONES = ['blue', 'green', 'violet', 'amber', 'red'] as const;
@@ -464,7 +475,11 @@ export function heroOf(d: RedisData, causes: Cause[], markers: ChartPanel['marke
   ];
   const base = { id: 'hero', title: `${P}.hero.title`, span: 2 as const, state: 'ok' as const };
   const first = causes[0];
-  const bad = d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning');
+  // Advice about the settings (no password, no persistence…) stays in the cards and the checks:
+  // "Right now" is about what happens now.
+  const bad = d.reasons.filter(
+    (r) => (r.severity === 'critical' || r.severity === 'warning') && !ADVICE.has(r.code),
+  );
   if (!first && !bad.length) {
     return {
       ...base,

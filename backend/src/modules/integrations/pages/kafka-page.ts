@@ -72,6 +72,8 @@ const by = (rows: QuerySeries[], label: string) =>
 /** "22 min", "3 h 10 min", "40 s": how far behind, as the page writes it. */
 export function behindText(seconds: number, more = false): string {
   const s = Math.max(0, Math.round(seconds));
+  // The end offsets are kept every 30 s: closer than that is "< 30 s".
+  if (s < 30 && !more) return '< 30 s';
   const t =
     s < 90
       ? `${s} s`
