@@ -32,7 +32,11 @@ data:
         --post-data "{\"title\": \"$1\", \"kind\": \"deploy\", \"workload\": \"shop/audit\"}" \
         "$EVENTS_URL/api/v1/events" || true
     }
-    consume() { /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka-0.kafka:9092 --topic orders --group audit --consumer-property client.id=audit >/dev/null; }
+    # Kafka may still be starting: the consumer is tried again until it stays.
+    consume() {
+      until /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka-0.kafka:9092 \
+        --topic orders --group audit --consumer-property client.id=audit >/dev/null; do sleep 5; done
+    }
     [ -s /state/start ] || date +%s > /state/start
     t=$(( $(date +%s) - $(cat /state/start) ))
     if [ "$t" -lt "$healthy" ]; then
