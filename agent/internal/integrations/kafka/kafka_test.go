@@ -229,6 +229,40 @@ func TestScrapeRecorded(t *testing.T) {
 	}
 }
 
+// A partition that doesn't answer one scrape counts with its last end offset, so the topic's
+// sum never goes back (a rate would read the drop as a reset and spike); with none answering,
+// or one never seen, the topic has no sum.
+func TestEndOffsetsKeepAPartitionThatMissedAScrape(t *testing.T) {
+	f := recorded(1)
+	k := New()
+	k.Ports = nil
+	k.Connect = func(context.Context, integrations.Target) (Admin, error) { return f, nil }
+	ends := func() map[string]float64 {
+		out := map[string]float64{}
+		for _, s := range k.Scrape(context.Background(), target(), false).Samples {
+			if s.Name == "watchlog_kafka_topic_end_offset" {
+				out[s.Labels[0].Value] = s.Value
+			}
+		}
+		return out
+	}
+	end := func() (float64, bool) { v, ok := ends()["orders"]; return v, ok }
+	if v, ok := end(); !ok || v != 1189 {
+		t.Fatalf("first scrape: %v %v", v, ok)
+	}
+	f.ends["orders"] = map[int32]kadm.ListedOffset{0: {Offset: 10}, 1: {Offset: 5}, 2: {Offset: -1, Err: kerr.RequestTimedOut}}
+	if v, ok := end(); !ok || v != 10+5+1189 {
+		t.Errorf("a partition missed: %v %v, want 1204", v, ok)
+	}
+	f.ends["orders"] = map[int32]kadm.ListedOffset{}
+	if v, ok := end(); ok {
+		t.Errorf("no partition answered: %v, want no sum", v)
+	}
+	if _, ok := ends()["ledger"]; ok {
+		t.Errorf("ledger has a partition never seen, and a sum")
+	}
+}
+
 // The consumer is killed: the group stays Stable with its member for the session
 // timeout (measured ~45 s), then Empty with none. The members it had are named, with the
 // first scrape that saw it empty, until it has members again.
@@ -600,5 +634,26 @@ func BenchmarkScrape(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		k.Scrape(context.Background(), tgt, false)
+	}
+}
+
+// endSums at the most topics kept (200), 12 partitions each, with the last answers kept.
+func BenchmarkEndSums(b *testing.B) {
+	k := New()
+	names := make([]string, TopTopics)
+	parts := map[string]int{}
+	ends := kadm.ListedOffsets{}
+	for i := range names {
+		n := "topic-" + strconv.Itoa(i)
+		names[i] = n
+		parts[n] = 12
+		ends[n] = map[int32]kadm.ListedOffset{}
+		for p := range int32(12) {
+			ends[n][p] = kadm.ListedOffset{Topic: n, Partition: p, Offset: int64(i) * 1000}
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		k.endSums("svc1", names, parts, ends)
 	}
 }

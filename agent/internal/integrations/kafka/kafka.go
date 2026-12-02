@@ -90,10 +90,11 @@ var InternalsPorts = []string{"9404", "5556", "7071"}
 // lost them can name who they were, and the heavy scrape's numbers for the light ones.
 type Kafka struct {
 	mu        sync.Mutex
-	last      map[string]map[string]lastMembers // target → group
-	heavy     map[string]heavyState             // target
-	internals map[string]internalsState         // target/member
-	changes   map[string]*changeState           // target
+	last      map[string]map[string]lastMembers     // target → group
+	heavy     map[string]heavyState                 // target
+	internals map[string]internalsState             // target/member
+	changes   map[string]*changeState               // target
+	ends      map[string]map[string]map[int32]int64 // target → topic → partition → end offset
 	Now       func() time.Time
 	Client    *http.Client
 	Ports     []string
@@ -651,15 +652,13 @@ func (s *scrape) light(ctx context.Context) error {
 		if err != nil && denied(err) {
 			s.perms["overview/rate"] = "Describe on every topic"
 		}
+		parts := make(map[string]int, len(names))
 		for _, n := range names {
-			sum, ok := 0.0, false
-			for _, o := range ends[n] {
-				if o.Err == nil && o.Offset >= 0 {
-					sum += float64(o.Offset)
-					ok = true
-				}
-			}
-			if ok {
+			parts[n] = stats[n].partitions
+		}
+		sums := s.k.endSums(s.t.ID, names, parts, ends)
+		for _, n := range names {
+			if sum, ok := sums[n]; ok {
 				s.add("watchlog_kafka_topic_end_offset", sum, "topic", n)
 			}
 		}
@@ -1047,6 +1046,46 @@ func (k *Kafka) remember(target string, rows []*groupRow, now time.Time) []map[s
 }
 
 // sizes: the last heavy scrape's topic sizes, to keep the largest topics.
+// endSums: each topic's end offset, summed over its partitions. A partition that didn't
+// answer this time counts with its last answer: a sum over fewer partitions would read as
+// the topic going back, which a rate takes for a counter reset (a recorded scrape that lost
+// one of three partitions drew 377/s against 20/s). A topic with a partition that has never
+// answered, or with none answering now, has no sum this time.
+func (k *Kafka) endSums(target string, names []string, parts map[string]int, ends kadm.ListedOffsets) map[string]float64 {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.ends == nil {
+		k.ends = map[string]map[string]map[int32]int64{}
+	}
+	prev := k.ends[target]
+	next := make(map[string]map[int32]int64, len(names))
+	out := map[string]float64{}
+	for _, n := range names {
+		m := make(map[int32]int64, parts[n])
+		for p, o := range prev[n] {
+			m[p] = o
+		}
+		fresh := false
+		for p, o := range ends[n] {
+			if o.Err == nil && o.Offset >= 0 {
+				m[p] = o.Offset
+				fresh = true
+			}
+		}
+		next[n] = m
+		if !fresh || len(m) < parts[n] {
+			continue
+		}
+		sum := 0.0
+		for _, o := range m {
+			sum += float64(o)
+		}
+		out[n] = sum
+	}
+	k.ends[target] = next
+	return out
+}
+
 func (k *Kafka) sizes(target string) map[string]float64 {
 	k.mu.Lock()
 	defer k.mu.Unlock()
