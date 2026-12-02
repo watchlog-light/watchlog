@@ -42,7 +42,10 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
           v-if="c.value !== null"
           class="shrink-0 text-[34px] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums"
           :style="{ color: sevText(c.severity) }"
-          >{{ bigNumber(c.value, c.unit).n }}</span
+          >{{ bigNumber(c.value, c.unit).n
+          }}<span v-if="bigNumber(c.value, c.unit).u" class="text-[22px]">{{
+            bigNumber(c.value, c.unit).u
+          }}</span></span
         >
         <span
           class="min-w-0 truncate text-[15px] leading-[1.2] font-medium text-page-muted"

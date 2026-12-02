@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The application page (1.6, ADR-252): what the shared components need to colour, format and
 // address things. Colours are the --page-* tokens; nothing here writes a colour itself.
+import { formatDuration } from './units';
 import type { Panel } from '@watchlog/api-types';
 import type { PanelOf } from './panels';
 
@@ -73,6 +74,10 @@ export function bigNumber(
         u: '',
       };
     case 'seconds':
+      // Durations as minutes and hours from 90 s ("83 min since the last save", "8 min behind"),
+      // the axis's rule; latencies in ms and s.
+      if (value >= 90) return { n: formatDuration(value), u: '' };
+      if (value === 0) return { n: '0', u: ' s' };
       return value >= 1
         ? { n: (Math.round(value * 10) / 10).toString(), u: ' s' }
         : { n: Math.round(value * 1000).toLocaleString('en'), u: ' ms' };
@@ -101,7 +106,8 @@ export function rowRate(v: number | null): string {
 /** A latency in a row: "62 ms", "4.8 s". */
 export function rowSeconds(v: number | null): string {
   if (v === null) return '–';
-  return v >= 1 ? `${Math.round(v * 10) / 10} s` : `${Math.round(v * 1000)} ms`;
+  const b = bigNumber(v, 'seconds');
+  return `${b.n}${b.u}`;
 }
 
 /** The page's panels by id, typed by kind. */

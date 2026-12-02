@@ -425,3 +425,77 @@ describe("a drawer's cards", () => {
     expect(text).not.toMatch(/15639|3221225472/);
   });
 });
+
+describe('durations and long names (shared requests from the queues group)', () => {
+  it('a duration reads in minutes and hours from 90 s, in a card with its unit and in a row', async () => {
+    expect(bigNumber(4985, 'seconds')).toEqual({ n: '1 h 23 min', u: '' });
+    expect(bigNumber(480, 'seconds')).toEqual({ n: '8 min', u: '' });
+    expect(bigNumber(0.84, 'seconds')).toEqual({ n: '840', u: ' ms' });
+    expect(bigNumber(0, 'seconds')).toEqual({ n: '0', u: ' s' });
+    const card = mount(SummaryCards, {
+      props: {
+        cards: [
+          {
+            id: 'persistence',
+            titleKey: 'appPage.chart.all',
+            value: 2.5 * 1024 ** 3,
+            unit: 'bytes',
+            words: { key: 'appPage.chart.all' },
+            text: { key: 'appPage.rows.fine' },
+            bar: [],
+            legend: [],
+            open: 'persistence',
+          },
+        ],
+      },
+      ...(await plugins()),
+    });
+    expect(card.get('[data-testid="summary-number"]').text()).toContain('2.5 GB');
+    const rows: PanelOf<'rows'> = {
+      id: 'groups',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      rows: [
+        {
+          id: 'audit',
+          name: 'audit',
+          pill: { text: { key: 'appPage.rows.fine' } },
+          values: [{ value: 480, unit: 'seconds' }],
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel: rows }, ...(await plugins()) });
+    expect(w.get('[data-testid="state-row-value"]').text()).toBe('8 min');
+  });
+
+  it('a row’s name keeps its room; the sparkline gives way first', async () => {
+    const rows: PanelOf<'rows'> = {
+      id: 'prefixes',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      rows: [
+        {
+          id: 'cart',
+          name: 'cart:{id}:items',
+          pill: { text: { key: 'appPage.rows.fine' } },
+          values: [{ value: 1, unit: 'bytes' }],
+          spark: [[T0, 1]],
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel: rows }, ...(await plugins()) });
+    const name = w
+      .findAll('[data-testid="state-row"] > span')
+      .find((s) => s.text().startsWith('cart'))!;
+    expect(name.classes()).toContain('min-w-[min(16ch,30%)]');
+    const spark = w.get('[data-testid="state-row"] svg').element.parentElement!;
+    expect(spark.className).toContain('shrink');
+    expect(spark.className).toContain('min-w-0');
+  });
+});
