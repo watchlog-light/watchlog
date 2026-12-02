@@ -30,6 +30,7 @@ import {
   addrsOf,
   catalogTables,
   causesPanel,
+  compact,
   clientMarkers,
   duration,
   flowPanel,
@@ -994,7 +995,7 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
     words: { key: `${C}.toWraparound` },
     text: {
       key: valueOf(autovacuum) === 0 ? `${C}.vacOff` : `${C}.vacText`,
-      values: { age: `${Math.round(age / 1e6)} M`, n: due },
+      values: { age: compact(age), n: due },
     },
     bar: [
       { share: Math.min(1, age / 2 ** 31), tone: age > 1e9 ? 'amber' : 'green' },

@@ -80,7 +80,15 @@ export const clientName = (owners: Map<string, Owner>, addr: string, app?: strin
 
 /** The workload or container link of a client, for "Open …". */
 export const workloadLink = (c: ClientName | null | undefined): Link | undefined =>
-  c?.link && (c.link.kind === 'workload' || c.link.kind === 'container') ? c.link : undefined;
+  c?.link && (c.link.kind === 'workload' || c.link.kind === 'container')
+    ? shortLink(c.link)
+    : undefined;
+
+/** "Open inventory-sync": a workload's name without the page's namespace. */
+const shortLink = (l: Link): Link =>
+  l.kind === 'workload' && 'name' in l && typeof l.name === 'string'
+    ? ({ ...l, name: short(l.name) } as Link)
+    : l;
 
 /** The addresses that are this client (a workload's pods, a container's addresses). */
 export function addrsOf(owners: Map<string, Owner>, name: string, known: string[] = []): string[] {
@@ -115,7 +123,7 @@ export function heroPanel(h: HeroInput): HeroPanel {
     sentence: h.sentence,
     ...(h.cause?.length ? { cause: h.cause } : {}),
     ...(h.target ? { target: h.target } : {}),
-    ...(h.open ? { open: h.open } : {}),
+    ...(h.open ? { open: shortLink(h.open) } : {}),
     numbers: h.numbers,
   };
 }
@@ -133,7 +141,22 @@ export function verbOf(text: string): { method?: string; name: string } {
     )
   )
     return { name: text.trim() };
-  return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: m[2]!.replace(/\s+/g, ' ').trim() };
+  const rest = m[2]!.replace(/\s+/g, ' ').trim();
+  return { method: verb === 'AGGREGATE' ? 'AGGR' : verb, name: tableFirst(verb, rest) };
+}
+
+/**
+ * The table first, as a row has room for: "INTO orders (…)" → "orders (…)", "FROM x WHERE …" →
+ * "x WHERE …", "type, count(*) FROM events WHERE …" → "events WHERE …".
+ */
+function tableFirst(verb: string, rest: string): string {
+  if (verb === 'INSERT' || verb === 'REPLACE') return rest.replace(/^INTO\s+/i, '');
+  if (verb === 'DELETE') return rest.replace(/^FROM\s+/i, '');
+  if (verb === 'SELECT') {
+    const f = rest.match(/\bFROM\s+([`"\w.]+)(.*)$/i);
+    if (f) return `${f[1]!.replace(/[`"]/g, '')}${f[2]!.replace(/\s+/g, ' ').trimEnd()}`;
+  }
+  return rest;
 }
 
 export interface StatementState {

@@ -80,6 +80,15 @@ describe('the statements, worst first', () => {
       name: 'stock SET qty = qty - $1 WHERE sku = $2',
     });
     expect(verbOf('queryid 123')).toEqual({ name: 'queryid 123' });
+    expect(verbOf('INSERT INTO orders (customer_id, total) VALUES ($1, $2)').name).toBe(
+      'orders (customer_id, total) VALUES ($1, $2)',
+    );
+    expect(verbOf('SELECT type, count(*) FROM events WHERE created_at > now()').name).toBe(
+      'events WHERE created_at > now()',
+    );
+    expect(verbOf('SELECT `type` , COUNT ( * ) FROM `events` WHERE `created_at` > ?').name).toBe(
+      'events WHERE `created_at` > ?',
+    );
   });
   it('finds a statement’s tables in the catalog, by full name or last part, in any case', () => {
     const catalog = [
@@ -341,11 +350,8 @@ async function story(clusterId: string, id: string, broken: boolean) {
           write(clusterId, 'watchlog_postgres_lock_waits', svc(), (ago) =>
             ago < lockedFor ? 8 : 0,
           ),
-          write(
-            clusterId,
-            'watchlog_postgres_locked_relation',
-            svc({ table: 'stock' }),
-            (ago) => (ago < lockedFor ? 8 : 0),
+          write(clusterId, 'watchlog_postgres_locked_relation', svc({ table: 'stock' }), (ago) =>
+            ago < lockedFor ? 8 : 0,
           ),
         ]
       : []),
