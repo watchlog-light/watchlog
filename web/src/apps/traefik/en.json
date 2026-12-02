@@ -87,7 +87,7 @@
           "cert": "The certificate for {name} expires in {days} days.",
           "reloadFailed": "Traefik's last configuration reload failed ({at}).",
           "healthy": "Everything is answering.",
-          "healthyLine": "Each of the {n} services has a server up, and nothing answers 5xx to speak of.",
+          "healthyLine": "Every service has a server up, and nothing answers 5xx to speak of.",
           "healthyNoChecks": "{n} services answer, and nothing answers 5xx to speak of."
         },
         "chart": {

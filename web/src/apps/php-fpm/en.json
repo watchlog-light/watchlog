@@ -75,7 +75,7 @@
           "terminated": "{n} requests ran past request_terminate_timeout and were stopped.",
           "crashed": "{n} workers were killed or crashed.",
           "healthy": "Everything is answering.",
-          "healthyLine": "{n} pools; {busy} of {of} workers busy, none waiting.",
+          "healthyLine": "{busy} of {of} workers busy, none waiting.",
           "noData": "No data from PHP-FPM yet: Setup says what is read."
         },
         "chart": {
@@ -119,7 +119,7 @@
           "rest": "everything else",
           "noAgent": "What the workers hold open comes from the WatchLog agent on PHP-FPM's machine.",
           "scripts": "busy workers by script; with a monitored Nginx in front, by its URLs",
-          "urls": "busy workers by {name}'s URLs",
+          "urls": "busy workers by the URLs of the Nginx in front",
           "unattributed": "Another program beside PHP-FPM runs as its workers' user, so their open connections can't be told apart: none are drawn."
         },
         "slow": {
