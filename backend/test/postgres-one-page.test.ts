@@ -636,14 +636,20 @@ describe('the PostgreSQL page on one scroll', () => {
       kind(page, 'chart') as unknown as {
         markers: { at: number; text: { key: string; values: Record<string, unknown> } }[];
       }
-    ).markers.filter((m) => m.text.values.title === bad);
+    ).markers.filter((m) => String(m.text.values.title ?? '').startsWith('inventory-sync'));
+    // 2.4.1 between the two folds into it: a drawer's one-row chart shows this pill first.
     expect(markers).toEqual([
       expect.objectContaining({
         at: now - 7 * 60,
         severity: 'critical',
         text: {
-          key: 'integrations.postgres.page.marker.again',
-          values: { title: bad, at: now - 7 * 60, firstAt: now - 21 * 60 },
+          key: 'integrations.postgres.page.marker.againAfter',
+          values: {
+            title: bad,
+            at: now - 7 * 60,
+            firstAt: now - 21 * 60,
+            betweenAt: now - 11 * 60,
+          },
         },
       }),
     ]);

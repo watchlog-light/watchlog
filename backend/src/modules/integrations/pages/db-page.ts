@@ -655,21 +655,38 @@ export async function clientMarkers(
   const out: Marker[] = [];
   const seen = new Set<string>();
   // A change rolled out again (the same service, the same title) is one marker at its latest
-  // time that names the first: the chart's pills then show the change a finding began after,
-  // and not an earlier copy of it. Rows come newest first, so the last one seen is the first.
+  // time that names the first, and the service's changes in between fold into it ("changed at
+  // 15:51"). The chart's pills, in the page and in a drawer's small chart alike, then show the
+  // change a finding began after, not an earlier copy of it or the fix that came between.
   const titleOf = (r: (typeof rows)[number]) =>
     (
       (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
         title?: string;
       } | null
     )?.title ?? '';
-  const firstOf = new Map<string, number>();
+  const tsOf = (r: (typeof rows)[number]) => Math.floor(new Date(r.ts).getTime() / 1000);
+  const times = new Map<string, number[]>();
   for (const r of rows)
-    if (r.kind === 'external')
-      firstOf.set(`${r.target}\u0000${titleOf(r)}`, Math.floor(new Date(r.ts).getTime() / 1000));
+    if (r.kind === 'external') {
+      const k = `${r.target}\u0000${titleOf(r)}`;
+      times.set(k, [...(times.get(k) ?? []), tsOf(r)]);
+    }
+  // Per service: the spans between a repeated change's first and latest time.
+  const spans = new Map<string, { first: number; last: number }[]>();
+  for (const [k, ts] of times)
+    if (ts.length > 1) {
+      const target = k.slice(0, k.indexOf('\u0000'));
+      spans.set(target, [
+        ...(spans.get(target) ?? []),
+        { first: Math.min(...ts), last: Math.max(...ts) },
+      ]);
+    }
+  const folded = (r: (typeof rows)[number]) =>
+    (spans.get(r.target) ?? []).some((x) => tsOf(r) >= x.first && tsOf(r) < x.last);
   for (const r of rows) {
+    if (folded(r)) continue;
     const name = targets.get(r.target)!;
-    const at = Math.floor(new Date(r.ts).getTime() / 1000);
+    const at = tsOf(r);
     const title = r.kind === 'external' ? titleOf(r) : '';
     const k =
       r.kind === 'external'
@@ -678,15 +695,32 @@ export async function clientMarkers(
     if (seen.has(k)) continue;
     seen.add(k);
     const severity: Severity = sick.has(name) ? 'critical' : 'info';
-    const first = firstOf.get(k);
+    const all = times.get(k) ?? [];
+    const first = all.length > 1 ? Math.min(...all) : undefined;
+    // The latest of the service's other changes between the first time and this one.
+    const between = rows
+      .filter(
+        (x) =>
+          x.target === r.target &&
+          first !== undefined &&
+          tsOf(x) > first &&
+          tsOf(x) < at &&
+          !(x.kind === 'external' && titleOf(x) === title),
+      )
+      .map(tsOf)[0];
     out.push(
       r.kind === 'external'
         ? {
             at,
             kind: 'event',
             text:
-              first !== undefined && first < at
-                ? { key: `${W}.marker.again`, values: { title, at, firstAt: first } }
+              first !== undefined
+                ? between !== undefined
+                  ? {
+                      key: `${W}.marker.againAfter`,
+                      values: { title, at, firstAt: first, betweenAt: between },
+                    }
+                  : { key: `${W}.marker.again`, values: { title, at, firstAt: first } }
                 : { key: `${W}.marker.event`, values: { title, at } },
             severity,
           }
