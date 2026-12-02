@@ -4736,3 +4736,27 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - A flow node is at least as tall as its ribbons (a topic with no known rate drew its bands
     over the page); the right axis is as wide as its longest label.
 - Consequences: `web/test/app-page-shell.test.ts` checks each rule.
+
+## ADR-260: One request's metric queries enter the org's share a few at a time (1.7.3)
+
+- Date: 2026-12-03 · Status: accepted (1.7.3); amends SR-9's as-built cap (Cloud slice 9d)
+- Context: Cloud's cap on an org's concurrent VictoriaMetrics queries (8 running, 64 waiting,
+  5 s each) counted every query of a request at once. 1.7's one-page MongoDB page asks for
+  about 55 series in one go (and twice that while a plan change reads both tiers, ADR-181), so
+  one load of it filled the org's queue by itself: every load answered 429 within
+  milliseconds, the retry two seconds later met the first load's queries still queued, and the
+  page said "Busy, retrying…" for good.
+- Decision: a request sends at most 6 of its queries into the org's share at once; the rest
+  wait in the request's own line, in order, with no limit of their own (the request's own
+  time bounds them). The org's numbers don't change. Once one of a request's queries is
+  refused, its waiting ones and any later ones are refused at once: the request answers 429
+  anyway, and its retry finds the org's share free. The line is keyed by the request's org
+  scope (db/org-context.ts); a query outside a request isn't counted, as before. Community
+  still has no cap.
+- Alternatives: a larger queue (rejected: the next, bigger page would fill it again, and it
+  only lets one org hold more of the stores at once); fewer queries per page (worth doing, but
+  a page's count would still decide whether it works in Cloud).
+- Consequences: a page's queries take a few more round trips (55 at 6 at a time, a few tens of
+  milliseconds each); one org's open page, list and overview fit in its share side by side.
+  `backend/test/org-limits.test.ts` checks a request's peak in the share, the refusal of its
+  waiting queries, and that an overview's fan-out no longer fills a small queue by itself.
