@@ -14152,7 +14152,9 @@ export interface paths {
                       emptyKey?: string;
                       series: {
                         id: string;
-                        nameKey: string;
+                        nameKey?: string;
+                        /** @description A name from the data, drawn as it is */
+                        name?: string;
                         tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'grey' | 'empty';
                         points: (number | null)[][];
                         stacked?: boolean;

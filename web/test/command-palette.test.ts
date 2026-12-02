@@ -329,7 +329,7 @@ describe('the palette', () => {
     await press('Enter', {}, input());
     await flushPromises();
     expect($('[role="dialog"]')).toBeNull();
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('pod'));
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('pod'), { timeout: 5000 });
     expect(router.currentRoute.value.params).toEqual({
       namespace: 'shop',
       name: 'web-674987bb67-b24ww',

@@ -39326,13 +39326,17 @@
                                       "type": "array",
                                       "items": {
                                         "type": "object",
-                                        "required": ["id", "nameKey", "tone", "points"],
+                                        "required": ["id", "tone", "points"],
                                         "properties": {
                                           "id": {
                                             "type": "string"
                                           },
                                           "nameKey": {
                                             "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "description": "A name from the data, drawn as it is"
                                           },
                                           "tone": {
                                             "anyOf": [

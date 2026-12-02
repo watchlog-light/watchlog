@@ -237,6 +237,34 @@ describe('the four fixes found on the Nginx page', () => {
     }
   });
 
+  it('a series named by the data (a consumer group) is drawn by its name, in the legend and the tooltip', async () => {
+    const lag: PanelOf<'chart'> = {
+      ...chart,
+      views: [
+        {
+          id: 'lag',
+          titleKey: 'appPage.chart.all',
+          unit: 'count',
+          series: [
+            { id: 'g:audit', name: 'audit', tone: 'red', points: pts(() => 1200) },
+            { id: 'g:billing', name: 'billing', tone: 'blue', points: pts(() => 3) },
+          ],
+        },
+      ],
+    };
+    const w = mount(ViewsChart, {
+      props: { panel: lag, view: 'lag', window: WINDOW },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    expect(w.get('[data-testid="legend-g:audit"]').text()).toContain('audit');
+    const svg = w.get('[data-testid="chart-plot"]');
+    await svg.trigger('focus');
+    await svg.trigger('keydown', { key: 'ArrowRight' });
+    expect(w.get('[data-testid="chart-tooltip"]').text()).toContain('billing');
+    w.unmount();
+  });
+
   it('the tooltip is as wide as its words and never cuts a name or wraps a number', async () => {
     const w = mount(ViewsChart, {
       props: { panel: chart, view: 'status', window: WINDOW },
