@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { bigNumber, rowRate, rowSeconds, sevText } from '@/lib/app-page';
+import { bigNumber, rowRate, rowSeconds, sevText, pluralOf } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 import SparkLine from './SparkLine.vue';
 import StatePill from './StatePill.vue';
@@ -49,7 +49,11 @@ const values = (r: Row) =>
       <!-- Why there are none and what fills it (the panel's missing or note: "the URLs need the
            access log"), else the definition's words. -->
       <template v-if="panel.missing ?? panel.note">{{
-        $t((panel.missing ?? panel.note)!.key, (panel.missing ?? panel.note)!.values ?? {})
+        $t(
+          (panel.missing ?? panel.note)!.key,
+          (panel.missing ?? panel.note)!.values ?? {},
+          pluralOf((panel.missing ?? panel.note)!.values),
+        )
       }}</template>
       <template v-else>{{ $t(noneKey ?? 'appPage.rows.none') }}</template>
     </p>
@@ -73,7 +77,7 @@ const values = (r: Row) =>
         }}<span v-if="r.sub" class="ml-2 font-sans text-12 text-page-muted">{{ r.sub }}</span></span
       >
       <StatePill :severity="r.pill.severity">{{
-        $t(r.pill.text.key, r.pill.text.values ?? {})
+        $t(r.pill.text.key, r.pill.text.values ?? {}, pluralOf(r.pill.text.values))
       }}</StatePill>
       <template v-if="r.values">
         <span
@@ -113,7 +117,7 @@ const values = (r: Row) =>
       data-testid="rows-all"
       @click="emit('all')"
     >
-      {{ $t(panel.more.key, { n: panel.total }) }} →
+      {{ $t(panel.more.key, { n: panel.total }, panel.total) }} →
     </button>
   </div>
 </template>

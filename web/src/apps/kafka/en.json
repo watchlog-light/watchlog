@@ -220,7 +220,7 @@
         "rows": {
           "title": "Consumer groups",
           "note": "worst first",
-          "all": "All {n} groups",
+          "all": "1 group | All {n} groups",
           "nobody": "no members",
           "leaderless": "no leader",
           "rebalancing": "{n} rebalances",

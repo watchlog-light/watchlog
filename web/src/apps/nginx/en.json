@@ -602,7 +602,7 @@
         "urls": {
           "title": "URLs",
           "note": "worst first",
-          "all": "All {n} URL patterns",
+          "all": "1 URL pattern | All {n} URL patterns",
           "fail": "{pct}% fail",
           "giveUp": "{pct}% give up",
           "fine": "fine"

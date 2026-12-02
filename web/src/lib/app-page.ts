@@ -51,6 +51,16 @@ export function textValues(values: Record<string, unknown> | undefined): Record<
   return v;
 }
 
+/**
+ * The count a text's wording follows ("1 queue | {n} queues"): its `n`, `count`, `instances` or
+ * `of`, else the fallback (a card's own number), else plural.
+ */
+export function pluralOf(values: Record<string, unknown> | undefined, fallback?: number | null) {
+  const v = values?.n ?? values?.count ?? values?.instances ?? values?.of ?? fallback;
+  const n = Number(v);
+  return v === undefined || v === null || !Number.isFinite(n) ? 2 : n;
+}
+
 /** A big number and its small unit: 2,840 · 6.2 % · 840 ms · 4.8 s. */
 export function bigNumber(
   value: number | null | undefined,

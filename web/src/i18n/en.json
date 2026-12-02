@@ -7340,6 +7340,8 @@
     }
   },
   "appPage": {
+    "needsPermission": "WatchLog's user needs {missing}.",
+    "elseSub": "healthy things stay small",
     "hero": {
       "label": "Status right now",
       "now": "Right now",

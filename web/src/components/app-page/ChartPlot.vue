@@ -85,7 +85,15 @@ const PADL = computed(() =>
       )
     : 0,
 );
-const PADR = computed(() => (rights.value.length ? 46 : 0));
+// The right axis the same way ("100 ms", "1.5 s"): 8 px from the plot, then its longest label.
+const PADR = computed(() =>
+  rights.value.length
+    ? Math.max(
+        46,
+        Math.round(Math.max(0, ...rightScale.value.ticks.map((tk) => tk.label.length)) * 7 + 12),
+      )
+    : 0,
+);
 const plotW = computed(() => Math.max(10, W.value - PADL.value - PADR.value));
 
 const empty = computed(

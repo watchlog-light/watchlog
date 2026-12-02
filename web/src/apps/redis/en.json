@@ -459,7 +459,7 @@
         "rows": {
           "title": "What fills the memory",
           "note": "worst first",
-          "all": "All {n} prefixes",
+          "all": "1 prefix | All {n} prefixes",
           "noTtlGrowing": "no TTL · +{pt} pt",
           "growing": "+{pt} pt in 2 h",
           "noTtl": "{pct}% no TTL",

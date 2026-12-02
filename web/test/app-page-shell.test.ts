@@ -17,7 +17,7 @@ import StateRows from '@/components/app-page/StateRows.vue';
 import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
 import CodePanel from '@/components/panels/CodePanel.vue';
-import { bigNumber, panelOf } from '@/lib/app-page';
+import { bigNumber, panelOf, pluralOf } from '@/lib/app-page';
 import { plotScale } from '@/lib/plot-scale';
 import type { PanelOf } from '@/lib/panels';
 import { createPlugins } from './helpers';
@@ -318,7 +318,7 @@ describe('the four fixes found on the Nginx page', () => {
     w.unmount();
   });
 
-  it("a card's number and its words stay on one line: the words are cut, never the number", async () => {
+  it("a card's number stays on one line; its words wrap to two lines before they are cut", async () => {
     const cards: PanelOf<'summaries'>['cards'] = [
       {
         id: 'nginx',
@@ -336,7 +336,7 @@ describe('the four fixes found on the Nginx page', () => {
     const line = w.get('[data-testid="summary-number"]');
     const [number, words] = line.findAll(':scope > span');
     expect(number!.classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
-    expect(words!.classes()).toEqual(expect.arrayContaining(['truncate', 'min-w-0']));
+    expect(words!.classes()).toEqual(expect.arrayContaining(['line-clamp-2', 'min-w-0']));
     expect(words!.attributes('title')).toBe(words!.text());
   });
 
@@ -565,5 +565,58 @@ describe('a rate that peaks between ticks', () => {
       top: 43,
     }).ticks.map((t) => t.label);
     expect(labels).toEqual(['0/s', '50/s']);
+  });
+});
+
+describe('one of a thing', () => {
+  it('reads in the singular: the list link, a card word, a count in a text', async () => {
+    expect(pluralOf({ n: 1 })).toBe(1);
+    expect(pluralOf({ of: 1 })).toBe(1);
+    expect(pluralOf({}, 3)).toBe(3);
+    expect(pluralOf(undefined)).toBe(2);
+    const rows: PanelOf<'rows'> = {
+      id: 'queues',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      more: { key: 'integrations.rabbitmq.page.rows.all', tab: 'queues' },
+      rows: [{ id: 'orders', name: 'orders', pill: { text: { key: 'appPage.rows.fine' } } }],
+    };
+    const w = mount(StateRows, { props: { panel: rows }, ...(await plugins()) });
+    expect(w.get('[data-testid="rows-all"]').text()).toBe('1 queue →');
+  });
+});
+
+describe('a node whose own value is unknown', () => {
+  it('is drawn as tall as its ribbons, so they stay inside the card', async () => {
+    const w = mount(FlowDiagram, {
+      props: {
+        panel: {
+          ...three,
+          left: [],
+          // A topic with no "in" rate (– in) that two groups still read.
+          middle: [node('t:orders', 0, 'topic')],
+          right: [node('g:billing', 100, 'group'), node('g:audit', 43, 'group')],
+          links: [
+            { from: 't:orders', to: 'g:billing', value: 100, failed: null },
+            { from: 't:orders', to: 'g:audit', value: 43, failed: null },
+          ],
+        },
+        columns: COLUMNS,
+      },
+      ...(await plugins()),
+    });
+    const H = Number(w.get('svg').attributes('viewBox')!.split(' ')[3]);
+    const ribbons = w.findAll('[data-testid="flow-ribbon"]');
+    expect(ribbons).toHaveLength(2);
+    for (const r of ribbons) {
+      const n = (r.find('path').exists() ? r.get('path') : r)
+        .attributes('d')!
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+      expect(Math.max(...n.filter((_, i) => i % 2 === 1))).toBeLessThanOrEqual(H);
+    }
   });
 });

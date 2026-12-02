@@ -374,7 +374,7 @@
         "rows": {
           "title": "Queues",
           "note": "worst first",
-          "all": "All {n} queues",
+          "all": "1 queue | All {n} queues",
           "nobody": "no consumer",
           "busy": "consumers {pct}% busy",
           "growing": "+{n} a minute",
@@ -384,7 +384,7 @@
         "cards": {
           "title": "Everything else",
           "nodes": "Nodes",
-          "ofNodes": "of {of} nodes answering",
+          "ofNodes": "of {of} node answering | of {of} nodes answering",
           "mixed": "Versions differ: {versions}.",
           "version": "Every node runs {version}.",
           "answering": "{n} answering",

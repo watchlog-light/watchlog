@@ -51,7 +51,7 @@ export default definePage({
         },
       ],
     },
-    { kind: 'cards', id: 'cards', titleKey: `${N}.else` },
+    { kind: 'cards', id: 'cards', titleKey: `${N}.else`, subKey: 'appPage.elseSub' },
   ],
   jump: [
     { id: 'sec-flow', labelKey: `${N}.flow` },

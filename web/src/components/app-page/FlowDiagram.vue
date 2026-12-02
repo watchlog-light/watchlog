@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { bigNumber, rowRate, textValues } from '@/lib/app-page';
+import { bigNumber, pluralOf, rowRate, textValues } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Who uses what (1.6, ADR-252; the design NginxNew; three columns since 1.7): from each source on
@@ -45,7 +45,7 @@ const sides = computed<Side[]>(() =>
 const nodesOf = (side: Side): Node[] => props.panel[side] ?? [];
 
 const name = (n: Node) => (n.nameKey ? t(n.nameKey) : n.name);
-const sub = (n: Node) => t(n.text.key, n.text.values ?? {});
+const sub = (n: Node) => t(n.text.key, n.text.values ?? {}, pluralOf(n.text.values));
 const fmtValue = (v: number) => {
   const unit = props.panel.unit;
   if (unit === 'per_second') return rowRate(v);
@@ -79,21 +79,34 @@ const pathFit = (n: Node, room: number) => {
 const PAD = 21;
 const MIN_SLOT = 40;
 type Placed = { n: Node; y: number; h: number; mid: number };
+// A node is drawn at least as tall as its ribbons: a topic whose rate is unknown ("– in") still
+// has groups reading it, and a node of 0 with ribbons of 100 would scale them past the card.
+const sizes = computed(() => {
+  const into = new Map<string, number>();
+  const out = new Map<string, number>();
+  for (const l of props.panel.links) {
+    out.set(l.from, (out.get(l.from) ?? 0) + l.value);
+    into.set(l.to, (into.get(l.to) ?? 0) + l.value);
+  }
+  return { into, out };
+});
+const size = (n: Node) =>
+  Math.max(n.value || 0, sizes.value.into.get(n.id) ?? 0, sizes.value.out.get(n.id) ?? 0);
 const layout = computed(() => {
   const cols = sides.value.map(nodesOf);
-  const total = Math.max(...cols.map((c) => c.reduce((s, n) => s + n.value, 0)), 1e-9);
+  const total = Math.max(...cols.map((c) => c.reduce((s, n) => s + size(n), 0)), 1e-9);
   // One scale for every column, so a ribbon is as wide at both ends.
   const most = Math.max(...cols.map((c) => c.length));
   const H = Math.max(300, Math.min(560, 120 + 76 * most));
   const avail = H - PAD * 2;
   const k = Math.min(...cols.map((c) => (avail - 24 * Math.max(0, c.length - 1)) / total));
   const place = (nodes: Node[]): Placed[] => {
-    const used = nodes.reduce((s, n) => s + n.value * k, 0);
+    const used = nodes.reduce((s, n) => s + size(n) * k, 0);
     const gap = nodes.length > 1 ? Math.min(40, (avail - used) / (nodes.length - 1)) : 0;
     const height = used + gap * Math.max(0, nodes.length - 1);
     let y = PAD + (avail - height) / 2;
     const out = nodes.map((n) => {
-      const h = n.value * k;
+      const h = size(n) * k;
       const o = { n, y, h, mid: y + h / 2 };
       y += h + gap;
       return o;

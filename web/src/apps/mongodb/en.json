@@ -309,6 +309,9 @@
         "hero": {
           "title": "Right now",
           "ok": "Everything is answering.",
+          "okLine": "{rate} operations a second, the cache {cache} full.",
+          "okRate": "{rate} operations a second.",
+          "okMembers": "{rate} operations a second, the cache {cache} full, {up} of {n} members up.",
           "slower": "Reads are {word} times slower than usual.",
           "scanning": "One query reads a whole collection.",
           "scan": "{name} scans all of {ns} {perMin} times a minute.",
@@ -329,7 +332,7 @@
           }
         },
         "n": {
-          "ops": "operations/s",
+          "ops": "operations a second",
           "usually": "usually {usual}",
           "p95": "p95 read",
           "cache": "of the cache",
@@ -344,7 +347,7 @@
           "fine": "fine"
         },
         "queries": "Operations",
-        "queriesAll": "All {n} operation shapes",
+        "queriesAll": "1 operation shape | All {n} operation shapes",
         "causes": "Why it is slow",
         "quiet": "Nothing waits: the server is all but idle.",
         "else": "Everything else",

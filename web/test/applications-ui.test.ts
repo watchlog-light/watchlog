@@ -590,3 +590,35 @@ describe('applications lib', () => {
     ]);
   });
 });
+
+describe('Right now on the list', () => {
+  it('shows the sentence its page opens with once it is here, else the reason', async () => {
+    mockFetch({
+      'GET /api/v1/applications': { status: 200, body: { applications: APPS } },
+      'GET /api/v1/applications/discovered': { status: 200, body: { discovered: [] } },
+      'GET /api/v1/applications/right-now': {
+        status: 200,
+        body: {
+          rightNow: {
+            a1: { severity: 'ok', sentence: { key: 'integrations.redis.page.hero.healthy' } },
+          },
+        },
+      },
+    });
+    const { wrapper } = await mountPage();
+    const row = (name: string) =>
+      wrapper
+        .findAll('[data-testid="application-row"]')
+        .find((r) => r.find('.font-mono').text() === name)!;
+    expect(row('shop/redis-cache').get('[data-testid="right-now"]').text()).toBe(
+      'Everything is answering.',
+    );
+    expect(row('shop/redis-cache').find('[data-testid="reason"]').exists()).toBe(false);
+    // Not connected: no hero, its reason as before.
+    expect(row('payments/postgres').find('[data-testid="right-now"]').exists()).toBe(false);
+    expect(row('payments/postgres').get('[data-testid="reason"]').text()).toBe(
+      "Can't connect: connection refused",
+    );
+    expect(wrapper.text()).toContain('Right now');
+  });
+});

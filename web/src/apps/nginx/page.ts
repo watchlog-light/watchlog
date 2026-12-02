@@ -70,7 +70,7 @@ export default definePage({
         { kind: 'causes', id: 'causes', titleKey: `${N}.causes`, subKey: `${N}.causesSub` },
       ],
     },
-    { kind: 'cards', id: 'cards', titleKey: `${N}.else` },
+    { kind: 'cards', id: 'cards', titleKey: `${N}.else`, subKey: 'appPage.elseSub' },
   ],
   jump: [
     { id: 'sec-flow', labelKey: `${N}.flow` },

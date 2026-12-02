@@ -61,7 +61,7 @@ const router = () =>
     ],
   });
 
-async function mountPanel(panel: Panel) {
+async function mountPanel(panel: Panel, context: Record<string, unknown> = {}) {
   setActivePinia(createPinia());
   const r = router();
   await r.push('/');
@@ -69,7 +69,7 @@ async function mountPanel(panel: Panel) {
     props: { panel, window: [0, 3600] as [number, number] },
     global: {
       plugins: [createAppI18n(), r],
-      provide: { [SERVICE_PAGE as symbol]: { appId: ID, clusterId: CLUSTER } },
+      provide: { [SERVICE_PAGE as symbol]: { appId: ID, clusterId: CLUSTER, ...context } },
     },
     attachTo: document.body,
   });
@@ -129,6 +129,43 @@ describe('the statements panel', () => {
     // Nobody clearly sends it: a dash, never a guess.
     expect(rows[1]!.findAll('td').at(-1)!.text()).toBe('–');
     expect(w.get('[data-testid="statements-all"]').text()).toBe('All 50 statements →');
+  });
+});
+
+describe('a statement on the application page', () => {
+  it('opens in its drawer when the page has one, and the last columns give way when narrow', async () => {
+    const openItem = vi.fn();
+    const w = await mountPanel(
+      {
+        ...base,
+        id: 'slowest',
+        title: `${P}.statements.title`,
+        kind: 'statements',
+        shareOf: 'time',
+        full: false,
+        total: 1,
+        rows: [
+          {
+            id: '-5253',
+            text: 'UPDATE stock SET qty = qty - $1 WHERE sku = $2',
+            calls: 310,
+            mean: 1.9,
+            usual: 0.004,
+            rows: 1,
+            share: 0.61,
+            sentBy: null,
+            hint: null,
+            severity: null,
+          },
+        ],
+      } as unknown as Panel,
+      { openItem, hasItem: (tab: string) => tab === 'statement' },
+    );
+    const link = w.get('[data-testid="statement-link"]');
+    expect(link.element.tagName).toBe('BUTTON');
+    await link.trigger('click');
+    expect(openItem).toHaveBeenCalledWith('statement', '-5253');
+    expect(w.findAll('th').at(-1)!.classes()).toContain('@max-[36rem]:hidden');
   });
 });
 

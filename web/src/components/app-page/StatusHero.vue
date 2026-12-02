@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { bigNumber, sevText, textValues } from '@/lib/app-page';
+import { bigNumber, sevText, textValues, pluralOf } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // The status at the top of an application page (1.6, ADR-252; the design NginxNew): "Right
@@ -21,13 +21,17 @@ const cause = computed(() =>
   (props.panel.cause ?? []).map((c) => {
     const v = textValues(c.values);
     const name = typeof v.name === 'string' ? v.name : null;
-    const s = t(c.key, { ...v, ...(name ? { name: MARK } : {}) });
+    const s = t(c.key, { ...v, ...(name ? { name: MARK } : {}) }, pluralOf(v));
     const [before, after] = name ? s.split(MARK) : [s, ''];
     return { before: before ?? '', name, after: after ?? '' };
   }),
 );
 const sentence = computed(() =>
-  t(props.panel.sentence.key, textValues(props.panel.sentence.values)),
+  t(
+    props.panel.sentence.key,
+    textValues(props.panel.sentence.values),
+    pluralOf(props.panel.sentence.values),
+  ),
 );
 </script>
 
@@ -98,9 +102,13 @@ const sentence = computed(() =>
         ]"
         :data-testid="`hero-number-${n.id}`"
       >
-        <dt class="order-2 text-13 text-page-muted">
+        <!-- A long label ("transactions/s · usually 51") wraps rather than squeezing the
+             sentence until its buttons stack. -->
+        <dt class="order-2 max-w-[10.5rem] text-13 leading-snug text-page-muted max-lg:max-w-none">
           {{ $t(n.labelKey)
-          }}<template v-if="n.sub"> · {{ $t(n.sub.key, textValues(n.sub.values)) }}</template>
+          }}<template v-if="n.sub">
+            · {{ $t(n.sub.key, textValues(n.sub.values), pluralOf(n.sub.values)) }}</template
+          >
         </dt>
         <dd
           class="order-1 text-[38px] leading-[1.2] font-bold tracking-[-0.02em] tabular-nums max-md:text-[32px]"

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { bigNumber, sevText, textValues, TONE } from '@/lib/app-page';
+import { bigNumber, pluralOf, sevText, textValues, TONE } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Small cards for what is healthy (1.6, ADR-252; the design's "Everything else"): one big
@@ -13,7 +13,6 @@ const emit = defineEmits<{ open: [view: string] }>();
 const { t } = useI18n();
 void t;
 /** The count a sentence agrees with ("1 instance", "2 instances"). */
-const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?? v?.n ?? 2);
 </script>
 
 <template>
@@ -48,14 +47,16 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
           }}</span></span
         >
         <span
-          class="min-w-0 truncate text-[15px] leading-[1.2] font-medium text-page-muted"
+          class="line-clamp-2 min-w-0 text-[15px] leading-[1.2] font-medium text-page-muted"
           :class="c.value === null ? 'leading-[41px]' : ''"
-          :title="$t(c.words.key, textValues(c.words.values))"
-          >{{ $t(c.words.key, textValues(c.words.values)) }}</span
+          :title="$t(c.words.key, textValues(c.words.values), pluralOf(c.words.values, c.value))"
+          >{{
+            $t(c.words.key, textValues(c.words.values), pluralOf(c.words.values, c.value))
+          }}</span
         >
       </span>
       <span class="text-14 leading-[1.45] text-page-muted">{{
-        $t(c.text.key, textValues(c.text.values), plural(c.text.values))
+        $t(c.text.key, textValues(c.text.values), pluralOf(c.text.values))
       }}</span>
       <div
         v-if="c.bar.length"
@@ -78,7 +79,7 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
             aria-hidden="true"
             >●</span
           >
-          {{ $t(l.text.key, textValues(l.text.values)) }}</span
+          {{ $t(l.text.key, textValues(l.text.values), pluralOf(l.text.values)) }}</span
         >
       </div>
     </button>

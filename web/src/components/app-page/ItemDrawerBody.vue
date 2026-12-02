@@ -4,7 +4,7 @@ import type { Panel } from '@watchlog/api-types';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
-import { bigNumber, rowRate, rowSeconds, textValues } from '@/lib/app-page';
+import { bigNumber, rowRate, rowSeconds, textValues, pluralOf } from '@/lib/app-page';
 import { ownWords, type PanelOf } from '@/lib/panels';
 import type { PlotMarker } from './ChartPlot.vue';
 import DrawerChart from './DrawerChart.vue';
@@ -35,7 +35,7 @@ const causeText = computed(() => {
   if (failures.value) return null;
   const c = cause.value?.text;
   if (!c) return null;
-  const s = t(c.key, c.values ?? {});
+  const s = t(c.key, c.values ?? {}, pluralOf(c.values));
   const i = s.search(/[.:](\s|$)/);
   return i > 0 ? { lead: s.slice(0, i + 1), rest: s.slice(i + 1) } : { lead: s, rest: '' };
 });
@@ -52,7 +52,7 @@ const failureLines = computed(() =>
     // The value drawn bold: `backend` (Nginx), else `name`.
     const key = typeof v.backend === 'string' && v.backend ? 'backend' : 'name';
     const name = typeof v[key] === 'string' && v[key] ? (v[key] as string) : null;
-    const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) });
+    const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) }, pluralOf(v));
     // Bold only where the sentence names the backend.
     const parts = name && s.includes(MARK) ? s.split(MARK) : [s, ''];
     const [before, after] = parts;
@@ -149,7 +149,7 @@ function cardLines(rows: CardRow[]): string[] {
     const k = r.labelKey.split('.').pop() ?? '';
     const v = r.value;
     if (r.text)
-      return `${k === 'since' ? `${t('appPage.drawer.since')} ` : ''}${t(r.text.key, r.text.values ?? {})}`;
+      return `${k === 'since' ? `${t('appPage.drawer.since')} ` : ''}${t(r.text.key, r.text.values ?? {}, pluralOf(r.text.values))}`;
     if (v === null) return `${t(r.labelKey)} –`;
     if (typeof v === 'string') return `${t(r.labelKey)} ${v}`;
     if (r.unit === 'per_second')
@@ -216,7 +216,7 @@ function cardLines(rows: CardRow[]): string[] {
           c.name
         }}</span>
         <span class="text-13 font-semibold" :style="{ color: cardState(c.severity) }">{{
-          $t(c.state.key, c.state.values ?? {})
+          $t(c.state.key, c.state.values ?? {}, pluralOf(c.state.values))
         }}</span>
         <span
           v-for="(line, k) in cardLines(c.rows)"

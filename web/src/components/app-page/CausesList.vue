@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { clock, textValues } from '@/lib/app-page';
+import { clock, pluralOf, textValues } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Why requests fail (1.6, ADR-252; the design's causes): one proportional bar, then each
@@ -54,7 +54,7 @@ const items = computed(() =>
       // The value drawn bold: `upstream` (Nginx), else `name`.
       const key = typeof v.upstream === 'string' && v.upstream ? 'upstream' : 'name';
       const name = typeof v[key] === 'string' && v[key] ? (v[key] as string) : null;
-      const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) });
+      const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) }, pluralOf(v));
       const has = !!name && s.includes(MARK);
       const [before, after] = has ? s.split(MARK) : [s, ''];
       text = { before: before ?? '', name: has ? name : null, after: after ?? '' };
@@ -116,7 +116,7 @@ const items = computed(() =>
         >
         <span class="flex min-w-0 flex-auto flex-col gap-[3px]">
           <span class="text-[15px] font-semibold text-page-text">{{
-            $t(c.it.title.key, textValues(c.it.title.values))
+            $t(c.it.title.key, textValues(c.it.title.values), pluralOf(c.it.title.values))
           }}</span>
           <span class="text-13 leading-[1.45] text-page-muted"
             >{{ c.text.before

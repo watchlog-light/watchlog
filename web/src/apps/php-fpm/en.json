@@ -49,8 +49,8 @@
         "hero": {
           "title": "Right now",
           "n": {
-            "busy": "Busy workers",
-            "queue": "Waiting",
+            "busy": "busy workers",
+            "queue": "waiting for a worker",
             "rps": "requests a second",
             "p95": "p95"
           },

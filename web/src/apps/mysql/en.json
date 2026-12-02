@@ -127,6 +127,8 @@
         "hero": {
           "title": "Right now",
           "ok": "Everything is answering.",
+          "okLine": "{rate} statements a second, {n} of {max} connections open.",
+          "okRate": "{rate} statements a second.",
           "lock": "Writes are waiting on a lock.",
           "lockIdle": "{name} holds a row lock on {table} in a transaction open for {held}, idle since {at}.",
           "lockHeld": "{name} holds a row lock on {table} in a transaction open for {held}.",
@@ -153,7 +155,7 @@
           }
         },
         "n": {
-          "tps": "statements/s",
+          "tps": "statements a second",
           "usually": "usually {usual}",
           "mean": "mean query",
           "blocked": "waiting on a lock",
@@ -167,7 +169,7 @@
           "fine": "fine"
         },
         "queries": "Queries",
-        "queriesAll": "All {n} statements",
+        "queriesAll": "1 statement | All {n} statements",
         "causes": "Why it is slow",
         "quiet": "Nothing waits: the server is all but idle.",
         "else": "Everything else",

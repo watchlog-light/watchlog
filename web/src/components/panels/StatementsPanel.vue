@@ -14,6 +14,9 @@ import PanelLink from './PanelLink.vue';
 // ("probably missing an index on shop.events", "5× slower than usual").
 const props = defineProps<{ panel: PanelOf<'statements'> }>();
 const page = useServicePage();
+const inDrawer = computed(() => !!page.openItem && !!page.hasItem?.('statement'));
+// The full list (its own view) keeps every column; elsewhere the last two give way when narrow.
+const narrow = computed(() => (props.panel.full ? '' : '@max-[36rem]:hidden'));
 const pct = (v: number | null) =>
   v === null ? '–' : `${v < 0.01 && v > 0 ? '<1' : Math.round(v * 100)}%`;
 const rows = computed(() => props.panel.rows);
@@ -27,9 +30,14 @@ const calls = (v: number) =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <!-- In a drawer or a narrow section, rows a call and who sends it give way (36 rem) before the
+       table scrolls sideways. -->
+  <div class="@container flex flex-col gap-2">
     <div class="-mx-4 overflow-x-auto">
-      <table class="w-full text-13" :class="panel.full ? 'min-w-[52rem]' : 'min-w-[40rem]'">
+      <table
+        class="w-full text-13"
+        :class="panel.full ? 'min-w-[52rem]' : '@min-[36rem]:min-w-[40rem]'"
+      >
         <thead>
           <tr
             class="border-b border-border text-left text-11 font-medium tracking-wider whitespace-nowrap text-text-muted uppercase"
@@ -52,10 +60,10 @@ const calls = (v: number) =>
                 )
               }}
             </th>
-            <th scope="col" class="px-2 py-2 text-right font-medium">
+            <th scope="col" :class="['px-2 py-2 text-right font-medium', narrow]">
               {{ $t(panel.words?.rows ?? 'integrations.db.panels.cols.rowsPerCall') }}
             </th>
-            <th scope="col" class="px-4 py-2 font-medium">
+            <th scope="col" :class="['px-4 py-2 font-medium', narrow]">
               {{ $t('integrations.db.panels.cols.sentBy') }}
             </th>
           </tr>
@@ -78,7 +86,18 @@ const calls = (v: number) =>
                 <span v-if="r.severity && r.severity !== 'ok'" class="sr-only"
                   >{{ $t(`integrations.severity.${r.severity}`) }}:
                 </span>
+                <button
+                  v-if="inDrawer"
+                  type="button"
+                  class="min-w-0 truncate text-left font-mono text-text hover:text-primary hover:underline max-lg:min-h-11 max-lg:min-w-11 max-lg:py-3"
+                  :title="r.text"
+                  data-testid="statement-link"
+                  @click="page.openItem!('statement', r.id)"
+                >
+                  {{ r.text }}
+                </button>
                 <RouterLink
+                  v-else
                   :to="statementRoute(page.appId, r.id)"
                   class="min-w-0 truncate font-mono text-text hover:text-primary hover:underline max-lg:min-h-11 max-lg:min-w-11 max-lg:py-3"
                   :title="r.text"
@@ -117,10 +136,10 @@ const calls = (v: number) =>
             <td class="px-2 py-2 text-right whitespace-nowrap text-text tabular-nums">
               {{ pct(r.share) }}
             </td>
-            <td class="px-2 py-2 text-right whitespace-nowrap text-text tabular-nums">
+            <td :class="['px-2 py-2 text-right whitespace-nowrap text-text tabular-nums', narrow]">
               {{ r.rows === null ? '–' : formatValue(r.rows, 'count') }}
             </td>
-            <td class="max-w-[12rem] truncate px-4 py-2 whitespace-nowrap">
+            <td :class="['max-w-[12rem] truncate px-4 py-2 whitespace-nowrap', narrow]">
               <template v-if="r.sentBy">
                 <PanelLink v-if="r.sentBy.link" :link="r.sentBy.link">{{
                   r.sentBy.name

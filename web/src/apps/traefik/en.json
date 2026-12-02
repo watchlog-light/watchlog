@@ -67,7 +67,7 @@
             "rps": "requests a second",
             "r5": "5xx",
             "p95": "p95",
-            "services": "Services up"
+            "services": "services up"
           },
           "noServer": "Service {name} has no server up.",
           "noServerMany": "Service {name} and {n} more have no server up.",
@@ -136,7 +136,7 @@
         },
         "routers": {
           "title": "Routers",
-          "all": "All {n} routers",
+          "all": "1 router | All {n} routers",
           "fail": "{pct}% fail",
           "fine": "fine",
           "slow": "slow",
@@ -188,10 +188,10 @@
           "itself": "Traefik itself",
           "memoryWords": "of memory",
           "noProcess": "not known",
-          "itselfText": "CPU {cpu}; {reloads} reloads, the last {last}; {restarts} restarts.",
+          "itselfText": "CPU {cpu}; reloads: {reloads}, the last {last}; restarts: {restarts}.",
           "itselfReloadFailed": "CPU {cpu}; the last reload failed {last}.",
           "clients": "Clients",
-          "clientsWords": "addresses this hour",
+          "clientsWords": "address this hour | addresses this hour",
           "clientsText": "The busiest sends {pct}% of the requests.",
           "topClient": "busiest",
           "otherClients": "everyone else",

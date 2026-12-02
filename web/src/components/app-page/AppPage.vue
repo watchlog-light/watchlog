@@ -4,6 +4,7 @@ import type {
   AlertRuleList,
   ApplicationDetail,
   ApplicationPanels,
+  ApplicationReason,
   Panel,
 } from '@watchlog/api-types';
 import { computed, nextTick, onMounted, provide, reactive, ref, watch } from 'vue';
@@ -48,7 +49,7 @@ const props = defineProps<{
   ranges: { seconds: number; label: string }[];
 }>();
 const emit = defineEmits<{ changed: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
@@ -177,12 +178,22 @@ const views = computed(() =>
 );
 
 // Notes the hero doesn't say (a setup hint, a missing grant): small, under it.
+// A missing grant (ADR-134) in the application's own words when it has them
+// (integrations.<type>.missing.<tab>.<panel>); a one-page view has no tabs to name.
+function permissionLine(r: ApplicationReason) {
+  if (r.code !== 'needs_permission' || typeof r.facts.tab !== 'string') return null;
+  const own = `integrations.${app.value.type}.missing.${r.facts.tab.replace('/', '.')}`;
+  return {
+    key: te(own) ? own : 'appPage.needsPermission',
+    values: { missing: r.facts.missing },
+  };
+}
 const notes = computed(() =>
   props.detail.reasons
     .filter((r) => (onePage.value ? r.severity === 'info' : true) && r.code !== 'connected')
     .map((r) => ({
       severity: r.severity,
-      text: reasonLine(r, app.value.cluster, (iso) => formatDateTime(iso)),
+      text: permissionLine(r) ?? reasonLine(r, app.value.cluster, (iso) => formatDateTime(iso)),
       command: typeof r.facts.command === 'string' && r.facts.command ? r.facts.command : null,
     })),
 );
@@ -215,6 +226,7 @@ const servicePage = reactive({
   appId: '',
   clusterId: '',
   openItem,
+  hasItem: (tab: string) => tab in props.def.items,
   openTab: (tab: string) => open({ kind: 'view', tab }),
 });
 provide(SERVICE_PAGE, servicePage);

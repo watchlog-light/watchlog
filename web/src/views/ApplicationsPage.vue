@@ -2,11 +2,17 @@
 <script setup lang="ts">
 import LockedControl from '@/components/ui/LockedControl.vue';
 import { ChevronRight, Database } from '@lucide/vue';
-import type { Application, ApplicationMetrics, DiscoveredList } from '@watchlog/api-types';
+import type {
+  Application,
+  ApplicationMetrics,
+  ApplicationsRightNow,
+  DiscoveredList,
+} from '@watchlog/api-types';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
+import StatePill from '@/components/app-page/StatePill.vue';
 import AddServiceDialog from '@/components/applications/AddServiceDialog.vue';
 import DiscoveredServices from '@/components/applications/DiscoveredServices.vue';
 import MonitorDrawer from '@/components/applications/MonitorDrawer.vue';
@@ -33,6 +39,7 @@ import {
   type Family,
   type SortKey,
 } from '@/lib/applications';
+import { pluralOf, textValues } from '@/lib/app-page';
 import { formatDateTime } from '@/lib/format';
 import { formatValue } from '@/lib/units';
 import { useApplicationsStore } from '@/stores/applications';
@@ -56,11 +63,20 @@ const page = useLoader(async () => {
 // Key numbers and sparklines come from the metrics store: loaded beside the list, so a
 // slow or missing store never holds the list back.
 const metrics = useLoader(() => api<ApplicationMetrics>('/applications/metrics'));
+// "Right now" (1.7): each connected service's sentence, the one its page opens with. It needs
+// each page's data, so it comes beside the list too, and a row shows its reason until then.
+const rightNow = useLoader(() => api<ApplicationsRightNow>('/applications/right-now'));
 onMounted(() => {
   void page.load();
   void metrics.load();
+  void rightNow.load();
 });
 const rowMetrics = (id: string) => metrics.data.value?.metrics[id];
+const nowOf = (a: Application) =>
+  a.health === 'ok' || a.health === 'warning' || a.health === 'critical'
+    ? rightNow.data.value?.rightNow[a.id]
+    : undefined;
+const PILL_SEV = { critical: 'critical', warning: 'warning', ok: null, unknown: null } as const;
 
 const discovered = computed(() => page.data.value?.discovered ?? []);
 const ignored = computed(() => page.data.value?.ignored ?? []);
@@ -96,17 +112,11 @@ const reason = (a: Application) =>
   a.finding
     ? reasonLine(a.finding, a.cluster, (iso) => formatDateTime(iso))
     : reasonText(a, (iso) => formatDateTime(iso));
-const HEALTH_STYLE: Record<Application['health'], string> = {
-  ok: 'bg-ok/15 text-ok-text',
-  warning: 'bg-warning/15 text-warning-text',
-  critical: 'bg-critical/15 text-critical-text',
-  unknown: 'bg-surface-3 text-text-muted',
-};
 const REASON_STYLE: Record<Application['health'], string> = {
-  ok: 'text-text-muted',
-  warning: 'text-warning-text',
-  critical: 'text-critical-text',
-  unknown: 'text-text-muted',
+  ok: 'text-page-muted',
+  warning: 'text-page-amber',
+  critical: 'text-page-red-text',
+  unknown: 'text-page-muted',
 };
 
 // Monitor: the drawer shows what was detected and starts it (slice 4 adds the access step).
@@ -126,6 +136,7 @@ async function started() {
   monitoring.value = null;
   await page.load();
   void metrics.load();
+  void rightNow.load();
 }
 </script>
 
@@ -200,51 +211,45 @@ async function started() {
           </div>
         </div>
 
-        <section class="overflow-hidden rounded-card border border-border bg-surface-1">
+        <!-- The one-page applications' style (1.7): a panel of rows, each opening with the
+             sentence its page's hero says. -->
+        <section class="rounded-[22px] bg-page-panel px-3 py-2.5 shadow-page-panel">
           <div
             v-if="!narrow"
-            class="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,2.4fr)_minmax(0,1.4fr)_5.75rem_1.5rem] gap-4 border-b border-border px-4 py-2.5 text-11 font-medium tracking-wider text-text-muted uppercase"
+            class="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,2.6fr)_minmax(0,1.4fr)_5.75rem_1.5rem] gap-4 px-2.5 pt-2 pb-3 text-12 font-semibold tracking-[0.1em] text-page-muted uppercase"
           >
             <span>{{ $t('applications.columns.service') }}</span>
             <span>{{ $t('applications.columns.where') }}</span>
-            <span>{{ $t('applications.columns.health') }}</span>
+            <span>{{ $t('appPage.hero.now') }}</span>
             <span>{{ $t('applications.columns.metrics') }}</span>
             <span>{{ $t('applications.columns.last6h') }}</span>
             <span />
           </div>
           <ul data-testid="application-list">
-            <li
-              v-for="a in rows"
-              :key="a.id"
-              :class="[
-                'border-t border-border first:border-t-0',
-                a.health === 'critical' ? 'bg-critical/5' : '',
-              ]"
-              data-testid="application-row"
-            >
+            <li v-for="a in rows" :key="a.id" data-testid="application-row">
               <RouterLink
                 :to="{ name: 'application', params: { id: a.id } }"
                 :aria-label="$t('applications.open', { name: a.name })"
                 :class="[
-                  'hover:bg-surface-2',
+                  'rounded-[12px] hover:bg-page-raised',
                   narrow
-                    ? 'flex flex-col gap-2.5 px-4 py-3.5'
-                    : 'grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,2.4fr)_minmax(0,1.4fr)_5.75rem_1.5rem] items-center gap-4 px-4 py-3.5',
+                    ? 'flex flex-col gap-2.5 px-2.5 py-3'
+                    : 'grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,2.6fr)_minmax(0,1.4fr)_5.75rem_1.5rem] items-center gap-4 px-2.5 py-3',
                 ]"
                 data-testid="application-link"
               >
                 <span class="flex min-w-0 items-center gap-3">
                   <ServiceLogo :type="a.type" class="size-8 shrink-0" />
                   <span class="flex min-w-0 flex-col gap-0.5">
-                    <span class="truncate font-mono text-14 font-medium text-text">{{
+                    <span class="truncate font-mono text-14 font-medium text-page-text">{{
                       a.name
                     }}</span>
-                    <span class="truncate text-12 text-text-muted">
+                    <span class="truncate text-12 text-page-muted">
                       {{ $t(productText(a).key, productText(a).values) }}
                     </span>
                   </span>
                 </span>
-                <span class="flex min-w-0 items-center gap-1.5 text-13 text-text-muted">
+                <span class="flex min-w-0 items-center gap-1.5 text-13 text-page-muted">
                   <component
                     :is="KIND_LOGO[a.cluster.kind]"
                     class="size-3.5 shrink-0"
@@ -253,22 +258,38 @@ async function started() {
                   <span class="truncate">{{ whereText(a) }}</span>
                 </span>
                 <span class="flex min-w-0 flex-col items-start gap-1">
+                  <StatePill :severity="PILL_SEV[a.health]" data-testid="health">{{
+                    $t(healthKey(a))
+                  }}</StatePill>
+                  <!-- The page's own sentence once it is here, else the reason. -->
                   <span
+                    v-if="nowOf(a)"
                     :class="[
-                      'inline-flex h-5.5 items-center rounded-full px-2.5 text-12 font-semibold',
-                      HEALTH_STYLE[a.health],
+                      'text-16 leading-snug font-semibold',
+                      nowOf(a)!.severity === 'critical'
+                        ? 'text-page-red-text'
+                        : nowOf(a)!.severity === 'warning'
+                          ? 'text-page-amber'
+                          : 'text-page-text',
                     ]"
-                    data-testid="health"
-                    >{{ $t(healthKey(a)) }}</span
+                    data-testid="right-now"
+                    >{{
+                      $t(
+                        nowOf(a)!.sentence.key,
+                        textValues(nowOf(a)!.sentence.values),
+                        pluralOf(nowOf(a)!.sentence.values),
+                      )
+                    }}</span
                   >
                   <span
+                    v-else
                     :class="['text-13 leading-snug', REASON_STYLE[a.health]]"
                     data-testid="reason"
                     >{{ $t(reason(a).key, reason(a).values) }}</span
                   >
                 </span>
                 <span
-                  class="flex min-w-0 flex-col gap-0.5 text-13 text-text-muted"
+                  class="flex min-w-0 flex-col gap-0.5 text-13 text-page-muted"
                   data-testid="key-metrics"
                 >
                   <template v-if="rowMetrics(a.id)?.keyMetrics.length">
@@ -285,7 +306,7 @@ async function started() {
                       "
                     >
                       {{ $t(m.labelKey) }}
-                      <span class="font-medium text-text tabular-nums">{{
+                      <span class="font-medium text-page-text tabular-nums">{{
                         formatValue(m.value, m.unit)
                       }}</span>
                     </span>
@@ -308,7 +329,7 @@ async function started() {
                     "
                   />
                 </span>
-                <ChevronRight v-if="!narrow" class="size-4 text-text-subtle" aria-hidden="true" />
+                <ChevronRight v-if="!narrow" class="size-4 text-page-faint" aria-hidden="true" />
               </RouterLink>
             </li>
           </ul>
