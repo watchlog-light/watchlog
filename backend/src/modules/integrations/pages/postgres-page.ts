@@ -33,6 +33,7 @@ import {
   compact,
   changeBefore,
   nowLegends,
+  statementText,
   clientMarkers,
   duration,
   flowPanel,
@@ -754,7 +755,7 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
   const lock = lockStory(d);
   const items: CauseItem[] = [];
   const text = (id: string | undefined) =>
-    id ? (d.facts.get(id)?.text ?? `queryid ${id}`).slice(0, 80) : null;
+    id ? statementText(d.facts.get(id)?.text ?? `queryid ${id}`).slice(0, 80) : null;
   // Locks: who holds it and since when.
   if (share('lock') > 0)
     items.push({
