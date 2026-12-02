@@ -27,7 +27,8 @@ export const SeedServiceSchema = Type.Object(
     /** A cluster's name or id; left out, every cluster of that kind where it is found. */
     cluster: Type.Optional(Name),
     /** redis, postgres, …; checked against the integration types when applied. */
-    type: Type.String({ minLength: 1, maxLength: 32, pattern: '^[a-z]+$' }),
+    // php-fpm has a hyphen (1.7.1 refused any seed that named it).
+    type: Type.String({ minLength: 1, maxLength: 32, pattern: '^[a-z][a-z-]*$' }),
     /** As the Applications page lists it: "shop/postgres", "storefront/db". */
     name: Name,
     /** A password kept outside WatchLog (ADR-134 option c): never the password itself. */

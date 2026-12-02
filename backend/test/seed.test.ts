@@ -73,6 +73,11 @@ describe('seed file', () => {
   it('is read and checked: unreadable or invalid files name the path and the problem', async () => {
     expect(await loadSeedFile(file('ok.json', SEED))).toEqual(SEED);
     expect(await loadSeedFile(file('empty.json', {}))).toEqual({});
+    // Every integration type can be seeded, php-fpm (with its hyphen) included.
+    const fpm = {
+      services: [{ clusterKind: 'server', type: 'php-fpm', name: 'web-01/pool www' }],
+    } as Seed;
+    expect(await loadSeedFile(file('php-fpm.json', fpm))).toEqual(fpm);
     const fails = async (path: string) => {
       const err = await loadSeedFile(path).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(SeedFileError);
