@@ -555,3 +555,15 @@ describe('a byte axis', () => {
     expect(labels).toContain('64 MB');
   });
 });
+
+describe('a rate that peaks between ticks', () => {
+  it('gets a tick above its peak, never a lone "0/s"', () => {
+    const labels = plotScale([18, 20, 22, 40, 41], {
+      unit: 'per_second',
+      fromZero: true,
+      bottom: 240,
+      top: 43,
+    }).ticks.map((t) => t.label);
+    expect(labels).toEqual(['0/s', '50/s']);
+  });
+});

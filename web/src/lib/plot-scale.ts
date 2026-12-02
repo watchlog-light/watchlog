@@ -79,8 +79,9 @@ export function plotScale(
   const first = Math.ceil(lo / step) * step;
   const ticks: number[] = [];
   for (let v = first; v <= max * 1.0001 && ticks.length < 4; v += step) ticks.push(v);
-  // Whole numbers below the top: one tick above it ("0, 1" for a count that peaks at 0.4).
-  if (whole && (ticks.at(-1) ?? 0) < max) ticks.push((ticks.at(-1) ?? first - step) + step);
+  // The top tick below the peak: one tick above it, so the line never stands on a lone "0/s"
+  // and keeps room under the pills ("0, 1" for a count that peaks at 0.4; "0, 50/s" for 41/s).
+  if ((ticks.at(-1) ?? 0) < max) ticks.push((ticks.at(-1) ?? first - step) + step);
   const hi = Math.max(max, ticks.at(-1) ?? max) * 1.04;
   const y = (v: number) => o.bottom - ((v - lo) / (hi - lo || 1)) * h;
   const shown = ticks.filter((v) => v > lo || o.fromZero).slice(-3);
