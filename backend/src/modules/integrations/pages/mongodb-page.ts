@@ -67,7 +67,7 @@ import type {
 } from './types.js';
 
 const E = MG;
-const W = 'integrations.mongodb.page';
+const P = 'integrations.mongodb.page';
 const RATE = '2m';
 const HEALTHY = new Set(['PRIMARY', 'SECONDARY', 'ARBITER']);
 
@@ -272,20 +272,20 @@ function flagged(d: MgData) {
     if (scan.who)
       clients.set(scan.who, {
         severity: scanSeverity(scan),
-        key: `${W}.flow.scans`,
+        key: `${P}.flow.scans`,
         values: { perMin: scan.perMin },
       });
     if (scan.ns)
       tables.set(nsId(scan.ns), {
         severity: scanSeverity(scan),
-        key: `${W}.flow.scanned`,
+        key: `${P}.flow.scanned`,
         values: { perMin: scan.perMin },
       });
   }
   for (const f of d.facts.values()) {
     if (!f.ns || !missingIndex(E, f, new Map())) continue;
     const id = nsId(f.ns);
-    if (!tables.has(id)) tables.set(id, { severity: 'info', key: `${W}.flow.noIndex`, values: {} });
+    if (!tables.has(id)) tables.set(id, { severity: 'info', key: `${P}.flow.noIndex`, values: {} });
   }
   return { clients, tables };
 }
@@ -304,13 +304,13 @@ function numbers(d: MgData): HeroPanel['numbers'] {
   return [
     {
       id: 'ops',
-      labelKey: `${W}.n.ops`,
+      labelKey: `${P}.n.ops`,
       value: d.ops,
       unit: 'per_second',
       ...(d.opsUsual !== null && d.ops !== null
         ? {
             sub: {
-              key: `${W}.n.usually`,
+              key: `${P}.n.usually`,
               values: { usual: Math.round(d.opsUsual).toLocaleString('en-US') },
             },
           }
@@ -318,11 +318,11 @@ function numbers(d: MgData): HeroPanel['numbers'] {
     },
     {
       id: 'p95',
-      labelKey: `${W}.n.p95`,
+      labelKey: `${P}.n.p95`,
       value: d.p95,
       unit: 'seconds',
       ...(d.p95Usual !== null
-        ? { sub: { key: `${W}.n.usually`, values: { usual: ms(d.p95Usual) } } }
+        ? { sub: { key: `${P}.n.usually`, values: { usual: ms(d.p95Usual) } } }
         : {}),
       ...(d.p95 !== null && d.p95Usual && d.p95 > 2 * d.p95Usual && d.p95 - d.p95Usual > 0.005
         ? { severity: (d.p95 > 3 * d.p95Usual ? 'critical' : 'warning') as Severity }
@@ -330,7 +330,7 @@ function numbers(d: MgData): HeroPanel['numbers'] {
     },
     {
       id: 'cache',
-      labelKey: `${W}.n.cache`,
+      labelKey: `${P}.n.cache`,
       value: cp,
       unit: 'ratio',
       ...(cp !== null && cp > 0.9 ? { severity: 'warning' as Severity } : {}),
@@ -338,7 +338,7 @@ function numbers(d: MgData): HeroPanel['numbers'] {
     d.replicaSet && m.all
       ? {
           id: 'members',
-          labelKey: `${W}.n.members`,
+          labelKey: `${P}.n.members`,
           value: m.up,
           of: m.all,
           unit: 'count',
@@ -346,7 +346,7 @@ function numbers(d: MgData): HeroPanel['numbers'] {
         }
       : {
           id: 'connections',
-          labelKey: `${W}.n.connections`,
+          labelKey: `${P}.n.connections`,
           value: d.c,
           of: d.max,
           unit: 'count',
@@ -377,7 +377,7 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
     const who = scan.who ? short(scan.who) : null;
     const cause: Text[] = [
       {
-        key: change ? `${W}.hero.scanSince` : `${W}.hero.scan`,
+        key: change ? `${P}.hero.scanSince` : `${P}.hero.scan`,
         values: {
           name: who,
           ns: scan.ns,
@@ -386,15 +386,15 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
         },
       },
     ];
-    if (scan.fills) cause.push({ key: `${W}.hero.fills` });
+    if (scan.fills) cause.push({ key: `${P}.hero.fills` });
     const holder = scan.reason.links?.[0] as Link | undefined;
     return heroPanel({
       e: E,
       severity: scanSeverity(scan),
       sentence:
         x >= 2
-          ? { key: `${W}.hero.slower`, values: { x, word: times(x) } }
-          : { key: `${W}.hero.scanning` },
+          ? { key: `${P}.hero.slower`, values: { x, word: times(x) } }
+          : { key: `${P}.hero.scanning` },
       cause,
       target: 'causes',
       ...(holder ? { open: holder } : {}),
@@ -407,7 +407,7 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
       e: E,
       severity: noPrimary.severity,
       sentence: {
-        key: noPrimary.code === 'no_primary' ? `${W}.hero.noPrimary` : `${W}.hero.memberDown`,
+        key: noPrimary.code === 'no_primary' ? `${P}.hero.noPrimary` : `${P}.hero.memberDown`,
       },
       cause: [{ key: `integrations.reasons.${noPrimary.code}`, values: noPrimary.facts }],
       target: 'card-replica',
@@ -418,10 +418,10 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
     return heroPanel({
       e: E,
       severity: near.severity,
-      sentence: { key: `${W}.hero.connections` },
+      sentence: { key: `${P}.hero.connections` },
       cause: [
         {
-          key: `${W}.hero.near`,
+          key: `${P}.hero.near`,
           values: { pct: near.facts.pct ?? null, top: near.facts.top ?? null },
         },
       ],
@@ -433,7 +433,7 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
     return heroPanel({
       e: E,
       severity: cache.severity,
-      sentence: { key: `${W}.hero.cache` },
+      sentence: { key: `${P}.hero.cache` },
       cause: [{ key: `integrations.reasons.${cache.code}`, values: cache.facts }],
       target: 'card-cache',
       numbers: n,
@@ -448,14 +448,14 @@ export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
     return heroPanel({
       e: E,
       severity: first.severity,
-      sentence: { key: `${W}.hero.finding.${sentenceOf(first.code)}`, values: first.facts },
+      sentence: { key: `${P}.hero.finding.${sentenceOf(first.code)}`, values: first.facts },
       cause: [{ key: `integrations.reasons.${first.code}`, values: first.facts }],
       target,
       ...(first.links?.[0] ? { open: first.links[0] as Link } : {}),
       numbers: n,
     });
   }
-  return heroPanel({ e: E, severity: 'ok', sentence: { key: `${W}.hero.ok` }, numbers: n });
+  return heroPanel({ e: E, severity: 'ok', sentence: { key: `${P}.hero.ok` }, numbers: n });
 }
 
 /** The hero's sentence for a finding the page has no story of its own for. */
@@ -492,7 +492,7 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
   ]);
   const by = (r: typeof waits, label: string, v: string) =>
     r.find((x) => x.labels[label] === v)?.points ?? [];
-  const C = `${W}.chart`;
+  const C = P + '.chart'; // a prefix, not a key
   return {
     id: 'chart',
     title: `${C}.title`,
@@ -617,7 +617,7 @@ async function markersOf(ctx: PageContext, d: MgData): Promise<Marker[]> {
 
 export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
   const total = d.waits.total;
-  if (total < 0.05) return causesPanel(E, [], { key: `${W}.quiet` });
+  if (total < 0.05) return causesPanel(E, [], { key: `${P}.quiet` });
   const share = (w: string) => (d.waits.by[w] ?? 0) / total;
   const items: CauseItem[] = [];
   const scan = scanStory(d);
@@ -633,14 +633,14 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
     items.push({
       id: 'running',
       share: share('running'),
-      title: { key: scanning ? `${W}.why.scan.title` : `${W}.why.running.title` },
+      title: { key: scanning ? `${P}.why.scan.title` : `${P}.why.running.title` },
       text: scanning
         ? {
             key: scanning.fills
-              ? `${W}.why.scan.fills`
+              ? `${P}.why.scan.fills`
               : scanning.fields
-                ? `${W}.why.scan.fields`
-                : `${W}.why.scan.text`,
+                ? `${P}.why.scan.fields`
+                : `${P}.why.scan.text`,
             values: {
               name: scanning.who ? short(scanning.who) : null,
               ns: scanning.ns,
@@ -651,11 +651,11 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
           }
         : top
           ? {
-              key: `${W}.why.running.top`,
+              key: `${P}.why.running.top`,
               values: { name: text(top.id), pct: pct(top.share ?? 0) },
             }
-          : { key: `${W}.why.running.short` },
-      phrase: scanning ? `${W}.why.scan.phrase` : `${W}.why.running.phrase`,
+          : { key: `${P}.why.running.short` },
+      phrase: scanning ? `${P}.why.scan.phrase` : `${P}.why.running.phrase`,
       severity: scanning ? scanSeverity(scanning) : 'info',
       since: null,
       ...(scanning
@@ -671,9 +671,9 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
     items.push({
       id: 'ticket',
       share: share('ticket'),
-      title: { key: `${W}.why.ticket.title` },
-      text: { key: `${W}.why.ticket.text` },
-      phrase: `${W}.why.ticket.phrase`,
+      title: { key: `${P}.why.ticket.title` },
+      text: { key: `${P}.why.ticket.text` },
+      phrase: `${P}.why.ticket.phrase`,
       severity: share('ticket') >= 0.3 ? 'warning' : 'info',
     });
   if (share('lock') > 0) {
@@ -681,17 +681,17 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
     items.push({
       id: 'lock',
       share: share('lock'),
-      title: { key: `${W}.why.lock.title` },
+      title: { key: `${P}.why.lock.title` },
       text: txn
         ? {
-            key: `${W}.why.lock.txn`,
+            key: `${P}.why.lock.txn`,
             values: {
               name: short(clientOf(d.owners, txn.addr, txn.app).name),
               held: duration(txn.age),
             },
           }
-        : { key: `${W}.why.lock.text` },
-      phrase: `${W}.why.lock.phrase`,
+        : { key: `${P}.why.lock.text` },
+      phrase: `${P}.why.lock.phrase`,
       severity: share('lock') >= 0.3 ? 'critical' : 'warning',
     });
   }
@@ -699,18 +699,18 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
     items.push({
       id: 'flow_control',
       share: share('flow_control'),
-      title: { key: `${W}.why.flow.title` },
-      text: { key: `${W}.why.flow.text` },
-      phrase: `${W}.why.flow.phrase`,
+      title: { key: `${P}.why.flow.title` },
+      text: { key: `${P}.why.flow.text` },
+      phrase: `${P}.why.flow.phrase`,
       severity: 'warning',
     });
   if (share('other') > 0)
     items.push({
       id: 'other',
       share: share('other'),
-      title: { key: `${W}.why.other.title` },
-      text: { key: `${W}.why.other.text` },
-      phrase: `${W}.why.other.phrase`,
+      title: { key: `${P}.why.other.title` },
+      text: { key: `${P}.why.other.text` },
+      phrase: `${P}.why.other.phrase`,
       severity: 'info',
     });
   return causesPanel(E, items);
@@ -734,7 +734,7 @@ async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
       `(deriv(max(watchlog_mongodb_fs_bytes{${s}, state="used"})[7d:1h]) and max(last_over_time(watchlog_mongodb_fs_bytes{${s}, state="used"}[1h] offset 1d))) * 86400`,
     ),
   ]);
-  const C = `${W}.cards`;
+  const C = P + '.cards'; // a prefix, not a key
   const sevOf = (codes: RegExp): Severity | undefined =>
     worst(d.reasons.filter((r) => codes.test(r.code) && r.severity !== 'info'))[0]?.severity;
   const cards: SummariesPanel['cards'] = [];
@@ -908,7 +908,7 @@ async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
     ...(connSev ? { severity: connSev } : {}),
     open: 'clients',
   });
-  return { id: 'cards', title: `${W}.else`, kind: 'summaries', span: 2, state: 'ok', cards };
+  return { id: 'cards', title: `${P}.else`, kind: 'summaries', span: 2, state: 'ok', cards };
 }
 
 // ---------------------------------------------------------------------------- the page
@@ -942,17 +942,17 @@ export function mgFlow(d: MgData) {
                     key: f.tables.get(id)!.key,
                     values: { ...(f.tables.get(id)!.values ?? {}), pct: pct(v / timeTotal) },
                   }
-                : { key: `${W}.flow.table`, values: { pct: pct(v / timeTotal) } },
+                : { key: `${P}.flow.table`, values: { pct: pct(v / timeTotal) } },
               link: { kind: 'item', tab: 'table', id, name: nsOf(id) } as Link,
             }))
           : bySize.slice(0, 5).map(([id, v]) => ({
               id,
               name: nsOf(id),
               value: v,
-              text: { key: `${W}.flow.tableSize`, values: { size: bytes(v) } },
+              text: { key: `${P}.flow.tableSize`, values: { size: bytes(v) } },
               link: { kind: 'item', tab: 'table', id, name: nsOf(id) } as Link,
             })),
-      rightKey: blind(d) ? `${W}.flow.blind` : `${W}.flow.noPairs`,
+      rightKey: blind(d) ? `${P}.flow.blind` : `${P}.flow.noPairs`,
     },
   });
 }
@@ -977,12 +977,12 @@ export async function mongodbOnePage(input: PageContext): Promise<Panel[]> {
 
 const causePanel = (text: Text | null, links: Link[] = []): CausePanel => ({
   id: 'cause',
-  title: `${W}.drawer.cause`,
+  title: `${P}.drawer.cause`,
   kind: 'cause',
   span: 2,
   state: text ? 'ok' : 'empty',
   text,
-  caveat: { key: `${W}.drawer.caveat` },
+  caveat: { key: `${P}.drawer.caveat` },
   links,
 });
 
@@ -1011,7 +1011,7 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
   const mine = scan && scan.shape === id ? scan : null;
   const text: Text | null = mine
     ? {
-        key: mine.fields ? `${W}.drawer.shapeScanFields` : `${W}.drawer.shapeScan`,
+        key: mine.fields ? `${P}.drawer.shapeScanFields` : `${P}.drawer.shapeScan`,
         values: {
           fields: mine.fields ? mine.fields.split(',').join(', ') : null,
           examined: mine.examined,
@@ -1020,11 +1020,11 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
       }
     : st?.slower
       ? {
-          key: `${W}.drawer.shapeSlower`,
+          key: `${P}.drawer.shapeSlower`,
           values: { x: Math.round(st.slower), mean: ms(st.mean ?? 0), usual: ms(st.usual ?? 0) },
         }
       : idx
-        ? { key: `${W}.drawer.shapeIndex`, values: { ns: f?.ns ?? null } }
+        ? { key: `${P}.drawer.shapeIndex`, values: { ns: f?.ns ?? null } }
         : null;
   const who = mine?.reason.links?.[0] as Link | undefined;
   const per = f && (f.calls ?? 0) > 0 ? (f.examined ?? 0) / (f.calls ?? 1) : null;
@@ -1032,33 +1032,33 @@ export async function statementDrawer(input: PageContext): Promise<Panel[]> {
     ...(text ? [causePanel(text, who ? [who] : [])] : []),
     {
       id: 'numbers',
-      title: `${W}.drawer.numbers`,
+      title: `${P}.drawer.numbers`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
         {
           id: 'calls',
-          labelKey: `${W}.drawer.calls`,
+          labelKey: `${P}.drawer.calls`,
           value: st?.calls ?? null,
           unit: 'per_second',
         },
-        { id: 'mean', labelKey: `${W}.drawer.mean`, value: st?.mean ?? null, unit: 'seconds' },
-        { id: 'examined', labelKey: `${W}.drawer.examined`, value: per, unit: 'count' },
-        { id: 'share', labelKey: `${W}.drawer.share`, value: st?.share ?? null, unit: 'ratio' },
+        { id: 'mean', labelKey: `${P}.drawer.mean`, value: st?.mean ?? null, unit: 'seconds' },
+        { id: 'examined', labelKey: `${P}.drawer.examined`, value: per, unit: 'count' },
+        { id: 'share', labelKey: `${P}.drawer.share`, value: st?.share ?? null, unit: 'ratio' },
       ],
     },
     ...(hint
       ? [
           {
             id: 'index',
-            title: `${W}.drawer.indexTitle`,
+            title: `${P}.drawer.indexTitle`,
             kind: 'code' as const,
             span: 2 as const,
             state: 'ok' as const,
-            lead: { key: `${W}.drawer.indexLead` },
+            lead: { key: `${P}.drawer.indexLead` },
             code: hint,
-            foot: { key: `${W}.drawer.indexFoot` },
+            foot: { key: `${P}.drawer.indexFoot` },
           },
         ]
       : []),
@@ -1076,11 +1076,11 @@ export async function tableDrawer(input: PageContext): Promise<Panel[]> {
   const text: Text | null =
     scan && scan.ns && nsId(scan.ns) === id
       ? {
-          key: `${W}.drawer.collScanned`,
+          key: `${P}.drawer.collScanned`,
           values: { name: scan.who ? short(scan.who) : null, perMin: scan.perMin },
         }
       : flag
-        ? { key: `${W}.drawer.collNoIndex` }
+        ? { key: `${P}.drawer.collNoIndex` }
         : null;
   const flow = mgFlow(d);
   const node = flow.right.find((n) => n.id === id);
@@ -1098,13 +1098,13 @@ export async function tableDrawer(input: PageContext): Promise<Panel[]> {
     ...(text ? [causePanel(text, who ? [who] : [])] : []),
     {
       id: 'numbers',
-      title: `${W}.drawer.numbers`,
+      title: `${P}.drawer.numbers`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
-        { id: 'share', labelKey: `${W}.drawer.share`, value: share, unit: 'ratio' },
-        { id: 'size', labelKey: `${W}.drawer.size`, value: d.sizes.get(id) ?? null, unit: 'bytes' },
+        { id: 'share', labelKey: `${P}.drawer.share`, value: share, unit: 'ratio' },
+        { id: 'size', labelKey: `${P}.drawer.size`, value: d.sizes.get(id) ?? null, unit: 'bytes' },
       ],
     },
     ...base,
@@ -1135,7 +1135,7 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
   const text: Text | null =
     scan && scan.who === name
       ? {
-          key: scan.fills ? `${W}.drawer.clientScanFills` : `${W}.drawer.clientScan`,
+          key: scan.fills ? `${P}.drawer.clientScanFills` : `${P}.drawer.clientScan`,
           values: { ns: scan.ns, perMin: scan.perMin, examined: scan.examined },
         }
       : null;
@@ -1161,20 +1161,20 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
     ...(text ? [causePanel(text, link ? [link] : [])] : []),
     {
       id: 'numbers',
-      title: `${W}.drawer.numbers`,
+      title: `${P}.drawer.numbers`,
       kind: 'stat',
       span: 2,
       state: 'ok',
       tiles: [
         {
           id: 'connections',
-          labelKey: `${W}.drawer.connections`,
+          labelKey: `${P}.drawer.connections`,
           value: mine.reduce((a, r) => a + r.connections, 0),
           unit: 'count',
         },
         {
           id: 'share',
-          labelKey: `${W}.drawer.share`,
+          labelKey: `${P}.drawer.share`,
           value: flow.pairs && node && total > 0 ? node.value / total : null,
           unit: 'ratio',
         },
@@ -1182,24 +1182,24 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
     },
     {
       id: 'waits',
-      title: `${W}.drawer.clientWaits`,
+      title: `${P}.drawer.clientWaits`,
       kind: 'stack',
       span: 2,
       unit: 'count',
       state: waits.length ? 'ok' : 'empty',
       series: ['running', 'ticket', 'lock', 'flow_control', 'other'].map((w) => ({
-        nameKey: `${W}.chart.${w}`,
+        nameKey: `${P}.chart.${w}`,
         points: pointsOf(waits.find((x) => x.labels.wait === w)),
         ...(w === 'lock' ? { severity: 'critical' as Severity } : {}),
       })),
     },
     {
       id: 'statements',
-      title: `${W}.drawer.sends`,
+      title: `${P}.drawer.sends`,
       kind: 'statements',
       span: 2,
       state: sends.length ? 'ok' : 'empty',
-      note: { key: `${W}.drawer.sendsNote` },
+      note: { key: `${P}.drawer.sendsNote` },
       shareOf: 'time',
       full: true,
       total: sends.length,
@@ -1211,15 +1211,15 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
     },
     {
       id: 'transactions',
-      title: `${W}.drawer.transactions`,
+      title: `${P}.drawer.transactions`,
       kind: 'table',
       span: 2,
       state: txns.length ? 'ok' : 'empty',
-      columns: [`${W}.cols.open`, `${W}.cols.state`, `${W}.cols.member`],
+      columns: [`${P}.cols.open`, `${P}.cols.state`, `${P}.cols.member`],
       rows: txns.map((t) => ({
         cells: [
           duration(t.age),
-          t.state === 'idleSession' ? `${W}.cols.idleFor|${duration(t.idle)}` : `${W}.cols.active`,
+          t.state === 'idleSession' ? `${P}.cols.idleFor|${duration(t.idle)}` : `${P}.cols.active`,
           t.member,
         ],
         ...(t.age >= deep.TXN_LONG ? { severity: 'warning' as Severity } : {}),
@@ -1264,16 +1264,16 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
   return [
     {
       id: 'reads',
-      title: `${W}.setup.reads`,
+      title: `${P}.setup.reads`,
       kind: 'table',
       span: 2,
       state: 'ok',
-      note: { key: `${W}.setup.never` },
-      columns: [`${W}.setup.what`, `${W}.setup.state`],
+      note: { key: `${P}.setup.never` },
+      columns: [`${P}.setup.what`, `${P}.setup.state`],
       rows: rows.map((r) => ({
         cells: [
-          `${W}.setup.item.${r.what}`,
-          r.ok ? `${W}.setup.reading` : `${W}.setup.hides.${r.hide ?? r.what}`,
+          `${P}.setup.item.${r.what}`,
+          r.ok ? `${P}.setup.reading` : `${P}.setup.hides.${r.hide ?? r.what}`,
         ],
         ...(r.ok ? {} : { severity: 'warning' as Severity }),
       })),
@@ -1282,13 +1282,13 @@ export async function setupPanels(ctx: PageContext): Promise<Panel[]> {
       ? [
           {
             id: 'step',
-            title: `${W}.setup.step`,
+            title: `${P}.setup.step`,
             kind: 'code' as const,
             span: 2 as const,
             state: 'ok' as const,
-            lead: { key: `${W}.setup.lead.${!monitor ? 'monitor' : 'slowms'}` },
+            lead: { key: `${P}.setup.lead.${!monitor ? 'monitor' : 'slowms'}` },
             code: step,
-            foot: { key: `${W}.setup.foot` },
+            foot: { key: `${P}.setup.foot` },
           },
         ]
       : []),
