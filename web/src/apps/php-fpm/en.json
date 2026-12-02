@@ -122,12 +122,6 @@
         "slow": {
           "title": "Slow requests",
           "all": "All slow requests",
-          "in": {
-            "database": "waiting on the database in {fn}",
-            "network": "waiting on the network in {fn}",
-            "sleep": "sleeping in {fn}",
-            "php": "busy in PHP in {fn}"
-          },
           "kind": {
             "database": "database",
             "network": "network",
