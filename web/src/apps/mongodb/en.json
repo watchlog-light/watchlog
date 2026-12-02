@@ -375,7 +375,7 @@
           },
           "running": {
             "title": "Operations run",
-            "top": "{name} takes {pct} of the time.",
+            "top": "Of the operations' time, {name} takes the most: {pct}.",
             "short": "Operations run, reading from the cache or the disk.",
             "phrase": "$currentOp · active, no wait"
           },
@@ -430,6 +430,7 @@
         },
         "marker": {
           "event": "{title}",
+          "again": "{title} (also at {firstAt})",
           "rollout": "{name} rolled out"
         },
         "cards": {
@@ -464,8 +465,10 @@
           "cause": "Why",
           "caveat": "From MongoDB's $currentOp, slow log and serverStatus, read every 15 to 30 seconds.",
           "numbers": "In numbers",
-          "calls": "calls a second",
-          "mean": "mean time",
+          "calls": "calls a second, last 15 min",
+          "mean": "mean time, last 15 min",
+          "meanNow": "mean time now",
+          "callsNow": "calls a second now",
           "examined": "documents read for each call",
           "share": "of the database's time",
           "size": "size",
@@ -543,7 +546,7 @@
       "replica": "Replica set",
       "cache": "Cache and storage",
       "drawer": {
-        "calls": "{n} calls a second",
+        "calls": "In the last 15 min: {n} calls a second",
         "mean": "{v} a call",
         "share": "{pct}% of the time",
         "connections": "{n} connection | {n} connections",

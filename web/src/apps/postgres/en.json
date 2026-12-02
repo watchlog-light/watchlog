@@ -141,6 +141,7 @@
           "lockHeld": "{name} holds a row lock on {table} in a transaction open for {held}.",
           "lockWaiting": "{n} sessions wait on it, the longest for {longest}.",
           "after": "It began after “{change}” at {changeAt}.",
+          "afterRollout": "It began after {name} rolled out at {changeAt}.",
           "connections": "Connections are almost used up.",
           "leak": "{name} keeps {n} connections open and idle for {idle}: {pct}% of max_connections are taken.",
           "near": "{pct}% of max_connections are taken; most by {top}.",
@@ -216,7 +217,7 @@
           "cpu": {
             "title": "Queries run",
             "index": "{name} takes the most time and reads far more than it returns: probably missing an index on {table}.",
-            "top": "{name} takes {pct} of the time.",
+            "top": "Of the statements that don't wait on a lock, {name} takes the most time: {pct}.",
             "short": "Sessions run their statements.",
             "phrase": "state active · no wait event"
           },
@@ -260,6 +261,7 @@
         },
         "marker": {
           "event": "{title}",
+          "again": "{title} (also at {firstAt})",
           "rollout": "{name} rolled out",
           "lock": "{name} took the lock"
         },
@@ -295,8 +297,10 @@
           "cause": "Why",
           "caveat": "From PostgreSQL's own statistics, read every 15 to 30 seconds.",
           "numbers": "In numbers",
-          "calls": "calls a second",
-          "mean": "mean time",
+          "calls": "calls a second, last 15 min",
+          "mean": "mean time, last 15 min",
+          "meanNow": "mean time now",
+          "callsNow": "calls a second now",
           "share": "of the database's time",
           "size": "size",
           "stmtLock": "It waits on a lock: {name} holds it in a transaction open for {held}.",
@@ -378,7 +382,7 @@
       "replication": "Replication",
       "storage": "Storage",
       "drawer": {
-        "calls": "{n} calls a second",
+        "calls": "In the last 15 min: {n} calls a second",
         "mean": "{v} a call",
         "share": "{pct}% of the time",
         "connections": "{n} connection | {n} connections",

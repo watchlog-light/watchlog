@@ -11,6 +11,9 @@ function shown(page: PageData, tab: string, id: string): string | null {
   const row = page
     .panel('rows')
     ?.rows.find((r) => r.id === id && r.link?.kind === 'item' && r.link.tab === tab);
+  // A statement's row shows its table first; its link holds the whole statement, the title.
+  if (row && tab === 'statement' && row.link?.kind === 'item' && row.link.name)
+    return row.link.name;
   if (row) return row.method ? `${row.method} ${row.name}` : row.name;
   const flow = page.panel('sankey');
   const node = [...(flow?.left ?? []), ...(flow?.right ?? [])].find(
