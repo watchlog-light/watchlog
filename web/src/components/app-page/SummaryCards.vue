@@ -36,14 +36,21 @@ const plural = (v: Record<string, unknown> | undefined) => Number(v?.instances ?
       @click="emit('open', c.open)"
     >
       <span class="app-eyebrow">{{ $t(c.titleKey) }}</span>
-      <span
-        class="text-[34px] leading-[1.2] font-bold tracking-[-0.02em] tabular-nums"
-        :style="{ color: sevText(c.severity) }"
-        >{{ c.value === null ? '' : bigNumber(c.value, c.unit).n }}
-        <span class="text-[15px] font-medium tracking-normal text-page-muted">{{
-          $t(c.words.key, textValues(c.words.values))
-        }}</span></span
-      >
+      <!-- One line: the number never shrinks or wraps; its words are cut, whole in the title. -->
+      <span class="flex min-w-0 items-baseline gap-[9px]" data-testid="summary-number">
+        <span
+          v-if="c.value !== null"
+          class="shrink-0 text-[34px] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums"
+          :style="{ color: sevText(c.severity) }"
+          >{{ bigNumber(c.value, c.unit).n }}</span
+        >
+        <span
+          class="min-w-0 truncate text-[15px] leading-[1.2] font-medium text-page-muted"
+          :class="c.value === null ? 'leading-[41px]' : ''"
+          :title="$t(c.words.key, textValues(c.words.values))"
+          >{{ $t(c.words.key, textValues(c.words.values)) }}</span
+        >
+      </span>
       <span class="text-14 leading-[1.45] text-page-muted">{{
         $t(c.text.key, textValues(c.text.values), plural(c.text.values))
       }}</span>

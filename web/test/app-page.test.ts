@@ -180,9 +180,16 @@ describe('the chart', () => {
       toJSON: () => ({}),
     });
     (svg.element as SVGSVGElement).setPointerCapture = () => {};
-    // The plot is 1296 wide less the right-hand scale's 46: half-way is 625.
-    await svg.trigger('pointerdown', { button: 0, clientX: 625, pointerId: 1 });
-    await svg.trigger('pointermove', { clientX: 937.5, pointerId: 1 });
+    // The plot is 1296 wide less the value axis on the left and the right-hand scale's 46; a
+    // grid line runs from one to the other ("M<left> y H<right>").
+    const grid = /^M([\d.]+) [\d.]+ H([\d.]+)$/.exec(
+      svg.find('path[style*="--page-grid"]').attributes('d')!,
+    )!;
+    const [L, R] = [Number(grid[1]), Number(grid[2])];
+    expect(L).toBeGreaterThan(0);
+    const at = (f: number) => L + (R - L) * f;
+    await svg.trigger('pointerdown', { button: 0, clientX: at(0.5), pointerId: 1 });
+    await svg.trigger('pointermove', { clientX: at(0.75), pointerId: 1 });
     expect(w.find('[data-testid="chart-selection"]').exists()).toBe(true);
     await svg.trigger('pointerup', { pointerId: 1 });
     // Half-way to three quarters of the hour.
@@ -521,7 +528,7 @@ describe('rows, causes and cards', () => {
     ];
     const w = mount(SummaryCards, { props: { cards }, ...(await plugins()) });
     const [a, b] = w.findAll('[data-testid="summary-card"]');
-    expect(a!.text()).toContain('38% from one address');
+    expect(a!.get('[data-testid="summary-number"]').text()).toMatch(/^38%\s*from one address$/);
     expect(a!.html()).toContain('--page-amber');
     expect(b!.text()).toContain('1 instance, 8 workers');
     await b!.trigger('click');

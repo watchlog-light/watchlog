@@ -293,7 +293,12 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('hero')).toHaveAttribute('data-state', 'healthy');
     await expect(page.getByTestId('hero-sentence')).toHaveText('Everything is answering.');
     await expect(page.getByTestId('see-what-broke')).toHaveCount(0);
-    await expect(page.getByTestId('causes-quiet')).toBeVisible();
+    // Healthy has no red: "Nothing failed", or only small things (a warning at most).
+    await expect(page.getByTestId('causes')).toBeVisible();
+    await expect(page.locator('[data-testid="cause"][data-severity="critical"]')).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid="summary-card"][data-severity="critical"]'),
+    ).toHaveCount(0);
     await layoutOk(page, 'healthy page');
     await shot(page, 'healthy', width);
   });

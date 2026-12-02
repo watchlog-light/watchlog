@@ -76,7 +76,15 @@ const small = computed(() => H.value < 220);
 // Room at the top for the pills (none without markers in a small chart).
 const TOP = computed(() => (small.value ? (props.markers.length ? 30 : 8) : 0));
 const rights = computed(() => props.series.filter((s) => s.right));
-const PADL = computed(() => (props.yAxis ? 46 : 0));
+// The value axis is as wide as its longest label ("12.4 KB/s"), so a unit is never cut.
+const PADL = computed(() =>
+  props.yAxis
+    ? Math.max(
+        36,
+        Math.round(Math.max(0, ...leftScale.value.ticks.map((tk) => tk.label.length)) * 7 + 12),
+      )
+    : 0,
+);
 const PADR = computed(() => (rights.value.length ? 46 : 0));
 const plotW = computed(() => Math.max(10, W.value - PADL.value - PADR.value));
 
@@ -353,7 +361,8 @@ const tip = computed(() => {
       ? rows.filter((r) => r.s.stacked && !r.s.right).reduce((a, r) => a + (r.v ?? 0), 0)
       : null;
   const x = xOf(ts);
-  return { ts, x, rows, total, left: x > W.value - 230 ? x - 214 : x + 16 };
+  // Beside the guide, on the side with room; the box is as wide as its words.
+  return { ts, x, rows, total, flip: x > W.value * 0.55 };
 });
 const tipText = computed(() =>
   tip.value
@@ -534,23 +543,27 @@ defineExpose({ fmt });
       </svg>
       <div
         v-if="tip"
-        class="pointer-events-none absolute z-10 flex w-[198px] flex-col gap-[5px] rounded-[12px] bg-page-tooltip px-3.5 py-3 text-13 shadow-page-tooltip"
-        :style="{ left: `${(tip.left / W) * 100}%`, top: small ? '4px' : '40px' }"
+        class="pointer-events-none absolute z-10 flex w-max max-w-[min(420px,90%)] min-w-[170px] flex-col gap-[5px] rounded-[12px] bg-page-tooltip px-3.5 py-3 text-13 shadow-page-tooltip"
+        :style="{
+          left: `${(tip.x / W) * 100}%`,
+          top: small ? '4px' : '40px',
+          transform: tip.flip ? 'translateX(calc(-100% - 16px))' : 'translateX(16px)',
+        }"
         data-testid="chart-tooltip"
       >
         <span class="text-page-muted">{{ clock(tip.ts) }}</span>
-        <span v-for="r in tip.rows" :key="r.s.id" class="flex justify-between gap-3 text-page-text">
-          <span class="truncate"
+        <span v-for="r in tip.rows" :key="r.s.id" class="flex justify-between gap-4 text-page-text">
+          <span class="min-w-0 [overflow-wrap:anywhere]"
             ><span :style="{ color: TONE[r.s.tone] }">●</span> {{ r.s.name }}</span
           >
-          <span class="tabular-nums">{{ fmt(r.v, r.unit) }}</span>
+          <span class="shrink-0 whitespace-nowrap tabular-nums">{{ fmt(r.v, r.unit) }}</span>
         </span>
         <span
           v-if="tip.total !== null"
           class="flex justify-between border-t border-page-tooltip-rule pt-1.5 font-semibold text-page-text"
         >
-          <span>{{ totalLabel }}</span>
-          <span class="tabular-nums">{{ fmt(tip.total, unit) }}</span>
+          <span class="whitespace-nowrap">{{ totalLabel }}</span>
+          <span class="whitespace-nowrap tabular-nums">{{ fmt(tip.total, unit) }}</span>
         </span>
       </div>
     </template>

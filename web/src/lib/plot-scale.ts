@@ -18,6 +18,8 @@ export function tickLabel(v: number, unit: string): string {
     return v > 0 && v < 0.001 ? `${Number((v * 1000).toPrecision(1))} ms` : rowSeconds(v);
   if (unit === 'per_second') return rowRate(v);
   if (unit === 'ratio') return `${Math.round(v * 1000) / 10}%`;
+  // The axis's floor is "0 B/s", never "0.0 B/s".
+  if (v === 0) return `0${bigNumber(1, unit).u}`;
   const b = bigNumber(v, unit);
   return `${b.n}${b.u}`;
 }

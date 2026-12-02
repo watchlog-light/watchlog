@@ -6,7 +6,8 @@ import type { PanelOf } from '@/lib/panels';
 // Text to copy (1.5: Nginx's log_format line and the reload command): a line above it, the
 // code with its copy button, a line below it. A setting can sit on the side with a link to
 // change it (the client addresses kept), beside the code on wide screens and under it on
-// narrow ones. The code keeps its line breaks and wraps inside its box on a phone.
+// narrow ones. The code keeps its lines as they are: a long one (log_format) scrolls sideways
+// inside its box, never wraps (1.7), so what is copied is what is seen.
 defineProps<{ panel: PanelOf<'code'> }>();
 // A page of WatchLog's ("/settings/…") opens in place; anything else is outside.
 const internal = (href: string) => href.startsWith('/') && !href.startsWith('//');
@@ -24,7 +25,6 @@ const internal = (href: string) => href.startsWith('/') && !href.startsWith('//'
         {{ $t(panel.lead.key, panel.lead.values ?? {}) }}
       </p>
       <CodeBlock
-        wrap
         :code="panel.code"
         :label="$t('integrations.panel.codeLabel')"
         data-testid="code-block"

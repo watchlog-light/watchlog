@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The application page as one definition (1.7, docs/dev/application-page.md): definitions are
+// found by file, a section is drawn from its definition, the flow takes three columns, rows take
+// their own numbers; and the four fixes found on the Nginx page: a value axis on every chart
+// view, a tooltip as wide as its words, a card's number and words on one line, Setup's code
+// scrolling sideways.
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { defineComponent, h } from 'vue';
+import { APP_PAGES, appPageOf } from '@/apps';
+import type { PageData, SectionDef } from '@/apps/types';
+import AppSection from '@/components/app-page/AppSection.vue';
+import FlowDiagram from '@/components/app-page/FlowDiagram.vue';
+import StateRows from '@/components/app-page/StateRows.vue';
+import SummaryCards from '@/components/app-page/SummaryCards.vue';
+import ViewsChart from '@/components/app-page/ViewsChart.vue';
+import CodePanel from '@/components/panels/CodePanel.vue';
+import { panelOf } from '@/lib/app-page';
+import type { PanelOf } from '@/lib/panels';
+import { createPlugins } from './helpers';
+
+const plugins = async () => {
+  const { i18n, router, pinia } = await createPlugins('/');
+  return { global: { plugins: [i18n, router, pinia] } };
+};
+const T0 = 1_764_000_000;
+const WINDOW: [number, number] = [T0, T0 + 3600];
+const pts = (f: (i: number) => number) =>
+  Array.from({ length: 61 }, (_, i) => [T0 + i * 60, f(i)] as [number, number]);
+
+describe('definitions', () => {
+  it('are found by their file, Nginx among them, each with its items and sections', () => {
+    const nginx = appPageOf('nginx');
+    expect(nginx?.type).toBe('nginx');
+    expect(Object.keys(nginx!.items)).toEqual(['site', 'pattern', 'upstream', 'client']);
+    expect(appPageOf('no-such-type')).toBeUndefined();
+    for (const def of Object.values(APP_PAGES)) {
+      const ids = def.sections.flatMap((s) => ('pair' in s ? s.pair : [s])).map((s) => s.id);
+      // A section's DOM id is sec-<id>: one each.
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const j of def.jump) expect(j.id).toMatch(/^(sec|card)-/);
+    }
+  });
+
+  it("Nginx's drawer titles: a URL pattern without its method, an upstream as the flow names it", () => {
+    const nginx = appPageOf('nginx')!;
+    const flow = {
+      kind: 'sankey',
+      right: [{ id: 'unix:/run/php.sock', name: 'PHP-FPM', sub: '/run/php.sock' }],
+    } as unknown as PanelOf<'sankey'>;
+    const page: PageData = {
+      panels: [flow],
+      panel: (kind) => (kind === 'sankey' ? flow : undefined) as never,
+    };
+    expect(nginx.items.pattern!.title!('GET /catalog/{id}', page)).toBe('/catalog/{id}');
+    expect(nginx.items.upstream!.title!('unix:/run/php.sock', page)).toBe('PHP-FPM');
+    expect(nginx.items.upstream!.path!('unix:/run/php.sock', page)).toBe('/run/php.sock');
+  });
+});
+
+const node = (id: string, value: number, tab: string, severity?: 'critical') => ({
+  id,
+  name: id,
+  value,
+  text: { key: 'appPage.rows.fine' },
+  ...(severity ? { severity } : {}),
+  link: { kind: 'item' as const, tab, id, name: id },
+});
+const three: PanelOf<'sankey'> = {
+  id: 'flow',
+  title: 't',
+  kind: 'sankey',
+  span: 2,
+  state: 'ok',
+  unit: 'per_second',
+  pairs: true,
+  left: [node('orders-api', 30, 'client'), node('billing', 10, 'client')],
+  middle: [node('q:orders', 30, 'queue', 'critical'), node('q:billing', 10, 'queue')],
+  right: [node('c:worker', 10, 'client')],
+  links: [
+    { from: 'orders-api', to: 'q:orders', value: 30, failed: null, severity: 'critical' },
+    { from: 'billing', to: 'q:billing', value: 10, failed: null },
+    { from: 'q:billing', to: 'c:worker', value: 10, failed: null },
+  ],
+};
+const COLUMNS = {
+  left: 'appPage.flow.aria',
+  middle: 'appPage.flow.aria',
+  right: 'appPage.flow.aria',
+};
+
+describe('who uses what in three columns', () => {
+  it('draws the middle column and a ribbon on each side of it, and opens a middle node', async () => {
+    // jsdom has no layout: the box counts as the design's 1296 px.
+    const wide = mount(FlowDiagram, {
+      props: { panel: three, columns: COLUMNS },
+      ...(await plugins()),
+    });
+    expect(wide.get('[data-testid="flow"]').attributes('data-mode')).toBe('diagram');
+    expect(wide.findAll('[data-testid="flow-ribbon"]')).toHaveLength(3);
+    const middle = wide.findAll('[data-column="middle"]');
+    expect(middle).toHaveLength(2);
+    await middle[0]!.trigger('click');
+    expect(wide.emitted('open')?.[0]).toEqual(['middle', 'q:orders']);
+  });
+
+  it('is ranked lists when the data cannot say who goes where', async () => {
+    const w = mount(FlowDiagram, {
+      props: { panel: { ...three, pairs: false, links: [] }, columns: COLUMNS },
+      ...(await plugins()),
+    });
+    expect(w.get('[data-testid="flow"]').attributes('data-mode')).toBe('lists');
+    expect(w.findAll('[data-testid="flow-row"]')).toHaveLength(5);
+    expect(w.findAll('.app-eyebrow')).toHaveLength(3);
+  });
+});
+
+describe('rows with their own numbers', () => {
+  it('shows each number in its unit, the last in the row’s colour', async () => {
+    const panel: PanelOf<'rows'> = {
+      id: 'q',
+      title: 't',
+      kind: 'rows',
+      span: 1,
+      state: 'ok',
+      total: 1,
+      rows: [
+        {
+          id: 'abc',
+          name: 'SELECT … FROM orders WHERE id = ?',
+          pill: { text: { key: 'appPage.rows.fine' } },
+          severity: 'critical',
+          values: [
+            { value: 12.4, unit: 'per_second' },
+            { value: 0.84, unit: 'seconds' },
+          ],
+        },
+      ],
+    };
+    const w = mount(StateRows, { props: { panel }, ...(await plugins()) });
+    const v = w.findAll('[data-testid="state-row-value"]');
+    expect(v.map((x) => x.text())).toEqual(['12/s', '840 ms']);
+    expect(v[1]!.attributes('style')).toContain('--page-red-text');
+  });
+});
+
+describe('a section from its definition', () => {
+  it('numbers it, names it, and draws an application’s own component with the page', async () => {
+    const Own = defineComponent({
+      props: { page: { type: Object, required: true }, window: { type: Array, required: true } },
+      emits: ['open'],
+      setup(props, { emit }) {
+        return () =>
+          h(
+            'button',
+            {
+              'data-testid': 'own',
+              onClick: () => emit('open', { kind: 'item', tab: 'group', id: 'audit' }),
+            },
+            String((props.page as PageData).panels.length),
+          );
+      },
+    });
+    const def: SectionDef = {
+      kind: 'custom',
+      id: 'lag',
+      titleKey: 'appPage.chart.all',
+      component: Own,
+    };
+    const page: PageData = { panels: [], panel: (k) => panelOf([], k) as never };
+    const w = mount(AppSection, {
+      props: { def, index: '02', page, window: WINDOW, type: 'kafka', upCards: [], restCards: [] },
+      ...(await plugins()),
+    });
+    expect(w.get('section').attributes('id')).toBe('sec-lag');
+    expect(w.get('[data-testid="section-header"]').text()).toContain('02');
+    await w.get('[data-testid="own"]').trigger('click');
+    expect(w.emitted('open')?.[0]?.[0]).toEqual({ kind: 'item', tab: 'group', id: 'audit' });
+  });
+});
+
+describe('the four fixes found on the Nginx page', () => {
+  const chart: PanelOf<'chart'> = {
+    id: 'chart',
+    title: 't',
+    kind: 'chart',
+    span: 2,
+    state: 'ok',
+    markers: [],
+    views: [
+      {
+        id: 'status',
+        titleKey: 'appPage.chart.all',
+        unit: 'per_second',
+        totalKey: 'appPage.chart.all',
+        series: [
+          {
+            id: 'ok',
+            nameKey: 'appPage.chart.all',
+            tone: 'green',
+            stacked: true,
+            points: pts(() => 100),
+          },
+          {
+            id: 'bad',
+            nameKey: 'appPage.rows.fine',
+            tone: 'red',
+            stacked: true,
+            points: pts(() => 5),
+          },
+        ],
+      },
+      {
+        id: 'bandwidth',
+        titleKey: 'appPage.chart.all',
+        unit: 'bytes_per_second',
+        series: [
+          { id: 'in', nameKey: 'appPage.chart.all', tone: 'blue', points: pts((i) => 12_000 + i) },
+        ],
+      },
+    ],
+  };
+
+  it('every chart view has a value axis, wide enough for its unit', async () => {
+    for (const view of ['status', 'bandwidth']) {
+      const w = mount(ViewsChart, {
+        props: { panel: chart, view, window: WINDOW },
+        ...(await plugins()),
+      });
+      const ticks = w.findAll('[data-testid="chart-value-tick"]');
+      expect(ticks.length, view).toBeGreaterThan(1);
+      if (view === 'bandwidth') {
+        expect(ticks.some((t) => /KB\/s/.test(t.text()))).toBe(true);
+        expect(ticks.map((t) => t.text())).not.toContain('0.0 B/s');
+      }
+      w.unmount();
+    }
+  });
+
+  it('the tooltip is as wide as its words and never cuts a name or wraps a number', async () => {
+    const w = mount(ViewsChart, {
+      props: { panel: chart, view: 'status', window: WINDOW },
+      ...(await plugins()),
+      attachTo: document.body,
+    });
+    const svg = w.get('[data-testid="chart-plot"]');
+    await svg.trigger('focus');
+    await svg.trigger('keydown', { key: 'ArrowRight' });
+    const tip = w.get('[data-testid="chart-tooltip"]');
+    expect(tip.classes()).toContain('w-max');
+    expect(tip.html()).not.toContain('truncate');
+    const values = tip.findAll('.tabular-nums');
+    expect(values.length).toBeGreaterThan(1);
+    for (const v of values) expect(v.classes()).toContain('whitespace-nowrap');
+    w.unmount();
+  });
+
+  it("a card's number and its words stay on one line: the words are cut, never the number", async () => {
+    const cards: PanelOf<'summaries'>['cards'] = [
+      {
+        id: 'nginx',
+        titleKey: 'appPage.chart.all',
+        value: 0,
+        unit: 'ratio',
+        words: { key: 'appPage.rows.fail', values: { pct: 0 } },
+        text: { key: 'appPage.rows.fine' },
+        bar: [],
+        legend: [],
+        open: 'connections',
+      },
+    ];
+    const w = mount(SummaryCards, { props: { cards }, ...(await plugins()) });
+    const line = w.get('[data-testid="summary-number"]');
+    const [number, words] = line.findAll(':scope > span');
+    expect(number!.classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
+    expect(words!.classes()).toEqual(expect.arrayContaining(['truncate', 'min-w-0']));
+    expect(words!.attributes('title')).toBe(words!.text());
+  });
+
+  it("Setup's code keeps its lines and scrolls sideways", async () => {
+    const panel = {
+      id: 'format',
+      title: 't',
+      kind: 'code',
+      span: 2,
+      state: 'ok',
+      code: "log_format watchlog '$remote_addr - $request_time $upstream_response_time';",
+    } as PanelOf<'code'>;
+    const w = mount(CodePanel, { props: { panel }, ...(await plugins()) });
+    const pre = w.get('pre');
+    expect(pre.classes()).toContain('overflow-x-auto');
+    expect(pre.classes()).not.toContain('whitespace-pre-wrap');
+  });
+});

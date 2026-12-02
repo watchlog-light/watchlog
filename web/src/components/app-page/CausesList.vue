@@ -105,6 +105,7 @@ const items = computed(() =>
         :disabled="!c.it.link"
         data-testid="cause"
         :data-id="c.it.id"
+        :data-severity="c.it.severity"
         @click="emit('open', c.it.id)"
       >
         <span

@@ -119,6 +119,7 @@ onMounted(() => {
       :unit="current.unit"
       :window="window"
       :markers="panel.markers"
+      y-axis
       :total-label="current.totalKey ? $t(current.totalKey) : undefined"
       :label="$t('appPage.chart.aria', { view: $t(current.titleKey) })"
       :empty-text="current.emptyKey ? $t(current.emptyKey) : undefined"

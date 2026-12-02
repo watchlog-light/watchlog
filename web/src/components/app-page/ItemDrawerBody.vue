@@ -180,7 +180,7 @@ function cardLines(rows: CardRow[]): string[] {
         <button
           v-if="l.up"
           type="button"
-          class="ml-1 font-semibold whitespace-nowrap text-page-green-text hover:text-page-green-hover"
+          class="ml-1 font-semibold whitespace-nowrap text-page-green-text hover:text-page-green-hover max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
           data-testid="drawer-failure-upstream"
           @click="emit('open', l.up.tab, l.up.id)"
         >
