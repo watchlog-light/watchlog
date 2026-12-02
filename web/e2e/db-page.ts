@@ -168,6 +168,8 @@ export function dbPageSpec(spec: DbSpec) {
       await expect(chart.getByTestId('chart-time-tick').first()).toBeVisible();
       await expect(chart.getByTestId('chart-value-tick').first()).toBeVisible();
       const plot = chart.getByTestId('chart-plot');
+      // A long drawer puts its chart below the fold: bring it into view before pointing at it.
+      await plot.scrollIntoViewIfNeeded();
       const box = (await plot.boundingBox())!;
       await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
       const tip = chart.getByTestId('chart-tooltip');
