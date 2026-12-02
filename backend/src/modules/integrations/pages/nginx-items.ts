@@ -1051,8 +1051,13 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
         when: v(emergAt) ? ago(v(emergAt)!, ctx.now) : null,
       },
     });
-  // Setup hints: what isn't read, and what a missing variable hides.
-  const access = info.find((i) => i.labels.log === 'access' || i.labels.log === 'both');
+  // Setup hints: what isn't read, and what a missing variable hides. While the log gives no
+  // request, the page's requests and latency come from eBPF and its "not read" block says why.
+  if (!(v(total) ?? 0)) return out;
+  // Requests come from the log here, so the entry it is read by says what the log has.
+  const isAccess = (i: QuerySeries) => i.labels.log === 'access' || i.labels.log === 'both';
+  const access =
+    info.find((i) => isAccess(i) && i.labels.state === 'reading') ?? info.find(isAccess);
   if (access && access.labels.state !== 'reading')
     out.push({
       severity: 'info',
