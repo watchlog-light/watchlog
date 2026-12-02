@@ -470,6 +470,22 @@ export function heroOf(
       numbers,
     };
   const top = causes.items[0];
+  // With one pool the sentence reads the numbers beside it, so the two never disagree.
+  const allBusy = (pool: Pool): Text => ({
+    key: `${H}.allBusy`,
+    values:
+      pools.length === 1 && busy !== null
+        ? {
+            busy: Math.round(busy),
+            of: of ?? Math.round(busy + (idle ?? 0)),
+            queue: Math.round(queue ?? 0),
+          }
+        : {
+            busy: Math.round(pool.busy),
+            of: pool.limit ?? Math.round(pool.busy + pool.idle),
+            queue: Math.round(pool.queue),
+          },
+  });
   const waitLine = (pool: Pool): Text[] => {
     const d = dests.find((x) => x.pool === pool.name || x.pool === null);
     const out: Text[] = [];
@@ -503,14 +519,7 @@ export function heroOf(
       severity: 'critical',
       sentence: { key: `${H}.outOfWorkers`, values: { name: worst.name } },
       cause: [
-        {
-          key: `${H}.allBusy`,
-          values: {
-            busy: Math.round(worst.busy),
-            of: worst.limit ?? Math.round(worst.busy + worst.idle),
-            queue: Math.round(worst.queue),
-          },
-        },
+        allBusy(worst),
         ...waitLine(worst),
         ...(since ? [{ key: `${H}.since`, values: { at: since } }] : []),
       ],
@@ -519,6 +528,7 @@ export function heroOf(
       numbers,
     };
   }
+  const dWorst = worst && dests.find((x) => x.pool === worst.name || x.pool === null);
   const terminated = slow.events.terminated ?? 0;
   const crashed = (slow.events.crashed ?? 0) + (slow.events.killed ?? 0);
   if (worst?.severity === 'warning')
@@ -527,18 +537,9 @@ export function heroOf(
       kind: 'hero',
       severity: 'warning',
       sentence: { key: `${H}.nearlyOut`, values: { name: worst.name } },
-      cause: [
-        {
-          key: `${H}.allBusy`,
-          values: {
-            busy: Math.round(worst.busy),
-            of: worst.limit ?? Math.round(worst.busy + worst.idle),
-            queue: Math.round(worst.queue),
-          },
-        },
-        ...waitLine(worst),
-      ],
+      cause: [allBusy(worst), ...waitLine(worst)],
       target: 'causes',
+      ...(dWorst?.open ? { open: dWorst.open } : {}),
       numbers,
     };
   if (terminated > 0 || crashed > 0)
