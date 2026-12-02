@@ -5,8 +5,7 @@
 // or undefined. The live demo once showed "orders has no consumers since and grows…".
 import type { ApplicationReason } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
-import en from '@/i18n/en.json';
-import { createAppI18n } from '@/i18n';
+import { createAppI18n, en } from '@/i18n';
 import { reasonLine } from '@/lib/applications';
 
 const NOW = Date.UTC(2026, 10, 10, 9, 58, 30);

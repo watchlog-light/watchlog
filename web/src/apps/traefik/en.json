@@ -1,0 +1,57 @@
+{
+  "integrations": {
+    "traefik": {
+      "tabs": {
+        "overview": "Overview",
+        "services": "Services",
+        "entrypoints": "Entrypoints and TLS"
+      },
+      "panels": {
+        "summary": "At a glance",
+        "requests": "Requests/s",
+        "peak": "peak {peak}/s",
+        "errors15m": "5xx (15 min)",
+        "p95": "p95",
+        "p50Sub": "p50 {p50}",
+        "connections": "Open connections",
+        "servicesUp": "Services with a server up",
+        "certExpiry": "Soonest certificate expiry",
+        "byClass": "Requests by status class",
+        "ebpfNote": "seen on the wire by eBPF, plain HTTP only",
+        "latency": "Response time",
+        "ttfbNote": "time to the first response byte, as eBPF sees it",
+        "busiest": "Busiest services",
+        "services": "Services",
+        "routersNote": "per service: Traefik exports routers only with addRoutersLabels",
+        "errorsByService": "5xx by service",
+        "slowest": "Slowest services (p95)",
+        "byEntrypoint": "Requests by entrypoint",
+        "tlsNote": "TLS on {eps}",
+        "openConnections": "Open connections by entrypoint",
+        "certificates": "Certificates",
+        "noCertificates": "no certificate of yours: Traefik serves its default one",
+        "reloads": "Configuration reloads",
+        "reloadsInRange": "Reloads in this range",
+        "lastReload": "Last good reload",
+        "lastReloadFailed": "a reload failed {at}",
+        "reloadFailureV3": "Traefik 3 doesn't report failed reloads",
+        "col": {
+          "service": "Service",
+          "backend": "Backend",
+          "rps": "Requests/s",
+          "errors": "5xx",
+          "p95": "p95",
+          "servers": "Servers up",
+          "retries": "Retries/s",
+          "cn": "Certificate",
+          "expires": "Expires"
+        },
+        "series": {
+          "p50": "p50",
+          "p95": "p95",
+          "p99": "p99"
+        }
+      }
+    }
+  }
+}

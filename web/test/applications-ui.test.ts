@@ -4,7 +4,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Application, DiscoveredService } from '@watchlog/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import en from '@/i18n/en.json';
+import { en } from '@/i18n';
 import { reasonText, sortApplications, whereText } from '@/lib/applications';
 import { useAuthStore } from '@/stores/auth';
 import ApplicationsPage from '@/views/ApplicationsPage.vue';
@@ -573,8 +573,8 @@ describe('applications lib', () => {
     ]) {
       expect(reasons[code], code).toBeTruthy();
     }
-    const pg = (en as { integrations: { postgres: { tabs: Record<string, string> } } }).integrations
-      .postgres;
+    const pg = (en as unknown as { integrations: { postgres: { tabs: Record<string, string> } } })
+      .integrations.postgres;
     expect(Object.keys(pg.tabs)).toEqual([
       'overview',
       'connections',

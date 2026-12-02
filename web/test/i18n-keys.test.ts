@@ -29,6 +29,16 @@ function hasKey(key: string): boolean {
 }
 
 describe('i18n keys', () => {
+  it("merges every application's words without two files defining the same word", async () => {
+    const { appMessageFiles, messageClashes, mergeMessages } = await import('../src/i18n');
+    expect(Object.keys(appMessageFiles).length).toBeGreaterThanOrEqual(9);
+    expect(messageClashes).toEqual([]);
+    const clashes: string[] = [];
+    const merged = mergeMessages({ a: { b: 'x' } }, { a: { b: 'y', c: 'z' } }, '', clashes);
+    expect(clashes).toEqual(['a.b']);
+    expect(merged).toEqual({ a: { b: 'x', c: 'z' } });
+  });
+
   it('finds every key used in the source in en.json', () => {
     const used = sourceFiles(SRC).flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(KEY_USE)].map((m) => ({

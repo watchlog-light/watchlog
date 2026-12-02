@@ -5,15 +5,24 @@ import { useI18n } from 'vue-i18n';
 import { rowRate } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
-// Where requests go (1.6, ADR-252; the design NginxNew): from each source on the left to what
-// answers it on the right, ribbons as wide as their requests a second, the failing side and its
-// ribbons red, what isn't a backend grey. Hover a ribbon for its numbers; a node or a ribbon
-// opens its drawer. Under 900 px wide, or without the pairs, two lists instead.
+// Who uses what (1.6, ADR-252; the design NginxNew; three columns since 1.7): from each source on
+// the left to what answers it on the right (and, with a middle column, through it: publishers →
+// queues → consumers), ribbons as wide as their value, the failing side and its ribbons red,
+// what isn't a backend grey. Hover a ribbon for its numbers; a node or a ribbon opens its
+// drawer. Too narrow, or without honest pairs, the columns are ranked lists instead.
 type Flow = PanelOf<'sankey'>;
 type Node = Flow['left'][number];
+type Side = 'left' | 'middle' | 'right';
 
-const props = defineProps<{ panel: Flow }>();
-const emit = defineEmits<{ open: [side: 'left' | 'right', id: string] }>();
+const props = defineProps<{
+  panel: Flow;
+  /** Each column's heading (i18n keys), from the application's definition. */
+  columns: { left: string; middle?: string; right: string };
+  ribbonKey?: string;
+  failedKey?: string;
+  ariaKey?: string;
+}>();
+const emit = defineEmits<{ open: [side: Side, id: string] }>();
 const { t } = useI18n();
 
 const box = ref<HTMLDivElement | null>(null);
@@ -28,29 +37,30 @@ onMounted(() => {
   ro.observe(box.value);
 });
 onBeforeUnmount(() => ro?.disconnect());
-const asLists = computed(() => !props.panel.pairs || W.value < 852);
+const three = computed(() => !!props.panel.middle?.length);
+const asLists = computed(() => !props.panel.pairs || W.value < (three.value ? 1000 : 852));
+const sides = computed<Side[]>(() =>
+  three.value ? ['left', 'middle', 'right'] : ['left', 'right'],
+);
+const nodesOf = (side: Side): Node[] => props.panel[side] ?? [];
 
 const name = (n: Node) => (n.nameKey ? t(n.nameKey) : n.name);
 const sub = (n: Node) => t(n.text.key, n.text.values ?? {});
+const fmtValue = (v: number) =>
+  props.panel.unit === 'per_second' ? rowRate(v) : v.toLocaleString('en');
 
 const PAD = 21;
 const MIN_SLOT = 40;
+type Placed = { n: Node; y: number; h: number; mid: number };
 const layout = computed(() => {
-  const L = props.panel.left;
-  const R = props.panel.right;
-  const total = Math.max(
-    L.reduce((s, n) => s + n.value, 0),
-    R.reduce((s, n) => s + n.value, 0),
-    1e-9,
-  );
-  // One scale for both sides, so a ribbon is as wide at both ends.
-  const H = Math.max(300, Math.min(560, 120 + 76 * Math.max(L.length, R.length)));
+  const cols = sides.value.map(nodesOf);
+  const total = Math.max(...cols.map((c) => c.reduce((s, n) => s + n.value, 0)), 1e-9);
+  // One scale for every column, so a ribbon is as wide at both ends.
+  const most = Math.max(...cols.map((c) => c.length));
+  const H = Math.max(300, Math.min(560, 120 + 76 * most));
   const avail = H - PAD * 2;
-  const k = Math.min(
-    (avail - 24 * Math.max(0, L.length - 1)) / total,
-    (avail - 24 * Math.max(0, R.length - 1)) / total,
-  );
-  const place = (nodes: Node[]) => {
+  const k = Math.min(...cols.map((c) => (avail - 24 * Math.max(0, c.length - 1)) / total));
+  const place = (nodes: Node[]): Placed[] => {
     const used = nodes.reduce((s, n) => s + n.value * k, 0);
     const gap = nodes.length > 1 ? Math.min(40, (avail - used) / (nodes.length - 1)) : 0;
     const height = used + gap * Math.max(0, nodes.length - 1);
@@ -69,49 +79,70 @@ const layout = computed(() => {
     }
     return out;
   };
-  const left = place(L);
-  const right = place(R);
-  const bottom = Math.max(H, ...left.map((o) => o.mid + 26), ...right.map((o) => o.mid + 26));
-  return { left, right, k, H: bottom };
+  const left = place(nodesOf('left'));
+  const middle = three.value ? place(nodesOf('middle')) : [];
+  const right = place(nodesOf('right'));
+  const bottom = Math.max(H, ...[...left, ...middle, ...right].map((o) => o.mid + 26));
+  return { left, middle, right, k, H: bottom };
 });
 
-const x1 = computed(() => Math.round(W.value * (258 / 1296)));
-const x2 = computed(() => Math.round(W.value * (966 / 1296)));
+// Two columns: the bars end at the design's 258 and start at 966 of 1296. Three: the middle
+// bar (8 px) sits at the middle.
+const x1 = computed(() => Math.round(W.value * ((three.value ? 220 : 258) / 1296)));
+const x2 = computed(() => Math.round(W.value * ((three.value ? 1000 : 966) / 1296)));
+const xm = computed(() => Math.round(W.value * (560 / 1296)));
 
-const ribbons = computed(() => {
-  const { left, right, k } = layout.value;
-  const lPos = new Map(left.map((o, i) => [o.n.id, i]));
-  const rPos = new Map(right.map((o, i) => [o.n.id, i]));
-  const lOff = new Map(left.map((o) => [o.n.id, o.y]));
-  const rOff = new Map(right.map((o) => [o.n.id, o.y]));
-  const links = props.panel.links.filter((l) => lPos.has(l.from) && rPos.has(l.to));
+type Link = Flow['links'][number];
+type Ribbon = {
+  l: Link;
+  d: string;
+  fill: string;
+  from: Node;
+  to: Node;
+  fromSide: Side;
+  toSide: Side;
+  mid: { x: number; y: number };
+};
+/** The ribbons between two neighbouring columns; `xa` is where A's bars end, `xb` where B's start. */
+function between(
+  A: Placed[],
+  B: Placed[],
+  xa: number,
+  xb: number,
+  fromSide: Side,
+  toSide: Side,
+  outOff: Map<string, number>,
+  inOff: Map<string, number>,
+): Ribbon[] {
+  const k = layout.value.k;
+  const aPos = new Map(A.map((o, i) => [o.n.id, i]));
+  const bPos = new Map(B.map((o, i) => [o.n.id, i]));
+  const links = props.panel.links.filter((l) => aPos.has(l.from) && bPos.has(l.to));
   // Out of a source in the order of their targets, into a target in the order of the sources.
   const outOrder = [...links].sort(
-    (a, b) => lPos.get(a.from)! - lPos.get(b.from)! || rPos.get(a.to)! - rPos.get(b.to)!,
+    (a, b) => aPos.get(a.from)! - aPos.get(b.from)! || bPos.get(a.to)! - bPos.get(b.to)!,
   );
   const inOrder = [...links].sort(
-    (a, b) => rPos.get(a.to)! - rPos.get(b.to)! || lPos.get(a.from)! - lPos.get(b.from)!,
+    (a, b) => bPos.get(a.to)! - bPos.get(b.to)! || aPos.get(a.from)! - aPos.get(b.from)!,
   );
-  const ys = new Map<(typeof links)[number], { a: number; b: number }>();
+  const ys = new Map<Link, { a: number; b: number }>();
   for (const l of outOrder) {
-    const y = lOff.get(l.from)!;
-    lOff.set(l.from, y + l.value * k);
+    const y = outOff.get(l.from)!;
+    outOff.set(l.from, y + l.value * k);
     ys.set(l, { a: y, b: 0 });
   }
   for (const l of inOrder) {
-    const y = rOff.get(l.to)!;
-    rOff.set(l.to, y + l.value * k);
+    const y = inOff.get(l.to)!;
+    inOff.set(l.to, y + l.value * k);
     ys.get(l)!.b = y;
   }
-  const mx = (x1.value + x2.value) / 2;
-  const target = new Map(right.map((o) => [o.n.id, o.n]));
-  const source = new Map(left.map((o) => [o.n.id, o.n]));
+  const mx = (xa + xb) / 2;
+  const target = new Map(B.map((o) => [o.n.id, o.n]));
+  const source = new Map(A.map((o) => [o.n.id, o.n]));
   return links.map((l) => {
     const { a, b } = ys.get(l)!;
     const h = Math.max(1, l.value * k);
-    const X1 = x1.value;
-    const X2 = x2.value;
-    const d = `M${X1} ${a.toFixed(1)} C${mx} ${a.toFixed(1)},${mx} ${b.toFixed(1)},${X2} ${b.toFixed(1)} L${X2} ${(b + h).toFixed(1)} C${mx} ${(b + h).toFixed(1)},${mx} ${(a + h).toFixed(1)},${X1} ${(a + h).toFixed(1)} Z`;
+    const d = `M${xa} ${a.toFixed(1)} C${mx} ${a.toFixed(1)},${mx} ${b.toFixed(1)},${xb} ${b.toFixed(1)} L${xb} ${(b + h).toFixed(1)} C${mx} ${(b + h).toFixed(1)},${mx} ${(a + h).toFixed(1)},${xa} ${(a + h).toFixed(1)} Z`;
     const to = target.get(l.to)!;
     const from = source.get(l.from)!;
     const fill =
@@ -120,11 +151,21 @@ const ribbons = computed(() => {
         : to.muted
           ? 'var(--page-ribbon-grey)'
           : 'var(--page-ribbon)';
-    return { l, d, fill, from, to, mid: { x: mx, y: (a + b) / 2 + h / 2 } };
+    return { l, d, fill, from, to, fromSide, toSide, mid: { x: mx, y: (a + b) / 2 + h / 2 } };
   });
+}
+const ribbons = computed<Ribbon[]>(() => {
+  const { left, middle, right } = layout.value;
+  const offs = (list: Placed[]) => new Map(list.map((o) => [o.n.id, o.y]));
+  if (!three.value)
+    return between(left, right, x1.value, x2.value, 'left', 'right', offs(left), offs(right));
+  return [
+    ...between(left, middle, x1.value, xm.value - 4, 'left', 'middle', offs(left), offs(middle)),
+    ...between(middle, right, xm.value + 4, x2.value, 'middle', 'right', offs(middle), offs(right)),
+  ];
 });
 
-const barColor = (n: Node, side: 'left' | 'right') =>
+const barColor = (n: Node, side: Side) =>
   n.severity === 'critical'
     ? 'var(--page-red)'
     : n.severity === 'warning'
@@ -142,30 +183,29 @@ const subColor = (n: Node) =>
       : 'var(--page-muted)';
 
 const hover = ref<number | null>(null);
+const pctOf = (l: Link) => {
+  const share = l.failed !== null && l.value > 0 ? l.failed / l.value : null;
+  return share === null ? null : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`;
+};
 const tip = computed(() => {
   if (hover.value === null) return null;
   const r = ribbons.value[hover.value];
   if (!r) return null;
-  const share = r.l.failed !== null && r.l.value > 0 ? r.l.failed / r.l.value : null;
-  return {
-    ...r,
-    rate: rowRate(r.l.value),
-    pct: share === null ? null : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`,
-  };
+  return { ...r, rate: fmtValue(r.l.value), pct: props.failedKey ? pctOf(r.l) : null };
 });
-const ribbonLabel = (r: (typeof ribbons.value)[number]) =>
-  t('appPage.flow.ribbon', {
+const ribbonLabel = (r: Ribbon) =>
+  t(props.ribbonKey ?? 'appPage.flow.ribbon', {
     from: name(r.from),
     to: name(r.to),
-    rate: rowRate(r.l.value),
+    rate: fmtValue(r.l.value),
     pct: r.l.failed !== null && r.l.value > 0 ? ((r.l.failed / r.l.value) * 100).toFixed(1) : '0',
   });
 const openable = (n: Node) => !!n.link;
 function openRibbon(i: number) {
   const r = ribbons.value[i];
   if (!r) return;
-  if (openable(r.to)) emit('open', 'right', r.to.id);
-  else if (openable(r.from)) emit('open', 'left', r.from.id);
+  if (openable(r.to)) emit('open', r.toSide, r.to.id);
+  else if (openable(r.from)) emit('open', r.fromSide, r.from.id);
 }
 </script>
 
@@ -177,12 +217,12 @@ function openRibbon(i: number) {
     :data-mode="asLists ? 'lists' : 'diagram'"
   >
     <p v-if="panel.note" class="mb-4 text-13 text-page-muted">{{ $t(panel.note.key) }}</p>
-    <div v-if="asLists" class="grid gap-6 md:grid-cols-2">
-      <div v-for="side in ['left', 'right'] as const" :key="side" class="flex flex-col">
-        <span class="app-eyebrow mb-2 px-2.5">{{ $t(`appPage.flow.${side}`) }}</span>
+    <div v-if="asLists" :class="['grid gap-6 md:grid-cols-2', three ? 'xl:grid-cols-3' : '']">
+      <div v-for="side in sides" :key="side" class="flex min-w-0 flex-col">
+        <span class="app-eyebrow mb-2 px-2.5">{{ $t(columns[side] ?? columns.right) }}</span>
         <component
           :is="openable(n) ? 'button' : 'div'"
-          v-for="n in side === 'left' ? panel.left : panel.right"
+          v-for="n in nodesOf(side)"
           :key="n.id"
           :type="openable(n) ? 'button' : undefined"
           class="flex items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left hover:bg-page-raised"
@@ -212,7 +252,7 @@ function openRibbon(i: number) {
         width="100%"
         :height="layout.H"
         role="group"
-        :aria-label="$t('appPage.flow.aria')"
+        :aria-label="$t(ariaKey ?? 'appPage.flow.aria')"
         class="block overflow-visible"
       >
         <path
@@ -269,6 +309,51 @@ function openRibbon(i: number) {
             text-anchor="end"
             font-size="13"
             :style="{ fill: subColor(o.n) }"
+          >
+            {{ sub(o.n) }}
+          </text>
+        </g>
+        <g
+          v-for="o in layout.middle"
+          :key="`m-${o.n.id}`"
+          :class="openable(o.n) ? 'cursor-pointer' : ''"
+          :tabindex="openable(o.n) ? 0 : undefined"
+          :role="openable(o.n) ? 'button' : undefined"
+          :aria-label="`${name(o.n)}, ${sub(o.n)}`"
+          data-testid="flow-node"
+          data-column="middle"
+          @click="openable(o.n) && emit('open', 'middle', o.n.id)"
+          @keydown.enter.prevent="openable(o.n) && emit('open', 'middle', o.n.id)"
+        >
+          <rect
+            :x="xm - 4"
+            :y="o.y"
+            width="8"
+            :height="Math.max(3, o.h)"
+            rx="3"
+            :style="{ fill: barColor(o.n, 'middle') }"
+          />
+          <!-- Over the ribbons: a halo in the panel's colour keeps the words readable. -->
+          <text
+            :x="xm + 18"
+            :y="o.mid - 2"
+            font-size="15"
+            font-weight="600"
+            paint-order="stroke"
+            stroke-width="5"
+            stroke-linejoin="round"
+            style="fill: var(--page-text); stroke: var(--page-panel)"
+          >
+            {{ name(o.n) }}
+          </text>
+          <text
+            :x="xm + 18"
+            :y="o.mid + 17"
+            font-size="13"
+            paint-order="stroke"
+            stroke-width="5"
+            stroke-linejoin="round"
+            :style="{ fill: subColor(o.n), stroke: 'var(--page-panel)' }"
           >
             {{ sub(o.n) }}
           </text>
@@ -332,8 +417,8 @@ function openRibbon(i: number) {
         >
         <span class="whitespace-nowrap text-page-muted tabular-nums"
           >{{ tip.rate
-          }}<template v-if="tip.pct">
-            · {{ $t('appPage.flow.failed', { pct: tip.pct }) }}</template
+          }}<template v-if="tip.pct && failedKey">
+            · {{ $t(failedKey, { pct: tip.pct }) }}</template
           ></span
         >
       </div>

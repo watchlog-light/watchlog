@@ -117,15 +117,20 @@ export function panelOf<K extends Panel['kind']>(
  */
 export type DrawerRef = { kind: 'item'; tab: string; id: string } | { kind: 'view'; tab: string };
 
-export const ITEM_TABS = ['site', 'pattern', 'upstream', 'client'] as const;
-
-export function parseDrawer(open: unknown, tab: unknown): DrawerRef | null {
+/**
+ * `items`: the item tabs of the application's definition (Nginx: site, pattern, upstream,
+ * client); anything else before a colon is a view's name.
+ */
+export function parseDrawer(
+  open: unknown,
+  tab: unknown,
+  items: readonly string[] = [],
+): DrawerRef | null {
   const o = typeof open === 'string' ? open : '';
   const colon = o.indexOf(':');
   if (colon > 0) {
     const t = o.slice(0, colon);
-    if ((ITEM_TABS as readonly string[]).includes(t))
-      return { kind: 'item', tab: t, id: o.slice(colon + 1) };
+    if (items.includes(t)) return { kind: 'item', tab: t, id: o.slice(colon + 1) };
   }
   if (o) return { kind: 'view', tab: o };
   if (typeof tab === 'string' && tab && tab !== 'overview') return { kind: 'view', tab };

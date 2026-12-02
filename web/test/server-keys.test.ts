@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import en from '../src/i18n/en.json';
+import { en } from '../src/i18n';
 
 const BACKEND = fileURLToPath(new URL('../../backend/src/modules/', import.meta.url));
 const read = (path: string) => readFileSync(BACKEND + path, 'utf8');

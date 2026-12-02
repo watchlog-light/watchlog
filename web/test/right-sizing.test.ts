@@ -8,7 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import RightSizingCard from '@/components/rightsizing/RightSizingCard.vue';
 import RightSizingPanel from '@/components/rightsizing/RightSizingPanel.vue';
-import en from '@/i18n/en.json';
+import { en } from '@/i18n';
 import { hintLines, period } from '@/lib/rightsizing';
 import { mockFetch } from './fetch-mock';
 import { createPlugins } from './helpers';

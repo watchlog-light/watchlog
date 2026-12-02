@@ -1,0 +1,125 @@
+{
+  "integrations": {
+    "mysql": {
+      "tabs": {
+        "overview": "Overview",
+        "connections": "Connections",
+        "queries": "Queries",
+        "locks": "Locks",
+        "storage": "InnoDB",
+        "replication": "Replication"
+      },
+      "panels": {
+        "summary": "At a glance",
+        "connections": "Connections",
+        "connectionsPct": "Connections",
+        "ofMax": "of {max}",
+        "qps": "Queries/s",
+        "slowQueries": "Slow queries/s",
+        "bufferPoolHit": "Buffer pool hit",
+        "replicationLag": "Replication lag",
+        "notReplica": "not a replica",
+        "longestQuery": "Longest query",
+        "connectionsOverTime": "Connections",
+        "maxConnections": "max_connections",
+        "statementsByType": "Statements by type",
+        "slowest": "Slowest statements (mean)",
+        "statementsNote": "from performance_schema's digest summary; text only with query text on, as the server normalizes it (values are ?)",
+        "threads": "Threads connected and running",
+        "byClient": "Connections by client",
+        "limits": "Limits",
+        "maxUsed": "Most connections at once (Max_used_connections)",
+        "aborted": "Aborted and refused connections",
+        "rows": "Rows by operation",
+        "duration": "Statement latency",
+        "fromHistogram": "from the server's statement histogram (events_statements_histogram_global)",
+        "byStatementMean": "by statement mean: MariaDB keeps no statement histogram",
+        "tmpAndScans": "Temporary tables on disk and full scans",
+        "topQueries": "Top statements by total time",
+        "rowLockWaits": "Row lock waits",
+        "rowLockTime": "Time spent waiting for row locks",
+        "rowLockTimeNote": "seconds of waiting per second, summed over sessions",
+        "blocking": "Blocking right now",
+        "blockingNote": "clients by workload or container; the table, never the locked row",
+        "deadlocks": "Deadlocks",
+        "bufferPool": "Buffer pool",
+        "pagesWithData": "Pages with data",
+        "pagesDirty": "Dirty pages",
+        "diskReads": "Buffer pool reads from disk",
+        "redo": "Redo log written",
+        "largestTables": "Largest tables",
+        "tablesEstimate": "estimate from InnoDB's persistent statistics (mysql.innodb_table_stats), refreshed by ANALYZE TABLE",
+        "replicaThreads": "Replica threads",
+        "replicaLag": "Replica lag",
+        "lagLine": "30 s",
+        "notReplicaNote": "This server isn't a replica. Each replica is monitored on its own: a source doesn't know its replicas' lag.",
+        "perfSchemaOff": "performance_schema is off: set performance_schema=ON in the server's configuration and restart it.",
+        "grant": "Grant {grant} to WatchLog's user.",
+        "cols": {
+          "query": "Statement",
+          "mean": "Mean",
+          "calls1h": "Calls (1 h)",
+          "total": "Total time",
+          "examinedPerCall": "Rows examined per call",
+          "waiting": "Waiting",
+          "table": "Table",
+          "for": "For",
+          "blockedBy": "Blocked by",
+          "openFor": "Its transaction open for",
+          "member": "Member",
+          "source": "Source",
+          "io": "IO thread",
+          "sql": "SQL thread",
+          "lastError": "Last error"
+        },
+        "series": {
+          "connections": "Connections",
+          "select": "SELECT",
+          "insert": "INSERT",
+          "update": "UPDATE",
+          "delete": "DELETE",
+          "other": "Other",
+          "connected": "Connected",
+          "running": "Running",
+          "aborted": "Aborted connects",
+          "refused": "Refused at max_connections",
+          "read": "Read",
+          "inserted": "Inserted",
+          "updated": "Updated",
+          "deleted": "Deleted",
+          "tmpDisk": "Temporary tables on disk",
+          "fullScans": "Full scans",
+          "waits": "Waits",
+          "waitTime": "Waiting",
+          "deadlocks": "Deadlocks",
+          "diskReads": "Reads from disk",
+          "redo": "Redo"
+        }
+      },
+      "missing": {
+        "overview": {
+          "slowest": "Turn performance_schema on to see statements: performance_schema=ON in the server's configuration, then restart it."
+        },
+        "queries": {
+          "top": "Turn performance_schema on to see statements: performance_schema=ON in the server's configuration, then restart it.",
+          "clients": "MariaDB keeps no statement history by default: --performance-schema-consumer-events-statements-history=ON (a restart) shows who sends each statement."
+        },
+        "waits": {
+          "by-statement": "MariaDB doesn't record each session's running statement by default: --performance-schema-consumer-events-statements-current=ON (a restart) shows which statements wait."
+        },
+        "locks": {
+          "blocking": "WatchLog's user needs {missing} to see who blocks whom."
+        },
+        "storage": {
+          "tables": "Grant {missing} to WatchLog's user to see the largest tables."
+        },
+        "replication": {
+          "status": "Grant {missing} to WatchLog's user to read the replica's status."
+        },
+        "tables": {
+          "indexes": "Index statistics need {missing}."
+        }
+      }
+    }
+  }
+}

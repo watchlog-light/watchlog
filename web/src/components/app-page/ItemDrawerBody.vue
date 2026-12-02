@@ -49,8 +49,10 @@ const MARK = '\u0000';
 const failureLines = computed(() =>
   (failures.value?.items ?? []).map((it) => {
     const v = it.text.values ?? {};
-    const name = typeof v.backend === 'string' && v.backend ? v.backend : null;
-    const s = t(it.text.key, { ...v, ...(name ? { backend: MARK } : {}) });
+    // The value drawn bold: `backend` (Nginx), else `name`.
+    const key = typeof v.backend === 'string' && v.backend ? 'backend' : 'name';
+    const name = typeof v[key] === 'string' && v[key] ? (v[key] as string) : null;
+    const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) });
     // Bold only where the sentence names the backend.
     const parts = name && s.includes(MARK) ? s.split(MARK) : [s, ''];
     const [before, after] = parts;
@@ -118,16 +120,16 @@ function rowsOf(p: PanelOf<'table'>) {
       name: method ? name.slice(sp + 1) : name,
       pill: failing
         ? {
-            text: t('integrations.nginx.page.urls.fail', { pct: parseFloat(r5 as string) }),
+            text: t('appPage.rows.fail', { pct: parseFloat(r5 as string) }),
             sev: r.severity ?? 'warning',
           }
         : giving
           ? {
-              text: t('integrations.nginx.page.urls.giveUp', { pct: parseFloat(r499 as string) }),
+              text: t('appPage.rows.giveUp', { pct: parseFloat(r499 as string) }),
               sev: 'warning' as const,
             }
           : iR5 >= 0
-            ? { text: t('integrations.nginx.page.urls.fine'), sev: null }
+            ? { text: t('appPage.rows.fine'), sev: null }
             : null,
       rate:
         iRps >= 0 && typeof r.cells[iRps] === 'number'

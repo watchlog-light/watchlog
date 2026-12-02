@@ -9,7 +9,12 @@ import type { PanelOf } from '@/lib/panels';
 // cause as its share, a title in plain words, one sentence and the error log's own words in
 // faint mono. When nothing fails: one calm line, no empty chart.
 type Causes = PanelOf<'causes'>;
-const props = defineProps<{ panel: Causes; window: [number, number] }>();
+const props = defineProps<{
+  panel: Causes;
+  window: [number, number];
+  /** A cause's short name in the "everything else" line, from the application's definition. */
+  shortKey: (id: string) => string;
+}>();
 const emit = defineEmits<{ open: [id: string] }>();
 const { t } = useI18n();
 
@@ -40,14 +45,16 @@ const items = computed(() =>
         .filter(Boolean);
       text = {
         before: t('appPage.causes.rest', {
-          list: ids.map((c) => t(`integrations.nginx.page.causes.${c}.short`)).join(', '),
+          list: ids.map((c) => t(props.shortKey(c))).join(', '),
         }),
         name: null,
         after: '',
       };
     } else {
-      const name = typeof v.upstream === 'string' && v.upstream ? v.upstream : null;
-      const s = t(it.text.key, { ...v, ...(name ? { upstream: MARK } : {}) });
+      // The value drawn bold: `upstream` (Nginx), else `name`.
+      const key = typeof v.upstream === 'string' && v.upstream ? 'upstream' : 'name';
+      const name = typeof v[key] === 'string' && v[key] ? (v[key] as string) : null;
+      const s = t(it.text.key, { ...v, ...(name ? { [key]: MARK } : {}) });
       const has = !!name && s.includes(MARK);
       const [before, after] = has ? s.split(MARK) : [s, ''];
       text = { before: before ?? '', name: has ? name : null, after: after ?? '' };

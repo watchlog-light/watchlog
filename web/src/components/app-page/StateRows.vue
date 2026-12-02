@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { rowRate, rowSeconds, sevText } from '@/lib/app-page';
+import { bigNumber, rowRate, rowSeconds, sevText } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 import SparkLine from './SparkLine.vue';
 import StatePill from './StatePill.vue';
 
 // Rows with a state, worst first (1.6, ADR-252; the design's URLs): a short word, the name,
-// a pill ("31% fail", "fine"), the rate, the p95 and a sparkline; each opens its drawer, and
-// "All N …" opens the whole list.
-const props = defineProps<{ panel: PanelOf<'rows'> }>();
+// a pill ("31% fail", "fine"), the rate and the p95 (or up to three numbers in their own units)
+// and a sparkline; each opens its drawer, and "All N …" opens the whole list.
+type Row = PanelOf<'rows'>['rows'][number];
+const props = defineProps<{ panel: PanelOf<'rows'>; noneKey?: string }>();
 const emit = defineEmits<{ open: [id: string]; all: [] }>();
 const { t } = useI18n();
 const spark = (s: string | undefined) =>
@@ -20,12 +21,29 @@ const spark = (s: string | undefined) =>
       : 'var(--page-neutral)';
 void props;
 void t;
+/** A number in its unit, as a row says it: "12/s", "840 ms", "31%", "1.2 GB". */
+function cell(v: { value: number | null; unit: string }): string {
+  if (v.value === null) return '–';
+  if (v.unit === 'per_second') return rowRate(v.value);
+  if (v.unit === 'seconds') return rowSeconds(v.value);
+  const b = bigNumber(v.value, v.unit === 'bytes' ? 'bytes_per_second' : v.unit);
+  return v.unit === 'bytes' ? `${b.n}${b.u.replace('/s', '')}` : `${b.n}${b.u}`;
+}
+const values = (r: Row) =>
+  (r.values ?? []).map((v, i, all) => ({
+    text: cell(v),
+    color: sevText(
+      v.severity ?? (i === all.length - 1 ? r.severity : undefined),
+      i === all.length - 1 ? 'var(--page-text)' : 'var(--page-muted)',
+    ),
+    last: i === all.length - 1,
+  }));
 </script>
 
 <template>
   <div class="rounded-[18px] bg-page-panel px-3 py-2.5 shadow-page-panel" data-testid="state-rows">
     <p v-if="!panel.rows.length" class="px-2.5 py-3 text-14 text-page-muted">
-      {{ $t('appPage.rows.none') }}
+      {{ $t(noneKey ?? 'appPage.rows.none') }}
     </p>
     <button
       v-for="r in panel.rows"
@@ -48,14 +66,29 @@ void t;
       <StatePill :severity="r.pill.severity">{{
         $t(r.pill.text.key, r.pill.text.values ?? {})
       }}</StatePill>
-      <span class="w-16 shrink-0 text-right text-14 text-page-muted tabular-nums max-md:hidden">{{
-        rowRate(r.rate)
-      }}</span>
-      <span
-        class="w-[62px] shrink-0 text-right text-14 tabular-nums"
-        :style="{ color: sevText(r.severity) }"
-        >{{ rowSeconds(r.p95) }}</span
-      >
+      <template v-if="r.values">
+        <span
+          v-for="(v, i) in values(r)"
+          :key="i"
+          :class="[
+            'w-16 shrink-0 text-right text-14 whitespace-nowrap tabular-nums',
+            v.last ? '' : 'max-md:hidden',
+          ]"
+          :style="{ color: v.color }"
+          data-testid="state-row-value"
+          >{{ v.text }}</span
+        >
+      </template>
+      <template v-else>
+        <span class="w-16 shrink-0 text-right text-14 text-page-muted tabular-nums max-md:hidden">{{
+          rowRate(r.rate ?? null)
+        }}</span>
+        <span
+          class="w-[62px] shrink-0 text-right text-14 tabular-nums"
+          :style="{ color: sevText(r.severity) }"
+          >{{ rowSeconds(r.p95 ?? null) }}</span
+        >
+      </template>
       <SparkLine :points="r.spark ?? []" :color="spark(r.severity)" class="max-lg:hidden" />
     </button>
     <button

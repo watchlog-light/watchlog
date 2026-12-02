@@ -8,7 +8,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api } from '@/api/client';
 import ServiceAlerts from '@/components/applications/ServiceAlerts.vue';
 import CausePanel from '@/components/causes/CausePanel.vue';
-import NginxPage from '@/components/app-page/NginxPage.vue';
+import AppPage from '@/components/app-page/AppPage.vue';
+import { appPageOf } from '@/apps';
 import SettingsDrawer from '@/components/applications/SettingsDrawer.vue';
 import ServicePanel from '@/components/panels/ServicePanel.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -143,12 +144,14 @@ const notFound = computed(
   () => page.error.value instanceof ApiError && page.error.value.status === 404,
 );
 
-// The Nginx page draws itself on one scroll (1.6, ADR-252) and loads its own sections.
-const onePage = computed(
-  () =>
-    page.data.value?.application.type === 'nginx' &&
-    page.data.value.application.reason.code !== 'paused',
-);
+// An application with a page on one scroll draws it with its definition (1.6, ADR-252; 1.7:
+// web/src/apps/<type>/page.ts) and loads its own sections; a paused one keeps the tabs' page.
+const onePageDef = computed(() => {
+  const d = page.data.value;
+  if (!d?.page.onePage || d.application.reason.code === 'paused') return null;
+  return appPageOf(d.application.type) ?? null;
+});
+const onePage = computed(() => !!onePageDef.value);
 const loadPanels = () => (onePage.value ? Promise.resolve() : panels.load());
 onMounted(async () => {
   await page.load();
@@ -324,7 +327,13 @@ async function resume() {
     <SkeletonDetailHeader v-if="page.skeleton.value" :label="$t('common.loading')" />
 
     <template v-else-if="app && onePage">
-      <NginxPage :detail="page.data.value!" :range="range" :ranges="ranges" @changed="page.load" />
+      <AppPage
+        :detail="page.data.value!"
+        :def="onePageDef!"
+        :range="range"
+        :ranges="ranges"
+        @changed="page.load"
+      />
     </template>
     <template v-else-if="app">
       <header class="flex flex-wrap items-start justify-between gap-4">

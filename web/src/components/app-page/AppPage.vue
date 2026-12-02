@@ -18,6 +18,7 @@ import ComboBox from '@/components/ui/ComboBox.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import { ServiceLogo } from '@/components/ui/serviceLogos';
 import { useLoader } from '@/composables/useLoader';
+import type { AppPageDef, ItemDef, PageData, SectionDef } from '@/apps/types';
 import { clock, drawerParam, panelOf, parseDrawer, type DrawerRef } from '@/lib/app-page';
 import { healthKey, productText, reasonLine, serviceMapLink } from '@/lib/applications';
 import { formatDateTime } from '@/lib/format';
@@ -25,25 +26,24 @@ import type { PanelOf } from '@/lib/panels';
 import { linkRoute, type PanelLink } from '@/lib/service-links';
 import { SERVICE_PAGE } from '@/lib/service-page';
 import AppDrawer from './AppDrawer.vue';
-import CausesList from './CausesList.vue';
-import FlowDiagram from './FlowDiagram.vue';
+import AppSection from './AppSection.vue';
 import ItemDrawerBody from './ItemDrawerBody.vue';
 import JumpPills from './JumpPills.vue';
-import SectionHeader from './SectionHeader.vue';
 import SortableTable from './SortableTable.vue';
-import StateRows from './StateRows.vue';
 import StatePill from './StatePill.vue';
 import StatusHero from './StatusHero.vue';
-import SummaryCards from './SummaryCards.vue';
 import ViewsChart from './ViewsChart.vue';
 
-// The Nginx page on one scroll (1.6, ADR-252; the designs NginxNew and NginxDrawer): the header
-// with the site, the range, Alerts and Setup; the status; the chart and its views (drag to zoom
-// every section); the section pills; where requests go; the URLs and why they fail; everything
-// else. Every row, ribbon and card opens a drawer whose address can be linked (?open=); the
-// earlier tabs open as wide drawers, so nothing they showed is lost.
+// An application's page on one scroll (1.6, ADR-252; the designs NginxNew and NginxDrawer; one
+// definition per application since 1.7, docs/dev/application-page.md): the header with the
+// filter, the range, Alerts and Setup; the status; the chart and its views (drag to zoom every
+// section); the section pills; the numbered sections the definition names. Every row, ribbon
+// and card opens a drawer whose address can be linked (?open=); the earlier tabs open as wide
+// drawers, so nothing they showed is lost. Nothing here is about one application: what is,
+// is in web/src/apps/<type>/.
 const props = defineProps<{
   detail: ApplicationDetail;
+  def: AppPageDef;
   range: number;
   ranges: { seconds: number; label: string }[];
 }>();
@@ -83,14 +83,36 @@ const page = useLoader(() =>
 onMounted(page.load);
 watch([() => props.range, site, zoom, id], () => void page.load());
 const panels = computed(() => page.data.value?.panels ?? []);
+/** What the definition's functions and the sections read. */
+const pageData = computed<PageData>(() => {
+  const list = panels.value;
+  return {
+    panels: list,
+    panel: (kind, pid) =>
+      (pid ? list.find((p) => p.kind === kind && p.id === pid) : panelOf(list, kind)) as never,
+  };
+});
 const hero = computed(() => panelOf(panels.value, 'hero'));
 const chart = computed(() => panelOf(panels.value, 'chart'));
-const flow = computed(() => panelOf(panels.value, 'sankey'));
-const urls = computed(() => panelOf(panels.value, 'rows'));
-const causes = computed(() => panelOf(panels.value, 'causes'));
 const cards = computed(() => panelOf(panels.value, 'summaries'));
-/** Without the logs (ingress-nginx's metrics, or eBPF): the Overview's panels. */
+/** No sections from this source (Nginx without its logs): the Overview's panels. */
 const onePage = computed(() => !!hero.value);
+
+// The sections in order, numbered 01, 02, …; a pair sits side by side on wide screens.
+type Row =
+  | { pair: false; s: SectionDef; n: string }
+  | { pair: true; s: [SectionDef, SectionDef]; n: [string, string] };
+const sectionRows = computed<Row[]>(() => {
+  let i = 0;
+  const num = () => String(++i).padStart(2, '0');
+  return props.def.sections.map((x) =>
+    'pair' in x
+      ? { pair: true, s: x.pair, n: [num(), num()] as [string, string] }
+      : { pair: false, s: x, n: num() },
+  );
+});
+const allSections = computed(() => props.def.sections.flatMap((x) => ('pair' in x ? x.pair : [x])));
+const itemTabs = computed(() => Object.keys(props.def.items));
 // A card with a critical finding moves up beside the cause; amber ones stay, amber.
 const upCards = computed(() => (cards.value?.cards ?? []).filter((c) => c.severity === 'critical'));
 const restCards = computed(() =>
@@ -166,7 +188,12 @@ const notes = computed(() =>
 );
 
 // ---- Drawers -------------------------------------------------------------------------
-const drawer = computed<DrawerRef | null>(() => parseDrawer(route.query.open, route.query.tab));
+const drawer = computed<DrawerRef | null>(() =>
+  parseDrawer(route.query.open, route.query.tab, itemTabs.value),
+);
+const itemDef = computed<ItemDef | null>(() =>
+  drawer.value?.kind === 'item' ? (props.def.items[drawer.value.tab] ?? null) : null,
+);
 const navList = ref<string[]>([]);
 function open(d: DrawerRef, siblings?: string[]) {
   if (siblings) navList.value = siblings;
@@ -181,14 +208,8 @@ const drawerOpen = computed({
     if (!v) close();
   },
 });
-const ITEM_KIND: Record<string, string> = {
-  site: 'site',
-  pattern: 'pattern',
-  upstream: 'upstream',
-  client: 'client',
-};
 function openItem(tab: string, item: string) {
-  open({ kind: 'item', tab: ITEM_KIND[tab] ?? tab, id: item });
+  open({ kind: 'item', tab, id: item });
 }
 const servicePage = reactive({
   appId: '',
@@ -212,13 +233,39 @@ const siblings = computed<string[]>(() => {
   if (!d) return [];
   if (navList.value.length) return navList.value;
   if (d.kind === 'view') return CARD_VIEWS.value;
-  if (d.tab === 'pattern') return (urls.value?.rows ?? []).map((r) => `pattern:${r.id}`);
-  if (d.tab === 'upstream')
-    return (flow.value?.right ?? []).filter((n) => n.link).map((n) => `upstream:${n.id}`);
-  if (d.tab === 'site')
-    return (flow.value?.left ?? []).filter((n) => n.link).map((n) => `site:${n.id}`);
+  // The section the item is listed in: a rows section's rows, a flow column's nodes.
+  for (const s of allSections.value) {
+    if (s.kind === 'rows' && s.item === d.tab)
+      return (pageData.value.panel('rows', s.panel)?.rows ?? []).map((r) => `${d.tab}:${r.id}`);
+    if (s.kind === 'flow')
+      for (const side of ['left', 'middle', 'right'] as const)
+        if (s.open[side] === d.tab)
+          return (pageData.value.panel('sankey', s.panel)?.[side] ?? [])
+            .filter((n) => n.link)
+            .map((n) => `${d.tab}:${n.id}`);
+  }
   return [];
 });
+/** The flow node an item is, when a flow column opens its tab. */
+function flowNode(tab: string, nodeId: string) {
+  for (const s of allSections.value)
+    if (s.kind === 'flow')
+      for (const side of ['left', 'middle', 'right'] as const)
+        if (s.open[side] === tab) {
+          const n = pageData.value.panel('sankey', s.panel)?.[side]?.find((x) => x.id === nodeId);
+          if (n) return n;
+        }
+  return null;
+}
+/** The row an item is, when a rows section opens its tab. */
+function rowOf(tab: string, rowId: string) {
+  for (const s of allSections.value)
+    if (s.kind === 'rows' && s.item === tab) {
+      const r = pageData.value.panel('rows', s.panel)?.rows.find((x) => x.id === rowId);
+      if (r) return r;
+    }
+  return null;
+}
 const CARD_VIEWS = computed(() => (cards.value?.cards ?? []).map((c) => c.open));
 function step(d: number) {
   const cur = drawer.value;
@@ -269,55 +316,31 @@ const drawerTitle = computed(() => {
     const tab = props.detail.page.tabs.find((x) => x.id === d.tab);
     return tab ? t(tab.title) : d.tab === 'connection' ? t('appPage.header.setup') : d.tab;
   }
-  if (d.tab === 'pattern') {
-    const sp = d.id.indexOf(' ');
-    return sp > 0 ? d.id.slice(sp + 1) : d.id;
-  }
-  // An upstream as the flow names it (a socket by what listens there, 1.6.1).
-  if (d.tab === 'upstream') return flow.value?.right.find((n) => n.id === d.id)?.name ?? d.id;
-  return d.id;
+  if (itemDef.value?.title) return itemDef.value.title(d.id, pageData.value);
+  const node = flowNode(d.tab, d.id);
+  if (node) return node.nameKey ? t(node.nameKey) : node.name;
+  return rowOf(d.tab, d.id)?.name ?? d.id;
 });
-/** A socket's path, said under the drawer's title. */
+/** Faint mono words before the subtitle (a socket's path). */
 const drawerPath = computed(() => {
   const d = drawer.value;
-  return d?.kind === 'item' && d.tab === 'upstream'
-    ? (flow.value?.right.find((n) => n.id === d.id)?.sub ?? null)
+  return d?.kind === 'item' && itemDef.value?.path
+    ? itemDef.value.path(d.id, pageData.value)
     : null;
 });
 const drawerEyebrow = computed(() => {
   const d = drawer.value;
   if (!d) return '';
-  return d.kind === 'item' ? t(`integrations.nginx.item.${d.tab}`) : t('appPage.drawer.view');
+  return d.kind === 'item' && itemDef.value
+    ? t(itemDef.value.eyebrowKey)
+    : t('appPage.drawer.view');
 });
-/** "610 requests a second · 11% 5xx · p95 840 ms · 3 servers", from the item's own tiles. */
-const drawerSub = computed(() => {
-  const tiles =
-    (drawerPanels.value.find((p) => p.kind === 'stat') as PanelOf<'stat'> | undefined)?.tiles ?? [];
-  const get = (k: string) => tiles.find((x) => x.id === k)?.value;
-  const parts: string[] = [];
-  const rps = get('rps');
-  if (typeof rps === 'number')
-    parts.push(
-      t('appPage.drawer.rps', {
-        n: rps >= 10 ? Math.round(rps).toLocaleString('en') : Math.round(rps * 10) / 10,
-      }),
-    );
-  const r5 = get('5xx');
-  if (typeof r5 === 'number' && r5 > 0)
-    parts.push(t('appPage.drawer.r5', { pct: Math.round(r5 * 1000) / 10 }));
-  const p95 = get('p95');
-  if (typeof p95 === 'number')
-    parts.push(
-      t('appPage.drawer.p95', {
-        v: p95 >= 1 ? `${Math.round(p95 * 10) / 10} s` : `${Math.round(p95 * 1000)} ms`,
-      }),
-    );
-  const servers = (
-    drawerPanels.value.find((p) => p.kind === 'cards') as PanelOf<'cards'> | undefined
-  )?.items.length;
-  if (servers) parts.push(t('appPage.drawer.servers', { n: servers }, servers));
-  return parts.join(' · ');
-});
+/** The line under an item's title, in the definition's words. */
+const drawerSub = computed(() =>
+  drawer.value?.kind === 'item' && props.def.drawerSub
+    ? props.def.drawerSub(drawerPanels.value, t as never)
+    : '',
+);
 /** The workload behind the item, for the green button. */
 const workload = computed<PanelLink | null>(() => {
   for (const p of drawerPanels.value) {
@@ -332,12 +355,9 @@ const workload = computed<PanelLink | null>(() => {
       if (c && (c.kind === 'workload' || c.kind === 'container')) return c as PanelLink;
     }
   }
-  // The application listening on a socket (PHP-FPM), when it is monitored (1.6.1).
+  // The application behind a flow node (PHP-FPM behind a socket), when it is monitored (1.6.1).
   const d = drawer.value;
-  const node =
-    d?.kind === 'item' && d.tab === 'upstream'
-      ? flow.value?.right.find((n) => n.id === d.id)
-      : null;
+  const node = d?.kind === 'item' ? flowNode(d.tab, d.id) : null;
   if (node?.app) return node.app as PanelLink;
   return null;
 });
@@ -349,34 +369,12 @@ function go(l: PanelLink) {
 const heroOpen = () => hero.value?.open && go(hero.value.open as PanelLink);
 
 const pills = ref<InstanceType<typeof JumpPills> | null>(null);
-const SECTION: Record<string, string> = {
-  causes: 'sec-causes',
-  urls: 'sec-urls',
-  flow: 'sec-flow',
-  cards: 'sec-cards',
-};
+/** "See what broke": the hero's target is a section's id, or an element's. */
 function see(target: string) {
-  pills.value?.go(SECTION[target] ?? target);
+  const ids = new Set(allSections.value.map((x) => x.id));
+  pills.value?.go(ids.has(target) ? `sec-${target}` : target);
 }
-const jump = computed(() => [
-  { id: 'sec-flow', label: t('appPage.nginx.flow') },
-  { id: 'sec-urls', label: t('appPage.nginx.urls') },
-  { id: 'sec-causes', label: t('appPage.nginx.causes') },
-  { id: 'card-clients', label: t('appPage.nginx.clients') },
-  { id: 'card-nginx', label: t('appPage.nginx.itself') },
-]);
-function openFlow(side: 'left' | 'right', nodeId: string) {
-  const list = side === 'left' ? flow.value?.left : flow.value?.right;
-  const tab = side === 'left' ? 'site' : 'upstream';
-  open(
-    { kind: 'item', tab, id: nodeId },
-    (list ?? []).filter((n) => n.link).map((n) => `${tab}:${n.id}`),
-  );
-}
-function openCause(causeId: string) {
-  const l = causes.value?.items.find((x) => x.id === causeId)?.link;
-  if (l && l.kind === 'item') open({ kind: 'item', tab: l.tab, id: l.id });
-}
+const jump = computed(() => props.def.jump.map((j) => ({ id: j.id, label: t(j.labelKey) })));
 // Keep the page where it was when a drawer closes after a reload with ?open=.
 watch(drawer, async (d, before) => {
   if (!d && before) await nextTick();
@@ -386,7 +384,9 @@ watch(drawer, async (d, before) => {
 <template>
   <div
     class="app-page -m-4 flex min-h-full flex-col gap-[22px] bg-page-bg px-10 pt-[26px] pb-10 text-page-text max-md:px-4 max-md:pt-5 md:-m-6"
-    data-testid="nginx-page"
+    data-testid="app-page"
+    :data-app="def.type"
+    data-app-page
   >
     <header class="flex flex-wrap items-center gap-3.5">
       <span
@@ -522,75 +522,33 @@ watch(drawer, async (d, before) => {
         @reset="setQuery({ from: undefined, to: undefined })"
       />
 
-      <section
-        id="sec-flow"
-        class="flex [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
-        aria-labelledby="h-flow"
-      >
-        <SectionHeader
-          id="h-flow"
-          index="01"
-          :title="$t('appPage.nginx.flow')"
-          :subtitle="$t('appPage.nginx.flowSub')"
-          :hint="$t('appPage.nginx.flowHint')"
+      <template v-for="(r, i) in sectionRows" :key="i">
+        <div v-if="r.pair" class="grid items-start gap-[22px] lg:grid-cols-2">
+          <AppSection
+            v-for="(s, k) in r.s"
+            :key="s.id"
+            :def="s"
+            :index="r.n[k]!"
+            :page="pageData"
+            :window="window"
+            :type="app.type"
+            :up-cards="upCards"
+            :rest-cards="restCards"
+            @open="open"
+          />
+        </div>
+        <AppSection
+          v-else
+          :def="r.s"
+          :index="r.n"
+          :page="pageData"
+          :window="window"
+          :type="app.type"
+          :up-cards="upCards"
+          :rest-cards="restCards"
+          @open="open"
         />
-        <FlowDiagram v-if="flow" :panel="flow" @open="openFlow" />
-      </section>
-
-      <div class="grid items-start gap-[22px] lg:grid-cols-2">
-        <section
-          id="sec-urls"
-          class="flex min-w-0 [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
-          aria-labelledby="h-urls"
-        >
-          <SectionHeader
-            id="h-urls"
-            index="02"
-            :title="$t('appPage.nginx.urls')"
-            :subtitle="$t('appPage.nginx.urlsSub')"
-          />
-          <StateRows
-            v-if="urls"
-            :panel="urls"
-            @open="
-              (r) =>
-                open(
-                  { kind: 'item', tab: 'pattern', id: r },
-                  urls!.rows.map((x) => `pattern:${x.id}`),
-                )
-            "
-            @all="open({ kind: 'view', tab: 'urls' })"
-          />
-        </section>
-        <section
-          id="sec-causes"
-          class="flex min-w-0 [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
-          aria-labelledby="h-causes"
-        >
-          <SectionHeader
-            id="h-causes"
-            index="03"
-            :title="$t('appPage.nginx.causes')"
-            :subtitle="$t('appPage.nginx.causesSub')"
-          />
-          <CausesList v-if="causes" :panel="causes" :window="window" @open="openCause" />
-          <SummaryCards
-            v-if="upCards.length"
-            :cards="upCards"
-            class="!grid-cols-1"
-            @open="(v) => open({ kind: 'view', tab: v })"
-          />
-        </section>
-      </div>
-
-      <section
-        id="sec-cards"
-        class="flex [scroll-margin-top:calc(var(--app-bar-h,64px)+8px)] flex-col gap-3.5"
-        aria-labelledby="h-cards"
-      >
-        <SectionHeader id="h-cards" index="04" :title="$t('appPage.nginx.else')" />
-        <SummaryCards :cards="restCards" @open="(v) => open({ kind: 'view', tab: v })" />
-      </section>
+      </template>
     </template>
 
     <!-- Every view the tabs had (1.5), one click away: nothing they showed is lost. -->
@@ -692,6 +650,17 @@ watch(drawer, async (d, before) => {
         role="status"
         :aria-label="$t('common.loading')"
       />
+      <component
+        :is="itemDef.body"
+        v-else-if="drawer.kind === 'item' && itemDef?.body"
+        :panels="drawerPanels"
+        :window="window"
+        :alerting="alerting"
+        :markers="chart?.markers ?? []"
+        :self="`${drawer.tab}:${drawer.id}`"
+        @open="openItem"
+        @zoom="onZoom"
+      />
       <ItemDrawerBody
         v-else-if="drawer.kind === 'item'"
         :panels="drawerPanels"
@@ -777,7 +746,7 @@ watch(drawer, async (d, before) => {
           data-testid="drawer-alert"
           @click="alerting = !alerting"
         >
-          {{ $t(`appPage.drawer.alertOn.${drawer.tab}`) }}
+          {{ $t(itemDef?.alertKey ?? 'appPage.drawer.alert') }}
         </button>
       </template>
     </AppDrawer>

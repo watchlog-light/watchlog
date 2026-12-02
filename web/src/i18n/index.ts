@@ -17,11 +17,54 @@ const eeMessages = Object.values(
   }),
 ).reduce<Record<string, unknown>>((all, m) => ({ ...all, ...m.default }), {});
 
-export const en = {
+type Tree = { [k: string]: string | Tree };
+
+/**
+ * `b`'s words added into `a`, deeply. A word both have is a mistake (two files would fight
+ * over it): it is reported, and `a`'s stays.
+ */
+export function mergeMessages(a: Tree, b: Tree, path = '', clashes: string[] = []): Tree {
+  const out: Tree = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const here = path ? `${path}.${k}` : k;
+    const mine = out[k];
+    if (mine === undefined) out[k] = v;
+    else if (typeof mine === 'object' && typeof v === 'object')
+      out[k] = mergeMessages(mine, v, here, clashes);
+    else clashes.push(here);
+  }
+  return out;
+}
+
+/**
+ * Each application's own words (web/src/apps/<type>/en.json, docs/dev/application-page.md):
+ * its page, its tabs and panels (`integrations.<type>`), and any reason, metric name or
+ * default alert it adds (`integrations.reasons.<code>`, …), merged into the shared words.
+ * Adding an application adds a file; nobody edits a shared section for it.
+ */
+export const appMessageFiles: Record<string, Tree> = Object.fromEntries(
+  Object.entries(import.meta.glob<{ default: Tree }>('../apps/*/en.json', { eager: true })).map(
+    ([path, m]) => [path, m.default],
+  ),
+);
+/** Words two files both define: a test keeps this empty. */
+export const messageClashes: string[] = [];
+
+const base = {
   ...eeMessages,
   ...enFile,
   causes: { ...enFile.causes, headline: HEADLINES },
-} as typeof enFile & { causes: typeof enFile.causes & { headline: typeof HEADLINES } };
+} as unknown as Tree;
+
+export const en = Object.values(appMessageFiles).reduce<Tree>(
+  (all, file) => mergeMessages(all, file, '', messageClashes),
+  base,
+) as unknown as typeof enFile & {
+  causes: typeof enFile.causes & { headline: typeof HEADLINES };
+  // The applications' words (apps/*/en.json): read by key, like the rest.
+  integrations: typeof enFile.integrations & Record<string, Tree>;
+  appPage: typeof enFile.appPage & Record<string, Tree>;
+};
 
 export type MessageSchema = typeof en;
 

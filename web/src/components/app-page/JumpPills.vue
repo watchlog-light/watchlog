@@ -33,8 +33,7 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
 function measure() {
   if (!scroller || !bar.value) return;
   top.value = -parseFloat(getComputedStyle(scroller).paddingTop || '0');
-  const page =
-    bar.value.closest<HTMLElement>('[data-testid="nginx-page"]') ?? bar.value.parentElement;
+  const page = bar.value.closest<HTMLElement>('[data-app-page]') ?? bar.value.parentElement;
   page?.style.setProperty('--app-bar-h', `${Math.round(bar.value.offsetHeight)}px`);
 }
 function spy() {

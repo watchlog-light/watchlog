@@ -32,7 +32,7 @@ export interface PlotSeries {
 }
 export interface PlotMarker {
   at: number;
-  kind: 'rollout' | 'reload';
+  kind: 'rollout' | 'reload' | 'event';
   text: { key: string; values?: Record<string, unknown> };
   severity?: string;
 }
@@ -222,7 +222,8 @@ const pills = computed(() => {
       y: (small.value ? 2 : 6) + row * 32,
       label,
       hidden,
-      red: m.kind === 'rollout' && (m.severity === 'critical' || m.severity === 'warning'),
+      // A rollout or an event that went wrong is red; a reload never is.
+      red: m.kind !== 'reload' && (m.severity === 'critical' || m.severity === 'warning'),
     };
   });
 });

@@ -3,7 +3,7 @@
 // ("*-*-* *:09,39:00", "Mon..Fri *-*-* 18:00:00") and cron's five fields ("09,39 * * * *") read
 // the same way: "Every hour at :09 and :39", "Weekdays at 18:00". What it can't put in words
 // comes back as `raw`, shown in monospace; the expression is always the tooltip.
-import en from '@/i18n/en.json';
+import { en } from '@/i18n';
 
 export interface Words {
   key: string;

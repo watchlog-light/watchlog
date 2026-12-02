@@ -1,0 +1,43 @@
+{
+  "integrations": {
+    "php-fpm": {
+      "tabs": {
+        "requests": "Requests"
+      },
+      "panels": {
+        "summary": "At a glance",
+        "workers": "Workers",
+        "queue": "Requests waiting for a worker",
+        "requests": "Requests/s",
+        "duration": "Request time",
+        "durationNote": "each worker's current or last request, from the status page",
+        "reached": "Out of workers",
+        "memory": "Largest request's memory",
+        "maxActive": "Most workers busy at once (since start)",
+        "series": {
+          "active": "busy",
+          "idle": "idle",
+          "queue": "waiting",
+          "requests": "requests/s",
+          "p95": "p95",
+          "max": "slowest",
+          "reached": "pm.max_children reached",
+          "slow": "slow requests",
+          "memory": "memory",
+          "maxActive": "busy at most"
+        }
+      },
+      "tiles": {
+        "busy": "Busy workers",
+        "busyShare": "Busy",
+        "queue": "Waiting",
+        "rps": "Requests/s",
+        "reached": "Out of workers (24 h)",
+        "slow": "Slow requests (24 h)"
+      },
+      "missing": {
+        "overview": "The pool's status page is off. Add pm.status_path = /status to the pool's configuration (and pm.status_listen = 127.0.0.1:9001 when the pool listens on a socket), then reload PHP-FPM."
+      }
+    }
+  }
+}

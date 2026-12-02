@@ -1,0 +1,339 @@
+{
+  "integrations": {
+    "redis": {
+      "tabs": {
+        "overview": "Overview",
+        "memory": "Memory",
+        "commands": "Commands",
+        "clients": "Clients",
+        "persistence": "Persistence",
+        "streams": "Streams",
+        "replication": "Replication",
+        "prefix": "Key prefix",
+        "command": "Command",
+        "group": "Stream group"
+      },
+      "panels": {
+        "summary": "At a glance",
+        "memory": "Memory",
+        "memoryPct": "Memory",
+        "ofMax": "of {max} ({pct} %)",
+        "noMax": "no maxmemory set",
+        "hitRate": "Hit rate",
+        "ops": "Commands/s",
+        "peak": "peak {peak}/s",
+        "clients": "Clients",
+        "blocked": "{n} blocked",
+        "evicted24h": "Evicted, 24 h",
+        "keys": "Keys",
+        "withTtl": "{pct} % with a TTL",
+        "memoryOverTime": "Memory used",
+        "maxmemory": "maxmemory",
+        "hitsMisses": "Hits and misses",
+        "slowlog": "Slow log",
+        "slowlogNote": "normalised: command and key prefix, no values",
+        "cols": {
+          "command": "Command",
+          "duration": "Duration",
+          "client": "Client",
+          "member": "Member",
+          "when": "When",
+          "prefix": "Key prefix",
+          "share": "Share of memory",
+          "keys": "Keys",
+          "withTtl": "With a TTL",
+          "growth2h": "Growth, 2 h",
+          "type": "Type",
+          "key": "Key",
+          "size": "Size",
+          "elements": "Elements",
+          "callsPerSecond": "Calls /s",
+          "mean": "Mean",
+          "p50": "p50",
+          "p99": "p99",
+          "p999": "p99.9",
+          "failures": "Failures /s",
+          "sentBy": "Sent by",
+          "connections": "Connections",
+          "blocked": "Blocked",
+          "subscribed": "Subscribed",
+          "idle": "Idle",
+          "outputBuffer": "Output buffer",
+          "opened": "Opened, 30 s",
+          "lastCommand": "Last command",
+          "stream": "Stream",
+          "group": "Group",
+          "consumers": "Consumers active",
+          "lag": "Lag",
+          "pending": "Pending",
+          "oldestPending": "Oldest pending",
+          "consumer": "Consumer",
+          "lastRead": "Last read",
+          "master": "Master",
+          "status": "Status",
+          "address": "Address",
+          "replicas": "Replicas",
+          "sentinels": "Sentinels",
+          "node": "Node",
+          "role": "Role",
+          "health": "Health",
+          "slots": "Slots"
+        },
+        "breakdown": "Memory breakdown",
+        "capacity": "Capacity",
+        "policy": "policy {policy}",
+        "fragmentation": "Fragmentation ratio",
+        "fragmentationNote": "Healthy below 1.5.",
+        "prefixes": "Biggest key prefixes",
+        "prefixesNote": "estimated from a sample of key names every 10 min",
+        "churn": "Expired and evicted keys",
+        "calls": "Calls by command",
+        "slowest": "Slowest commands (mean)",
+        "latency": "Command latency",
+        "noHistogram": "Redis {version} has no latency histogram (Redis 7+).",
+        "connections": "Connected and blocked clients",
+        "byWorkload": "Clients by workload",
+        "clientsCapacity": "Clients against maxclients",
+        "maxclients": "maxclients",
+        "persistence": "Persistence",
+        "lastSave": "Last RDB save",
+        "savedAgo": "{ago}",
+        "aof": "AOF",
+        "replication": "Replication",
+        "changes": "Changes since the last save",
+        "replicationLag": "Replication offset lag",
+        "lagNote": "bytes behind the primary; Redis has no lag in seconds",
+        "series": {
+          "hits": "Hits",
+          "misses": "Misses",
+          "dataset": "Dataset",
+          "overhead": "Overhead",
+          "fragmentation": "Fragmentation",
+          "expired": "Expired",
+          "evicted": "Evicted",
+          "connected": "Connected",
+          "blocked": "Blocked",
+          "mainThread": "main thread",
+          "process": "whole process",
+          "oneCore": "one core",
+          "used": "used",
+          "keys": "keys",
+          "noTtl": "without a TTL",
+          "withTtl": "with a TTL",
+          "received": "connections opened",
+          "rejected": "refused",
+          "aof": "AOF size",
+          "changes": "changes",
+          "failures": "failures",
+          "lag": "lag",
+          "pending": "pending",
+          "hitRate": "hit rate"
+        },
+        "flow": {
+          "title": "Command flow, now",
+          "note": "who connects, what they run, what it does to memory",
+          "runs": "{n} · {cmd}",
+          "commands": "Commands",
+          "cmdPerSecond": "cmd/s",
+          "slowest": "slowest",
+          "slowestText": "{cmd} · {ms} ms",
+          "hit": "hit rate",
+          "memory": "Memory",
+          "ofMaxmemory": "of maxmemory",
+          "noMax": "no maxmemory",
+          "grew": "{pct}% ↑",
+          "fragmentation": "fragmentation",
+          "evicted": "evicted",
+          "perMin": "{n}/min",
+          "persistence": "Persistence",
+          "persistenceReplica": "Persistence · replica",
+          "sinceSave": "since the last save",
+          "aof": "AOF",
+          "aofOk": "on, healthy",
+          "aofFailed": "on, failing",
+          "off": "off",
+          "replica": "replica",
+          "inSync": "in sync · {size}",
+          "noReplica": "no replica",
+          "linkUp": "link up",
+          "linkDown": "link down",
+          "blocked": "blocked clients"
+        },
+        "tiles": {
+          "ofMax": "{used} of {max}",
+          "was": "usual {pct}%",
+          "commands": "Commands",
+          "usual": "usual {n}/s",
+          "evicted": "Evicted a minute",
+          "yesterday": "{n} a minute yesterday",
+          "ofMaxclients": "of maxclients {n}",
+          "ttl": "Keys with a TTL",
+          "prefixTtl": "{prefix} has {pct}%"
+        },
+        "charts": {
+          "memory": "Memory against maxmemory",
+          "evictions": "Evicted and expired keys",
+          "hitRate": "Hit rate"
+        },
+        "marker": {
+          "evictions": "{at} evictions start"
+        },
+        "checks": {
+          "memory": "Memory under 90% of maxmemory",
+          "noMax": "no maxmemory",
+          "evicted": "No keys evicted",
+          "perMin": "{n} a minute",
+          "slowlog": "No KEYS or other O(N) command in the slow log",
+          "times": "{cmd} · {n} times",
+          "maxmemory": "maxmemory is set",
+          "maxOf": "{size} · {policy}",
+          "notSet": "not set",
+          "replica": "Replica connected and in sync",
+          "behind": "{size} behind",
+          "save": "Last save succeeded",
+          "ago": "{ago}",
+          "never": "no save yet",
+          "rejected": "No client refused at maxclients",
+          "n": "{n}",
+          "fragmentation": "Fragmentation under 1.5",
+          "ratio": "{r}"
+        },
+        "prefixTable": {
+          "title": "What fills the memory",
+          "note": "from a sample of key names, at most 20,000 every 10 minutes; values are never read",
+          "sampled": "{n} key names in the last sample; values are never read",
+          "all": "All prefixes →"
+        },
+        "largest": {
+          "title": "Largest sampled keys",
+          "note": "names only with “Show key names” on; otherwise the largest of each prefix"
+        },
+        "mem": {
+          "fullIn": "full in {d} at the last hour’s growth",
+          "noTtl": "Keys without a TTL",
+          "noTtlNote": "they stay until deleted or evicted"
+        },
+        "mainThread": {
+          "title": "The main thread",
+          "note": "share of one core, Redis’s own counter: near 100% Redis is saturated whatever the memory says"
+        },
+        "commandTable": {
+          "title": "Commands",
+          "note": "15 minutes; percentiles from INFO latencystats",
+          "noPercentiles": "15 minutes; percentiles need Redis 7 or later"
+        },
+        "clientTable": {
+          "title": "Clients by workload",
+          "note": "CLIENT LIST every 30 s; the output buffer against its class’s limit (normal, pubsub)"
+        },
+        "clientChurn": "Connections opened and refused",
+        "streams": {
+          "groups": "Consumer groups",
+          "groupsNote": "streams found by the key sampler; lag needs Redis 7 or later",
+          "length": "Stream length",
+          "lag": "Group lag",
+          "lagNote": "entries not yet delivered to the group",
+          "consumers": "Consumers",
+          "consumersNote": "when each last read; one quiet for 5 minutes is gone"
+        },
+        "persist": {
+          "duration": "Last save took",
+          "fork": "Fork took",
+          "saveOff": "saving is off",
+          "nextSave": "Does the next save fit?",
+          "nextSaveNote": "the last save’s copy-on-write against the memory left under the limit",
+          "noLimit": "needs a memory limit WatchLog can see (a container’s or a systemd service’s)",
+          "cow": "Copy-on-write of the last save",
+          "left": "Memory left under the limit",
+          "verdict": "Verdict",
+          "fits": "fits",
+          "wontFit": "may be killed for memory",
+          "aofSize": "AOF size",
+          "aofNote": "{rewrites} rewrites and {delayed} delayed fsyncs in this range",
+          "aofOff": "AOF is off"
+        },
+        "latencyEvents": {
+          "title": "Latency events",
+          "note": "from the latency monitor (LATENCY LATEST): the latest of each event",
+          "off": "The latency monitor is off: CONFIG SET latency-monitor-threshold 100 turns it on (events over 100 ms).",
+          "event": "{event}: {ms} ms (max {max} ms)",
+          "source": "latency monitor"
+        },
+        "replicationTab": {
+          "role": "Role",
+          "replicas": "{n} replicas online",
+          "link": "Link to the primary",
+          "isPrimary": "this is the primary",
+          "downFor": "down for {d}",
+          "backlog": "Backlog covers",
+          "backlogOf": "{size} of writes",
+          "writes": "Writes",
+          "roleChanges": "Role changes",
+          "becamePrimary": "{member} became primary",
+          "becameReplica": "{member} became a replica",
+          "source": "replication"
+        },
+        "sentinel": {
+          "title": "Sentinel’s masters",
+          "note": "as this Sentinel sees them"
+        },
+        "cluster": {
+          "title": "Cluster",
+          "state": "State",
+          "assigned": "Slots assigned",
+          "failing": "Slots failing",
+          "imbalance": "Most slots against fewest",
+          "nodes": "Nodes",
+          "nodesNote": "CLUSTER SHARDS (Redis 7 or later)"
+        },
+        "prefix": {
+          "facts": "This prefix",
+          "memory": "Memory",
+          "share2h": "Share two hours ago",
+          "sampledAt": "Last sample",
+          "memoryOverTime": "Memory",
+          "keysOverTime": "Keys"
+        },
+        "command": {
+          "facts": "This command",
+          "callsOverTime": "Calls and failures a second",
+          "latencyOverTime": "Latency"
+        },
+        "group": {
+          "facts": "This group",
+          "consumers": "Consumers active"
+        },
+        "item": {
+          "prefix": "A key prefix",
+          "command": "A command",
+          "group": "A stream group"
+        },
+        "openPrefix": "See the key prefix {name}",
+        "openGroup": "Open the group {name}"
+      },
+      "missing": {
+        "overview": {
+          "slowlog": "Add {missing} to the user's ACL."
+        },
+        "memory": {
+          "capacity": "Add {missing} to the user's ACL to read maxmemory and its policy.",
+          "breakdown": "Add {missing} to the user's ACL.",
+          "prefixes": "Add {missing} to the user's ACL (key names only; values are never read)."
+        },
+        "commands": {
+          "latency": "Add {missing} to the user's ACL.",
+          "slowlog": "Add {missing} to the user's ACL."
+        },
+        "clients": {
+          "by-workload": "Add {missing} to the user's ACL."
+        },
+        "streams": {
+          "groups": "Add {missing} to the user's ACL (stream metadata only; entries are never read)."
+        },
+        "replication": {
+          "cluster": "Add {missing} to the user's ACL."
+        }
+      }
+    }
+  }
+}

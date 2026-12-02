@@ -1,0 +1,87 @@
+{
+  "integrations": {
+    "kafka": {
+      "tabs": {
+        "overview": "Overview",
+        "topics": "Topics",
+        "consumer_groups": "Consumer groups",
+        "brokers": "Brokers",
+        "internals": "Broker internals"
+      },
+      "panels": {
+        "stats": "At a glance",
+        "brokersUp": "Brokers up",
+        "ofKnown": "of {n} known",
+        "offline": "Offline partitions",
+        "underReplicated": "Under-replicated",
+        "messagesIn": "Messages in/s",
+        "offsetsNote": "offsets/s: end-offset growth, about",
+        "groups": "Consumer groups",
+        "withoutMembers": "{n} without members",
+        "largestLag": "Largest lag",
+        "ofGroup": "{group}",
+        "rateByTopic": "Messages in/s by topic",
+        "lagByGroup": "Lag per group",
+        "groupsTable": "Consumer groups",
+        "lagTimeNote": "lag in messages (end offset − committed offset); lag in time is about: lag ÷ the topic’s messages in/s",
+        "largest": "Largest topics",
+        "largestNote": "leader replicas on disk (DescribeLogDirs)",
+        "busiest": "Busiest topics",
+        "topicsTable": "Topics",
+        "lagByGroupTopic": "Lag per group and topic",
+        "consumed": "Consumed/s per group",
+        "consumedNote": "committed-offset growth",
+        "members": "Members",
+        "brokers": "Brokers",
+        "quorumNote": "KRaft quorum: leader {leader}, {voters} voters",
+        "quorumDenied": "KRaft quorum: not readable by this user (Describe on the cluster)",
+        "partitionsPerBroker": "Partitions per broker",
+        "leadersNote": "leaders: {leaders}",
+        "logSize": "Log size per broker",
+        "traffic": "Bytes in and out/s",
+        "requests": "Requests/s",
+        "internalsNone": "From a Prometheus endpoint of the brokers (the JMX exporter, Strimzi’s or Bitnami’s): none answered on 9404, 5556 or 7071.",
+        "acl": "WatchLog’s user needs {acl}.",
+        "cols": {
+          "group": "Group",
+          "state": "State",
+          "members": "Members",
+          "topics": "Topics",
+          "lag": "Lag",
+          "lagTime": "Lag in time",
+          "topic": "Topic",
+          "partitions": "Partitions",
+          "replication": "Replication",
+          "offline": "Offline",
+          "underReplicated": "Under-replicated",
+          "retention": "Retention",
+          "size": "Size",
+          "clientId": "Client id",
+          "client": "Client",
+          "assigned": "Partitions assigned",
+          "broker": "Broker",
+          "host": "Advertised address",
+          "rack": "Rack",
+          "controller": "Controller",
+          "reachable": "Reachable"
+        },
+        "series": {
+          "in": "In",
+          "out": "Out"
+        }
+      },
+      "missing": {
+        "consumer_groups": {
+          "lag": "WatchLog's user needs {missing} for this panel: add the ACL as an admin."
+        },
+        "topics": {
+          "largest": "WatchLog's user needs {missing} for this panel: add the ACL as an admin.",
+          "topics": "WatchLog's user needs {missing} for this panel: add the ACL as an admin."
+        },
+        "brokers": {
+          "brokers": "WatchLog's user needs {missing} for this panel: add the ACL as an admin."
+        }
+      }
+    }
+  }
+}

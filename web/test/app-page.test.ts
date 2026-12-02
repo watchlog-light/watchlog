@@ -17,6 +17,10 @@ import { bigNumber, drawerParam, parseDrawer, sortKey, timeTicks } from '@/lib/a
 import type { PanelOf } from '@/lib/panels';
 import { createPlugins } from './helpers';
 
+const NGINX_ITEMS = ['site', 'pattern', 'upstream', 'client'];
+const NGINX_COLUMNS = { left: 'appPage.nginx.flowLeft', right: 'appPage.nginx.flowRight' };
+const NGINX_SHORT = (id: string) => `integrations.nginx.page.causes.${id}.short`;
+
 const plugins = async () => {
   const { i18n, router, pinia } = await createPlugins('/');
   return { global: { plugins: [i18n, router, pinia] } };
@@ -24,12 +28,12 @@ const plugins = async () => {
 
 describe('a drawer in the address', () => {
   it('reads an item, a view, and the links from before 1.6', () => {
-    expect(parseDrawer('upstream:checkout-api', undefined)).toEqual({
+    expect(parseDrawer('upstream:checkout-api', undefined, NGINX_ITEMS)).toEqual({
       kind: 'item',
       tab: 'upstream',
       id: 'checkout-api',
     });
-    expect(parseDrawer('pattern:shop GET /a:b', undefined)).toEqual({
+    expect(parseDrawer('pattern:shop GET /a:b', undefined, NGINX_ITEMS)).toEqual({
       kind: 'item',
       tab: 'pattern',
       id: 'shop GET /a:b',
@@ -379,7 +383,10 @@ const flow = (pairs: boolean): PanelOf<'sankey'> => ({
 
 describe('where requests go', () => {
   it('draws a ribbon a pair, the failing one red, and opens what is clicked', async () => {
-    const w = mount(FlowDiagram, { props: { panel: flow(true) }, ...(await plugins()) });
+    const w = mount(FlowDiagram, {
+      props: { panel: flow(true), columns: NGINX_COLUMNS },
+      ...(await plugins()),
+    });
     const ribbons = w.findAll('[data-testid="flow-ribbon"]');
     expect(ribbons).toHaveLength(2);
     expect(ribbons[0]!.attributes('data-severity')).toBe('critical');
@@ -393,7 +400,10 @@ describe('where requests go', () => {
     expect(w.findAll('[data-testid="flow-node"][role="button"]')).toHaveLength(2);
   });
   it('without the pairs, two lists', async () => {
-    const w = mount(FlowDiagram, { props: { panel: flow(false) }, ...(await plugins()) });
+    const w = mount(FlowDiagram, {
+      props: { panel: flow(false), columns: NGINX_COLUMNS },
+      ...(await plugins()),
+    });
     expect(w.get('[data-testid="flow"]').attributes('data-mode')).toBe('lists');
     expect(w.findAll('[data-testid="flow-row"]')).toHaveLength(3);
   });
@@ -456,7 +466,10 @@ describe('rows, causes and cards', () => {
         },
       ],
     };
-    const w = mount(CausesList, { props: { panel, window: WINDOW }, ...(await plugins()) });
+    const w = mount(CausesList, {
+      props: { panel, window: WINDOW, shortKey: NGINX_SHORT },
+      ...(await plugins()),
+    });
     const c = w.get('[data-testid="cause"]').text();
     expect(c).toContain('68%');
     expect(c).toContain('A backend refuses connections');
@@ -465,6 +478,7 @@ describe('rows, causes and cards', () => {
       props: {
         panel: { ...panel, items: [], quiet: { key: 'integrations.nginx.page.causes.quiet' } },
         window: WINDOW,
+        shortKey: NGINX_SHORT,
       },
       ...(await plugins()),
     });

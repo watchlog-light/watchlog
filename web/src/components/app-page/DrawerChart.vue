@@ -89,7 +89,7 @@ const last = (pts: (number | null)[][]) => {
       :markers="markers ?? []"
       :height="150"
       y-axis
-      :total-label="panel.kind === 'stack' ? $t('integrations.nginx.page.chart.all') : undefined"
+      :total-label="panel.kind === 'stack' ? $t('appPage.chart.all') : undefined"
       :label="$t(panel.title)"
       :empty-text="panel.zeroKey ? $t(panel.zeroKey) : undefined"
       @zoom="(a, b) => emit('zoom', a, b)"
