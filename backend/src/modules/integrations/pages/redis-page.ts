@@ -269,9 +269,48 @@ export function evictionStart(points: Point[]): number | null {
   return start !== null && points[0] && start > points[0][0] ? start : null;
 }
 
-/** Each command's share of the time Redis spends on commands (15 min). */
+/** The row of WatchLog's own key sample among the commands. */
+export const SAMPLE = 'watchlog:sample';
+
+/**
+ * WatchLog's key sample's calls of one command, a second (ADR-247). Per name sampled it
+ * sends one MEMORY USAGE, one TYPE and one PTTL, and a SCAN per hundred names (COUNT 100).
+ * Applications hardly send MEMORY USAGE, so its calls are the names sampled a second.
+ */
+function sampled(command: string, calls: number, names: number): number {
+  if (command === 'memory|usage') return calls;
+  if (command === 'type' || command === 'pttl') return Math.min(calls, names);
+  if (command === 'scan') return Math.min(calls, names / 100);
+  return 0;
+}
+
+/**
+ * Each command's share of the time Redis spends on commands (15 min). WatchLog's key sample
+ * is one row of its own (SAMPLE), its calls taken out of the commands it sends, so the
+ * application's commands read as the application's.
+ */
 export function timeShares(stats: RedisData['stats']) {
-  const time = stats.map((x) => ({ ...x, time: (x.mean ?? 0) * x.calls }));
+  const names = stats.find((x) => x.command === 'memory|usage')?.calls ?? 0;
+  let own = 0;
+  let ownTime = 0;
+  const time = stats.flatMap((x) => {
+    const mine = sampled(x.command, x.calls, names);
+    own += mine;
+    ownTime += (x.mean ?? 0) * mine;
+    const calls = x.calls - mine;
+    return calls > 1e-9 || mine === 0 ? [{ ...x, calls, time: (x.mean ?? 0) * calls }] : [];
+  });
+  if (own > 0)
+    time.push({
+      command: SAMPLE,
+      calls: own,
+      mean: ownTime / own,
+      p50: null,
+      p99: null,
+      p999: null,
+      failed: 0,
+      time: ownTime,
+    });
   const total = time.reduce((a, x) => a + x.time, 0);
   return time
     .map((x) => ({ ...x, share: total > 0 ? x.time / total : 0 }))
@@ -328,7 +367,7 @@ export function causesOf(d: RedisData): Cause[] {
   }
   // One command holds the main thread: saturated, or an O(N) command in the slow log.
   const on = d.slow.filter((x) => deep.ON_COMMANDS.test(x.command));
-  const shares = timeShares(d.stats);
+  const shares = timeShares(d.stats).filter((x) => x.command !== SAMPLE);
   const saturated = d.mainThread !== null && d.mainThread >= 0.9;
   if (saturated || on.length) {
     const slowCmd = on[0]?.command.split(' ')[0]?.toLowerCase();
@@ -697,7 +736,8 @@ export function flowOf(d: RedisData): SankeyPanel {
     .slice(0, 6)
     .map((x) => ({
       id: x.command,
-      name: x.command.toUpperCase(),
+      name: x.command === SAMPLE ? 'WatchLog' : x.command.toUpperCase(),
+      ...(x.command === SAMPLE ? { nameKey: `${P}.flow.sample` } : {}),
       value: x.calls,
       text: {
         key: `${P}.flow.command`,
@@ -710,7 +750,9 @@ export function flowOf(d: RedisData): SankeyPanel {
       ...(deep.ON_COMMANDS.test(x.command.toUpperCase()) && x.share >= 0.3
         ? { severity: 'warning' as Severity }
         : {}),
-      link: deep.itemLink('command', x.command, x.command.toUpperCase()),
+      ...(x.command === SAMPLE
+        ? {}
+        : { link: deep.itemLink('command', x.command, x.command.toUpperCase()) }),
     }));
   return {
     id: 'flow',
