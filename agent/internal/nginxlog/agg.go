@@ -23,6 +23,8 @@ const (
 	MaxCachePat    = 20
 	MaxCiphers     = 10
 	MaxErrorSeries = 300
+	// MaxRouters caps Traefik's routers (1.7).
+	MaxRouters = 50
 	// clientMap bounds the addresses tracked per site and hour (exact counts below it).
 	clientMap = 1000
 	// rerankEvery: how often the top lists may swap a key in.
@@ -91,6 +93,14 @@ type Agg struct {
 	out      []metrics.Sample
 	// Format is what the last parsed lines carried.
 	Has Has
+
+	// Traefik (1.7): the same series named watchlog_traefik_*, plus its routers. A request
+	// Traefik answered itself still counts for its service (learned from the router's
+	// earlier lines), so a service with no server up shows on the flow.
+	Traefik   bool
+	routers   *topSet
+	routerSvc map[string]string
+	rtLat     map[string]*sketch
 }
 
 type siteClients struct {
@@ -118,6 +128,7 @@ func NewAgg() *Agg {
 		servers: newTop(MaxServers), cachePat: newTop(MaxCachePat), ciphers: newTop(MaxCiphers),
 		patLat: map[[2]string]*sketch{}, patMax: map[[2]string]float64{}, srvLat: map[[2]string]*sketch{},
 		clients: map[string]*siteClients{},
+		routers: newTop(MaxRouters), routerSvc: map[string]string{}, rtLat: map[string]*sketch{},
 	}
 }
 
@@ -339,6 +350,9 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 	// itself (cache, static files, redirects, its own 4xx). Bounded by the site and upstream
 	// caps; class is only "5xx" or "ok", so a pair has at most two series.
 	flow, fc := up, "ok"
+	if a.Traefik {
+		flow = a.traefik(r, w, st, up, class, code)
+	}
 	if flow == "" {
 		flow = "-"
 	}
@@ -372,6 +386,53 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 	uaClass, uaName := uc[0], uc[1]
 	a.add("watchlog_nginx_ua_requests_total", w, "site", st, "class", uaClass, "name", uaName)
 	a.client(st, r, w, uaClass, uaName, pat, t)
+}
+
+// traefik counts what only Traefik's lines carry: the router (host → router → service),
+// the requests it answered itself, the retry middleware's attempts and each router's time.
+// It returns the service for the flow.
+func (a *Agg) traefik(r *Record, w float64, st, up, class, code string) string {
+	svc := up
+	if r.Router != "" && r.Upstream != "" && len(r.Tries) > 0 {
+		if _, ok := a.routerSvc[r.Router]; !ok && len(a.routerSvc) < 4*MaxRouters {
+			a.routerSvc[cloneStr(r.Router)] = cloneStr(r.Upstream)
+		}
+	}
+	if svc == "" {
+		name := r.Upstream
+		if name == "" && r.Router != "" {
+			name = a.routerSvc[r.Router]
+		}
+		if name != "" {
+			svc = a.ups.key(name, w)
+		}
+	}
+	rt := "-"
+	if r.Router != "" {
+		rt = a.routers.key(r.Router, w)
+	}
+	s := svc
+	if s == "" {
+		s = "-"
+	}
+	a.add("watchlog_nginx_route_requests_total", w, "site", st, "router", rt, "upstream", s, "class", class)
+	if r.NoOrigin {
+		a.add("watchlog_nginx_answered_total", w, "router", rt, "upstream", s, "code", code)
+	}
+	if r.Retries > 0 {
+		a.add("watchlog_nginx_retry_attempts_total", float64(r.Retries)*w, "upstream", s, "router", rt)
+	}
+	if r.HasReqTime {
+		a.add("watchlog_nginx_router_seconds_sum", r.ReqTime*w, "router", rt)
+		a.add("watchlog_nginx_router_seconds_count", w, "router", rt)
+		k := a.rtLat[rt]
+		if k == nil {
+			k = &sketch{}
+			a.rtLat[cloneStr(rt)] = k
+		}
+		k.add(r.ReqTime, w)
+	}
+	return svc
 }
 
 // client tracks the address: the busiest per site and hour (exact below clientMap a
@@ -560,12 +621,17 @@ func (a *Agg) Flush(now time.Time) []metrics.Sample {
 	}
 	if now.Sub(a.lastRank) >= rerankEvery {
 		a.lastRank = now
-		for _, t := range []*topSet{a.sites, a.pats, a.ups, a.servers, a.cachePat, a.ciphers} {
+		for _, t := range []*topSet{a.sites, a.pats, a.ups, a.servers, a.cachePat, a.ciphers, a.routers} {
 			t.rerank()
 		}
 	}
 	out := a.out
 	a.out = nil
+	if a.Traefik {
+		for i := range out {
+			out[i].Name = "watchlog_traefik_" + strings.TrimPrefix(out[i].Name, "watchlog_nginx_")
+		}
+	}
 	return out
 }
 
@@ -621,7 +687,12 @@ func (a *Agg) snapshot(end time.Time) {
 	}
 	a.patLat = map[[2]string]*sketch{}
 	a.patMax = map[[2]string]float64{}
+	for k, s := range a.rtLat {
+		a.out = append(a.out, lbl("watchlog_nginx_router_seconds", s.quantile(0.95), ts,
+			[]string{"router", k, "quantile", "0.95"}))
+	}
 	a.srvLat = map[[2]string]*sketch{}
+	a.rtLat = map[string]*sketch{}
 	a.clientSnapshot(ts)
 }
 

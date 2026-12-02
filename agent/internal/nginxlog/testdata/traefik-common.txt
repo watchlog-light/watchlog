@@ -1,0 +1,9 @@
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /product/9185?x=secret HTTP/1.1" 200 365 "-" "-" 1 "shop@file" "http://web1:80" 0ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /cart/items/13746 HTTP/1.1" 200 360 "-" "-" 2 "cart@file" "http://cart1:80" 2ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /v1/items/15953 HTTP/1.1" 200 356 "-" "-" 3 "api@file" "http://web1:80" 1ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /flaky/x HTTP/1.1" 200 349 "-" "-" 4 "flaky@file" "http://web2:80" 0ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET / HTTP/1.1" 404 19 "-" "-" 5 "-" "-" 0ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /product/5243?x=secret HTTP/1.1" 200 365 "-" "-" 6 "shop@file" "http://web2:80" 0ms
+172.26.0.10 - - [02/Dec/2026:11:04:39 +0000] "GET /cart/items/31923 HTTP/1.1" 200 360 "-" "-" 7 "cart@file" "http://cart2:80" 0ms
+172.26.0.10 - - [02/Dec/2026:11:04:59 +0000] "GET /cart/items/30000 HTTP/1.1" 503 20 "-" "-" 2832 "cart@file" "-" 0ms
+[90m2026-12-02T11:04:59Z[0m [31mERR[0m [1mError occurred during watcher callback[0m [36merror=[0m[31m[1m"error reading configuration file: /etc/traefik/dynamic.yml - open /etc/traefik/dynamic.yml: no such file or directory"[0m[0m [36mproviderName=[0mfile

@@ -1,0 +1,331 @@
+# HELP go_gc_duration_seconds A summary of the wall-time pause (stop-the-world) duration in garbage collection cycles.
+# TYPE go_gc_duration_seconds summary
+go_gc_duration_seconds{quantile="0"} 4.0791e-05
+go_gc_duration_seconds{quantile="0.25"} 0.000202459
+go_gc_duration_seconds{quantile="0.5"} 0.00053525
+go_gc_duration_seconds{quantile="0.75"} 0.001129166
+go_gc_duration_seconds{quantile="1"} 0.004603376
+go_gc_duration_seconds_sum 0.357838799
+go_gc_duration_seconds_count 494
+# HELP go_gc_gogc_percent Heap size target percentage configured by the user, otherwise 100. This value is set by the GOGC environment variable, and the runtime/debug.SetGCPercent function. Sourced from /gc/gogc:percent.
+# TYPE go_gc_gogc_percent gauge
+go_gc_gogc_percent 100
+# HELP go_gc_gomemlimit_bytes Go runtime memory limit configured by the user, otherwise math.MaxInt64. This value is set by the GOMEMLIMIT environment variable, and the runtime/debug.SetMemoryLimit function. Sourced from /gc/gomemlimit:bytes.
+# TYPE go_gc_gomemlimit_bytes gauge
+go_gc_gomemlimit_bytes 9.223372036854776e+18
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 53
+# HELP go_info Information about the Go environment.
+# TYPE go_info gauge
+go_info{version="go1.26.5"} 1
+# HELP go_memstats_alloc_bytes Number of bytes allocated in heap and currently in use. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_alloc_bytes gauge
+go_memstats_alloc_bytes 1.0111944e+07
+# HELP go_memstats_alloc_bytes_total Total number of bytes allocated in heap until now, even if released already. Equals to /gc/heap/allocs:bytes.
+# TYPE go_memstats_alloc_bytes_total counter
+go_memstats_alloc_bytes_total 3.893997104e+09
+# HELP go_memstats_buck_hash_sys_bytes Number of bytes used by the profiling bucket hash table. Equals to /memory/classes/profiling/buckets:bytes.
+# TYPE go_memstats_buck_hash_sys_bytes gauge
+go_memstats_buck_hash_sys_bytes 1.771272e+06
+# HELP go_memstats_frees_total Total number of heap objects frees. Equals to /gc/heap/frees:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_frees_total counter
+go_memstats_frees_total 4.0516625e+07
+# HELP go_memstats_gc_sys_bytes Number of bytes used for garbage collection system metadata. Equals to /memory/classes/metadata/other:bytes.
+# TYPE go_memstats_gc_sys_bytes gauge
+go_memstats_gc_sys_bytes 4.13976e+06
+# HELP go_memstats_heap_alloc_bytes Number of heap bytes allocated and currently in use, same as go_memstats_alloc_bytes. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_heap_alloc_bytes gauge
+go_memstats_heap_alloc_bytes 1.0111944e+07
+# HELP go_memstats_heap_idle_bytes Number of heap bytes waiting to be used. Equals to /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_idle_bytes gauge
+go_memstats_heap_idle_bytes 1.7440768e+07
+# HELP go_memstats_heap_inuse_bytes Number of heap bytes that are in use. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes
+# TYPE go_memstats_heap_inuse_bytes gauge
+go_memstats_heap_inuse_bytes 1.4016512e+07
+# HELP go_memstats_heap_objects Number of currently allocated objects. Equals to /gc/heap/objects:objects.
+# TYPE go_memstats_heap_objects gauge
+go_memstats_heap_objects 54540
+# HELP go_memstats_heap_released_bytes Number of heap bytes released to OS. Equals to /memory/classes/heap/released:bytes.
+# TYPE go_memstats_heap_released_bytes gauge
+go_memstats_heap_released_bytes 1.0862592e+07
+# HELP go_memstats_heap_sys_bytes Number of heap bytes obtained from system. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes + /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_sys_bytes gauge
+go_memstats_heap_sys_bytes 3.145728e+07
+# HELP go_memstats_last_gc_time_seconds Number of seconds since 1970 of last garbage collection.
+# TYPE go_memstats_last_gc_time_seconds gauge
+go_memstats_last_gc_time_seconds 1.7962101280068688e+09
+# HELP go_memstats_mallocs_total Total number of heap objects allocated, both live and gc-ed. Semantically a counter version for go_memstats_heap_objects gauge. Equals to /gc/heap/allocs:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_mallocs_total counter
+go_memstats_mallocs_total 4.0571165e+07
+# HELP go_memstats_mcache_inuse_bytes Number of bytes in use by mcache structures. Equals to /memory/classes/metadata/mcache/inuse:bytes.
+# TYPE go_memstats_mcache_inuse_bytes gauge
+go_memstats_mcache_inuse_bytes 25256
+# HELP go_memstats_mcache_sys_bytes Number of bytes used for mcache structures obtained from system. Equals to /memory/classes/metadata/mcache/inuse:bytes + /memory/classes/metadata/mcache/free:bytes.
+# TYPE go_memstats_mcache_sys_bytes gauge
+go_memstats_mcache_sys_bytes 32144
+# HELP go_memstats_mspan_inuse_bytes Number of bytes in use by mspan structures. Equals to /memory/classes/metadata/mspan/inuse:bytes.
+# TYPE go_memstats_mspan_inuse_bytes gauge
+go_memstats_mspan_inuse_bytes 267040
+# HELP go_memstats_mspan_sys_bytes Number of bytes used for mspan structures obtained from system. Equals to /memory/classes/metadata/mspan/inuse:bytes + /memory/classes/metadata/mspan/free:bytes.
+# TYPE go_memstats_mspan_sys_bytes gauge
+go_memstats_mspan_sys_bytes 456960
+# HELP go_memstats_next_gc_bytes Number of heap bytes when next garbage collection will take place. Equals to /gc/heap/goal:bytes.
+# TYPE go_memstats_next_gc_bytes gauge
+go_memstats_next_gc_bytes 1.8193338e+07
+# HELP go_memstats_other_sys_bytes Number of bytes used for other system allocations. Equals to /memory/classes/other:bytes.
+# TYPE go_memstats_other_sys_bytes gauge
+go_memstats_other_sys_bytes 2.429056e+06
+# HELP go_memstats_stack_inuse_bytes Number of bytes obtained from system for stack allocator in non-CGO environments. Equals to /memory/classes/heap/stacks:bytes.
+# TYPE go_memstats_stack_inuse_bytes gauge
+go_memstats_stack_inuse_bytes 2.097152e+06
+# HELP go_memstats_stack_sys_bytes Number of bytes obtained from system for stack allocator. Equals to /memory/classes/heap/stacks:bytes + /memory/classes/os-stacks:bytes.
+# TYPE go_memstats_stack_sys_bytes gauge
+go_memstats_stack_sys_bytes 2.097152e+06
+# HELP go_memstats_sys_bytes Number of bytes obtained from system. Equals to /memory/classes/total:byte.
+# TYPE go_memstats_sys_bytes gauge
+go_memstats_sys_bytes 4.2383624e+07
+# HELP go_sched_gomaxprocs_threads The current runtime.GOMAXPROCS setting, or the number of operating system threads that can execute user-level Go code simultaneously. Sourced from /sched/gomaxprocs:threads.
+# TYPE go_sched_gomaxprocs_threads gauge
+go_sched_gomaxprocs_threads 11
+# HELP go_threads Number of OS threads created.
+# TYPE go_threads gauge
+go_threads 17
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 44
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 1.048576e+06
+# HELP process_network_receive_bytes_total Number of bytes received by the process over the network.
+# TYPE process_network_receive_bytes_total counter
+process_network_receive_bytes_total 7.4660178e+07
+# HELP process_network_transmit_bytes_total Number of bytes sent by the process over the network.
+# TYPE process_network_transmit_bytes_total counter
+process_network_transmit_bytes_total 9.0564774e+07
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 20
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 4.6309376e+07
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.79620944978e+09
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.460736e+09
+# HELP process_virtual_memory_max_bytes Maximum amount of virtual memory available in bytes.
+# TYPE process_virtual_memory_max_bytes gauge
+process_virtual_memory_max_bytes 1.8446744073709552e+19
+# HELP traefik_config_last_reload_success Last config reload success
+# TYPE traefik_config_last_reload_success gauge
+traefik_config_last_reload_success 1.79620945e+09
+# HELP traefik_config_reloads_total Config reloads
+# TYPE traefik_config_reloads_total counter
+traefik_config_reloads_total 1
+# HELP traefik_entrypoint_request_duration_seconds How long it took to process the request on an entrypoint, partitioned by status code, protocol, and method.
+# TYPE traefik_entrypoint_request_duration_seconds histogram
+traefik_entrypoint_request_duration_seconds_bucket{code="200",entrypoint="web",method="GET",protocol="http",le="0.1"} 59881
+traefik_entrypoint_request_duration_seconds_bucket{code="200",entrypoint="web",method="GET",protocol="http",le="0.3"} 59892
+traefik_entrypoint_request_duration_seconds_bucket{code="200",entrypoint="web",method="GET",protocol="http",le="1.2"} 59893
+traefik_entrypoint_request_duration_seconds_bucket{code="200",entrypoint="web",method="GET",protocol="http",le="5"} 59893
+traefik_entrypoint_request_duration_seconds_bucket{code="200",entrypoint="web",method="GET",protocol="http",le="+Inf"} 59893
+traefik_entrypoint_request_duration_seconds_sum{code="200",entrypoint="web",method="GET",protocol="http"} 91.6854704070003
+traefik_entrypoint_request_duration_seconds_count{code="200",entrypoint="web",method="GET",protocol="http"} 59893
+traefik_entrypoint_request_duration_seconds_bucket{code="404",entrypoint="web",method="GET",protocol="http",le="0.1"} 19758
+traefik_entrypoint_request_duration_seconds_bucket{code="404",entrypoint="web",method="GET",protocol="http",le="0.3"} 19758
+traefik_entrypoint_request_duration_seconds_bucket{code="404",entrypoint="web",method="GET",protocol="http",le="1.2"} 19758
+traefik_entrypoint_request_duration_seconds_bucket{code="404",entrypoint="web",method="GET",protocol="http",le="5"} 19758
+traefik_entrypoint_request_duration_seconds_bucket{code="404",entrypoint="web",method="GET",protocol="http",le="+Inf"} 19758
+traefik_entrypoint_request_duration_seconds_sum{code="404",entrypoint="web",method="GET",protocol="http"} 0.2721348469999994
+traefik_entrypoint_request_duration_seconds_count{code="404",entrypoint="web",method="GET",protocol="http"} 19758
+traefik_entrypoint_request_duration_seconds_bucket{code="429",entrypoint="web",method="GET",protocol="http",le="0.1"} 349
+traefik_entrypoint_request_duration_seconds_bucket{code="429",entrypoint="web",method="GET",protocol="http",le="0.3"} 349
+traefik_entrypoint_request_duration_seconds_bucket{code="429",entrypoint="web",method="GET",protocol="http",le="1.2"} 349
+traefik_entrypoint_request_duration_seconds_bucket{code="429",entrypoint="web",method="GET",protocol="http",le="5"} 349
+traefik_entrypoint_request_duration_seconds_bucket{code="429",entrypoint="web",method="GET",protocol="http",le="+Inf"} 349
+traefik_entrypoint_request_duration_seconds_sum{code="429",entrypoint="web",method="GET",protocol="http"} 0.148607671
+traefik_entrypoint_request_duration_seconds_count{code="429",entrypoint="web",method="GET",protocol="http"} 349
+traefik_entrypoint_request_duration_seconds_bucket{code="502",entrypoint="web",method="GET",protocol="http",le="0.1"} 1
+traefik_entrypoint_request_duration_seconds_bucket{code="502",entrypoint="web",method="GET",protocol="http",le="0.3"} 5
+traefik_entrypoint_request_duration_seconds_bucket{code="502",entrypoint="web",method="GET",protocol="http",le="1.2"} 6
+traefik_entrypoint_request_duration_seconds_bucket{code="502",entrypoint="web",method="GET",protocol="http",le="5"} 6
+traefik_entrypoint_request_duration_seconds_bucket{code="502",entrypoint="web",method="GET",protocol="http",le="+Inf"} 6
+traefik_entrypoint_request_duration_seconds_sum{code="502",entrypoint="web",method="GET",protocol="http"} 1.4006925860000001
+traefik_entrypoint_request_duration_seconds_count{code="502",entrypoint="web",method="GET",protocol="http"} 6
+traefik_entrypoint_request_duration_seconds_bucket{code="503",entrypoint="web",method="GET",protocol="http",le="0.1"} 19186
+traefik_entrypoint_request_duration_seconds_bucket{code="503",entrypoint="web",method="GET",protocol="http",le="0.3"} 19186
+traefik_entrypoint_request_duration_seconds_bucket{code="503",entrypoint="web",method="GET",protocol="http",le="1.2"} 19186
+traefik_entrypoint_request_duration_seconds_bucket{code="503",entrypoint="web",method="GET",protocol="http",le="5"} 19186
+traefik_entrypoint_request_duration_seconds_bucket{code="503",entrypoint="web",method="GET",protocol="http",le="+Inf"} 19186
+traefik_entrypoint_request_duration_seconds_sum{code="503",entrypoint="web",method="GET",protocol="http"} 0.4029448800000008
+traefik_entrypoint_request_duration_seconds_count{code="503",entrypoint="web",method="GET",protocol="http"} 19186
+# HELP traefik_entrypoint_requests_bytes_total The total size of requests in bytes handled by an entrypoint, partitioned by status code, protocol, and method.
+# TYPE traefik_entrypoint_requests_bytes_total counter
+traefik_entrypoint_requests_bytes_total{code="200",entrypoint="web",method="GET",protocol="http"} 0
+traefik_entrypoint_requests_bytes_total{code="404",entrypoint="web",method="GET",protocol="http"} 0
+traefik_entrypoint_requests_bytes_total{code="429",entrypoint="web",method="GET",protocol="http"} 0
+traefik_entrypoint_requests_bytes_total{code="502",entrypoint="web",method="GET",protocol="http"} 0
+traefik_entrypoint_requests_bytes_total{code="503",entrypoint="web",method="GET",protocol="http"} 0
+# HELP traefik_entrypoint_requests_total How many HTTP requests processed on an entrypoint, partitioned by status code, protocol, and method.
+# TYPE traefik_entrypoint_requests_total counter
+traefik_entrypoint_requests_total{code="200",entrypoint="web",method="GET",protocol="http"} 59893
+traefik_entrypoint_requests_total{code="404",entrypoint="web",method="GET",protocol="http"} 19758
+traefik_entrypoint_requests_total{code="429",entrypoint="web",method="GET",protocol="http"} 349
+traefik_entrypoint_requests_total{code="502",entrypoint="web",method="GET",protocol="http"} 6
+traefik_entrypoint_requests_total{code="503",entrypoint="web",method="GET",protocol="http"} 19186
+# HELP traefik_entrypoint_responses_bytes_total The total size of responses in bytes handled by an entrypoint, partitioned by status code, protocol, and method.
+# TYPE traefik_entrypoint_responses_bytes_total counter
+traefik_entrypoint_responses_bytes_total{code="200",entrypoint="web",method="GET",protocol="http"} 2.1369715e+07
+traefik_entrypoint_responses_bytes_total{code="404",entrypoint="web",method="GET",protocol="http"} 375402
+traefik_entrypoint_responses_bytes_total{code="429",entrypoint="web",method="GET",protocol="http"} 5933
+traefik_entrypoint_responses_bytes_total{code="502",entrypoint="web",method="GET",protocol="http"} 66
+traefik_entrypoint_responses_bytes_total{code="503",entrypoint="web",method="GET",protocol="http"} 383720
+# HELP traefik_open_connections How many open connections exist, by entryPoint and protocol
+# TYPE traefik_open_connections gauge
+traefik_open_connections{entrypoint="metrics",protocol="TCP"} 1
+traefik_open_connections{entrypoint="traefik",protocol="TCP"} 0
+traefik_open_connections{entrypoint="web",protocol="TCP"} 1
+# HELP traefik_router_request_duration_seconds How long it took to process the request on a router, partitioned by service, status code, protocol, and method.
+# TYPE traefik_router_request_duration_seconds histogram
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.1"} 19792
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.3"} 19802
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="api@file",service="catalog@file",le="1.2"} 19803
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="api@file",service="catalog@file",le="5"} 19803
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="api@file",service="catalog@file",le="+Inf"} 19803
+traefik_router_request_duration_seconds_sum{code="200",method="GET",protocol="http",router="api@file",service="catalog@file"} 76.88237519999971
+traefik_router_request_duration_seconds_count{code="200",method="GET",protocol="http",router="api@file",service="catalog@file"} 19803
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="cart@file",service="cart@file",le="0.1"} 573
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="cart@file",service="cart@file",le="0.3"} 573
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="cart@file",service="cart@file",le="1.2"} 573
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="cart@file",service="cart@file",le="5"} 573
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="cart@file",service="cart@file",le="+Inf"} 573
+traefik_router_request_duration_seconds_sum{code="200",method="GET",protocol="http",router="cart@file",service="cart@file"} 0.20018492000000007
+traefik_router_request_duration_seconds_count{code="200",method="GET",protocol="http",router="cart@file",service="cart@file"} 573
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file",le="0.1"} 19758
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file",le="0.3"} 19758
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file",le="1.2"} 19758
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file",le="5"} 19758
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file",le="+Inf"} 19758
+traefik_router_request_duration_seconds_sum{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file"} 6.655904300000026
+traefik_router_request_duration_seconds_count{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file"} 19758
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file",le="0.1"} 19759
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file",le="0.3"} 19759
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file",le="1.2"} 19759
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file",le="5"} 19759
+traefik_router_request_duration_seconds_bucket{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file",le="+Inf"} 19759
+traefik_router_request_duration_seconds_sum{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file"} 6.865060128999985
+traefik_router_request_duration_seconds_count{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file"} 19759
+traefik_router_request_duration_seconds_bucket{code="429",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.1"} 349
+traefik_router_request_duration_seconds_bucket{code="429",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.3"} 349
+traefik_router_request_duration_seconds_bucket{code="429",method="GET",protocol="http",router="api@file",service="catalog@file",le="1.2"} 349
+traefik_router_request_duration_seconds_bucket{code="429",method="GET",protocol="http",router="api@file",service="catalog@file",le="5"} 349
+traefik_router_request_duration_seconds_bucket{code="429",method="GET",protocol="http",router="api@file",service="catalog@file",le="+Inf"} 349
+traefik_router_request_duration_seconds_sum{code="429",method="GET",protocol="http",router="api@file",service="catalog@file"} 0.029036812999999998
+traefik_router_request_duration_seconds_count{code="429",method="GET",protocol="http",router="api@file",service="catalog@file"} 349
+traefik_router_request_duration_seconds_bucket{code="502",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.1"} 1
+traefik_router_request_duration_seconds_bucket{code="502",method="GET",protocol="http",router="api@file",service="catalog@file",le="0.3"} 6
+traefik_router_request_duration_seconds_bucket{code="502",method="GET",protocol="http",router="api@file",service="catalog@file",le="1.2"} 6
+traefik_router_request_duration_seconds_bucket{code="502",method="GET",protocol="http",router="api@file",service="catalog@file",le="5"} 6
+traefik_router_request_duration_seconds_bucket{code="502",method="GET",protocol="http",router="api@file",service="catalog@file",le="+Inf"} 6
+traefik_router_request_duration_seconds_sum{code="502",method="GET",protocol="http",router="api@file",service="catalog@file"} 0.820888917
+traefik_router_request_duration_seconds_count{code="502",method="GET",protocol="http",router="api@file",service="catalog@file"} 6
+traefik_router_request_duration_seconds_bucket{code="503",method="GET",protocol="http",router="cart@file",service="cart@file",le="0.1"} 19186
+traefik_router_request_duration_seconds_bucket{code="503",method="GET",protocol="http",router="cart@file",service="cart@file",le="0.3"} 19186
+traefik_router_request_duration_seconds_bucket{code="503",method="GET",protocol="http",router="cart@file",service="cart@file",le="1.2"} 19186
+traefik_router_request_duration_seconds_bucket{code="503",method="GET",protocol="http",router="cart@file",service="cart@file",le="5"} 19186
+traefik_router_request_duration_seconds_bucket{code="503",method="GET",protocol="http",router="cart@file",service="cart@file",le="+Inf"} 19186
+traefik_router_request_duration_seconds_sum{code="503",method="GET",protocol="http",router="cart@file",service="cart@file"} 0.1341281279999991
+traefik_router_request_duration_seconds_count{code="503",method="GET",protocol="http",router="cart@file",service="cart@file"} 19186
+# HELP traefik_router_requests_bytes_total The total size of requests in bytes handled by a router, partitioned by service, status code, protocol, and method.
+# TYPE traefik_router_requests_bytes_total counter
+traefik_router_requests_bytes_total{code="200",method="GET",protocol="http",router="api@file",service="catalog@file"} 0
+traefik_router_requests_bytes_total{code="200",method="GET",protocol="http",router="cart@file",service="cart@file"} 0
+traefik_router_requests_bytes_total{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file"} 0
+traefik_router_requests_bytes_total{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file"} 0
+traefik_router_requests_bytes_total{code="429",method="GET",protocol="http",router="api@file",service="catalog@file"} 0
+traefik_router_requests_bytes_total{code="502",method="GET",protocol="http",router="api@file",service="catalog@file"} 0
+traefik_router_requests_bytes_total{code="503",method="GET",protocol="http",router="cart@file",service="cart@file"} 0
+# HELP traefik_router_requests_total How many HTTP requests are processed on a router, partitioned by service, status code, protocol, and method.
+# TYPE traefik_router_requests_total counter
+traefik_router_requests_total{code="200",method="GET",protocol="http",router="api@file",service="catalog@file"} 19803
+traefik_router_requests_total{code="200",method="GET",protocol="http",router="cart@file",service="cart@file"} 573
+traefik_router_requests_total{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file"} 19758
+traefik_router_requests_total{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file"} 19759
+traefik_router_requests_total{code="429",method="GET",protocol="http",router="api@file",service="catalog@file"} 349
+traefik_router_requests_total{code="502",method="GET",protocol="http",router="api@file",service="catalog@file"} 6
+traefik_router_requests_total{code="503",method="GET",protocol="http",router="cart@file",service="cart@file"} 19186
+# HELP traefik_router_responses_bytes_total The total size of responses in bytes handled by a router, partitioned by service, status code, protocol, and method.
+# TYPE traefik_router_responses_bytes_total counter
+traefik_router_responses_bytes_total{code="200",method="GET",protocol="http",router="api@file",service="catalog@file"} 7.042923e+06
+traefik_router_responses_bytes_total{code="200",method="GET",protocol="http",router="cart@file",service="cart@file"} 206100
+traefik_router_responses_bytes_total{code="200",method="GET",protocol="http",router="flaky@file",service="flaky@file"} 6.895542e+06
+traefik_router_responses_bytes_total{code="200",method="GET",protocol="http",router="shop@file",service="storefront@file"} 7.22515e+06
+traefik_router_responses_bytes_total{code="429",method="GET",protocol="http",router="api@file",service="catalog@file"} 5933
+traefik_router_responses_bytes_total{code="502",method="GET",protocol="http",router="api@file",service="catalog@file"} 66
+traefik_router_responses_bytes_total{code="503",method="GET",protocol="http",router="cart@file",service="cart@file"} 383720
+# HELP traefik_service_request_duration_seconds How long it took to process the request on a service, partitioned by status code, protocol, and method.
+# TYPE traefik_service_request_duration_seconds histogram
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="cart@file",le="0.1"} 573
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="cart@file",le="0.3"} 573
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="cart@file",le="1.2"} 573
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="cart@file",le="5"} 573
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="cart@file",le="+Inf"} 573
+traefik_service_request_duration_seconds_sum{code="200",method="GET",protocol="http",service="cart@file"} 0.195751993
+traefik_service_request_duration_seconds_count{code="200",method="GET",protocol="http",service="cart@file"} 573
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="catalog@file",le="0.1"} 19797
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="catalog@file",le="0.3"} 19803
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="catalog@file",le="1.2"} 19803
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="catalog@file",le="5"} 19803
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="catalog@file",le="+Inf"} 19803
+traefik_service_request_duration_seconds_sum{code="200",method="GET",protocol="http",service="catalog@file"} 8.885291655000024
+traefik_service_request_duration_seconds_count{code="200",method="GET",protocol="http",service="catalog@file"} 19803
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="flaky@file",le="0.1"} 19758
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="flaky@file",le="0.3"} 19758
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="flaky@file",le="1.2"} 19758
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="flaky@file",le="5"} 19758
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="flaky@file",le="+Inf"} 19758
+traefik_service_request_duration_seconds_sum{code="200",method="GET",protocol="http",service="flaky@file"} 6.38472125200002
+traefik_service_request_duration_seconds_count{code="200",method="GET",protocol="http",service="flaky@file"} 19758
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="storefront@file",le="0.1"} 19759
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="storefront@file",le="0.3"} 19759
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="storefront@file",le="1.2"} 19759
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="storefront@file",le="5"} 19759
+traefik_service_request_duration_seconds_bucket{code="200",method="GET",protocol="http",service="storefront@file",le="+Inf"} 19759
+traefik_service_request_duration_seconds_sum{code="200",method="GET",protocol="http",service="storefront@file"} 6.662386478999998
+traefik_service_request_duration_seconds_count{code="200",method="GET",protocol="http",service="storefront@file"} 19759
+traefik_service_request_duration_seconds_bucket{code="502",method="GET",protocol="http",service="catalog@file",le="0.1"} 19800
+traefik_service_request_duration_seconds_bucket{code="502",method="GET",protocol="http",service="catalog@file",le="0.3"} 19803
+traefik_service_request_duration_seconds_bucket{code="502",method="GET",protocol="http",service="catalog@file",le="1.2"} 19803
+traefik_service_request_duration_seconds_bucket{code="502",method="GET",protocol="http",service="catalog@file",le="5"} 19803
+traefik_service_request_duration_seconds_bucket{code="502",method="GET",protocol="http",service="catalog@file",le="+Inf"} 19803
+traefik_service_request_duration_seconds_sum{code="502",method="GET",protocol="http",service="catalog@file"} 67.6824266610001
+traefik_service_request_duration_seconds_count{code="502",method="GET",protocol="http",service="catalog@file"} 19803
+# HELP traefik_service_requests_bytes_total The total size of requests in bytes received by a service, partitioned by status code, protocol, and method.
+# TYPE traefik_service_requests_bytes_total counter
+traefik_service_requests_bytes_total{code="200",method="GET",protocol="http",service="cart@file"} 0
+traefik_service_requests_bytes_total{code="200",method="GET",protocol="http",service="catalog@file"} 0
+traefik_service_requests_bytes_total{code="200",method="GET",protocol="http",service="flaky@file"} 0
+traefik_service_requests_bytes_total{code="200",method="GET",protocol="http",service="storefront@file"} 0
+traefik_service_requests_bytes_total{code="502",method="GET",protocol="http",service="catalog@file"} 0
+# HELP traefik_service_requests_total How many HTTP requests processed on a service, partitioned by status code, protocol, and method.
+# TYPE traefik_service_requests_total counter
+traefik_service_requests_total{code="200",method="GET",protocol="http",service="cart@file"} 573
+traefik_service_requests_total{code="200",method="GET",protocol="http",service="catalog@file"} 19803
+traefik_service_requests_total{code="200",method="GET",protocol="http",service="flaky@file"} 19758
+traefik_service_requests_total{code="200",method="GET",protocol="http",service="storefront@file"} 19759
+traefik_service_requests_total{code="502",method="GET",protocol="http",service="catalog@file"} 19803
+# HELP traefik_service_responses_bytes_total The total size of responses in bytes returned by a service, partitioned by status code, protocol, and method.
+# TYPE traefik_service_responses_bytes_total counter
+traefik_service_responses_bytes_total{code="200",method="GET",protocol="http",service="cart@file"} 206100
+traefik_service_responses_bytes_total{code="200",method="GET",protocol="http",service="catalog@file"} 7.042923e+06
+traefik_service_responses_bytes_total{code="200",method="GET",protocol="http",service="flaky@file"} 6.895542e+06
+traefik_service_responses_bytes_total{code="200",method="GET",protocol="http",service="storefront@file"} 7.22515e+06
+traefik_service_responses_bytes_total{code="502",method="GET",protocol="http",service="catalog@file"} 217833
+# HELP traefik_service_server_up service server is up, described by gauge value of 0 or 1.
+# TYPE traefik_service_server_up gauge
+traefik_service_server_up{service="cart@file",url="http://cart1:80"} 0
+traefik_service_server_up{service="cart@file",url="http://cart2:80"} 0
+traefik_service_server_up{service="storefront@file",url="http://web1:80"} 1
+traefik_service_server_up{service="storefront@file",url="http://web2:80"} 1

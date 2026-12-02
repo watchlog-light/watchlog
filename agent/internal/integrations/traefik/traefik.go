@@ -75,10 +75,28 @@ var kept = map[string][]string{
 	"traefik_config_last_reload_success":                 {},
 	"traefik_config_reloads_failure_total":               {},
 	"traefik_config_last_reload_failure":                 {},
+	// 1.7: the page's Bandwidth view, each router's time, and Traefik's own process.
+	"traefik_entrypoint_requests_bytes_total":        {"entrypoint"},
+	"traefik_entrypoint_responses_bytes_total":       {"entrypoint"},
+	"traefik_service_responses_bytes_total":          {"service"},
+	"traefik_router_request_duration_seconds_bucket": {"router", "le"},
+	"traefik_router_request_duration_seconds_sum":    {"router"},
+	"traefik_router_request_duration_seconds_count":  {"router"},
+	"process_resident_memory_bytes":                  {},
+	"process_cpu_seconds_total":                      {},
+	"process_start_time_seconds":                     {},
+	"process_open_fds":                               {},
+	"process_max_fds":                                {},
 }
 
 // renamedFamily: v2's name for open connections becomes v3's.
-var renamedFamily = map[string]string{"traefik_entrypoint_open_connections": "traefik_open_connections"}
+// Traefik's process series keep its name (process_* alone would be anyone's).
+var renamedFamily = map[string]string{"traefik_entrypoint_open_connections": "traefik_open_connections",
+	"process_resident_memory_bytes": "traefik_process_resident_memory_bytes",
+	"process_cpu_seconds_total":     "traefik_process_cpu_seconds_total",
+	"process_start_time_seconds":    "traefik_process_start_time_seconds",
+	"process_open_fds":              "traefik_process_open_fds",
+	"process_max_fds":               "traefik_process_max_fds"}
 
 // renamedLabel: Traefik's service would collide with the collector's own label.
 var renamedLabel = map[string]string{"service": "traefik_service"}
@@ -333,6 +351,9 @@ func Parse(r io.Reader) (out Parsed, found bool) {
 	labelsOf := map[key][]string{}
 	for _, p := range parsed {
 		if svc := p.Labels["service"]; strings.HasSuffix(svc, "@internal") {
+			continue
+		}
+		if rt := p.Labels["router"]; strings.HasSuffix(rt, "@internal") {
 			continue
 		}
 		switch p.Name {

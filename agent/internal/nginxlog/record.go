@@ -43,6 +43,14 @@ type Record struct {
 	// Upstream is the upstream's name: $proxy_host, or ingress-nginx's
 	// $proxy_upstream_name.
 	Upstream string
+
+	// Traefik (1.7): the router that matched, the attempts the retry middleware made, the
+	// entrypoint, and whether Traefik answered itself (no server up, a rate limit, no
+	// route: no origin status).
+	Router   string
+	Retries  int
+	Entry    string
+	NoOrigin bool
 }
 
 // Try is one attempt at an upstream server. Times are -1 when Nginx logged "-".
@@ -66,6 +74,10 @@ type Has struct {
 	Scheme        bool `json:"scheme"`
 	ProxyHost     bool `json:"proxy_host"`
 	Time          bool `json:"time"`
+	// Traefik: the router, the retries and the request's host.
+	Router  bool `json:"router"`
+	Retries bool `json:"retries"`
+	Host    bool `json:"host"`
 }
 
 func (r *Record) reset() {

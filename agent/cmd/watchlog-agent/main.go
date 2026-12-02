@@ -153,6 +153,8 @@ func run(args []string, stdout io.Writer) int {
 		"node metrics from the host's /proc (host), the node's own cgroup when the node is a container on a shared kernel (cgroup), or detected (auto)")
 	healthOutput := fs.Bool("health-output", envOr("WATCHLOG_HEALTH_OUTPUT", "true") != "false",
 		"send health probe output (redacted, one line, at most 512 bytes); false sends exit codes only")
+	traefikLogsOn := fs.Bool("traefik-logs", envOr("WATCHLOG_TRAEFIK_LOGS", "true") != "false",
+		"read Traefik's access log on this machine and send only counters (1.7; WATCHLOG_TRAEFIK_LOGS)")
 	nginxLogsOn := fs.Bool("nginx-logs", envOr("WATCHLOG_NGINX_LOGS", "true") != "false",
 		"turn Nginx's access and error logs into metrics on this machine (ADR-251); false never reads them")
 	logsOn := fs.Bool("logs", envOr("WATCHLOG_LOGS", "true") != "false",
@@ -476,15 +478,17 @@ func run(args []string, stdout io.Writer) int {
 	agentSettings := &nginxlog.Settings{}
 	// Nginx's logs, turned into metrics on this machine (ADR-251): Kubernetes nodes read pod
 	// logs, servers the files the configuration names; no line leaves the agent.
-	var nginxLogs *nginxlog.Collector
-	if *nginxLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
-		nmode := "node"
-		if mode == config.ModeServer {
-			nmode = "server"
-		}
-		nginxLogs = nginxlog.New(nmode, paths.Proc, filepath.Join("/", procs.HostRoot(paths.RootFS)), *bufferDir)
+	// Traefik's access log (1.7) is read the same way, by a second reader of its own.
+	logsMode := "node"
+	if mode == config.ModeServer {
+		logsMode = "server"
+	}
+	newLogs := func(app string) *nginxlog.Collector {
+		nmode := logsMode
+		lc := nginxlog.New(nmode, paths.Proc, filepath.Join("/", procs.HostRoot(paths.RootFS)), *bufferDir)
+		lc.App = app
 		if podmapClient != nil {
-			nginxLogs.Pod = func(uid string) (nginxlog.Owner, bool) {
+			lc.Pod = func(uid string) (nginxlog.Owner, bool) {
 				m := podmapClient.Last()
 				if m == nil {
 					return nginxlog.Owner{}, false
@@ -497,7 +501,7 @@ func run(args []string, stdout io.Writer) int {
 			}
 		}
 		if dockerCollector != nil {
-			nginxLogs.Container = func(id string) (nginxlog.Owner, bool) {
+			lc.Container = func(id string) (nginxlog.Owner, bool) {
 				c, ok := dockerCollector.Identities()[id]
 				if !ok {
 					return nginxlog.Owner{}, false
@@ -506,7 +510,7 @@ func run(args []string, stdout io.Writer) int {
 			}
 		}
 		if groups != nil {
-			nginxLogs.Unit = func(pid int) (nginxlog.Owner, bool) {
+			lc.Unit = func(pid int) (nginxlog.Owner, bool) {
 				w, ok := groups.PidOwner(pid)
 				return nginxlog.Owner{WorkloadKind: w.Kind, Workload: w.Name}, ok
 			}
@@ -514,7 +518,7 @@ func run(args []string, stdout io.Writer) int {
 		if netCollector != nil && netCollector.Resolver != nil {
 			var res *network.Resolver
 			var resAt time.Time
-			nginxLogs.Resolve = func(addr string) (nginxlog.Dest, bool) {
+			lc.Resolve = func(addr string) (nginxlog.Dest, bool) {
 				if time.Since(resAt) > time.Minute {
 					res, resAt = netCollector.Resolver(), time.Now()
 				}
@@ -526,8 +530,14 @@ func run(args []string, stdout io.Writer) int {
 				return nginxlog.Dest{Labels: d.Labels()}, ok
 			}
 		}
-		nginxLogs.Clients = agentSettings.NginxClients
-		sources = append(sources, runner.Source{Name: "nginx-logs", Collect: nginxLogs.Collect})
+		lc.Clients = agentSettings.NginxClients
+		return lc
+	}
+	if *nginxLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
+		sources = append(sources, runner.Source{Name: "nginx-logs", Collect: newLogs("").Collect})
+	}
+	if *traefikLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
+		sources = append(sources, runner.Source{Name: "traefik-logs", Collect: newLogs(nginxlog.AppTraefik).Collect})
 	}
 
 	if *once {
