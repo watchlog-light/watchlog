@@ -56,6 +56,18 @@ sudo systemctl reload php8.3-fpm
 
 Without them the page says what to add, and the service isn't reported down.
 
+**What the agent reads where PHP-FPM runs** (workers, logs, connections) needs no setting on a
+server: the agent's unit has `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH`, so it can look into
+workers that run as `www-data`. A `docker run` agent on a Docker host needs the same two:
+
+```bash
+--cap-add SYS_PTRACE --cap-add DAC_READ_SEARCH
+```
+
+The `docker run` command WatchLog shows has them. An agent container started from an older or
+hand-written command without them still reads the status page, but not the workers, their
+logs or what they hold open. On Kubernetes the node agent needs nothing more.
+
 **The slow log** says where slow requests wait. Turn it on in the pool:
 
 ```ini
