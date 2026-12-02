@@ -145,9 +145,9 @@ describe('the code panel', () => {
     });
     expect(w.get('[data-testid="code-lead"]').text()).toBe('on web-01');
     expect(w.get('[data-testid="code-block"] code').text()).toBe(code);
-    expect(w.get('[data-testid="code-block"] pre').classes()).toEqual(
-      expect.arrayContaining(['whitespace-pre-wrap', 'break-all']),
-    );
+    // 1.7: a long log_format line scrolls sideways, never wraps.
+    expect(w.get('[data-testid="code-block"] pre').classes()).toContain('overflow-x-auto');
+    expect(w.get('[data-testid="code-block"] pre').classes()).not.toContain('whitespace-pre-wrap');
     expect(w.get('[data-testid="code-foot"]').text()).toBe('namespace x');
     await w.get('[data-testid="copy"]').trigger('click');
     await flushPromises();
@@ -196,6 +196,7 @@ function detail(over: Partial<Application> = {}): ApplicationDetail {
     connected: { flows: true, items: [] },
     page: {
       id: 'nginx',
+      onePage: true,
       tabs: [
         { id: 'overview', title: 'integrations.nginx.tabs.overview' },
         { id: 'sites', title: 'integrations.nginx.item.site' },
