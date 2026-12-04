@@ -19,6 +19,12 @@
 - At session end: append to HISTORY.md, tick the phase checklist and update pending-review.md in
   the notes repository; record any decision in docs/DECISIONS.md here.
 - Conventional commits (feat:, fix:, chore:, docs:, refactor:, test:).
+- Releases: each version has its note, `docs/releases/vX.Y.Z.md`, and its entry in
+  `docs/releases/index.json` (ADR-261: date in UTC, kind, one or two categories, a plain title, a
+  one- or two-sentence summary, up to three highlights for a feature release), written from that
+  note in the release commit. `scripts/release/changelog.sh` refuses a tag without the entry;
+  `node --test scripts/release/releases-index.test.mjs` checks the file. A tag whose release
+  never goes out moves to `unpublished`, with the reason.
 - Commits show only the owner as author: no Co-Authored-By, Claude-Session or 'Generated with Claude Code' lines.
 
 ## What belongs here

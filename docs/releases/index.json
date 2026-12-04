@@ -1,0 +1,749 @@
+{
+  "unpublished": [
+    {
+      "version": "1.7.0",
+      "reason": "Tagged, never published: the release stopped at the check that CI passed, because GitHub's API did not list the commit's CI runs during an Actions outage. 1.7.1 is the same release."
+    },
+    {
+      "version": "1.6.4",
+      "reason": "Tagged, never published: tests that depended on timing failed on a slow test runner. 1.6.5 is the same release."
+    },
+    {
+      "version": "1.6.3",
+      "reason": "Tagged, never published: two tests that depended on timing failed. 1.6.5 is the same release."
+    },
+    {
+      "version": "1.6.2",
+      "reason": "Tagged, never published: a dependency advisory published that day failed the audit. 1.6.5 is the same release."
+    },
+    {
+      "version": "1.6.1",
+      "reason": "Tagged, never published: a docs file failed the format check. 1.6.5 is the same release."
+    },
+    {
+      "version": "0.1.0",
+      "reason": "Tagged, never published: the release run failed while signing the charts. 0.1.1 is the same code, with the release workflow fixed."
+    }
+  ],
+  "releases": [
+    {
+      "version": "1.7.3",
+      "date": "2026-12-02",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Big application pages load in Cloud",
+      "summary": "The MongoDB page no longer says \"Busy, retrying…\" for good in WatchLog Cloud: one page's metric queries go into the organisation's share a few at a time."
+    },
+    {
+      "version": "1.7.2",
+      "date": "2026-12-02",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "A seed can name PHP-FPM",
+      "summary": "A seed file can monitor PHP-FPM, and the release checks CI's runs itself."
+    },
+    {
+      "version": "1.7.1",
+      "date": "2026-12-02",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "Every application on one page",
+      "summary": "The other eight applications get the page Nginx got in 1.6: PostgreSQL, MySQL, MongoDB, Redis, RabbitMQ, Kafka, Traefik and PHP-FPM. Each opens with one sentence saying what is wrong right now, why, and the change it began after.",
+      "highlights": [
+        "**\"Right now\"** on every application: one sentence, four numbers and the button to the cause",
+        "Deeper data for Kafka, RabbitMQ, Redis, Traefik and PHP-FPM, such as Kafka's lag as time behind",
+        "Old tabs became drawers that slide in from the side; old links still work"
+      ],
+      "picture": "postgresql/postgresql-hero",
+      "docs": "integrations/postgres"
+    },
+    {
+      "version": "1.6.5",
+      "date": "2026-12-02",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "The Nginx page, its drawers and its hero agree",
+      "summary": "One cause, said the same way everywhere, one p95, and the hero says when the current failure began and the change before it.",
+      "docs": "integrations/nginx"
+    },
+    {
+      "version": "1.6.0",
+      "date": "2026-12-01",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "The Nginx page on one scroll",
+      "summary": "Nginx's page had twelve tabs; it is one page now, in a new style. What is wrong comes first in one sentence, the cause under it, and everything else is one scroll or one click away.",
+      "highlights": [
+        "Where requests go: each site to the upstream that answers it",
+        "One large chart with four views, and URLs worst first beside why they fail",
+        "Every row, ribbon and card opens a drawer with its details"
+      ],
+      "picture": "nginx/nginx-hero",
+      "docs": "integrations/nginx"
+    },
+    {
+      "version": "1.5.2",
+      "date": "2026-11-29",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "A seeded server service is read by its host's collector",
+      "summary": "A seed file's server services, such as nginx.service, are given to their server's integrations collector, as a service monitored by hand is."
+    },
+    {
+      "version": "1.5.1",
+      "date": "2026-11-29",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "A seeded server service is monitored",
+      "summary": "The seed file can monitor a server's own systemd service; such an entry used to wait forever."
+    },
+    {
+      "version": "1.5.0",
+      "date": "2026-11-29",
+      "kind": "feature",
+      "categories": ["Applications", "Servers"],
+      "title": "Nginx, complete",
+      "summary": "WatchLog's agent now reads Nginx's access and error logs on the machine and turns them into metrics there. No log line leaves the machine and none is stored.",
+      "highlights": [
+        "Requests, errors, p95, bandwidth and cache hits by site and URL",
+        "Each upstream, with the workload behind each server's address",
+        "502, 504 and 499 with the URLs they hit and their cause from the error log"
+      ],
+      "picture": "nginx/nginx-all-urls",
+      "docs": "integrations/nginx"
+    },
+    {
+      "version": "1.4.4",
+      "date": "2026-11-29",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "Histogram labels on one line, Redis latency that adds up",
+      "summary": "A histogram's axis labels stay on one line, and Redis's command latency adds up to the whole."
+    },
+    {
+      "version": "1.4.3",
+      "date": "2026-11-29",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Charts scale to their data, so a change is visible",
+      "summary": "Memory, connections, latency, sizes and lag no longer start at zero, histograms show each count with its share, and every chart has a tooltip."
+    },
+    {
+      "version": "1.4.2",
+      "date": "2026-11-29",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "Who sends a statement counts a workload's pods together",
+      "summary": "A CronJob's runs, each a new pod, count as one sender, and MongoDB's scan finding without a known sender reads right."
+    },
+    {
+      "version": "1.4.1",
+      "date": "2026-11-28",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "MongoDB's operations by type are back",
+      "summary": "Queries, inserts, updates, deletes and the rest by type again, with clearer numbers in MongoDB's findings and fresher Redis key prefixes on a small instance."
+    },
+    {
+      "version": "1.4.0",
+      "date": "2026-11-28",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "MongoDB and Redis, much deeper",
+      "summary": "The MongoDB and Redis pages now answer what a person on call asks: what it is waiting on, what is responsible, which service sends it, and what changed. Read-only, with the same least-privilege users, never reading your data.",
+      "highlights": [
+        "MongoDB: active operations by what they wait on, sampled every 15 seconds",
+        "Redis and Valkey: what fills the memory, from a bounded sample of key names",
+        "Seven new default alerts, few and precise"
+      ],
+      "docs": "integrations/mongodb"
+    },
+    {
+      "version": "1.3.1",
+      "date": "2026-11-28",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "The tour's proof on a phone",
+      "summary": "On a phone, the guided tour's proof step shows the chart its words name."
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-11-28",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "A guided tour of the live demo",
+      "summary": "The live demo now shows a first-time visitor where to look. In 30 seconds it walks one real, open incident: the problem, why it happened, the proof, and how to get the same on your own systems.",
+      "highlights": [
+        "\"Kubernetes or Linux servers?\" first, then the tour on the side you run",
+        "Live, never recorded: the demo's first open incident, in its own order",
+        "Only in the live demo: self-hosted installs and WatchLog Cloud never load it"
+      ]
+    },
+    {
+      "version": "1.2.1",
+      "date": "2026-11-28",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "The lock holder comes first",
+      "summary": "A query blocked on a lock is no longer the first finding: the session holding the lock is.",
+      "docs": "integrations/postgres"
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-11-28",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "PostgreSQL and MySQL, much deeper",
+      "summary": "The database pages now answer four questions: what the database is waiting on, which statement is responsible, which service sends it, and what changed. Still read-only, and WatchLog never reads a row of your tables.",
+      "highlights": [
+        "What the active sessions wait on: CPU, I/O, lock or client",
+        "The blocking tree, the root blocker first",
+        "A page for each statement and each table, at its own address"
+      ],
+      "docs": "integrations/postgres"
+    },
+    {
+      "version": "1.1.2",
+      "date": "2026-11-27",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "Three fixes to RabbitMQ's page",
+      "summary": "Markers on a chart no longer write over each other, a client that reconnected is no longer called a lost consumer, and \"deliver behind publish\" compares with the rate published, not the hour's peak."
+    },
+    {
+      "version": "1.1.1",
+      "date": "2026-11-27",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "RabbitMQ's page agrees with itself",
+      "summary": "The RabbitMQ page from 1.1.0, with every number telling the same story and the layout after its design."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-27",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "RabbitMQ, much stronger",
+      "summary": "RabbitMQ's page grows from four tabs of charts into a page you can run an incident from. Still no RabbitMQ user, no management API, and WatchLog never reads messages.",
+      "highlights": [
+        "Every queue with its type, ready and unacked messages, in and out",
+        "A page for each queue, at its own address",
+        "Clients: every workload that connected to the broker in the last 24 hours"
+      ],
+      "docs": "integrations/rabbitmq"
+    },
+    {
+      "version": "1.0.4",
+      "date": "2026-11-26",
+      "kind": "fix",
+      "categories": ["Network"],
+      "title": "SNMPv3 with DES and MD5, so a QNAP can be read",
+      "summary": "Every SNMPv3 protocol a device may offer can be chosen, and the profile's test says which value is wrong.",
+      "docs": "network"
+    },
+    {
+      "version": "1.0.3",
+      "date": "2026-11-26",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "\"Add a source\" that a first-time user can follow",
+      "summary": "Add a source starts with one question, \"Where is your number?\", and pushing a value is complete on one screen.",
+      "docs": "your-metrics"
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-11-26",
+      "kind": "fix",
+      "categories": ["Network"],
+      "title": "Edit, test and undo on the network pages",
+      "summary": "A credential profile can be edited and deleted from its card, and tested against one address before it is saved.",
+      "docs": "network"
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-11-26",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "A whole Prometheus through one token",
+      "summary": "Remote write is limited by your organisation's series, not as one source, and a split drawn as areas or bars stays inside its chart.",
+      "docs": "your-metrics"
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "WatchLog 1.0: your own metrics",
+      "summary": "WatchLog now takes in the numbers your own software reports, such as orders, failed payments or jobs waiting. They sit on the workload or server they belong to, go on dashboards you build from widgets, and can be alerted on, with no query language.",
+      "highlights": [
+        "**Your metrics**: scraped, sent by remote write, or pushed with one HTTP call",
+        "Dashboards built from widgets, on a 12-column grid",
+        "Your CI can tell WatchLog about a deploy"
+      ],
+      "picture": "your-metrics",
+      "docs": "your-metrics"
+    },
+    {
+      "version": "0.17.1",
+      "date": "2026-11-25",
+      "kind": "fix",
+      "categories": ["Network"],
+      "title": "A device's page shows only what the device reports",
+      "summary": "A device's page shows only what its kind reports, and the live demo offers only the ranges it can show.",
+      "docs": "network"
+    },
+    {
+      "version": "0.17.0",
+      "date": "2026-11-24",
+      "kind": "feature",
+      "categories": ["Network"],
+      "title": "Wi-Fi, storage, recording and UPSes",
+      "summary": "The network module now reads the Wi-Fi a MikroTik router manages, a QNAP NAS and its iSCSI LUNs, Dahua video recorders, and UPSes. Above all it tells you when a camera system stops recording.",
+      "highlights": [
+        "Network → Wireless: the access points CAPsMAN manages",
+        "A Recording card on Network → Overview, one line per recorder",
+        "Seventeen new default alerts"
+      ],
+      "docs": "network"
+    },
+    {
+      "version": "0.16.1",
+      "date": "2026-11-24",
+      "kind": "fix",
+      "categories": ["Network"],
+      "title": "Network → Overview lists only the devices' alerts",
+      "summary": "Needs attention on Network → Overview lists the network devices' alerts only, and the map cuts a long server or node name.",
+      "docs": "network"
+    },
+    {
+      "version": "0.16.0",
+      "date": "2026-11-24",
+      "kind": "feature",
+      "categories": ["Network"],
+      "title": "Network devices: switches, routers and the map",
+      "summary": "WatchLog now sees the network your servers and nodes sit on: every switch and router, what is connected to what, which switch port each server or node is on, how busy each link is, and what broke. Part of WatchLog Cloud Pro and self-hosted Enterprise.",
+      "highlights": [
+        "The map, drawn from CDP, LLDP and MNDP",
+        "A device's page with its front panel, each port by state",
+        "Thirteen default alerts"
+      ],
+      "docs": "network"
+    },
+    {
+      "version": "0.15.0",
+      "date": "2026-11-23",
+      "kind": "feature",
+      "categories": ["Enterprise"],
+      "title": "The Enterprise licence key",
+      "summary": "A self-hosted WatchLog can now have every Pro feature: add an Enterprise licence key and What changed and All clusters and fleets turn on. The key is checked on your own server, offline, so it works air-gapped too.",
+      "highlights": [
+        "Settings › License: paste a key and see at once who it is for",
+        "Units: Kubernetes nodes plus servers",
+        "A banner and one email to Owners 30 days before the key ends"
+      ],
+      "docs": "license"
+    },
+    {
+      "version": "0.14.2",
+      "date": "2026-11-22",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "What changed: the live time and chart labels",
+      "summary": "\"Checked 12 s ago\" gives the time WatchLog last checked, and chart labels no longer run into each other.",
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.14.1",
+      "date": "2026-11-22",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "What changed, on real data",
+      "summary": "Fixes found on the live demo once 0.14.0 ran there: monitored applications by name, WatchLog's own changes hidden with its parts, and one learning count.",
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.14.0",
+      "date": "2026-11-22",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "What changed, after the learning week",
+      "summary": "Once its learning week is over, the What changed page tells you what happened: what is outside right now, the episode in one sentence, what likely caused it, how it spread, and what each series did against its usual band.",
+      "highlights": [
+        "A live map: every series WatchLog scores is one square",
+        "How it spread: the change, then each series in the order it moved",
+        "Why we think so: every check, and what changed around then"
+      ],
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.13.1",
+      "date": "2026-11-22",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "One list on the Scheduled jobs page",
+      "summary": "The Scheduled jobs page showed every job twice; now it is one list, each row with its run strip.",
+      "docs": "certificates-and-jobs"
+    },
+    {
+      "version": "0.13.0",
+      "date": "2026-11-22",
+      "kind": "feature",
+      "categories": ["Servers"],
+      "title": "Certificates and scheduled jobs, easy to find",
+      "summary": "Certificates and Scheduled jobs have their own pages in the sidebar, and they show time: when each certificate expires, when each job ran.",
+      "highlights": [
+        "Each certificate as a dot on the day it expires",
+        "Each job with a lane of its runs over 6 hours, 24 hours or 7 days",
+        "Search (⌘K) finds certificates and jobs, with a status line"
+      ],
+      "docs": "certificates-and-jobs"
+    },
+    {
+      "version": "0.12.1",
+      "date": "2026-11-22",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Fewer, truer alerts",
+      "summary": "A short list of alerts, each telling a different story: one \"New external destination\" alert per workload, and one story per workload.",
+      "docs": "alerts"
+    },
+    {
+      "version": "0.12.0",
+      "date": "2026-11-22",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "A light theme",
+      "summary": "The dashboard now comes in light as well as dark, and follows your computer's setting by default.",
+      "highlights": [
+        "System, Light or Dark, in the account menu",
+        "Saved on your user, so it follows you to another browser",
+        "Every page in both themes, Kubernetes and Servers alike"
+      ]
+    },
+    {
+      "version": "0.11.1",
+      "date": "2026-11-21",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Update the agents from the panel",
+      "summary": "WatchLog tells you when an agent is older than itself, and hands you the command that updates it, filled in.",
+      "docs": "install"
+    },
+    {
+      "version": "0.11.0",
+      "date": "2026-11-21",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "All clusters and fleets on one page",
+      "summary": "Pro shows every Kubernetes cluster and Linux server fleet on one page: what needs attention anywhere, most urgent first, with the same problem in staging and production shown once.",
+      "highlights": [
+        "Needs attention: every open problem from every cluster and fleet",
+        "Clusters and fleets side by side: status, agents reporting, CPU and memory",
+        "What changed across all of them, ranked together"
+      ],
+      "docs": "all-clusters"
+    },
+    {
+      "version": "0.10.1",
+      "date": "2026-11-20",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "Nginx on a Linux server shows its numbers again",
+      "summary": "An Nginx on a Linux server shows its requests, errors and latency again, a service no longer says Healthy without any numbers, and the sidebar is tidier.",
+      "docs": "servers"
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-11-20",
+      "kind": "feature",
+      "categories": ["Servers"],
+      "title": "Certificates and scheduled jobs",
+      "summary": "WatchLog finds TLS certificates and scheduled jobs by itself, on Linux servers and on Kubernetes, and alerts before they become an outage. Nothing to configure.",
+      "highlights": [
+        "Certificates from every listening port, with no traffic decrypted and no private key read",
+        "systemd timers, cron jobs and Kubernetes CronJobs, each run with its state",
+        "Five default alerts, in every edition"
+      ],
+      "docs": "certificates-and-jobs"
+    },
+    {
+      "version": "0.9.10",
+      "date": "2026-11-19",
+      "kind": "fix",
+      "categories": ["Platform", "Cloud"],
+      "title": "\"Forgot your password?\" works when Cloudflare is blocked",
+      "summary": "\"Forgot your password?\" works when Cloudflare is blocked, and its answer no longer hints at whether an account exists."
+    },
+    {
+      "version": "0.9.9",
+      "date": "2026-11-19",
+      "kind": "fix",
+      "categories": ["Platform", "Cloud"],
+      "title": "The password field says what it wants as you type",
+      "summary": "Setting a password says what is wrong while you type; in Cloud, password sign-in is also checked by Cloudflare Turnstile."
+    },
+    {
+      "version": "0.9.8",
+      "date": "2026-11-19",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "A delivered Telegram message is no longer sent again",
+      "summary": "Telegram messages that were delivered are recorded as delivered, and channel errors are short and say what to do.",
+      "docs": "alerts"
+    },
+    {
+      "version": "0.9.7",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "\"Learning resumed\" for a gap older than 0.9.6",
+      "summary": "The learning page of What changed shows \"Learning resumed on <date>\" for a gap from before 0.9.6 too.",
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.9.6",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "What changed counts 7 days of data",
+      "summary": "What changed counts 7 days of data before it lists anything, and an organisation that staff move to Pro gets Pro's limits.",
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.9.5",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "WatchLog Cloud no longer says Pro is free when it isn't",
+      "summary": "Every place that offers Pro now makes the same offer: the upgrade, at the price from the plans config.",
+      "docs": "cloud"
+    },
+    {
+      "version": "0.9.4",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "What changed's learning week, shown",
+      "summary": "Until What changed is ready, its page shows what is happening, why it takes a week and when it is ready.",
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.9.3",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "WatchLog Cloud Pro's price, before billing starts",
+      "summary": "Pro is $3 per node or server a month, with a $15 minimum that covers the first 5; nobody had paid the earlier price.",
+      "docs": "cloud"
+    },
+    {
+      "version": "0.9.2",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "Events for Linux servers",
+      "summary": "A server's services and process groups have their own events, and the fleet's Events page is organised by server and workload.",
+      "docs": "servers"
+    },
+    {
+      "version": "0.9.1",
+      "date": "2026-11-18",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "Servers at the Kubernetes pages' level",
+      "summary": "The fleet's Workloads page and a workload's page read like their Kubernetes counterparts, in the Servers vocabulary.",
+      "docs": "servers"
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-11-17",
+      "kind": "feature",
+      "categories": ["Servers"],
+      "title": "Linux servers: every service, process and container",
+      "summary": "Install one command on a server and WatchLog shows everything it runs: every systemd service, every process group and every container, with their crashes, exit codes and OOM kills. No code changes, no exporters.",
+      "highlights": [
+        "One command, a deb, an rpm or docker run",
+        "Applications on servers, and a new one: PHP-FPM",
+        "Nine default alert rules for servers"
+      ],
+      "docs": "servers"
+    },
+    {
+      "version": "0.8.2",
+      "date": "2026-11-16",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A \"Pro\" chip in the sidebar",
+      "summary": "On Cloud, What changed has a \"Pro\" chip next to it, so a Free organisation can see it is a Pro section before opening it."
+    },
+    {
+      "version": "0.8.1",
+      "date": "2026-11-16",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Pro features always follow the plan",
+      "summary": "An organisation moved from Pro to Free could keep Pro features; now they follow its plan."
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-11-16",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "What changed, first in every incident",
+      "summary": "Each metric WatchLog scores learns its own usual week. When something breaks, one list shows everything that left its usual range, in the order it happened, with the probable cause underneath.",
+      "highlights": [
+        "The What changed page, in every cluster and fleet",
+        "\"What changed around it\" on every alert",
+        "Anomaly alerts, with no threshold to write"
+      ],
+      "docs": "what-changed"
+    },
+    {
+      "version": "0.7.2",
+      "date": "2026-11-15",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Cloud's node limits no longer trust the agent's word",
+      "summary": "A security fix: plan limits and billed nodes no longer trust what an agent says about itself."
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-11-15",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Egress watch in the live demo",
+      "summary": "The demo shows at most the last 24 hours, and its Egress page no longer offers 7 and 30 days.",
+      "docs": "egress"
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-11-15",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Egress watch: who talks to the internet",
+      "summary": "WatchLog keeps a record of every external destination each Kubernetes workload and Docker container has used, with its first and last connection, and tells you when something starts talking somewhere new.",
+      "highlights": [
+        "The Egress page, with \"N new\" beside it",
+        "Expected destinations, one by one or by pattern",
+        "A suggested egress NetworkPolicy, Kubernetes only"
+      ],
+      "docs": "egress"
+    },
+    {
+      "version": "0.6.2",
+      "date": "2026-11-15",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Cloud: one account per email address",
+      "summary": "Continuing with GitHub or Google with an address that already had an account made a second, empty account; now it says the address has an account."
+    },
+    {
+      "version": "0.6.1",
+      "date": "2026-11-15",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Cloud: Settings › General loads",
+      "summary": "Settings › General loads in Cloud: it no longer asks for the server's public address, which belongs to the operator, and shows the system namespaces and who may read logs, read-only."
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-11-14",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "WatchLog Cloud",
+      "summary": "The same product can now run as a hosted, multi-organisation service: sign-up, a setup wizard that connects a cluster or a Docker fleet in a couple of minutes, plans with limits, and the database itself keeping each organisation's rows apart.",
+      "highlights": [
+        "Organisations kept apart by PostgreSQL's Row-Level Security",
+        "Sign-up with email and password, GitHub or Google",
+        "For self-hosted installs: Add cluster shows a live checklist"
+      ],
+      "docs": "cloud"
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-11-13",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "MySQL, MongoDB, Traefik and Kafka",
+      "summary": "WatchLog reads four more of the services people run next to their workloads: MySQL and MariaDB, MongoDB, Traefik and Kafka, each with its own page, default alerts and the probable cause it can name.",
+      "highlights": [
+        "A container's last log lines, one click away and never stored",
+        "Requests and limits compared with what each container really uses",
+        "⌘K finds anything by name"
+      ],
+      "docs": "integrations/mysql"
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-11-11",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "The probable cause of every alert",
+      "summary": "WatchLog names the probable cause of every alert and every problem, on Kubernetes clusters and Docker hosts, and shows the evidence. Fixed rules over the data it already collects; no AI in the product, no scores.",
+      "highlights": [
+        "Community holds any number of clusters, Docker fleets and nodes",
+        "CPU throttling alerts on the share of the time",
+        "The service map fits the desktop"
+      ],
+      "docs": "probable-cause"
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-11-10",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "RabbitMQ's message rates, and health that follows findings",
+      "summary": "Fixes from 0.3's first day on the live demo: RabbitMQ's message rates add up, and a service's health follows its findings."
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-11-10",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "Applications: Redis, PostgreSQL, Nginx and RabbitMQ",
+      "summary": "WatchLog finds Redis, PostgreSQL, Nginx and RabbitMQ in what its agents already see, on Kubernetes clusters and Docker hosts. Press Monitor, and each gets its own page, the reasons behind a problem and default alerts.",
+      "highlights": [
+        "HTTP on the service map: requests, errors and latency on every plain-HTTP edge",
+        "For services that need a user, the command that creates a read-only one",
+        "Owners, Admins and Viewers: your team can join"
+      ],
+      "docs": "integrations/redis"
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-11-08",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Ask your cluster: MCP and an API",
+      "summary": "Personal API tokens, a documented REST API and a built-in MCP server. Claude Code, Claude Desktop, Cursor or your own scripts can read your clusters and Docker hosts, and they can't change anything.",
+      "highlights": [
+        "An MCP server at your address, with 11 read-only tools",
+        "Personal API tokens, in Settings → API tokens",
+        "A public REST API"
+      ],
+      "docs": "mcp"
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-11-07",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Phones, nodes that are containers, and a demo mode",
+      "summary": "The dashboard works on phones, nodes that are containers show only themselves, and a read-only demo mode makes a public live demo possible."
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-11-06",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "The first public release",
+      "summary": "The first public release of WatchLog Community: open-source monitoring for Kubernetes and Docker, with one agent.",
+      "highlights": [
+        "One Helm chart on Kubernetes, one docker run per Docker host",
+        "A service map from eBPF: who connects to whom",
+        "Alerts that work on day one"
+      ],
+      "docs": "install"
+    }
+  ]
+}

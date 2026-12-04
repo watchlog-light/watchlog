@@ -4760,3 +4760,30 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   milliseconds each); one org's open page, list and overview fit in its share side by side.
   `backend/test/org-limits.test.ts` checks a request's peak in the share, the refusal of its
   waiting queries, and that an overview's fan-out no longer fills a small queue by itself.
+
+## ADR-261: Every release has an entry in docs/releases/index.json, the site's changelog
+
+- Date: 2026-12-04 · Status: accepted (ships with the next release)
+- Context: watchlog.io gets a changelog (/changelog/, one page per feature release, an Atom
+  feed). It needs, for every version, facts the release notes don't hold in a fixed shape: the
+  date, whether it is a feature or a fix release, its area, one plain title and a short summary.
+  The GitHub release text (`scripts/release/changelog.sh`: the note, then the commits) must not
+  change.
+- Decision: one file beside the notes, `docs/releases/index.json`, never read by changelog.sh's
+  output. One entry per published release, newest first: `version`, `date` (the tag's, in UTC),
+  `kind`, `categories` (one or two of Applications, Servers, Network, Cloud, Enterprise,
+  Platform), `title`, `summary` (one or two sentences), `highlights` (up to three, feature
+  releases only), and optionally `picture` (a name the site resolves) and `docs` (a
+  `docs/site/` page). The first published release of a minor line is its feature release, the
+  later ones its fixes: 1.7.0 was tagged but never published, so 1.7.1 is 1.7's feature
+  release. Tags whose release never went out are listed under `unpublished` with the reason
+  (0.1.0, 1.6.1 to 1.6.4, 1.7.0). Every word is taken from that version's own note.
+- Alternatives: a block in each note that changelog.sh strips (rejected: the note is the release
+  text, a parser in sed would be one more way to change it, and the site would read 70 files for
+  a few fields); the GitHub API at the site's build (rejected: the site builds from a pinned
+  commit, offline, and the API has no categories or summaries).
+- Consequences: `scripts/release/releases-index.mjs check <version>` runs first in
+  changelog.sh, so the release fails at once for a version without its entry (a dry run is
+  exempt); `scripts/release/releases-index.test.mjs` in CI checks every field, that each note has
+  an entry, the kinds, and each date against its tag. The site reads the file at its pinned
+  commit.

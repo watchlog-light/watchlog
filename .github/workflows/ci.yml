@@ -210,6 +210,8 @@ jobs:
       # ("Backend tests", ADR-250).
       - run: pnpm -r --filter '!@watchlog/backend' test
       - run: pnpm check:license
+      - name: Release index (docs/releases/index.json, ADR-261)
+        run: node --test scripts/release/releases-index.test.mjs
       - name: Helm charts lint and render
         run: |
           helm lint --strict deploy/helm/watchlog-agent \

@@ -15,6 +15,13 @@ prev="$(git describe --tags --abbrev=0 --match 'v*.*.*' --exclude 'v*-dryrun.*' 
 range="${prev:+$prev..}$ref"
 repo="https://github.com/watchlog-light/watchlog"
 
+# Every published release has its entry in docs/releases/index.json, the changelog on
+# watchlog.io (ADR-261); a dry run needs none. The entry is never printed here: the release
+# text is the note and the commits only.
+if [[ ! "$version" =~ ^0\.0\.0-dryrun\.[0-9]+$ ]]; then
+  node scripts/release/releases-index.mjs check "$version" >&2
+fi
+
 if [ -f "docs/releases/$tag.md" ]; then
   sed -e '/^<!--.*-->$/d' -e '/^<!--/,/-->$/d' "docs/releases/$tag.md"
   echo
