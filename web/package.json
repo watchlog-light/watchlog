@@ -19,13 +19,13 @@
     "@tanstack/vue-virtual": "3.13.50",
     "@watchlog/api-types": "workspace:*",
     "@watchlog/cause-words": "workspace:*",
-    "@watchlog/snippets": "workspace:*",
     "@watchlog/design-tokens": "workspace:*",
+    "@watchlog/snippets": "workspace:*",
     "echarts": "^6.1.0",
     "pinia": "^4.1.0",
     "reka-ui": "^2.11.0",
     "vue": "^3.5.44",
-    "vue-i18n": "^11.4.16",
+    "vue-i18n": "^11.4.24",
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
