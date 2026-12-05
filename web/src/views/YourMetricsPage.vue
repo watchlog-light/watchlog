@@ -22,6 +22,7 @@ import { useNarrow } from '@/composables/useNarrow';
 import { usePolling } from '@/composables/usePolling';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
+import { usePlanStore } from '@/stores/plan';
 import { useToastStore } from '@/stores/toast';
 
 const TABS = ['dashboards', 'metrics', 'alerts'] as const;
@@ -75,6 +76,21 @@ const nothing = computed(
 const usage = computed(() => data.value?.summary.usage.series ?? 0);
 const allowed = computed(() => data.value?.summary.limits.series ?? 0);
 const full = computed(() => allowed.value > 0 && usage.value >= allowed.value);
+
+// Cloud, with every series in use (ADR-262). Nothing sells more series yet, so a paying
+// org gets one way to ask, which also tells us whether anyone needs them: an email to
+// support with the numbers filled in. A Free org is told what Pro has.
+const plan = usePlanStore();
+const moreSeries = computed<'ask' | 'upgrade' | null>(() => {
+  if (!full.value || !auth.cloud || !plan.info) return null;
+  return plan.info.plan === 'free' ? 'upgrade' : auth.cloud.supportEmail ? 'ask' : null;
+});
+const moreSeriesHref = computed(() => {
+  const n = (v: number) => v.toLocaleString('en-US');
+  const subject = t('ownMetrics.fullMoreSubject');
+  const body = t('ownMetrics.fullMoreBody', { used: n(usage.value), max: n(allowed.value) });
+  return `mailto:${auth.cloud?.supportEmail ?? ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+});
 
 // The selected metric: the address's, else the first of the list on a wide screen.
 const selected = computed<string | null>(() => {
@@ -161,6 +177,21 @@ function added(d: { id: string; name: string }) {
         class="text-link hover:underline"
         >{{ $t('ownMetrics.fullLink') }}</RouterLink
       >
+      <template v-if="moreSeries === 'ask'">
+        ·
+        <a :href="moreSeriesHref" class="text-link hover:underline" data-testid="own-more-series">{{
+          $t('ownMetrics.fullMore')
+        }}</a>
+      </template>
+      <template v-else-if="moreSeries === 'upgrade'">
+        ·
+        <RouterLink
+          :to="{ name: 'settings', query: { tab: 'billing' } }"
+          class="text-link hover:underline"
+          data-testid="own-more-upgrade"
+          >{{ $t('ownMetrics.fullUpgrade') }} {{ $t('cloud.plan.manage') }}</RouterLink
+        >
+      </template>
     </p>
 
     <ErrorState

@@ -10,7 +10,10 @@ import ModalDialog from '@/components/ui/ModalDialog.vue';
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
 import { KIND_LOGO } from '@/components/ui/kindLogos';
 import { ServiceLogo } from '@/components/ui/serviceLogos';
+import { useProOffer } from '@/composables/useProOffer';
 import { productText, QUERY_TEXT, type ConnectTarget } from '@/lib/applications';
+import { useAuthStore } from '@/stores/auth';
+import { usePlanStore } from '@/stores/plan';
 import { useToastStore } from '@/stores/toast';
 
 // Monitor a service (SPEC §4.12, the mock-up's connect drawer, ADR-134): what was
@@ -25,6 +28,26 @@ const toast = useToastStore();
 const saving = ref(false);
 const probe = ref<Probe | null>(null);
 const queryText = ref(true);
+
+// Cloud (ADR-262): a plan that monitors a set number of applications (Free: 10) says so
+// here, before the access step tests a connection or asks for a database user that couldn't
+// be used. The server refuses too (409 plan-limit). The plan is read again first, so the
+// count is the one now; the access step waits for it.
+const auth = useAuthStore();
+const plan = usePlanStore();
+const offer = useProOffer();
+const BILLING = { name: 'settings', query: { tab: 'billing' } } as const;
+const overPlan = computed(() => {
+  const p = plan.info;
+  const max = p?.limits.applications;
+  return typeof max === 'number' && (p?.usage.applications ?? 0) >= max;
+});
+const planRead = ref(!auth.cloud);
+onMounted(async () => {
+  if (!auth.cloud) return;
+  await plan.load();
+  planRead.value = true;
+});
 
 // Default alerts (slice 5): the rules a service of this type gets, on unless unticked;
 // unticked ones are created off, ready to enable on the service page.
@@ -100,11 +123,14 @@ async function start() {
     toast.show(t('applications.monitor.started', { name: s.value.name }));
     emit('started');
   } catch (err) {
+    const limit = offer.limitMessage(err);
+    if (limit) void plan.load();
     toast.show(
-      t('applications.monitor.failed', {
-        name: s.value.name,
-        error: err instanceof ApiError ? err.message : String(err),
-      }),
+      limit ??
+        t('applications.monitor.failed', {
+          name: s.value.name,
+          error: err instanceof ApiError ? err.message : String(err),
+        }),
       'warning',
     );
   } finally {
@@ -135,9 +161,24 @@ async function start() {
         <p class="text-13 leading-relaxed text-text-muted">{{ detected }}</p>
       </section>
 
-      <AccessStep :service="s" @probe="(p) => (probe = p)" />
+      <p
+        v-if="overPlan"
+        class="rounded-card border border-warning/40 bg-warning/10 px-4 py-3 text-14 leading-relaxed text-text"
+        role="status"
+        data-testid="monitor-over-plan"
+      >
+        {{ offer.limitText('applications') }}
+        <RouterLink :to="BILLING" class="text-link hover:underline">{{
+          $t('cloud.plan.manage')
+        }}</RouterLink>
+      </p>
 
-      <label v-if="QUERY_TEXT.has(s.type)" class="flex items-start justify-between gap-4">
+      <AccessStep v-if="planRead && !overPlan" :service="s" @probe="(p) => (probe = p)" />
+
+      <label
+        v-if="QUERY_TEXT.has(s.type) && !overPlan"
+        class="flex items-start justify-between gap-4"
+      >
         <span class="flex flex-col gap-0.5">
           <span class="text-13 font-medium text-text">{{
             $t('applications.monitor.queryText')
@@ -149,7 +190,11 @@ async function start() {
         <ToggleSwitch v-model="queryText" data-testid="query-text" />
       </label>
 
-      <section v-if="defaults.length" class="flex flex-col gap-2" data-testid="default-alerts">
+      <section
+        v-if="defaults.length && !overPlan"
+        class="flex flex-col gap-2"
+        data-testid="default-alerts"
+      >
         <h3 class="text-14 font-semibold text-text">
           {{ $t('applications.monitor.defaultAlerts') }}
         </h3>
@@ -177,6 +222,7 @@ async function start() {
           $t('applications.monitor.cancel')
         }}</BaseButton>
         <BaseButton
+          v-if="!overPlan"
           :loading="saving"
           :disabled="!ready"
           data-testid="start-monitoring"

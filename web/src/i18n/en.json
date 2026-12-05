@@ -4412,11 +4412,13 @@
         "clusters": "Cloud Free has one cluster or Server fleet; Pro has no limit on them. {offer}",
         "users": "Cloud Free has one user (an open invite counts too); Pro has room for your team. {offer}",
         "nodes": "This node is over Cloud Free's node limit; Pro has none. {offer}",
+        "applications": "Cloud Free monitors {max} applications, and you have that many. Stop monitoring one to add this one, or move to Pro: it has no limit on applications and never bills them. {offer}",
         "other": "Your plan's limit is reached. {offer}",
         "paid": {
           "clusters": "Your plan's cluster limit is reached. Contact support to raise it.",
           "users": "Your plan has no room for another user (open invites count too). Remove one, or ask about Enterprise.",
           "nodes": "This node is over your plan's node limit. Contact support to raise it.",
+          "applications": "Your plan's application limit is reached. Contact support to raise it.",
           "other": "Your plan's limit is reached. Contact support to raise it."
         }
       },
@@ -4439,6 +4441,9 @@
         "nodesNote": "Sending now: {now} · peak this period: {peak}",
         "clusters": "Clusters and fleets",
         "users": "Users",
+        "applications": "Applications",
+        "applicationsFree": "Pro: unlimited, never billed",
+        "applicationsPro": "Unlimited, never billed",
         "retention": "Data kept",
         "daysValue": "{n} day | {n} days",
         "unlimited": "Unlimited on your plan",
@@ -6762,6 +6767,10 @@
     "error": "Your metrics couldn't be loaded.",
     "full": "All {max} series of your plan are in use. Series already known keep flowing; new ones are refused. A series is one line on a chart (one metric with one set of labels), not a call: sending the same ones more often uses no more.",
     "fullLink": "See what each source dropped",
+    "fullMore": "Need more series? Tell us",
+    "fullMoreSubject": "More series for Your metrics",
+    "fullMoreBody": "We use {used} of our plan's {max} series and need about … more.\n\nWhat they are for: …",
+    "fullUpgrade": "Pro has 200 series for each node or server, at least 1,000.",
     "ago": "ago",
     "tabs": {
       "dashboards": "Dashboards",

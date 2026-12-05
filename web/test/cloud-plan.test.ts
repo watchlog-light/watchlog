@@ -253,6 +253,27 @@ describe('the banners', () => {
 });
 
 describe('Settings › Plan & billing', () => {
+  it('Cloud: the applications meter, with the plan’s 10 on Free and no limit on Pro (ADR-262)', async () => {
+    mockFetch({
+      'GET /api/v1/plan': [
+        {
+          status: 200,
+          body: {
+            ...FREE,
+            limits: { ...FREE.limits, applications: 10 },
+            usage: { ...FREE.usage, applications: 10 },
+          },
+        },
+      ],
+    });
+    const { wrapper } = await mountWith(SettingsPage, '/settings?tab=billing');
+    await flushPromises();
+    const meter = wrapper.get('[data-testid="meter-applications"]').text();
+    expect(meter).toContain('10 / 10');
+    expect(meter).toContain('Pro: unlimited, never billed');
+    wrapper.unmount();
+  });
+
   it('Cloud: the tab shows the plan, the meters, how nodes are counted; Phase 6 is "coming to Pro"', async () => {
     mockFetch({ 'GET /api/v1/plan': [{ status: 200, body: FREE }] });
     const { wrapper } = await mountWith(SettingsPage, '/settings?tab=billing');
@@ -321,6 +342,7 @@ describe('plan-limit messages', () => {
     expect(planLimitKind(err('clusters'))).toBe('clusters');
     expect(planLimitKind(err('users'))).toBe('users');
     expect(planLimitKind(err('nodes'))).toBe('nodes');
+    expect(planLimitKind(err('applications'))).toBe('applications');
     expect(planLimitKind(err())).toBe('other');
     expect(planLimitKind(err('retention'))).toBe('other');
     expect(planLimitKind(new ApiError(409, { type: 'about:blank', title: 'x', status: 409 }))).toBe(

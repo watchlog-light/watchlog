@@ -115,6 +115,19 @@ const meters = computed<Meter[]>(() => {
       share: share(x.usage.users, x.limits.users),
       note: pro ? t('cloud.plan.billing.countsInvites') : t('cloud.plan.billing.proUsers'),
     },
+    ...(x.usage.applications === undefined
+      ? []
+      : [
+          {
+            id: 'applications',
+            label: t('cloud.plan.billing.applications'),
+            value: `${x.usage.applications} / ${limitOf(x.limits.applications ?? null)}`,
+            share: share(x.usage.applications, x.limits.applications ?? null),
+            note: pro
+              ? t('cloud.plan.billing.applicationsPro')
+              : t('cloud.plan.billing.applicationsFree'),
+          },
+        ]),
     {
       id: 'retention',
       label: t('cloud.plan.billing.retention'),

@@ -47,6 +47,8 @@ export interface PlanInfo {
     nodes: number | null;
     users: number | null;
     retentionDays: number;
+    /** Applications the plan monitors (ADR-262): 10 on Free, null for no limit. */
+    applications?: number | null;
   };
   usage: {
     clusters: number;
@@ -55,6 +57,8 @@ export interface PlanInfo {
     kubernetesNodes: number;
     dockerHosts: number;
     users: number;
+    /** Applications monitored now. */
+    applications?: number;
   };
   /** This calendar month so far: the bill's 95th percentile and the peak hour. */
   period: { from: string; to: string; p95: number; peak: number };
@@ -374,9 +378,11 @@ export function restrictionOf(err: unknown): Restriction | null {
 }
 
 /** Which limit a 409/402 `plan-limit` problem names (ADR-177), or null for any other error. */
-export type PlanLimitKind = 'clusters' | 'users' | 'nodes' | 'other';
+export type PlanLimitKind = 'clusters' | 'users' | 'nodes' | 'applications' | 'other';
 export function planLimitKind(err: unknown): PlanLimitKind | null {
   if (problemCode(err) !== 'plan-limit') return null;
   const limit = (err as ApiError).problem?.limit;
-  return limit === 'clusters' || limit === 'users' || limit === 'nodes' ? limit : 'other';
+  return limit === 'clusters' || limit === 'users' || limit === 'nodes' || limit === 'applications'
+    ? limit
+    : 'other';
 }

@@ -9,6 +9,7 @@ import { markerLabel } from '@/composables/useChangeMarkers';
 import PinnedMetrics from '@/components/own-metrics/PinnedMetrics.vue';
 import { chartSummary, ownChartOption, thin } from '@/lib/own-chart';
 import { useAuthStore } from '@/stores/auth';
+import { usePlanStore } from '@/stores/plan';
 import YourMetricsPage from '@/views/YourMetricsPage.vue';
 import { FLEET } from './docker-fixtures';
 import { mockFetch, problem, USER, type Routes } from './fetch-mock';
@@ -380,6 +381,33 @@ describe('Your metrics: the list and a metric', () => {
     });
     expect(wrapper.get('[data-testid="own-full"]').text()).toContain(
       'All 2,000 series of your plan are in use',
+    );
+    // Self-hosted: the cap is the installation's own, so nothing offers more.
+    expect(wrapper.find('[data-testid="own-more-series"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="own-more-upgrade"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('Cloud, all series in use: a paying org can ask for more by email; Free is told what Pro has (ADR-262)', async () => {
+    const { wrapper } = await mountAt(YourMetricsPage, '/your-metrics?tab=metrics', {
+      ...routes(),
+      [`GET ${base}`]: { status: 200, body: summary({ usage: { series: 2000, sources: 2 } }) },
+    });
+    useAuthStore().cloud = { supportEmail: 'support@watchlog.io' } as never;
+    usePlanStore().info = { plan: 'pro' } as never;
+    await flushPromises();
+    const ask = wrapper.get('[data-testid="own-more-series"]');
+    expect(ask.text()).toBe('Need more series? Tell us');
+    const href = ask.attributes('href')!;
+    expect(href.startsWith('mailto:support@watchlog.io?subject=More%20series')).toBe(true);
+    expect(decodeURIComponent(href)).toContain("We use 2,000 of our plan's 2,000 series");
+    expect(wrapper.find('[data-testid="own-more-upgrade"]').exists()).toBe(false);
+
+    usePlanStore().info = { plan: 'free' } as never;
+    await flushPromises();
+    expect(wrapper.find('[data-testid="own-more-series"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="own-more-upgrade"]').text()).toContain(
+      'Pro has 200 series for each node or server, at least 1,000.',
     );
     wrapper.unmount();
   });

@@ -271,6 +271,58 @@ describe('Applications page', () => {
     wrapper.unmount();
   });
 
+  it('Cloud Free at its 10 applications: Monitor says so, and asks for no access (ADR-262)', async () => {
+    const { calls } = mockFetch({
+      'GET /api/v1/applications': { status: 200, body: { applications: APPS } },
+      'GET /api/v1/applications/discovered': { status: 200, body: { discovered: DISCOVERED } },
+      'GET /api/v1/applications/alert-defaults?type=redis': { status: 200, body: { defaults: [] } },
+      'GET /api/v1/plan': {
+        status: 200,
+        body: {
+          plan: 'free',
+          source: 'signup',
+          betaUntil: null,
+          proFeatures: false,
+          limits: { clusters: 1, nodes: 5, users: 1, retentionDays: 3, applications: 10 },
+          usage: {
+            clusters: 1,
+            nodes: 3,
+            kubernetesNodes: 3,
+            dockerHosts: 0,
+            users: 1,
+            applications: 10,
+          },
+          period: {
+            from: '2026-12-01T00:00:00.000Z',
+            to: '2027-01-01T00:00:00.000Z',
+            p95: 3,
+            peak: 3,
+          },
+          refusedNodes: 0,
+          downgrade: null,
+        },
+      },
+    });
+    const plugins = await createPlugins('/applications');
+    const auth = useAuthStore();
+    auth.user = USER;
+    auth.cloud = { supportEmail: 'support@watchlog.io' } as never;
+    const wrapper = mount(ApplicationsPage, {
+      global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await wrapper.findAll('[data-testid="monitor"]')[1]!.trigger('click');
+    await flushPromises();
+    const note = document.body.querySelector('[data-testid="monitor-over-plan"]')!;
+    expect(note.textContent).toContain('Cloud Free monitors 10 applications');
+    expect(note.textContent).toContain('never bills them');
+    expect(note.querySelector('a')!.textContent).toBe('Plan & billing →');
+    expect(document.body.querySelector('[data-testid="start-monitoring"]')).toBeNull();
+    expect(calls.some((c) => c.path === '/api/v1/applications/probes')).toBe(false);
+    wrapper.unmount();
+  });
+
   it('puts monitored services first and folds a long found list to three', async () => {
     const many: DiscoveredService[] = Array.from({ length: 19 }, (_, i) => ({
       ...DISCOVERED[i % 2]!,
