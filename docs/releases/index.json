@@ -27,6 +27,14 @@
   ],
   "releases": [
     {
+      "version": "1.7.4",
+      "date": "2026-12-05",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "What Cloud bills, and Cloud Free's applications",
+      "summary": "Cloud Free monitors up to 10 applications, and the ones already monitored stay; applications and your own metrics are never billed on their own. Plan & billing shows the count, and Your metrics on Pro offers a way to ask for more series."
+    },
+    {
       "version": "1.7.3",
       "date": "2026-12-02",
       "kind": "fix",
