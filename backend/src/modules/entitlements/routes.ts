@@ -9,7 +9,7 @@ import type { Database } from '../../db/index.js';
 import { requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { graceOver } from './node-gate.js';
-import { PRO_PRICE, SEEN_WINDOW_MS, daysLeft } from './plans.js';
+import { PRO_PRICE, SEEN_WINDOW_MS, applicationsLimit, daysLeft } from './plans.js';
 import type { EntitlementsService } from './service.js';
 import { usageReport } from './usage.js';
 
@@ -25,6 +25,8 @@ export const PlanSchema = Type.Object({
     nodes: Limit,
     users: Limit,
     retentionDays: Type.Integer(),
+    /** Applications the plan monitors (ADR-262): 10 on Free, null (no limit) otherwise. */
+    applications: Limit,
   }),
   usage: Type.Object({
     clusters: Type.Integer(),
@@ -33,6 +35,8 @@ export const PlanSchema = Type.Object({
     kubernetesNodes: Type.Integer(),
     dockerHosts: Type.Integer(),
     users: Type.Integer(),
+    /** Applications monitored now, on every cluster and Server fleet. */
+    applications: Type.Integer(),
   }),
   /**
    * This calendar month (UTC) so far, from the org's creation if later: the bill's 95th
@@ -98,6 +102,9 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           sql<number>`(select count(*) from agent_instances where org_id = ${orgId}
             and mode = 'docker' and last_seen_at > ${seenSince})::int`.as('docker'),
           sql<number>`(select count(*) from memberships where org_id = ${orgId})::int`.as('users'),
+          sql<number>`(select count(*) from integrations where org_id = ${orgId})::int`.as(
+            'applications',
+          ),
           sql<number>`(select count(distinct subject) from plan_limit_hits where org_id = ${orgId}
             and kind = 'nodes' and last_at > ${seenSince})::int`.as('refused'),
         ])
@@ -131,6 +138,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           nodes: ent.nodes,
           users: ent.users,
           retentionDays: ent.retentionDays,
+          applications: applicationsLimit(ent.plan),
         },
         usage: {
           clusters: counts.clusters,
@@ -138,6 +146,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           kubernetesNodes: counts.k8s,
           dockerHosts: counts.docker,
           users: counts.users,
+          applications: counts.applications,
         },
         period: {
           from: usage.from,

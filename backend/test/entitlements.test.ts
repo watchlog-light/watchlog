@@ -22,7 +22,7 @@ import { EntitlementsService, placementOf } from '../src/modules/entitlements/se
 import { hourOf, recordUsage, usageReport } from '../src/modules/entitlements/usage.js';
 import { mergeSeries } from '../src/lib/victoria-tiers.js';
 import { isIngestError } from '../src/modules/ingest/errors.js';
-import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
+import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
 import { mailpitMessages, mailpitText, TEST_SMTP_URL } from './support/mock-providers.js';
 import { encode } from './support/remote-write.js';
 
@@ -365,6 +365,92 @@ describe('limits (scenarios 9 and 10)', () => {
     expect((await call('POST', '/clusters', { name: 'fleet', kind: 'server' })).statusCode).toBe(
       201,
     );
+  });
+
+  it.each([
+    ['a Server fleet', 'server'],
+    ['a Kubernetes cluster', 'kubernetes'],
+  ] as const)(
+    'Free monitors 10 applications on %s: the 11th answers 409 plan-limit; Pro has no limit (ADR-262)',
+    async (_name, kind) => {
+      const { c, call, orgId } = await cloud();
+      const cluster = await newCluster(call, 'prod', kind);
+      const target = (i: number) =>
+        kind === 'server'
+          ? { kind: 'container', host: 'web-1', container: `redis-${i}`, port: 6379 }
+          : {
+              kind: 'workload',
+              namespace: 'shop',
+              workload_kind: 'Deployment',
+              workload: `redis-${i}`,
+              port: 6379,
+            };
+      const monitor = (i: number) =>
+        call('POST', '/applications', { clusterId: cluster.id, type: 'redis', target: target(i) });
+      const ids: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const r = await monitor(i);
+        expect(r.statusCode, r.body).toBe(201);
+        ids.push(r.json().application.id as string);
+      }
+      expect((await call('GET', '/plan')).json()).toMatchObject({
+        limits: { applications: 10 },
+        usage: { applications: 10 },
+      });
+      const over = await monitor(10);
+      expect(over.statusCode).toBe(409);
+      expect(over.json()).toMatchObject({
+        type: 'urn:watchlog:problem:plan-limit',
+        code: 'plan-limit',
+        limit: 'applications',
+        max: 10,
+      });
+      expect(over.json().detail).toContain('/settings?tab=billing');
+      expect(over.json().detail).toContain('never billed');
+      // One it already monitors, asked again, is still "already monitored": not the plan's answer.
+      const again = await monitor(0);
+      expect(again.statusCode).toBe(409);
+      expect(again.json().code).not.toBe('plan-limit');
+      // Removing one makes room for one.
+      expect((await call('DELETE', `/applications/${ids[9]}`)).statusCode).toBeLessThan(300);
+      expect((await monitor(10)).statusCode).toBe(201);
+      expect((await monitor(11)).statusCode).toBe(409);
+      // Pro: no limit. Back on Free, what it has stays and only a new one is refused.
+      await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
+      expect((await call('GET', '/plan')).json().limits.applications).toBeNull();
+      expect((await monitor(11)).statusCode).toBe(201);
+      await c.app.entitlements!.put(orgId, { plan: 'free', source: 'signup' });
+      expect((await monitor(12)).statusCode).toBe(409);
+      expect((await call('GET', '/applications')).json().applications).toHaveLength(11);
+    },
+  );
+
+  it('self-hosted (licensed or not) and the demo monitor any number of applications (ADR-262)', async () => {
+    ctx = await createTestContext();
+    const c = ctx;
+    expect(c.app.entitlements).toBeNull();
+    const cookie = await setupAdmin(c.app);
+    const call = (method: string, url: string, payload?: object) =>
+      c.app.inject({
+        method: method as 'GET',
+        url: `/api/v1${url}`,
+        cookies: { wl_session: cookie },
+        ...(payload ? { payload } : {}),
+      });
+    const fleet = await newCluster(call, 'fleet', 'server');
+    for (let i = 0; i < 12; i++) {
+      const r = await call('POST', '/applications', {
+        clusterId: fleet.id,
+        type: 'redis',
+        target: { kind: 'container', host: 'web-1', container: `redis-${i}`, port: 6379 },
+      });
+      expect(r.statusCode, r.body).toBe(201);
+    }
+    expect((await call('GET', '/applications')).json().applications).toHaveLength(12);
+    await closeTestContext(c);
+    // The demo is a Community install in demo mode: no plan, so no cap on what it shows.
+    ctx = await createTestContext({ edition: 'community', demoMode: true });
+    expect(ctx.app.entitlements).toBeNull();
   });
 
   it('invites count members and open invites against the plan’s users', async () => {

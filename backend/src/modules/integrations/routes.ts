@@ -18,6 +18,7 @@ import {
 } from '../clusters/install.js';
 import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
+import { refuseApplication } from '../entitlements/limits.js';
 import { causeReader, wantsCause, type CausesService } from '../causes/likely.js';
 import { LikelyCauseSchema } from '../causes/schemas.js';
 import {
@@ -1338,6 +1339,9 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
       ) {
         return sendProblem(reply, 409, 'This service is already monitored');
       }
+      // Cloud: one more application than the plan monitors answers 409 plan-limit (ADR-262).
+      const entitlements = request.server.entitlements;
+      if (entitlements && (await refuseApplication(db, entitlements, orgId, reply))) return reply;
       const name =
         body.name ??
         (target.kind === 'workload'

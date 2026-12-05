@@ -7,7 +7,7 @@ import type { FastifyReply } from 'fastify';
 import type { Database } from '../../db/index.js';
 import { PROBLEM_CONTENT_TYPE, ProblemType, problem } from '../../lib/problem.js';
 import { recordLimitHit } from './node-gate.js';
-import { atLimit, type LimitKind } from './plans.js';
+import { applicationsLimit, atLimit, type LimitKind } from './plans.js';
 import type { EntitlementsService } from './service.js';
 
 /** What of "Your metrics" a plan limits (1.0.0, ADR-236); the numbers are in own-metrics.ts. */
@@ -19,7 +19,7 @@ export const BILLING_PATH = '/settings?tab=billing';
 export function sendPlanLimit(
   reply: FastifyReply,
   status: 402 | 409,
-  limit: LimitKind | 'series' | OwnLimitKind,
+  limit: LimitKind | 'series' | 'applications' | OwnLimitKind,
   max: number | null,
   detail: string,
 ): FastifyReply {
@@ -91,6 +91,42 @@ export async function refuseInvite(
     ent.users === 1
       ? `${PLAN_NAME[ent.plan]} has one user. Upgrade to Pro to invite your team: ${BILLING_PATH}`
       : `${PLAN_NAME[ent.plan]} has ${ent.users} users, counting open invites. Remove one, or ask about Enterprise.`,
+  );
+  return true;
+}
+
+/** The applications an org monitors now: every service on its clusters and Server fleets. */
+export async function countApplications(db: Database, orgId: string): Promise<number> {
+  const { n } = await db
+    .selectFrom('integrations')
+    .select(sql<number>`count(*)::int`.as('n'))
+    .where('org_id', '=', orgId)
+    .executeTakeFirstOrThrow();
+  return n;
+}
+
+/**
+ * Refuses one more application over the plan's (ADR-262): true when it answered 409. Cloud
+ * Free monitors 10; the ones already monitored stay, after a downgrade too, and only a new
+ * one is refused. Nothing is recorded for the Owners' email: the person who pressed Monitor
+ * reads the answer at once.
+ */
+export async function refuseApplication(
+  db: Database,
+  entitlements: EntitlementsService,
+  orgId: string,
+  reply: FastifyReply,
+): Promise<boolean> {
+  const ent = await entitlements.get(orgId);
+  const max = applicationsLimit(ent.plan);
+  if (max === null) return false;
+  if (!atLimit(max, await countApplications(db, orgId))) return false;
+  sendPlanLimit(
+    reply,
+    409,
+    'applications',
+    max,
+    `${PLAN_NAME[ent.plan]} monitors ${max} applications. Remove one, or upgrade to Pro for unlimited applications (they are never billed): ${BILLING_PATH}`,
   );
   return true;
 }

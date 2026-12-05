@@ -53,6 +53,16 @@ export const PLAN_DEFAULTS: Record<CloudPlan, PlanLimits> = {
   enterprise: { clusters: null, nodes: null, users: null, retentionDays: 30, proFeatures: true },
 };
 
+/**
+ * Applications (SPEC §4.12) an org may monitor (ADR-262): 10 on Cloud Free, no limit on any
+ * other plan. It guards the shared service against one free org monitoring dozens of
+ * databases; it is not a price: monitoring an application is in every plan and never billed.
+ * The number follows the plan, so the entitlement has no column for it.
+ */
+export const FREE_APPLICATIONS = 10;
+export const applicationsLimit = (plan: CloudPlan): number | null =>
+  plan === 'free' ? FREE_APPLICATIONS : null;
+
 export const LIMIT_FIELDS = ['clusters', 'nodes', 'users', 'retentionDays'] as const;
 export type LimitField = (typeof LIMIT_FIELDS)[number];
 
