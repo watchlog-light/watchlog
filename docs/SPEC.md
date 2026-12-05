@@ -86,6 +86,7 @@ _Not part of the public specification._
 | Price | Free | Free | **$3 / node or server / month** (min. $15 / month, which covers the first 5; ADR-215) | Custom quote |
 | Clusters / Docker fleets | Unlimited (ADR-151) | 1 | Unlimited | Unlimited |
 | Nodes | Unlimited | Up to 5 | Unlimited | Unlimited |
+| Applications monitored (§4.12; a cost guard, never billed, ADR-262) | Unlimited | 10 in the organization | Unlimited | Unlimited |
 | Node, workload, pod, container metrics | ✓ | ✓ | ✓ | ✓ |
 | Docker host & container metrics | ✓ | ✓ | ✓ | ✓ |
 | Service map & network (eBPF) | ✓ | ✓ | ✓ | ✓ |
@@ -112,7 +113,7 @@ _Not part of the public specification._
 | Air-gapped install, offline license | — | — | — | ✓ |
 | Support | GitHub issues, community chat | Community | Email (2 business days) | SLA + dedicated channel |
 
-Rows marked (Phase 6) are not in 0.6.0: Cloud pages and the site say "coming to Pro" for them (ADR-173). The unified multi-cluster view shipped in 0.11.0 as All clusters and fleets (ADR-226), with the same editions as What changed. Basic anomaly detection shipped in 0.8.0 as What changed (§4.8, ADR-195): Pro and Enterprise in Cloud, and the live demo (ADR-203); Cloud Free and Community see an upgrade page in its place (ADR-201). Self-hosted Enterprise gets every Pro feature with an offline licence key since 0.15.0 (ADR-232, `docs/site/license.md`): one check, `proFeatures(config, license, orgId)`, for every Pro gate; units (Kubernetes nodes plus servers, the highest daily count of 7 days) with a 30-day rule over the limit; 30 days' notice and 14 days of grace. Cloud limits and how they answer (409 `plan-limit`, 402 on ingest for new nodes only): ADR-177.
+Rows marked (Phase 6) are not in 0.6.0: Cloud pages and the site say "coming to Pro" for them (ADR-173). The unified multi-cluster view shipped in 0.11.0 as All clusters and fleets (ADR-226), with the same editions as What changed. Basic anomaly detection shipped in 0.8.0 as What changed (§4.8, ADR-195): Pro and Enterprise in Cloud, and the live demo (ADR-203); Cloud Free and Community see an upgrade page in its place (ADR-201). Self-hosted Enterprise gets every Pro feature with an offline licence key since 0.15.0 (ADR-232, `docs/site/license.md`): one check, `proFeatures(config, license, orgId)`, for every Pro gate; units (Kubernetes nodes plus servers, the highest daily count of 7 days) with a 30-day rule over the limit; 30 days' notice and 14 days of grace. Cloud limits and how they answer (409 `plan-limit`, 402 on ingest for new nodes only): ADR-177. Cloud Free's 10 applications (ADR-262): only a new one is refused (409 `plan-limit`, `limit: "applications"`); those already monitored stay, after a downgrade too. Applications and Your metrics are never billed on their own: Pro bills nodes, servers and network devices only.
 
 **Why anomaly detection is paid:** it needs at least 7-14 days of history to learn weekly seasonality, which only the paid retention tiers provide, and it costs real compute per series.
 

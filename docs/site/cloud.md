@@ -37,6 +37,7 @@ Then add an alert channel (Slack, Telegram or email) and open the dashboard. Eve
 | Nodes (Kubernetes nodes and servers) | 5          | Unlimited                                                                                                               |
 | History                              | 3 days     | 30 days                                                                                                                 |
 | Users                                | 1          | Up to 10                                                                                                                |
+| Applications monitored               | 10         | Unlimited                                                                                                               |
 | What changed and anomaly alerts      |            | ✓                                                                                                                       |
 | Support                              |            | Email, within 2 business days                                                                                           |
 | Price                                | Free       | $3 per node or server a month, $15 minimum (the first 5); annual: $30 per node a year (2 months free), at least 5 nodes |
@@ -48,10 +49,19 @@ Every monitoring feature is in both plans. Pro adds [What changed](what-changed.
 - **A second cluster** on Free can't be added: the dashboard says the plan allows one and how to change plan. (The API answers `409` with the problem type `plan-limit`.)
 - **A sixth node** on Free isn't accepted: its agent's data is refused, and the dashboard shows a banner with the count. The nodes that were already sending in the last 24 hours keep sending; a new node is refused only while the plan is full. (Ingest answers `402` for that node only.)
 - **A second user** on Free can't be invited. (The API answers `409` `plan-limit`.)
+- **An eleventh application** on Free can't be added: the Monitor dialog says the plan monitors 10 and links to Plan & billing. The ones already monitored keep working, also after a move from Pro to Free; stopping one makes room for another. (The API answers `409` `plan-limit` with `limit: "applications"`.) Settings › Plan & billing shows how many you monitor.
 
 The Owners get one email about each limit a day at most.
 
 **Changing to a smaller plan** never deletes data before its history runs out. The nodes and clusters already sending keep sending for 14 days; after that, the nodes beyond the plan's limit (the newest first) are refused. The banner counts the days.
+
+### What is never billed
+
+Pro bills one thing: the nodes, servers and network devices you monitor. Nothing else is a line on the bill:
+
+- **Applications** (Redis, PostgreSQL, Nginx and the rest): unlimited on Pro and never billed. Cloud Free's 10 is there so one free organization can't load the shared service with dozens of databases; it isn't a price.
+- **Your metrics:** Pro includes 200 series for each node or server, at least 1,000. Over that, new series are refused, never charged. If you need more, [tell us](your-metrics.md#what-each-plan-includes).
+- **Containers, dashboards, alerts and channels, the service map, MCP and API tokens, logs on demand:** in every plan, never billed.
 
 ### How nodes are counted
 

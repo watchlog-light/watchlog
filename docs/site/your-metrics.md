@@ -172,6 +172,12 @@ already pays for. A self-hosted installation sets its cap with `backend.ownMetri
 the Helm chart, or `WATCHLOG_OWN_METRIC_SERIES` with Docker Compose
 ([Configuration](configuration.md)).
 
+**When every series is in use,** Your metrics says so: series already known keep flowing and
+new ones are refused, never billed. On Cloud Pro the notice has a link, **Need more series?
+Tell us**, that opens an email to support with your numbers filled in; say how many more you
+need and what for. More series aren't sold yet: we answer each request. On Cloud Free the
+notice says what Pro includes, with a link to Settings › Plan & billing.
+
 **A series is one line on a chart: one metric with one set of labels.** `orders_total` is 1
 series however often you send it. `orders_total` split by 3 payment methods is 3. There is no
 limit on how many times you send: "1,000 series" is not "1,000 calls". A series counts while it

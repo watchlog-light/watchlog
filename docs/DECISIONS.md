@@ -4787,3 +4787,41 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   exempt); `scripts/release/releases-index.test.mjs` in CI checks every field, that each note has
   an entry, the kinds, and each date against its tag. The site reads the file at its pinned
   commit.
+
+## ADR-262: Cloud Free monitors 10 applications; applications and Your metrics are never billed
+
+- Date: 2026-12-05 · Status: accepted
+- Context: an application (§4.12: Redis, PostgreSQL, Nginx and the rest) costs the shared
+  Cloud service a collector's scrapes, its series and its "Right now" queries, whatever node
+  it runs on. Cloud Free capped clusters, nodes and users but not applications, so one free
+  organization on five nodes could monitor dozens of databases. The pricing page says Pro
+  bills nodes, servers and network devices and nothing else, and it should keep saying so.
+- Decision: Cloud Free monitors **10 applications** in the whole organization, on every
+  cluster and Server fleet together (Kubernetes workloads and Server services, process
+  groups and containers alike). Pro, a Cloud Enterprise contract, Community and a licensed
+  self-hosted install have no limit, and neither has the demo (a Community install). The
+  number follows the plan (`applicationsLimit(plan)` in `entitlements/plans.ts`): no column, no
+  migration. `POST /applications` over it answers `409` `plan-limit` with `limit:
+"applications"`, `max: 10` and the path to Plan & billing; a service already monitored still
+  answers "already monitored". What an organization already monitors stays, after a downgrade
+  from Pro too: only a new one is refused, and stopping one makes room. `GET /plan` gains
+  `limits.applications` (10 or null) and `usage.applications`. The Monitor dialog reads the
+  plan when it opens and, at the cap, shows one notice and no access step, so no connection
+  test starts. Why 10: on Free's five nodes that is two per node, enough for a small stack's
+  databases, queues and web servers, and low enough that a free organization's collectors
+  stay a small share of the service.
+- Applications and Your metrics are never billed on their own. The cap is a cost guard, not a
+  price: every text that names it says Pro has no limit and never bills applications. Your
+  metrics keeps its series allowance (ADR-236): new series over it are refused, never
+  charged. No series add-on is sold until someone asks: on Cloud Pro, with every series in
+  use, the page offers "Need more series? Tell us", a mail to support with the numbers filled
+  in, which also tells us whether anyone needs more. Cloud Free is told what Pro includes.
+- Alternatives: count applications in the bill (rejected: a second unit makes the price
+  harder to read, and §3.1 prices per node); a cap per cluster or per node (rejected: Free has
+  one cluster anyway, and a per-node number would invite splitting services across nodes);
+  stop the applications over the cap after a downgrade (rejected: nothing that works stops,
+  as with nodes, ADR-177).
+- Consequences: `backend/test/entitlements.test.ts` checks the 11th application on a Server
+  fleet and on a Kubernetes cluster, "already monitored", removing one, Pro, the downgrade,
+  and that Community and the demo have no plan to cap them. An organization that monitored
+  more than 10 before this release keeps them all.
