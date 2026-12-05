@@ -2,7 +2,9 @@
 
 **Open-source monitoring for Kubernetes, Docker and Linux servers.** Install one agent and see every node, pod, container, systemd service and process, and the network between them, in about five minutes. No PromQL, no dashboards to build.
 
-![The service map: workloads and their live connections, grouped by namespace](docs/images/service-map.png)
+**[Website](https://watchlog.io/)** · **[Live demo](https://demo.watchlog.io/)** · [Docs](https://watchlog.io/docs/) · [Install guide](https://watchlog.io/docs/install/) · [Changelog](https://watchlog.io/changelog/) · [Blog](https://blog.watchlog.io/)
+
+![A Kubernetes cluster's overview in the live demo: the problems that need attention, nodes, pods, restarts, traffic, CPU and memory, and the services, certificates and scheduled jobs found on it](docs/images/overview.png)
 
 ## What you get
 
@@ -19,7 +21,11 @@
 - **For your team.** Owners, Admins and Viewers, invited by email; an MCP server and a REST API for your AI assistant and scripts, read-only.
 - **Self-hosted and free**, for as many Kubernetes clusters, Server fleets, nodes and servers as you run, under AGPL-3.0.
 
-![The cluster overview: health from firing alerts, what needs attention, recent warnings](docs/images/overview.png)
+![PostgreSQL's page in the live demo: "Right now" says one query became nine times slower, names the statement and the service that sends it, beside transactions, mean query time, lock waits and connections](docs/images/application-postgresql.png)
+
+![A Linux server fleet's overview in the live demo: crash-looping containers and other problems, the host's CPU and memory, the services, certificates and systemd timers found on it](docs/images/servers.png)
+
+Look around yourself in the [live demo](https://demo.watchlog.io/): read-only, no sign-up.
 
 ## Install in five minutes
 
