@@ -255,12 +255,13 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
   to webhooks.
 - **One alert, one stream:** the reminders of one rule and cluster are aligned into one message.
 - **Raw IP egress merges** per server or namespace × public network × port, fires after 25 minutes
-  above 4 connections and resolves at 1 or fewer. **Expected** covers raw networks for these
+  above 4 connections and resolves at 1 or fewer, each source judged on its own count. **Expected** covers raw networks for these
   sources, a server or namespace, or the whole fleet or cluster, and resolves the open alert with
   no message.
 - **A failure that goes on is one alert:** a job (systemd timer, cron, CronJob) that keeps failing
-  is one alert until a run succeeds; "Unusual for this hour" opens after 25 minutes out of range
-  and rejoins its alert when it comes back within 24 hours.
+  is one alert until a run succeeds, and stays a warning however many runs fail; "Unusual for
+  this hour" opens after 25 minutes out of range and rejoins its alert when it comes back within
+  24 hours. A warning's first message waits 5 minutes: one that resolves before sends nothing.
 - **What people did** (a message's link opened, marked expected, a silence made, a rule changed or
   switched off) is recorded with who and when, and shown only as the Alerts page's "Opened from a
   message" tile and as "by whom" on existing pages. The audit-log page stays an Enterprise item.
