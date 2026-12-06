@@ -242,7 +242,7 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
 
 **Behaviour:** grouping (one message per rule+scope), resolve notifications, re-notify interval (default 4 h), silences with expiry, maintenance windows (P1), routing by severity/namespace (P1). Alert messages are short and actionable: what, where, since when, link.
 
-**Quiet alerts (1.8.0, ADR-263 to ADR-269):**
+**Quiet alerts (1.8.1, ADR-263 to ADR-269):**
 - **Reminders by severity.** A warning sends its first message once it has fired for 5 minutes
   (nothing at all if it resolves sooner), **one** reminder after 24 hours, then is *quiet*: listed
   on the Alerts page and in the weekly summary, with no message of its own until it resolves or

@@ -19,7 +19,7 @@ this hour", fires when a metric stays far outside its usual range for that hour 
 
 ## How often you hear about an alert
 
-Since 1.8.0 a warning that goes on for days no longer sends a message every 4 hours:
+Since 1.8.1 a warning that goes on for days no longer sends a message every 4 hours:
 
 | Severity | First message                   | Reminders                                  | When it resolves |
 | -------- | ------------------------------- | ------------------------------------------ | ---------------- |
@@ -42,7 +42,7 @@ Since 1.8.0 a warning that goes on for days no longer sends a message every 4 ho
   reminders: when one is due, the others due within the same interval go in the same message,
   so an alert is never both in a grouped message and in one of its own.
 
-**At the upgrade to 1.8.0** rules still at the old default (a reminder every 4 hours) move to
+**At the upgrade to 1.8.1** rules still at the old default (a reminder every 4 hours) move to
 the new default for their severity; a rule you had set to another interval, or to none, keeps
 it. Nothing is sent at the upgrade: a warning already firing for more than 24 hours counts as
 reminded and is quiet at once. To keep reminders every 4 hours for a warning rule, open it

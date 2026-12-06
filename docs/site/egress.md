@@ -129,7 +129,7 @@ What an expectation does:
 - the rows it covers show **Expected**, with who marked them and when;
 - "New external destination" doesn't fire for them, and an open alert resolves at the next
   check, about a minute later;
-- for a raw network (a CIDR), "Raw IP egress" stays quiet too (since 1.8.0), and its open
+- for a raw network (a CIDR), "Raw IP egress" stays quiet too (since 1.8.1), and its open
   alert resolves at once, with no message; the alert's history says who marked it;
 - "Large upload to a new destination" still fires, and an expected name doesn't make a raw
   address expected;
@@ -179,7 +179,7 @@ with the newest named, and the alert page lists every destination with its first
 A message goes out when it opens; after that, at most once per the rule's repeat interval, and
 only when destinations joined since the last message, naming them. Large upload keeps one alert per source, destination and port.
 
-**Raw IP egress merges** (since 1.8.0). Sources that open connections to the same public network
+**Raw IP egress merges** (since 1.8.1). Sources that open connections to the same public network
 and port are one alert per server on a Server fleet and per namespace on Kubernetes, listing its
 members: "11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address", "4 workloads in
 namespace shop connect to …". With one member the title stays "redis connects to 8.8.8.0/24:53 by

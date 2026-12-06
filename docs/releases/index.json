@@ -1,6 +1,10 @@
 {
   "unpublished": [
     {
+      "version": "1.8.0",
+      "reason": "Tagged, never published: the generated API types and the public API snapshot were not regenerated, so CI failed. 1.8.1 is the same release."
+    },
+    {
       "version": "1.7.0",
       "reason": "Tagged, never published: the release stopped at the check that CI passed, because GitHub's API did not list the commit's CI runs during an Actions outage. 1.7.1 is the same release."
     },
@@ -27,7 +31,7 @@
   ],
   "releases": [
     {
-      "version": "1.8.0",
+      "version": "1.8.1",
       "date": "2026-12-06",
       "kind": "feature",
       "categories": ["Platform"],

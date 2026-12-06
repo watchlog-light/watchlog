@@ -191,13 +191,13 @@ On from the first day, in every edition, for Kubernetes and servers alike, and e
 | Scheduled job slow              | running, or ran, far longer than usual                                                                     |
 
 One alert per certificate and problem, and per job, not per run; a new certificate or the next
-good run resolves it. **A job that keeps failing is one alert** (since 1.8.0): "backup.timer
+good run resolves it. **A job that keeps failing is one alert** (since 1.8.1): "backup.timer
 keeps failing", with how many runs failed since it started and when the last one ran, until a
 run succeeds. On a server a systemd unit started by a timer counts as a scheduled job, so its
 next run starting no longer resolves the alert and a failed run opens it again: "Service failed"
 leaves timer units to "Scheduled job failed". Like any warning, it sends one reminder after 24
 hours and is then in the [weekly summary](alerts.md#the-weekly-summary). The same holds for cron
-on servers and CronJobs on Kubernetes. It stays a warning however many runs fail (until 1.8.0
+on servers and CronJobs on Kubernetes. It stays a warning however many runs fail (until 1.8.1
 it turned critical at 3 in a row, and a critical alert reminds every 4 hours); set a critical
 level on the rule to have one. A certificate that renews itself on time never alerts. The
 message says what, where and since when: "backup.timer keeps failing · 3 failed runs since 4 Dec

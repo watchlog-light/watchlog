@@ -275,7 +275,7 @@ export const CERT_JOB_RULES: DefaultRule[] = [
     severity: 'warning',
     forSeconds: 0,
     // A warning however long it keeps failing (ADR-268): one alert, one reminder, then the
-    // weekly summary. Until 1.8.0 it turned critical at 3 in a row, which reminds every 4 hours
+    // weekly summary. Until 1.8.1 it turned critical at 3 in a row, which reminds every 4 hours
     // for as long as the job fails; a rule can still set a critical level.
     condition: { op: '>', value: 0 },
     evaluator: evaluator('job.failed_streak', async (ctx, hit) => {

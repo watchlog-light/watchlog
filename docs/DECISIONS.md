@@ -4826,7 +4826,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   and that Community and the demo have no plan to cap them. An organization that monitored
   more than 10 before this release keeps them all.
 
-## ADR-263: Reminders by severity: a warning reminds once, then is quiet (1.8.0)
+## ADR-263: Reminders by severity: a warning reminds once, then is quiet (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: every rule re-notified every 4 hours (`renotify_seconds = 14400`) whatever its
@@ -4853,7 +4853,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the release note says how to keep 4-hour reminders (Reminders: Every 4 hours,
   or `PATCH /alert-rules/:id` with `reminder: repeat`). Webhooks get the same payload and fewer
   `renotify` events.
-- Replay (the audit's 14 days, 22 Nov to 6 Dec, through the 1.8.0 engine on a controlled clock,
+- Replay (the audit's 14 days, 22 Nov to 6 Dec, through the 1.8.1 engine on a controlled clock,
   from the recorded alerts, unusual periods and Raw IP series; the engine started on 17 Nov for
   org A and 21 Nov for org B so alerts open at the window's start were open in the replay too):
   - **Org A: 4 messages where 501 went out.** Two weekly summaries (23 and 30 Nov) for the
@@ -4870,7 +4870,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     throttling came and went 35 times for more than 5 minutes), node disk usage 22, pod
     crash-looping 20, node CPU 14, new external destination 13, the rest 29.
 
-## ADR-264: The weekly summary, Mondays 09:00 UTC, per people channel (1.8.0)
+## ADR-264: The weekly summary, Mondays 09:00 UTC, per people channel (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: a quiet alert (ADR-263) must not be forgotten.
@@ -4886,7 +4886,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the worker's task takes its clock as an argument; the tests run a Monday 09:00,
   a Monday with no quiet alert, a second run in the same week, and a channel switched off.
 
-## ADR-265: One alert, one stream of messages (1.8.0)
+## ADR-265: One alert, one stream of messages (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: the audit found one Raw IP egress alert sending its own reminders while a "4 alerts"
@@ -4902,7 +4902,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   from about 978 to 7, so the streams it joins are rare once warnings remind once; it matters
   for critical alerts, which keep reminding.
 
-## ADR-266: Raw IP egress: one alert per server or namespace, 25 minutes to fire, 1 to resolve (1.8.0)
+## ADR-266: Raw IP egress: one alert per server or namespace, 25 minutes to fire, 1 to resolve (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: in the audit's 14 days Raw IP egress sent 403 of 501 messages. Eleven process groups
@@ -4942,7 +4942,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   Members are not added up: a sum would keep open a network that many sources touch now and
   then, and would fire on eleven sources making one connection each.
 
-## ADR-267: Expected covers raw addresses, for these sources, a server or namespace, or everything (1.8.0)
+## ADR-267: Expected covers raw addresses, for these sources, a server or namespace, or everything (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: ADR-186's expectations quiet only "New external destination". A raw network used on
@@ -4958,7 +4958,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the tenancy isolation and token-scope walks cover the new fields; ADR-186's
   Recent changes entry is kept.
 
-## ADR-268: A failure that goes on is one alert (1.8.0)
+## ADR-268: A failure that goes on is one alert (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: one renewal job, a systemd timer's service failing twice a day, became 17 alerts: the
@@ -4971,7 +4971,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     "Scheduled job failed", which keeps one alert while runs keep failing, until one succeeds,
     titled "<job> keeps failing", with the count of failed runs and the last run. Cron on servers
     and CronJobs on Kubernetes the same. It stays a **warning** however many runs fail: until
-    1.8.0 the default turned critical at 3 in a row, and a critical alert reminds every 4 hours
+    1.8.1 the default turned critical at 3 in a row, and a critical alert reminds every 4 hours
     for as long as it lasts, so a job failing twice a day for weeks would message 6 times a day.
     Replayed on the audited organization with the rule switched on, the old default sent one
     message every 4 hours from the third failed run; as a warning it sends its first message
@@ -4992,7 +4992,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     critical alerts send at once.
 - Consequences: an alert's page still lists every warning that fired, even when it sent nothing.
 
-## ADR-269: What people did with alerts, recorded and shown only where pages already say who (1.8.0)
+## ADR-269: What people did with alerts, recorded and shown only where pages already say who (1.8.1)
 
 - Date: 2026-12-06 · Status: accepted
 - Context: the audit could not tell whether anyone read or acted on any alert: nothing recorded

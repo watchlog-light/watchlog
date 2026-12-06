@@ -258,7 +258,7 @@ severity warning. It can be turned off, and its severity and channels changed, l
 rule; the score of 4 and the 10 minutes aren't editable in 0.8.0.
 
 - **One alert per subject and metric,** opened when a period has been unusual for **25
-  minutes** (since 1.8.0; 10 before), resolved when it ends. Silences, reminders and held
+  minutes** (since 1.8.1; 10 before), resolved when it ends. Silences, reminders and held
   clusters work as for every rule.
 - **Back within a day, same alert:** if the same subject and metric is unusual again within 24
   hours of its alert resolving, that alert reopens with no new message, and its next resolve
