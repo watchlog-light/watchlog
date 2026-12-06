@@ -20,7 +20,12 @@ import {
 } from './delivery-errors.js';
 import type { NotifyCause } from './likely-cause.js';
 import type { MessagePayload } from './outbox.js';
-import { renderMessage, type RenderedMessage } from './render.js';
+import {
+  renderMessage,
+  renderSummary,
+  type RenderedMessage,
+  type SummaryPayload,
+} from './render.js';
 
 export type ChannelType = 'slack' | 'telegram' | 'email' | 'webhook';
 
@@ -510,9 +515,10 @@ async function sendWebhook(
 /** Sends one message to one channel; throws a DeliveryError that says what failed (ADR-218). */
 export async function deliver(
   ch: ChannelTarget,
-  p: MessagePayload,
+  p: MessagePayload | SummaryPayload,
   ctx: DeliveryContext,
 ): Promise<void> {
+  if (p.kind === 'summary') return deliverSummary(ch, p, ctx);
   const m = renderMessage(p, ctx.publicUrl);
   switch (ch.type) {
     case 'slack':
@@ -523,5 +529,51 @@ export async function deliver(
       return sendEmail(ch, p, m, ctx);
     case 'webhook':
       return sendWebhook(ch, m, p, ctx);
+  }
+}
+
+/** The weekly summary as plain text; webhooks never get one. */
+async function deliverSummary(ch: ChannelTarget, p: SummaryPayload, ctx: DeliveryContext) {
+  const { subject, text } = renderSummary(p, ctx.publicUrl, { m: ctx.deliveryId });
+  switch (ch.type) {
+    case 'slack': {
+      const url = ch.secret.webhookUrl;
+      if (!url) throw new DeliveryError('Slack webhook URL is not set', true);
+      const res = await ctx.http.post(url, JSON.stringify({ text }), {}, undefined, {
+        userUrl: true,
+        who: 'Slack',
+      });
+      if (!delivered(res)) throw slackError(res.status, res.body, res.retryAfter);
+      return;
+    }
+    case 'telegram': {
+      const token = ch.secret.botToken;
+      const chatId = ch.config.chatId;
+      if (!token || chatId === undefined || chatId === null) {
+        throw new DeliveryError('Telegram chat is not connected yet', true);
+      }
+      await telegramCall(
+        ctx.http,
+        ctx.telegramApiUrl,
+        token,
+        'sendMessage',
+        { chat_id: chatId, text, link_preview_options: { is_disabled: true } },
+        ctx.telegramProxy,
+      );
+      return;
+    }
+    case 'email': {
+      if (!ctx.smtp) throw new DeliveryError('Email is not configured on this server', true);
+      const to = (ch.config.recipients as string[] | undefined) ?? [];
+      if (to.length === 0) throw new DeliveryError('The email channel has no recipients', true);
+      try {
+        await transport(ctx.smtp.transport).sendMail({ from: ctx.smtp.from, to, subject, text });
+      } catch (err) {
+        throw smtpError(err);
+      }
+      return;
+    }
+    case 'webhook':
+      throw new DeliveryError('Webhooks do not get the weekly summary', true);
   }
 }

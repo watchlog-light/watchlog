@@ -18,7 +18,7 @@ import { redact } from './delivery-errors.js';
 import type { Edition } from '../../config.js';
 import { attachCauses, type ChangesOut, type WorkOut } from './likely-cause.js';
 import type { MessagePayload } from './outbox.js';
-import { testPayload } from './render.js';
+import { testPayload, type SummaryPayload } from './render.js';
 import type { AlertingSettings } from '../settings/service.js';
 
 export const MAX_ATTEMPTS = 8;
@@ -76,6 +76,7 @@ export const DEFER_MS = 5_000;
 
 type Plan =
   | { action: 'send'; payload: MessagePayload }
+  | { action: 'summary'; payload: SummaryPayload }
   | { action: 'drop'; reason: string }
   | { action: 'defer'; until: number };
 
@@ -91,6 +92,9 @@ function only(p: MessagePayload, keep: Set<string>): MessagePayload {
  * When both are still queued, neither is sent.
  */
 async function plan(db: Database, n: Selectable<Notifications>, now: number): Promise<Plan> {
+  // The weekly summary is about no alert in particular: it goes as it is.
+  if (n.kind === 'summary')
+    return { action: 'summary', payload: n.payload as unknown as SummaryPayload };
   const payload = n.payload as unknown as MessagePayload;
   const links = await db
     .selectFrom('notification_alerts as na')
@@ -182,27 +186,36 @@ export async function deliverDue(deps: DeliveryDeps, now = Date.now()): Promise<
         try {
           if (!row) throw new DeliveryError('channel deleted', true);
           const p = await plan(db, n, now);
-          if (p.action !== 'send') {
+          if (p.action === 'summary') {
+            await deliver(channelTarget(row, deps.secretKey), p.payload, {
+              http: deps.http,
+              ...settings,
+              edition: deps.edition,
+              deliveryId: n.id,
+              now: () => now,
+            });
+          } else if (p.action !== 'send') {
             report[p.action === 'drop' ? 'dropped' : 'deferred']++;
             await settle(db, n, p);
             continue;
+          } else {
+            if (p.payload.total !== (n.payload as unknown as MessagePayload).total) {
+              // The message no longer covers the alerts left out: their resolve must not follow.
+              const keep = p.payload.items.map((i) => i.alertId);
+              await db
+                .deleteFrom('notification_alerts')
+                .where('notification_id', '=', n.id)
+                .where((eb) => (keep.length ? eb('alert_state_id', 'not in', keep) : eb.lit(true)))
+                .execute();
+            }
+            await deliver(channelTarget(row, deps.secretKey), p.payload, {
+              http: deps.http,
+              ...settings,
+              edition: deps.edition,
+              deliveryId: n.id,
+              now: () => now,
+            });
           }
-          if (p.payload.total !== (n.payload as unknown as MessagePayload).total) {
-            // The message no longer covers the alerts left out: their resolve must not follow.
-            const keep = p.payload.items.map((i) => i.alertId);
-            await db
-              .deleteFrom('notification_alerts')
-              .where('notification_id', '=', n.id)
-              .where((eb) => (keep.length ? eb('alert_state_id', 'not in', keep) : eb.lit(true)))
-              .execute();
-          }
-          await deliver(channelTarget(row, deps.secretKey), p.payload, {
-            http: deps.http,
-            ...settings,
-            edition: deps.edition,
-            deliveryId: n.id,
-            now: () => now,
-          });
         } catch (err) {
           // Anything else is ours (a secret that can't be read, a bug): said without its details.
           error =

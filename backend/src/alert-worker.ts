@@ -14,6 +14,7 @@ import { workerCauses, workerChanges } from './modules/alerts/likely-cause.js';
 import { CausesService } from './modules/causes/likely.js';
 import { SetupState } from './modules/setup/service.js';
 import { deliverDue } from './modules/alerts/delivery.js';
+import { queueWeeklySummaries, SUMMARY_EVERY_MS } from './modules/alerts/summary.js';
 import { pollTelegramVerifications } from './modules/alerts/telegram.js';
 import { SettingsService } from './modules/settings/service.js';
 import { ensureDefaultRules, lookupEvaluator } from './modules/alerts/rules.js';
@@ -272,6 +273,14 @@ const worker = new AlertWorker({
   retentionDays: config.alertRetentionDays,
   tasks: [
     { name: 'deliver', everyMs: 2_000, run: (now) => deliverDue(channelDeps, now) },
+    // The weekly summary (quiet alerts): Mondays 09:00–09:59 UTC, once per week and channel.
+    {
+      name: 'weekly-summary',
+      everyMs: SUMMARY_EVERY_MS,
+      run: async (now) => {
+        await queueWeeklySummaries(systemDb, now);
+      },
+    },
     // Long-polls (20 s) only while a verification is open.
     { name: 'telegram', everyMs: 3_000, run: (now) => pollTelegramVerifications(channelDeps, now) },
     // API tokens (ADR-125): expiry, deletion after 30 days, the reminder 7 days before.

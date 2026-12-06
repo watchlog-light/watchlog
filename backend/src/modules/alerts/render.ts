@@ -330,3 +330,56 @@ export function testPayload(
     at: now,
   };
 }
+
+// ---------------------------------------------------------------- Weekly summary
+
+/** The weekly summary (quiet alerts): one per people channel, Mondays, in UTC. */
+export interface SummaryPayload {
+  version: 1;
+  kind: 'summary';
+  org: { id: string; name: string };
+  from: string;
+  to: string;
+  timeZone: 'UTC';
+  fired: number;
+  resolved: number;
+  messagesSent: number;
+  open: {
+    alertId: string;
+    title: string;
+    why: string;
+    severity: 'warning' | 'critical';
+    firedAt: string | null;
+    rule: { id: string; key: string | null; name: string };
+    cluster: { id: string; name: string; kind: string };
+    expectable: boolean;
+  }[];
+  resolvedThisWeek: {
+    alertId: string;
+    title: string;
+    firedAt: string | null;
+    resolvedAt: string | null;
+    cluster: { id: string; name: string; kind: string };
+  }[];
+}
+
+/** A minimal plain-text rendering of the weekly summary (the designed one replaces it). */
+export function renderSummary(
+  p: SummaryPayload,
+  publicUrl?: string,
+  opts: { m?: string } = {},
+): { subject: string; text: string } {
+  const base = (publicUrl ?? '').replace(/\/$/, '');
+  const m = opts.m ? `?m=${opts.m}` : '';
+  const lines = [
+    `WatchLog weekly summary for ${p.org.name}`,
+    `${p.from.slice(0, 10)} to ${p.to.slice(0, 10)} (UTC)`,
+    `${p.fired} fired, ${p.resolved} resolved, ${p.messagesSent} messages sent`,
+    '',
+    `Still open, quiet (${p.open.length}):`,
+    ...p.open.map(
+      (a) => `- ${a.title} (${a.cluster.name})${base ? ` ${base}/alerts/${a.alertId}${m}` : ''}`,
+    ),
+  ];
+  return { subject: `WatchLog weekly summary: ${p.open.length} open`, text: lines.join('\n') };
+}
