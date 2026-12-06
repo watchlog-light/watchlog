@@ -129,14 +129,35 @@ What an expectation does:
 - the rows it covers show **Expected**, with who marked them and when;
 - "New external destination" doesn't fire for them, and an open alert resolves at the next
   check, about a minute later;
-- "Raw IP egress" and "Large upload to a new destination" still fire: an expected name doesn't
-  make a raw address or a large upload expected;
+- for a raw network (a CIDR), "Raw IP egress" stays quiet too (since 1.8.0), and its open
+  alert resolves at once, with no message; the alert's history says who marked it;
+- "Large upload to a new destination" still fires, and an expected name doesn't make a raw
+  address expected;
 - it is kept until someone removes it, even after the destination is forgotten, and covers
   names not seen yet.
 
 **Expected destinations**, under the table, lists them with what each covers now, who added it,
 **Remove**, and a field to add a pattern for every source. **Undo** on a row removes the
 expectations that cover it; its next new use alerts again.
+
+### Expected, from a Raw IP egress alert
+
+**Expected** on a Raw IP egress alert (the Alerts page, the alert's page, or **It's expected**
+in its email, Telegram or Slack message) opens **Mark as expected** for its network and port.
+Expected for:
+
+| Server fleet                                                | Kubernetes cluster                 |
+| ----------------------------------------------------------- | ---------------------------------- |
+| **These N process groups** (or services, or containers)     | **These workloads**                |
+| **Everything on <server>**: any source on that server       | **The namespace**: any workload in it |
+| **The whole fleet**: every server in it                     | **The whole cluster**              |
+
+**Why** is optional and shown to your team. Confirming keeps Raw IP egress quiet for that network
+and port and resolves the open alert at once, without a message; the alert then shows under
+Alerts › Expected, with who and why. A large upload to it still alerts, and so does any other
+address. Undo it under Alerts › Expected or on the Egress page: both list the same
+expectations. A link in a message only opens the alert with the dialog open, after sign-in;
+nothing changes until you confirm.
 
 Owners and Admins mark and remove expectations; Viewers see them. Each change is in Users ›
 Recent changes. A cluster or fleet holds at most 1,000.
@@ -149,15 +170,25 @@ can be edited, sent to the channels you pick, or turned off ([alerts](alerts.md)
 | Rule                                  | Fires when                                                                                                        | Resolves                                                                           |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | **New external destination**          | a source starts talking to a name or public network it never used, not marked expected, after its learning period | when marked expected, or after 24 hours without traffic to any of its destinations |
-| **Raw IP egress**                     | a source opens at least **5 connections in 10 minutes** to the same public network and port                       | after 10 minutes below that                                                        |
+| **Raw IP egress**                     | sources on one server (or in one namespace) open at least **5 connections in 10 minutes** to the same public network and port, for **25 minutes** | when the count has been **at most 1** for 10 minutes, or when marked expected      |
 | **Large upload to a new destination** | a source sends more than **100 MiB in an hour** to a destination it first used in the last 24 hours               | when the hour's total drops below it                                               |
 
 "New external destination" keeps **one alert per source** (since 0.12.1). While it is open, each
 new destination the source talks to joins it: "updater started talking to 24 new destinations",
 with the newest named, and the alert page lists every destination with its first connection.
 A message goes out when it opens; after that, at most once per the rule's repeat interval, and
-only when destinations joined since the last message, naming them. Raw IP and Large upload keep
-one alert per source, destination and port. A destination used again after its alert resolved
+only when destinations joined since the last message, naming them. Large upload keeps one alert per source, destination and port.
+
+**Raw IP egress merges** (since 1.8.0). Sources that open connections to the same public network
+and port are one alert per server on a Server fleet and per namespace on Kubernetes, listing its
+members: "11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address", "4 workloads in
+namespace shop connect to …". With one member the title stays "redis connects to 8.8.8.0/24:53 by
+IP address". A member joining or leaving sends nothing; a different network or port is a
+different alert. It fires once the count has stayed at 5 or more for 25 minutes and resolves when
+it has dropped to at most 1, so traffic that hovers around the threshold no longer fires and
+resolves all day, while a steady stream (dozens of connections every 10 minutes) still fires.
+Rules you had edited keep their own numbers; the upgrade folds open per-source alerts into the
+merged ones without sending anything. A destination used again after its alert resolved
 is no longer new, and stays quiet. "Other destinations" never raises "New", since it names
 nothing. Raw IP counts per network (`/24` or `/48`), the finest unit the agent sends.
 

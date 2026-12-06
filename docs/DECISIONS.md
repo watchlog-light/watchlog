@@ -4825,3 +4825,146 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   fleet and on a Kubernetes cluster, "already monitored", removing one, Pro, the downgrade,
   and that Community and the demo have no plan to cap them. An organization that monitored
   more than 10 before this release keeps them all.
+
+## ADR-263: Reminders by severity: a warning reminds once, then is quiet (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: every rule re-notified every 4 hours (`renotify_seconds = 14400`) whatever its
+  severity. Over 14 days of production alerting one organization got 501 messages, 437 of them
+  re-notifies of warnings that stayed open, unchanged, for days (the alert audit; numbers below).
+  Nobody acted on any of them inside those 14 days.
+- Decision: `alert_rules.reminder` is `repeat` (every `renotify_seconds`), `once` (one reminder
+  `renotify_seconds` after firing, 86400 by default) or `never`. New warning rules start at
+  `once`, critical ones at `repeat` every 4 hours. After its one reminder (or right after its
+  first message on `never`) a warning is **quiet** (`alert_states.quiet_since`): listed on the
+  Alerts page and in the weekly summary (ADR-264), no message of its own until it resolves (one
+  message) or its severity rises (a new firing message of the new severity). An alert whose
+  severity is critical never goes quiet: on a `once` rule it repeats every 4 hours while
+  critical. A warning's first message waits 5 minutes after firing, and an alert that resolves
+  sooner sends nothing (ADR-268). The upgrade migrates rules still at the old default (14400
+  seconds: warning → `once`/86400, critical → `repeat`), maps 0 to `never`, and keeps any other
+  value as `repeat` with its own interval; firing warnings of `once`/`never` rules that fired
+  more than 24 hours before the upgrade are quiet at once, so the upgrade sends nothing. "Info"
+  is not a severity WatchLog has; warning and critical are all there is.
+- Alternatives: a longer interval for every severity (rejected: a critical alert must keep
+  nagging); a daily digest instead of the reminder (rejected: the one reminder is what tells a
+  person the thing is still there; the weekly summary is the backstop); per-channel settings
+  (rejected: the rule is where people already set where an alert goes).
+- Consequences: the release note says how to keep 4-hour reminders (Reminders: Every 4 hours,
+  or `PATCH /alert-rules/:id` with `reminder: repeat`). Webhooks get the same payload and fewer
+  `renotify` events. The replay of the audit's 14 days is in the release's notes (below, ADR-265).
+
+## ADR-264: The weekly summary, Mondays 09:00 UTC, per people channel (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: a quiet alert (ADR-263) must not be forgotten.
+- Decision: on Mondays at 09:00 UTC the alert worker writes one `summary` message per email,
+  Telegram and Slack channel whose `weekly_summary` switch is on (on by default), only when the
+  organization has at least one quiet alert open: the alerts still open, oldest first, with
+  links (and "It's expected" where an expectation is possible); the alerts resolved that week; how
+  many messages were sent. One per channel and ISO week (`summary:<org>:<week>`). Webhooks never
+  get one: a machine has the events already. Critical alerts are never held for it.
+- Time zone: WatchLog stores no organization time zone (users have a locale, nothing more), so
+  the summary goes at 09:00 UTC for everyone and says so. A per-organization time zone is a later
+  change.
+- Consequences: the worker's task takes its clock as an argument; the tests run a Monday 09:00,
+  a Monday with no quiet alert, a second run in the same week, and a channel switched off.
+
+## ADR-265: One alert, one stream of messages (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: the audit found one Raw IP egress alert sending its own reminders while a "4 alerts"
+  message covered the same rule and server. Messages were grouped only within one evaluation
+  cycle, and each alert's reminder clock ran from its own last message, so alerts that fired in
+  different minutes kept separate reminder streams forever.
+- Decision: when one alert of a rule and cluster is due a reminder, the other firing, notified,
+  non-quiet alerts of that rule and cluster under the same reminder policy that would be due
+  within the same interval join that message, and their clocks restart with it. An alert is in a
+  grouped message or has its own, never both.
+- Consequences: reminders of one rule and place arrive together; tests cover alerts that fired
+  in different cycles.
+
+## ADR-266: Raw IP egress: one alert per server or namespace, 25 minutes to fire, 1 to resolve (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: in the audit's 14 days Raw IP egress sent 403 of 501 messages. Eleven process groups
+  on one server, all doing the same thing, each had their own alert per network and port. On one
+  network they sat at 5–7 connections per 10 minutes against "more than 4" and fired 23 short
+  alerts (7 to 52 minutes); on another they made 8–89 connections steadily for 18 days.
+- Decision:
+  - **Merge.** Sources that connect to the same public network and port are one alert per
+    server on a Server fleet (a Compose project's or host's containers by their host) and per
+    namespace on Kubernetes, with its members in the details: "11 process groups on web-01
+    connect to 203.0.113.0/24:80 by IP address"; one member keeps the old title. A member joining
+    or leaving sends nothing. The upgrade folds open per-source alerts into the merged one (the
+    oldest kept, the rest resolved quietly), so it sends nothing.
+  - **Fire and resolve levels from the recorded data.** Measured on the alert rows of the 14 days
+    (the 30-day metric store keeps coarser samples than the rule reads: up to 10 connections there
+    where the live store had 26, so its series could not be used for the 14 days), the 23 short
+    alerts were 7 merged episodes of 11, 13, 19, 20, 21, 22 and 61 minutes. The smallest hold that
+    leaves at most one is **25 minutes** (0, 5 and 10 minutes leave 7; 15 leaves 5; 20 leaves 3;
+    25 leaves 1, the 61-minute episode). On the last 3 days of the live store (4,251 minutes,
+    value 0–26), at no hold, resolving at 4 or 3 left 3 firings, at 2 left 2, and at **1** left 1:
+    the lowest resolve level that holds an edge episode together; with the 25-minute hold every
+    level from 0 to 4 leaves 1. The steady case (17 to 126 connections in every minute of those
+    3 days) is above 4 throughout, so it still fires, 25 minutes after it starts. Defaults:
+    `for_seconds = 1500`, `condition = {op: '>', value: 4, clear: 1}` (`clear` is a new optional
+    resolve level for this rule). Rules still at the old default (for 0, value 4) move to it;
+    edited rules keep theirs.
+- Consequences: "Raw IP egress" counts each member's 10-minute count, takes the largest for the
+  merged alert and lists every member with its own.
+
+## ADR-267: Expected covers raw addresses, for these sources, a server or namespace, or everything (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: ADR-186's expectations quiet only "New external destination". A raw network used on
+  purpose (a messaging client that connects by address) kept Raw IP egress firing forever.
+- Decision: an expectation for a CIDR and port also keeps Raw IP egress quiet. Its scope is one
+  source (as before), **these sources** (`sources`, the merged alert's members), **a server or a
+  namespace** (`scope`), or the whole fleet or cluster, with an optional reason (`comment`).
+  Marked from an alert (`alertId`), it resolves that alert at once with no message, with
+  `resolved_reason = 'expected'` and `resolved_by` the person; the alert's page says who and why.
+  "Large upload to a new destination" still fires. The Expected tab of the Alerts page and the
+  Egress page list the same expectations. A GET never changes anything: the "It's expected" link
+  in a message opens the alert with the dialog open, after sign-in.
+- Consequences: the tenancy isolation and token-scope walks cover the new fields; ADR-186's
+  Recent changes entry is kept.
+
+## ADR-268: A failure that goes on is one alert (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: one renewal job, a systemd timer's service failing twice a day, became 17 alerts: the
+  unit leaves `failed` when its next run starts, so every run resolved "Service failed" and the
+  failed run fired it again 1–4 minutes later. Another organization's "Unusual for this hour"
+  fired 502 times in 14 days on 47 subjects, up to 8 times a day on one, and 61 alerts across
+  that organization's rules resolved within 5 minutes of firing (at most 4 minutes, in fact).
+- Decision:
+  - **Jobs.** A unit started by a timer is a scheduled job. "Service failed" leaves it to
+    "Scheduled job failed", which keeps one alert while runs keep failing, until one succeeds,
+    titled "<job> keeps failing", with the count of failed runs and the last run. Cron on servers
+    and CronJobs on Kubernetes the same.
+  - **Unusual for this hour** opens once the value has been out of range for 25 minutes (the
+    period's own 10 plus 15), and a subject and metric unusual again within 24 hours of its alert
+    resolving reopens that alert with no message; its next resolve sends none either. Measured
+    on the 14 days (as if the organization had one channel): 995 messages today; the 24-hour
+    rejoin alone 156; with a hold of 10 minutes beyond the period 154, 15 minutes **142**, 20
+    minutes 145, 30 minutes 142, 60 minutes 136. 15 minutes is the smallest that reaches the
+    floor. For everyone; no organization's rules are touched.
+  - **A warning's first message waits 5 minutes** after it fires; one that resolves before sends
+    nothing, neither firing nor resolved. The 61 short alerts all resolved within 4 minutes;
+    critical alerts send at once.
+- Consequences: an alert's page still lists every warning that fired, even when it sent nothing.
+
+## ADR-269: What people did with alerts, recorded and shown only where pages already say who (1.8.0)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: the audit could not tell whether anyone read or acted on any alert: nothing recorded
+  a message being opened, and a rule's edit kept only `updated_at`.
+- Decision: `alert_activity` records, with who and when, a message's link opened by a signed-in
+  member (every link carries the message's id; recorded once per person and message), an alert
+  marked expected, a silence made, a rule changed or switched off. It is shown only as the Alerts
+  page's **Opened from a message** tile and as "by whom" where pages already say it. No
+  audit-log page: that stays an Enterprise item in SPEC. Row-Level Security like every tenant
+  table (ADR-174).
+- Consequences: the isolation walk covers the table; a GET from a message link records nothing
+  by itself; the page posts the open once it is signed in.
