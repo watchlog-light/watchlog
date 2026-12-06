@@ -264,3 +264,97 @@ describe('the no-channel banner', () => {
     expect(w.find('[data-testid="no-channel-banner"]').exists()).toBe(false);
   });
 });
+
+describe('the rule editor, the channel row and ?silence=1', () => {
+  const RULE = {
+    id: '01a19300-0000-7000-8000-0000000000bb',
+    type: 'default',
+    ruleKey: 'egress.raw_ip',
+    name: 'Raw IP egress',
+    source: 'state',
+    unit: null,
+    metric: null,
+    clusterId: null,
+    appliesTo: ['kubernetes', 'docker'],
+    scope: {},
+    condition: null,
+    forSeconds: 0,
+    renotifySeconds: 7200,
+    reminder: 'repeat',
+    severity: 'warning',
+    enabled: true,
+    channelIds: [],
+    firing: 0,
+    evalError: null,
+    defaultKey: null,
+  };
+
+  it('Reminders: a repeat with its own seconds shows "Every N hours"; Never sends never', async () => {
+    const { calls } = mockFetch({
+      [`PATCH /api/v1/alert-rules/${RULE.id}`]: { status: 200, body: RULE },
+    });
+    const { default: RuleDrawer } = await import('@/components/alerts/RuleDrawer.vue');
+    await mountIt(RuleDrawer, '/alerts?view=rules', {
+      open: true,
+      rule: RULE,
+      channels: [],
+      clusters: [FLEET],
+    });
+    const remind = document.querySelector('[data-testid="drawer-remind"]') as HTMLElement;
+    expect(remind.querySelector('input')!.getAttribute('placeholder')).toBe('Every 2 hours');
+    const { chooseOption } = await import('./helpers');
+    const { DOMWrapper } = await import('@vue/test-utils');
+    const drawer = new DOMWrapper(document.querySelector('[data-testid="rule-drawer"]')!);
+    await chooseOption(drawer, 'drawer-remind', 'Never');
+    await drawer.get('form').trigger('submit');
+    await flushPromises();
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({
+      reminder: 'never',
+      renotifySeconds: 0,
+    });
+  });
+
+  it('the weekly summary switch: email, Telegram and Slack; not webhooks', async () => {
+    const { calls } = mockFetch({
+      'PATCH /api/v1/alert-channels/ch1': { status: 200, body: {} },
+    });
+    const { default: ChannelRow } = await import('@/components/channels/ChannelRow.vue');
+    const channel = {
+      id: 'ch1',
+      type: 'telegram',
+      name: 'Ops',
+      config: {},
+      secrets: {},
+      verifiedAt: null,
+      lastSentAt: null,
+      lastError: null,
+      lastErrorAt: null,
+      createdAt: '2026-11-01T12:00:00.000Z',
+      ruleCount: 1,
+      weeklySummary: true,
+    };
+    const w = await mountIt(ChannelRow, '/settings', { channel, detail: '', canManage: true });
+    await w.get('[data-testid="weekly-summary-switch"] input').setValue(false);
+    await flushPromises();
+    expect(calls).toEqual([
+      { method: 'PATCH', path: '/api/v1/alert-channels/ch1', body: { weeklySummary: false } },
+    ]);
+    const hook = await mountIt(ChannelRow, '/settings', {
+      channel: { ...channel, type: 'webhook' },
+      detail: '',
+      canManage: true,
+    });
+    expect(hook.find('[data-testid="weekly-summary"]').exists()).toBe(false);
+  });
+
+  it('?silence=1 opens the silence form for the alert, and posts nothing', async () => {
+    const detail = { alert: SERVER_ALERT, notifications: [], gaps: [], history: [] };
+    const { calls } = mockFetch({
+      [`GET /api/v1/alerts/${ID}`]: { status: 200, body: detail },
+      [`GET /api/v1/alerts/${ID}/chart?range=3600`]: { status: 200, body: { series: [] } },
+    });
+    await mountIt(AlertDetailPage, `/alerts/${ID}?silence=1`);
+    expect(document.querySelector('[data-testid="silence-form"]')).not.toBeNull();
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+});

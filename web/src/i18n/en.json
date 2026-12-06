@@ -352,7 +352,9 @@
     "save": "Save",
     "delete": "Delete",
     "close": "Close",
-    "newTab": "(opens in a new tab)"
+    "newTab": "(opens in a new tab)",
+    "on": "On",
+    "off": "Off"
   },
   "clusters": {
     "title": "Clusters and Server fleets",
@@ -1613,7 +1615,8 @@
       },
       "weekly": {
         "label": "Weekly summary",
-        "help": "Mondays at 09:00 UTC, while warnings stay open."
+        "help": "Mondays at 09:00 UTC, while warnings stay open.",
+        "failed": "Could not change the weekly summary. Try again."
       },
       "activity": {
         "opened_from_message": "Opened from a message by {who}",

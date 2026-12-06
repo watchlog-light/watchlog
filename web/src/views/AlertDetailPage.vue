@@ -124,8 +124,8 @@ function silenced() {
   void page.load();
 }
 
-// Quiet alerts: a message's link (m=) is counted once, and ?expected=1 opens the dialog. The
-// GET itself changes nothing: marking it expected takes the dialog's button.
+// Quiet alerts: a message's link (m=) is counted once, ?expected=1 opens the dialog and
+// ?silence=1 the silence form. The GET itself changes nothing: each takes its own button.
 const quiet = computed(() => page.data.value?.alert as QuietAlert | undefined);
 const expectOpen = ref(false);
 const resolvedBy = computed(() =>
@@ -135,14 +135,21 @@ const resolvedBy = computed(() =>
       })
     : null,
 );
+/** The link's dialog or form opens once, not again after a reload. */
+let linkHandled = '';
 watch(
   () => page.data.value,
   (d) => {
-    if (!d) return;
+    if (!d || linkHandled === id.value) return;
+    linkHandled = id.value;
     if (route.query.m) void recordOpened(id.value, route.query.m);
     const a = d.alert as QuietAlert;
     if (route.query.expected === '1' && canManage && a.expectable && a.state !== 'resolved') {
       expectOpen.value = true;
+    }
+    // The weekly summary's "Silence" link: the new-silence form for this alert, nothing more.
+    if (route.query.silence === '1' && canManage && a.state !== 'resolved' && !a.silenced) {
+      silencing.value = true;
     }
   },
 );
@@ -263,12 +270,7 @@ onMounted(() => {
         </div>
       </header>
 
-      <ExpectedDialog
-        v-if="quiet"
-        v-model:open="expectOpen"
-        :alert="quiet"
-        @done="page.load"
-      />
+      <ExpectedDialog v-if="quiet" v-model:open="expectOpen" :alert="quiet" @done="page.load" />
       <SilenceForm
         v-if="silencing"
         :alert="page.data.value.alert"

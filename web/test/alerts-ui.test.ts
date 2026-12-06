@@ -549,7 +549,9 @@ describe('rule editor drawer (alerts redesign item 9)', () => {
       calls.find((c) => c.method === 'POST' && c.path === '/api/v1/alert-rules')!.body,
     ).toEqual({
       forSeconds: 600,
-      renotifySeconds: 14400,
+      // A new warning rule reminds once after 24 hours (quiet alerts).
+      reminder: 'once',
+      renotifySeconds: 86400,
       channelIds: [CHANNEL.id],
       severity: 'warning',
       condition: { op: '>', value: 512 * 2 ** 20, critical: 800 * 2 ** 20 },
@@ -601,11 +603,12 @@ describe('rule editor drawer (alerts redesign item 9)', () => {
     const preview = drawer.get('.chart-stub');
     expect(preview.attributes('data-window')).toBe(`${1793440800 - 86400}-1793440800`);
     expect(preview.get('.thresholds').text()).toBe('Warning 80% | Critical 95%');
-    await chooseOption(drawer, 'drawer-remind', '24 hours');
+    await chooseOption(drawer, 'drawer-remind', 'Once after 24 hours');
     await drawer.get('form').trigger('submit');
     await flushPromises();
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({
       forSeconds: 0,
+      reminder: 'once',
       renotifySeconds: 86400,
       channelIds: [],
       severity: 'warning',
