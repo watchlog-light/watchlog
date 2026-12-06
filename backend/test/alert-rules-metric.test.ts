@@ -684,7 +684,11 @@ describe('CPU throttling: the resolve level (ADR-270)', () => {
           container: 'nginx',
           pod: 'web-1',
         };
-        await write('watchlog_container_cpu_seconds_total', labels, counter(() => 0.5));
+        await write(
+          'watchlog_container_cpu_seconds_total',
+          labels,
+          counter(() => 0.5),
+        );
         await write('watchlog_container_cpu_throttled_seconds_total', labels, counter(share));
       },
     },

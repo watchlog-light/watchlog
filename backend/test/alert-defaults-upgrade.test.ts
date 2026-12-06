@@ -121,7 +121,8 @@ describe.each(['kubernetes', 'server'] as const)('alert defaults at the upgrade:
       }),
     };
     // CPU throttling in this kind's words: at the old default, and edited (30 %).
-    const throttling = kind === 'kubernetes' ? 'k8s.container.throttling' : 'server.unit.throttling';
+    const throttling =
+      kind === 'kubernetes' ? 'k8s.container.throttling' : 'server.unit.throttling';
     const throttlingOld = await insertRule(ctx.db, orgId, {
       rule_key: throttling,
       name: 'Throttling',
@@ -199,14 +200,12 @@ describe.each(['kubernetes', 'server'] as const)('alert defaults at the upgrade:
       evaluate: async ({ rule: r, now }) =>
         (subjects[r.id] ?? [])
           .filter((s) => s !== 'report' || now >= upgrade - 2 * HOUR)
-          .map(
-            (s): Observation => ({
-              fingerprint: s,
-              severity: r.severity as Severity,
-              labels: kind === 'kubernetes' ? { namespace: 'db', workload: s } : { node: 'db-1' },
-              details: { value: 900 },
-            }),
-          ),
+          .map((s): Observation => ({
+            fingerprint: s,
+            severity: r.severity as Severity,
+            labels: kind === 'kubernetes' ? { namespace: 'db', workload: s } : { node: 'db-1' },
+            details: { value: 900 },
+          })),
     };
     const run = (now: number) =>
       evaluateOrg({ db: ctx.db, evaluators: () => fake }, orgId, now, () => true);
