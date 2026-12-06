@@ -165,7 +165,7 @@ afterEach(async () => {
 describe('Raw IP egress: one alert per server or namespace × network × port', () => {
   it('Server fleet: 11 process groups on web-01 are one alert; members join and leave silently', async () => {
     await setup('server');
-    vm.raw = Array.from({ length: 11 }, (_, i) => series(proc(`worker-${i + 1}`), 3));
+    vm.raw = Array.from({ length: 11 }, (_, i) => series(proc(`worker-${i + 1}`), 5));
     await cycle(T0);
     // Held for RAW_IP_FOR_SECONDS before it fires.
     expect((await alerts()).map((a) => a.state)).toEqual(['pending']);
@@ -179,7 +179,7 @@ describe('Raw IP egress: one alert per server or namespace × network × port', 
         destination: NET,
         port: 80,
         class: 'public_network',
-        connections: 33,
+        connections: 5,
         threshold: 4,
         memberCount: 11,
       },
@@ -187,12 +187,13 @@ describe('Raw IP egress: one alert per server or namespace × network × port', 
     const members = (a!.details as { members: { labels: Record<string, string> }[] }).members;
     expect(members[0]).toEqual({
       labels: { node: 'web-01', workload_kind: 'ProcessGroup', workload: 'worker-1' },
-      connections: 3,
+      connections: 5,
     });
     expect(members.map((m) => m.labels.workload)).toEqual(
       [...Array.from({ length: 11 }, (_, i) => `worker-${i + 1}`)].sort(),
     );
-    // Messages until now: whatever firing sends. A member joining, then two leaving: nothing.
+    // Messages until now: whatever firing sends. A member joining (2: past the resolve level of an
+    // open alert), then two leaving: nothing.
     await cycle(T0 + 20 * MIN);
     const before = await messages();
     vm.raw = [...vm.raw, series(proc('worker-12'), 2)];
@@ -209,7 +210,7 @@ describe('Raw IP egress: one alert per server or namespace × network × port', 
     await setup('server');
     vm.raw = [
       series(proc('worker-1', '80'), 5),
-      series(container('cache', '80'), 1),
+      series(container('cache', '80'), 6),
       series(proc('worker-1', '443'), 5),
       series(proc('worker-1', '80', 'web-01', '198.51.100.0/24'), 5),
       series(proc('worker-1', '80', 'web-02'), 5),
@@ -239,8 +240,8 @@ describe('Raw IP egress: one alert per server or namespace × network × port', 
   it('Kubernetes: workloads of one namespace are one alert; another namespace has its own', async () => {
     await setup('kubernetes');
     vm.raw = [
-      series(kube('orders'), 3),
-      series(kube('billing'), 2),
+      series(kube('orders'), 5),
+      series(kube('billing'), 6),
       series(kube('search', '443', 'catalog'), 6),
     ];
     await cycle(T0);
@@ -441,9 +442,9 @@ describe('Raw IP egress: expectations for raw addresses', () => {
   it('Server fleet: covered members are left out; all covered, the alert ends; another server stays', async () => {
     await setup('server');
     vm.raw = [
-      series(proc('worker-1'), 3),
-      series(proc('worker-2'), 3),
-      series(proc('worker-3'), 3),
+      series(proc('worker-1'), 5),
+      series(proc('worker-2'), 5),
+      series(proc('worker-3'), 5),
       series(proc('worker-1', '80', 'web-02'), 6),
     ];
     await cycle(T0);
@@ -453,7 +454,7 @@ describe('Raw IP egress: expectations for raw addresses', () => {
     await expect_({ sources: [w1, w2] });
     await cycle(T0 + HOLD + 1 * MIN);
     const part = (await alerts()).find((a) => a.fingerprint === `egressip:web-01>${NET}:80`)!;
-    expect(part).toMatchObject({ state: 'firing', details: { memberCount: 1, connections: 3 } });
+    expect(part).toMatchObject({ state: 'firing', details: { memberCount: 1, connections: 5 } });
     // Everything on web-01: the alert disappears; web-02's stays.
     await expect_({ scope: { node: 'web-01' } });
     await cycle(T0 + HOLD + 2 * MIN);

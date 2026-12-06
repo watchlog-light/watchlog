@@ -482,9 +482,14 @@ const rawIp: RuleEvaluator = {
     }
     const out: Observation[] = [];
     for (const [fp, g] of groups) {
-      const total = g.members.reduce((n, m) => n + m.connections, 0);
-      if (!crosses({ op: cond.op, value: open.has(fp) ? level : cond.value }, total)) continue;
-      const members = g.members
+      // The rule is per source (ADR-266): a member is in the alert while its own count is past
+      // the threshold (past the resolve level once the alert is open). Summing the members
+      // would keep a network that many sources touch now and then open for ever.
+      const bar = { op: cond.op, value: open.has(fp) ? level : cond.value };
+      const crossing = g.members.filter((m) => crosses(bar, m.connections));
+      if (crossing.length === 0) continue;
+      const total = Math.max(...crossing.map((m) => m.connections));
+      const members = crossing
         .map((m) => ({ labels: sourceLabels(m.source), connections: Math.round(m.connections) }))
         .sort(
           (a, b) =>
