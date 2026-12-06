@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import {
+  CRITICAL_REPEAT_MS,
   FLAP_QUIET_MS,
+  joinReminders,
+  reminderDefaults,
   step,
+  WARNING_MESSAGE_HOLD_MS,
   type Episode,
   type Observation,
   type StepContext,
@@ -34,6 +38,8 @@ function run(
       now,
       forMs: opts.forMs ?? 0,
       renotifyMs: opts.renotifyMs ?? 0,
+      reminder: opts.reminder,
+      warningHoldMs: opts.warningHoldMs,
       silenced: opts.silenced ?? (() => false),
       recentFirings: opts.recentFirings ?? 0,
     });
@@ -85,11 +91,10 @@ describe('alert state machine (ADR-076)', () => {
   });
 
   it('sends a firing message again when the severity rises, not when it falls', () => {
-    const { notes, ep } = run([
-      obs({ severity: 'warning' }),
-      obs({ severity: 'critical' }),
-      obs({ severity: 'warning' }),
-    ]);
+    const { notes, ep } = run(
+      [obs({ severity: 'warning' }), obs({ severity: 'critical' }), obs({ severity: 'warning' })],
+      { renotifyMs: 4 * 3_600_000 },
+    );
     expect(notes.map((n) => n.kind)).toEqual(['firing', 'escalated']);
     expect(ep!.severity).toBe('warning');
   });
@@ -146,5 +151,245 @@ describe('silences (ADR-077)', () => {
     expect(isSilenced(s({ namespace: 'wl-test', rule: 'r2' }), target, T0)).toBe(false);
     expect(isSilenced(s({ namespace: 'wl-test' }, T0), target, T0)).toBe(false);
     expect(isSilenced(s({}), target, T0)).toBe(false);
+  });
+});
+
+const HOUR = 3_600_000;
+const MIN = 60_000;
+
+/** Steps one fingerprint at the given offsets from T0; null means the condition is false. */
+function at(
+  points: [number, Observation | null][],
+  ctx: Partial<Omit<StepContext, 'now'>> = {},
+  prev: Episode | null = null,
+) {
+  let ep = prev;
+  const notes: { at: number; kind: string }[] = [];
+  for (const [offset, o] of points) {
+    const res = step(ep, o, {
+      now: T0 + offset,
+      forMs: 0,
+      renotifyMs: 0,
+      silenced: () => false,
+      recentFirings: 0,
+      ...ctx,
+    });
+    if (res.action === 'delete') ep = null;
+    if (res.action === 'insert' || res.action === 'update') {
+      ep = res.episode;
+      if (res.notify) notes.push({ at: offset, kind: res.notify });
+    }
+  }
+  return { ep: ep!, notes };
+}
+
+describe('reminders by severity (quiet alerts)', () => {
+  const once = { reminder: 'once' as const, renotifyMs: 24 * HOUR };
+
+  it('new rules: a warning reminds once after a day, a critical one every 4 hours', () => {
+    expect(reminderDefaults('warning')).toEqual({ reminder: 'once', renotify_seconds: 86_400 });
+    expect(reminderDefaults('critical')).toEqual({ reminder: 'repeat', renotify_seconds: 14_400 });
+  });
+
+  it("a warning on a 'once' rule: firing, one reminder a day later, then quiet until it resolves", () => {
+    const pts: [number, Observation | null][] = [0, 4, 8, 23.9, 24, 28, 48, 72].map((h) => [
+      h * HOUR,
+      obs(),
+    ]);
+    const { ep, notes } = at([...pts, [73 * HOUR, null], [73 * HOUR + 30_000, null]], once);
+    expect(notes).toEqual([
+      { at: 0, kind: 'firing' },
+      { at: 24 * HOUR, kind: 'renotify' },
+      { at: 73 * HOUR + 30_000, kind: 'resolved' },
+    ]);
+    expect(ep.quietSince).toBe(T0 + 24 * HOUR);
+  });
+
+  it("a critical alert on a 'once' or 'never' rule repeats every 4 hours and never goes quiet", () => {
+    for (const reminder of ['once', 'never'] as const) {
+      const crit = obs({ severity: 'critical' });
+      const { ep, notes } = at(
+        [0, 2, 4, 8, 30].map((h) => [h * HOUR, crit] as [number, Observation]),
+        { reminder, renotifyMs: 24 * HOUR },
+      );
+      expect(notes.map((n) => n.at / HOUR)).toEqual([0, 4, 8, 30]);
+      expect(ep.quietSince).toBeNull();
+      expect(CRITICAL_REPEAT_MS).toBe(4 * HOUR);
+    }
+  });
+
+  it("a warning on a 'never' rule is quiet from its firing; rising to critical speaks again", () => {
+    const { ep, notes } = at(
+      [
+        [0, obs()],
+        [10 * HOUR, obs()],
+        [11 * HOUR, obs({ severity: 'critical' })],
+        [15 * HOUR, obs({ severity: 'critical' })],
+      ],
+      { reminder: 'never', renotifyMs: 0 },
+    );
+    expect(notes).toEqual([
+      { at: 0, kind: 'firing' },
+      { at: 11 * HOUR, kind: 'firing' },
+      { at: 15 * HOUR, kind: 'renotify' },
+    ]);
+    expect(ep.quietSince).toBeNull();
+  });
+
+  it('a quiet alert falling back to warning stays quiet; a quiet one rising sends firing', () => {
+    const quiet = at(
+      [
+        [0, obs()],
+        [24 * HOUR, obs()],
+      ],
+      once,
+    ).ep;
+    expect(quiet.quietSince).not.toBeNull();
+    const r = at([[30 * HOUR, obs({ severity: 'critical' })]], once, quiet);
+    expect(r.notes).toEqual([{ at: 30 * HOUR, kind: 'firing' }]);
+    expect(r.ep.quietSince).toBeNull();
+  });
+
+  it("the 'repeat' policy keeps its own interval", () => {
+    const { notes } = at(
+      [0, 1, 2, 3].map((h) => [h * HOUR, obs()] as [number, Observation]),
+      { reminder: 'repeat', renotifyMs: HOUR },
+    );
+    expect(notes.map((n) => n.kind)).toEqual(['firing', 'renotify', 'renotify', 'renotify']);
+  });
+});
+
+describe('first-message hold for warnings', () => {
+  const hold = {
+    warningHoldMs: WARNING_MESSAGE_HOLD_MS,
+    reminder: 'once' as const,
+    renotifyMs: 24 * HOUR,
+  };
+
+  it('a warning that resolves within the hold sends neither firing nor resolved', () => {
+    const { ep, notes } = at(
+      [
+        [0, obs()],
+        [2 * MIN, obs()],
+        [4 * MIN, null],
+        [4 * MIN + 30_000, null],
+      ],
+      hold,
+    );
+    expect(notes).toEqual([]);
+    expect(ep.state).toBe('resolved');
+  });
+
+  it('a warning that lasts the hold sends its firing message then, and its resolve later', () => {
+    const { notes } = at(
+      [
+        [0, obs()],
+        [4 * MIN, obs()],
+        [WARNING_MESSAGE_HOLD_MS, obs()],
+        [HOUR, null],
+        [HOUR + 30_000, null],
+      ],
+      hold,
+    );
+    expect(notes).toEqual([
+      { at: WARNING_MESSAGE_HOLD_MS, kind: 'firing' },
+      { at: HOUR + 30_000, kind: 'resolved' },
+    ]);
+  });
+
+  it('a critical alert sends at once, and a held warning that turns critical too', () => {
+    expect(at([[0, obs({ severity: 'critical' })]], hold).notes).toEqual([
+      { at: 0, kind: 'firing' },
+    ]);
+    const r = at(
+      [
+        [0, obs()],
+        [MIN, obs({ severity: 'critical' })],
+      ],
+      hold,
+    );
+    expect(r.notes).toEqual([{ at: MIN, kind: 'firing' }]);
+  });
+});
+
+describe('one alert, one stream', () => {
+  const firing = (firedAt: number, severity: 'warning' | 'critical' = 'warning'): Episode => ({
+    state: 'firing',
+    severity,
+    labels: {},
+    details: {},
+    startedAt: firedAt,
+    firedAt,
+    resolvedAt: null,
+    falseSince: null,
+    falseCycles: 0,
+    lastNotifiedAt: firedAt,
+    notifiedFiring: true,
+    silenced: false,
+    flapping: false,
+    notifySeq: 1,
+    quietSince: null,
+  });
+
+  it('alerts that fired in different cycles join the first one due, and their clocks reset', () => {
+    // a fired at 17:38, b and c in later cycles, d on another day; a is due first.
+    const now = T0 + 4 * HOUR;
+    const a = firing(T0);
+    const b = firing(T0 + MIN);
+    const c = firing(T0 + 3 * MIN);
+    const quiet = { ...firing(T0 + 2 * MIN), quietSince: T0 + 2 * MIN };
+    const crit = firing(T0 + MIN, 'critical');
+    const joined = joinReminders(
+      [
+        { key: 'b', episode: b, changedSince: true },
+        { key: 'c', episode: c, changedSince: true },
+        { key: 'quiet', episode: quiet, changedSince: true },
+        { key: 'crit', episode: crit, changedSince: true },
+        { key: 'same', episode: firing(now), changedSince: true },
+      ],
+      [{ ...a, lastNotifiedAt: now }],
+      'repeat',
+      4 * HOUR,
+      now,
+    );
+    // The critical one has the same 4-hour repeat here, so it joins too; quiet ones never do.
+    expect([...joined.keys()].sort()).toEqual(['b', 'c', 'crit']);
+    expect(joined.get('b')).toMatchObject({ lastNotifiedAt: now, notifySeq: 2 });
+  });
+
+  it("on a 'once' rule the joiners go quiet with the group's one reminder", () => {
+    const now = T0 + 24 * HOUR;
+    const joined = joinReminders(
+      [{ key: 'b', episode: firing(T0 + 5 * HOUR), changedSince: true }],
+      [firing(T0)],
+      'once',
+      24 * HOUR,
+      now,
+    );
+    expect(joined.get('b')!.quietSince).toBe(now);
+  });
+
+  it('a grouped alert that has not changed since its last message does not join', () => {
+    const joined = joinReminders(
+      [{ key: 'b', episode: firing(T0), changedSince: false }],
+      [firing(T0)],
+      'repeat',
+      4 * HOUR,
+      T0 + 4 * HOUR,
+    );
+    expect(joined.size).toBe(0);
+  });
+
+  it('a rejoined episode resolves without a message', () => {
+    const ep = { ...firing(T0), details: { rejoined: true }, quietSince: T0 };
+    const { notes } = at(
+      [
+        [HOUR, null],
+        [HOUR + 30_000, null],
+      ],
+      {},
+      ep,
+    );
+    expect(notes).toEqual([]);
   });
 });

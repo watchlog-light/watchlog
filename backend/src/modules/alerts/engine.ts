@@ -12,9 +12,12 @@ import { buildOutboxRows, type Transition } from './outbox.js';
 import { isSilenced, silenceTarget, type ActiveSilence, type SilenceMatchers } from './silences.js';
 import {
   FLAP_WINDOW_MS,
+  joinReminders,
   step,
+  WARNING_MESSAGE_HOLD_MS,
   type Episode,
   type Observation,
+  type Reminder,
   type Severity,
 } from './state-machine.js';
 import { INGEST_FAILING_RULE } from './defaults.js';
@@ -214,6 +217,7 @@ function toEpisode(row: Selectable<AlertStates>): Episode {
     silenced: row.silenced,
     flapping: row.flapping,
     notifySeq: row.notify_seq,
+    quietSince: ms(row.quiet_since),
   };
 }
 
@@ -242,6 +246,7 @@ function episodeColumns(ep: Episode) {
     silenced: ep.silenced,
     flapping: ep.flapping,
     notify_seq: ep.notifySeq,
+    quiet_since: date(ep.quietSince),
   };
 }
 
@@ -314,6 +319,7 @@ export async function applyObservations(
   const forMs = rule.for_seconds * 1000;
   const snapshot = canonicalJson(ruleSnapshot(rule));
   const renotifyMs = rule.renotify_seconds * 1000;
+  const reminder = (rule.reminder ?? 'repeat') as Reminder;
   const silenced = (labels: Record<string, string>, severity: Severity) =>
     isSilenced(silences, silenceTarget(labels, rule.id, cluster.id, severity), now);
 
@@ -321,6 +327,12 @@ export async function applyObservations(
     .transaction()
     .execute(async (trx) => {
       const transitions: Transition[] = [];
+      // Firing alerts stepped without a message: they may join a reminder (one stream).
+      const quietOnes: {
+        key: { id: string; version: number };
+        episode: Episode;
+        changedSince: boolean;
+      }[] = [];
       let changed = 0;
       for (const fp of fingerprints) {
         const row = openBy.get(fp);
@@ -347,6 +359,8 @@ export async function applyObservations(
           now,
           forMs,
           renotifyMs,
+          reminder,
+          warningHoldMs: WARNING_MESSAGE_HOLD_MS,
           silenced: under ? () => true : silenced,
           recentFirings: recentBy.get(fp) ?? 0,
         });
@@ -354,6 +368,10 @@ export async function applyObservations(
           const details = { ...res.episode.details };
           delete details.heldBy;
           res.episode.details = under ? { ...details, heldBy: under } : details;
+          // A quietly rejoined episode (anomaly) keeps its mark until it resolves.
+          if (res.action === 'update' && (row?.details as Record<string, unknown>)?.rejoined) {
+            res.episode.details = { ...res.episode.details, rejoined: true };
+          }
           if (under) res.episode.silenced = silenced(res.episode.labels, res.episode.severity);
         }
         if (res.action === 'none') continue;
@@ -385,7 +403,21 @@ export async function applyObservations(
             .execute();
         } else {
           id = row!.id;
-          if (!res.notify && row!.held === !!under && unchanged(row!, res.episode)) continue;
+          const obs = obsBy.get(fp);
+          const quietOne =
+            !res.notify && !under && res.episode.state === 'firing'
+              ? {
+                  episode: res.episode,
+                  changedSince:
+                    obs?.changedAt === undefined ||
+                    obs.changedAt > (res.episode.lastNotifiedAt ?? 0),
+                }
+              : null;
+          if (!res.notify && row!.held === !!under && unchanged(row!, res.episode)) {
+            if (quietOne) quietOnes.push({ key: { id, version: row!.version }, ...quietOne });
+            continue;
+          }
+          if (quietOne) quietOnes.push({ key: { id, version: row!.version + 1 }, ...quietOne });
           const upd = await trx
             .updateTable('alert_states')
             .set({
@@ -401,6 +433,22 @@ export async function applyObservations(
         }
         if (res.action === 'insert' || res.episode.state !== row!.state || res.notify) changed++;
         if (res.notify) transitions.push({ alertId: id, episode: res.episode, notify: res.notify });
+      }
+
+      // One alert, one stream: the others due within the interval join today's reminder.
+      const reminding = transitions.filter((t) => t.notify === 'renotify').map((t) => t.episode);
+      if (reminding.length > 0) {
+        const joined = joinReminders(quietOnes, reminding, reminder, renotifyMs, now);
+        for (const [key, episode] of joined) {
+          const upd = await trx
+            .updateTable('alert_states')
+            .set({ ...episodeColumns(episode), version: key.version + 1 })
+            .where('id', '=', key.id)
+            .where('version', '=', key.version)
+            .executeTakeFirst();
+          if (upd.numUpdatedRows !== 1n) throw new ConcurrentUpdate();
+          transitions.push({ alertId: key.id, episode, notify: 'renotify' });
+        }
       }
 
       const rows = buildOutboxRows(orgId, rule, cluster, transitions, now);

@@ -70,6 +70,7 @@ import type { SettingsService } from '../settings/service.js';
 import { ruleView, validateRuleChange, type RuleRowView } from './rule-views.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { causeReader, wantsCause, type CausesService } from '../causes/likely.js';
+import { reminderDefaults } from './state-machine.js';
 
 const Errors = { 400: ProblemSchema, 401: ProblemSchema, 403: ProblemSchema, 404: ProblemSchema };
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
@@ -936,7 +937,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
             condition: JSON.stringify(serviceDefault.condition),
             for_seconds: serviceDefault.forSeconds,
             severity: serviceDefault.severity ?? 'warning',
-            renotify_seconds: 14400,
+            ...reminderDefaults(serviceDefault.severity ?? 'warning'),
             eval_error: null,
           })
           .where('id', '=', rule.id)
@@ -952,7 +953,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           condition: JSON.stringify(def.condition ?? {}),
           for_seconds: def.forSeconds,
           severity: def.severity,
-          renotify_seconds: 14400,
+          ...reminderDefaults(def.severity),
           enabled: true,
           eval_error: null,
         })

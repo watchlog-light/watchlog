@@ -13,6 +13,7 @@ import { thresholdEvaluator, type ThresholdScope } from './threshold.js';
 import { addModuleRules } from './module-rules.js';
 import { OWN_RULE_TYPE, ownEvaluator } from '../own-metrics/alerts.js';
 import type { Condition } from './defaults.js';
+import { reminderDefaults, type Reminder } from './state-machine.js';
 
 /** The default rules every org gets. */
 export const DEFAULT_RULES: DefaultRule[] = [
@@ -66,6 +67,7 @@ export async function ensureDefaultRules(
         condition: JSON.stringify(r.condition ?? {}),
         for_seconds: r.forSeconds,
         severity: r.severity,
+        ...reminderDefaults(r.severity),
       })),
     )
     .onConflict((oc) =>
@@ -83,6 +85,8 @@ export interface ThresholdRuleInput {
   condition: Condition;
   forSeconds: number;
   renotifySeconds?: number;
+  /** Reminders: by severity when absent (reminderDefaults). */
+  reminder?: Reminder;
   severity: 'warning' | 'critical';
   enabled?: boolean;
   channelIds: string[];
@@ -109,7 +113,8 @@ export async function insertThresholdRule(
       scope: JSON.stringify(b.scope),
       condition: JSON.stringify(b.condition),
       for_seconds: b.forSeconds,
-      renotify_seconds: b.renotifySeconds ?? 14400,
+      reminder: b.reminder ?? reminderDefaults(b.severity).reminder,
+      renotify_seconds: b.renotifySeconds ?? reminderDefaults(b.severity).renotify_seconds,
       severity: b.severity,
       enabled: b.enabled ?? true,
       channel_ids: b.channelIds,

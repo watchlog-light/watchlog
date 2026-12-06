@@ -33,6 +33,7 @@ import {
 import { listMetrics, type MetricInfo } from './read.js';
 import type { OwnMetrics } from './service.js';
 import type { OwnUsual } from './usual.js';
+import { reminderDefaults } from '../alerts/state-machine.js';
 
 const lits = <T extends readonly string[]>(values: T) =>
   Type.Union(values.map((v) => Type.Literal(v))) as unknown as ReturnType<
@@ -392,6 +393,7 @@ export const ownAlertRoutes: FastifyPluginAsyncTypebox<OwnAlertRoutesOptions> = 
           ),
           for_seconds: p.forSeconds,
           severity: b.severity ?? 'warning',
+          ...reminderDefaults(b.severity ?? 'warning'),
           channel_ids: channelIds,
         })
         .execute();

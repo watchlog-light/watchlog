@@ -23,7 +23,7 @@ import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
 import type { DefaultRule } from '../alerts/defaults.js';
 import type { EvalContext, RuleEvaluator } from '../alerts/engine.js';
-import type { Observation, Severity } from '../alerts/state-machine.js';
+import { reminderDefaults, type Observation, type Severity } from '../alerts/state-machine.js';
 import {
   ANOMALY_RULE_KEY,
   type ComposeOf,
@@ -484,6 +484,7 @@ export async function ensureAnomalyRule(
         condition: JSON.stringify({}),
         for_seconds: ANOMALY_RULE.forSeconds,
         severity: ANOMALY_RULE.severity,
+        ...reminderDefaults(ANOMALY_RULE.severity),
       })
       .onConflict((oc) =>
         oc.columns(['org_id', 'rule_key']).where('rule_key', 'is not', null).doNothing(),

@@ -12,6 +12,7 @@ import { OWN_PINS_PER_PAGE } from '../entitlements/own-metrics.js';
 import { OWN_IS, OWN_RULE_TYPE, type OwnSpec } from '../own-metrics/alerts.js';
 import { SHAPES, WIDTHS, type Widget } from '../own-metrics/dashboard-routes.js';
 import { METRIC_NAME, wordsOf } from '../own-metrics/naming.js';
+import { reminderDefaults } from '../alerts/state-machine.js';
 
 const lits = <T extends readonly (string | number)[]>(values: T) =>
   Type.Union(values.map((v) => Type.Literal(v))) as unknown as ReturnType<
@@ -307,6 +308,7 @@ export async function applySeedOwnMetrics(
         ),
         for_seconds: a.is === 'absent' || a.is === 'older' ? 0 : (a.forSeconds ?? 300),
         severity: a.severity ?? 'warning',
+        ...reminderDefaults(a.severity ?? 'warning'),
       })
       .execute();
     log.info({ rule: a.name }, 'seed: alert rule on an own metric added');

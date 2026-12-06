@@ -5,7 +5,14 @@
 import { createHash } from 'node:crypto';
 import { newId } from '../../lib/ids.js';
 import type { NotifyCause } from './likely-cause.js';
-import { maxSeverity, type Episode, type NotifyKind, type Severity } from './state-machine.js';
+import {
+  effectiveReminder,
+  maxSeverity,
+  type Episode,
+  type NotifyKind,
+  type Reminder,
+  type Severity,
+} from './state-machine.js';
 
 export const MAX_ITEMS = 5;
 
@@ -24,6 +31,8 @@ export interface MessageItem {
   likelyCause?: NotifyCause;
   /** One line of What changed around it when it fired (Pro, ADR-220): the email shows it. */
   whatChanged?: string;
+  /** Raw IP egress and New external destination: the alert can be marked expected. */
+  expectable?: boolean;
 }
 
 /** What a sender needs to render a message; stored in notifications.payload. */
@@ -37,7 +46,14 @@ export interface MessagePayload {
   /** All alerts of this message; items holds the first MAX_ITEMS. */
   total: number;
   at: string;
+  /** The rule's effective reminders for this message (a critical one always repeats). */
+  reminder?: { policy: Reminder; everySeconds: number };
+  /** The one reminder of a 'once' rule: after it the alert goes quiet. */
+  onlyReminder?: true;
 }
+
+/** Rules whose alerts can be marked expected from the message. */
+const EXPECTABLE_RULES = new Set(['egress.raw_ip', 'egress.new_destination']);
 
 export interface Transition {
   alertId: string;
@@ -67,6 +83,8 @@ export function buildOutboxRows(
     name: string;
     metric?: string | null;
     channel_ids: string[];
+    reminder?: string | null;
+    renotify_seconds?: number;
   },
   cluster: { id: string; name: string; kind: string },
   transitions: Transition[],
@@ -83,10 +101,17 @@ export function buildOutboxRows(
         (b.episode.severity === 'critical' ? 1 : 0) - (a.episode.severity === 'critical' ? 1 : 0) ||
         a.episode.startedAt - b.episode.startedAt,
     );
+    const severity = list.map((t) => t.episode.severity).reduce(maxSeverity);
+    const policy = effectiveReminder(
+      severity,
+      (rule.reminder ?? 'repeat') as Reminder,
+      (rule.renotify_seconds ?? 14400) * 1000,
+    );
+    const expectable = EXPECTABLE_RULES.has(rule.rule_key ?? '');
     const payload: MessagePayload = {
       version: 1,
       kind,
-      severity: list.map((t) => t.episode.severity).reduce(maxSeverity),
+      severity,
       rule: { id: rule.id, key: rule.rule_key, name: rule.name, metric: rule.metric ?? null },
       cluster,
       items: list.slice(0, MAX_ITEMS).map((t) => ({
@@ -97,9 +122,12 @@ export function buildOutboxRows(
         startedAt: iso(t.episode.startedAt)!,
         firedAt: iso(t.episode.firedAt),
         resolvedAt: iso(t.episode.resolvedAt),
+        ...(expectable ? { expectable: true } : {}),
       })),
       total: list.length,
       at: iso(now)!,
+      reminder: { policy: policy.policy, everySeconds: policy.everyMs / 1000 },
+      ...(kind === 'renotify' && policy.policy === 'once' ? { onlyReminder: true as const } : {}),
     };
     // The same alerts at the same notification sequence never make a second message.
     const key = list

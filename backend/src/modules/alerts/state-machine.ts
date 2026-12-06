@@ -5,6 +5,45 @@
 
 export type Severity = 'warning' | 'critical';
 export type NotifyKind = 'firing' | 'resolved' | 'renotify' | 'escalated' | 'flapping';
+/** A rule's reminders: every renotify interval, one reminder after it, or none. */
+export type Reminder = 'repeat' | 'once' | 'never';
+
+/** How often an alert whose current severity is critical reminds when its rule does not repeat. */
+export const CRITICAL_REPEAT_MS = 4 * 3_600_000;
+/**
+ * A warning sends its firing message only once it has fired this long; one that resolves
+ * sooner sends nothing at all. Critical alerts send at once.
+ */
+export const WARNING_MESSAGE_HOLD_MS = 5 * 60_000;
+
+/**
+ * A new rule's reminders by severity: a warning reminds once after a day and goes quiet; a
+ * critical one repeats every 4 hours.
+ */
+export function reminderDefaults(severity: string): {
+  reminder: Reminder;
+  renotify_seconds: number;
+} {
+  return severity === 'critical'
+    ? { reminder: 'repeat', renotify_seconds: CRITICAL_REPEAT_MS / 1000 }
+    : { reminder: 'once', renotify_seconds: 86_400 };
+}
+
+/** The reminders an alert gets now: a critical alert never goes quiet. */
+export function effectiveReminder(
+  severity: Severity,
+  reminder: Reminder,
+  renotifyMs: number,
+): { policy: Reminder; everyMs: number } {
+  if (severity === 'critical') {
+    return {
+      policy: 'repeat',
+      everyMs: reminder === 'repeat' && renotifyMs > 0 ? renotifyMs : CRITICAL_REPEAT_MS,
+    };
+  }
+  if (reminder === 'never' || renotifyMs <= 0) return { policy: 'never', everyMs: 0 };
+  return { policy: reminder, everyMs: renotifyMs };
+}
 
 /** A condition that holds now for one fingerprint. Fingerprints not observed are false. */
 export interface Observation {
@@ -36,6 +75,12 @@ export interface Episode {
   silenced: boolean;
   flapping: boolean;
   notifySeq: number;
+  /**
+   * Quiet (firing, and done reminding): set with the one reminder of a 'once' rule, or with the
+   * firing message on a 'never' rule. A quiet alert speaks again only when its severity rises,
+   * and once when it resolves.
+   */
+  quietSince: number | null;
 }
 
 export interface StepContext {
@@ -43,6 +88,10 @@ export interface StepContext {
   forMs: number;
   /** 0: never re-notify. */
   renotifyMs: number;
+  /** The rule's reminders ('repeat' when absent). */
+  reminder?: Reminder;
+  /** WARNING_MESSAGE_HOLD_MS in the engine; 0 (absent) sends a warning's message at once. */
+  warningHoldMs?: number;
   /** Whether an active silence matches the episode's labels and severity. */
   silenced: (labels: Record<string, string>, severity: Severity) => boolean;
   /** Episodes of this fingerprint that fired within FLAP_WINDOW_MS before now. */
@@ -82,7 +131,9 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     ep.state = 'resolved';
     ep.resolvedAt = now;
     ep.silenced = ctx.silenced(ep.labels, ep.severity);
-    const notify = ep.notifiedFiring && !ep.silenced ? 'resolved' : null;
+    // An alert that rejoined its last episode quietly (anomaly, within a day) already said it
+    // resolved; it says nothing this time either.
+    const notify = ep.notifiedFiring && !ep.silenced && !ep.details.rejoined ? 'resolved' : null;
     return { action: 'update', episode: notify ? notified(ep, now) : ep, notify };
   }
 
@@ -103,6 +154,7 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
         silenced: false,
         flapping: false,
         notifySeq: 0,
+        quietSince: null,
       }
     : { ...prev!, labels: obs.labels, details: obs.details, falseSince: null, falseCycles: 0 };
   const action = isNew ? 'insert' : 'update';
@@ -116,8 +168,12 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     ep.flapping = ctx.recentFirings + 1 >= FLAP_FIRINGS;
     ep.silenced = silenced;
     if (silenced) return { action, episode: ep, notify: null };
+    // A warning waits for its first message (sent from the firing branch below).
+    if (ep.severity === 'warning' && (ctx.warningHoldMs ?? 0) > 0) {
+      return { action, episode: ep, notify: null };
+    }
     const notify = ep.flapping ? 'flapping' : 'firing';
-    return { action, episode: notified({ ...ep, notifiedFiring: true }, now), notify };
+    return { action, episode: firstMessage({ ...ep, notifiedFiring: true }, ctx, now), notify };
   }
 
   // Firing.
@@ -125,24 +181,100 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
   ep.severity = obs.severity;
   ep.silenced = silenced;
   if (silenced) return { action, episode: ep, notify: null };
+  const policy = effectiveReminder(ep.severity, ctx.reminder ?? 'repeat', ctx.renotifyMs);
   let notify: NotifyKind | null = null;
   if (!ep.notifiedFiring) {
-    // Fired while silenced and the silence has ended (ADR-077).
+    // A warning still in its first-message hold stays unannounced.
+    const holding =
+      ep.severity === 'warning' && now - (ep.firedAt ?? now) < (ctx.warningHoldMs ?? 0);
+    if (holding) return { action, episode: ep, notify: null };
+    // Fired while silenced and the silence has ended (ADR-077), or held as a warning.
     notify = ep.flapping ? 'flapping' : 'firing';
     ep.notifiedFiring = true;
-  } else if (ep.flapping) {
+    return { action, episode: firstMessage(ep, ctx, now), notify };
+  }
+  if (ep.quietSince !== null) {
+    // Quiet: only a rise in severity speaks, as a new firing message of that severity.
+    if (!escalated) return { action, episode: ep, notify: null };
+    return {
+      action,
+      episode: notified({ ...ep, quietSince: null }, now),
+      notify: 'firing',
+    };
+  }
+  if (ep.flapping) {
     notify = null;
   } else if (escalated) {
     notify = 'escalated';
+  } else if (policy.policy === 'never') {
+    // A rule changed to no reminders: the alert goes quiet without a message.
+    return { action, episode: { ...ep, quietSince: now }, notify: null };
   } else if (
-    ctx.renotifyMs > 0 &&
-    ep.lastNotifiedAt !== null &&
-    now - ep.lastNotifiedAt >= ctx.renotifyMs &&
-    (obs.changedAt === undefined || obs.changedAt > ep.lastNotifiedAt)
+    reminderDue(ep, policy.everyMs, now) &&
+    (obs.changedAt === undefined || obs.changedAt > ep.lastNotifiedAt!)
   ) {
     notify = 'renotify';
+    if (policy.policy === 'once') ep.quietSince = now;
   }
   return { action, episode: notify ? notified(ep, now) : ep, notify };
+}
+
+/** Whether a firing, announced alert's reminder is due at `now`. */
+export function reminderDue(ep: Episode, everyMs: number, now: number): boolean {
+  return everyMs > 0 && ep.lastNotifiedAt !== null && now - ep.lastNotifiedAt >= everyMs;
+}
+
+/** The first message: on a 'never' rule a warning goes quiet with it. */
+function firstMessage(ep: Episode, ctx: StepContext, now: number): Episode {
+  const policy = effectiveReminder(ep.severity, ctx.reminder ?? 'repeat', ctx.renotifyMs);
+  return notified({ ...ep, quietSince: policy.policy === 'never' ? now : null }, now);
+}
+
+/**
+ * One alert, one stream: when some alerts of a rule and cluster send a reminder, the other
+ * firing, announced, non-quiet alerts of the same policy whose reminder would fall due within
+ * the next interval join that message, and their clocks reset with it. Without this each
+ * alert's clock drifts from its own firing time and an alert gets its own reminders beside the
+ * grouped ones. Pure: returns the episodes that join (already updated) by key.
+ */
+export function joinReminders<K>(
+  candidates: { key: K; episode: Episode; changedSince: boolean }[],
+  reminding: Episode[],
+  reminder: Reminder,
+  renotifyMs: number,
+  now: number,
+): Map<K, Episode> {
+  const joined = new Map<K, Episode>();
+  const policies = new Set(
+    reminding.map((ep) => {
+      const p = effectiveReminder(ep.severity, reminder, renotifyMs);
+      return `${p.policy}:${p.everyMs}`;
+    }),
+  );
+  for (const c of candidates) {
+    const ep = c.episode;
+    if (
+      ep.state !== 'firing' ||
+      !ep.notifiedFiring ||
+      ep.quietSince !== null ||
+      ep.silenced ||
+      ep.flapping ||
+      ep.lastNotifiedAt === null ||
+      ep.lastNotifiedAt >= now ||
+      !c.changedSince
+    ) {
+      continue;
+    }
+    const p = effectiveReminder(ep.severity, reminder, renotifyMs);
+    if (p.everyMs <= 0 || !policies.has(`${p.policy}:${p.everyMs}`)) continue;
+    // Due within the next interval: it would otherwise send on its own before the group's next.
+    if (ep.lastNotifiedAt + p.everyMs > now + p.everyMs) continue;
+    joined.set(
+      c.key,
+      notified({ ...ep, quietSince: p.policy === 'once' ? now : ep.quietSince }, now),
+    );
+  }
+  return joined;
 }
 
 function notified(ep: Episode, now: number): Episode {

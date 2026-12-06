@@ -555,6 +555,7 @@ describe('New external destination: one alert per source (ADR-229)', () => {
       silenced: false,
       flapping: false,
       notifySeq: 1,
+      quietSince: null,
     };
     const ctx4h = {
       now: T0 + 5 * HOUR,
