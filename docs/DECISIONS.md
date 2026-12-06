@@ -4911,8 +4911,11 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     `for_seconds = 1500`, `condition = {op: '>', value: 4, clear: 1}` (`clear` is a new optional
     resolve level for this rule). Rules still at the old default (for 0, value 4) move to it;
     edited rules keep theirs.
-- Consequences: "Raw IP egress" counts each member's 10-minute count, takes the largest for the
-  merged alert and lists every member with its own.
+- Consequences: "Raw IP egress" judges each source on its own 10-minute count: a source is a
+  member while its count is above the threshold, or above the resolve level once the alert is
+  open. The merged alert shows the largest member's count and lists every member with its own.
+  Members are not added up: a sum would keep open a network that many sources touch now and
+  then, and would fire on eleven sources making one connection each.
 
 ## ADR-267: Expected covers raw addresses, for these sources, a server or namespace, or everything (1.8.0)
 

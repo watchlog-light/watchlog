@@ -422,10 +422,11 @@ export async function foldRawIp(ctx: EvalContext): Promise<number> {
  * Raw IP egress: connections to one public raw network and port (the `/24` or `/48` the series
  * carry, ADR-104) over 10 minutes, one alert per server (or Compose project) or Kubernetes
  * namespace × network × port, listing its sources as members. The largest 10-minute count of
- * the last 10 minutes is taken per source, and the group's count is their sum. A new alert needs
- * more than the threshold (held for the rule's for, RAW_IP_FOR_SECONDS by default); an open one
- * stays while its count is above `condition.clear` (RAW_IP_CLEAR), so a count that wavers
- * around the threshold is one alert. Sources an expectation covers (ADR-186: one source, some
+ * the last 10 minutes is taken per source, and each source is judged on its own count (ADR-266):
+ * a source is a member while its count is above the threshold, or above `condition.clear`
+ * (RAW_IP_CLEAR) once the alert is open, so a count that wavers around the threshold is one
+ * alert. A new alert is held for the rule's for (RAW_IP_FOR_SECONDS by default); the alert's
+ * count is its largest member's. Sources an expectation covers (ADR-186: one source, some
  * sources, a server's or namespace's, or every source) are left out; a group with none left
  * has no alert. A member joining or leaving changes the details only, which sends nothing.
  * Private networks never fire it (ADR-185).
