@@ -257,8 +257,13 @@ Pro organizations get one more default rule, **Unusual for this hour** (`anomaly
 severity warning. It can be turned off, and its severity and channels changed, like any default
 rule; the score of 4 and the 10 minutes aren't editable in 0.8.0.
 
-- **One alert per subject and metric,** opened when a period has been unusual for 10 minutes,
-  resolved when it ends. Silences, reminders and held clusters work as for every rule.
+- **One alert per subject and metric,** opened when a period has been unusual for **25
+  minutes** (since 1.8.0; 10 before), resolved when it ends. Silences, reminders and held
+  clusters work as for every rule.
+- **Back within a day, same alert:** if the same subject and metric is unusual again within 24
+  hours of its alert resolving, that alert reopens with no new message, and its next resolve
+  sends none either. A metric that wanders out and back all day costs one firing and one
+  resolve message, not one pair each time.
 - **Quiet after a change:** no anomaly alert opens on a subject within **30 minutes** of a
   change to it. On Kubernetes that is a rollout or image change of its workload; on Docker a
   re-created container, an image change or a Compose change of its service or project. If it

@@ -242,6 +242,30 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
 
 **Behaviour:** grouping (one message per rule+scope), resolve notifications, re-notify interval (default 4 h), silences with expiry, maintenance windows (P1), routing by severity/namespace (P1). Alert messages are short and actionable: what, where, since when, link.
 
+**Quiet alerts (1.8.0, ADR-263 to ADR-269):**
+- **Reminders by severity.** A warning sends its first message once it has fired for 5 minutes
+  (nothing at all if it resolves sooner), **one** reminder after 24 hours, then is *quiet*: listed
+  on the Alerts page and in the weekly summary, with no message of its own until it resolves or
+  its severity rises (then a new firing message). A critical alert sends at once and reminds every
+  4 hours until it resolves, and never goes quiet. Each rule's **Reminders** setting is
+  `repeat` (every `renotify_seconds`), `once` (one after 24 h) or `never`. The upgrade moves rules
+  still at the old 4-hour default and sends nothing: warnings open more than 24 hours are quiet at once.
+- **The weekly summary,** Mondays 09:00 UTC (there is no organization time zone), per email,
+  Telegram and Slack channel, only while a quiet alert is open, with a switch per channel; never
+  to webhooks.
+- **One alert, one stream:** the reminders of one rule and cluster are aligned into one message.
+- **Raw IP egress merges** per server or namespace × public network × port, fires after 25 minutes
+  above 4 connections and resolves at 1 or fewer. **Expected** covers raw networks for these
+  sources, a server or namespace, or the whole fleet or cluster, and resolves the open alert with
+  no message.
+- **A failure that goes on is one alert:** a job (systemd timer, cron, CronJob) that keeps failing
+  is one alert until a run succeeds; "Unusual for this hour" opens after 25 minutes out of range
+  and rejoins its alert when it comes back within 24 hours.
+- **What people did** (a message's link opened, marked expected, a silence made, a rule changed or
+  switched off) is recorded with who and when, and shown only as the Alerts page's "Opened from a
+  message" tile and as "by whom" on existing pages. The audit-log page stays an Enterprise item.
+- Every edition: alerts are never behind a plan.
+
 **The likely cause in messages (v0.4, ADR-148, ADR-157):** when an alert fires, its probable cause is worked out once, within 2 s, just before the firing message is sent, and kept with the alert. A likely cause adds one line under the facts in Slack, Telegram and email ("Likely cause: web fails because api was scaled to 0: nothing answers its calls.") and `likelyCause` to the webhook's alert (`{rule, code, facts, since, headline, subject, text, chain}`); possible causes, no clear cause and an answer not ready in 2 s add nothing, and the message is never held back longer. The resolve message says "Was likely: …" from the answer kept at fire time. The alert's timeline marks the messages that carried it. The alert worker reads the API in-process as a viewer of the alert's organization; the headline's English comes from `@watchlog/cause-words`, which the dashboard uses too.
 
 **Silent clusters and held alerts (ADR-094):** when every agent of a cluster is silent, one "stopped reporting" alert is raised for the cluster instead of one per agent. The cluster's other alerts, and pod alerts on NotReady nodes, are held: neither notified nor resolved while their state is unknown, shown as "held back", and released when data returns.
@@ -1001,7 +1025,7 @@ All tables have `id` (UUID v7), `created_at`, `updated_at`. Tenant tables have `
 | `server_settings` | key (`general`/`smtp`/`telegram`), value (jsonb), secret (encrypted) | Settings made in the UI; environment overrides (ADR-093) |
 | `secret_key_check` | canary | Proves the secret key can decrypt stored secrets (ADR-079) |
 | `telegram_verifications` | channel_id, code_hash, expires_at | Telegram deep-link connection |
-| `notifications` | org_id, channel_id, kind (`firing`/`resolved`/`renotify`/`escalated`/`flapping`/`test`), payload (jsonb), status (`pending`/`sending`/`sent`/`failed`/`dropped`), attempts, next_attempt_at, dedupe_key, error, sent_at | The outbox: one row per channel and message (ADR-074); `notification_alerts` links a message to the alerts it covers |
+| `notifications` | org_id, channel_id, kind (`firing`/`resolved`/`renotify`/`escalated`/`flapping`/`summary`/`test`), payload (jsonb), status (`pending`/`sending`/`sent`/`failed`/`dropped`), attempts, next_attempt_at, dedupe_key, error, sent_at | The outbox: one row per channel and message (ADR-074); `notification_alerts` links a message to the alerts it covers |
 | `silences` | org_id, matchers (jsonb), starts_at, ends_at, created_by, comment | |
 | `anomaly_orgs` (v0.8) | org_id, learning_since, entitled_at | When an org started learning What changed (ADR-204); RLS |
 | `anomaly_baselines` (v0.8) | org_id, cluster_id, series_hash, metric, subject (jsonb), medians, mads (`real[168]`), minutes (`smallint[168]`), first_seen, last_seen | One row per scored series, 168 UTC hour-of-week buckets over 14 days, fillfactor 70 (ADR-198); RLS |
