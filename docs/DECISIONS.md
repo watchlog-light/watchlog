@@ -4859,7 +4859,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Org A: 4 messages where 501 went out.** Two weekly summaries (23 and 30 Nov) for the
     steady Raw IP alert (11 process groups, open all 14 days), which sent its first message and
     its one reminder before the window and was quiet after; one Raw IP alert on another network
-    fired and resolved (2 messages, ADR-266). 0 reminders where there were 437. The certbot
+    fired and resolved (2 messages, ADR-266). 0 reminders where there were 437. The renewal
     timer's failures send nothing as "Service failed" (ADR-268); with "Scheduled job failed"
     switched on (it is off in that org), still 4: its one alert sent its two messages before the
     window and waited in the summaries.
