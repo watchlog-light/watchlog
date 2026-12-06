@@ -247,6 +247,7 @@ export function alertText(a: AlertTextInput): AlertText {
             `${failed} failed runs${since ? ` since ${dayMonth(since)}` : ''}`,
             str(d.lastRunAt) &&
               `last run ${d.lastRunFailed === false ? 'succeeded' : 'failed'} ${utcClock(d.lastRunAt)}`,
+            num(d.exitCode) !== null && `exit code ${num(d.exitCode)}`,
             'resolves on the next successful run',
           ),
         };

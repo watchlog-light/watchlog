@@ -276,8 +276,11 @@ describe('scheduled job rules (ADR-225)', () => {
       cluster: { name: 'fleet' },
       now: A + 17 * MIN,
     });
-    expect(text.title).toBe('backup.timer failed 3 times in a row on worker-1');
-    expect(text.why).toMatch(/^exit code 2 · last good run 2 d ago/);
+    // Quiet alerts (ADR-268): failing run after run, it is one alert that says so.
+    expect(text.title).toBe('backup.timer keeps failing');
+    expect(text.why).toMatch(
+      /^3 failed runs since .* · exit code 2 · resolves on the next successful run$/,
+    );
     await evaluate(26, 27);
     expect((await alerts()).find((a) => a.fingerprint.includes('1111'))?.state).toBe('resolved');
   });
