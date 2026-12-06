@@ -130,6 +130,7 @@ describe('alerts and silences', () => {
       pending: 0,
       silenced: 0,
       held: 0,
+      quiet: 0,
     });
     expect(firing.alerts[0]).toMatchObject({
       state: 'firing',
@@ -198,6 +199,7 @@ describe('alerts and silences', () => {
       pending: 0,
       silenced: 1,
       held: 0,
+      quiet: 0,
     });
     expect((await api('GET', '/silences')).json().silences).toHaveLength(1);
 

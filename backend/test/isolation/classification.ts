@@ -285,6 +285,8 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/alerts': org,
   'GET /api/v1/alerts/:id': org,
   'GET /api/v1/alerts/:id/chart': org,
+  'GET /api/v1/alerts/summary': org,
+  'POST /api/v1/alerts/:id/opened': org,
   'GET /api/v1/silences': org,
   'POST /api/v1/silences': org,
   'DELETE /api/v1/silences/:id': org,

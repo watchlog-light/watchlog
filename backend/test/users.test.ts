@@ -497,6 +497,8 @@ describe('every mutating route declares its roles (ADR-140)', () => {
       'POST /api/v1/api-tokens': ALL,
       // Every member sets their own theme (ADR-228).
       'PATCH /api/v1/me/preferences': ALL,
+      // Any member who opens a message's link is recorded (quiet alerts).
+      'POST /api/v1/alerts/:id/opened': ALL,
       'POST /api/v1/clusters/:id/first-find/dismiss': ALL,
       'DELETE /api/v1/api-tokens/:id': ALL,
       'POST /api/v1/query/range': ALL,
