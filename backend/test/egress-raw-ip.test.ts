@@ -22,6 +22,8 @@ import { closeTestContext, createTestContext, setupAdmin, type TestContext } fro
 import { createOrgCluster, insertChannel, testWorker } from './support/alerts.js';
 
 const MIN = 60_000;
+/** When a new Raw IP alert fires: its default hold. */
+const HOLD = RAW_IP_FOR_SECONDS * 1000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 10, 16, 8, 0, 0);
@@ -445,22 +447,22 @@ describe('Raw IP egress: expectations for raw addresses', () => {
       series(proc('worker-1', '80', 'web-02'), 6),
     ];
     await cycle(T0);
-    await cycle(T0 + 10 * MIN);
+    await cycle(T0 + HOLD);
     expect(await open()).toEqual([`egressip:web-01>${NET}:80`, `egressip:web-02>${NET}:80`]);
     // These sources: the rest stays, with fewer members.
     await expect_({ sources: [w1, w2] });
-    await cycle(T0 + 11 * MIN);
+    await cycle(T0 + HOLD + 1 * MIN);
     const part = (await alerts()).find((a) => a.fingerprint === `egressip:web-01>${NET}:80`)!;
     expect(part).toMatchObject({ state: 'firing', details: { memberCount: 1, connections: 3 } });
     // Everything on web-01: the alert disappears; web-02's stays.
     await expect_({ scope: { node: 'web-01' } });
-    await cycle(T0 + 12 * MIN);
-    await cycle(T0 + 13 * MIN);
+    await cycle(T0 + HOLD + 2 * MIN);
+    await cycle(T0 + HOLD + 3 * MIN);
     expect(await open()).toEqual([`egressip:web-02>${NET}:80`]);
     // The whole fleet, one port: nothing left.
     await expect_({ port: 80 });
-    await cycle(T0 + 14 * MIN);
-    await cycle(T0 + 15 * MIN);
+    await cycle(T0 + HOLD + 4 * MIN);
+    await cycle(T0 + HOLD + 5 * MIN);
     expect(await open()).toEqual([]);
   });
 
@@ -468,14 +470,14 @@ describe('Raw IP egress: expectations for raw addresses', () => {
     await setup('kubernetes');
     vm.raw = [series(kube('orders'), 5), series(kube('billing'), 5)];
     await cycle(T0);
-    await cycle(T0 + 10 * MIN);
+    await cycle(T0 + HOLD);
     expect(await open()).toEqual([`egressip:shop>${NET}:443`]);
     await expect_({ source: orders });
-    await cycle(T0 + 11 * MIN);
+    await cycle(T0 + HOLD + 1 * MIN);
     expect((await alerts())[0]!.details).toMatchObject({ memberCount: 1 });
     await expect_({ scope: { namespace: 'shop' } });
-    await cycle(T0 + 12 * MIN);
-    await cycle(T0 + 13 * MIN);
+    await cycle(T0 + HOLD + 2 * MIN);
+    await cycle(T0 + HOLD + 3 * MIN);
     expect(await open()).toEqual([]);
   });
 

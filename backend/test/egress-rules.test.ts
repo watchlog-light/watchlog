@@ -9,7 +9,7 @@
 // Cloud each org's alerts and rules are written as watchlog_app under Row-Level Security.
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { inject } from 'vitest';
+import { inject, onTestFinished } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { createDb, type Database } from '../src/db/index.js';
 import { newId } from '../src/lib/ids.js';
@@ -101,6 +101,22 @@ let kind: 'kubernetes' | 'server';
 const clock = { now: T0 };
 
 /** A cluster that reported from `firstSeenAt`; `learningSince` is the upgrade's mark. */
+/**
+ * The default rules, with Raw IP egress held 10 minutes as these tests were written for (its
+ * default hold, RAW_IP_FOR_SECONDS, is tested in egress-raw-ip.test.ts).
+ */
+let rawHoldSeconds: number | null = 600;
+async function prepareOrg(id: string) {
+  await ensureDefaultRules(ctx.db, id);
+  if (rawHoldSeconds === null) return;
+  await ctx.db
+    .updateTable('alert_rules')
+    .set({ for_seconds: rawHoldSeconds })
+    .where('org_id', '=', id)
+    .where('rule_key', '=', 'egress.raw_ip')
+    .execute();
+}
+
 async function setup(
   k: 'kubernetes' | 'server',
   o: { firstSeenAt?: number; learningSince?: number | null; backfilled?: boolean } = {},
@@ -118,7 +134,7 @@ async function setup(
     .execute();
   vm = new FakeVictoria();
   worker = testWorker(ctx.db, clock, lookupEvaluator, {
-    prepareOrg: (id) => ensureDefaultRules(ctx.db, id),
+    prepareOrg: (id) => prepareOrg(id),
     victoria: vm as unknown as VictoriaQueryClient,
   });
 }
@@ -698,8 +714,9 @@ describe('Raw IP egress', () => {
       code: ['1.1.1.0/24:443'],
     });
     // The query counts 10 minutes and keeps the largest count of the last 10 minutes.
-    expect(vm.queries.at(-2)).toContain('[10m:1m]');
-    expect(vm.queries.at(-2)).toContain(
+    const rawQuery = vm.queries.slice(-2).find((q) => q.includes('flow_connections_total'));
+    expect(rawQuery).toContain('[10m:1m]');
+    expect(rawQuery).toContain(
       'increase(watchlog_flow_connections_total{dst_kind="external"}[10m])',
     );
     vm.raw = [];
@@ -765,7 +782,7 @@ describe('Large upload to a new destination', () => {
       why: 'in the last hour · threshold 100 MiB · first seen at 06:00 UTC',
       code: ['upload.example.org:443'],
     });
-    expect(vm.queries.at(-1)).toContain(
+    expect(vm.queries.slice(-2).find((q) => q.includes('flow_bytes_total'))).toContain(
       'watchlog_flow_bytes_total{dst_kind="external", dir="sent"}[1h]',
     );
     // Past 24 hours since first seen, an open alert stays while the hour's total is past it.
@@ -868,7 +885,7 @@ describe('against a real VictoriaMetrics (slice 1’s shapes)', () => {
       await seen(src, 'upload.example.org', 443, A);
       await worker.stop();
       worker = testWorker(ctx.db, clock, lookupEvaluator, {
-        prepareOrg: (id) => ensureDefaultRules(ctx.db, id),
+        prepareOrg: (id) => prepareOrg(id),
         victoria: real,
       });
       await cycle(A + 3 * MIN);
@@ -896,6 +913,10 @@ describe('against a real VictoriaMetrics (slice 1’s shapes)', () => {
 
 describe('the rules arrive with no manual step (ADR-107)', () => {
   it('an install with the older defaults gets the three, enabled, warning, with their thresholds; edits stay', async () => {
+    rawHoldSeconds = null;
+    onTestFinished(() => {
+      rawHoldSeconds = 600;
+    });
     await setup('kubernetes');
     await ensureDefaultRules(ctx.db, orgId, STATE_RULES);
     await ctx.db

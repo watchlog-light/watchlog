@@ -15,6 +15,12 @@ export const CRITICAL_REPEAT_MS = 4 * 3_600_000;
  * sooner sends nothing at all. Critical alerts send at once.
  */
 export const WARNING_MESSAGE_HOLD_MS = 5 * 60_000;
+let warningHoldMs = WARNING_MESSAGE_HOLD_MS;
+/** The hold the engine applies; the test suites turn it off unless a test is about it. */
+export const warningMessageHold = (): number => warningHoldMs;
+export function setWarningMessageHold(ms: number): void {
+  warningHoldMs = ms;
+}
 
 /**
  * A new rule's reminders by severity: a warning reminds once after a day and goes quiet; a

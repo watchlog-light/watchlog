@@ -7,7 +7,11 @@ import {
   type EvaluatorLookup,
   type RuleEvaluator,
 } from '../src/modules/alerts/engine.js';
-import type { Observation } from '../src/modules/alerts/state-machine.js';
+import {
+  setWarningMessageHold,
+  WARNING_MESSAGE_HOLD_MS,
+  type Observation,
+} from '../src/modules/alerts/state-machine.js';
 import type { AlertWorker } from '../src/modules/alerts/worker.js';
 import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
 import { T0, createOrgCluster, insertChannel, insertRule, testWorker } from './support/alerts.js';
@@ -265,6 +269,96 @@ describe('alert-worker cycle', () => {
     await cycle(worker());
     expect(await states()).toEqual([]);
     expect(await notifications()).toEqual([]);
+  });
+});
+
+describe('quiet alerts in the cycle', () => {
+  const HOUR = 3_600_000;
+  const kinds = async () =>
+    (await notifications()).map((n) => {
+      const p = n.payload as { total: number; onlyReminder?: boolean; reminder?: unknown };
+      return `${n.kind}:${p.total}${p.onlyReminder ? ':only' : ''}`;
+    });
+
+  it('one alert, one stream: alerts that fired in different cycles share each reminder', async () => {
+    const { orgId } = await createOrgCluster(ctx.db);
+    const ch = await insertChannel(ctx.db, orgId);
+    await insertRule(ctx.db, orgId, {
+      reminder: 'repeat',
+      renotify_seconds: 14_400,
+      channel_ids: [ch],
+    });
+    const w = worker();
+    active.set('worker-1', {});
+    await cycle(w);
+    active.set('worker-2', {});
+    await cycle(w);
+    await cycle(w);
+    active.set('worker-3', {});
+    await cycle(w);
+    expect(await kinds()).toEqual(['firing:1', 'firing:1', 'firing:1']);
+    // worker-1 is due first; the other two join it and their clocks reset with it.
+    clock.now = T0 + 4 * HOUR;
+    await cycle(w);
+    for (let i = 0; i < 4; i++) await cycle(w);
+    clock.now = T0 + 8 * HOUR;
+    await cycle(w);
+    for (let i = 0; i < 4; i++) await cycle(w);
+    expect(await kinds()).toEqual(['firing:1', 'firing:1', 'firing:1', 'renotify:3', 'renotify:3']);
+  });
+
+  it("a 'once' warning reminds once with onlyReminder, goes quiet and resolves with one message", async () => {
+    const { orgId } = await createOrgCluster(ctx.db);
+    const ch = await insertChannel(ctx.db, orgId);
+    await insertRule(ctx.db, orgId, {
+      reminder: 'once',
+      renotify_seconds: 86_400,
+      channel_ids: [ch],
+    });
+    const w = worker();
+    active.set('web', {});
+    await cycle(w);
+    clock.now = T0 + 24 * HOUR;
+    await cycle(w);
+    clock.now = T0 + 72 * HOUR;
+    await cycle(w);
+    expect((await states())[0]!.quiet_since).toEqual(new Date(T0 + 24 * HOUR));
+    active.clear();
+    await cycle(w);
+    await cycle(w);
+    expect(await kinds()).toEqual(['firing:1', 'renotify:1:only', 'resolved:1']);
+    const first = (await notifications())[0]!.payload as { reminder: unknown };
+    expect(first.reminder).toEqual({ policy: 'once', everySeconds: 86_400 });
+  });
+
+  it('with the hold on, a short warning sends nothing and a critical alert sends at once', async () => {
+    setWarningMessageHold(WARNING_MESSAGE_HOLD_MS);
+    try {
+      const { orgId } = await createOrgCluster(ctx.db);
+      const ch = await insertChannel(ctx.db, orgId);
+      await insertRule(ctx.db, orgId, { channel_ids: [ch] });
+      const w = worker();
+      active.set('short', {});
+      active.set('db', { severity: 'critical' });
+      await cycle(w);
+      clock.now = T0 + 4 * 60_000;
+      active.delete('short');
+      await cycle(w);
+      await cycle(w);
+      active.set('long', {});
+      await cycle(w);
+      clock.now += WARNING_MESSAGE_HOLD_MS;
+      await cycle(w);
+      const rows = await notifications();
+      expect(
+        rows.map((n) => {
+          const p = n.payload as { items: { labels: { workload: string } }[] };
+          return `${n.kind}:${p.items.map((i) => i.labels.workload).join()}`;
+        }),
+      ).toEqual(['firing:db', 'firing:long']);
+    } finally {
+      setWarningMessageHold(0);
+    }
   });
 });
 

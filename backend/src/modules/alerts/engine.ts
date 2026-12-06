@@ -14,7 +14,7 @@ import {
   FLAP_WINDOW_MS,
   joinReminders,
   step,
-  WARNING_MESSAGE_HOLD_MS,
+  warningMessageHold,
   type Episode,
   type Observation,
   type Reminder,
@@ -360,7 +360,7 @@ export async function applyObservations(
           forMs,
           renotifyMs,
           reminder,
-          warningHoldMs: WARNING_MESSAGE_HOLD_MS,
+          warningHoldMs: warningMessageHold(),
           silenced: under ? () => true : silenced,
           recentFirings: recentBy.get(fp) ?? 0,
         });
