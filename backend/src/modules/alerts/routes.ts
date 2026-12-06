@@ -633,7 +633,8 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
   app.post(
     '/alerts/:id/opened',
     {
-      preHandler: signedIn,
+      // Every member: a viewer who opens a message's link counts too.
+      preHandler: [signedIn, requireRole('owner', 'admin', 'viewer')],
       schema: {
         summary:
           "Record that a message's link to this alert was opened (once per user and message)",
