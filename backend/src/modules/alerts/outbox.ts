@@ -24,7 +24,15 @@ export interface MessageItem {
   likelyCause?: NotifyCause;
   /** One line of What changed around it when it fired (Pro, ADR-220): the email shows it. */
   whatChanged?: string;
+  /**
+   * An expectation is possible (Raw IP egress and New external destination): the message
+   * offers "It's expected".
+   */
+  expectable?: boolean;
 }
+
+/** How a rule reminds (quiet alerts): every `everySeconds`, once after it, or never. */
+export type ReminderPolicy = 'repeat' | 'once' | 'never';
 
 /** What a sender needs to render a message; stored in notifications.payload. */
 export interface MessagePayload {
@@ -37,6 +45,10 @@ export interface MessagePayload {
   /** All alerts of this message; items holds the first MAX_ITEMS. */
   total: number;
   at: string;
+  /** The rule's effective reminder policy for this message (quiet alerts). */
+  reminder?: { policy: ReminderPolicy; everySeconds: number };
+  /** The one reminder of a `once` rule: it says it is the only one. */
+  onlyReminder?: true;
 }
 
 export interface Transition {

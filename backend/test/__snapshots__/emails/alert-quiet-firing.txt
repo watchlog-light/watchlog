@@ -1,0 +1,31 @@
+Subject: [Warning] 11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address in acme-fleet
+
+WARNING · FIRING
+11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address
+
+It started at 14:02 UTC and is still firing.
+
+Where:       acme-fleet › web-01 › worker-1, worker-2 and 9 more
+             (process groups)
+Destination: 203.0.113.0/24, port 80 · no DNS name behind it
+Since:       Thu 19 Nov, 14:02 UTC (1 minute)
+Rule:        Raw IP egress
+Now:         About 74 connections in 10 min from each
+
+Open the alert:
+https://cloud.watchlog.example/alerts/a5?m=n1
+
+It’s expected:
+https://cloud.watchlog.example/alerts/a5?expected=1&m=n1
+
+Expected? Mark it once, and this rule stays quiet for these process
+groups and this destination.
+
+What happens next: One reminder in 24 hours if it is still firing. After
+that it is listed in your weekly summary, with no more messages of its
+own. You get one message when it resolves.
+
+-- 
+You got this because this address is an alert channel for acme-fleet.
+Change it in Settings › Alert channels.
+WatchLog Cloud · https://watchlog.io

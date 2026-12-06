@@ -8,28 +8,11 @@
 // firing email (In-Reply-To, References) and keeps its subject's stem.
 import type { EmailSpec } from '../../lib/mail.js';
 import type { MessagePayload } from '../alerts/outbox.js';
-import type { RenderedMessage } from '../alerts/render.js';
+import type { RenderedMessage, RenderedSummary, SummaryPayload } from '../alerts/render.js';
 import { hhmm, span, when } from './format.js';
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const sev = (s: string) => (s === 'critical' ? 'Critical' : 'Warning');
-
-function badgeOf(p: MessagePayload): string {
-  switch (p.kind) {
-    case 'firing':
-      return `${sev(p.severity)} · firing`;
-    case 'escalated':
-      return `${sev(p.severity)} · escalated`;
-    case 'renotify':
-      return `${sev(p.severity)} · still firing`;
-    case 'flapping':
-      return `${sev(p.severity)} · flapping`;
-    case 'resolved':
-      return 'Resolved';
-    default:
-      return 'Test';
-  }
-}
 
 function kindOf(p: MessagePayload): EmailSpec['kind'] {
   if (p.kind === 'resolved') return 'resolved';
@@ -74,7 +57,7 @@ export function alertEmail(
       subject,
       preheader: `${p.total} alerts of the rule ${p.rule.name} in ${p.cluster.name}.`,
       header: p.cluster.name,
-      badge: badgeOf(p),
+      badge: m.badge,
       title:
         p.kind === 'resolved'
           ? `Resolved: ${p.rule.name} (${p.total})`
@@ -93,9 +76,13 @@ export function alertEmail(
   const it = p.items[0]!;
   const r = m.items[0]!;
   const started = it.firedAt ?? it.startedAt;
-  const facts: { label: string; value: string }[] = [
-    { label: 'Where', value: `${p.cluster.name} › ${r.where}` },
-  ];
+  // The one reminder (quiet alerts) threads under the firing email, which says where and what.
+  const facts: { label: string; value: string }[] = p.onlyReminder
+    ? []
+    : [{ label: 'Where', value: `${p.cluster.name} › ${r.where}` }];
+  if (r.destination && p.kind !== 'resolved' && !p.onlyReminder) {
+    facts.push({ label: 'Destination', value: r.destination });
+  }
   let intro: string;
   let preheader: string;
   if (p.kind === 'resolved' && it.resolvedAt) {
@@ -109,7 +96,9 @@ export function alertEmail(
     facts.push({ label: 'Since', value: `${when(it.startedAt)} (${long})` });
     intro =
       p.kind === 'renotify'
-        ? `It is still firing after ${long}.`
+        ? p.onlyReminder
+          ? `It is still firing after ${long}. This is the only reminder.`
+          : `It is still firing after ${long}.`
         : p.kind === 'escalated'
           ? `It got worse: it is ${p.severity} now, firing for ${long}.`
           : p.kind === 'flapping'
@@ -122,7 +111,10 @@ export function alertEmail(
         .slice(0, 140) || `Since ${hhmm(it.startedAt)}.`;
   }
   facts.push({ label: 'Rule', value: p.rule.name });
-  if (r.why && p.kind !== 'resolved') facts.push({ label: 'Now', value: r.why });
+  // With a Destination row, "no DNS name behind it" is said there.
+  const now = r.destination ? r.why?.replace(/ · no DNS name behind it$/, '') : r.why;
+  if (now && p.kind !== 'resolved')
+    facts.push({ label: 'Now', value: p.reminder ? cap(now) : now });
   const cause = it.likelyCause?.text
     ? { label: p.kind === 'resolved' ? 'Was likely' : 'Likely cause', text: it.likelyCause.text }
     : null;
@@ -135,21 +127,67 @@ export function alertEmail(
     subject,
     preheader,
     header: p.cluster.name,
-    badge: badgeOf(p),
+    badge: m.badge,
     title: p.kind === 'resolved' ? `Resolved: ${r.title}` : r.title,
     intro: [intro],
     facts,
     cause,
     aside,
-    button: r.link
-      ? { label: p.kind === 'resolved' ? 'See what happened' : 'Open the alert', url: r.link }
-      : null,
-    note: [
+    button:
+      (r.alertLink ?? r.link)
+        ? {
+            label: p.kind === 'resolved' ? 'See what happened' : 'Open the alert',
+            url: (p.reminder ? (r.alertLink ?? r.link) : r.link)!,
+          }
+        : null,
+    secondary: r.expectedLink ? { label: 'It’s expected', url: r.expectedLink } : null,
+    // Quiet alerts: with a reminder policy, "What happens next" says it instead of the note.
+    note:
       p.kind === 'resolved'
-        ? 'The alert’s page keeps its chart and its probable cause.'
-        : 'You’ll get one more email when it resolves. Silence it from the alert’s page.',
-    ],
+        ? ['The alert’s page keeps its chart and its probable cause.']
+        : m.next
+          ? r.expectedNote && !p.onlyReminder
+            ? [r.expectedNote]
+            : []
+          : ['You’ll get one more email when it resolves. Silence it from the alert’s page.'],
+    next: m.next ? { label: 'What happens next', text: m.next } : null,
     footer,
+  };
+}
+
+/** The weekly summary (quiet alerts): what is still open, what resolved this week. */
+export function summaryEmail(p: SummaryPayload, s: RenderedSummary): EmailSpec {
+  const sections: NonNullable<EmailSpec['sections']> = [];
+  if (s.open.length) {
+    sections.push({
+      label: 'Still open',
+      cards: s.open.map((o) => ({
+        badge: { kind: o.severity, text: sev(o.severity) },
+        meta: o.age,
+        title: o.title,
+        text: o.why ? `${cap(o.why)}.` : null,
+        links: [
+          ...(o.link ? [{ label: 'Open', url: o.link }] : []),
+          ...(o.second ? [o.second] : []),
+        ],
+      })),
+    });
+  }
+  if (s.resolved.length) sections.push({ label: 'Resolved this week', text: s.resolved });
+  return {
+    kind: 'info',
+    subject: s.subject,
+    preheader: s.intro.slice(0, 140),
+    header: p.org.name,
+    badge: 'Weekly summary',
+    title: s.title,
+    intro: [s.intro],
+    sections,
+    button: s.alertsLink ? { label: 'Open Alerts', url: s.alertsLink } : null,
+    footer: {
+      why: `You got this because this address is an alert channel for ${p.org.name}. ${s.footer}`,
+      manage: 'Turn it off in Settings › Alert channels.',
+    },
   };
 }
 

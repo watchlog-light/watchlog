@@ -2,8 +2,8 @@
 // Channel senders (ADR-080): Slack incoming webhook, Telegram bot, email over SMTP and
 // a signed JSON webhook. HTTP goes through one client that honours the outbound proxy.
 import { createHmac } from 'node:crypto';
-import { deliver as deliverMail, mailDomain, render } from '../../lib/mail.js';
-import { alertEmail, alertThread } from '../emails/alerts.js';
+import { deliver as deliverMail, mailDomain, render, type RenderedEmail } from '../../lib/mail.js';
+import { alertEmail, alertThread, summaryEmail } from '../emails/alerts.js';
 import type { Edition } from '../../config.js';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { Agent, EnvHttpProxyAgent, ProxyAgent, fetch, type Dispatcher } from 'undici';
@@ -20,7 +20,13 @@ import {
 } from './delivery-errors.js';
 import type { NotifyCause } from './likely-cause.js';
 import type { MessagePayload } from './outbox.js';
-import { renderMessage, type RenderedMessage } from './render.js';
+import {
+  renderMessage,
+  renderSummary,
+  type RenderedMessage,
+  type RenderedSummary,
+  type SummaryPayload,
+} from './render.js';
 
 export type ChannelType = 'slack' | 'telegram' | 'email' | 'webhook';
 
@@ -242,7 +248,83 @@ function withCode(
 }
 const slackCode = (s: string, code?: string[]) => withCode(s, code, escSlack, (c) => `\`${c}\``);
 
+/** The message's two link buttons (quiet alerts): "Open the alert" and "It's expected". */
+export function messageButtons(m: RenderedMessage): { text: string; url: string }[] {
+  const it = m.single ? m.items[0] : undefined;
+  if (!it) return m.alertsLink ? [{ text: 'Open the alerts', url: m.alertsLink }] : [];
+  const open = it.alertLink ?? it.link;
+  return [
+    ...(open ? [{ text: 'Open the alert', url: open }] : []),
+    ...(it.expectedLink ? [{ text: 'It’s expected', url: it.expectedLink }] : []),
+  ];
+}
+
+const slackButtons = (list: { text: string; url: string }[]) => ({
+  type: 'actions',
+  elements: list.map((b, i) => ({
+    type: 'button',
+    text: { type: 'plain_text', text: b.text },
+    url: b.url,
+    action_id: `watchlog-link-${i}`,
+    ...(i === 0 ? { style: 'primary' } : {}),
+  })),
+});
+
+/** A quiet-alerts message in Slack: the badge, the title, the place, why, next, two buttons. */
+function slackQuiet(m: RenderedMessage, p: MessagePayload): object {
+  const it = m.items[0]!;
+  const lines = [
+    `*${escSlack(m.badge.toUpperCase())}*`,
+    `*${slackCode(it.title, it.code)}*`,
+    escSlack(it.place),
+    it.why ? slackCode(it.why[0]!.toUpperCase() + it.why.slice(1), it.code) : null,
+    it.cause ? escSlack(it.cause) : null,
+    m.nextShort ? `_${escSlack(m.nextShort)}_` : null,
+  ].filter(Boolean);
+  const blocks: object[] = [{ type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } }];
+  const buttons = messageButtons(m);
+  if (buttons.length) blocks.push(slackButtons(buttons));
+  const color = p.kind === 'resolved' ? SLACK_COLOR.resolved : SLACK_COLOR[p.severity];
+  return {
+    text: `${m.title}${it.why ? ` — ${it.why}` : ''}`,
+    attachments: [{ color, blocks }],
+  };
+}
+
+/** The weekly summary in Slack. */
+export function slackSummary(s: RenderedSummary): object {
+  const lines = [`*WEEKLY SUMMARY*`, `*${escSlack(s.title)}*`, escSlack(s.intro)];
+  const blocks: object[] = [{ type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } }];
+  if (s.open.length) {
+    const open = s.open.map((o) =>
+      [
+        `• *${o.severity === 'critical' ? 'Critical' : 'Warning'}* · ${escSlack(o.age)} · ${o.link ? `<${o.link}|${escSlack(o.title)}>` : escSlack(o.title)}`,
+        o.why ? `   ${escSlack(o.why)}` : null,
+        o.second ? `   <${o.second.url}|${escSlack(o.second.label)}>` : null,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    blocks.push({
+      type: 'section',
+      text: { type: 'mrkdwn', text: `*Still open*\n${open.join('\n')}` },
+    });
+  }
+  if (s.resolved.length) {
+    blocks.push({
+      type: 'section',
+      text: {
+        type: 'mrkdwn',
+        text: `*Resolved this week*\n${s.resolved.map((r) => `• ${escSlack(r)}`).join('\n')}`,
+      },
+    });
+  }
+  if (s.alertsLink) blocks.push(slackButtons([{ text: 'Open Alerts', url: s.alertsLink }]));
+  return { text: `Weekly summary: ${s.title}`, attachments: [{ color: '#2563eb', blocks }] };
+}
+
 export function slackBody(m: RenderedMessage, p: MessagePayload): object {
+  if (m.quiet && m.single) return slackQuiet(m, p);
   const headCode = m.single ? m.items[0]?.code : undefined;
   const blocks: object[] = [
     { type: 'section', text: { type: 'mrkdwn', text: `*${slackCode(m.title, headCode)}*` } },
@@ -269,15 +351,10 @@ export function slackBody(m: RenderedMessage, p: MessagePayload): object {
   };
 }
 
-async function sendSlack(
-  ch: ChannelTarget,
-  m: RenderedMessage,
-  p: MessagePayload,
-  ctx: DeliveryContext,
-) {
+async function sendSlack(ch: ChannelTarget, body: object, ctx: DeliveryContext) {
   const url = ch.secret.webhookUrl;
   if (!url) throw new DeliveryError('Slack webhook URL is not set', true);
-  const res = await ctx.http.post(url, JSON.stringify(slackBody(m, p)), {}, undefined, {
+  const res = await ctx.http.post(url, JSON.stringify(body), {}, undefined, {
     userUrl: true,
     who: 'Slack',
   });
@@ -290,6 +367,80 @@ const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 const htmlCode = (s: string, code?: string[]) =>
   withCode(s, code, escHtml, (c) => `<code>${c}</code>`);
+
+/**
+ * Telegram refuses a URL button to an address it won't open (localhost, a bare host name): the
+ * buttons are sent only for an http(s) address with a dotted host name; otherwise the text
+ * keeps its links.
+ */
+export function telegramButtonUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const h = u.hostname;
+    return h.includes('.') && !/^[\d.]+$/.test(h) && !h.startsWith('[') && h !== 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+/** The Telegram message: its text and, for a quiet-alerts message, its link buttons. */
+export function telegramMessage(m: RenderedMessage): {
+  text: string;
+  reply_markup?: { inline_keyboard: { text: string; url: string }[][] };
+} {
+  const buttons = m.quiet && m.single ? messageButtons(m) : [];
+  const keyboard = buttons.length > 0 && buttons.every((b) => telegramButtonUrl(b.url));
+  if (!m.quiet || !m.single) return { text: telegramText(m) };
+  const it = m.items[0]!;
+  const lines = [
+    `<b>${escHtml(m.badge.toUpperCase())}</b>`,
+    `<b>${htmlCode(it.title, it.code)}</b>`,
+    escHtml(it.place),
+    it.why ? htmlCode(it.why[0]!.toUpperCase() + it.why.slice(1), it.code) : null,
+    it.cause ? escHtml(it.cause) : null,
+    m.nextShort ? `<i>${escHtml(m.nextShort)}</i>` : null,
+    ...(keyboard ? [] : buttons.map((b) => `<a href="${escHtml(b.url)}">${escHtml(b.text)}</a>`)),
+  ].filter((x): x is string => x !== null);
+  return {
+    text: lines.join('\n'),
+    ...(keyboard ? { reply_markup: { inline_keyboard: [buttons] } } : {}),
+  };
+}
+
+/** The weekly summary in Telegram. */
+export function telegramSummary(s: RenderedSummary): {
+  text: string;
+  reply_markup?: { inline_keyboard: { text: string; url: string }[][] };
+} {
+  const lines = [`<b>📋 WEEKLY SUMMARY</b>`, `<b>${escHtml(s.title)}</b>`, escHtml(s.intro)];
+  if (s.open.length) {
+    lines.push('', '<b>Still open</b>');
+    for (const o of s.open) {
+      const links = [
+        o.link ? `<a href="${escHtml(o.link)}">Open</a>` : null,
+        o.second ? `<a href="${escHtml(o.second.url)}">${escHtml(o.second.label)}</a>` : null,
+      ].filter(Boolean);
+      lines.push(
+        `${o.severity === 'critical' ? '🔴' : '🟠'} ${escHtml(o.title)} · <i>${escHtml(o.age)}</i>`,
+      );
+      if (o.why) lines.push(escHtml(o.why));
+      if (links.length) lines.push(links.join(' · '));
+    }
+  }
+  if (s.resolved.length) {
+    lines.push('', '<b>Resolved this week</b>', ...s.resolved.map((r) => `✅ ${escHtml(r)}`));
+  }
+  const keyboard = s.alertsLink && telegramButtonUrl(s.alertsLink);
+  if (s.alertsLink && !keyboard)
+    lines.push('', `<a href="${escHtml(s.alertsLink)}">Open Alerts</a>`);
+  return {
+    text: lines.join('\n'),
+    ...(keyboard
+      ? { reply_markup: { inline_keyboard: [[{ text: 'Open Alerts', url: s.alertsLink! }]] } }
+      : {}),
+  };
+}
 
 export function telegramText(m: RenderedMessage): string {
   const lines = [`<b>${htmlCode(m.title, m.single ? m.items[0]?.code : undefined)}</b>`];
@@ -339,7 +490,11 @@ export async function telegramCall(
   throw telegramError(method, res.status, answer);
 }
 
-async function sendTelegram(ch: ChannelTarget, m: RenderedMessage, ctx: DeliveryContext) {
+async function sendTelegram(
+  ch: ChannelTarget,
+  msg: { text: string; reply_markup?: object },
+  ctx: DeliveryContext,
+) {
   const token = ch.secret.botToken;
   const chatId = ch.config.chatId;
   if (!token) throw new DeliveryError('Telegram bot token is not set', true);
@@ -356,7 +511,7 @@ async function sendTelegram(ch: ChannelTarget, m: RenderedMessage, ctx: Delivery
     'sendMessage',
     {
       chat_id: chatId,
-      text: telegramText(m),
+      ...msg,
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
     },
@@ -395,8 +550,7 @@ export function transport(server: string | Record<string, unknown>): Transporter
 
 async function sendEmail(
   ch: ChannelTarget,
-  p: MessagePayload,
-  m: RenderedMessage,
+  p: MessagePayload | SummaryPayload,
   ctx: DeliveryContext,
 ) {
   if (!ctx.smtp) {
@@ -404,10 +558,21 @@ async function sendEmail(
   }
   const to = (ch.config.recipients as string[] | undefined) ?? [];
   if (to.length === 0) throw new DeliveryError('The email channel has no recipients', true);
-  // The shared template (ADR-220), threaded under the alert's firing email.
-  const whatChanged = m.single ? (p.items[0]?.whatChanged ?? null) : null;
-  const email = render(alertEmail(p, m, { whatChanged }), ctx.edition ?? 'community');
-  const thread = alertThread(p, m, ctx.deliveryId, mailDomain(ctx.smtp.from, ctx.publicUrl));
+  let email: RenderedEmail;
+  let thread: { messageId: string; inReplyTo?: string };
+  if (p.kind === 'summary') {
+    email = render(
+      summaryEmail(p, renderSummary(p, ctx.publicUrl, { m: ctx.deliveryId })),
+      ctx.edition ?? 'community',
+    );
+    thread = { messageId: `<${ctx.deliveryId}@${mailDomain(ctx.smtp.from, ctx.publicUrl)}>` };
+  } else {
+    const m = renderMessage(p, ctx.publicUrl, { m: ctx.deliveryId });
+    // The shared template (ADR-220), threaded under the alert's firing email.
+    const whatChanged = m.single ? (p.items[0]?.whatChanged ?? null) : null;
+    email = render(alertEmail(p, m, { whatChanged }), ctx.edition ?? 'community');
+    thread = alertThread(p, m, ctx.deliveryId, mailDomain(ctx.smtp.from, ctx.publicUrl));
+  }
   try {
     await deliverMail(transport(ctx.smtp.transport), ctx.smtp, {
       to,
@@ -510,17 +675,32 @@ async function sendWebhook(
 /** Sends one message to one channel; throws a DeliveryError that says what failed (ADR-218). */
 export async function deliver(
   ch: ChannelTarget,
-  p: MessagePayload,
+  p: MessagePayload | SummaryPayload,
   ctx: DeliveryContext,
 ): Promise<void> {
-  const m = renderMessage(p, ctx.publicUrl);
+  if (p.kind === 'summary') {
+    // The weekly summary (quiet alerts): email, Telegram and Slack; never a webhook.
+    const s = renderSummary(p, ctx.publicUrl, { m: ctx.deliveryId });
+    switch (ch.type) {
+      case 'slack':
+        return sendSlack(ch, slackSummary(s), ctx);
+      case 'telegram':
+        return sendTelegram(ch, telegramSummary(s), ctx);
+      case 'email':
+        return sendEmail(ch, p, ctx);
+      case 'webhook':
+        throw new DeliveryError('Webhooks get no weekly summary', true);
+    }
+  }
+  // Every link carries the notification's id (m=): "Opened from a message".
+  const m = renderMessage(p, ctx.publicUrl, { m: ctx.deliveryId });
   switch (ch.type) {
     case 'slack':
-      return sendSlack(ch, m, p, ctx);
+      return sendSlack(ch, slackBody(m, p), ctx);
     case 'telegram':
-      return sendTelegram(ch, m, ctx);
+      return sendTelegram(ch, telegramMessage(m), ctx);
     case 'email':
-      return sendEmail(ch, p, m, ctx);
+      return sendEmail(ch, p, ctx);
     case 'webhook':
       return sendWebhook(ch, m, p, ctx);
   }
