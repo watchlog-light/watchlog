@@ -77,7 +77,15 @@ UPDATE alert_rules SET for_seconds = 1500,
   WHERE rule_key = 'egress.raw_ip' AND for_seconds = 0
     AND condition = '{"op": ">", "value": 4}'::jsonb;
 
+-- Scheduled job failed: a job that keeps failing stays a warning (one alert, one reminder, then
+-- the weekly summary). A rule still at the old default (critical at 3 in a row, which reminds
+-- every 4 hours for as long as the job fails) moves to it; edited rules keep theirs.
+UPDATE alert_rules SET condition = '{"op": ">", "value": 0}'::jsonb
+  WHERE rule_key = 'job.failed' AND condition = '{"op": ">", "value": 0, "critical": 2}'::jsonb;
+
 -- Down Migration
+UPDATE alert_rules SET condition = '{"op": ">", "value": 0, "critical": 2}'::jsonb
+  WHERE rule_key = 'job.failed' AND condition = '{"op": ">", "value": 0}'::jsonb;
 UPDATE alert_rules SET for_seconds = 0, condition = '{"op": ">", "value": 4}'::jsonb
   WHERE rule_key = 'egress.raw_ip' AND for_seconds = 1500
     AND condition = '{"op": ">", "value": 4, "clear": 1}'::jsonb;

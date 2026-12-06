@@ -4945,7 +4945,13 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Jobs.** A unit started by a timer is a scheduled job. "Service failed" leaves it to
     "Scheduled job failed", which keeps one alert while runs keep failing, until one succeeds,
     titled "<job> keeps failing", with the count of failed runs and the last run. Cron on servers
-    and CronJobs on Kubernetes the same.
+    and CronJobs on Kubernetes the same. It stays a **warning** however many runs fail: until
+    1.8.0 the default turned critical at 3 in a row, and a critical alert reminds every 4 hours
+    for as long as it lasts, so a job failing twice a day for weeks would message 6 times a day.
+    Replayed on the audited organization with the rule switched on, the old default sent one
+    message every 4 hours from the third failed run; as a warning it sends its first message
+    and one reminder. Rules still at the old default (`{op: '>', value: 0, critical: 2}`) move
+    to `{op: '>', value: 0}`; a rule can still set a critical level.
   - **Unusual for this hour** opens once the value has been out of range for 25 minutes (the
     period's own 10 plus 15), and a subject and metric unusual again within 24 hours of its alert
     resolving reopens that alert with no message; its next resolve sends none either. Measured

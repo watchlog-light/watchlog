@@ -182,24 +182,26 @@ and an hourly count of its runs and failures, never one row or event per run.
 On from the first day, in every edition, for Kubernetes and servers alike, and editable in
 **Alerts** like the others:
 
-| Rule                            | When                                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Certificate expiring            | 14 days left (warning); 3 days left or expired (critical)                                                    |
-| Certificate name or chain wrong | a name it is served for isn't covered, or the chain is incomplete, for 10 minutes                            |
-| Scheduled job failed            | its last run failed (warning); 3 in a row (critical); a job every 5 minutes or more often only at 3 in a row |
-| Scheduled job missed            | a run was due and none started                                                                               |
-| Scheduled job slow              | running, or ran, far longer than usual                                                                       |
+| Rule                            | When                                                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Certificate expiring            | 14 days left (warning); 3 days left or expired (critical)                                                  |
+| Certificate name or chain wrong | a name it is served for isn't covered, or the chain is incomplete, for 10 minutes                          |
+| Scheduled job failed            | its last run failed (warning, however many follow); a job every 5 minutes or more often only at 3 in a row |
+| Scheduled job missed            | a run was due and none started                                                                             |
+| Scheduled job slow              | running, or ran, far longer than usual                                                                     |
 
 One alert per certificate and problem, and per job, not per run; a new certificate or the next
-good run resolves it. **A job that keeps failing is one alert** (since 1.8.0): "backup.service
+good run resolves it. **A job that keeps failing is one alert** (since 1.8.0): "backup.timer
 keeps failing", with how many runs failed since it started and when the last one ran, until a
 run succeeds. On a server a systemd unit started by a timer counts as a scheduled job, so its
 next run starting no longer resolves the alert and a failed run opens it again: "Service failed"
 leaves timer units to "Scheduled job failed". Like any warning, it sends one reminder after 24
 hours and is then in the [weekly summary](alerts.md#the-weekly-summary). The same holds for cron
-on servers and CronJobs on Kubernetes. A certificate that renews itself on time never alerts. The message says
-what, where and since when: "backup.timer failed 3 times in a row on worker-1 · exit code 2 ·
-last good run 2 d ago".
+on servers and CronJobs on Kubernetes. It stays a warning however many runs fail (until 1.8.0
+it turned critical at 3 in a row, and a critical alert reminds every 4 hours); set a critical
+level on the rule to have one. A certificate that renews itself on time never alerts. The
+message says what, where and since when: "backup.timer keeps failing · 3 failed runs since 4 Dec
+· last run failed 06:00 UTC · exit code 2 · resolves on the next successful run".
 
 Events record a certificate renewed, about to expire or expired, and a job that failed, missed
 a run or recovered (one per job, reason and day, so a job every minute stays a few lines). The

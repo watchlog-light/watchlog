@@ -233,7 +233,7 @@ describe('certificate rules (ADR-225)', () => {
 });
 
 describe('scheduled job rules (ADR-225)', () => {
-  it('job.failed: warns on a failure, critical at 3 in a row, resolves on a good run; a frequent job only at 3', async () => {
+  it('job.failed: warns on a failure and stays a warning (ADR-268), resolves on a good run; a frequent job only at 3', async () => {
     await setup('job.failed');
     const backup = {
       host: 'worker-1',
@@ -264,9 +264,10 @@ describe('scheduled job rules (ADR-225)', () => {
     ]);
     await evaluate(16, 17);
     all = await alerts();
+    // 3 in a row: still a warning, so it goes quiet after its one reminder (ADR-268).
     expect(all.map((a) => `${a.fingerprint} ${a.severity}`)).toEqual([
-      'job:worker-1/1111111111111111 critical',
-      'job:worker-1/2222222222222222 critical',
+      'job:worker-1/1111111111111111 warning',
+      'job:worker-1/2222222222222222 warning',
     ]);
     const text = alertText({
       ruleKey: 'job.failed',
