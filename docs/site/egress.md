@@ -146,11 +146,11 @@ expectations that cover it; its next new use alerts again.
 in its email, Telegram or Slack message) opens **Mark as expected** for its network and port.
 Expected for:
 
-| Server fleet                                                | Kubernetes cluster                 |
-| ----------------------------------------------------------- | ---------------------------------- |
-| **These N process groups** (or services, or containers)     | **These workloads**                |
-| **Everything on <server>**: any source on that server       | **The namespace**: any workload in it |
-| **The whole fleet**: every server in it                     | **The whole cluster**              |
+| Server fleet                                            | Kubernetes cluster                    |
+| ------------------------------------------------------- | ------------------------------------- |
+| **These N process groups** (or services, or containers) | **These workloads**                   |
+| **Everything on <server>**: any source on that server   | **The namespace**: any workload in it |
+| **The whole fleet**: every server in it                 | **The whole cluster**                 |
 
 **Why** is optional and shown to your team. Confirming keeps Raw IP egress quiet for that network
 and port and resolves the open alert at once, without a message; the alert then shows under
@@ -167,11 +167,11 @@ Recent changes. A cluster or fleet holds at most 1,000.
 Three default rules, severity warning, on for every cluster and fleet. Like every rule, each
 can be edited, sent to the channels you pick, or turned off ([alerts](alerts.md)).
 
-| Rule                                  | Fires when                                                                                                        | Resolves                                                                           |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| **New external destination**          | a source starts talking to a name or public network it never used, not marked expected, after its learning period | when marked expected, or after 24 hours without traffic to any of its destinations |
+| Rule                                  | Fires when                                                                                                                                        | Resolves                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **New external destination**          | a source starts talking to a name or public network it never used, not marked expected, after its learning period                                 | when marked expected, or after 24 hours without traffic to any of its destinations |
 | **Raw IP egress**                     | sources on one server (or in one namespace) open at least **5 connections in 10 minutes** to the same public network and port, for **25 minutes** | when the count has been **at most 1** for 10 minutes, or when marked expected      |
-| **Large upload to a new destination** | a source sends more than **100 MiB in an hour** to a destination it first used in the last 24 hours               | when the hour's total drops below it                                               |
+| **Large upload to a new destination** | a source sends more than **100 MiB in an hour** to a destination it first used in the last 24 hours                                               | when the hour's total drops below it                                               |
 
 "New external destination" keeps **one alert per source** (since 0.12.1). While it is open, each
 new destination the source talks to joins it: "updater started talking to 24 new destinations",

@@ -21,10 +21,10 @@ this hour", fires when a metric stays far outside its usual range for that hour 
 
 Since 1.8.0 a warning that goes on for days no longer sends a message every 4 hours:
 
-| Severity | First message                                | Reminders                              | When it resolves |
-| -------- | -------------------------------------------- | -------------------------------------- | ---------------- |
-| Warning  | once it has fired for 5 minutes              | **one**, after 24 hours, if it still fires | one message      |
-| Critical | at once                                      | every 4 hours until it resolves        | one message      |
+| Severity | First message                   | Reminders                                  | When it resolves |
+| -------- | ------------------------------- | ------------------------------------------ | ---------------- |
+| Warning  | once it has fired for 5 minutes | **one**, after 24 hours, if it still fires | one message      |
+| Critical | at once                         | every 4 hours until it resolves            | one message      |
 
 - **The first message of a warning waits 5 minutes.** A warning that resolves within 5 minutes
   of firing sends nothing at all, neither the firing nor the resolve message; it is still
