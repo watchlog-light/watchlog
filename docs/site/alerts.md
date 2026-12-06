@@ -9,8 +9,8 @@ WatchLog evaluates its alert rules every 30 seconds and sends a message when an 
 escalates, keeps firing past the reminder interval, flaps, and when it resolves. Default rules
 cover crash loops, OOM kills, pods stuck pending, image pull errors, unavailable deployments,
 node pressure and NotReady nodes, unhealthy or restarting Docker containers, containers
-throttled at their CPU limit more than 25% of the time for 15 minutes (pods and Docker
-containers), failing connections between services, agents that stop reporting, new or unusual
+throttled at their CPU limit more than 25% of the time for 15 minutes, until it falls below
+12% (pods, Docker containers and services), failing connections between services, agents that stop reporting, new or unusual
 external destinations ([Egress watch](egress.md)), and, on Kubernetes and Server fleets alike,
 certificates that expire within 14 days or are served wrong and scheduled jobs that fail, miss
 a run or run far longer than usual ([Certificates and scheduled jobs](certificates-and-jobs.md)). In WatchLog Cloud Pro, one more rule, "Unusual for
@@ -48,6 +48,34 @@ it. Nothing is sent at the upgrade: a warning already firing for more than 24 ho
 reminded and is quiet at once. To keep reminders every 4 hours for a warning rule, open it
 under Alerts › Rules and set **Reminders** to _Every 4 hours_ (or `PATCH
 /api/v1/alert-rules/:id` with `{"reminder": "repeat", "renotifySeconds": 14400}`).
+
+### Defaults changed in 1.8.2
+
+Two groups of default rules changed in 1.8.2:
+
+| Default rule                                                                                                                                                                                                                        | Until 1.8.1                         | Since 1.8.2                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| MySQL and PostgreSQL query running over 5 minutes; MySQL and PostgreSQL session blocked over 1 minute; Kafka consumer group lost its members; RabbitMQ queue growing with no consumers; Redis stream group with lag and no consumer | Critical: a reminder every 4 hours  | **Warning**: one reminder, then the weekly summary |
+| Container CPU throttling (Kubernetes); Docker container CPU throttling and Service CPU-throttled (servers)                                                                                                                          | Fires above 25%, resolves below 25% | Fires above 25%, **resolves below 12%**            |
+
+- **Why.** The seven application rules fire on ordinary work as well as on trouble: a backup
+  or a nightly report runs a long query, a migration blocks sessions, a consumer that runs on a
+  schedule leaves its group or queue without one between runs. As critical alerts they reminded
+  every 4 hours for as long as that work went on. Their thresholds and durations stay as they
+  were. Throttling that hovers around 25% fired and resolved each time it dipped: on one
+  cluster, one container fired 46 times in 14 days, 25 of them for less than 30 minutes. With
+  the resolve level it is one alert while the container stays busy: 7 in the same 14 days,
+  covering every alert of the old rule that lasted 30 minutes or more.
+- **At the upgrade** only rules still at the old default move. A rule you edited (its
+  threshold, duration, severity, reminders or name) keeps its own values. Nothing is sent at
+  the upgrade: an alert of a moved rule that has been open for more than 24 hours becomes a
+  quiet warning at once; a younger one gets its one reminder a day after its last message.
+- **To set a rule back.** For one of the seven, open it under Alerts › Rules and fill in its
+  **Critical threshold** (a query over 10 minutes, say, is then critical and reminds every 4
+  hours), or make the whole rule critical over the API: `PATCH /api/v1/alert-rules/:id` with
+  `{"severity": "critical", "reminder": "repeat", "renotifySeconds": 14400}`. For throttling,
+  `PATCH` its condition back to `{"op": ">", "value": 0.25}`. Editing a rule's threshold in
+  the drawer keeps its resolve level. **Reset to default** brings back the 1.8.2 default.
 
 ### The weekly summary
 

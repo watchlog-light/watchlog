@@ -186,7 +186,8 @@ view offers the ones a service monitored before 1.4 doesn't have yet.
 - The main thread saturated for 5 minutes (critical)
 - The last RDB or AOF save failed (critical)
 - A replica disconnected (critical)
-- A stream group with lag and no consumer for 2 minutes (critical)
+- A stream group with lag and no consumer for 2 minutes (warning; critical until 1.8.2: a
+  consumer that runs on a schedule leaves its group without one between runs)
 - A client near its output-buffer limit for a minute (warning)
 - Memory above 90 % of `maxmemory` for 5 minutes, keys being evicted, clients blocked for
   2 minutes (warning)

@@ -222,7 +222,7 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
 | Node disk usage | > 85 % warning, > 95 % critical | warning / critical |
 | PVC usage | > 85 % | warning |
 | Deployment replicas unavailable | ready < desired for 5 min | critical |
-| Container CPU throttling (Kubernetes and Docker) | throttled > 25 % of the time for 15 min (throttled seconds a second, at most 100 %; ADR-160) | warning |
+| Container CPU throttling (Kubernetes and Docker) | throttled > 25 % of the time for 15 min (throttled seconds a second, at most 100 %; ADR-160); resolves below 12 % (since 1.8.2, ADR-270; also a server's services) | warning |
 | Docker container unhealthy / restarting | health = unhealthy or > 3 restarts in 10 min | warning |
 | Service-to-service failed connections | > 5 % of connections fail for 5 min | warning |
 | Agent not reporting | no heartbeat for 3 min; one alert for the whole cluster when all its agents are silent | critical |
@@ -231,7 +231,7 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
 | Large upload to a new destination (v0.7, shipped in 0.7.0) | > 100 MB sent in 1 h to a destination first seen in the last 24 h (ADR-187) | warning |
 | Certificate expiring (v0.10; Kubernetes and Servers) | 14 days left (warning), 3 days (critical), expired (critical); one alert per certificate endpoint, resolved by a new certificate (ADR-225, §4.16) | warning / critical |
 | Certificate name or chain wrong (v0.10) | the name asked for doesn't match, or the chain is incomplete (ADR-225) | warning |
-| Scheduled job failed (v0.10; timers, cron, CronJobs) | the last run failed (warning); 3 in a row (critical); a job every minute alerts on 3 in a row only (ADR-225) | warning / critical |
+| Scheduled job failed (v0.10; timers, cron, CronJobs) | the last run failed; a job every minute alerts on 3 in a row only (ADR-225); stays a warning however many runs fail (since 1.8.1, ADR-268) | warning |
 | Scheduled job missed (v0.10) | a run expected and nothing started, the server and agent up (ADR-223, ADR-225) | warning |
 | Scheduled job slow (v0.10) | running or ran far longer than its usual duration, after 5 runs (ADR-225) | warning |
 | Unusual for this hour (shipped in 0.8.0; Pro and the live demo only; Kubernetes and Docker) | a catalog series' score against its hour-of-week baseline over 4 for 10 min; quiet 30 min after a rollout of the subject; one alert per subject and metric (ADR-200, §4.8) | warning |
@@ -266,6 +266,20 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
   switched off) is recorded with who and when, and shown only as the Alerts page's "Opened from a
   message" tile and as "by whom" on existing pages. The audit-log page stays an Enterprise item.
 - Every edition: alerts are never behind a plan.
+
+**Alert defaults from the data (1.8.2, ADR-270):**
+- **Seven application rules are warnings:** a MySQL or PostgreSQL query over 5 minutes, a MySQL or
+  PostgreSQL session blocked over 1 minute, a Kafka group that lost its members, a RabbitMQ queue
+  growing with no consumers and a Redis stream group with lag and no consumer. They fire on
+  ordinary work (a backup, a migration, a nightly report, a consumer on a schedule) as well as on
+  trouble; thresholds and durations unchanged. Judged from what each measures: none fired in the
+  14 days of alerts the defaults were measured on.
+- **CPU throttling resolves below 12 %** (fires above 25 % for 15 minutes as before), on
+  Kubernetes containers, Docker containers and a server's services: a firing alert stays open
+  between 12 and 25 %; a pending one does not. Any metric rule honours a `clear` resolve level.
+- **The upgrade** moves only rules still at the old default (name, threshold, duration, severity
+  and reminders unchanged) and sends nothing: open alerts of a moved rule become warnings, quiet
+  at once when open more than 24 hours. Editing a rule in the drawer keeps its resolve level.
 
 **The likely cause in messages (v0.4, ADR-148, ADR-157):** when an alert fires, its probable cause is worked out once, within 2 s, just before the firing message is sent, and kept with the alert. A likely cause adds one line under the facts in Slack, Telegram and email ("Likely cause: web fails because api was scaled to 0: nothing answers its calls.") and `likelyCause` to the webhook's alert (`{rule, code, facts, since, headline, subject, text, chain}`); possible causes, no clear cause and an answer not ready in 2 s add nothing, and the message is never held back longer. The resolve message says "Was likely: …" from the answer kept at fire time. The alert's timeline marks the messages that carried it. The alert worker reads the API in-process as a viewer of the alert's organization; the headline's English comes from `@watchlog/cause-words`, which the dashboard uses too.
 
@@ -460,7 +474,7 @@ Access: a login role with `pg_monitor`. It reads statistics views and the WAL di
 
 - **Default rules:**
   - connections > 90 % of max for 5 min (warning);
-  - a query runs longer than 5 min (critical; active backends, not autovacuum or walsenders);
+  - a query runs longer than 5 min (warning since 1.8.2, ADR-270; active backends, not autovacuum or walsenders);
   - replication lag > 30 s for 2 min (warning);
   - transaction ID age > 1,500 M (critical);
   - deadlocks detected (warning).
@@ -554,7 +568,7 @@ Access: nothing; the plugin ships with RabbitMQ. If it is off, the generated com
 The agent reads `queue_coarse_metrics`, `queue_consumer_count`, `queue_delivery_metrics`, `queue_exchange_metrics`, `exchange_names`, `exchange_metrics`, `ra_metrics` and (its own request) `queue_metrics`; on 3.13, where `queue_delivery_metrics` is empty, the per-channel families summed per queue and per exchange, kept monotonic (ADR-243).
 
 - **Default rules:**
-  - a queue grows with no consumers for 5 min (critical; not streams nor dead-letter queues);
+  - a queue grows with no consumers for 5 min (warning since 1.8.2, ADR-270; not streams nor dead-letter queues);
   - memory or disk alarm (critical);
   - unacked messages > 10,000 (warning);
   - a node is down (critical);
@@ -586,7 +600,7 @@ Access: a user with `PROCESS` (required), `REPLICATION CLIENT` (MariaDB: and `SL
 - **Discovery:** images `mysql`, `mariadb`, `percona`, `bitnami/mysql`, `bitnami/mariadb`, the Oracle MySQL operator's and the MariaDB operator's; port 3306.
 - **Default rules:**
   - connections > 90 % of max for 5 min (warning);
-  - a query runs longer than 5 min (critical; client sessions, not replication threads);
+  - a query runs longer than 5 min (warning since 1.8.2, ADR-270; client sessions, not replication threads);
   - replication stopped: IO or SQL thread not running (critical);
   - replication lag > 30 s for 2 min (warning);
   - deadlocks detected (warning).
@@ -642,7 +656,7 @@ Access: nothing on PLAINTEXT listeners; otherwise SASL (PLAIN, SCRAM-SHA-256/512
   - under-replicated partitions for 5 min (warning);
   - a broker down (critical);
   - a group's lag grows for 10 min (warning);
-  - a group lost its members while its lag grows, for 5 min (critical).
+  - a group lost its members while its lag grows, for 5 min (warning since 1.8.2, ADR-270).
 - **Reasons:** `offline_partitions`, `under_replicated`, `broker_down`, `group_lag_growing`, `group_no_members` (the lost group: linked to the members it had, from the collector's last description with members, through the IP map; else to the clients whose eBPF flows into the broker port ended, as RabbitMQ's lost consumer, ADR-145), `acl_denied` (hint, with what each missing ACL costs).
 - **Probable cause:** `group_no_members` is an application finding that chains to the lost member's own cause (OOM-killed, crashing, scaled to 0).
 

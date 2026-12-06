@@ -31,6 +31,14 @@
   ],
   "releases": [
     {
+      "version": "1.8.2",
+      "date": "2026-12-06",
+      "kind": "fix",
+      "categories": ["Platform", "Applications"],
+      "title": "Alert defaults from the data",
+      "summary": "CPU throttling resolves below 12 %, so throttling that hovers around 25 % is one alert, and seven application rules that also fire on ordinary work (long queries, blocked sessions, consumers gone) are warnings. Rules you edited keep their values; nothing is sent at the upgrade."
+    },
+    {
       "version": "1.8.1",
       "date": "2026-12-06",
       "kind": "feature",

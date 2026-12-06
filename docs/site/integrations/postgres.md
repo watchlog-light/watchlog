@@ -192,14 +192,15 @@ and on servers alike.
 
 Created when you start monitoring; the drawer's ticks decide which start on.
 
-- A session blocked for over 1 minute (critical)
+- A session blocked for over 1 minute (warning; critical until 1.8.2: a migration or a
+  backup blocks sessions on purpose)
 - A transaction open for over 30 minutes (warning)
 - A statement far slower than usual for 10 minutes (warning)
 - A replication slot filling the disk within a day (critical)
 - A sequence above 90 % of its maximum (warning)
 - Connections above 90 % of `max_connections` for 5 minutes (warning)
-- A query running longer than 5 minutes (critical; client sessions, not autovacuum or
-  replication)
+- A query running longer than 5 minutes (warning; critical until 1.8.2: a backup or a
+  nightly report runs long on purpose; client sessions, not autovacuum or replication)
 - Replication lag above 30 seconds for 2 minutes (warning)
 - Transaction ID age above 1,500 M (critical)
 - Deadlocks detected (warning)

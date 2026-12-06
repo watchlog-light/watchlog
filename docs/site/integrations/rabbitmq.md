@@ -145,7 +145,8 @@ shows them under the exchanges.
 
 Created when you start monitoring; the drawer's ticks decide which start on.
 
-- A queue grows with no consumers for 5 minutes (critical)
+- A queue grows with no consumers for 5 minutes (warning; critical until 1.8.2: a queue
+  meant to be drained later grows with no consumers too)
 - A memory or disk alarm (critical)
 - More than 10,000 unacked messages for 5 minutes (warning)
 - A node down for a minute (critical)

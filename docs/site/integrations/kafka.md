@@ -181,7 +181,8 @@ Created when you start monitoring; the drawer's ticks decide which start on.
 - Under-replicated partitions for 5 minutes (warning)
 - A broker down for a minute (critical)
 - A group's lag grows for 10 minutes (warning)
-- A group lost its members while its lag grows, for 5 minutes (critical)
+- A group lost its members while its lag grows, for 5 minutes (warning; critical until
+  1.8.2: a consumer that runs on a schedule loses its members between runs)
 - The service unreachable, or slow to connect (every service has these)
 
 Each can be changed, and reset to its default, in the rule editor.

@@ -5005,3 +5005,82 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   table (ADR-174).
 - Consequences: the isolation walk covers the table; a GET from a message link records nothing
   by itself; the page posts the open once it is signed in.
+
+## ADR-270: Alert defaults from the data: throttling resolves below 12 %, seven application rules are warnings (1.8.2)
+
+- Date: 2026-12-06 · Status: accepted
+- Context: replayed through the 1.8.1 engine on a controlled clock, the 14 days of the alert
+  audit (ADR-263) still send organization B (a Kubernetes cluster, replayed as if it had one
+  channel) 250 messages (258 in ADR-263's replay, which replayed throttling from its recorded
+  alerts; here it is replayed from its recorded share minute by minute, so a resolve level can
+  change it). By rule, before any change:
+
+  | Rule                       | Messages | Firing | Resolved | Reminders | Other | Alerts | Subjects | Median firing→resolved (min) | Shortest (min) | Under 30 min |
+  | -------------------------- | -------: | -----: | -------: | --------: | ----: | -----: | -------: | ---------------------------: | -------------: | -----------: |
+  | anomaly.unusual            |       90 |     39 |       50 |         1 |     0 |     74 |       44 |                         1052 |              4 |            6 |
+  | k8s.container.throttling   |       62 |     31 |       31 |         0 |     0 |     36 |        1 |                           25 |              4 |           20 |
+  | node.disk.usage            |       22 |     10 |        9 |         3 |     0 |     14 |        8 |                          240 |              4 |            5 |
+  | k8s.pod.crashloop          |       20 |      9 |       11 |         0 |     0 |     12 |        6 |                            8 |              8 |           11 |
+  | node.cpu.high              |       14 |      7 |        7 |         0 |     0 |      7 |        4 |                           14 |             12 |            5 |
+  | egress.new_destination     |       13 |      6 |        6 |         1 |     0 |      7 |        5 |                         1443 |           1442 |            0 |
+  | agent.not_reporting        |        6 |      4 |        2 |         0 |     0 |      6 |        6 |                            7 |              4 |            6 |
+  | k8s.deployment.unavailable |        6 |      3 |        3 |         0 |     0 |      5 |        5 |                           24 |              4 |            4 |
+  | k8s.pod.pending            |        5 |      2 |        3 |         0 |     0 |     30 |       30 |                            6 |              4 |           30 |
+  | egress.large_upload_new    |        4 |      2 |        1 |         1 |     0 |      2 |        2 |                          442 |            442 |            0 |
+  | network.connections.failed |        4 |      2 |        2 |         0 |     0 |      5 |        5 |                            8 |              4 |            4 |
+  | k8s.pvc.usage              |        2 |      1 |        0 |         1 |     0 |      2 |        1 |                            4 |              4 |            1 |
+  | summary                    |        2 |      0 |        0 |         0 |     2 |      – |        – |                            – |              – |            – |
+
+  The three rules that send the most, from their rows:
+  - **Unusual for this hour** (90 messages; one firing and one resolve per alert, 44 subjects):
+    not short (6 of 74 alerts under 30 minutes, median 17 hours from firing to resolved, the 24-hour
+    rejoin folding a subject's returns) and not bunched: the 39 firing messages fall in 31
+    groups more than an hour apart, 27 of them a single alert. The 25-minute hold, the exclusion while another alert fires on the subject
+    and the rejoin (ADR-268) already absorb the many subjects that turn unusual together under
+    load. A longer hold, measured from the periods, changes little (25 → 55 minutes: about
+    10 % fewer). It stays as it is.
+  - **Container CPU throttling** (62 messages, 36 alerts, one container):
+    the share hovers at the threshold. Over the 14 days the container was throttled 25–35 % of
+    the time for 19 % of the minutes and 20–25 % for 8 %; each dip below 25 % resolved the alert
+    and the next rise fired it again 15 minutes later. Idle it sits at 5–10 %, almost never at
+    10–15 %.
+  - **Node disk usage** (22 messages, 8 disks): real trouble. Disks at 88–94 % for one to
+    two and a half days; the returns are real (one disk fell to 79 % for five minutes when space
+    was freed and filled back up). The warning's 5-minute hold (ADR-268) already drops its 1–4
+    minute flips at exactly 85 %. It stays as it is.
+
+- Decision:
+  - **CPU throttling resolves below 12 %** (`condition.clear`, about half the 25 % threshold):
+    a firing alert stays open while the share is above it; a pending one does not, so 12–25 %
+    never opens an alert. Measured on the container's own minutes (fire after 15 minutes above
+    25 %): resolve levels of 0.14, 0.13, 0.12 and 0.10 leave 5, 2, 0 and 0 alerts under 30
+    minutes, and every alert of the old rule that lasted 30 minutes or more stays covered by one;
+    0.12 is the highest that leaves none. Replayed: 62 → 7 messages,
+    36 → 3 alerts (shortest 7 hours). The same level for Docker containers and a
+    server's services (`docker.container.throttling`, `server.unit.throttling`): the same share
+    and threshold; no server data in the audit. Any metric rule now honours a `clear` it is given.
+  - **Seven application rules become warnings:** MySQL and PostgreSQL query running over 5
+    minutes, MySQL and PostgreSQL session blocked over 1 minute, Kafka consumer group lost its
+    members, RabbitMQ queue growing with no consumers, Redis stream group with lag and no
+    consumer. No application rule fired in the 14 days, so no data is behind this: it is judged
+    from what each rule measures. Each also fires on ordinary work (a backup or a nightly report
+    runs a long query, a migration blocks sessions, a consumer on a schedule leaves its group,
+    queue or stream without one between runs), and as critical alerts they reminded every 4
+    hours for as long as that work went on. Thresholds and durations unchanged; the other
+    application rules keep their severity.
+  - **The upgrade** (migration `1798200000000_alert-defaults`) moves only rules still at the old
+    default: for the seven, the same name, condition, duration, `critical`, `repeat` and 14,400
+    seconds; for throttling, `{op: '>', value: 0.25}`, 15 minutes and warning. A rule a person
+    edited keeps its own values. Nothing is sent: the open alerts of a moved rule become
+    warnings in the same statement, so the engine sees no change of severity; one firing for
+    more than 24 hours is quiet at once, a younger one gets its one reminder a day after its last
+    message.
+  - Organization B after the change: **195** messages in 14 days (250 before).
+- Consequences: the rule drawer has no field for the resolve level; it keeps a rule's `clear`
+  when the threshold is edited (it dropped it before, Raw IP's included). To make one of the
+  seven critical again: its critical threshold in the drawer, or `PATCH` with
+  `{"severity": "critical", "reminder": "repeat", "renotifySeconds": 14400}`. What B still gets:
+  one firing and one resolve message per unusual value that lasts (most of it), its full disks,
+  its crash-looping pods (critical, each episode 8–30 minutes over real restarts), and a few
+  node CPU, new destination and deployment alerts; no rule sends short or repeated alerts in
+  bulk any more.
