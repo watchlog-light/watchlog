@@ -56,6 +56,32 @@ export const AlertSchema = Type.Object({
     ),
   ),
   destinationCount: Type.Optional(Type.Integer()),
+  /** Quiet since (firing, done reminding: quiet alerts); null when not quiet. */
+  quietSince: NullableString,
+  /** Distinct messages sent that included the alert, and the channel types they went to. */
+  messagesSent: Type.Integer(),
+  messageChannels: Type.Array(Type.String()),
+  /** Raw IP egress and New external destination, open: it can be marked expected. */
+  expectable: Type.Boolean(),
+  /** Raw IP egress, merged per server or namespace: its sources (at most 100) and how many. */
+  members: Type.Optional(
+    Type.Array(
+      Type.Object({
+        labels: Type.Record(Type.String(), Type.String()),
+        connections: Type.Number(),
+      }),
+    ),
+  ),
+  memberCount: Type.Optional(Type.Integer()),
+  /** Scheduled job: failed runs in the streak, and the last run. */
+  failedRuns: Type.Optional(Type.Integer()),
+  lastRunAt: Type.Optional(NullableString),
+  /** The reminders it gets now (a critical alert always repeats). */
+  reminder: Type.Union([Type.Literal('repeat'), Type.Literal('once'), Type.Literal('never')]),
+  renotifySeconds: Type.Integer(),
+  /** Who ended it and why ('expected': marked expected). */
+  resolvedBy: Nullable(Type.Object({ id: Id, name: Type.String() })),
+  resolvedReason: Nullable(Type.Literal('expected')),
   /** The latest firing message per channel (alerts redesign item 7). */
   deliveries: Type.Array(
     Type.Object({
@@ -78,7 +104,31 @@ export const AlertListSchema = Type.Object({
     pending: Type.Integer(),
     silenced: Type.Integer(),
     held: Type.Integer(),
+    /** Firing and quiet: done reminding (quiet alerts). */
+    quiet: Type.Integer(),
   }),
+});
+
+/** GET /alerts/summary: the alerts page's banner (quiet alerts). */
+export const AlertSummarySchema = Type.Object({
+  openNow: Type.Integer(),
+  critical: Type.Integer(),
+  warning: Type.Integer(),
+  quiet: Type.Integer(),
+  /** Distinct messages sent in the last 7 days, and the channel types they went to. */
+  messagesSent7d: Type.Integer(),
+  channelTypes: Type.Array(Type.String()),
+  /** Distinct messages of the last 7 days whose link a signed-in member opened. */
+  openedFromMessage7d: Type.Integer(),
+  /** The org's channels. */
+  channels: Type.Integer(),
+});
+
+export const ActivitySchema = Type.Object({
+  kind: Type.String(),
+  at: Type.String(),
+  user: Nullable(Type.Object({ name: Type.String() })),
+  details: Type.Record(Type.String(), Type.Unknown()),
 });
 
 export const NotificationSchema = Type.Object({
@@ -109,6 +159,8 @@ export const AlertDetailSchema = Type.Object({
   related: Type.Array(AlertSchema),
   /** Times alerting was not running while this alert was open (to: null = still not). */
   gaps: Type.Array(Type.Object({ from: Type.String(), to: NullableString })),
+  /** What people did with it: opened from a message, marked expected, silenced, rule changes. */
+  activity: Type.Array(ActivitySchema),
 });
 
 export const SilenceMatchersSchema = Type.Object(
@@ -423,6 +475,8 @@ export const PatchChannelSchema = Type.Object(
   {
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
     settings: Type.Optional(ChannelSettingsSchema),
+    /** The weekly summary (email, Telegram and Slack; webhooks never get it). */
+    weeklySummary: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -441,6 +495,8 @@ export const ChannelSchema = Type.Object({
   }),
   /** Secret fields that are set, shown as their last 4 characters. */
   secrets: Type.Record(Type.String(), Type.String()),
+  /** Whether it gets the weekly summary; absent for webhooks. */
+  weeklySummary: Type.Optional(Type.Boolean()),
   verifiedAt: NullableString,
   lastSentAt: NullableString,
   lastError: NullableString,

@@ -30,6 +30,7 @@ import {
   ChartQuerySchema,
   AlertingStatusSchema,
   AlertListSchema,
+  AlertSummarySchema,
   ChannelSchema,
   CreatedChannelSchema,
   CreateRuleSchema,
@@ -70,7 +71,12 @@ import type { SettingsService } from '../settings/service.js';
 import { ruleView, validateRuleChange, type RuleRowView } from './rule-views.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { causeReader, wantsCause, type CausesService } from '../causes/likely.js';
-import { reminderDefaults } from './state-machine.js';
+import {
+  effectiveReminder,
+  reminderDefaults,
+  type Reminder,
+  type Severity as SeverityLevel,
+} from './state-machine.js';
 import { recordActivity } from './activity.js';
 
 const Errors = { 400: ProblemSchema, 401: ProblemSchema, 403: ProblemSchema, 404: ProblemSchema };
@@ -108,7 +114,17 @@ const alertColumns = [
   'r.name as rule_name',
   'c.name as cluster_name',
   'c.kind as cluster_kind',
+  's.quiet_since',
+  's.resolved_by',
+  's.resolved_reason',
+  'r.reminder as rule_reminder',
+  'r.renotify_seconds as rule_renotify_seconds',
+  'u.name as resolved_by_name',
 ] as const;
+
+/** Rules whose open alerts can be marked expected (quiet alerts). */
+const EXPECTABLE_RULES = new Set(['egress.raw_ip', 'egress.new_destination']);
+type Messages = { count: number; types: string[] };
 
 interface AlertRow {
   id: string;
@@ -129,6 +145,36 @@ interface AlertRow {
   rule_name: string;
   cluster_name: string;
   cluster_kind: string;
+  quiet_since: Date | null;
+  resolved_by: string | null;
+  resolved_reason: string | null;
+  rule_reminder: string;
+  rule_renotify_seconds: number;
+  resolved_by_name: string | null;
+}
+
+/** Raw IP egress members and Scheduled job runs, from the alert's details. */
+function detailFields(ruleKey: string | null, d: Record<string, unknown>) {
+  const out: {
+    members?: { labels: Record<string, string>; connections: number }[];
+    memberCount?: number;
+    failedRuns?: number;
+    lastRunAt?: string | null;
+  } = {};
+  if (ruleKey === 'egress.raw_ip' && Array.isArray(d.members)) {
+    out.members = (d.members as Record<string, unknown>[])
+      .filter((m) => m && typeof m.labels === 'object')
+      .map((m) => ({
+        labels: m.labels as Record<string, string>,
+        connections: typeof m.connections === 'number' ? m.connections : 0,
+      }));
+    out.memberCount = typeof d.memberCount === 'number' ? d.memberCount : out.members.length;
+  }
+  if (typeof d.failedRuns === 'number') {
+    out.failedRuns = d.failedRuns;
+    out.lastRunAt = typeof d.lastRunAt === 'string' ? d.lastRunAt : null;
+  }
+  return out;
 }
 
 type Delivery = {
@@ -139,7 +185,12 @@ type Delivery = {
   error: string | null;
 };
 
-function toAlert(r: AlertRow, deliveries: Delivery[] = [], now = Date.now()) {
+function toAlert(
+  r: AlertRow,
+  deliveries: Delivery[] = [],
+  messages: Messages = { count: 0, types: [] },
+  now = Date.now(),
+) {
   const details = (r.details ?? {}) as { summary?: unknown; pods?: unknown; podCount?: unknown };
   const text = alertText({
     ruleKey: r.rule_key,
@@ -168,6 +219,22 @@ function toAlert(r: AlertRow, deliveries: Delivery[] = [], now = Date.now()) {
     silenced: r.silenced,
     flapping: r.flapping,
     held: r.held,
+    quietSince: r.state === 'firing' ? iso(r.quiet_since) : null,
+    messagesSent: messages.count,
+    messageChannels: messages.types,
+    expectable: r.state !== 'resolved' && EXPECTABLE_RULES.has(r.rule_key ?? ''),
+    ...detailFields(r.rule_key, details as Record<string, unknown>),
+    ...(() => {
+      const p = effectiveReminder(
+        r.severity as SeverityLevel,
+        (r.rule_reminder ?? 'repeat') as Reminder,
+        r.rule_renotify_seconds * 1000,
+      );
+      return { reminder: p.policy, renotifySeconds: p.everyMs / 1000 };
+    })(),
+    resolvedBy:
+      r.resolved_by && r.resolved_by_name ? { id: r.resolved_by, name: r.resolved_by_name } : null,
+    resolvedReason: r.resolved_reason === 'expected' ? ('expected' as const) : null,
     deliveries,
     ...egressDestinations(r.rule_key, details as Record<string, unknown>),
     // Held back under another alert that tells the same story (ADR-229).
@@ -296,11 +363,33 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
     return out;
   }
 
+  /** Distinct messages sent that included each alert, and the channel types they went to. */
+  async function messagesOf(ids: string[]): Promise<Map<string, Messages>> {
+    const out = new Map<string, Messages>();
+    if (!ids.length) return out;
+    const rows = await db
+      .selectFrom('notification_alerts as na')
+      .innerJoin('notifications as n', 'n.id', 'na.notification_id')
+      .innerJoin('alert_channels as ch', 'ch.id', 'n.channel_id')
+      .select([
+        'na.alert_state_id',
+        sql<string>`count(DISTINCT n.dedupe_key)`.as('n'),
+        sql<string[]>`array_agg(DISTINCT ch.type ORDER BY ch.type)`.as('types'),
+      ])
+      .where('na.alert_state_id', 'in', ids)
+      .where('n.status', '=', 'sent')
+      .groupBy('na.alert_state_id')
+      .execute();
+    for (const r of rows) out.set(r.alert_state_id, { count: Number(r.n), types: r.types });
+    return out;
+  }
+
   function alertsQuery(orgId: string) {
     return db
       .selectFrom('alert_states as s')
       .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
       .innerJoin('clusters as c', 'c.id', 's.cluster_id')
+      .leftJoin('users as u', 'u.id', 's.resolved_by')
       .select(alertColumns)
       .where('s.org_id', '=', orgId);
   }
@@ -438,17 +527,25 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
               .countAll<string>()
               .filterWhere((w) => w.and([w('state', '=', 'firing'), w('silenced', '=', true)]))
               .as('silenced'),
+          (eb) =>
+            eb.fn
+              .countAll<string>()
+              .filterWhere((w) =>
+                w.and([w('state', '=', 'firing'), w('quiet_since', 'is not', null)]),
+              )
+              .as('quiet'),
         ])
         .where('org_id', '=', orgId);
       if (clusterId) cq = cq.where('cluster_id', '=', clusterId);
       const counts = await cq.executeTakeFirstOrThrow();
       return {
         alerts: await (async () => {
-          const d = await deliveriesOf(
-            rows.map((r) => r.id),
-            hideErrors(request),
-          );
-          return rows.map((r) => toAlert(r, d.get(r.id)));
+          const ids = rows.map((r) => r.id);
+          const [d, m] = await Promise.all([
+            deliveriesOf(ids, hideErrors(request)),
+            messagesOf(ids),
+          ]);
+          return rows.map((r) => toAlert(r, d.get(r.id), m.get(r.id)));
         })(),
         nextCursor,
         counts: {
@@ -458,8 +555,131 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           held: Number(counts.held),
           critical: Number(counts.critical),
           warning: Number(counts.warning),
+          quiet: Number(counts.quiet),
         },
       };
+    },
+  );
+
+  app.get(
+    '/alerts/summary',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: "The alerts page's banner: open alerts, quiet ones, messages sent and opened",
+        tags: ['alerts'],
+        querystring: Type.Object({ clusterId: Type.Optional(Type.String({ format: 'uuid' })) }),
+        response: { 200: AlertSummarySchema, ...Errors },
+      },
+    },
+    async (request) => {
+      const orgId = request.user!.org.id;
+      const { clusterId } = request.query;
+      const since = new Date(Date.now() - 7 * 86_400_000);
+      let open = db
+        .selectFrom('alert_states')
+        .select([
+          sql<string>`count(*)`.as('open'),
+          sql<string>`count(*) FILTER (WHERE severity = 'critical')`.as('critical'),
+          sql<string>`count(*) FILTER (WHERE severity = 'warning')`.as('warning'),
+          sql<string>`count(*) FILTER (WHERE quiet_since IS NOT NULL)`.as('quiet'),
+        ])
+        .where('org_id', '=', orgId)
+        .where('state', '=', 'firing');
+      if (clusterId) open = open.where('cluster_id', '=', clusterId);
+      let sent = db
+        .selectFrom('notifications as n')
+        .innerJoin('alert_channels as ch', 'ch.id', 'n.channel_id')
+        .select([
+          sql<string>`count(DISTINCT n.dedupe_key)`.as('n'),
+          sql<string[]>`coalesce(array_agg(DISTINCT ch.type ORDER BY ch.type), '{}')`.as('types'),
+        ])
+        .where('n.org_id', '=', orgId)
+        .where('n.status', '=', 'sent')
+        .where('n.kind', 'not in', ['test', 'summary'])
+        .where('n.created_at', '>=', since);
+      if (clusterId) sent = sent.where('n.cluster_id', '=', clusterId);
+      let opened = db
+        .selectFrom('alert_activity as a')
+        .innerJoin('notifications as n', 'n.id', 'a.notification_id')
+        .select(sql<string>`count(DISTINCT n.dedupe_key)`.as('n'))
+        .where('a.org_id', '=', orgId)
+        .where('a.kind', '=', 'opened_from_message')
+        .where('n.created_at', '>=', since);
+      if (clusterId) opened = opened.where('n.cluster_id', '=', clusterId);
+      const [o, m, op, ch] = await Promise.all([
+        open.executeTakeFirstOrThrow(),
+        sent.executeTakeFirstOrThrow(),
+        opened.executeTakeFirstOrThrow(),
+        db
+          .selectFrom('alert_channels')
+          .select(sql<string>`count(*)`.as('n'))
+          .where('org_id', '=', orgId)
+          .executeTakeFirstOrThrow(),
+      ]);
+      return {
+        openNow: Number(o.open),
+        critical: Number(o.critical),
+        warning: Number(o.warning),
+        quiet: Number(o.quiet),
+        messagesSent7d: Number(m.n),
+        channelTypes: m.types ?? [],
+        openedFromMessage7d: Number(op.n),
+        channels: Number(ch.n),
+      };
+    },
+  );
+
+  app.post(
+    '/alerts/:id/opened',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary:
+          "Record that a message's link to this alert was opened (once per user and message)",
+        tags: ['alerts'],
+        params: IdParams,
+        body: Type.Object({ m: Type.String({ format: 'uuid' }) }, { additionalProperties: false }),
+        response: { 204: Type.Null(), ...Errors },
+      },
+    },
+    async (request, reply) => {
+      const { org, id: userId } = request.user!;
+      const [alert, note] = await Promise.all([
+        db
+          .selectFrom('alert_states')
+          .select(['id', 'rule_id'])
+          .where('id', '=', request.params.id)
+          .where('org_id', '=', org.id)
+          .executeTakeFirst(),
+        db
+          .selectFrom('notifications')
+          .select(['id', 'kind'])
+          .where('id', '=', request.body.m)
+          .where('org_id', '=', org.id)
+          .executeTakeFirst(),
+      ]);
+      if (!alert) return sendProblem(reply, 404, 'Alert not found');
+      if (!note) return sendProblem(reply, 404, 'Message not found');
+      await db
+        .insertInto('alert_activity')
+        .values({
+          org_id: org.id,
+          kind: 'opened_from_message',
+          user_id: userId,
+          alert_state_id: alert.id,
+          rule_id: alert.rule_id,
+          notification_id: note.id,
+          details: JSON.stringify({ messageKind: note.kind }),
+        })
+        .onConflict((oc) =>
+          oc
+            .columns(['user_id', 'notification_id'])
+            .where('kind', '=', 'opened_from_message')
+            .doNothing(),
+        )
+        .execute();
+      return reply.code(204).send(null);
     },
   );
 
@@ -480,7 +700,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         .where('s.id', '=', request.params.id)
         .executeTakeFirst()) as (AlertRow & { fingerprint: string }) | undefined;
       if (!row) return sendProblem(reply, 404, 'Alert not found');
-      const [notes, history, gaps, related] = await Promise.all([
+      const [notes, history, gaps, related, activity, messages] = await Promise.all([
         db
           .selectFrom('notification_alerts as na')
           .innerJoin('notifications as n', 'n.id', 'na.notification_id')
@@ -518,8 +738,33 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           .orderBy('s.started_at', 'asc')
           .limit(20)
           .execute(),
+        // What people did: with this alert, and with its rule while it was open.
+        db
+          .selectFrom('alert_activity as a')
+          .leftJoin('users as u', 'u.id', 'a.user_id')
+          .select(['a.kind', 'a.at', 'a.details', 'u.name as user_name'])
+          .where('a.org_id', '=', orgId)
+          .where((eb) =>
+            eb.or([
+              eb('a.alert_state_id', '=', row.id),
+              eb.and([
+                eb('a.alert_state_id', 'is', null),
+                eb('a.rule_id', '=', row.rule_id),
+                eb('a.at', '>=', row.started_at),
+                ...(row.resolved_at ? [eb('a.at', '<=', row.resolved_at)] : []),
+              ]),
+            ]),
+          )
+          .orderBy('a.at')
+          .limit(100)
+          .execute(),
+        messagesOf([row.id]),
       ]);
-      const alert = toAlert(row, (await deliveriesOf([row.id], hideErrors(request))).get(row.id));
+      const alert = toAlert(
+        row,
+        (await deliveriesOf([row.id], hideErrors(request))).get(row.id),
+        messages.get(row.id),
+      );
       const [likelyCause] =
         causes && wantsCause(request)
           ? await causes.likely(causeReader(app, request), orgId, [
@@ -553,6 +798,12 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         history: (history as AlertRow[]).map((r) => toAlert(r)),
         related: (related as AlertRow[]).map((r) => toAlert(r)),
         gaps: gaps.map((g) => ({ from: g.from.toISOString(), to: iso(g.to) })),
+        activity: activity.map((a) => ({
+          kind: a.kind,
+          at: iso(a.at)!,
+          user: a.user_name ? { name: a.user_name } : null,
+          details: (a.details ?? {}) as Record<string, unknown>,
+        })),
       };
     },
   );
@@ -1145,6 +1396,10 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
 
   // ---------------------------------------------------------------- channels
 
+  /** The weekly summary switch: people's channels only, never webhooks. */
+  const weeklySummaryOf = (row: Selectable<AlertChannels>) =>
+    row.type === 'webhook' ? {} : { weeklySummary: row.weekly_summary };
+
   function channelView(row: Selectable<AlertChannels>, ruleCount: number) {
     const cfg = row.config as Record<string, unknown>;
     let secrets: Record<string, string> = {};
@@ -1155,6 +1410,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         name: row.name,
         config: row.type === 'telegram' ? { connected: cfg.chatId !== undefined } : {},
         secrets,
+        ...weeklySummaryOf(row),
         verifiedAt: iso(row.verified_at),
         lastSentAt: iso(row.last_sent_at),
         lastError: null,
@@ -1185,6 +1441,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         ...(row.type === 'telegram' ? { connected: cfg.chatId !== undefined } : {}),
       },
       secrets,
+      ...weeklySummaryOf(row),
       verifiedAt: iso(row.verified_at),
       lastSentAt: iso(row.last_sent_at),
       lastError: row.last_error,
@@ -1374,6 +1631,9 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           config: JSON.stringify(cfg),
           secret: Object.keys(secret).length ? encryptJson(config.secretKey, secret) : null,
           ...(reverify || Object.keys(s).length ? { verified_at: null } : {}),
+          ...(request.body.weeklySummary !== undefined && row.type !== 'webhook'
+            ? { weekly_summary: request.body.weeklySummary }
+            : {}),
         })
         .where('id', '=', row.id)
         .execute();
