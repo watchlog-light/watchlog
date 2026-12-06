@@ -71,6 +71,7 @@ import { ruleView, validateRuleChange, type RuleRowView } from './rule-views.js'
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { causeReader, wantsCause, type CausesService } from '../causes/likely.js';
 import { reminderDefaults } from './state-machine.js';
+import { recordActivity } from './activity.js';
 
 const Errors = { 400: ProblemSchema, 401: ProblemSchema, 403: ProblemSchema, 404: ProblemSchema };
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
@@ -702,6 +703,13 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           comment,
         })
         .execute();
+      await recordActivity(db, {
+        orgId: org.id,
+        kind: 'silence_created',
+        userId,
+        ruleId: matchers.rule ?? null,
+        details: { silenceId: id, matchers, durationMinutes },
+      });
       const view = (await silenceViews(org.id, false)).find((s) => s.id === id)!;
       return reply.code(201).send(view);
     },
@@ -827,6 +835,14 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
       // An empty change is a no-op, not an UPDATE without columns (which throws).
       if (Object.keys(change.set).length) {
         await db.updateTable('alert_rules').set(change.set).where('id', '=', rule.id).execute();
+        const fields = Object.keys(request.body);
+        await recordActivity(db, {
+          orgId,
+          kind: rule.enabled && request.body.enabled === false ? 'rule_disabled' : 'rule_changed',
+          userId: request.user!.id,
+          ruleId: rule.id,
+          details: { fields },
+        });
       }
       return (await ruleViews(orgId, rule.id))[0]!;
     },

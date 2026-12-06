@@ -43,10 +43,12 @@ export function ruleView(r: RuleRowView, firing: number) {
             op: cond.op,
             value: cond.value,
             ...(typeof cond.critical === 'number' ? { critical: cond.critical } : {}),
+            ...(typeof cond.clear === 'number' ? { clear: cond.clear } : {}),
           }
         : null,
     forSeconds: r.for_seconds,
     renotifySeconds: r.renotify_seconds,
+    reminder: r.reminder as 'repeat' | 'once' | 'never',
     severity: r.severity as 'warning' | 'critical',
     enabled: r.enabled,
     channelIds: r.channel_ids,
@@ -62,6 +64,7 @@ export interface RuleChange {
   enabled?: boolean;
   forSeconds?: number;
   renotifySeconds?: number;
+  reminder?: 'repeat' | 'once' | 'never';
   severity?: 'warning' | 'critical';
   condition?: Condition;
   channelIds?: string[];
@@ -122,6 +125,7 @@ export async function validateRuleChange(
   if (body.enabled !== undefined) set.enabled = body.enabled;
   if (body.forSeconds !== undefined) set.for_seconds = body.forSeconds;
   if (body.renotifySeconds !== undefined) set.renotify_seconds = body.renotifySeconds;
+  if (body.reminder !== undefined) set.reminder = body.reminder;
   if (body.severity !== undefined) set.severity = body.severity;
   if (Object.keys(set).length) set.eval_error = null;
   return { set };

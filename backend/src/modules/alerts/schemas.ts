@@ -322,6 +322,8 @@ export const RuleSchema = Type.Object({
   condition: Nullable(ConditionSchema),
   forSeconds: Type.Integer(),
   renotifySeconds: Type.Integer(),
+  /** Reminders: every renotifySeconds, once after it, or never (a critical alert repeats). */
+  reminder: Type.Union([Type.Literal('repeat'), Type.Literal('once'), Type.Literal('never')]),
   severity: Severity,
   enabled: Type.Boolean(),
   channelIds: Type.Array(Id),
@@ -351,6 +353,9 @@ export const PatchRuleSchema = Type.Object(
     enabled: Type.Optional(Type.Boolean()),
     forSeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 86400 })),
     renotifySeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 604800 })),
+    reminder: Type.Optional(
+      Type.Union([Type.Literal('repeat'), Type.Literal('once'), Type.Literal('never')]),
+    ),
     severity: Type.Optional(Severity),
     condition: Type.Optional(ConditionSchema),
     channelIds: Type.Optional(Type.Array(Id, { maxItems: 50 })),
@@ -369,6 +374,9 @@ export const CreateRuleSchema = Type.Object(
     condition: ConditionSchema,
     forSeconds: Type.Integer({ minimum: 0, maximum: 86400 }),
     renotifySeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 604800 })),
+    reminder: Type.Optional(
+      Type.Union([Type.Literal('repeat'), Type.Literal('once'), Type.Literal('never')]),
+    ),
     severity: Severity,
     channelIds: Type.Array(Id, { maxItems: 50 }),
     enabled: Type.Optional(Type.Boolean()),
