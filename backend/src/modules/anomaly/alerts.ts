@@ -3,8 +3,11 @@
 // warning, added only to orgs with What changed (Pro, and the demo, ADR-203) by the alert
 // worker's default-rule upkeep. It is evaluated through the existing alert pipeline from the
 // anomaly-worker's open unusual periods:
-//   - one alert per subject and metric (fingerprint `anomaly:<subject>:<key>`), opened once a
-//     period exists (the period has already lasted 10 minutes, ADR-196) and ended when it ends;
+//   - one alert per subject and metric (fingerprint `anomaly:<subject>:<key>`), opened once its
+//     period has lasted ANOMALY_HOLD_MS (25 minutes: the period's own 10, ADR-196, plus 15,
+//     ADR-268) and ended when it ends;
+//   - back within ANOMALY_REJOIN_MS (24 hours) of its alert resolving, the same alert reopens
+//     with no message, and its next resolve sends none either (ADR-268, the engine's rejoin);
 //   - quiet for 30 minutes after a change to the subject, its workload or Compose service: on
 //     Kubernetes a rollout or an image change, on Docker a re-created container, a new image or
 //     a Compose change (the change markers probable cause reads). An alert already open stays;
@@ -36,6 +39,20 @@ import { wordsOf } from '../own-metrics/naming.js';
 import { labelsOf } from './read.js';
 
 export { ANOMALY_RULE_KEY };
+
+/**
+ * An anomaly alert opens once its period has lasted this long (ADR-268): the period's own 10
+ * minutes plus 15, the smallest hold that reached the floor in the audit's replay.
+ */
+export const ANOMALY_HOLD_MS = 25 * 60_000;
+let anomalyHoldMs = ANOMALY_HOLD_MS;
+/** The hold the rule applies; the test suites turn it off unless a test is about it. */
+export const anomalyHold = (): number => anomalyHoldMs;
+export function setAnomalyHold(ms: number): void {
+  anomalyHoldMs = ms;
+}
+/** A subject and metric unusual again this soon after its alert resolved reopens it (ADR-268). */
+export const ANOMALY_REJOIN_MS = 24 * 3_600_000;
 
 /** No anomaly alert opens on a subject this long after a change to it (ADR-200). */
 export const ROLLOUT_QUIET_MS = 30 * 60_000;
@@ -343,6 +360,7 @@ function peerOf(labels: Record<string, string>, containers: Containers): string 
 
 const anomalyEvaluator: RuleEvaluator = {
   kinds: ['kubernetes', 'server'],
+  rejoinMs: ANOMALY_REJOIN_MS,
   async evaluate(ctx: EvalContext): Promise<Observation[]> {
     const orgId = ctx.rule.org_id;
     // Only orgs with What changed (ADR-195): a downgrade's open alerts end with the upkeep.
@@ -405,6 +423,8 @@ const anomalyEvaluator: RuleEvaluator = {
       const fingerprint = anomalyFingerprint(p.metric, subject);
       const labels = anomalyLabels(kind, p.metric, subject, containers as Containers);
       if (!open.has(fingerprint)) {
+        // Unusual for 25 minutes before it alerts (ADR-268); an alert already open stays.
+        if (ctx.now - p.started_at.getTime() < anomalyHoldMs) continue;
         // Quiet after a rollout: a new alert waits; one already open stays (ADR-200).
         if (inQuiet(kind, labels, containers as Containers, markers)) continue;
         // Another alert already firing on the subject: it is the incident's alert (slice 7b).

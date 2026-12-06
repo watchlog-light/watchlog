@@ -102,6 +102,12 @@ export interface StepContext {
   silenced: (labels: Record<string, string>, severity: Severity) => boolean;
   /** Episodes of this fingerprint that fired within FLAP_WINDOW_MS before now. */
   recentFirings: number;
+  /**
+   * The rule's rejoin window (ADR-268, "Unusual for this hour"): a condition back within this
+   * long of its announced alert resolving reopens that alert with no message. 0 (absent): a
+   * new alert. The engine passes the resolved episode as `prev` only within the window.
+   */
+  rejoinMs?: number;
 }
 
 export type StepResult =
@@ -143,6 +149,25 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     return { action: 'update', episode: notify ? notified(ep, now) : ep, notify };
   }
 
+  if (prev && prev.state === 'resolved' && rejoins(prev, ctx)) {
+    // Back within the window: the same alert, firing again without a message, and quiet (its
+    // next resolve sends none either: the mark stays until then).
+    const silencedNow = ctx.silenced(obs.labels, obs.severity);
+    const episode: Episode = {
+      ...prev,
+      state: 'firing',
+      severity: obs.severity,
+      labels: obs.labels,
+      details: { ...obs.details, rejoined: true },
+      resolvedAt: null,
+      falseSince: null,
+      falseCycles: 0,
+      silenced: silencedNow,
+      quietSince: prev.quietSince ?? now,
+    };
+    return { action: 'update', episode, notify: null };
+  }
+
   const isNew = !prev || prev.state === 'resolved';
   const ep: Episode = isNew
     ? {
@@ -162,7 +187,14 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
         notifySeq: 0,
         quietSince: null,
       }
-    : { ...prev!, labels: obs.labels, details: obs.details, falseSince: null, falseCycles: 0 };
+    : {
+        ...prev!,
+        labels: obs.labels,
+        // A rejoined episode keeps its mark until it resolves (no resolved message then).
+        details: prev!.details.rejoined ? { ...obs.details, rejoined: true } : obs.details,
+        falseSince: null,
+        falseCycles: 0,
+      };
   const action = isNew ? 'insert' : 'update';
   const silenced = ctx.silenced(obs.labels, obs.severity);
 
@@ -223,6 +255,16 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     if (policy.policy === 'once') ep.quietSince = now;
   }
   return { action, episode: notify ? notified(ep, now) : ep, notify };
+}
+
+/** Whether a resolved, announced alert rejoins: its condition is back within the window. */
+export function rejoins(prev: Episode, ctx: Pick<StepContext, 'now' | 'rejoinMs'>): boolean {
+  return (
+    (ctx.rejoinMs ?? 0) > 0 &&
+    prev.notifiedFiring &&
+    prev.resolvedAt !== null &&
+    ctx.now - prev.resolvedAt <= ctx.rejoinMs!
+  );
 }
 
 /** Whether a firing, announced alert's reminder is due at `now`. */

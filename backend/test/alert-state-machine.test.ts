@@ -42,6 +42,7 @@ function run(
       warningHoldMs: opts.warningHoldMs,
       silenced: opts.silenced ?? (() => false),
       recentFirings: opts.recentFirings ?? 0,
+      rejoinMs: opts.rejoinMs,
     });
     results.push(res);
     if (res.action === 'delete') ep = null;
@@ -378,6 +379,47 @@ describe('one alert, one stream', () => {
       T0 + 4 * HOUR,
     );
     expect(joined.size).toBe(0);
+  });
+
+  it('a resolved, announced alert back within the rejoin window reopens with no message (ADR-268)', () => {
+    const DAY = 86_400_000;
+    // Fired, announced and resolved.
+    const first = run([true, false, false], { rejoinMs: DAY });
+    expect(first.notes.map((n) => n.kind)).toEqual(['firing', 'resolved']);
+    const resolved = first.ep!;
+    expect(resolved.state).toBe('resolved');
+    // Back three hours later: the same episode, firing, quiet, marked, and nothing sent.
+    const back = run([true, true, false, false], {
+      prev: resolved,
+      start: T0 + 3 * 3_600_000,
+      rejoinMs: DAY,
+      reminder: 'once',
+      renotifyMs: DAY,
+    });
+    expect(back.results[0]).toMatchObject({
+      action: 'update',
+      notify: null,
+      episode: { state: 'firing', resolvedAt: null, details: { rejoined: true } },
+    });
+    expect(back.results[0]!.action === 'update' && back.results[0]!.episode.firedAt).toBe(
+      resolved.firedAt,
+    );
+    expect(back.notes).toEqual([]);
+    expect(back.ep!.state).toBe('resolved');
+    // After the window, or without one, or never announced: a new alert.
+    const late = run([true], {
+      prev: resolved,
+      start: resolved.resolvedAt! + DAY + 1,
+      rejoinMs: DAY,
+    });
+    expect(late.results[0]).toMatchObject({ action: 'insert', notify: 'firing' });
+    expect(run([true], { prev: resolved, start: T0 + 3_600_000 }).results[0]).toMatchObject({
+      action: 'insert',
+    });
+    const unannounced = { ...resolved, notifiedFiring: false };
+    expect(
+      run([true], { prev: unannounced, start: T0 + 3_600_000, rejoinMs: DAY }).results[0],
+    ).toMatchObject({ action: 'insert' });
   });
 
   it('a rejoined episode resolves without a message', () => {

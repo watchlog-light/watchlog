@@ -18,6 +18,8 @@ import { renderMessage } from '../src/modules/alerts/render.js';
 import { alertText } from '../src/modules/alerts/text.js';
 import type { AlertWorker } from '../src/modules/alerts/worker.js';
 import {
+  ANOMALY_HOLD_MS,
+  ANOMALY_REJOIN_MS,
   ANOMALY_RULE_KEY,
   bucketWords,
   ensureAnomalyRule,
@@ -25,6 +27,7 @@ import {
   rangeWords,
   setAnomalyAlertKeys,
   setAnomalyGate,
+  setAnomalyHold,
   valueWords,
 } from '../src/modules/anomaly/alerts.js';
 import { runAnomalyMinute } from '../src/modules/anomaly/jobs.js';
@@ -67,6 +70,7 @@ afterEach(async () => {
   await closeTestContext(ctx);
   setAnomalyGate(async () => false);
   setAnomalyAlertKeys(parseAlertKeys(undefined));
+  setAnomalyHold(0);
 });
 
 async function setup(kind: 'kubernetes' | 'server') {
@@ -288,6 +292,94 @@ describe('the rule: one alert per subject and metric', () => {
       why: 'usual for Tuesday 14:00 UTC: 200–260 MiB; now 900 MiB',
     });
   });
+});
+
+describe('the 25-minute hold and the 24-hour rejoin (ADR-268)', () => {
+  for (const kind of ['kubernetes', 'server'] as const) {
+    it(`${kind}: opens once unusual for 25 minutes; back within a day it reopens the same alert with no message, after a day it is new`, async () => {
+      setAnomalyHold(ANOMALY_HOLD_MS);
+      expect(ANOMALY_HOLD_MS).toBe(25 * MIN);
+      expect(ANOMALY_REJOIN_MS).toBe(DAY);
+      const { orgId, clusterId } = await setup(kind);
+      const hook = await insertChannel(ctx.db, orgId, 'webhook', { url: 'https://x.test/h' });
+      await cycle(T0);
+      const rule = (await anomalyRule(orgId))!;
+      await ctx.db
+        .updateTable('alert_rules')
+        .set({ channel_ids: [hook] })
+        .where('id', '=', rule.id)
+        .execute();
+      const shape = kind === 'kubernetes' ? P95 : DOCKER_MEM;
+      const sent = async () =>
+        (
+          await ctx.db
+            .selectFrom('notifications')
+            .select('kind')
+            .where('rule_id', '=', rule.id)
+            .orderBy('created_at')
+            .execute()
+        ).map((n) => n.kind);
+      const end = (id: string, at: number) =>
+        ctx.db
+          .updateTable('anomaly_periods')
+          .set({ ended_at: new Date(at) })
+          .where('id', '=', id)
+          .execute();
+
+      // The period exists after its own 10 minutes; the alert waits until 25.
+      const first = await period(ctx.db, orgId, clusterId, { ...shape, startedAt: T0 });
+      await cycle(T0 + 10 * MIN);
+      await cycle(T0 + 24 * MIN);
+      expect(await anomalyAlerts(clusterId)).toEqual([]);
+      await cycle(T0 + 25 * MIN);
+      let list = await anomalyAlerts(clusterId);
+      expect(list.map((a) => a.state)).toEqual(['firing']);
+      const alertId = list[0]!.id;
+      expect(await sent()).toEqual(['firing']);
+      await end(first, T0 + 40 * MIN);
+      await cycle(T0 + 41 * MIN);
+      await cycle(T0 + 42 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['resolved']);
+      expect(await sent()).toEqual(['firing', 'resolved']);
+
+      // Unusual again three hours later: the same alert reopens, held as before, no message.
+      const back = T0 + 3 * 60 * MIN;
+      const second = await period(ctx.db, orgId, clusterId, { ...shape, startedAt: back });
+      await cycle(back + 10 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['resolved']);
+      await cycle(back + 25 * MIN);
+      await cycle(back + 26 * MIN);
+      list = await anomalyAlerts(clusterId);
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ id: alertId, state: 'firing' });
+      expect(list[0]!.details).toMatchObject({ rejoined: true, period: second });
+      const row = await ctx.db
+        .selectFrom('alert_states')
+        .select(['resolved_at', 'quiet_since'])
+        .where('id', '=', alertId)
+        .executeTakeFirstOrThrow();
+      expect(row.resolved_at).toBeNull();
+      expect(await sent()).toEqual(['firing', 'resolved']);
+      // Its next resolve sends nothing either.
+      await end(second, back + 40 * MIN);
+      await cycle(back + 41 * MIN);
+      await cycle(back + 42 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['resolved']);
+      expect(await sent()).toEqual(['firing', 'resolved']);
+
+      // More than a day after it resolved: a new alert and a new message.
+      const later = back + 42 * MIN + DAY + MIN;
+      await period(ctx.db, orgId, clusterId, { ...shape, startedAt: later });
+      await cycle(later + 25 * MIN);
+      list = await anomalyAlerts(clusterId);
+      expect(list.map((a) => a.state).sort()).toEqual(['firing', 'resolved']);
+      expect(list.find((a) => a.state === 'firing')!.id).not.toBe(alertId);
+      expect(
+        (list.find((a) => a.state === 'firing')!.details as Record<string, unknown>).rejoined,
+      ).toBeUndefined();
+      expect(await sent()).toEqual(['firing', 'resolved', 'firing']);
+    });
+  }
 });
 
 describe('quiet for 30 minutes after a rollout (ADR-200)', () => {

@@ -46,6 +46,11 @@ export interface RuleEvaluator {
   kinds: readonly ClusterKind[];
   /** The conditions that hold now. Throws when the source cannot be read. */
   evaluate(ctx: EvalContext): Promise<Observation[]>;
+  /**
+   * A fingerprint back within this long of its announced alert resolving reopens that alert
+   * with no message (ADR-268; "Unusual for this hour" only). Absent: a new alert.
+   */
+  rejoinMs?: number;
 }
 
 /** Finds the evaluator of a rule: by rule_key for defaults, by metric for thresholds. */
@@ -148,6 +153,7 @@ export async function evaluateOrg(
           hold,
           // One story per workload (ADR-229): what another firing alert already says.
           await storyHolds({ db, cluster }, rule.rule_key),
+          evaluator.rejoinMs ?? 0,
         );
         result.transitions += applied.transitions;
         result.notifications += applied.notifications;
@@ -293,6 +299,7 @@ export async function applyObservations(
   now: number,
   hold: ((fingerprint: string, labels: Record<string, string>) => boolean) | null = null,
   heldUnder: ((labels: Record<string, string>) => string | null) | null = null,
+  rejoinMs = 0,
 ): Promise<{ transitions: number; notifications: number }> {
   const [open, recent] = await Promise.all([
     db
@@ -315,6 +322,24 @@ export async function applyObservations(
   const recentBy = new Map(recent.map((r) => [r.fingerprint, Number(r.n)]));
   const obsBy = new Map(observations.map((o) => [o.fingerprint, o]));
   const fingerprints = new Set([...openBy.keys(), ...obsBy.keys()]);
+  // The rule's rejoin window (ADR-268): a condition back soon after its alert resolved steps
+  // from that resolved alert, which reopens it.
+  const back = [...obsBy.keys()].filter((fp) => !openBy.has(fp));
+  const rejoinBy = new Map<string, Selectable<AlertStates>>();
+  if (rejoinMs > 0 && back.length > 0) {
+    const rows = await db
+      .selectFrom('alert_states')
+      .selectAll()
+      .where('rule_id', '=', rule.id)
+      .where('cluster_id', '=', cluster.id)
+      .where('state', '=', 'resolved')
+      .where('notified_firing', '=', true)
+      .where('resolved_at', '>=', new Date(now - rejoinMs))
+      .where('fingerprint', 'in', back)
+      .orderBy('resolved_at', 'desc')
+      .execute();
+    for (const r of rows) if (!rejoinBy.has(r.fingerprint)) rejoinBy.set(r.fingerprint, r);
+  }
 
   const forMs = rule.for_seconds * 1000;
   const snapshot = canonicalJson(ruleSnapshot(rule));
@@ -335,9 +360,11 @@ export async function applyObservations(
       }[] = [];
       let changed = 0;
       for (const fp of fingerprints) {
-        const row = openBy.get(fp);
-        const labels = (obsBy.get(fp)?.labels ?? row?.labels ?? {}) as Record<string, string>;
-        if (hold?.(fp, labels)) {
+        const openRow = openBy.get(fp);
+        const labels = (obsBy.get(fp)?.labels ?? openRow?.labels ?? {}) as Record<string, string>;
+        const held = hold?.(fp, labels) ?? false;
+        const row = openRow ?? (held ? undefined : rejoinBy.get(fp));
+        if (held) {
           // Held: kept as it is — not stepped, not notified, not resolved (ADR-094). A
           // condition that appears on a held scope waits until the hold ends.
           if (row && !row.held) {
@@ -363,6 +390,7 @@ export async function applyObservations(
           warningHoldMs: warningMessageHold(),
           silenced: under ? () => true : silenced,
           recentFirings: recentBy.get(fp) ?? 0,
+          rejoinMs,
         });
         if (res.action === 'insert' || res.action === 'update') {
           const details = { ...res.episode.details };
