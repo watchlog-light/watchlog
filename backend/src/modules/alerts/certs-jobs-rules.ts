@@ -105,6 +105,47 @@ async function lastRun(ctx: EvalContext, node: string, jobId: string) {
     .executeTakeFirst();
 }
 
+/** The runs a job's failure streak reads: the last 50, newest first. */
+async function recentRuns(ctx: EvalContext, node: string, jobId: string) {
+  return ctx.db
+    .selectFrom('job_runs')
+    .select(['started_at', 'ended_at', 'code', 'result'])
+    .where('cluster_id', '=', ctx.cluster.id)
+    .where('node', '=', node)
+    .where('job_id', '=', jobId)
+    .orderBy('started_at', 'desc')
+    .limit(50)
+    .execute();
+}
+
+/**
+ * The failure streak in the job's stored runs, as the agent counts it (ADR-268): failed runs
+ * since the last good one, a running run skipped, so the next run starting doesn't end it. The
+ * first failed run of the streak, and the last run that ended and whether it failed.
+ */
+export function failureStreak(runs: { started_at: Date; result: string }[]): {
+  failedRuns: number;
+  firstFailedAt: Date | null;
+  lastRunAt: Date | null;
+  lastRunFailed: boolean;
+} {
+  let failedRuns = 0;
+  let firstFailedAt: Date | null = null;
+  const ended = runs.filter((r) => r.result !== 'running');
+  for (const r of ended) {
+    if (r.result !== 'failed') break;
+    failedRuns++;
+    firstFailedAt = r.started_at;
+  }
+  const last = ended[0];
+  return {
+    failedRuns,
+    firstFailedAt,
+    lastRunAt: last?.started_at ?? null,
+    lastRunFailed: last?.result === 'failed',
+  };
+}
+
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : undefined);
 
 /** Where a certificate is served, for the message: "nginx.service :443", "shop/web (shop.wl.test)". */
@@ -240,7 +281,12 @@ export const CERT_JOB_RULES: DefaultRule[] = [
       const job = await jobOf(ctx, l);
       // A job every 5 minutes or more often alerts on 3 failures in a row only (ADR-225).
       if (job?.frequent && hit.value < 3) return null;
-      const run = job ? await lastRun(ctx, job.node, job.job_id) : undefined;
+      const runs = job ? await recentRuns(ctx, job.node, job.job_id) : [];
+      const run = runs.find((r) => r.result !== 'running');
+      const streak = failureStreak(runs);
+      // One alert while runs keep failing, until one succeeds (ADR-268): the agent's streak
+      // counts every failed run since the last good one, so the alert stays open across runs.
+      const failedRuns = Math.max(Math.round(hit.value), streak.failedRuns);
       return {
         fingerprint: `job:${l.host ?? l.namespace ?? ''}/${l.job_id}`,
         labels: jobLabels(ctx, l),
@@ -250,6 +296,10 @@ export const CERT_JOB_RULES: DefaultRule[] = [
           value: hit.value,
           ...thresholds(ctx),
           streak: Math.round(hit.value),
+          failedRuns,
+          firstFailedAt: iso(streak.firstFailedAt),
+          lastRunAt: iso(streak.lastRunAt),
+          lastRunFailed: streak.lastRunFailed,
           exitCode: run?.code ?? undefined,
           lastGood: iso(job?.last_good_at),
           everySeconds: job ? Number(job.every_sec) : undefined,

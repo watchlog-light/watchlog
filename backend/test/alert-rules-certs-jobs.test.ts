@@ -41,14 +41,39 @@ afterEach(async () => {
 
 const rule = (key: string): DefaultRule => DEFAULT_RULES.find((r) => r.key === key)!;
 
-async function setup(key: string, kind: 'kubernetes' | 'server' = 'server') {
+async function setup(key: string | string[], kind: 'kubernetes' | 'server' = 'server') {
   const created = await createOrgCluster(ctx.db, kind);
   clusterId = created.clusterId;
   orgId = created.orgId;
+  const keys = Array.isArray(key) ? key : [key];
   worker = testWorker(ctx.db, clock, lookupEvaluator, {
     victoria: vm,
-    prepareOrg: (id) => ensureDefaultRules(ctx.db, id, [rule(key)]),
+    prepareOrg: (id) => ensureDefaultRules(ctx.db, id, keys.map(rule)),
   });
+}
+
+/** A run of a stored job, or the end of one already stored. */
+async function storeRun(node: string, jobId: string, startMs: number, result: string) {
+  await ctx.db
+    .insertInto('job_runs')
+    .values({
+      org_id: orgId,
+      cluster_id: clusterId,
+      node,
+      job_id: jobId,
+      started_at: new Date(startMs),
+      ended_at: result === 'running' ? null : new Date(startMs + 4000),
+      code: result === 'failed' ? 2 : result === 'success' ? 0 : null,
+      result,
+    })
+    .onConflict((oc) =>
+      oc.columns(['cluster_id', 'node', 'job_id', 'started_at']).doUpdateSet({
+        ended_at: new Date(startMs + 4000),
+        code: result === 'failed' ? 2 : 0,
+        result,
+      }),
+    )
+    .execute();
 }
 
 async function write(name: string, labels: Record<string, string>, value: (t: number) => number) {
@@ -281,6 +306,86 @@ describe('scheduled job rules (ADR-225)', () => {
         now: A + 3 * MIN,
       }).title,
     ).toBe('nightly failed in shop');
+  });
+
+  // ADR-268: the audit's timer service, failing at every run. Its next run starting took the
+  // unit out of `failed`, which resolved "Service failed" until the run failed again.
+  it('a timer service failing at every run: one "Scheduled job failed" alert, no "Service failed"', async () => {
+    await setup(['job.failed', 'server.unit.failed']);
+    const backup = { host: 'worker-1', job: 'backup.timer', job_id: '6666666666666666' };
+    // Run 1 fails at 0 min; run 2 starts at 14 min (the unit is activating) and fails at 16.
+    await write('watchlog_job_failed_streak', { ...backup, kind: 'timer' }, (t) =>
+      t < A + 16 * MIN ? 1 : 2,
+    );
+    const failed = (t: number) => (t < A + 14 * MIN || t >= A + 16 * MIN ? 1 : 0);
+    await write(
+      'watchlog_service_state',
+      { host: 'worker-1', unit: 'backup.service', state: 'failed', sub: 'failed' },
+      failed,
+    );
+    // A timer stored without its unit starts the service of its own name.
+    await write(
+      'watchlog_service_state',
+      { host: 'worker-1', unit: 'report.service', state: 'failed', sub: 'failed' },
+      () => 1,
+    );
+    // A service no timer starts still alerts.
+    await write(
+      'watchlog_service_state',
+      { host: 'worker-1', unit: 'nginx.service', state: 'failed', sub: 'failed' },
+      () => 1,
+    );
+    await storeJob('worker-1', '6666666666666666', 'backup.timer', { unit: 'backup.service' });
+    await storeJob('worker-1', '7777777777777777', 'report.timer');
+
+    await evaluate(2, 13);
+    await storeRun('worker-1', '6666666666666666', A + 14 * MIN, 'running');
+    await evaluate(13.5, 15.5);
+    let job = (await alerts()).filter((a) => a.fingerprint.startsWith('job:'));
+    expect(job).toMatchObject([
+      { state: 'firing', details: { failedRuns: 1, lastRunFailed: true } },
+    ]);
+    await storeRun('worker-1', '6666666666666666', A + 14 * MIN, 'failed');
+    await evaluate(16, 30);
+
+    const all = await alerts();
+    expect(all.map((a) => `${a.fingerprint} ${a.state}`)).toEqual([
+      'job:worker-1/6666666666666666 firing',
+      'unit:worker-1/nginx.service firing',
+    ]);
+    job = all.filter((a) => a.fingerprint.startsWith('job:'));
+    expect(job[0]!.details).toMatchObject({
+      failedRuns: 2,
+      firstFailedAt: new Date(A).toISOString(),
+      lastRunAt: new Date(A + 14 * MIN).toISOString(),
+      lastRunFailed: true,
+    });
+  });
+
+  it('a CronJob failing at every run on Kubernetes: one alert across its runs', async () => {
+    await setup('job.failed', 'kubernetes');
+    const nightly = { namespace: 'shop', job: 'nightly', job_id: '8888888888888888' };
+    // The streak skips a running run: 1 while run 2 runs, 2 once it failed, 0 after a good run.
+    await write('watchlog_job_failed_streak', { ...nightly, kind: 'cronjob' }, (t) =>
+      t < A + 10 * MIN ? 1 : t < A + 20 * MIN ? 2 : 0,
+    );
+    await storeJob('', '8888888888888888', 'shop/nightly', { kind: 'cronjob' });
+    await storeRun('', '8888888888888888', A + 8 * MIN, 'running');
+    await evaluate(2, 9);
+    await storeRun('', '8888888888888888', A + 8 * MIN, 'failed');
+    await evaluate(10, 19);
+    let all = await alerts();
+    expect(all).toMatchObject([
+      {
+        state: 'firing',
+        labels: { namespace: 'shop', workload: 'nightly', workload_kind: 'CronJob' },
+        details: { failedRuns: 2, firstFailedAt: new Date(A).toISOString(), lastRunFailed: true },
+      },
+    ]);
+    await storeRun('', '8888888888888888', A + 19 * MIN, 'success');
+    await evaluate(21, 23);
+    all = await alerts();
+    expect(all.map((a) => a.state)).toEqual(['resolved']);
   });
 
   it('job.missed and job.slow fire with their facts', async () => {

@@ -338,11 +338,15 @@ export const METRIC_RULES: DefaultRule[] = [
     severity: 'critical',
     forSeconds: 60,
     condition: { op: '>', value: 0 },
-    evaluator: metricRule({
-      metric: { server: 'unit.failed' },
-      scope: (l) => unitScope(l),
-      summary: () => 'failed',
-    }),
+    // A unit a timer starts is a scheduled job: "Scheduled job failed" keeps one alert while
+    // its runs fail; here its next run starting would resolve and re-fire it (ADR-268).
+    evaluator: withoutTimerUnits(
+      metricRule({
+        metric: { server: 'unit.failed' },
+        scope: (l) => unitScope(l),
+        summary: () => 'failed',
+      }),
+    ),
   },
   {
     key: 'server.unit.crashloop',
@@ -459,6 +463,40 @@ export const METRIC_RULES: DefaultRule[] = [
 ];
 
 /** One alert per server and systemd service. */
+/**
+ * The units the server's timers start, as `<server>/<unit>`: the agent reports each timer as a
+ * scheduled job (kind `timer`) with the unit it starts (systemd's Timer.Unit), stored in
+ * `scheduled_jobs.unit`; a timer without one starts the service of its own name.
+ */
+export function timerUnits(ctx: EvalContext): Promise<Set<string>> {
+  return ctx.memo(`timer-units:${ctx.cluster.id}`, async () => {
+    const rows = await ctx.db
+      .selectFrom('scheduled_jobs')
+      .select(['node', 'name', 'unit'])
+      .where('cluster_id', '=', ctx.cluster.id)
+      .where('kind', '=', 'timer')
+      .where('gone_at', 'is', null)
+      .limit(20_000)
+      .execute();
+    return new Set(
+      rows.map((r) => `${r.node}/${r.unit || r.name.replace(/\.timer$/, '.service')}`),
+    );
+  });
+}
+
+/** Leaves out the observations of units a timer starts (`node` and `unit` labels). */
+function withoutTimerUnits(inner: RuleEvaluator): RuleEvaluator {
+  return {
+    kinds: inner.kinds,
+    async evaluate(ctx) {
+      const found = await inner.evaluate(ctx);
+      if (!found.length) return found;
+      const timers = await timerUnits(ctx);
+      return found.filter((o) => !timers.has(`${o.labels.node ?? ''}/${o.labels.unit ?? ''}`));
+    },
+  };
+}
+
 function unitScope(l: Record<string, string>) {
   return l.host && l.unit
     ? { fingerprint: `unit:${l.host}/${l.unit}`, labels: { node: l.host, unit: l.unit } }
