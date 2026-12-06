@@ -6568,11 +6568,35 @@ export interface paths {
                   host?: string;
                   container?: string;
                 } | null;
+                /** @description These sources ("these process groups", "these workloads"); null: not a list */
+                sources:
+                  | {
+                      namespace?: string;
+                      workloadKind?: string;
+                      workload?: string;
+                      composeProject?: string;
+                      composeService?: string;
+                      host?: string;
+                      container?: string;
+                    }[]
+                  | null;
+                /** @description Every source on one server (node), in one Compose project or one namespace; null: not a scope */
+                scope: {
+                  /** @description Server fleets: every source on this server */
+                  node?: string;
+                  /** @description Server fleets: every service of this Compose project */
+                  composeProject?: string;
+                  /** @description Kubernetes: every workload in this namespace */
+                  namespace?: string;
+                } | null;
+                /** @description The reason */
                 comment: string | null;
                 /** Format: date-time */
                 createdAt: string;
-                /** @description Who marked it */
+                /** @description Who marked it (a name) */
                 createdBy: string | null;
+                /** @description The alert it was marked from, and resolved */
+                alertStateId: string | null;
                 /** @description Inventory rows it covers now */
                 matches: number;
               }[];
@@ -6620,7 +6644,7 @@ export interface paths {
     put?: never;
     /**
      * Mark a destination expected
-     * @description Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster's vocabulary) or every source (`source` left out), one port or any. Covers destinations not seen yet. "New external destination" stays quiet for them; Raw IP and Large upload don't. Owner or Admin, by session.
+     * @description Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster's vocabulary), some sources (`sources`), a scope (`scope`: a server's or Compose project's sources on a Server fleet, a namespace's on Kubernetes) or every source (none given), one port or any; `comment` is the reason. Covers destinations not seen yet. "New external destination" and Raw IP egress stay quiet for them; Large upload doesn't. With `alertId` (an alert of this cluster), the expectation records the alert, and when it covers all of it the alert resolves at once with no message (resolved as expected, by you); either way the alert's activity records it. Owner or Admin, by session.
      */
     post: {
       parameters: {
@@ -6652,7 +6676,36 @@ export interface paths {
               /** @description Docker: the container (outside Compose) */
               container?: string;
             } | null;
+            sources?: {
+              /** @description Kubernetes: the namespace */
+              namespace?: string;
+              /** @description Kubernetes: the workload kind */
+              workloadKind?: string;
+              /** @description Kubernetes: the workload */
+              workload?: string;
+              /** @description Docker: the Compose project */
+              composeProject?: string;
+              /** @description Docker: the Compose service */
+              composeService?: string;
+              /** @description Docker: the host (a container outside Compose) */
+              host?: string;
+              /** @description Docker: the container (outside Compose) */
+              container?: string;
+            }[];
+            scope?: {
+              /** @description Server fleets: every source on this server */
+              node?: string;
+              /** @description Server fleets: every service of this Compose project */
+              composeProject?: string;
+              /** @description Kubernetes: every workload in this namespace */
+              namespace?: string;
+            };
             comment?: string;
+            /**
+             * Format: uuid
+             * @description The alert it is marked from: resolved at once with no message when the expectation covers all of it
+             */
+            alertId?: string;
           };
         };
       };
@@ -6681,16 +6734,42 @@ export interface paths {
                   host?: string;
                   container?: string;
                 } | null;
+                /** @description These sources ("these process groups", "these workloads"); null: not a list */
+                sources:
+                  | {
+                      namespace?: string;
+                      workloadKind?: string;
+                      workload?: string;
+                      composeProject?: string;
+                      composeService?: string;
+                      host?: string;
+                      container?: string;
+                    }[]
+                  | null;
+                /** @description Every source on one server (node), in one Compose project or one namespace; null: not a scope */
+                scope: {
+                  /** @description Server fleets: every source on this server */
+                  node?: string;
+                  /** @description Server fleets: every service of this Compose project */
+                  composeProject?: string;
+                  /** @description Kubernetes: every workload in this namespace */
+                  namespace?: string;
+                } | null;
+                /** @description The reason */
                 comment: string | null;
                 /** Format: date-time */
                 createdAt: string;
-                /** @description Who marked it */
+                /** @description Who marked it (a name) */
                 createdBy: string | null;
+                /** @description The alert it was marked from, and resolved */
+                alertStateId: string | null;
                 /** @description Inventory rows it covers now */
                 matches: number;
               };
               /** @description Inventory rows that became expected */
               updated: number;
+              /** @description The alert of alertId resolved (false: none given, or partly covered) */
+              alertResolved: boolean;
             };
           };
         };
@@ -8255,6 +8334,27 @@ export interface paths {
                   firstSeen: string;
                 }[];
                 destinationCount?: number;
+                quietSince: string | null;
+                messagesSent: number;
+                messageChannels: string[];
+                expectable: boolean;
+                members?: {
+                  labels: {
+                    [key: string]: string;
+                  };
+                  connections: number;
+                }[];
+                memberCount?: number;
+                failedRuns?: number;
+                lastRunAt?: string | null;
+                reminder: 'repeat' | 'once' | 'never';
+                renotifySeconds: number;
+                resolvedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                } | null;
+                resolvedReason: 'expected' | null;
                 deliveries: {
                   /** Format: uuid */
                   channelId: string;
@@ -8272,6 +8372,7 @@ export interface paths {
                 pending: number;
                 silenced: number;
                 held: number;
+                quiet: number;
               };
             };
           };
@@ -8358,6 +8459,240 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/alerts/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The alerts page's banner: open alerts, quiet ones, messages sent and opened */
+    get: {
+      parameters: {
+        query?: {
+          clusterId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              openNow: number;
+              critical: number;
+              warning: number;
+              quiet: number;
+              messagesSent7d: number;
+              channelTypes: string[];
+              openedFromMessage7d: number;
+              channels: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/alerts/{id}/opened': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record that a message's link to this alert was opened (once per user and message) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            m: string;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/alerts/{id}': {
     parameters: {
       query?: never;
@@ -8423,6 +8758,27 @@ export interface paths {
                   firstSeen: string;
                 }[];
                 destinationCount?: number;
+                quietSince: string | null;
+                messagesSent: number;
+                messageChannels: string[];
+                expectable: boolean;
+                members?: {
+                  labels: {
+                    [key: string]: string;
+                  };
+                  connections: number;
+                }[];
+                memberCount?: number;
+                failedRuns?: number;
+                lastRunAt?: string | null;
+                reminder: 'repeat' | 'once' | 'never';
+                renotifySeconds: number;
+                resolvedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                } | null;
+                resolvedReason: 'expected' | null;
                 deliveries: {
                   /** Format: uuid */
                   channelId: string;
@@ -8510,6 +8866,27 @@ export interface paths {
                   firstSeen: string;
                 }[];
                 destinationCount?: number;
+                quietSince: string | null;
+                messagesSent: number;
+                messageChannels: string[];
+                expectable: boolean;
+                members?: {
+                  labels: {
+                    [key: string]: string;
+                  };
+                  connections: number;
+                }[];
+                memberCount?: number;
+                failedRuns?: number;
+                lastRunAt?: string | null;
+                reminder: 'repeat' | 'once' | 'never';
+                renotifySeconds: number;
+                resolvedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                } | null;
+                resolvedReason: 'expected' | null;
                 deliveries: {
                   /** Format: uuid */
                   channelId: string;
@@ -8558,6 +8935,27 @@ export interface paths {
                   firstSeen: string;
                 }[];
                 destinationCount?: number;
+                quietSince: string | null;
+                messagesSent: number;
+                messageChannels: string[];
+                expectable: boolean;
+                members?: {
+                  labels: {
+                    [key: string]: string;
+                  };
+                  connections: number;
+                }[];
+                memberCount?: number;
+                failedRuns?: number;
+                lastRunAt?: string | null;
+                reminder: 'repeat' | 'once' | 'never';
+                renotifySeconds: number;
+                resolvedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                } | null;
+                resolvedReason: 'expected' | null;
                 deliveries: {
                   /** Format: uuid */
                   channelId: string;
@@ -8570,6 +8968,16 @@ export interface paths {
               gaps: {
                 from: string;
                 to: string | null;
+              }[];
+              activity: {
+                kind: string;
+                at: string;
+                user: {
+                  name: string;
+                } | null;
+                details: {
+                  [key: string]: unknown;
+                };
               }[];
             };
           };
@@ -8759,6 +9167,7 @@ export interface paths {
                   op: '>' | '<';
                   value: number;
                   critical?: number;
+                  clear?: number;
                 } | null;
                 forSeconds: number;
                 unit: string | null;
@@ -9304,9 +9713,11 @@ export interface paths {
                   op: '>' | '<';
                   value: number;
                   critical?: number;
+                  clear?: number;
                 } | null;
                 forSeconds: number;
                 renotifySeconds: number;
+                reminder: 'repeat' | 'once' | 'never';
                 severity: 'warning' | 'critical';
                 enabled: boolean;
                 channelIds: string[];
@@ -9451,9 +9862,11 @@ export interface paths {
               op: '>' | '<';
               value: number;
               critical?: number;
+              clear?: number;
             };
             forSeconds: number;
             renotifySeconds?: number;
+            reminder?: 'repeat' | 'once' | 'never';
             severity: 'warning' | 'critical';
             channelIds: string[];
             enabled?: boolean;
@@ -9513,9 +9926,11 @@ export interface paths {
                 op: '>' | '<';
                 value: number;
                 critical?: number;
+                clear?: number;
               } | null;
               forSeconds: number;
               renotifySeconds: number;
+              reminder: 'repeat' | 'once' | 'never';
               severity: 'warning' | 'critical';
               enabled: boolean;
               channelIds: string[];
@@ -9755,11 +10170,13 @@ export interface paths {
             enabled?: boolean;
             forSeconds?: number;
             renotifySeconds?: number;
+            reminder?: 'repeat' | 'once' | 'never';
             severity?: 'warning' | 'critical';
             condition?: {
               op: '>' | '<';
               value: number;
               critical?: number;
+              clear?: number;
             };
             channelIds?: string[];
             clusterId?: string | null;
@@ -9850,9 +10267,11 @@ export interface paths {
                 op: '>' | '<';
                 value: number;
                 critical?: number;
+                clear?: number;
               } | null;
               forSeconds: number;
               renotifySeconds: number;
+              reminder: 'repeat' | 'once' | 'never';
               severity: 'warning' | 'critical';
               enabled: boolean;
               channelIds: string[];
@@ -10025,9 +10444,11 @@ export interface paths {
                   op: '>' | '<';
                   value: number;
                   critical?: number;
+                  clear?: number;
                 } | null;
                 forSeconds: number;
                 renotifySeconds: number;
+                reminder: 'repeat' | 'once' | 'never';
                 severity: 'warning' | 'critical';
                 enabled: boolean;
                 channelIds: string[];
@@ -10202,9 +10623,11 @@ export interface paths {
                 op: '>' | '<';
                 value: number;
                 critical?: number;
+                clear?: number;
               } | null;
               forSeconds: number;
               renotifySeconds: number;
+              reminder: 'repeat' | 'once' | 'never';
               severity: 'warning' | 'critical';
               enabled: boolean;
               channelIds: string[];
@@ -10381,6 +10804,7 @@ export interface paths {
               op: '>' | '<';
               value: number;
               critical?: number;
+              clear?: number;
             };
             forSeconds?: number;
           };
@@ -10475,6 +10899,7 @@ export interface paths {
                     op: '>' | '<';
                     value: number;
                     critical?: number;
+                    clear?: number;
                   } | null;
                   forSeconds: number;
                   unit: string | null;
@@ -10624,6 +11049,7 @@ export interface paths {
                 secrets: {
                   [key: string]: string;
                 };
+                weeklySummary?: boolean;
                 verifiedAt: string | null;
                 lastSentAt: string | null;
                 lastError: string | null;
@@ -10756,6 +11182,7 @@ export interface paths {
                 secrets: {
                   [key: string]: string;
                 };
+                weeklySummary?: boolean;
                 verifiedAt: string | null;
                 lastSentAt: string | null;
                 lastError: string | null;
@@ -10977,6 +11404,7 @@ export interface paths {
               url?: string;
               signingSecret?: string;
             };
+            weeklySummary?: boolean;
           };
         };
       };
@@ -11002,6 +11430,7 @@ export interface paths {
               secrets: {
                 [key: string]: string;
               };
+              weeklySummary?: boolean;
               verifiedAt: string | null;
               lastSentAt: string | null;
               lastError: string | null;

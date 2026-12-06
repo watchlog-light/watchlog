@@ -18425,9 +18425,12 @@
                           "pattern",
                           "port",
                           "source",
+                          "sources",
+                          "scope",
                           "comment",
                           "createdAt",
                           "createdBy",
+                          "alertStateId",
                           "matches"
                         ],
                         "properties": {
@@ -18484,6 +18487,68 @@
                             ],
                             "description": "Null: every source"
                           },
+                          "sources": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "namespace": {
+                                      "type": "string"
+                                    },
+                                    "workloadKind": {
+                                      "type": "string"
+                                    },
+                                    "workload": {
+                                      "type": "string"
+                                    },
+                                    "composeProject": {
+                                      "type": "string"
+                                    },
+                                    "composeService": {
+                                      "type": "string"
+                                    },
+                                    "host": {
+                                      "type": "string"
+                                    },
+                                    "container": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "These sources (\"these process groups\", \"these workloads\"); null: not a list"
+                          },
+                          "scope": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "node": {
+                                    "type": "string",
+                                    "description": "Server fleets: every source on this server"
+                                  },
+                                  "composeProject": {
+                                    "type": "string",
+                                    "description": "Server fleets: every service of this Compose project"
+                                  },
+                                  "namespace": {
+                                    "type": "string",
+                                    "description": "Kubernetes: every workload in this namespace"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Every source on one server (node), in one Compose project or one namespace; null: not a scope"
+                          },
                           "comment": {
                             "anyOf": [
                               {
@@ -18492,7 +18557,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "description": "The reason"
                           },
                           "createdAt": {
                             "type": "string",
@@ -18507,7 +18573,19 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "Who marked it"
+                            "description": "Who marked it (a name)"
+                          },
+                          "alertStateId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The alert it was marked from, and resolved"
                           },
                           "matches": {
                             "type": "integer",
@@ -18600,7 +18678,7 @@
       "post": {
         "summary": "Mark a destination expected",
         "tags": ["egress"],
-        "description": "Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster's vocabulary) or every source (`source` left out), one port or any. Covers destinations not seen yet. \"New external destination\" stays quiet for them; Raw IP and Large upload don't. Owner or Admin, by session.",
+        "description": "Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster's vocabulary), some sources (`sources`), a scope (`scope`: a server's or Compose project's sources on a Server fleet, a namespace's on Kubernetes) or every source (none given), one port or any; `comment` is the reason. Covers destinations not seen yet. \"New external destination\" and Raw IP egress stay quiet for them; Large upload doesn't. With `alertId` (an alert of this cluster), the expectation records the alert, and when it covers all of it the alert resolves at once with no message (resolved as expected, by you); either way the alert's activity records it. Owner or Admin, by session.",
         "requestBody": {
           "required": true,
           "content": {
@@ -18678,9 +18756,91 @@
                       }
                     ]
                   },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Kubernetes: the namespace"
+                        },
+                        "workloadKind": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Kubernetes: the workload kind"
+                        },
+                        "workload": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Kubernetes: the workload"
+                        },
+                        "composeProject": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Docker: the Compose project"
+                        },
+                        "composeService": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Docker: the Compose service"
+                        },
+                        "host": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Docker: the host (a container outside Compose)"
+                        },
+                        "container": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253,
+                          "description": "Docker: the container (outside Compose)"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "scope": {
+                    "type": "object",
+                    "properties": {
+                      "node": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253,
+                        "description": "Server fleets: every source on this server"
+                      },
+                      "composeProject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253,
+                        "description": "Server fleets: every service of this Compose project"
+                      },
+                      "namespace": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253,
+                        "description": "Kubernetes: every workload in this namespace"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "comment": {
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "alertId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The alert it is marked from: resolved at once with no message when the expectation covers all of it"
                   }
                 },
                 "additionalProperties": false
@@ -18695,7 +18855,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["expectation", "updated"],
+                  "required": ["expectation", "updated", "alertResolved"],
                   "properties": {
                     "expectation": {
                       "type": "object",
@@ -18704,9 +18864,12 @@
                         "pattern",
                         "port",
                         "source",
+                        "sources",
+                        "scope",
                         "comment",
                         "createdAt",
                         "createdBy",
+                        "alertStateId",
                         "matches"
                       ],
                       "properties": {
@@ -18763,6 +18926,68 @@
                           ],
                           "description": "Null: every source"
                         },
+                        "sources": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "namespace": {
+                                    "type": "string"
+                                  },
+                                  "workloadKind": {
+                                    "type": "string"
+                                  },
+                                  "workload": {
+                                    "type": "string"
+                                  },
+                                  "composeProject": {
+                                    "type": "string"
+                                  },
+                                  "composeService": {
+                                    "type": "string"
+                                  },
+                                  "host": {
+                                    "type": "string"
+                                  },
+                                  "container": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "These sources (\"these process groups\", \"these workloads\"); null: not a list"
+                        },
+                        "scope": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "node": {
+                                  "type": "string",
+                                  "description": "Server fleets: every source on this server"
+                                },
+                                "composeProject": {
+                                  "type": "string",
+                                  "description": "Server fleets: every service of this Compose project"
+                                },
+                                "namespace": {
+                                  "type": "string",
+                                  "description": "Kubernetes: every workload in this namespace"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Every source on one server (node), in one Compose project or one namespace; null: not a scope"
+                        },
                         "comment": {
                           "anyOf": [
                             {
@@ -18771,7 +18996,8 @@
                             {
                               "type": "null"
                             }
-                          ]
+                          ],
+                          "description": "The reason"
                         },
                         "createdAt": {
                           "type": "string",
@@ -18786,7 +19012,19 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Who marked it"
+                          "description": "Who marked it (a name)"
+                        },
+                        "alertStateId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The alert it was marked from, and resolved"
                         },
                         "matches": {
                           "type": "integer",
@@ -18797,6 +19035,10 @@
                     "updated": {
                       "type": "integer",
                       "description": "Inventory rows that became expected"
+                    },
+                    "alertResolved": {
+                      "type": "boolean",
+                      "description": "The alert of alertId resolved (false: none given, or partly covered)"
                     }
                   }
                 }
@@ -23522,6 +23764,14 @@
                           "silenced",
                           "flapping",
                           "held",
+                          "quietSince",
+                          "messagesSent",
+                          "messageChannels",
+                          "expectable",
+                          "reminder",
+                          "renotifySeconds",
+                          "resolvedBy",
+                          "resolvedReason",
                           "deliveries"
                         ],
                         "properties": {
@@ -23691,6 +23941,112 @@
                           "destinationCount": {
                             "type": "integer"
                           },
+                          "quietSince": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "messagesSent": {
+                            "type": "integer"
+                          },
+                          "messageChannels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "expectable": {
+                            "type": "boolean"
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["labels", "connections"],
+                              "properties": {
+                                "labels": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "connections": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          },
+                          "memberCount": {
+                            "type": "integer"
+                          },
+                          "failedRuns": {
+                            "type": "integer"
+                          },
+                          "lastRunAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reminder": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["repeat"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["once"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["never"]
+                              }
+                            ]
+                          },
+                          "renotifySeconds": {
+                            "type": "integer"
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["id", "name"],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["expected"]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "deliveries": {
                             "type": "array",
                             "items": {
@@ -23738,7 +24094,15 @@
                     },
                     "counts": {
                       "type": "object",
-                      "required": ["firing", "critical", "warning", "pending", "silenced", "held"],
+                      "required": [
+                        "firing",
+                        "critical",
+                        "warning",
+                        "pending",
+                        "silenced",
+                        "held",
+                        "quiet"
+                      ],
                       "properties": {
                         "firing": {
                           "type": "integer"
@@ -23757,6 +24121,9 @@
                         },
                         "held": {
                           "type": "integer"
+                        },
+                        "quiet": {
+                          "type": "integer"
                         }
                       }
                     }
@@ -23764,6 +24131,410 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/summary": {
+      "get": {
+        "summary": "The alerts page's banner: open alerts, quiet ones, messages sent and opened",
+        "tags": ["alerts"],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "clusterId",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "openNow",
+                    "critical",
+                    "warning",
+                    "quiet",
+                    "messagesSent7d",
+                    "channelTypes",
+                    "openedFromMessage7d",
+                    "channels"
+                  ],
+                  "properties": {
+                    "openNow": {
+                      "type": "integer"
+                    },
+                    "critical": {
+                      "type": "integer"
+                    },
+                    "warning": {
+                      "type": "integer"
+                    },
+                    "quiet": {
+                      "type": "integer"
+                    },
+                    "messagesSent7d": {
+                      "type": "integer"
+                    },
+                    "channelTypes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "openedFromMessage7d": {
+                      "type": "integer"
+                    },
+                    "channels": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/{id}/opened": {
+      "post": {
+        "summary": "Record that a message's link to this alert was opened (once per user and message)",
+        "tags": ["alerts"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["m"],
+                "properties": {
+                  "m": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
           },
           "400": {
             "description": "Default Response",
@@ -23938,7 +24709,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["alert", "notifications", "history", "related", "gaps"],
+                  "required": ["alert", "notifications", "history", "related", "gaps", "activity"],
                   "properties": {
                     "alert": {
                       "type": "object",
@@ -23960,6 +24731,14 @@
                         "silenced",
                         "flapping",
                         "held",
+                        "quietSince",
+                        "messagesSent",
+                        "messageChannels",
+                        "expectable",
+                        "reminder",
+                        "renotifySeconds",
+                        "resolvedBy",
+                        "resolvedReason",
                         "deliveries"
                       ],
                       "properties": {
@@ -24128,6 +24907,112 @@
                         },
                         "destinationCount": {
                           "type": "integer"
+                        },
+                        "quietSince": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "messagesSent": {
+                          "type": "integer"
+                        },
+                        "messageChannels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "expectable": {
+                          "type": "boolean"
+                        },
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["labels", "connections"],
+                            "properties": {
+                              "labels": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "connections": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        },
+                        "memberCount": {
+                          "type": "integer"
+                        },
+                        "failedRuns": {
+                          "type": "integer"
+                        },
+                        "lastRunAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reminder": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["repeat"]
+                            },
+                            {
+                              "type": "string",
+                              "enum": ["once"]
+                            },
+                            {
+                              "type": "string",
+                              "enum": ["never"]
+                            }
+                          ]
+                        },
+                        "renotifySeconds": {
+                          "type": "integer"
+                        },
+                        "resolvedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": ["id", "name"],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "resolvedReason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["expected"]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "deliveries": {
                           "type": "array",
@@ -24339,6 +25224,14 @@
                           "silenced",
                           "flapping",
                           "held",
+                          "quietSince",
+                          "messagesSent",
+                          "messageChannels",
+                          "expectable",
+                          "reminder",
+                          "renotifySeconds",
+                          "resolvedBy",
+                          "resolvedReason",
                           "deliveries"
                         ],
                         "properties": {
@@ -24507,6 +25400,112 @@
                           },
                           "destinationCount": {
                             "type": "integer"
+                          },
+                          "quietSince": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "messagesSent": {
+                            "type": "integer"
+                          },
+                          "messageChannels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "expectable": {
+                            "type": "boolean"
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["labels", "connections"],
+                              "properties": {
+                                "labels": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "connections": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          },
+                          "memberCount": {
+                            "type": "integer"
+                          },
+                          "failedRuns": {
+                            "type": "integer"
+                          },
+                          "lastRunAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reminder": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["repeat"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["once"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["never"]
+                              }
+                            ]
+                          },
+                          "renotifySeconds": {
+                            "type": "integer"
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["id", "name"],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["expected"]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "deliveries": {
                             "type": "array",
@@ -24565,6 +25564,14 @@
                           "silenced",
                           "flapping",
                           "held",
+                          "quietSince",
+                          "messagesSent",
+                          "messageChannels",
+                          "expectable",
+                          "reminder",
+                          "renotifySeconds",
+                          "resolvedBy",
+                          "resolvedReason",
                           "deliveries"
                         ],
                         "properties": {
@@ -24734,6 +25741,112 @@
                           "destinationCount": {
                             "type": "integer"
                           },
+                          "quietSince": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "messagesSent": {
+                            "type": "integer"
+                          },
+                          "messageChannels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "expectable": {
+                            "type": "boolean"
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["labels", "connections"],
+                              "properties": {
+                                "labels": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "connections": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          },
+                          "memberCount": {
+                            "type": "integer"
+                          },
+                          "failedRuns": {
+                            "type": "integer"
+                          },
+                          "lastRunAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reminder": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["repeat"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["once"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["never"]
+                              }
+                            ]
+                          },
+                          "renotifySeconds": {
+                            "type": "integer"
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["id", "name"],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["expected"]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "deliveries": {
                             "type": "array",
                             "items": {
@@ -24787,6 +25900,41 @@
                                 "type": "null"
                               }
                             ]
+                          }
+                        }
+                      }
+                    },
+                    "activity": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind", "at", "user", "details"],
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["name"],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "details": {
+                            "type": "object",
+                            "additionalProperties": {}
                           }
                         }
                       }
@@ -25361,6 +26509,9 @@
                                       "type": "number"
                                     },
                                     "critical": {
+                                      "type": "number"
+                                    },
+                                    "clear": {
                                       "type": "number"
                                     }
                                   },
@@ -26362,6 +27513,7 @@
                           "condition",
                           "forSeconds",
                           "renotifySeconds",
+                          "reminder",
                           "severity",
                           "enabled",
                           "channelIds",
@@ -26598,6 +27750,9 @@
                                   },
                                   "critical": {
                                     "type": "number"
+                                  },
+                                  "clear": {
+                                    "type": "number"
                                   }
                                 },
                                 "additionalProperties": false
@@ -26612,6 +27767,22 @@
                           },
                           "renotifySeconds": {
                             "type": "integer"
+                          },
+                          "reminder": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["repeat"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["once"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["never"]
+                              }
+                            ]
                           },
                           "severity": {
                             "anyOf": [
@@ -27050,6 +28221,9 @@
                       },
                       "critical": {
                         "type": "number"
+                      },
+                      "clear": {
+                        "type": "number"
                       }
                     },
                     "additionalProperties": false
@@ -27063,6 +28237,22 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 604800
+                  },
+                  "reminder": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["repeat"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["once"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["never"]
+                      }
+                    ]
                   },
                   "severity": {
                     "anyOf": [
@@ -27114,6 +28304,7 @@
                     "condition",
                     "forSeconds",
                     "renotifySeconds",
+                    "reminder",
                     "severity",
                     "enabled",
                     "channelIds",
@@ -27350,6 +28541,9 @@
                             },
                             "critical": {
                               "type": "number"
+                            },
+                            "clear": {
+                              "type": "number"
                             }
                           },
                           "additionalProperties": false
@@ -27364,6 +28558,22 @@
                     },
                     "renotifySeconds": {
                       "type": "integer"
+                    },
+                    "reminder": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["repeat"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["once"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["never"]
+                        }
+                      ]
                     },
                     "severity": {
                       "anyOf": [
@@ -27639,6 +28849,22 @@
                     "minimum": 0,
                     "maximum": 604800
                   },
+                  "reminder": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["repeat"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["once"]
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["never"]
+                      }
+                    ]
+                  },
                   "severity": {
                     "anyOf": [
                       {
@@ -27671,6 +28897,9 @@
                         "type": "number"
                       },
                       "critical": {
+                        "type": "number"
+                      },
+                      "clear": {
                         "type": "number"
                       }
                     },
@@ -27861,6 +29090,7 @@
                     "condition",
                     "forSeconds",
                     "renotifySeconds",
+                    "reminder",
                     "severity",
                     "enabled",
                     "channelIds",
@@ -28097,6 +29327,9 @@
                             },
                             "critical": {
                               "type": "number"
+                            },
+                            "clear": {
+                              "type": "number"
                             }
                           },
                           "additionalProperties": false
@@ -28111,6 +29344,22 @@
                     },
                     "renotifySeconds": {
                       "type": "integer"
+                    },
+                    "reminder": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["repeat"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["once"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["never"]
+                        }
+                      ]
                     },
                     "severity": {
                       "anyOf": [
@@ -28615,6 +29864,7 @@
                           "condition",
                           "forSeconds",
                           "renotifySeconds",
+                          "reminder",
                           "severity",
                           "enabled",
                           "channelIds",
@@ -28851,6 +30101,9 @@
                                   },
                                   "critical": {
                                     "type": "number"
+                                  },
+                                  "clear": {
+                                    "type": "number"
                                   }
                                 },
                                 "additionalProperties": false
@@ -28865,6 +30118,22 @@
                           },
                           "renotifySeconds": {
                             "type": "integer"
+                          },
+                          "reminder": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["repeat"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["once"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["never"]
+                              }
+                            ]
                           },
                           "severity": {
                             "anyOf": [
@@ -29150,6 +30419,7 @@
                     "condition",
                     "forSeconds",
                     "renotifySeconds",
+                    "reminder",
                     "severity",
                     "enabled",
                     "channelIds",
@@ -29386,6 +30656,9 @@
                             },
                             "critical": {
                               "type": "number"
+                            },
+                            "clear": {
+                              "type": "number"
                             }
                           },
                           "additionalProperties": false
@@ -29400,6 +30673,22 @@
                     },
                     "renotifySeconds": {
                       "type": "integer"
+                    },
+                    "reminder": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["repeat"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["once"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["never"]
+                        }
+                      ]
                     },
                     "severity": {
                       "anyOf": [
@@ -29862,6 +31151,9 @@
                       },
                       "critical": {
                         "type": "number"
+                      },
+                      "clear": {
+                        "type": "number"
                       }
                     },
                     "additionalProperties": false
@@ -30304,6 +31596,9 @@
                                             },
                                             "critical": {
                                               "type": "number"
+                                            },
+                                            "clear": {
+                                              "type": "number"
                                             }
                                           },
                                           "additionalProperties": false
@@ -30651,6 +31946,9 @@
                             "additionalProperties": {
                               "type": "string"
                             }
+                          },
+                          "weeklySummary": {
+                            "type": "boolean"
                           },
                           "verifiedAt": {
                             "anyOf": [
@@ -31022,6 +32320,9 @@
                             "type": "string"
                           }
                         },
+                        "weeklySummary": {
+                          "type": "boolean"
+                        },
                         "verifiedAt": {
                           "anyOf": [
                             {
@@ -31296,6 +32597,9 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "weeklySummary": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -31390,6 +32694,9 @@
                       "additionalProperties": {
                         "type": "string"
                       }
+                    },
+                    "weeklySummary": {
+                      "type": "boolean"
                     },
                     "verifiedAt": {
                       "anyOf": [

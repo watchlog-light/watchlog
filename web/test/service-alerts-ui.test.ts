@@ -65,6 +65,7 @@ const rule = (over: Partial<AlertRule>): AlertRule => ({
   condition: { op: '<', value: 1, critical: 0.01 },
   forSeconds: 120,
   renotifySeconds: 14400,
+  reminder: 'once',
   severity: 'warning',
   enabled: true,
   channelIds: [],

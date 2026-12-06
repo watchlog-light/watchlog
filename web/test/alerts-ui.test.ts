@@ -40,6 +40,14 @@ const ALERT: Alert = {
   title: 'web is crash-looping',
   why: 'last exit: Error (code 1) · 6 restarts',
   deliveries: [],
+  quietSince: null,
+  messagesSent: 0,
+  messageChannels: [],
+  expectable: false,
+  reminder: 'repeat',
+  renotifySeconds: 14400,
+  resolvedBy: null,
+  resolvedReason: null,
 };
 const RESOLVED: Alert = {
   ...ALERT,
@@ -62,6 +70,7 @@ const RULE: AlertRule = {
   condition: { op: '>', value: 0.85, critical: 0.95 },
   forSeconds: 0,
   renotifySeconds: 14400,
+  reminder: 'repeat',
   severity: 'warning',
   enabled: true,
   channelIds: [],
