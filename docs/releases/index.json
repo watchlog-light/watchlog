@@ -27,6 +27,20 @@
   ],
   "releases": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-06",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Quieter alerts",
+      "summary": "A warning now sends its first message, one reminder after 24 hours and one message when it resolves; in between it waits in a weekly summary. One thing going wrong is one alert, and a raw address you expect can be marked expected straight from the message.",
+      "highlights": [
+        "**Warnings remind once**, critical alerts every 4 hours; a setting per rule",
+        "**One alert for one thing:** a server's sources, a failing job, an unusual value back",
+        "**\"It's expected\"** from the message; the Alerts page shows what is quiet"
+      ],
+      "docs": "alerts"
+    },
+    {
       "version": "1.7.4",
       "date": "2026-12-05",
       "kind": "fix",

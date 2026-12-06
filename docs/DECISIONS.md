@@ -4852,7 +4852,23 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   (rejected: the rule is where people already set where an alert goes).
 - Consequences: the release note says how to keep 4-hour reminders (Reminders: Every 4 hours,
   or `PATCH /alert-rules/:id` with `reminder: repeat`). Webhooks get the same payload and fewer
-  `renotify` events. The replay of the audit's 14 days is in the release's notes (below, ADR-265).
+  `renotify` events.
+- Replay (the audit's 14 days, 22 Nov to 6 Dec, through the 1.8.0 engine on a controlled clock,
+  from the recorded alerts, unusual periods and Raw IP series; the engine started on 17 Nov for
+  org A and 21 Nov for org B so alerts open at the window's start were open in the replay too):
+  - **Org A: 4 messages where 501 went out.** Two weekly summaries (23 and 30 Nov) for the
+    steady Raw IP alert (11 process groups, open all 14 days), which sent its first message and
+    its one reminder before the window and was quiet after; one Raw IP alert on another network
+    fired and resolved (2 messages, ADR-266). 0 reminders where there were 437. The certbot
+    timer's failures send nothing as "Service failed" (ADR-268); with "Scheduled job failed"
+    switched on (it is off in that org), still 4: its one alert sent its two messages before the
+    window and waited in the summaries.
+  - **Org B, as if it had one channel: 258 messages where the old engine would have sent about
+    1,800** (408 firing, 416 resolved, 978 reminders, counted from its recorded alerts): 120
+    firing, 129 resolved, 7 reminders, 2 summaries. What remains: "Unusual for this hour" 90
+    (39 firing, 50 resolved, 1 reminder), container CPU throttling 70 (one container whose
+    throttling came and went 35 times for more than 5 minutes), node disk usage 22, pod
+    crash-looping 20, node CPU 14, new external destination 13, the rest 29.
 
 ## ADR-264: The weekly summary, Mondays 09:00 UTC, per people channel (1.8.0)
 
@@ -4882,7 +4898,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   within the same interval join that message, and their clocks restart with it. An alert is in a
   grouped message or has its own, never both.
 - Consequences: reminders of one rule and place arrive together; tests cover alerts that fired
-  in different cycles.
+  in different cycles. In the replay (ADR-263) org A's reminders fell from 437 to 0 and org B's
+  from about 978 to 7, so the streams it joins are rare once warnings remind once; it matters
+  for critical alerts, which keep reminding.
 
 ## ADR-266: Raw IP egress: one alert per server or namespace, 25 minutes to fire, 1 to resolve (1.8.0)
 
@@ -4911,6 +4929,13 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     `for_seconds = 1500`, `condition = {op: '>', value: 4, clear: 1}` (`clear` is a new optional
     resolve level for this rule). Rules still at the old default (for 0, value 4) move to it;
     edited rules keep theirs.
+- Replay (ADR-263's 14 days, the 30-day store's series and the recorded alerts as the sources'
+  counts): the network with 23 short alerts is **one alert** (36 minutes, 4 Dec: firing and
+  resolved, 2 messages); the steady network is one alert open all 14 days that sent its first
+  message and one reminder and is in the weekly summary. A hold of 25, 30 or 45 minutes leaves
+  that one alert at every resolve level from 0 to 4; 60 minutes leaves none. The replay found the
+  resolve level applied while the alert was still pending, so one spike followed by 25 minutes at
+  2 fired four times; the resolve level now holds only a firing alert.
 - Consequences: "Raw IP egress" judges each source on its own 10-minute count: a source is a
   member while its count is above the threshold, or above the resolve level once the alert is
   open. The merged alert shows the largest member's count and lists every member with its own.
@@ -4952,6 +4977,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     message every 4 hours from the third failed run; as a warning it sends its first message
     and one reminder. Rules still at the old default (`{op: '>', value: 0, critical: 2}`) move
     to `{op: '>', value: 0}`; a rule can still set a critical level.
+  - Replay (ADR-263): "Unusual for this hour" in org B sends 90 messages where the old rule would
+    have sent about 1,270. Of the alerts that lasted 5 minutes or less, the warnings send
+    nothing; two critical "Agent not reporting" alerts still send at once, as critical alerts do.
   - **Unusual for this hour** opens once the value has been out of range for 25 minutes (the
     period's own 10 plus 15), and a subject and metric unusual again within 24 hours of its alert
     resolving reopens that alert with no message; its next resolve sends none either. Measured
