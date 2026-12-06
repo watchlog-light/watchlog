@@ -240,10 +240,17 @@ function scope(): CreateAlertRuleRequest['scope'] {
 }
 function condition() {
   if (form.value === '') return undefined;
+  const value = fromInput(Number(form.value), unit.value);
+  // The rule's resolve level (Raw IP egress, CPU throttling, ADR-270) has no field here: it is
+  // kept while it stays on the resolving side of the threshold, so editing the threshold or the
+  // duration doesn't drop it.
+  const clear = props.rule?.condition?.clear;
+  const keepClear = typeof clear === 'number' && (form.op === '>' ? clear < value : clear > value);
   return {
     op: form.op,
-    value: fromInput(Number(form.value), unit.value),
+    value,
     ...(form.critical !== '' ? { critical: fromInput(Number(form.critical), unit.value) } : {}),
+    ...(keepClear ? { clear } : {}),
   };
 }
 

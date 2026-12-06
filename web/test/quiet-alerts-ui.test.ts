@@ -314,6 +314,47 @@ describe('the rule editor, the channel row and ?silence=1', () => {
     });
   });
 
+  it("editing a threshold keeps the rule's resolve level (ADR-270); one past it is dropped", async () => {
+    const THROTTLING = {
+      ...RULE,
+      ruleKey: 'k8s.container.throttling',
+      name: 'Container CPU throttling',
+      source: 'metric',
+      unit: 'ratio',
+      condition: { op: '>', value: 0.25, clear: 0.12 },
+      forSeconds: 900,
+      reminder: 'once',
+      renotifySeconds: 86400,
+    };
+    for (const [typed, clear] of [
+      ['30', 0.12],
+      ['10', undefined],
+    ] as const) {
+      const { calls } = mockFetch({
+        [`PATCH /api/v1/alert-rules/${RULE.id}`]: { status: 200, body: THROTTLING },
+        'POST /api/v1/alert-rules/preview': { status: 200, body: { fired: 0, series: [] } },
+      });
+      const { default: RuleDrawer } = await import('@/components/alerts/RuleDrawer.vue');
+      const w = await mountIt(RuleDrawer, '/alerts?view=rules', {
+        open: true,
+        rule: THROTTLING,
+        channels: [],
+        clusters: [FLEET],
+      });
+      const { DOMWrapper } = await import('@vue/test-utils');
+      const drawer = new DOMWrapper(document.querySelector('[data-testid="rule-drawer"]')!);
+      await drawer.get('[data-testid="drawer-threshold"]').setValue(typed);
+      await drawer.get('form').trigger('submit');
+      await flushPromises();
+      const body = calls.find((c) => c.method === 'PATCH')!.body as {
+        condition: { value: number; clear?: number };
+      };
+      expect(body.condition.value).toBeCloseTo(Number(typed) / 100);
+      expect(body.condition.clear).toBe(clear);
+      w.unmount();
+    }
+  });
+
   it('the weekly summary switch: email, Telegram and Slack; not webhooks', async () => {
     const { calls } = mockFetch({
       'PATCH /api/v1/alert-channels/ch1': { status: 200, body: {} },
