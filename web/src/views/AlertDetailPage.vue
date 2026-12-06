@@ -8,6 +8,7 @@ import {
   CircleDot,
   CirclePause,
   Send,
+  UserRound,
 } from '@lucide/vue';
 import type { AlertChart as AlertChartData, AlertDetail, Causes } from '@watchlog/api-types';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
@@ -16,6 +17,7 @@ import { useRoute } from 'vue-router';
 import { api, ApiError } from '@/api/client';
 import AlertChart from '@/components/alerts/AlertChart.vue';
 import AlertTable from '@/components/alerts/AlertTable.vue';
+import ExpectedDialog from '@/components/alerts/ExpectedDialog.vue';
 import SilenceForm from '@/components/alerts/SilenceForm.vue';
 import CausePanel from '@/components/causes/CausePanel.vue';
 import EgressAlertCard from '@/components/egress/EgressAlertCard.vue';
@@ -43,6 +45,7 @@ import { causeMarkers } from '@/lib/causes';
 import { formatDateTime, formatWhen } from '@/lib/format';
 import { RANGE_SECONDS, since } from '@/lib/time';
 import type { Tone } from '@/lib/kube';
+import { type QuietAlert, recordOpened } from '@/lib/quiet-alerts';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 
@@ -79,6 +82,14 @@ interface Step {
   text: string;
   note?: AlertDetail['notifications'][number];
   gap?: AlertDetail['gaps'][number];
+  /** Quiet alerts: who did what (opened from a message, marked expected, silenced). */
+  activity?: Activity;
+}
+interface Activity {
+  kind: string;
+  at: string;
+  user: { name: string } | null;
+  details?: unknown;
 }
 const steps = computed<Step[]>(() => {
   const d = page.data.value;
@@ -91,6 +102,9 @@ const steps = computed<Step[]>(() => {
   if (a.resolvedAt) out.push({ at: a.resolvedAt, icon: CircleCheck, text: 'resolved' });
   // Why it fired late: the worker was not running (e.g. 21:45–02:19 on a 0-minute rule).
   for (const g of d.gaps) out.push({ at: g.from, icon: CirclePause, text: 'gap', gap: g });
+  for (const act of (d as { activity?: Activity[] }).activity ?? []) {
+    out.push({ at: act.at, icon: UserRound, text: 'activity', activity: act });
+  }
   return out.sort((x, y) => x.at.localeCompare(y.at));
 });
 /** "Oct 31, 2026, 21:42 · 18m ago": the app's date format plus relative time. */
@@ -109,6 +123,29 @@ function silenced() {
   silencing.value = false;
   void page.load();
 }
+
+// Quiet alerts: a message's link (m=) is counted once, and ?expected=1 opens the dialog. The
+// GET itself changes nothing: marking it expected takes the dialog's button.
+const quiet = computed(() => page.data.value?.alert as QuietAlert | undefined);
+const expectOpen = ref(false);
+const resolvedBy = computed(() =>
+  quiet.value?.resolvedReason === 'expected'
+    ? t('alerts.quiet.resolvedExpected', {
+        who: quiet.value.resolvedBy?.name ?? t('alerts.quiet.activity.someone'),
+      })
+    : null,
+);
+watch(
+  () => page.data.value,
+  (d) => {
+    if (!d) return;
+    if (route.query.m) void recordOpened(id.value, route.query.m);
+    const a = d.alert as QuietAlert;
+    if (route.query.expected === '1' && canManage && a.expectable && a.state !== 'resolved') {
+      expectOpen.value = true;
+    }
+  },
+);
 
 watch(id, () => {
   void page.load();
@@ -207,6 +244,14 @@ onMounted(() => {
             :label="$t('alerts.silenced')"
           />
           <BaseButton
+            v-if="canManage && page.data.value.alert.state !== 'resolved' && quiet?.expectable"
+            variant="secondary"
+            data-testid="mark-expected"
+            @click="expectOpen = true"
+          >
+            {{ $t('alerts.quiet.expected') }}
+          </BaseButton>
+          <BaseButton
             v-if="canManage && page.data.value.alert.state !== 'resolved' && !silencing"
             variant="secondary"
             class="max-md:ml-auto"
@@ -218,6 +263,12 @@ onMounted(() => {
         </div>
       </header>
 
+      <ExpectedDialog
+        v-if="quiet"
+        v-model:open="expectOpen"
+        :alert="quiet"
+        @done="page.load"
+      />
       <SilenceForm
         v-if="silencing"
         :alert="page.data.value.alert"
@@ -308,8 +359,22 @@ onMounted(() => {
                   : $t('alerts.detail.gapOpen', { from: formatWhen(s.gap.from) })
               }}
             </span>
+            <span
+              v-else-if="s.activity"
+              class="text-text max-md:basis-full max-md:pl-7"
+              data-testid="timeline-activity"
+            >
+              {{
+                $t(`alerts.quiet.activity.${s.activity.kind}`, {
+                  who: s.activity.user?.name ?? $t('alerts.quiet.activity.someone'),
+                })
+              }}
+            </span>
             <span v-else-if="!s.note" class="text-text max-md:basis-full max-md:pl-7">
               {{ $t(`alerts.detail.steps.${s.text}`) }}
+              <template v-if="s.text === 'resolved' && resolvedBy">
+                · <span data-testid="resolved-by">{{ resolvedBy }}</span></template
+              >
               <template v-if="s.text === 'resolved' && page.data.value.alert.resolvedAt">
                 ·
                 {{

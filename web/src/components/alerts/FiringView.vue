@@ -9,14 +9,48 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { byCluster } from '@/lib/alerts';
 import { since } from '@/lib/time';
+import { useI18n } from 'vue-i18n';
+import { type AlertsSummary, channelWords, type QuietAlert } from '@/lib/quiet-alerts';
 import AlertItem from './AlertItem.vue';
+import ExpectedDialog from './ExpectedDialog.vue';
 import SilenceForm from './SilenceForm.vue';
 
 // Firing (alerts redesign item 7): what needs attention now — summary tiles, one card
 // for each cluster that stopped reporting with its held alerts, then the alerts
 // grouped by cluster, each with its delivery status and a Silence menu.
-const props = defineProps<{ list: AlertList; clusters: Cluster[]; canManage: boolean }>();
+const props = defineProps<{
+  list: AlertList;
+  clusters: Cluster[];
+  canManage: boolean;
+  /** GET /alerts/summary (quiet alerts); null until it answers or when it can't. */
+  summary?: AlertsSummary | null;
+}>();
 const emit = defineEmits<{ changed: [] }>();
+const { t } = useI18n();
+
+// Quiet alerts' tiles: open now, quiet, messages sent and opened from a message (7 days).
+const quietCount = computed(
+  () =>
+    props.summary?.quiet ??
+    (props.list.counts as { quiet?: number }).quiet ??
+    (props.list.alerts as QuietAlert[]).filter((a) => a.quietSince).length,
+);
+const openNow = computed(() => props.summary?.openNow ?? props.list.counts.firing);
+const sentTo = computed(() =>
+  props.summary?.channelTypes.length
+    ? t('alerts.quiet.tiles.sentTo', {
+        channels: channelWords(props.summary.channelTypes, (c) =>
+          t(`alerts.quiet.channel.${c}`, c),
+        ).replace(/, ([^,]*)$/, ' and $1'),
+      })
+    : t('alerts.quiet.tiles.sentNone'),
+);
+const expecting = ref<QuietAlert | null>(null);
+const expectOpen = ref(false);
+function markExpected(a: QuietAlert) {
+  expecting.value = a;
+  expectOpen.value = true;
+}
 
 const silencing = ref<Alert | null>(null);
 const showHeld = ref(false);
@@ -60,46 +94,80 @@ if (props.list.counts.held > 0) {
 <template>
   <div class="flex flex-col gap-4">
     <dl class="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-testid="alert-summary">
-      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-3.5 py-3">
-        <dt class="text-12 tracking-wide text-text-muted uppercase">
-          {{ $t('alerts.severity.critical') }}
-        </dt>
-        <dd class="font-mono text-20 text-critical-text tabular" data-testid="tile-critical">
-          {{ list.counts.critical }}
+      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-4 py-3.5">
+        <dt class="text-13 text-text-muted">{{ $t('alerts.quiet.tiles.openNow') }}</dt>
+        <dd class="text-20 font-semibold text-text tabular" data-testid="tile-open">
+          {{ openNow }}
+        </dd>
+        <dd class="text-12 text-text-muted">
+          <i18n-t keypath="alerts.quiet.tiles.openSub" scope="global">
+            <template #critical
+              ><span data-testid="tile-critical">{{
+                summary?.critical ?? list.counts.critical
+              }}</span></template
+            >
+            <template #warning
+              ><span data-testid="tile-warning">{{
+                summary?.warning ?? list.counts.warning
+              }}</span></template
+            >
+          </i18n-t>
         </dd>
       </div>
-      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-3.5 py-3">
-        <dt class="text-12 tracking-wide text-text-muted uppercase">
-          {{ $t('alerts.severity.warning') }}
-        </dt>
-        <dd class="font-mono text-20 text-warning-text tabular" data-testid="tile-warning">
-          {{ list.counts.warning }}
+      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-4 py-3.5">
+        <dt class="text-13 text-text-muted">{{ $t('alerts.quiet.tiles.quiet') }}</dt>
+        <dd class="text-20 font-semibold text-text tabular" data-testid="tile-quiet">
+          {{ quietCount }}
         </dd>
+        <dd class="text-12 text-text-muted">{{ $t('alerts.quiet.tiles.quietSub') }}</dd>
       </div>
-      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-3.5 py-3">
-        <dt class="text-12 tracking-wide text-text-muted uppercase">{{ $t('alerts.heldBack') }}</dt>
-        <dd class="font-mono text-20 text-text tabular" data-testid="tile-held">
-          {{ list.counts.held }}
+      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-4 py-3.5">
+        <dt class="text-13 text-text-muted">{{ $t('alerts.quiet.tiles.sent') }}</dt>
+        <dd class="text-20 font-semibold text-text tabular" data-testid="tile-sent">
+          {{ summary?.messagesSent7d ?? '–' }}
         </dd>
-        <dd v-if="incidents.length" class="text-12 text-text-subtle">{{ $t('alerts.heldWhy') }}</dd>
-        <dd v-else-if="list.counts.held > 0">
-          <button
-            type="button"
-            class="text-12 text-link hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
-            data-testid="tile-show-held"
-            @click="toggleHeld"
-          >
-            {{ showHeld ? $t('alerts.hideHeld') : $t('alerts.showHeld') }}
-          </button>
-        </dd>
+        <dd class="text-12 text-text-muted">{{ sentTo }}</dd>
       </div>
-      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-3.5 py-3">
-        <dt class="text-12 tracking-wide text-text-muted uppercase">{{ $t('alerts.silenced') }}</dt>
-        <dd class="font-mono text-20 text-text tabular" data-testid="tile-silenced">
-          {{ list.counts.silenced }}
+      <div class="flex flex-col gap-0.5 rounded-card border border-border bg-surface-1 px-4 py-3.5">
+        <dt class="text-13 text-text-muted">{{ $t('alerts.quiet.tiles.opened') }}</dt>
+        <dd class="text-20 font-semibold text-text tabular" data-testid="tile-opened">
+          {{
+            summary
+              ? $t('alerts.quiet.tiles.openedOf', {
+                  n: summary.openedFromMessage7d,
+                  total: summary.messagesSent7d,
+                })
+              : '–'
+          }}
         </dd>
+        <dd class="text-12 text-text-muted">{{ $t('alerts.quiet.tiles.openedSub') }}</dd>
       </div>
     </dl>
+    <p
+      v-if="list.counts.held > 0 || list.counts.silenced > 0"
+      class="-mt-2 flex flex-wrap items-center gap-3 text-12 text-text-muted"
+    >
+      <span v-if="list.counts.held > 0"
+        >{{ $t('alerts.quiet.held') }}:
+        <span data-testid="tile-held">{{ list.counts.held }}</span></span
+      >
+      <span v-if="incidents.length && list.counts.held > 0" class="text-text-subtle">{{
+        $t('alerts.heldWhy')
+      }}</span>
+      <button
+        v-else-if="list.counts.held > 0"
+        type="button"
+        class="text-link hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+        data-testid="tile-show-held"
+        @click="toggleHeld"
+      >
+        {{ showHeld ? $t('alerts.hideHeld') : $t('alerts.showHeld') }}
+      </button>
+      <span v-if="list.counts.silenced > 0"
+        >{{ $t('alerts.quiet.silenced') }}:
+        <span data-testid="tile-silenced">{{ list.counts.silenced }}</span></span
+      >
+    </p>
 
     <SilenceForm v-if="silencing" :alert="silencing" @done="silenced" @cancel="silencing = null" />
 
@@ -204,9 +272,20 @@ if (props.list.counts.held > 0) {
           :can-silence="canManage"
           @silenced="emit('changed')"
           @custom="silencing = $event"
+          @expected="markExpected"
         />
       </ul>
     </section>
+
+    <p v-if="list.alerts.length" class="text-13 text-text-muted" data-testid="quiet-footer">
+      {{ $t('alerts.quiet.footer') }}
+    </p>
+    <ExpectedDialog
+      v-if="expecting"
+      v-model:open="expectOpen"
+      :alert="expecting"
+      @done="emit('changed')"
+    />
 
     <EmptyState
       v-if="list.alerts.length === 0 && list.counts.held === 0"

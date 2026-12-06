@@ -1079,7 +1079,8 @@
       "firing": "Firing",
       "history": "History",
       "silences": "Silences",
-      "rules": "Rules"
+      "rules": "Rules",
+      "expected": "Expected"
     },
     "counts": "{pending} pending · {silenced} silenced",
     "columns": {
@@ -1513,7 +1514,118 @@
       "error": "The chart couldn't be loaded",
       "none": "There is no chart for this rule"
     },
-    "heldUnder": "same story as another alert"
+    "heldUnder": "same story as another alert",
+    "quiet": {
+      "tiles": {
+        "openNow": "Open now",
+        "openSub": "{critical} critical · {warning} warnings",
+        "quiet": "Quiet",
+        "quietSub": "open for days, in the weekly summary",
+        "sent": "Messages sent, last 7 days",
+        "sentTo": "to {channels}",
+        "sentNone": "no channel yet",
+        "opened": "Opened from a message",
+        "openedOf": "{n} of {total}",
+        "openedSub": "last 7 days"
+      },
+      "held": "Held back",
+      "silenced": "Silenced",
+      "quietSince": "Quiet since {date}: in the weekly summary",
+      "criticalRepeat": "Critical: reminds every {hours} until it resolves",
+      "every": "Every {n} hours",
+      "messages": "no messages sent | 1 message sent · {channels} | {n} messages sent · {channels}",
+      "expected": "Expected",
+      "silence": "Silence",
+      "footer": "A warning sends its first message, one reminder after 24 hours, and one when it resolves. In between it is listed here and in the weekly summary. Change it per rule under Rules.",
+      "members": {
+        "server": "Server {node}",
+        "namespace": "Namespace {namespace}",
+        "more": "{names} and {n} more"
+      },
+      "channel": {
+        "email": "Email",
+        "telegram": "Telegram",
+        "slack": "Slack",
+        "webhook": "Webhook"
+      },
+      "noChannel": {
+        "title": "{n} alert is open and nobody is told. | {n} alerts are open and nobody is told.",
+        "text": "This organization has no alert channel, so WatchLog sends no messages. Alerts are only listed here.",
+        "add": "Add a channel",
+        "notNow": "Not now"
+      },
+      "expectedTab": {
+        "empty": "Nothing is marked expected yet. Mark a Raw IP egress or new destination alert as expected from its row.",
+        "by": "marked by {who} {when}",
+        "byUnknown": "marked {when}",
+        "why": "Why: {why}",
+        "anyPort": "any port",
+        "port": "port {port}",
+        "scopeSources": "for {n} sources",
+        "scopeNode": "everything on {node}",
+        "scopeNamespace": "the namespace {namespace}",
+        "scopeAll": "every source",
+        "remove": "Remove",
+        "removed": "No longer expected.",
+        "failed": "Could not change it. Try again.",
+        "error": "Could not load what is expected."
+      },
+      "dialog": {
+        "title": "Mark as expected",
+        "for": "Expected for",
+        "server": {
+          "these": "These {n} process groups | These {n} process groups",
+          "theseServices": "These {n} services",
+          "theseContainers": "These {n} containers",
+          "theseSources": "These {n} sources",
+          "theseOne": "This {name}",
+          "theseRange": "{first} to {last} on this server",
+          "theseOneSub": "on this server",
+          "node": "Everything on {node}",
+          "nodeSub": "any process group, service or container on this server",
+          "all": "The whole fleet",
+          "allSub": "every server in {fleet}"
+        },
+        "kube": {
+          "these": "These workloads",
+          "theseSub": "{names} in namespace {namespace}",
+          "node": "The namespace",
+          "nodeSub": "every workload in namespace {namespace}",
+          "all": "The whole cluster",
+          "allSub": "every workload in {cluster}"
+        },
+        "why": "Why",
+        "whyHint": "(optional, shown to your team)",
+        "whyPlaceholder": "Our clients connect by address",
+        "explain": "{rule} stays quiet for this destination, and the open alert resolves. A large upload to it still alerts, and so does any other address. Undo it under Alerts › Expected.",
+        "cancel": "Cancel",
+        "submit": "Mark expected",
+        "done": "Marked expected. The alert resolved.",
+        "failed": "Could not mark it expected. Try again."
+      },
+      "reminder": {
+        "label": "Reminders",
+        "repeat": "Every 4 hours",
+        "once": "Once after 24 hours",
+        "never": "Never",
+        "every": "Every {n} hours",
+        "help": "A warning that stays open is listed in the weekly summary after its reminder. A critical alert reminds every 4 hours until it resolves."
+      },
+      "weekly": {
+        "label": "Weekly summary",
+        "help": "Mondays at 09:00 UTC, while warnings stay open."
+      },
+      "activity": {
+        "opened_from_message": "Opened from a message by {who}",
+        "marked_expected": "Marked expected by {who}",
+        "silence_created": "Silenced by {who}",
+        "rule_changed": "Rule changed by {who}",
+        "rule_disabled": "Rule turned off by {who}",
+        "someone": "someone"
+      },
+      "resolvedExpected": "Resolved as expected by {who}",
+      "hours": "{n} hour | {n} hours"
+    }
   },
   "channels": {
     "title": "Alert channels",

@@ -8,6 +8,8 @@ import { api } from '@/api/client';
 import { funnel } from '@/api/cloud';
 import { useClustersStore } from '@/stores/clusters';
 import IngestFailureBanner from '@/components/clusters/IngestFailureBanner.vue';
+import NoChannelBanner from '@/components/alerts/NoChannelBanner.vue';
+import type { AlertsSummary } from '@/lib/quiet-alerts';
 import AttentionCard from '@/components/overview/AttentionCard.vue';
 import FirstFindCard from '@/components/overview/FirstFindCard.vue';
 import KpiRow from '@/components/overview/KpiRow.vue';
@@ -108,8 +110,13 @@ watch(
 );
 // Paused while the tab is hidden, spread by ±20 % (ADR-206).
 const poll = usePolling(() => page.load(), REFRESH_MS);
+// Quiet alerts: open alerts and no channel to tell anyone (the banner, Not now for 7 days).
+const alertSummary = ref<AlertsSummary | null>(null);
 onMounted(() => {
   void page.load();
+  void api<AlertsSummary>('/alerts/summary')
+    .then((s) => (alertSummary.value = s))
+    .catch(() => {});
   poll.start();
   clock = setInterval(() => (now.value = Date.now()), 1000);
 });
@@ -118,6 +125,7 @@ onBeforeUnmount(() => clearInterval(clock));
 
 <template>
   <div class="overview flex flex-col gap-4">
+    <NoChannelBanner :summary="alertSummary" />
     <ErrorState
       v-if="page.error.value"
       :inline="page.loaded.value"
