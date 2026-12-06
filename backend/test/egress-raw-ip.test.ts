@@ -307,6 +307,22 @@ describe('Raw IP egress: hold and resolve level', () => {
     },
   );
 
+  it.each(['kubernetes', 'server'] as const)(
+    '%s: the hold needs more than the threshold all along; the resolve level is for a firing alert',
+    async (k) => {
+      await setup(k);
+      const src = (n: number) => [
+        series(k === 'kubernetes' ? kube('orders') : proc('worker-1'), n),
+      ];
+      // One spike past the threshold, then 3 (past the resolve level) for the rest of the hold.
+      vm.raw = src(5);
+      await cycle(T0);
+      vm.raw = src(3);
+      for (let t = T0 + MIN; t <= T0 + HOLD + 5 * MIN; t += 5 * MIN) await cycle(t);
+      expect(await alerts()).toEqual([]);
+    },
+  );
+
   it('clear is optional and below the threshold', () => {
     expect(clearError({ op: '>', value: 4 })).toBeNull();
     expect(clearError({ op: '>', value: 4, clear: 1 })).toBeNull();

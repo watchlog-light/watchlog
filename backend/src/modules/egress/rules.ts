@@ -92,6 +92,21 @@ async function openFingerprints(ctx: EvalContext): Promise<Set<string>> {
   return new Set(rows.map((r) => r.fingerprint));
 }
 
+/**
+ * The rule's alerts that are firing (not pending): Raw IP egress's resolve level holds only
+ * these open. A pending alert still needs more than the threshold for the whole hold.
+ */
+async function firingFingerprints(ctx: EvalContext): Promise<Set<string>> {
+  const rows = await ctx.db
+    .selectFrom('alert_states')
+    .select('fingerprint')
+    .where('rule_id', '=', ctx.rule.id)
+    .where('cluster_id', '=', ctx.cluster.id)
+    .where('state', '=', 'firing')
+    .execute();
+  return new Set(rows.map((r) => r.fingerprint));
+}
+
 /** "New external destination" keeps one open alert per source (ADR-229): this fingerprint. */
 export const groupFingerprint = (s: SourceIdentity) => `egress-new:${sourceRef(s)}`;
 /** The most destinations an alert's details list (the newest); the count says how many. */
@@ -424,7 +439,7 @@ export async function foldRawIp(ctx: EvalContext): Promise<number> {
  * namespace × network × port, listing its sources as members. The largest 10-minute count of
  * the last 10 minutes is taken per source, and each source is judged on its own count (ADR-266):
  * a source is a member while its count is above the threshold, or above `condition.clear`
- * (RAW_IP_CLEAR) once the alert is open, so a count that wavers around the threshold is one
+ * (RAW_IP_CLEAR) once the alert fires, so a count that wavers around the threshold is one
  * alert. A new alert is held for the rule's for (RAW_IP_FOR_SECONDS by default); the alert's
  * count is its largest member's. Sources an expectation covers (ADR-186: one source, some
  * sources, a server's or namespace's, or every source) are left out; a group with none left
@@ -447,7 +462,7 @@ const rawIp: RuleEvaluator = {
     // The org's own cluster, read under withOrg by the engine (ADR-174).
     const [series, open, expected] = await Promise.all([
       victoria.query(authorisedScope(ctx.cluster.id), expr, ctx.now / 1000),
-      openFingerprints(ctx),
+      firingFingerprints(ctx),
       loadExpectations(ctx.db, ctx.rule.org_id, ctx.cluster.id),
     ]);
     const groups = new Map<
@@ -484,7 +499,8 @@ const rawIp: RuleEvaluator = {
     const out: Observation[] = [];
     for (const [fp, g] of groups) {
       // The rule is per source (ADR-266): a member is in the alert while its own count is past
-      // the threshold (past the resolve level once the alert is open). Summing the members
+      // the threshold (past the resolve level once the alert fires; while it is pending, every
+      // cycle of the hold needs more than the threshold). Summing the members
       // would keep a network that many sources touch now and then open for ever.
       const bar = { op: cond.op, value: open.has(fp) ? level : cond.value };
       const crossing = g.members.filter((m) => crosses(bar, m.connections));
