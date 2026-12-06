@@ -20,7 +20,10 @@ export interface Condition {
   value: number;
   /** A second threshold that raises the severity to critical. */
   critical?: number;
-  /** The resolve level (Raw IP egress): an open alert stays open while its value is beyond it. */
+  /**
+   * The resolve level (Raw IP egress, CPU throttling, ADR-270): a firing alert stays open while
+   * its value is beyond it.
+   */
   clear?: number;
 }
 

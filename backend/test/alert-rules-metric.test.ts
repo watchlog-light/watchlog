@@ -658,3 +658,91 @@ describe('server rules (ADR-208): trigger and resolve', () => {
     ]);
   });
 });
+
+// ADR-270: CPU throttling resolves below 12 %, about half its 25 % threshold, so throttling that
+// hovers around 25 % is one alert while it stays busy. Recorded on a Kubernetes cluster: one
+// container throttled 25–35 % with dips to 15–25 % fired 46 times in 14 days, 25 of them for
+// less than 30 minutes; with the resolve level, 7, each one 85 minutes or longer.
+describe('CPU throttling: the resolve level (ADR-270)', () => {
+  // 30 % throttled, a dip to 18 % (below the threshold, above the resolve level) from 20 to
+  // 27 min, 30 % again, idle (2 %) from 31 min.
+  const hovering = (t: number) =>
+    t < A + 20 * MIN ? 0.3 : t < A + 27 * MIN ? 0.18 : t < A + 31 * MIN ? 0.3 : 0.02;
+  // 30 % for 10 minutes only (pending, never firing), then 18 % to the end.
+  const short = (t: number) => (t < A + 10 * MIN ? 0.3 : 0.18);
+
+  const cases = [
+    {
+      key: 'k8s.container.throttling',
+      kind: 'kubernetes' as const,
+      fingerprint: 'pod:wl-test/Deployment/web:nginx',
+      series: async (share: (t: number) => number) => {
+        const labels = {
+          namespace: 'wl-test',
+          workload_kind: 'Deployment',
+          workload: 'web',
+          container: 'nginx',
+          pod: 'web-1',
+        };
+        await write('watchlog_container_cpu_seconds_total', labels, counter(() => 0.5));
+        await write('watchlog_container_cpu_throttled_seconds_total', labels, counter(share));
+      },
+    },
+    {
+      key: 'docker.container.throttling',
+      kind: 'server' as const,
+      fingerprint: 'docker:host-1/web',
+      series: async (share: (t: number) => number) => {
+        await write(
+          'watchlog_container_cpu_throttled_seconds_total',
+          { host: 'host-1', container: 'web' },
+          counter(share),
+        );
+      },
+    },
+    {
+      key: 'server.unit.throttling',
+      kind: 'server' as const,
+      fingerprint: 'unit:host-1/web.service',
+      series: async (share: (t: number) => number) => {
+        await write(
+          'watchlog_service_cpu_throttled_seconds_total',
+          { host: 'host-1', unit: 'web.service' },
+          counter(share),
+        );
+      },
+    },
+  ];
+
+  it.each(cases)(
+    '$key ($kind): a dip below 25 % but above 12 % keeps the firing alert open; idle resolves it',
+    async ({ key, kind, fingerprint, series }) => {
+      await setup(key, kind);
+      await series(hovering);
+      await evaluate(3, 17);
+      expect((await alerts()).map((a) => a.state)).toEqual(['pending']);
+      await evaluate(17.5, 19);
+      expect((await alerts()).map((a) => [a.state, a.fingerprint])).toEqual([
+        ['firing', fingerprint],
+      ]);
+      // The dip (18 %): still one firing alert, which a 25 % resolve level would have resolved.
+      await evaluate(19.5, 30);
+      expect((await alerts()).map((a) => a.state)).toEqual(['firing']);
+      expect((await alerts())[0]!.details).toMatchObject({ threshold: 0.25, clear: 0.12 });
+      // Idle from 31 min: resolved, and it was one alert all along.
+      await evaluate(30.5, 35);
+      expect((await alerts()).map((a) => a.state)).toEqual(['resolved']);
+    },
+  );
+
+  it.each(cases)(
+    '$key ($kind): the resolve level holds only a firing alert; 18 % never fires one',
+    async ({ key, kind, series }) => {
+      await setup(key, kind);
+      await series(short);
+      await evaluate(3, 35);
+      const rows = await ctx.db.selectFrom('alert_states').select(['state', 'fired_at']).execute();
+      expect(rows.every((r) => r.fired_at === null)).toBe(true);
+    },
+  );
+});

@@ -16,6 +16,11 @@ export interface ServiceAlertDefault {
   metric: string;
   condition: Condition;
   forSeconds: number;
+  /**
+   * Warning unless set. Critical is for a service that is down or losing data; work that runs
+   * long on purpose (a backup, a migration, a consumer that runs on a schedule) is a warning
+   * (ADR-270: the long query, blocked session, lost group and unconsumed queue rules).
+   */
   severity?: 'warning' | 'critical';
 }
 
@@ -100,7 +105,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'redis.stream.orphaned',
       condition: { op: '>', value: 0 },
       forSeconds: 120,
-      severity: 'critical',
     },
     {
       key: 'redis_client_buffer',
@@ -124,7 +128,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'postgres.query.longest',
       condition: { op: '>', value: 300 },
       forSeconds: 0,
-      severity: 'critical',
     },
     {
       key: 'postgres_replication_lag',
@@ -155,7 +158,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'postgres.blocked.longest',
       condition: { op: '>', value: 60 },
       forSeconds: 0,
-      severity: 'critical',
     },
     {
       key: 'postgres_long_transaction',
@@ -201,7 +203,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'mysql.query.longest',
       condition: { op: '>', value: 300 },
       forSeconds: 0,
-      severity: 'critical',
     },
     {
       key: 'mysql_replication_stopped',
@@ -232,7 +233,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'mysql.blocked.longest',
       condition: { op: '>', value: 60 },
       forSeconds: 0,
-      severity: 'critical',
     },
     {
       key: 'mysql_long_transaction',
@@ -452,7 +452,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'kafka.group.lost',
       condition: { op: '>', value: 0 },
       forSeconds: 300,
-      severity: 'critical',
     },
   ],
   rabbitmq: [
@@ -462,7 +461,6 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       metric: 'rabbitmq.queue.unconsumed',
       condition: { op: '>', value: 0 },
       forSeconds: 300,
-      severity: 'critical',
     },
     {
       key: 'rabbitmq_alarm',

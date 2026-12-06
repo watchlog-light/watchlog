@@ -65,17 +65,22 @@ export function fullIn(value: number, slopePerSecond: number) {
 /**
  * Runs a catalog expression with a scope as an instant query and returns the series
  * past the rule's thresholds. Only numbers from the rule reach the query, never text.
+ * With a resolve level (`condition.clear`, ADR-270) a series between it and the threshold
+ * is kept only when `held` says its alert is firing: a firing alert stays open until its
+ * value falls back past the resolve level, and nothing new opens below the threshold.
  */
 export async function queryThreshold(
   ctx: EvalContext,
   key: MetricKey,
   scope: QueryScope,
+  held?: (labels: Record<string, string>) => boolean,
 ): Promise<ThresholdHit[]> {
   if (!ctx.victoria) throw new Error('VictoriaMetrics is not configured');
   const cond = ctx.rule.condition;
   if (!validCondition(cond)) throw new Error('invalid condition');
   const { expr } = buildQuery(key, scope, STEP_S);
-  const thresholds = [cond.value, cond.critical ?? cond.value];
+  const clear = held && Number.isFinite(cond.clear) ? cond.clear : undefined;
+  const thresholds = [cond.value, cond.critical ?? cond.value, clear ?? cond.value];
   const bound = cond.op === '>' ? Math.min(...thresholds) : Math.max(...thresholds);
   const series = await ctx.victoria.query(
     // The org's own cluster, read under withOrg by the engine (ADR-174).
@@ -88,7 +93,9 @@ export async function queryThreshold(
     const v = s.points[0]?.[1];
     if (v === null || v === undefined) continue;
     const critical = cond.critical !== undefined && crosses(cond.op, v, cond.critical);
-    if (!critical && !crosses(cond.op, v, cond.value)) continue;
+    if (!critical && !crosses(cond.op, v, cond.value)) {
+      if (clear === undefined || !crosses(cond.op, v, clear) || !held!(s.labels)) continue;
+    }
     out.push({
       labels: s.labels,
       value: v,
@@ -127,7 +134,15 @@ export function metricRule(spec: MetricSpec): RuleEvaluator {
       const key = spec.metric[ctx.cluster.kind];
       if (!key) return [];
       const out: Observation[] = [];
-      const hits = await queryThreshold(ctx, key, {});
+      // A resolve level holds only alerts that are firing (not pending), as Raw IP's does.
+      const condition = ctx.rule.condition as unknown as Condition;
+      const firing = Number.isFinite(condition.clear) ? await firingFingerprints(ctx) : null;
+      const hits = await queryThreshold(
+        ctx,
+        key,
+        {},
+        firing ? (l) => firing.has(spec.scope(l)?.fingerprint ?? '') : undefined,
+      );
       if (spec.trend && hits.length) await addTrend(ctx, key, hits);
       for (const hit of hits) {
         const scope = spec.scope(hit.labels);
@@ -141,6 +156,7 @@ export function metricRule(spec: MetricSpec): RuleEvaluator {
             value: hit.value,
             threshold: cond.value,
             ...(cond.critical !== undefined ? { critical: cond.critical } : {}),
+            ...(cond.clear !== undefined ? { clear: cond.clear } : {}),
             forSeconds: ctx.rule.for_seconds,
             ...(hit.fullInSeconds !== undefined
               ? { fullInSeconds: hit.fullInSeconds, risePerHour: hit.risePerHour }
@@ -154,6 +170,18 @@ export function metricRule(spec: MetricSpec): RuleEvaluator {
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** The rule's firing alerts in this cluster, by fingerprint (a resolve level holds them). */
+async function firingFingerprints(ctx: EvalContext): Promise<Set<string>> {
+  const rows = await ctx.db
+    .selectFrom('alert_states')
+    .select('fingerprint')
+    .where('rule_id', '=', ctx.rule.id)
+    .where('cluster_id', '=', ctx.cluster.id)
+    .where('state', '=', 'firing')
+    .execute();
+  return new Set(rows.map((r) => r.fingerprint));
+}
 
 /** One alert per source and destination of failing connections. */
 function flowScope(l: Record<string, string>) {
@@ -270,7 +298,9 @@ export const METRIC_RULES: DefaultRule[] = [
     name: 'Container CPU throttling',
     severity: 'warning',
     forSeconds: 900,
-    condition: { op: '>', value: 0.25 },
+    // Resolves below 12 %, about half the threshold (ADR-270): throttling that hovers around
+    // 25 % is one alert while it stays busy, not one each time it dips.
+    condition: { op: '>', value: 0.25, clear: 0.12 },
     evaluator: metricRule({
       metric: { kubernetes: 'workload.container.cpu.throttled_share' },
       scope: (l) =>
@@ -296,7 +326,9 @@ export const METRIC_RULES: DefaultRule[] = [
     name: 'Docker container CPU throttling',
     severity: 'warning',
     forSeconds: 900,
-    condition: { op: '>', value: 0.25 },
+    // Resolves below 12 %, about half the threshold (ADR-270): throttling that hovers around
+    // 25 % is one alert while it stays busy, not one each time it dips.
+    condition: { op: '>', value: 0.25, clear: 0.12 },
     evaluator: metricRule({
       metric: { server: 'container.cpu.throttled_share' },
       scope: (l) =>
@@ -439,7 +471,9 @@ export const METRIC_RULES: DefaultRule[] = [
     name: 'Service CPU-throttled',
     severity: 'warning',
     forSeconds: 900,
-    condition: { op: '>', value: 0.25 },
+    // Resolves below 12 %, about half the threshold (ADR-270): throttling that hovers around
+    // 25 % is one alert while it stays busy, not one each time it dips.
+    condition: { op: '>', value: 0.25, clear: 0.12 },
     evaluator: metricRule({
       metric: { server: 'unit.cpu.throttled_share' },
       scope: (l) => unitScope(l),
