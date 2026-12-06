@@ -60,7 +60,9 @@ const SCOPES = {
 } as const;
 type ScopeKind =
   'cluster' | 'namespaces' | 'workload' | 'node' | 'labels' | 'host' | 'container' | 'service';
-const REMIND = [0, 3600, 14400, 86400] as const;
+/** Quiet alerts: how a rule reminds. Every 4 hours, once after 24 hours, or never. */
+type Reminder = 'repeat' | 'once' | 'never';
+const REMINDER_SECONDS: Record<Reminder, number> = { repeat: 14400, once: 86400, never: 0 };
 
 const form = reactive({
   name: '',
@@ -77,7 +79,9 @@ const form = reactive({
   forMinutes: 0,
   severity: 'warning' as 'warning' | 'critical',
   channelIds: [] as string[],
-  renotify: 14400,
+  // New rules: a warning reminds once after 24 hours (quiet alerts).
+  reminder: 'once' as Reminder,
+  renotify: 86400,
 });
 const showAdvanced = ref(false);
 const error = ref<string>();
@@ -155,7 +159,8 @@ function reset() {
     forMinutes: Math.round((r?.forSeconds ?? 300) / 60),
     severity: r?.severity ?? 'warning',
     channelIds: [...(r?.channelIds ?? props.channels.map((c) => c.id))],
-    renotify: r?.renotifySeconds ?? 14400,
+    reminder: r ? ruleReminder(r) : ('once' as Reminder),
+    renotify: r ? r.renotifySeconds : 86400,
     workload: s.workload ? { ...s.workload } : { namespace: '', kind: 'Deployment', name: '' },
   });
   form.everyOfType = !!s.serviceType;
@@ -318,6 +323,41 @@ const thresholds = computed(() =>
   conditionThresholds(condition() ?? null, (unit.value ?? 'count') as Unit, t),
 );
 
+// ---------------------------------------------------------------- reminders
+
+function ruleReminder(r: { renotifySeconds: number }): Reminder {
+  const given = (r as { reminder?: Reminder }).reminder;
+  if (given) return given;
+  return r.renotifySeconds === 0 ? 'never' : 'repeat';
+}
+/** The picker's value: a policy, or "custom" for a repeat with its own seconds. */
+const reminderValue = computed(() =>
+  form.reminder === 'repeat' && form.renotify !== REMINDER_SECONDS.repeat
+    ? 'custom'
+    : form.reminder,
+);
+const reminderOptions = computed(() => [
+  ...(['repeat', 'once', 'never'] as const).map((r) => ({
+    value: r,
+    label: t(`alerts.quiet.reminder.${r}`),
+  })),
+  ...(reminderValue.value === 'custom'
+    ? [
+        {
+          value: 'custom',
+          label: t('alerts.quiet.reminder.every', {
+            n: Math.round((form.renotify / 3600) * 10) / 10,
+          }),
+        },
+      ]
+    : []),
+]);
+function setReminder(v: string | null) {
+  if (v !== 'repeat' && v !== 'once' && v !== 'never') return;
+  form.reminder = v;
+  form.renotify = REMINDER_SECONDS[v];
+}
+
 // ---------------------------------------------------------------- save
 
 async function save() {
@@ -331,6 +371,7 @@ async function save() {
   try {
     const common = {
       forSeconds: Math.round(form.forMinutes * 60),
+      reminder: form.reminder,
       renotifySeconds: form.renotify,
       channelIds: form.channelIds,
       // Threshold rules have one model: warning, plus critical above its own threshold.
@@ -681,22 +722,17 @@ const ruleKeyId = computed(() => (props.rule?.ruleKey ?? '').replaceAll('.', '_'
                 testid="drawer-channels"
               />
               <div class="flex flex-wrap items-center gap-2 text-14">
-                <span class="text-text-muted">{{ $t('alerts.drawer.remind') }}</span>
+                <span class="text-text-muted">{{ $t('alerts.quiet.reminder.label') }}</span>
                 <ComboBox
-                  :model-value="String(form.renotify)"
-                  :options="
-                    REMIND.map((r) => ({
-                      value: String(r),
-                      label: $t(`alerts.drawer.remindOptions.${r}`),
-                    }))
-                  "
-                  :label="$t('alerts.drawer.remind')"
-                  class="w-36"
+                  :model-value="reminderValue"
+                  :options="reminderOptions"
+                  :label="$t('alerts.quiet.reminder.label')"
+                  class="w-48"
                   testid="drawer-remind"
-                  @update:model-value="form.renotify = Number($event ?? form.renotify)"
+                  @update:model-value="setReminder($event)"
                 />
-                <span class="text-text-muted">{{ $t('alerts.drawer.whileItLasts') }}</span>
               </div>
+              <p class="text-12 text-text-muted">{{ $t('alerts.quiet.reminder.help') }}</p>
             </div>
 
             <!-- PREVIEW -->

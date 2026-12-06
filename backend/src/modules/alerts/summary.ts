@@ -174,7 +174,7 @@ export async function buildSummary(
         title: t.title,
         why: t.why ?? '',
         severity: r.severity as 'warning' | 'critical',
-        firedAt: iso(r.fired_at),
+        firedAt: iso(r.fired_at) ?? from.toISOString(),
         rule: { id: r.rule_id, key: r.rule_key, name: r.rule_name },
         cluster: cluster(r),
         expectable: EXPECTABLE.has(r.rule_key ?? ''),
@@ -183,8 +183,8 @@ export async function buildSummary(
     resolvedThisWeek: resolved.map((r) => ({
       alertId: r.id,
       title: text(r).title,
-      firedAt: iso(r.fired_at),
-      resolvedAt: iso(r.resolved_at),
+      firedAt: iso(r.fired_at) ?? from.toISOString(),
+      resolvedAt: iso(r.resolved_at)!,
       cluster: cluster(r),
     })),
   };

@@ -1,6 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { BellOff, Check, Clock, PauseCircle, Repeat, X } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
+
+import {
+  channelWords,
+  dayMonth,
+  isMerged,
+  membersShown,
+  type QuietAlert,
+} from '@/lib/quiet-alerts';
 import type { Alert } from '@watchlog/api-types';
 import { computed } from 'vue';
 import TonePill from '@/components/kube/TonePill.vue';
@@ -11,7 +20,22 @@ import SilenceMenu from './SilenceMenu.vue';
 // One alert (alerts redesign item 7): severity, what is wrong, where, why, how long,
 // whether each channel got it, and Silence / Open.
 const props = defineProps<{ alert: Alert; canSilence: boolean }>();
-const emit = defineEmits<{ silenced: []; custom: [alert: Alert] }>();
+const emit = defineEmits<{ silenced: []; custom: [alert: Alert]; expected: [alert: QuietAlert] }>();
+const { t } = useI18n();
+// Quiet alerts: merged members, quiet since, the critical reminder, the messages sent.
+const q = computed(() => props.alert as QuietAlert);
+const merged = computed(() => isMerged(q.value));
+const shown = computed(() => membersShown(q.value));
+const hours = computed(() => Math.round((q.value.renotifySeconds ?? 14_400) / 3600));
+const sent = computed(() => {
+  const n = q.value.messagesSent;
+  if (n === undefined) return null;
+  const channels = channelWords(q.value.messageChannels ?? [], (c) =>
+    t(`alerts.quiet.channel.${c}`, c),
+  );
+  return t('alerts.quiet.messages', { n, channels }, n);
+});
+const firingNow = computed(() => props.alert.state === 'firing');
 const scope = computed(() => alertScope(props.alert));
 const ICON = { ok: Check, critical: X, neutral: Clock } as const;
 const TONE = {
@@ -44,7 +68,23 @@ const TONE = {
       >
         {{ alert.title }}
       </RouterLink>
-      <p class="truncate text-13 text-text-muted" data-testid="alert-where">
+      <p v-if="merged" class="truncate text-13 text-text-muted" data-testid="alert-where">
+        {{
+          alert.labels.namespace
+            ? $t('alerts.quiet.members.namespace', { namespace: '' }).trim()
+            : $t('alerts.quiet.members.server', { node: '' }).trim()
+        }}
+        <code class="font-mono text-12 text-text">{{
+          alert.labels.namespace ?? alert.labels.node
+        }}</code>
+        ·
+        {{
+          shown.more > 0
+            ? $t('alerts.quiet.members.more', { names: shown.names, n: shown.more })
+            : shown.names
+        }}
+      </p>
+      <p v-else class="truncate text-13 text-text-muted" data-testid="alert-where">
         {{
           scope.type
             ? $t('alerts.scopeKind.serviceOf', { type: scope.type })
@@ -64,9 +104,35 @@ const TONE = {
         {{ alert.why }}
       </p>
       <p
-        v-if="alert.silenced || alert.flapping || alert.held"
+        v-if="
+          alert.silenced ||
+          alert.flapping ||
+          alert.held ||
+          (firingNow && (q.quietSince || alert.severity === 'critical'))
+        "
         class="mt-1 flex flex-wrap gap-3 text-12 text-text-muted"
       >
+        <span
+          v-if="firingNow && q.quietSince"
+          class="inline-flex items-center gap-1"
+          data-testid="quiet-mark"
+        >
+          <BellOff class="size-3.5" aria-hidden="true" />{{
+            $t('alerts.quiet.quietSince', { date: dayMonth(q.quietSince) })
+          }}
+        </span>
+        <span
+          v-else-if="firingNow && alert.severity === 'critical' && q.reminder"
+          class="inline-flex items-center gap-1"
+          data-testid="critical-repeat"
+        >
+          <Clock class="size-3.5" aria-hidden="true" />{{
+            $t('alerts.quiet.criticalRepeat', {
+              hours: $t('alerts.quiet.hours', { n: hours }, hours),
+            })
+          }}
+        </span>
+        <span v-if="firingNow && (q.quietSince || q.reminder)">{{ alert.rule.name }}</span>
         <span v-if="alert.silenced" class="inline-flex items-center gap-1" data-testid="silenced">
           <BellOff class="size-3.5" aria-hidden="true" />{{ $t('alerts.silenced') }}
         </span>
@@ -81,6 +147,9 @@ const TONE = {
     </div>
     <div class="flex flex-col items-start gap-1.5 sm:items-end sm:text-right">
       <span class="font-mono text-12 text-text-muted tabular">{{ since(alert.startedAt) }}</span>
+      <span v-if="sent" class="text-12 text-text-muted" data-testid="messages-sent">{{
+        sent
+      }}</span>
       <ul
         v-if="alert.deliveries.length"
         class="flex flex-wrap gap-2 text-12"
@@ -100,6 +169,15 @@ const TONE = {
         </li>
       </ul>
       <div class="flex items-center gap-1.5">
+        <button
+          v-if="canSilence && firingNow && q.expectable"
+          type="button"
+          class="inline-flex h-7 items-center rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 text-text hover:bg-surface-3 max-lg:h-11 max-lg:px-3.5 max-lg:text-13"
+          data-testid="mark-expected"
+          @click="emit('expected', q)"
+        >
+          {{ $t('alerts.quiet.expected') }}
+        </button>
         <SilenceMenu
           v-if="canSilence && !alert.silenced && alert.state !== 'resolved'"
           :alert="alert"

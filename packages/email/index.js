@@ -45,6 +45,7 @@ const C = {
   causeBg: '#f0fdf4',
   causeBorder: '#bbf7d0',
   causeBar: '#16a34a',
+  btn2Border: '#d1d5db',
 };
 
 /** HTML-escapes text for an element or an attribute. */
@@ -145,8 +146,52 @@ function listBlock(list) {
   return `<tr><td class="wl-body" style="padding:12px 0 0;font:16px/1.6 ${FONT};color:${C.body}"><${tag} style="margin:0;padding-left:22px">${items}</${tag}></td></tr>`;
 }
 
-function buttonBlock(b, url) {
-  return `<tr><td style="padding:24px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="wl-btn" style="border-radius:9px;background:${C.button}"><a href="${escapeHtml(url)}" class="wl-btn-a" style="display:inline-block;padding:12px 24px;font:600 16px/20px ${FONT};color:#ffffff;text-decoration:none;border-radius:9px">${esc(b.label)}</a></td></tr></table></td></tr>`;
+function buttonBlock(b, url, second) {
+  const two = second
+    ? `<td width="10" style="width:10px">&nbsp;</td><td class="wl-btn2" style="border-radius:9px;background:${C.card};border:1px solid ${C.btn2Border}"><a href="${escapeHtml(second.url)}" class="wl-btn2-a wl-title" style="display:inline-block;padding:11px 22px;font:600 16px/20px ${FONT};color:${C.title};text-decoration:none;border-radius:9px">${esc(second.label)}</a></td>`
+    : '';
+  return `<tr><td style="padding:24px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="wl-btn" style="border-radius:9px;background:${C.button}"><a href="${escapeHtml(url)}" class="wl-btn-a" style="display:inline-block;padding:12px 24px;font:600 16px/20px ${FONT};color:#ffffff;text-decoration:none;border-radius:9px">${esc(b.label)}</a></td>${two}</tr></table></td></tr>`;
+}
+
+function nextBlock(n) {
+  return `<tr><td style="padding:20px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-aside" style="background:${C.footer};border:1px solid ${C.border};border-radius:10px;border-collapse:separate"><tr><td style="padding:14px 16px">
+<div class="wl-aside-label" style="font:700 11px/1.4 ${FONT};letter-spacing:0.08em;text-transform:uppercase;color:${C.muted}">${esc(n.label)}</div>
+<div class="wl-body" style="padding-top:4px;font:15px/1.6 ${FONT};color:${C.body}">${esc(n.text)}</div></td></tr></table></td></tr>`;
+}
+
+function cardBlock(c) {
+  const k = c.badge ? (KINDS[c.badge.kind] ?? KINDS.warning) : null;
+  const head =
+    c.badge || c.meta
+      ? `<div style="padding-bottom:8px">${
+          c.badge
+            ? `<span class="wl-badge-${c.badge.kind}" style="display:inline-block;font:700 11px/14px ${FONT};letter-spacing:0.06em;text-transform:uppercase;padding:3px 8px;border-radius:5px;background:${k.badgeBg};color:${k.badgeFg}">${esc(c.badge.text)}</span>`
+            : ''
+        }${c.meta ? `<span class="wl-muted" style="font:13px/14px ${FONT};color:${C.muted};padding-left:${c.badge ? 8 : 0}px">${esc(c.meta)}</span>` : ''}</div>`
+      : '';
+  const links = (c.links ?? [])
+    .map((l) => ({ label: l.label, url: safeUrl(l.url) }))
+    .filter((l) => l.url)
+    .map(
+      (l) =>
+        `<a href="${escapeHtml(l.url)}" class="wl-link" style="color:${C.link};font-weight:600">${esc(l.label)}</a>`,
+    )
+    .join(`<span class="wl-muted" style="color:${C.muted}">&nbsp;&middot;&nbsp;</span>`);
+  return `<tr><td style="padding:10px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-cardbox" style="border:1px solid ${C.border};border-radius:10px;border-collapse:separate"><tr><td style="padding:14px 16px">${head}
+<div class="wl-title" style="font:600 15px/1.45 ${FONT};color:${C.title}">${esc(c.title)}</div>${
+    c.text
+      ? `<div class="wl-body" style="padding-top:6px;font:14px/1.55 ${FONT};color:${C.body}">${esc(c.text)}</div>`
+      : ''
+  }${links ? `<div style="padding-top:10px;font:14px/1.5 ${FONT}">${links}</div>` : ''}</td></tr></table></td></tr>`;
+}
+
+function sectionBlock(s) {
+  const rows = [
+    `<tr><td class="wl-muted" style="padding:20px 0 0;font:700 12px/1.4 ${FONT};letter-spacing:0.08em;text-transform:uppercase;color:${C.muted}">${esc(s.label)}</td></tr>`,
+  ];
+  (s.cards ?? []).forEach((c) => rows.push(cardBlock(c)));
+  (s.text ?? []).forEach((t) => rows.push(para(t, 15, C.body, 'wl-body', 8)));
+  return rows.join('\n');
 }
 
 const DARK = `
@@ -156,7 +201,7 @@ const DARK = `
 .wl-body{color:#c9cdd2!important}
 .wl-muted{color:#a8aeb5!important}
 .wl-line{border-color:#22262b!important}
-.wl-box{border-color:#2a2e34!important}
+.wl-box,.wl-cardbox{border-color:#2a2e34!important}
 .wl-code{background:#1d2126!important;border-color:#2a2e34!important}
 .wl-foot{background:#111317!important;border-color:#2a2e34!important;color:#a8aeb5!important}
 .wl-link,.wl-foot a{color:#4ade80!important}
@@ -164,6 +209,8 @@ const DARK = `
 .wl-cause-label{color:#4ade80!important}
 .wl-aside{background:#1a1d21!important;border-color:#2a2e34!important}
 .wl-aside-label{color:#a8aeb5!important}
+.wl-btn2{background:#15181c!important;border-color:#3a3f46!important}
+.wl-btn2-a{color:#e8eaed!important}
 .wl-badge-critical{background:#3b1212!important;color:#fca5a5!important}
 .wl-badge-warning,.wl-badge-billing{background:#3a2a0b!important;color:#fcd34d!important}
 .wl-badge-account,.wl-badge-resolved{background:#0f2a18!important;color:#86efac!important}
@@ -191,9 +238,15 @@ function html(spec) {
   if (spec.cause) rows.push(causeBlock(spec.cause, 'cause'));
   if (spec.aside) rows.push(causeBlock(spec.aside, 'aside'));
   if (spec.list?.items?.length) rows.push(listBlock(spec.list));
+  (spec.sections ?? []).forEach((s) => rows.push(sectionBlock(s)));
   (spec.after ?? []).forEach((p) => rows.push(para(p)));
   const url = spec.button ? safeUrl(spec.button.url) : null;
-  if (spec.button && url) rows.push(buttonBlock(spec.button, url));
+  const url2 = spec.secondary ? safeUrl(spec.secondary.url) : null;
+  if (spec.button && url) {
+    rows.push(
+      buttonBlock(spec.button, url, url2 ? { label: spec.secondary.label, url: url2 } : null),
+    );
+  }
   (spec.note ?? []).forEach((p, i) =>
     rows.push(para(p, 13, C.muted, 'wl-muted', i === 0 ? (url ? 16 : 20) : 8)),
   );
@@ -202,6 +255,7 @@ function html(spec) {
       `<tr><td class="wl-muted" style="padding:8px 0 0;font:12px/1.6 ${FONT};color:${C.muted};word-break:break-all">Button not working? Copy this link: <a href="${escapeHtml(url)}" class="wl-link" style="color:${C.link}">${escapeHtml(url)}</a></td></tr>`,
     );
   }
+  if (spec.next) rows.push(nextBlock(spec.next));
   if (spec.signature) rows.push(para(spec.signature, 16, C.body, 'wl-body', 20));
 
   const footer = [esc(spec.footer.why)];
@@ -331,10 +385,33 @@ function text(spec) {
         .join('\n'),
     );
   }
+  for (const s of spec.sections ?? []) {
+    const lines = [line(s.label).toUpperCase()];
+    for (const c of s.cards ?? []) {
+      const head = [c.badge ? line(c.badge.text).toUpperCase() : null, c.meta ? line(c.meta) : null]
+        .filter(Boolean)
+        .join(' · ');
+      lines.push(
+        '',
+        ...(head ? [`- ${head}`] : []),
+        wrap(line(c.title), 72, '  ').replace(/^ {2}/, head ? '  ' : '- '),
+        ...(c.text ? [wrap(c.text, 72, '  ')] : []),
+        ...(c.links ?? [])
+          .map((l) => ({ label: l.label, url: safeUrl(l.url) }))
+          .filter((l) => l.url)
+          .map((l) => `  ${line(l.label)}: ${l.url}`),
+      );
+    }
+    for (const t of s.text ?? []) lines.push(wrap(t));
+    blocks.push(lines.join('\n'));
+  }
   for (const p of spec.after ?? []) blocks.push(wrap(p));
   const url = spec.button ? safeUrl(spec.button.url) : null;
   if (spec.button && url) blocks.push(`${line(spec.button.label)}:\n${url}`);
+  const url2 = spec.secondary ? safeUrl(spec.secondary.url) : null;
+  if (spec.button && url && url2) blocks.push(`${line(spec.secondary.label)}:\n${url2}`);
   for (const p of spec.note ?? []) blocks.push(wrap(p));
+  if (spec.next) blocks.push(wrap(`${line(spec.next.label)}: ${line(spec.next.text)}`));
   if (spec.signature) blocks.push(line(spec.signature));
   const foot = [wrap(spec.footer.why)];
   if (spec.footer.manage) foot.push(wrap(spec.footer.manage));

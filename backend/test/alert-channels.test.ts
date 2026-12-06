@@ -256,14 +256,16 @@ describe('delivery to all four channels', () => {
         },
     );
     expect(s.map((b) => b.attachments[0]!.color)).toEqual(['danger', 'good']);
-    expect(s[0]!.attachments[0]!.blocks[1]!.text!.text).toContain(
-      `<${PUBLIC_URL}/pods/wl-test/web-1?cluster=`,
+    // Quiet alerts: one alert's message links to the alert itself, with the message's id (m=).
+    expect(JSON.stringify(s[0])).toMatch(
+      new RegExp(`${PUBLIC_URL}/alerts/[0-9a-f-]+\\?m=[0-9a-f-]+`),
     );
     // Telegram: HTML to the bound chat.
     const t = telegram.map((r) => r.json as { chat_id: number; text: string; parse_mode: string });
     expect(t[0]).toMatchObject({ chat_id: 4242, parse_mode: 'HTML' });
-    expect(t[0]!.text).toContain('<b>🔴 CRITICAL · Pod CrashLoopBackOff</b>');
-    expect(t[1]!.text).toContain('✅ RESOLVED');
+    expect(t[0]!.text).toContain('<b>CRITICAL · FIRING</b>\n<b>Pod CrashLoopBackOff</b>');
+    expect(t[0]!.text).toContain('Next: a reminder every 4 hours until it resolves.');
+    expect(t[1]!.text).toContain('<b>RESOLVED</b>');
     // Webhook: versioned JSON, signed, with the notification id as idempotency key.
     const w = webhook[0]!;
     const sig = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(w.headers['x-watchlog-signature']))!;
@@ -287,7 +289,7 @@ describe('delivery to all four channels', () => {
       '[Critical] Pod CrashLoopBackOff in prod',
       '[Resolved] Pod CrashLoopBackOff in prod',
     ]);
-    expect(await mailpitText(mails[0]!.ID)).toContain('main: Error (exit 1), 6 restarts');
+    expect(await mailpitText(mails[0]!.ID)).toContain('Now:   Main: Error (exit 1), 6 restarts');
     // The resolve threads under the firing email (ADR-220), and both are multipart.
     const head = async (id: string) =>
       (await (await fetch(`${TEST_MAILPIT_URL}/api/v1/message/${id}/headers`)).json()) as Record<

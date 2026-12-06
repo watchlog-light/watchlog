@@ -1,0 +1,35 @@
+Subject: [Weekly summary] 2 alerts are still open in acme-fleet
+
+WEEKLY SUMMARY
+2 alerts are still open in acme-fleet
+
+16 Nov to 22 Nov: 3 alerts fired, 1 resolved, 2 are still open. You got
+5 messages about them.
+
+STILL OPEN
+
+- WARNING · open 18 days
+  11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address
+  About 74 connections in 10 min from each · no DNS name behind it.
+  Open: https://cloud.watchlog.example/alerts/a5?m=n2
+  It’s expected: https://cloud.watchlog.example/alerts/a5?expected=1&m=n2
+
+- WARNING · open 19 days
+  backup.service keeps failing
+  38 failed runs since 3 Nov · last run failed 02:14 UTC · resolves on
+  the next successful run.
+  Open: https://cloud.watchlog.example/alerts/a6?m=n2
+  Silence: https://cloud.watchlog.example/alerts/a6?silence=1&m=n2
+
+RESOLVED THIS WEEK
+Disk on web-01 above 85%: fired on Tuesday, resolved after 3 hours.
+
+Open Alerts:
+https://cloud.watchlog.example/alerts?m=n2
+
+-- 
+You got this because this address is an alert channel for acme-fleet.
+Sent on Mondays at 09:00 (UTC) while a warning stays open. Critical
+alerts are never held for this summary.
+Turn it off in Settings › Alert channels.
+WatchLog Cloud · https://watchlog.io

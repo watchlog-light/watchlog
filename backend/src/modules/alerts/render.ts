@@ -3,7 +3,7 @@
 // on a phone, with the same words as the web. One renderer builds the parts; each
 // channel lays them out.
 import { MAX_ITEMS, type MessageItem, type MessagePayload } from './outbox.js';
-import { alertText } from './text.js';
+import { alertText, egressMembers, membersLine } from './text.js';
 import { ANOMALY_RULE_KEY } from '../anomaly/exclusion.js';
 
 export interface RenderedItem {
@@ -24,6 +24,16 @@ export interface RenderedItem {
    */
   cause: string | null;
   link: string | null;
+  /** The alert's own page: "Open the alert" (quiet alerts), with `m=`. */
+  alertLink: string | null;
+  /** `/alerts/<id>?expected=1&m=…` when an expectation is possible, else null. */
+  expectedLink: string | null;
+  /** An egress alert's destination: "203.0.113.0/24, port 80 · no DNS name behind it". */
+  destination: string | null;
+  /** "Expected? Mark it once, and this rule stays quiet for these process groups and …". */
+  expectedNote: string | null;
+  /** The chat's place line: "acme-fleet · since 22:03 UTC", after the thing when the title lacks it. */
+  place: string;
 }
 
 export interface RenderedMessage {
@@ -43,6 +53,108 @@ export interface RenderedMessage {
   alertsLink: string | null;
   /** Plain text: title, lines, links. */
   text: string;
+  /** "Warning · firing", "Warning · still firing · only reminder", "Resolved". */
+  badge: string;
+  /** What happens next (quiet alerts): the email's box; null without a reminder policy. */
+  next: string | null;
+  /** The chat's short line: "Next: one reminder in 24 hours, then the weekly summary." */
+  nextShort: string | null;
+  /** A quiet-alerts message (its payload has a reminder policy): the chat's new layout. */
+  quiet: boolean;
+}
+
+export interface RenderOptions {
+  /** The notification row's id: every link carries it as `m=` (opened from a message). */
+  m?: string;
+}
+
+/** Adds `m=<notification id>` to a dashboard link. */
+export function withM(url: string | null, m: string | undefined): string | null {
+  if (!url || !m) return url;
+  const hash = url.indexOf('#');
+  const head = hash >= 0 ? url.slice(0, hash) : url;
+  const tail = hash >= 0 ? url.slice(hash) : '';
+  return `${head}${head.includes('?') ? '&' : '?'}m=${encodeURIComponent(m)}${tail}`;
+}
+
+const trimBase = (b: string) => b.replace(/\/+$/, '');
+
+/** "4 hours", "24 hours", "1 hour", "30 minutes". */
+export function everyWords(seconds: number): string {
+  const min = Math.max(1, Math.round(seconds / 60));
+  if (min % 60 !== 0) return `${min} minutes`;
+  const h = min / 60;
+  return h === 1 ? '1 hour' : `${h} hours`;
+}
+
+/**
+ * What happens next (quiet alerts), by the rule's effective reminder policy: the email's box
+ * and the chat's short line. Null on a resolve, a flap, a test or without a policy.
+ */
+export function nextWords(
+  p: MessagePayload,
+  expectable: boolean,
+): { text: string; short: string } | null {
+  const r = p.reminder;
+  if (!r || (p.kind !== 'firing' && p.kind !== 'escalated' && p.kind !== 'renotify')) return null;
+  const every = everyWords(r.everySeconds);
+  const resolves = 'You get one message when it resolves.';
+  if (p.kind === 'renotify') {
+    if (p.onlyReminder || r.policy !== 'repeat') {
+      return {
+        text: expectable
+          ? 'No more messages about this alert. It stays in your weekly summary until it resolves or you mark it expected. If it gets worse (a new destination, or a critical rule), you are told at once.'
+          : 'No more messages about this alert. It stays in your weekly summary until it resolves. If it turns critical, you are told at once.',
+        short: 'Next: no more reminders; it stays in the weekly summary.',
+      };
+    }
+    return {
+      text: `Another reminder in ${every} if it is still firing. ${resolves}`,
+      short: `Next: another reminder in ${every} until it resolves.`,
+    };
+  }
+  if (r.policy === 'once') {
+    return {
+      text: `One reminder in ${every} if it is still firing. After that it is listed in your weekly summary, with no more messages of its own. ${resolves}`,
+      short: `Next: one reminder in ${every}, then the weekly summary.`,
+    };
+  }
+  if (r.policy === 'never') {
+    return {
+      text: `No reminders. While it is firing it is listed in your weekly summary, with no messages of its own. ${resolves}`,
+      short: 'Next: no reminders; it is listed in the weekly summary.',
+    };
+  }
+  return {
+    text: `${p.severity === 'critical' ? 'A critical alert is never held for the weekly summary: a' : 'A'} reminder every ${every} while it is still firing. ${resolves}`,
+    short: `Next: a reminder every ${every} until it resolves.`,
+  };
+}
+
+/** "Warning · firing" and the others: the email's badge, the chat's first line. */
+export function badgeWords(p: { kind: string; severity: string; onlyReminder?: true }): string {
+  const sev = p.severity === 'critical' ? 'Critical' : 'Warning';
+  switch (p.kind) {
+    case 'firing':
+      return `${sev} · firing`;
+    case 'escalated':
+      return `${sev} · escalated`;
+    case 'renotify':
+      return p.onlyReminder ? `${sev} · still firing · only reminder` : `${sev} · still firing`;
+    case 'flapping':
+      return `${sev} · flapping`;
+    case 'resolved':
+      return 'Resolved';
+    case 'summary':
+      return 'Weekly summary';
+    default:
+      return 'Test';
+  }
+}
+
+/** A singular noun for one egress source: "process group", "service", "workload". */
+function sourceNoun(l: Record<string, string>): string {
+  return egressMembers({ members: [{ labels: l }], memberCount: 1 }).noun;
 }
 
 const HEADER: Record<MessagePayload['kind'], (sev: string) => string> = {
@@ -97,7 +209,15 @@ export function serverWorkloadLabels(l: Record<string, string>): Record<string, 
   return l;
 }
 
-export function where(labels: Record<string, string>): string {
+export function where(labels: Record<string, string>, details?: Record<string, unknown>): string {
+  // A merged Raw IP egress alert (quiet alerts): the server or namespace and its members.
+  const g = details ? egressMembers(details) : null;
+  if (g && g.count > 1) {
+    const place = labels.namespace
+      ? `namespace ${labels.namespace}`
+      : (labels.node ?? labels.compose_project ?? '');
+    return `${place ? `${place} › ` : ''}${membersLine(g)} (${g.noun})`;
+  }
   const l = serverWorkloadLabels(labels);
   // A network device and its port (ADR-233).
   if (l.device_id) return l.port ? `${l.device} · ${l.port}` : (l.device ?? l.device_id);
@@ -231,8 +351,13 @@ export function egressLink(base: string, l: Record<string, string>, clusterId: s
   return `${base.replace(/\/+$/, '')}/egress?${q.toString()}`;
 }
 
-export function renderMessage(p: MessagePayload, publicUrl?: string): RenderedMessage {
+export function renderMessage(
+  p: MessagePayload,
+  publicUrl?: string,
+  opts: RenderOptions = {},
+): RenderedMessage {
   const at = Date.parse(p.at);
+  const m = opts.m;
   const items = p.items.map((it): RenderedItem => {
     const text = alertText({
       ruleKey: p.rule.key,
@@ -243,7 +368,7 @@ export function renderMessage(p: MessagePayload, publicUrl?: string): RenderedMe
       cluster: p.cluster,
       now: at,
     });
-    const w = where(it.labels);
+    const w = where(it.labels, it.details);
     const when =
       p.kind === 'resolved' && it.resolvedAt
         ? `after ${duration(Date.parse(it.resolvedAt) - Date.parse(it.firedAt ?? it.startedAt))}`
@@ -257,7 +382,15 @@ export function renderMessage(p: MessagePayload, publicUrl?: string): RenderedMe
           : null,
       where: w,
       context: [w, `cluster ${p.cluster.name}`, when].join(' · '),
-      link: link(publicUrl, it, p.cluster, p.rule.key),
+      link: withM(link(publicUrl, it, p.cluster, p.rule.key), m),
+      ...quietParts(p, it, publicUrl, m),
+      place: [
+        egressMembers(it.details).count > 1 ? null : w,
+        p.cluster.name,
+        p.kind === 'resolved' && it.resolvedAt ? when : `since ${hhmm(it.startedAt)}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     };
   });
   const single = p.total === 1 && items.length === 1;
@@ -266,7 +399,10 @@ export function renderMessage(p: MessagePayload, publicUrl?: string): RenderedMe
   const rest = p.total - Math.min(p.items.length, MAX_ITEMS);
   const more = rest > 0 ? `and ${rest} more` : null;
   const alertsLink = publicUrl
-    ? `${publicUrl.replace(/\/+$/, '')}/alerts?rule=${encodeURIComponent(p.rule.id)}&cluster=${encodeURIComponent(p.cluster.id)}`
+    ? withM(
+        `${trimBase(publicUrl)}/alerts?rule=${encodeURIComponent(p.rule.id)}&cluster=${encodeURIComponent(p.cluster.id)}`,
+        m,
+      )
     : null;
   const subject = `[${subjectTag(p)}] ${subjectStem(p, single ? items[0]!.title : null)}`;
   const lines = [title];
@@ -279,7 +415,59 @@ export function renderMessage(p: MessagePayload, publicUrl?: string): RenderedMe
     if (it.link) lines.push(it.link);
   }
   if (more) lines.push('', alertsLink ? `${more}: ${alertsLink}` : more);
-  return { title, subject, single, items, more, alertsLink, text: lines.join('\n') };
+  const next = single ? nextWords(p, items[0]!.expectedLink !== null) : null;
+  if (next) lines.push('', next.short);
+  return {
+    title,
+    subject,
+    single,
+    items,
+    more,
+    alertsLink,
+    text: lines.join('\n'),
+    badge: badgeWords(p),
+    next: next?.text ?? null,
+    nextShort: next?.short ?? null,
+    quiet: !!p.reminder,
+  };
+}
+
+/** The quiet-alerts parts of one item: its page, "It's expected", the destination. */
+function quietParts(
+  p: MessagePayload,
+  it: MessageItem,
+  publicUrl: string | undefined,
+  m: string | undefined,
+): Pick<RenderedItem, 'alertLink' | 'expectedLink' | 'destination' | 'expectedNote'> {
+  const real = p.kind !== 'test' && it.alertId && it.alertId !== 'test';
+  const page =
+    publicUrl && real ? `${trimBase(publicUrl)}/alerts/${encodeURIComponent(it.alertId)}` : null;
+  const expectable = !!it.expectable && p.kind !== 'resolved' && page !== null;
+  const d = it.details;
+  const dest =
+    typeof d.destination === 'string' && d.destination ? d.destination : it.labels.destination;
+  const port = typeof d.port === 'number' ? d.port : it.labels.port ? Number(it.labels.port) : null;
+  let destination: string | null = null;
+  if (dest && p.rule.key?.startsWith('egress.')) {
+    destination = [
+      port ? `${dest}, port ${port}` : dest,
+      p.rule.key === 'egress.raw_ip' ? 'no DNS name behind it' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  let expectedNote: string | null = null;
+  if (expectable) {
+    const g = egressMembers(d);
+    const these = g.count > 1 ? `these ${g.noun}` : `this ${sourceNoun(it.labels)}`;
+    expectedNote = `Expected? Mark it once, and this rule stays quiet for ${these} and this destination.`;
+  }
+  return {
+    alertLink: withM(page, m),
+    expectedLink: expectable ? withM(`${page}?expected=1`, m) : null,
+    destination,
+    expectedNote,
+  };
 }
 
 /** "in prod" for a cluster, "on app-1" for a server's alert, "in acme-servers" otherwise. */
@@ -333,53 +521,130 @@ export function testPayload(
 
 // ---------------------------------------------------------------- Weekly summary
 
-/** The weekly summary (quiet alerts): one per people channel, Mondays, in UTC. */
+/** The weekly summary's payload (quiet alerts; `notifications.kind = 'summary'`). */
 export interface SummaryPayload {
   version: 1;
   kind: 'summary';
   org: { id: string; name: string };
   from: string;
   to: string;
-  timeZone: 'UTC';
+  timeZone: string;
   fired: number;
   resolved: number;
   messagesSent: number;
   open: {
     alertId: string;
     title: string;
-    why: string;
+    why: string | null;
     severity: 'warning' | 'critical';
-    firedAt: string | null;
+    firedAt: string;
     rule: { id: string; key: string | null; name: string };
     cluster: { id: string; name: string; kind: string };
-    expectable: boolean;
+    expectable?: boolean;
   }[];
   resolvedThisWeek: {
     alertId: string;
     title: string;
-    firedAt: string | null;
-    resolvedAt: string | null;
-    cluster: { id: string; name: string; kind: string };
+    firedAt: string;
+    resolvedAt: string;
+    cluster?: { id: string; name: string; kind: string } | null;
   }[];
 }
 
-/** A minimal plain-text rendering of the weekly summary (the designed one replaces it). */
+export interface RenderedSummaryItem {
+  alertId: string;
+  severity: 'warning' | 'critical';
+  title: string;
+  why: string | null;
+  /** "open 18 days" */
+  age: string;
+  link: string | null;
+  /** "It's expected" (expectable) or "Silence": the second link. */
+  second: { label: string; url: string } | null;
+}
+
+export interface RenderedSummary {
+  subject: string;
+  /** "2 alerts are still open in acme-fleet" */
+  title: string;
+  /** "30 Nov to 6 Dec: 3 alerts fired, 1 resolved, 2 are still open. You got 5 messages about them." */
+  intro: string;
+  open: RenderedSummaryItem[];
+  /** "Disk on web-01 above 85%: fired on Tuesday, resolved after 3 hours." */
+  resolved: string[];
+  /** The Alerts page, with `m=`. */
+  alertsLink: string | null;
+  /** "Sent on Mondays at 09:00 (UTC) while a warning stays open. …" */
+  footer: string;
+  text: string;
+}
+
+const DAY_MONTH = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
+
+function days(ms: number): string {
+  const d = Math.max(0, Math.floor(ms / 86_400_000));
+  if (d >= 1) return d === 1 ? '1 day' : `${d} days`;
+  const h = Math.max(1, Math.round(ms / 3_600_000));
+  return h === 1 ? '1 hour' : `${h} hours`;
+}
+
+const plural = (n: number, one: string, many: string) =>
+  (n === 1 ? one : many).replace('{n}', String(n));
+
+/** The weekly summary's words (quiet alerts): what is still open, what resolved, the links. */
 export function renderSummary(
   p: SummaryPayload,
   publicUrl?: string,
-  opts: { m?: string } = {},
-): { subject: string; text: string } {
-  const base = (publicUrl ?? '').replace(/\/$/, '');
-  const m = opts.m ? `?m=${opts.m}` : '';
-  const lines = [
-    `WatchLog weekly summary for ${p.org.name}`,
-    `${p.from.slice(0, 10)} to ${p.to.slice(0, 10)} (UTC)`,
-    `${p.fired} fired, ${p.resolved} resolved, ${p.messagesSent} messages sent`,
-    '',
-    `Still open, quiet (${p.open.length}):`,
-    ...p.open.map(
-      (a) => `- ${a.title} (${a.cluster.name})${base ? ` ${base}/alerts/${a.alertId}${m}` : ''}`,
-    ),
-  ];
-  return { subject: `WatchLog weekly summary: ${p.open.length} open`, text: lines.join('\n') };
+  opts: RenderOptions = {},
+): RenderedSummary {
+  const base = publicUrl ? trimBase(publicUrl) : null;
+  const to = Date.parse(p.to);
+  const n = p.open.length;
+  const title =
+    n === 0
+      ? `No alerts are open in ${p.org.name}`
+      : `${plural(n, '1 alert is', '{n} alerts are')} still open in ${p.org.name}`;
+  // "to" is the end of the week (exclusive): the last day shown is the day before.
+  const lastDay = new Date(to - 1);
+  const intro = `${DAY_MONTH.format(new Date(p.from))} to ${DAY_MONTH.format(lastDay)}: ${plural(p.fired, '1 alert fired', '{n} alerts fired')}, ${p.resolved} resolved, ${plural(n, '1 is still open', '{n} are still open')}. You got ${plural(p.messagesSent, '1 message', '{n} messages')} about them.`;
+  const open = p.open.map((o): RenderedSummaryItem => {
+    const page = base ? `${base}/alerts/${encodeURIComponent(o.alertId)}` : null;
+    return {
+      alertId: o.alertId,
+      severity: o.severity,
+      title: o.title,
+      why: o.why,
+      age: `open ${days(to - Date.parse(o.firedAt))}`,
+      link: withM(page, opts.m),
+      second: page
+        ? o.expectable
+          ? { label: 'It’s expected', url: withM(`${page}?expected=1`, opts.m)! }
+          : { label: 'Silence', url: withM(`${page}?silence=1`, opts.m)! }
+        : null,
+    };
+  });
+  const resolved = p.resolvedThisWeek.map(
+    (r) =>
+      `${r.title}: fired on ${WEEKDAY.format(new Date(r.firedAt))}, resolved after ${days(Date.parse(r.resolvedAt) - Date.parse(r.firedAt))}.`,
+  );
+  const alertsLink = base ? withM(`${base}/alerts`, opts.m) : null;
+  const footer = `Sent on Mondays at 09:00 (${p.timeZone}) while a warning stays open. Critical alerts are never held for this summary.`;
+  const subject = `[Weekly summary] ${title}`;
+  const lines = [`📋 WEEKLY SUMMARY · ${title}`, '', intro];
+  if (open.length) {
+    lines.push('', 'Still open:');
+    for (const o of open) {
+      lines.push(`- ${o.severity === 'critical' ? 'CRITICAL' : 'WARNING'} · ${o.age} · ${o.title}`);
+      if (o.why) lines.push(`  ${o.why}`);
+      if (o.link) lines.push(`  ${o.link}`);
+    }
+  }
+  if (resolved.length) lines.push('', 'Resolved this week:', ...resolved.map((r) => `- ${r}`));
+  if (alertsLink) lines.push('', alertsLink);
+  return { subject, title, intro, open, resolved, alertsLink, footer, text: lines.join('\n') };
 }

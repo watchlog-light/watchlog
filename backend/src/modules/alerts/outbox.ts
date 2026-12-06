@@ -35,6 +35,9 @@ export interface MessageItem {
   expectable?: boolean;
 }
 
+/** How a rule reminds (quiet alerts): every `everySeconds`, once after it, or never. */
+export type ReminderPolicy = 'repeat' | 'once' | 'never';
+
 /** What a sender needs to render a message; stored in notifications.payload. */
 export interface MessagePayload {
   version: 1;

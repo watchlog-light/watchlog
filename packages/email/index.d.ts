@@ -8,6 +8,26 @@ export interface EmailFact {
   value: string;
 }
 
+/** A card in a section (the weekly summary's open alerts). */
+export interface EmailCard {
+  /** "Warning" or "Critical": a small badge in the severity's colours. */
+  badge?: { kind: 'critical' | 'warning'; text: string } | null;
+  /** Beside the badge: "open 18 days". */
+  meta?: string | null;
+  title: string;
+  text?: string | null;
+  /** Small links under the text: "Open · It's expected". */
+  links?: { label: string; url: string }[];
+}
+
+/** A labelled part of the body: cards, then paragraphs. */
+export interface EmailSection {
+  /** "Still open", "Resolved this week". */
+  label: string;
+  cards?: EmailCard[];
+  text?: string[];
+}
+
 export interface EmailSpec {
   kind: EmailKind;
   /** The subject; cleaned for the header (no line breaks). */
@@ -34,8 +54,14 @@ export interface EmailSpec {
   list?: { ordered?: boolean; items: string[] } | null;
   /** Paragraphs after the blocks, before the button. */
   after?: string[];
+  /** Labelled parts after the boxes (the weekly summary). */
+  sections?: EmailSection[];
   /** The one primary button; its plain link follows it. */
   button?: { label: string; url: string } | null;
+  /** A second, outlined button beside the primary one ("It's expected"). */
+  secondary?: { label: string; url: string } | null;
+  /** A plain grey box after the notes: "What happens next". */
+  next?: { label: string; text: string } | null;
   /** Short notes under the button. */
   note?: string[];
   /** A person's signature (the lifecycle emails). */

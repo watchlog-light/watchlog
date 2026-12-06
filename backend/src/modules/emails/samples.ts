@@ -5,7 +5,12 @@
 import type { Edition } from '../../config.js';
 import type { EmailSpec } from '../../lib/mail.js';
 import type { MessagePayload } from '../alerts/outbox.js';
-import { renderMessage, testPayload } from '../alerts/render.js';
+import {
+  renderMessage,
+  renderSummary,
+  testPayload,
+  type SummaryPayload,
+} from '../alerts/render.js';
 import { lifecycleEmail, type LifecycleKind } from '../lifecycle/texts.js';
 import {
   existingAccountEmail,
@@ -14,7 +19,7 @@ import {
   resetEmail,
   verifyEmail,
 } from './account.js';
-import { alertEmail } from './alerts.js';
+import { alertEmail, summaryEmail } from './alerts.js';
 import {
   dataNotices,
   limitEmail,
@@ -98,8 +103,87 @@ const pm2 = (kind: MessagePayload['kind']): MessagePayload => ({
   at: kind === 'resolved' ? '2026-11-19T14:31:00.000Z' : AT,
 });
 
+/** Quiet alerts: a merged Raw IP egress alert on a server, a warning reminded once. */
+const rawIp = (over: Partial<MessagePayload> = {}): MessagePayload => ({
+  version: 1,
+  kind: 'firing',
+  severity: 'warning',
+  rule: { id: 'r5', key: 'egress.raw_ip', name: 'Raw IP egress' },
+  cluster: { id: 'c2', name: 'acme-fleet', kind: 'server' },
+  items: [
+    {
+      alertId: 'a5',
+      severity: 'warning',
+      labels: { node: 'web-01', destination: '203.0.113.0/24', port: '80' },
+      details: {
+        destination: '203.0.113.0/24',
+        port: 80,
+        class: 'public',
+        connections: 814,
+        threshold: 20,
+        memberCount: 11,
+        members: Array.from({ length: 11 }, (_, i) => ({
+          labels: { node: 'web-01', group: `worker-${i + 1}` },
+          connections: 74,
+        })),
+      },
+      startedAt: '2026-11-19T14:02:00.000Z',
+      firedAt: '2026-11-19T14:02:00.000Z',
+      resolvedAt: null,
+      expectable: true,
+    },
+  ],
+  total: 1,
+  at: '2026-11-19T14:03:00.000Z',
+  reminder: { policy: 'once', everySeconds: 86_400 },
+  ...over,
+});
+
+const weekly: SummaryPayload = {
+  version: 1,
+  kind: 'summary',
+  org: { id: 'o1', name: 'acme-fleet' },
+  from: '2026-11-16T00:00:00.000Z',
+  to: '2026-11-23T00:00:00.000Z',
+  timeZone: 'UTC',
+  fired: 3,
+  resolved: 1,
+  messagesSent: 5,
+  open: [
+    {
+      alertId: 'a5',
+      title: '11 process groups on web-01 connect to 203.0.113.0/24:80 by IP address',
+      why: 'about 74 connections in 10 min from each · no DNS name behind it',
+      severity: 'warning',
+      firedAt: '2026-11-04T22:03:00.000Z',
+      rule: { id: 'r5', key: 'egress.raw_ip', name: 'Raw IP egress' },
+      cluster: { id: 'c2', name: 'acme-fleet', kind: 'server' },
+      expectable: true,
+    },
+    {
+      alertId: 'a6',
+      title: 'backup.service keeps failing',
+      why: '38 failed runs since 3 Nov · last run failed 02:14 UTC · resolves on the next successful run',
+      severity: 'warning',
+      firedAt: '2026-11-03T02:14:00.000Z',
+      rule: { id: 'r6', key: 'job.failed', name: 'Scheduled job failed' },
+      cluster: { id: 'c2', name: 'acme-fleet', kind: 'server' },
+      expectable: false,
+    },
+  ],
+  resolvedThisWeek: [
+    {
+      alertId: 'a7',
+      title: 'Disk on web-01 above 85%',
+      firedAt: '2026-11-17T09:00:00.000Z',
+      resolvedAt: '2026-11-17T12:00:00.000Z',
+      cluster: { id: 'c2', name: 'acme-fleet', kind: 'server' },
+    },
+  ],
+};
+
 function alert(p: MessagePayload, site: string) {
-  const m = renderMessage(p, site);
+  const m = renderMessage(p, site, p.reminder ? { m: 'n1' } : {});
   return alertEmail(p, m, { whatChanged: m.single ? (p.items[0]?.whatChanged ?? null) : null });
 }
 
@@ -274,6 +358,27 @@ export function samples(): Sample[] {
       from: 'alert channel: several alerts of one rule',
       edition: 'cloud',
       spec: alert(batch, SAMPLE_SITE),
+    },
+    {
+      name: 'alert-quiet-firing',
+      from: 'alert channel: a warning that reminds once (quiet alerts)',
+      edition: 'cloud',
+      spec: alert(rawIp(), SAMPLE_SITE),
+    },
+    {
+      name: 'alert-quiet-only-reminder',
+      from: 'alert channel: the one reminder after 24 hours (quiet alerts)',
+      edition: 'cloud',
+      spec: alert(
+        rawIp({ kind: 'renotify', onlyReminder: true, at: '2026-11-20T14:02:00.000Z' }),
+        SAMPLE_SITE,
+      ),
+    },
+    {
+      name: 'alert-weekly-summary',
+      from: 'alert channel: the weekly summary of open warnings (quiet alerts)',
+      edition: 'cloud',
+      spec: summaryEmail(weekly, renderSummary(weekly, SAMPLE_SITE, { m: 'n2' })),
     },
     {
       name: 'alert-test',

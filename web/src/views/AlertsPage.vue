@@ -18,7 +18,9 @@ import { usePolling } from '@/composables/usePolling';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import AlertTable from '@/components/alerts/AlertTable.vue';
+import ExpectedView from '@/components/alerts/ExpectedView.vue';
 import FiringView from '@/components/alerts/FiringView.vue';
+import NoChannelBanner from '@/components/alerts/NoChannelBanner.vue';
 import NewSilenceForm from '@/components/alerts/NewSilenceForm.vue';
 import RuleDrawer from '@/components/alerts/RuleDrawer.vue';
 import RulesView from '@/components/alerts/RulesView.vue';
@@ -30,12 +32,13 @@ import Skeleton from '@/components/ui/Skeleton.vue';
 import SkeletonTable from '@/components/ui/SkeletonTable.vue';
 import { useLoader } from '@/composables/useLoader';
 import { formatDateTime } from '@/lib/format';
+import { type AlertsSummary } from '@/lib/quiet-alerts';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 
 // Alerts (SPEC §4.7, alerts redesign): what fires now, the history, silences and the
 // rules, one page with four views (?view=) so links can point at each.
-const VIEWS = ['firing', 'history', 'silences', 'rules'] as const;
+const VIEWS = ['firing', 'history', 'rules', 'silences', 'expected'] as const;
 type View = (typeof VIEWS)[number];
 const REFRESH_MS = 30_000;
 const route = useRoute();
@@ -57,8 +60,14 @@ const firing = useLoader(async () => {
     api<SilenceList>('/silences'),
   ]);
   silenceCount.value = sil.silences.length;
+  // Quiet alerts' tiles and the no-channel banner: the page works without them.
+  summary.value = await api<AlertsSummary>('/alerts/summary').catch(() => summary.value);
   return { list, clusters: cl.clusters };
 });
+const summary = ref<AlertsSummary | null>(null);
+const expected = useLoader(async () => ({
+  clusters: (await api<ClusterList>('/clusters')).clusters,
+}));
 const silenceCount = ref<number | null>(null);
 
 const historyItems = ref<Alert[]>([]);
@@ -105,7 +114,7 @@ function openRule(rule: AlertRule | null) {
   drawerOpen.value = true;
 }
 
-const loaders = { firing, history, silences, rules } as const;
+const loaders = { firing, history, silences, rules, expected } as const;
 const current = computed(() => loaders[view.value]);
 
 const newSilence = computed(() => route.query.new === 'silence');
@@ -179,6 +188,7 @@ const tabCount = (v: View) =>
 
 <template>
   <div class="flex flex-col gap-5">
+    <NoChannelBanner :summary="summary" />
     <div class="flex flex-wrap items-end gap-3 border-b border-border">
       <nav role="tablist" class="-mb-px flex gap-1 overflow-x-auto" :aria-label="$t('nav.alerts')">
         <button
@@ -240,8 +250,14 @@ const tabCount = (v: View) =>
         :list="firing.data.value!.list"
         :clusters="firing.data.value!.clusters"
         :can-manage="canManage"
+        :summary="summary"
         @changed="firing.load"
       />
+    </template>
+
+    <!-- Expected (quiet alerts) -->
+    <template v-else-if="view === 'expected' && expected.loaded.value">
+      <ExpectedView :clusters="expected.data.value!.clusters" :can-manage="canManage" />
     </template>
 
     <!-- History -->

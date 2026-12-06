@@ -237,6 +237,20 @@ export function alertText(a: AlertTextInput): AlertText {
       const job = l.job ?? l.workload ?? '';
       const n = num(d.streak) ?? Math.round(num(d.value) ?? 1);
       const where = l.node ? ` on ${l.node}` : l.namespace ? ` in ${l.namespace}` : '';
+      // Quiet alerts: a job that fails run after run says so, with its runs and its last one.
+      const failed = num(d.failedRuns);
+      if (failed !== null && failed > 1) {
+        const since = str(d.firstFailedAt) ?? str(d.since);
+        return {
+          title: `${job} keeps failing`,
+          why: join(
+            `${failed} failed runs${since ? ` since ${dayMonth(since)}` : ''}`,
+            str(d.lastRunAt) &&
+              `last run ${d.lastRunFailed === false ? 'succeeded' : 'failed'} ${utcClock(d.lastRunAt)}`,
+            'resolves on the next successful run',
+          ),
+        };
+      }
       return {
         title: n > 1 ? `${job} failed ${n} times in a row${where}` : `${job} failed${where}`,
         why: join(
@@ -415,6 +429,95 @@ export function egressSource(l: Record<string, string>): string {
   return l.container ?? '';
 }
 
+export interface EgressMembers {
+  /** All sources of the merged alert (memberCount); `names` lists at most 100. */
+  count: number;
+  names: string[];
+  /** "process groups", "services", "containers", "Compose services", "workloads", "sources". */
+  noun: string;
+  /** About how many connections each made in 10 minutes, or null. */
+  eachConnections: number | null;
+}
+
+/** A merged alert's member: its process group, service, container or workload's name. */
+export function memberName(l: Record<string, string>): string {
+  return (
+    l.group ?? l.unit ?? l.compose_service ?? l.container ?? l.workload ?? Object.values(l)[0] ?? ''
+  );
+}
+
+function memberNoun(labels: Record<string, string>[], many: boolean): string {
+  const kinds = new Set(
+    labels.map((l) => {
+      if (l.group || l.workload_kind === 'ProcessGroup') return 'group';
+      if (l.unit || l.workload_kind === 'Service') return 'unit';
+      if (l.compose_service) return 'compose';
+      if (l.container) return 'container';
+      if (l.workload) return 'workload';
+      return 'other';
+    }),
+  );
+  const one = kinds.size === 1 ? [...kinds][0] : 'other';
+  const words: Record<string, [string, string]> = {
+    group: ['process group', 'process groups'],
+    unit: ['service', 'services'],
+    compose: ['Compose service', 'Compose services'],
+    container: ['container', 'containers'],
+    workload: ['workload', 'workloads'],
+    other: ['source', 'sources'],
+  };
+  return words[one!]![many ? 1 : 0];
+}
+
+/** The members of a merged Raw IP egress alert (details.members, details.memberCount). */
+export function egressMembers(d: Record<string, unknown>): EgressMembers {
+  const list = (Array.isArray(d.members) ? d.members : []).filter(
+    (m): m is { labels: Record<string, string>; connections?: number } =>
+      !!m && typeof m === 'object' && typeof (m as { labels?: unknown }).labels === 'object',
+  );
+  const count = num(d.memberCount) ?? list.length;
+  const conns = list.map((m) => num(m.connections)).filter((n): n is number => n !== null);
+  const each = conns.length
+    ? Math.round(conns.reduce((x, y) => x + y, 0) / conns.length)
+    : num(d.connections) !== null && count > 0
+      ? Math.round(num(d.connections)! / count)
+      : null;
+  return {
+    count,
+    names: list.map((m) => memberName(m.labels)).filter(Boolean),
+    noun: memberNoun(
+      list.map((m) => m.labels),
+      count !== 1,
+    ),
+    eachConnections: each,
+  };
+}
+
+/**
+ * "11 process groups on web-01" (a server), "4 workloads in namespace shop" (Kubernetes),
+ * "3 Compose services in shop" (a Compose project).
+ */
+export function egressGroupWords(l: Record<string, string>, g: EgressMembers): string {
+  if (l.namespace) return `${g.count} workloads in namespace ${l.namespace}`;
+  if (l.compose_project) return `${g.count} ${g.noun} in ${l.compose_project}`;
+  return l.node ? `${g.count} ${g.noun} on ${l.node}` : `${g.count} ${g.noun}`;
+}
+
+/** "worker-1, worker-2 and 9 more": the first two members, then a count. */
+export function membersLine(g: EgressMembers): string {
+  const shown = g.names.slice(0, 2);
+  const rest = g.count - shown.length;
+  if (shown.length === 0) return `${g.count} ${g.noun}`;
+  return rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(' and ');
+}
+
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/** "17 Nov" (UTC). */
+function dayMonth(iso: string): string {
+  const t = new Date(iso);
+  return Number.isNaN(+t) ? iso : `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
+}
+
 /** "08:12 UTC": messages write times in UTC, as the alert's other facts do. */
 function utcClock(iso: unknown): string | null {
   const t = typeof iso === 'string' ? Date.parse(iso) : NaN;
@@ -432,9 +535,28 @@ function egressText(a: AlertTextInput): AlertText | null {
   const d = a.details;
   const who = egressSource(l);
   const dest = str(d.destination) ?? l.destination;
-  if (!who || !dest) return null;
   const port = num(d.port) ?? (l.port ? Number(l.port) : null);
-  const target = port ? `${dest}:${port}` : dest;
+  const target: string = dest ? (port ? `${dest}:${port}` : dest) : '';
+  // Quiet alerts: one Raw IP egress alert per server (or namespace) × network × port, its
+  // sources as members. One member keeps the words of a single source.
+  const group = egressMembers(d);
+  if (a.ruleKey === 'egress.raw_ip' && dest && group.count > 1) {
+    const each = group.eachConnections;
+    return {
+      title: `${egressGroupWords(l, group)} connect to ${target} by IP address`,
+      why: join(
+        each !== null &&
+          plural(
+            each,
+            'about 1 connection in 10 min from each',
+            'about {n} connections in 10 min from each',
+          ),
+        'no DNS name behind it',
+      ),
+      code: [target],
+    };
+  }
+  if (!who || !dest) return null;
   const docker = !l.workload;
   switch (a.ruleKey) {
     case 'egress.new_destination': {

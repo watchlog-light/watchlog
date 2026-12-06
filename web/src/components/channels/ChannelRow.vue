@@ -7,6 +7,7 @@ import { api, ApiError } from '@/api/client';
 import TonePill from '@/components/kube/TonePill.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
 import { channelState, STATE_TONE } from '@/lib/channels';
 import { formatDateTime } from '@/lib/format';
 import type { Tone } from '@/lib/kube';
@@ -57,6 +58,30 @@ async function test() {
   }
 }
 
+// Quiet alerts: the weekly summary of open warnings, on for email, Telegram and Slack (never
+// webhooks). Changed at once; the switch goes back when the server refuses.
+const hasWeekly = computed(() => props.channel.type !== 'webhook');
+const weekly = ref((props.channel as { weeklySummary?: boolean }).weeklySummary ?? true);
+watch(
+  () => (props.channel as { weeklySummary?: boolean }).weeklySummary,
+  (v) => {
+    if (v !== undefined) weekly.value = v;
+  },
+);
+async function setWeekly(on: boolean) {
+  weekly.value = on;
+  try {
+    await api(`/alert-channels/${props.channel.id}`, {
+      method: 'PATCH',
+      body: { weeklySummary: on },
+    });
+    emit('changed');
+  } catch {
+    weekly.value = !on;
+    toast.show(t('alerts.quiet.weekly.failed'), 'warning');
+  }
+}
+
 /** After the dialog's yes; throws when the server refused, and the row then stays. */
 async function remove() {
   await api(`/alert-channels/${props.channel.id}`, { method: 'DELETE' });
@@ -91,6 +116,24 @@ async function remove() {
           {{ $t('common.delete') }}
         </BaseButton>
       </template>
+    </div>
+    <div
+      v-if="hasWeekly"
+      class="flex flex-wrap items-center gap-2 text-13"
+      data-testid="weekly-summary"
+    >
+      <ToggleSwitch
+        v-if="canManage"
+        :model-value="weekly"
+        data-testid="weekly-summary-switch"
+        @update:model-value="setWeekly"
+      >
+        {{ $t('alerts.quiet.weekly.label') }}
+      </ToggleSwitch>
+      <span v-else class="text-text-muted">
+        {{ $t('alerts.quiet.weekly.label') }}: {{ weekly ? $t('common.on') : $t('common.off') }}
+      </span>
+      <span class="text-12 text-text-subtle">{{ $t('alerts.quiet.weekly.help') }}</span>
     </div>
     <p
       v-if="result"

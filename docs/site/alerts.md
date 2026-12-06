@@ -90,6 +90,11 @@ cause"). It works the same for Kubernetes clusters and Linux servers.
 
 ## Webhook payload
 
+Webhooks follow the same reminder setting as the other channels, so they get fewer `renotify`
+events: a warning sends one reminder after 24 hours (or none), and only a critical alert repeats
+every 4 hours. They never get the weekly summary, which goes only to email, Telegram and Slack.
+Each `link` carries `m=<message id>`, so the alert's page can count it as opened from a message.
+
 A `POST` with `content-type: application/json` and these headers:
 
 - `x-watchlog-event`: `firing`, `escalated`, `renotify`, `flapping`, `resolved` or `test`;
