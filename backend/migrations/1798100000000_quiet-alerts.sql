@@ -72,15 +72,15 @@ CREATE UNIQUE INDEX egress_expected_key ON egress_expected (
 
 -- Raw IP egress: a rule still at the old default (no hold, above 4, no resolve level) moves to
 -- the new defaults (egress/rules.ts RAW_IP_FOR_SECONDS, RAW_IP_CLEAR); edited rules keep theirs.
-UPDATE alert_rules SET for_seconds = 600,
-  condition = jsonb_build_object('op', '>', 'value', 4, 'clear', 2)
+UPDATE alert_rules SET for_seconds = 1500,
+  condition = jsonb_build_object('op', '>', 'value', 4, 'clear', 1)
   WHERE rule_key = 'egress.raw_ip' AND for_seconds = 0
     AND condition = '{"op": ">", "value": 4}'::jsonb;
 
 -- Down Migration
 UPDATE alert_rules SET for_seconds = 0, condition = '{"op": ">", "value": 4}'::jsonb
-  WHERE rule_key = 'egress.raw_ip' AND for_seconds = 600
-    AND condition = '{"op": ">", "value": 4, "clear": 2}'::jsonb;
+  WHERE rule_key = 'egress.raw_ip' AND for_seconds = 1500
+    AND condition = '{"op": ">", "value": 4, "clear": 1}'::jsonb;
 DROP INDEX egress_expected_key;
 ALTER TABLE egress_expected DROP COLUMN alert_state_id, DROP COLUMN scope, DROP COLUMN sources;
 CREATE UNIQUE INDEX egress_expected_key ON egress_expected

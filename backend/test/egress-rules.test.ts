@@ -935,8 +935,8 @@ describe('the rules arrive with no manual step (ADR-107)', () => {
         rule_key: RAW,
         enabled: true,
         severity: 'warning',
-        condition: { op: '>', value: 4, clear: 2 },
-        for_seconds: 600,
+        condition: { op: '>', value: 4, clear: 1 },
+        for_seconds: 1500,
         name: 'Raw IP egress',
       },
     ]);

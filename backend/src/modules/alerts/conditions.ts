@@ -39,6 +39,11 @@ export function conditionError(c: Condition, unit: string | null): string | null
   if (unit === 'ratio' && (c.value < 0 || c.value > 10)) {
     return 'A ratio threshold is between 0 and 1 (1 = 100%)';
   }
+  if (c.clear !== undefined) {
+    if (!Number.isFinite(c.clear)) return 'Thresholds must be numbers';
+    const ok = c.op === '>' ? c.clear < c.value : c.clear > c.value;
+    if (!ok) return 'The resolve level must be below the threshold';
+  }
   if (c.critical !== undefined) {
     const ok = c.op === '>' ? c.critical > c.value : c.critical < c.value;
     if (!ok) return 'The critical threshold must be beyond the warning threshold';

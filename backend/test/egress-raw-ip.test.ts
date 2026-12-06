@@ -278,30 +278,35 @@ describe('Raw IP egress: hold and resolve level', () => {
       const src = (n: number) => [
         series(k === 'kubernetes' ? kube('orders') : proc('worker-1'), n),
       ];
-      // 3 is above clear (2) but not the threshold (4): nothing new opens.
+      // 3 is above clear but not the threshold (4): nothing new opens.
       vm.raw = src(3);
       await cycle(T0);
       await cycle(T0 + 15 * MIN);
       expect(await alerts()).toEqual([]);
       vm.raw = src(5);
-      await cycle(T0 + 16 * MIN);
-      await cycle(T0 + 26 * MIN);
+      const t1 = T0 + 16 * MIN;
+      const fire = t1 + RAW_IP_FOR_SECONDS * 1000;
+      await cycle(t1);
+      await cycle(fire);
       expect((await alerts()).map((a) => a.state)).toEqual(['firing']);
-      // Down to 3: still open. Down to 2 (not above clear): it resolves.
+      // Down to 3, then to just above clear: still open. Down to clear: it resolves.
       vm.raw = src(3);
-      await cycle(T0 + 30 * MIN);
-      await cycle(T0 + 31 * MIN);
+      await cycle(fire + 4 * MIN);
+      await cycle(fire + 5 * MIN);
+      vm.raw = src(RAW_IP_CLEAR + 1);
+      await cycle(fire + 6 * MIN);
+      await cycle(fire + 7 * MIN);
       expect((await alerts()).map((a) => a.state)).toEqual(['firing']);
       vm.raw = src(RAW_IP_CLEAR);
-      await cycle(T0 + 32 * MIN);
-      await cycle(T0 + 33 * MIN);
+      await cycle(fire + 8 * MIN);
+      await cycle(fire + 9 * MIN);
       expect((await alerts()).map((a) => a.state)).toEqual(['resolved']);
     },
   );
 
   it('clear is optional and below the threshold', () => {
     expect(clearError({ op: '>', value: 4 })).toBeNull();
-    expect(clearError({ op: '>', value: 4, clear: 2 })).toBeNull();
+    expect(clearError({ op: '>', value: 4, clear: 1 })).toBeNull();
     expect(clearError({ op: '>', value: 4, clear: 4 })).toMatch(/less than/);
     expect(clearError({ op: '>', value: 4, clear: 'x' })).toMatch(/number/);
   });

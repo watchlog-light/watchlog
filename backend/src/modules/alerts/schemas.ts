@@ -147,6 +147,8 @@ export const ConditionSchema = Type.Object(
     op: Type.Union([Type.Literal('>'), Type.Literal('<')]),
     value: Type.Number(),
     critical: Type.Optional(Type.Number()),
+    /** The resolve level: an open alert stays open while beyond it (less than value for '>'). */
+    clear: Type.Optional(Type.Number()),
   },
   { additionalProperties: false },
 );

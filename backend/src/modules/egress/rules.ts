@@ -36,8 +36,8 @@ export const RAW_IP_WINDOW = '10m';
  * more than RAW_IP_VALUE connections for RAW_IP_FOR_SECONDS, and an open one stays open while
  * its count is above RAW_IP_CLEAR (the rule's `condition.clear`).
  */
-export const RAW_IP_FOR_SECONDS = 600;
-export const RAW_IP_CLEAR = 2;
+export const RAW_IP_FOR_SECONDS = 1500;
+export const RAW_IP_CLEAR = 1;
 export const RAW_IP_VALUE = 4;
 /** The most members a merged Raw IP alert lists; `memberCount` says how many. */
 export const RAW_IP_MEMBERS_MAX = 100;

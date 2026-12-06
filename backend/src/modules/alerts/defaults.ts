@@ -20,6 +20,8 @@ export interface Condition {
   value: number;
   /** A second threshold that raises the severity to critical. */
   critical?: number;
+  /** The resolve level (Raw IP egress): an open alert stays open while its value is beyond it. */
+  clear?: number;
 }
 
 export interface DefaultRule {
