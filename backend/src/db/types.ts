@@ -40,6 +40,18 @@ export interface AgentInstances {
   updated_at: Generated<Timestamp>;
 }
 
+export interface AlertActivity {
+  alert_state_id: string | null;
+  at: Generated<Timestamp>;
+  details: Generated<Json>;
+  id: Generated<string>;
+  kind: string;
+  notification_id: string | null;
+  org_id: string;
+  rule_id: string | null;
+  user_id: string | null;
+}
+
 export interface AlertChannels {
   config: Generated<Json>;
   created_at: Generated<Timestamp>;
@@ -53,6 +65,7 @@ export interface AlertChannels {
   type: string;
   updated_at: Generated<Timestamp>;
   verified_at: Timestamp | null;
+  weekly_summary: Generated<boolean>;
 }
 
 export interface AlertingPeriods {
@@ -75,6 +88,7 @@ export interface AlertRules {
   name: string;
   org_id: string;
   plan_paused: Generated<boolean>;
+  reminder: Generated<string>;
   renotify_seconds: Generated<number>;
   rule_key: string | null;
   scope: Generated<Json>;
@@ -101,7 +115,10 @@ export interface AlertStates {
   notified_firing: Generated<boolean>;
   notify_seq: Generated<number>;
   org_id: string;
+  quiet_since: Timestamp | null;
   resolved_at: Timestamp | null;
+  resolved_by: string | null;
+  resolved_reason: string | null;
   rule_id: string;
   rule_snapshot: Json | null;
   severity: string;
@@ -932,6 +949,7 @@ export interface EgressDestinations {
 }
 
 export interface EgressExpected {
+  alert_state_id: string | null;
   cluster_id: string;
   comment: string | null;
   created_at: Generated<Timestamp>;
@@ -940,7 +958,9 @@ export interface EgressExpected {
   org_id: Generated<string>;
   pattern: string;
   port: number | null;
+  scope: Json | null;
   source: Json | null;
+  sources: Json | null;
 }
 
 export interface EgressSources {
@@ -1053,6 +1073,7 @@ export interface SupportSessionViews {
 
 export interface DB {
   agent_instances: AgentInstances;
+  alert_activity: AlertActivity;
   alert_channels: AlertChannels;
   alert_rules: AlertRules;
   alert_states: AlertStates;
