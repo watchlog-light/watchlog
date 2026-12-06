@@ -338,8 +338,7 @@ function groupOfLabels(
 
 /** A source's own labels from its alert's labels: without the destination and port. */
 function memberLabels(l: Record<string, string>): Record<string, string> {
-  const { destination: _d, port: _p, ...rest } = l;
-  return rest;
+  return Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'destination' && k !== 'port'));
 }
 
 /** A member's name, to sort by: its workload, Compose service or container. */
