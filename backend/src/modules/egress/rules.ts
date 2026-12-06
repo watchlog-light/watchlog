@@ -3,17 +3,20 @@
 //   - egress.new_destination: a source talks to a destination and port that weren't in its
 //     inventory, once the cluster and the source have learned for 7 days; quiet for private
 //     networks, local names and "Internet" (slice 1), and for anything expected (ADR-186);
-//   - egress.raw_ip: at least 5 connections in 10 minutes to one public raw network and port;
+//   - egress.raw_ip: connections in 10 minutes to one public raw network and port, one alert per
+//     server (or Compose project) or namespace, for RAW_IP_FOR_SECONDS, until RAW_IP_CLEAR;
 //   - egress.large_upload_new: more than 100 MiB sent in an hour to a destination first seen in
 //     the last 24 hours.
 // The alert's subject is the source, in its platform's labels (a workload; a Compose service or
 // a container on its host), so probable cause finds it (change_before_egress). Every time comes
 // from the engine's clock (`ctx.now`).
+import { sql } from 'kysely';
 import { authorisedScope } from '../../lib/victoria.js';
 import type { Condition, DefaultRule } from '../alerts/defaults.js';
 import type { EvalContext, RuleEvaluator } from '../alerts/engine.js';
 import { validCondition } from '../alerts/metric-rules.js';
 import type { Observation, Severity } from '../alerts/state-machine.js';
+import { covers, loadExpectations } from './expected.js';
 import { edgeOf, SOURCE_LABELS, type ClusterKind, type SourceIdentity } from './inventory.js';
 import { egressLearningMs, learningStart } from './learning.js';
 import { EGRESS_NEW_CLASSES, EGRESS_NEW_MS } from './read.js';
@@ -28,6 +31,16 @@ export const isEgressRule = (key: string | null | undefined): boolean =>
 export const EGRESS_QUIET_MS = 24 * 3_600_000;
 /** Raw IP counts connections over this window, and resolves after as long below it. */
 export const RAW_IP_WINDOW = '10m';
+/**
+ * Raw IP egress's defaults. Placeholders until production data sets them: a new alert needs
+ * more than RAW_IP_VALUE connections for RAW_IP_FOR_SECONDS, and an open one stays open while
+ * its count is above RAW_IP_CLEAR (the rule's `condition.clear`).
+ */
+export const RAW_IP_FOR_SECONDS = 600;
+export const RAW_IP_CLEAR = 2;
+export const RAW_IP_VALUE = 4;
+/** The most members a merged Raw IP alert lists; `memberCount` says how many. */
+export const RAW_IP_MEMBERS_MAX = 100;
 /** 100 MiB: alert thresholds are typed and shown in MiB (slice 1). */
 export const LARGE_UPLOAD_BYTES = 100 * 2 ** 20;
 
@@ -283,35 +296,216 @@ function needVictoria(ctx: EvalContext) {
 }
 
 /**
+ * The resolve level's problem, or null. `clear` is optional; when set it is a finite number on
+ * the quiet side of the threshold (below it for `>`), so an open alert has room to stay open.
+ */
+export function clearError(c: { op: string; value: number; clear?: unknown }): string | null {
+  if (c.clear === undefined) return null;
+  if (typeof c.clear !== 'number' || !Number.isFinite(c.clear)) return 'clear must be a number';
+  if (c.op === '>' && c.clear >= c.value) return 'clear must be less than the threshold';
+  if (c.op === '<' && c.clear <= c.value) return 'clear must be greater than the threshold';
+  return null;
+}
+
+/**
+ * The group a source's raw IP connections merge into: its server (a service, process group or
+ * container on a host), its Compose project (a Compose service's replicas span hosts), or its
+ * Kubernetes namespace. The fingerprint part, and the alert's labels.
+ */
+export function rawIpGroup(s: SourceIdentity): { ref: string; labels: Record<string, string> } {
+  if (s.namespace !== undefined) return { ref: s.namespace, labels: { namespace: s.namespace } };
+  if (s.host !== undefined) return { ref: s.host, labels: { node: s.host } };
+  return {
+    ref: `compose:${s.compose_project}`,
+    labels: { compose_project: s.compose_project! },
+  };
+}
+
+export const rawIpFingerprint = (ref: string, destination: string, port: number) =>
+  `egressip:${ref}>${destination}:${port}`;
+
+/** The group of an older per-source alert, from its labels (sourceLabels' shapes). */
+function groupOfLabels(
+  l: Record<string, string>,
+): { ref: string; labels: Record<string, string> } | null {
+  if (l.namespace) return { ref: l.namespace, labels: { namespace: l.namespace } };
+  if (l.node) return { ref: l.node, labels: { node: l.node } };
+  if (l.compose_project) {
+    return { ref: `compose:${l.compose_project}`, labels: { compose_project: l.compose_project } };
+  }
+  return null;
+}
+
+/** A source's own labels from its alert's labels: without the destination and port. */
+function memberLabels(l: Record<string, string>): Record<string, string> {
+  const { destination: _d, port: _p, ...rest } = l;
+  return rest;
+}
+
+/** A member's name, to sort by: its workload, Compose service or container. */
+const memberName = (l: Record<string, string>) =>
+  l.workload ?? l.compose_service ?? l.container ?? '';
+
+/**
+ * The upgrade to merged Raw IP alerts, the first time the rule runs on a cluster (like
+ * ADR-229's fold of "New external destination"): the open per-source alerts
+ * ("egress:<source>><network>:<port>") become one per group. The oldest of each group is kept
+ * under the new fingerprint (its history and message thread stay); the others resolve with no
+ * message, as does any whose group already has a merged alert. Nothing is sent.
+ */
+export async function foldRawIp(ctx: EvalContext): Promise<number> {
+  const rows = await ctx.db
+    .selectFrom('alert_states')
+    .select(['id', 'fingerprint', 'labels', 'details', 'version'])
+    .where('rule_id', '=', ctx.rule.id)
+    .where('cluster_id', '=', ctx.cluster.id)
+    .where('state', '<>', 'resolved')
+    .orderBy('started_at')
+    .orderBy('id')
+    .execute();
+  const old = rows.filter((r) => r.fingerprint.startsWith('egress:'));
+  if (old.length === 0) return 0;
+  const taken = new Set(rows.map((r) => r.fingerprint).filter((f) => f.startsWith('egressip:')));
+  const keep: {
+    id: string;
+    fingerprint: string;
+    labels: Record<string, string>;
+    details: unknown;
+  }[] = [];
+  const drop: string[] = [];
+  for (const r of old) {
+    const labels = r.labels as Record<string, string>;
+    const g = groupOfLabels(labels);
+    const port = Number(labels.port);
+    if (!g || !labels.destination || !Number.isInteger(port)) continue;
+    const fp = rawIpFingerprint(g.ref, labels.destination, port);
+    if (taken.has(fp)) {
+      drop.push(r.id);
+      continue;
+    }
+    taken.add(fp);
+    const details = (r.details ?? {}) as Record<string, unknown>;
+    const own = memberLabels(labels);
+    keep.push({
+      id: r.id,
+      fingerprint: fp,
+      labels,
+      details: {
+        ...details,
+        members: [{ labels: own, connections: Number(details.connections ?? 0) }],
+        memberCount: 1,
+      },
+    });
+  }
+  if (drop.length) {
+    await ctx.db
+      .updateTable('alert_states')
+      .set({ state: 'resolved', resolved_at: new Date(ctx.now), version: sql`version + 1` })
+      .where('id', 'in', drop)
+      .where('state', '<>', 'resolved')
+      .execute();
+  }
+  for (const k of keep) {
+    await ctx.db
+      .updateTable('alert_states')
+      .set({
+        fingerprint: k.fingerprint,
+        details: JSON.stringify(k.details),
+        version: sql`version + 1`,
+      })
+      .where('id', '=', k.id)
+      .execute();
+  }
+  return keep.length + drop.length;
+}
+
+/**
  * Raw IP egress: connections to one public raw network and port (the `/24` or `/48` the series
- * carry, ADR-104) over 10 minutes, past the threshold (more than 4: at least 5). The largest
- * 10-minute count of the last 10 minutes is compared, so the alert resolves once the count has
- * stayed below the threshold for 10 minutes. Private networks never fire it (ADR-185).
+ * carry, ADR-104) over 10 minutes, one alert per server (or Compose project) or Kubernetes
+ * namespace × network × port, listing its sources as members. The largest 10-minute count of
+ * the last 10 minutes is taken per source, and the group's count is their sum. A new alert needs
+ * more than the threshold (held for the rule's for, RAW_IP_FOR_SECONDS by default); an open one
+ * stays while its count is above `condition.clear` (RAW_IP_CLEAR), so a count that wavers
+ * around the threshold is one alert. Sources an expectation covers (ADR-186: one source, some
+ * sources, a server's or namespace's, or every source) are left out; a group with none left
+ * has no alert. A member joining or leaving changes the details only, which sends nothing.
+ * Private networks never fire it (ADR-185).
  */
 const rawIp: RuleEvaluator = {
   kinds: ['kubernetes', 'server'],
   async evaluate(ctx) {
     const { victoria, cond } = needVictoria(ctx);
+    const bad = clearError(cond);
+    if (bad) throw new Error(`invalid condition: ${bad}`);
+    const level = (cond as Condition & { clear?: number }).clear ?? cond.value;
     const kind = ctx.cluster.kind;
+    await foldRawIp(ctx);
     const expr =
       `max_over_time((sum by (${SOURCE_LABELS[kind]}, dst_kind, dst, dst_port) ` +
       `(increase(watchlog_flow_connections_total{dst_kind="external"}[${RAW_IP_WINDOW}])))` +
       `[${RAW_IP_WINDOW}:1m])`;
     // The org's own cluster, read under withOrg by the engine (ADR-174).
-    const series = await victoria.query(authorisedScope(ctx.cluster.id), expr, ctx.now / 1000);
+    const [series, open, expected] = await Promise.all([
+      victoria.query(authorisedScope(ctx.cluster.id), expr, ctx.now / 1000),
+      openFingerprints(ctx),
+      loadExpectations(ctx.db, ctx.rule.org_id, ctx.cluster.id),
+    ]);
+    const groups = new Map<
+      string,
+      {
+        labels: Record<string, string>;
+        destination: string;
+        port: number;
+        cls: string;
+        members: { source: SourceIdentity; connections: number }[];
+      }
+    >();
+    for (const e of perEdge(kind, series).values()) {
+      if (e.cls !== 'public_network' || !(e.value > 0)) continue;
+      const row = {
+        source: e.source,
+        destination: e.destination,
+        port: e.port,
+        destination_class: e.cls,
+      };
+      if (expected.some((x) => covers(x, row))) continue;
+      const g = rawIpGroup(e.source);
+      const fp = rawIpFingerprint(g.ref, e.destination, e.port);
+      const group = groups.get(fp) ?? {
+        labels: g.labels,
+        destination: e.destination,
+        port: e.port,
+        cls: e.cls,
+        members: [],
+      };
+      group.members.push({ source: e.source, connections: e.value });
+      groups.set(fp, group);
+    }
     const out: Observation[] = [];
-    for (const [fp, e] of perEdge(kind, series)) {
-      if (e.cls !== 'public_network' || !crosses(cond, e.value)) continue;
+    for (const [fp, g] of groups) {
+      const total = g.members.reduce((n, m) => n + m.connections, 0);
+      if (!crosses({ op: cond.op, value: open.has(fp) ? level : cond.value }, total)) continue;
+      const members = g.members
+        .map((m) => ({ labels: sourceLabels(m.source), connections: Math.round(m.connections) }))
+        .sort(
+          (a, b) =>
+            memberName(a.labels).localeCompare(memberName(b.labels)) ||
+            JSON.stringify(a.labels).localeCompare(JSON.stringify(b.labels)),
+        );
+      const one = members.length === 1 ? members[0]!.labels : g.labels;
       out.push({
         fingerprint: fp,
         severity: ctx.rule.severity as Severity,
-        labels: labelsOf(e.source, e.destination, e.port),
+        // One member keeps its own labels (and today's title); more name the group.
+        labels: { ...one, destination: g.destination, port: String(g.port) },
         details: {
-          destination: e.destination,
-          port: e.port,
-          class: e.cls,
-          connections: Math.round(e.value),
+          destination: g.destination,
+          port: g.port,
+          class: g.cls,
+          connections: Math.round(total),
           threshold: cond.value,
+          members: members.slice(0, RAW_IP_MEMBERS_MAX),
+          memberCount: members.length,
         },
       });
     }
@@ -382,6 +576,8 @@ const largeUpload: RuleEvaluator = {
   },
 };
 
+const RAW_IP_CONDITION = { op: '>' as const, value: RAW_IP_VALUE, clear: RAW_IP_CLEAR };
+
 /** The three default rules (ADR-187), warning, on by default, editable like every default. */
 export const EGRESS_RULES: DefaultRule[] = [
   {
@@ -395,10 +591,11 @@ export const EGRESS_RULES: DefaultRule[] = [
     key: EGRESS_RAW_IP,
     name: 'Raw IP egress',
     severity: 'warning',
-    forSeconds: 0,
+    forSeconds: RAW_IP_FOR_SECONDS,
     unit: 'count',
-    // At least 5 connections in 10 minutes (ADR-187): thresholds compare strictly.
-    condition: { op: '>', value: 4 },
+    // More than RAW_IP_VALUE connections in 10 minutes (thresholds compare strictly), open
+    // until RAW_IP_CLEAR or fewer.
+    condition: RAW_IP_CONDITION,
     evaluator: rawIp,
   },
   {

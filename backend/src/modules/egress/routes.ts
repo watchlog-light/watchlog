@@ -12,6 +12,7 @@
 // GET /egress/policy suggests a policy for one Kubernetes workload as YAML text (ADR-190):
 // read-only, public for tokens like the other GETs; a Docker fleet gets 404 with the reason.
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { sql } from 'kysely';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
@@ -25,9 +26,12 @@ import {
   bestExpectation,
   EGRESS_EXPECTED_MAX,
   EGRESS_PATTERN_MAX,
+  covers,
+  identityKey,
   loadExpectations,
   parsePattern,
   syncExpected,
+  type ExpectationScope,
   type ParsedExpectation,
 } from './expected.js';
 import type { ClusterKind, SourceIdentity } from './inventory.js';
@@ -176,14 +180,42 @@ const SourceOut = Type.Object({
   container: Type.Optional(Type.String()),
 });
 
+const ScopeOut = Type.Object({
+  node: Type.Optional(Type.String({ description: 'Server fleets: every source on this server' })),
+  composeProject: Type.Optional(
+    Type.String({ description: 'Server fleets: every service of this Compose project' }),
+  ),
+  namespace: Type.Optional(
+    Type.String({ description: 'Kubernetes: every workload in this namespace' }),
+  ),
+});
+const ScopeInput = Type.Object(
+  {
+    node: Ident('Server fleets: every source on this server'),
+    composeProject: Ident('Server fleets: every service of this Compose project'),
+    namespace: Ident('Kubernetes: every workload in this namespace'),
+  },
+  { additionalProperties: false },
+);
+
 export const ExpectationSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
   pattern: Type.String({ description: 'An exact name, *. and a suffix, or a CIDR' }),
   port: Type.Union([Type.Integer(), Type.Null()], { description: 'Null: any port' }),
   source: Type.Union([SourceOut, Type.Null()], { description: 'Null: every source' }),
-  comment: Type.Union([Type.String(), Type.Null()]),
+  sources: Type.Union([Type.Array(SourceOut), Type.Null()], {
+    description: 'These sources ("these process groups", "these workloads"); null: not a list',
+  }),
+  scope: Type.Union([ScopeOut, Type.Null()], {
+    description:
+      'Every source on one server (node), in one Compose project or one namespace; null: not a scope',
+  }),
+  comment: Type.Union([Type.String(), Type.Null()], { description: 'The reason' }),
   createdAt: Type.String({ format: 'date-time' }),
-  createdBy: Type.Union([Type.String(), Type.Null()], { description: 'Who marked it' }),
+  createdBy: Type.Union([Type.String(), Type.Null()], { description: 'Who marked it (a name)' }),
+  alertStateId: Type.Union([Type.String({ format: 'uuid' }), Type.Null()], {
+    description: 'The alert it was marked from, and resolved',
+  }),
   matches: Type.Integer({ description: 'Inventory rows it covers now' }),
 });
 
@@ -264,6 +296,91 @@ function identityOf(kind: ClusterKind, s: SourceIn): SourceIdentity | string {
 
 const sourceLabel = (s: SourceIdentity | null) => (s ? Object.values(s).join('/') : 'every source');
 
+/** At most this many sources in one expectation ("these process groups"). */
+const EGRESS_SOURCES_MAX = 500;
+
+/** A source's identity from its alert's labels (the inverse of rules.ts sourceLabels). */
+function identityOfLabels(l: Record<string, string>): SourceIdentity | null {
+  if (l.workload && l.workload_kind && l.namespace)
+    return { namespace: l.namespace, workload_kind: l.workload_kind, workload: l.workload };
+  if (l.workload && l.workload_kind && l.node)
+    return { host: l.node, workload_kind: l.workload_kind, workload: l.workload };
+  if (l.compose_project && l.compose_service)
+    return { compose_project: l.compose_project, compose_service: l.compose_service };
+  if (l.node && l.container) return { host: l.node, container: l.container };
+  return null;
+}
+
+/**
+ * Does an expectation cover all of an egress alert: every member of a merged Raw IP alert (all
+ * listed), or the source's every destination of a "New external destination" alert, or its one
+ * destination? Only then does marking it from the alert resolve the alert: a part left uncovered
+ * would open it again with a new message.
+ */
+function coversAlert(e: ParsedExpectation, alert: { labels: unknown; details: unknown }): boolean {
+  const labels = (alert.labels ?? {}) as Record<string, string>;
+  const d = (alert.details ?? {}) as {
+    destination?: string;
+    port?: number;
+    class?: string;
+    members?: { labels: Record<string, string> }[];
+    memberCount?: number;
+    destinations?: { destination: string; port: number; class: string }[];
+    count?: number;
+  };
+  if (Array.isArray(d.members)) {
+    if (d.memberCount !== undefined && d.memberCount > d.members.length) return false;
+    return d.members.every((m) => {
+      const source = identityOfLabels(m.labels);
+      return (
+        !!source &&
+        covers(e, {
+          source,
+          destination: d.destination ?? '',
+          port: Number(d.port),
+          destination_class: d.class ?? '',
+        })
+      );
+    });
+  }
+  const source = identityOfLabels(labels);
+  if (!source) return false;
+  if (Array.isArray(d.destinations) && (d.count ?? 0) > d.destinations.length) return false;
+  const list = Array.isArray(d.destinations)
+    ? d.destinations
+    : [{ destination: d.destination ?? '', port: Number(d.port), class: d.class ?? '' }];
+  return list.every((x) =>
+    covers(e, { source, destination: x.destination, port: x.port, destination_class: x.class }),
+  );
+}
+
+/** The API's scope, in the cluster's vocabulary, as stored (ADR-185's label names). */
+function scopeOf(
+  kind: ClusterKind,
+  s: { node?: string; composeProject?: string; namespace?: string },
+): ExpectationScope | string {
+  const set = [s.node, s.composeProject, s.namespace].filter((x) => x !== undefined);
+  if (set.length !== 1) return 'A scope is one of node, composeProject or namespace';
+  if (kind === 'kubernetes') {
+    if (!s.namespace) return 'A Kubernetes scope is a namespace';
+    return { namespace: s.namespace };
+  }
+  if (s.namespace) return 'A server fleet scope is a server (node) or a Compose project';
+  return s.node ? { node: s.node } : { compose_project: s.composeProject! };
+}
+
+const scopeView = (s: ExpectationScope | null) =>
+  !s
+    ? null
+    : s.node !== undefined
+      ? { node: s.node }
+      : s.namespace !== undefined
+        ? { namespace: s.namespace }
+        : { composeProject: s.compose_project };
+
+const scopeLabel = (s: ExpectationScope | null) =>
+  s ? `everything in ${s.node ?? s.namespace ?? s.compose_project}` : null;
+
 export const egressRoutes: FastifyPluginAsyncTypebox<{
   db: Database;
   victoria: VictoriaQueryClient | null;
@@ -314,9 +431,12 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
         pattern: e.pattern,
         port: e.port,
         source: e.source ? sourceView(e.source) : null,
+        sources: e.sources ? e.sources.map(sourceView) : null,
+        scope: scopeView(e.scope),
         comment: e.comment,
         createdAt: e.created_at.toISOString(),
         createdBy: e.created_by ? (users.get(e.created_by) ?? null) : null,
+        alertStateId: e.alert_state_id,
         matches: counts.get(e.id) ?? 0,
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -356,7 +476,7 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
       schema: {
         summary: 'Mark a destination expected',
         description:
-          'Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster\'s vocabulary) or every source (`source` left out), one port or any. Covers destinations not seen yet. "New external destination" stays quiet for them; Raw IP and Large upload don\'t. Owner or Admin, by session.',
+          'Marks a destination, or a pattern of destinations, expected (ADR-186): an exact name (`api.stripe.com`), `*.` and a suffix of at least two labels (`*.amazonaws.com`: any name under it, not the suffix itself), or a CIDR of at least /8 (IPv4) or /32 (IPv6) for raw networks. For one source (in the cluster\'s vocabulary), some sources (`sources`), a scope (`scope`: a server\'s or Compose project\'s sources on a Server fleet, a namespace\'s on Kubernetes) or every source (none given), one port or any; `comment` is the reason. Covers destinations not seen yet. "New external destination" and Raw IP egress stay quiet for them; Large upload doesn\'t. With `alertId` (an alert of this cluster), the expectation records the alert, and when it covers all of it the alert resolves at once with no message (resolved as expected, by you); either way the alert\'s activity records it. Owner or Admin, by session.',
         tags: ['egress'],
         body: Type.Object(
           {
@@ -365,7 +485,18 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
             // Left out: any port. (No null: the validator would coerce 0 to it.)
             port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
             source: Type.Optional(Type.Union([SourceInput, Type.Null()])),
+            sources: Type.Optional(
+              Type.Array(SourceInput, { minItems: 1, maxItems: EGRESS_SOURCES_MAX }),
+            ),
+            scope: Type.Optional(ScopeInput),
             comment: Type.Optional(Type.String({ maxLength: 500 })),
+            alertId: Type.Optional(
+              Type.String({
+                format: 'uuid',
+                description:
+                  'The alert it is marked from: resolved at once with no message when the expectation covers all of it',
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -373,6 +504,9 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
           201: Type.Object({
             expectation: ExpectationSchema,
             updated: Type.Integer({ description: 'Inventory rows that became expected' }),
+            alertResolved: Type.Boolean({
+              description: 'The alert of alertId resolved (false: none given, or partly covered)',
+            }),
           }),
           400: ProblemSchema,
           401: ProblemSchema,
@@ -391,12 +525,43 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
       }
       const parsed = parsePattern(body.pattern);
       if (!parsed.ok) return sendProblem(reply, 400, parsed.reason);
+      const kind = row.kind as ClusterKind;
+      if ([body.source, body.sources, body.scope].filter((x) => x).length > 1) {
+        return sendProblem(reply, 400, 'Give one of source, sources or scope');
+      }
       let source: SourceIdentity | null = null;
       if (body.source) {
-        const id = identityOf(row.kind as ClusterKind, body.source);
+        const id = identityOf(kind, body.source);
         if (typeof id === 'string') return sendProblem(reply, 400, id);
         source = id;
       }
+      let sources: SourceIdentity[] | null = null;
+      if (body.sources) {
+        const byKey = new Map<string, SourceIdentity>();
+        for (const s of body.sources) {
+          const id = identityOf(kind, s);
+          if (typeof id === 'string') return sendProblem(reply, 400, id);
+          byKey.set(identityKey(id), id);
+        }
+        // Sorted, so the same sources in another order are the same expectation.
+        sources = [...byKey].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
+      }
+      let scope: ExpectationScope | null = null;
+      if (body.scope) {
+        const sc = scopeOf(kind, body.scope);
+        if (typeof sc === 'string') return sendProblem(reply, 400, sc);
+        scope = sc;
+      }
+      const alert = body.alertId
+        ? await db
+            .selectFrom('alert_states')
+            .select(['id', 'rule_id', 'state', 'details', 'labels'])
+            .where('org_id', '=', orgId)
+            .where('cluster_id', '=', row.id)
+            .where('id', '=', body.alertId)
+            .executeTakeFirst()
+        : null;
+      if (body.alertId && !alert) return sendProblem(reply, 404, 'Alert not found');
       const port = body.port ?? null;
       const comment = body.comment?.trim() || null;
       const existing = await loadExpectations(db, orgId, row.id);
@@ -415,6 +580,9 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
           pattern: parsed.pattern.text,
           port,
           source: source ? JSON.stringify(source) : null,
+          sources: sources ? JSON.stringify(sources) : null,
+          scope: scope ? JSON.stringify(scope) : null,
+          alert_state_id: alert?.id ?? null,
           created_by: request.user!.id,
           comment,
         })
@@ -431,11 +599,50 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
           cluster: row.id,
           pattern: parsed.pattern.text,
           port: port ?? 'any',
-          source: sourceLabel(source),
+          source:
+            scopeLabel(scope) ?? (sources ? `${sources.length} sources` : sourceLabel(source)),
         },
       });
+      let alertResolved = false;
+      if (alert) {
+        const fresh = (await loadExpectations(db, orgId, row.id)).find((e) => e.id === inserted.id);
+        const whole = !!fresh && coversAlert(fresh, alert);
+        if (whole && alert.state !== 'resolved') {
+          // Resolved at once, with no message: the person marked it, nothing to tell them.
+          const done = await db
+            .updateTable('alert_states')
+            .set({
+              state: 'resolved',
+              resolved_at: new Date(now()),
+              resolved_reason: 'expected',
+              resolved_by: request.user!.id,
+              version: sql`version + 1`,
+            })
+            .where('id', '=', alert.id)
+            .where('state', '<>', 'resolved')
+            .executeTakeFirst();
+          alertResolved = done.numUpdatedRows === 1n;
+        }
+        await db
+          .insertInto('alert_activity')
+          .values({
+            org_id: orgId,
+            alert_state_id: alert.id,
+            rule_id: alert.rule_id,
+            kind: 'marked_expected',
+            user_id: request.user!.id,
+            at: new Date(now()),
+            details: JSON.stringify({
+              expectationId: inserted.id,
+              pattern: parsed.pattern.text,
+              port,
+              resolved: alertResolved,
+            }),
+          })
+          .execute();
+      }
       const view = (await expectationViews(orgId, row.id)).find((e) => e.id === inserted.id)!;
-      return reply.code(201).send({ expectation: view, updated });
+      return reply.code(201).send({ expectation: view, updated, alertResolved });
     },
   );
 

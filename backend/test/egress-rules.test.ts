@@ -683,11 +683,13 @@ describe('Raw IP egress', () => {
       series(kubeSeries('orders', '1.1.1.0/24', '443', { node: 'b' }), 2),
     ];
     await cycle(T0 + MIN);
+    expect((await alerts(RAW)).map((x) => x.state)).toEqual(['pending']);
+    await cycle(T0 + 11 * MIN);
     const [a] = await alerts(RAW);
     expect(a).toMatchObject({
       state: 'firing',
-      fingerprint: 'egress:shop/Deployment/orders>1.1.1.0/24:443',
-      details: { connections: 5, threshold: 4, class: 'public_network' },
+      fingerprint: 'egressip:shop>1.1.1.0/24:443',
+      details: { connections: 5, threshold: 4, class: 'public_network', memberCount: 1 },
     });
     expect(text(a!, RAW)).toEqual({
       title: 'orders connects to 1.1.1.0/24:443 by IP address',
@@ -700,7 +702,7 @@ describe('Raw IP egress', () => {
       'increase(watchlog_flow_connections_total{dst_kind="external"}[10m])',
     );
     vm.raw = [];
-    await cycles(T0 + 12 * MIN);
+    await cycles(T0 + 22 * MIN);
     expect((await alerts(RAW)).map((x) => x.state)).toEqual(['resolved']);
   });
 
@@ -709,6 +711,7 @@ describe('Raw IP egress', () => {
     await seen(ORDERS, '1.1.1.0/24', 443, T0 - HOUR, { pattern: '1.0.0.0/8' });
     vm.raw = [series(kubeSeries('orders', '1.1.1.0/24', '443'), 9)];
     await cycle(T0);
+    await cycle(T0 + 10 * MIN);
     expect(await firing(RAW)).toHaveLength(1);
     expect(await alerts(NEW)).toEqual([]);
   });
@@ -722,14 +725,15 @@ describe('Raw IP egress', () => {
       series(dockerSeries('redis', '172.19.0.0/24', '6379'), 342),
     ];
     await cycle(T0);
+    await cycle(T0 + 10 * MIN);
     const list = await alerts(RAW);
     expect(
       list.map((a) => [a.fingerprint, (a.details as { connections: number }).connections]),
     ).toEqual([
-      ['egress:docker-01/redis>8.8.8.0/24:53', 6],
-      ['egress:shop/api>2606:4700:4700::/48:443', 5],
+      ['egressip:compose:shop>2606:4700:4700::/48:443', 5],
+      ['egressip:docker-01>8.8.8.0/24:53', 6],
     ]);
-    expect(text(list[0]!, RAW).title).toBe('redis connects to 8.8.8.0/24:53 by IP address');
+    expect(text(list[1]!, RAW).title).toBe('redis connects to 8.8.8.0/24:53 by IP address');
   });
 });
 
@@ -868,10 +872,13 @@ describe('against a real VictoriaMetrics (slice 1’s shapes)', () => {
       });
       await cycle(A + 3 * MIN);
       const raw = await alerts(RAW);
+      // Held for the rule's for (RAW_IP_FOR_SECONDS) before it fires.
       expect(raw.map((a) => [a.state, (a.details as { connections: number }).connections])).toEqual(
-        [['firing', 5]],
+        [['pending', 5]],
       );
       await cycle(A + 11 * MIN);
+      await cycle(A + 13 * MIN);
+      expect((await alerts(RAW)).map((a) => a.state)).toEqual(['firing']);
       const up = await alerts(UPLOAD);
       expect(up.map((a) => [a.state, a.fingerprint])).toEqual([
         [
@@ -928,8 +935,8 @@ describe('the rules arrive with no manual step (ADR-107)', () => {
         rule_key: RAW,
         enabled: true,
         severity: 'warning',
-        condition: { op: '>', value: 4 },
-        for_seconds: 0,
+        condition: { op: '>', value: 4, clear: 2 },
+        for_seconds: 600,
         name: 'Raw IP egress',
       },
     ]);

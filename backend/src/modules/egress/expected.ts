@@ -9,6 +9,9 @@
 // label by label or bit by bit, so nothing a user types is ever compiled or run. Anything else
 // is refused with a reason. Names match names (and local names), CIDRs match raw networks;
 // "Internet" (beyond the agent's cap) names nothing and is never expected.
+// Who it is for: one source (`source`), some sources (`sources`), a scope (`scope`: a server's
+// sources by `node`, a Compose project's by `compose_project`, a namespace's by `namespace`), or
+// every source (none of them).
 import { isIPv4, isIPv6 } from 'node:net';
 import type { Database } from '../../db/index.js';
 import type { DestinationClass, SourceIdentity } from './inventory.js';
@@ -179,11 +182,21 @@ export function patternMatches(
   return name.endsWith(`.${p.suffix}`);
 }
 
+/** An expectation's scope: every source on one server, in one Compose project or namespace. */
+export interface ExpectationScope {
+  node?: string;
+  namespace?: string;
+  compose_project?: string;
+}
+
 export interface Expectation {
   id: string;
   pattern: string;
   port: number | null;
   source: SourceIdentity | null;
+  sources: SourceIdentity[] | null;
+  scope: ExpectationScope | null;
+  alert_state_id: string | null;
   created_by: string | null;
   created_at: Date;
   comment: string | null;
@@ -203,6 +216,16 @@ const asIdentity = (s: unknown): SourceIdentity | null =>
   s === null || s === undefined
     ? null
     : ((typeof s === 'string' ? JSON.parse(s) : s) as SourceIdentity);
+const asJson = <T>(s: unknown): T | null =>
+  s === null || s === undefined ? null : ((typeof s === 'string' ? JSON.parse(s) : s) as T);
+
+/** Is a source inside a scope: on its server, in its Compose project or namespace? */
+export function inScope(scope: ExpectationScope, s: SourceIdentity): boolean {
+  if (scope.node !== undefined) return s.host === scope.node;
+  if (scope.namespace !== undefined) return s.namespace === scope.namespace;
+  if (scope.compose_project !== undefined) return s.compose_project === scope.compose_project;
+  return false;
+}
 
 export interface CoverableRow {
   source: SourceIdentity;
@@ -211,18 +234,29 @@ export interface CoverableRow {
   destination_class: string;
 }
 
-/** Does an expectation cover a row (its source or every source, its port or any)? */
+/**
+ * Does an expectation cover a row: its source, one of its sources, a source in its scope, or
+ * every source; its port or any?
+ */
 export function covers(e: ParsedExpectation, r: CoverableRow): boolean {
   if (e.port !== null && e.port !== r.port) return false;
   if (e.source && identityKey(e.source) !== identityKey(r.source)) return false;
+  if (e.sources) {
+    const k = identityKey(r.source);
+    if (!e.sources.some((s) => identityKey(s) === k)) return false;
+  }
+  if (e.scope && !inScope(e.scope, r.source)) return false;
   return patternMatches(e.parsed, r.destination, r.destination_class);
 }
 
-/** How specific an expectation is: one source, one port, exact, longer suffix, longer prefix. */
+/**
+ * How specific an expectation is: one source, some sources, a scope, one port, exact, longer
+ * suffix, longer prefix.
+ */
 function specificity(e: ParsedExpectation): number[] {
   const p = e.parsed;
   return [
-    e.source ? 1 : 0,
+    e.source ? 3 : e.sources ? 2 : e.scope ? 1 : 0,
     e.port !== null ? 1 : 0,
     p.kind === 'name' ? 1 : 0,
     p.kind === 'suffix' ? p.suffix.length : p.kind === 'cidr' ? p.prefix : 0,
@@ -257,7 +291,18 @@ export async function loadExpectations(
 ): Promise<ParsedExpectation[]> {
   const rows = await db
     .selectFrom('egress_expected')
-    .select(['id', 'pattern', 'port', 'source', 'created_by', 'created_at', 'comment'])
+    .select([
+      'id',
+      'pattern',
+      'port',
+      'source',
+      'sources',
+      'scope',
+      'alert_state_id',
+      'created_by',
+      'created_at',
+      'comment',
+    ])
     .where('org_id', '=', orgId)
     .where('cluster_id', '=', clusterId)
     .orderBy('created_at')
@@ -271,6 +316,9 @@ export async function loadExpectations(
       pattern: r.pattern,
       port: r.port,
       source: asIdentity(r.source),
+      sources: asJson<SourceIdentity[]>(r.sources),
+      scope: asJson<ExpectationScope>(r.scope),
+      alert_state_id: r.alert_state_id,
       created_by: r.created_by,
       created_at: r.created_at,
       comment: r.comment,
