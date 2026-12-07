@@ -332,7 +332,7 @@ describe('Pro: every cluster and fleet', () => {
     const unitFailed = await rule(c, orgId, 'server.unit.failed');
     const procOom = await rule(c, orgId, 'server.process.oom');
     const ctrOom = await rule(c, orgId, 'docker.container.oom');
-    // The same crash loop in prod and staging (namespaces differ): one row, two places.
+    // The same crash loop in prod and staging: two problems (1.9.0 groups within a cluster).
     await firing(
       c,
       orgId,
@@ -351,7 +351,7 @@ describe('Pro: every cluster and fleet', () => {
       20,
       'critical',
     );
-    // A near miss: the same rule on another workload in staging stays its own row.
+    // The same rule on another workload in staging: one problem with both alerts.
     await firing(
       c,
       orgId,
@@ -362,7 +362,7 @@ describe('Pro: every cluster and fleet', () => {
       'critical',
     );
     await firing(c, orgId, office.id, silent, { host: 'mail-01' }, 18, 'critical');
-    // Servers: a unit (db and shop: one row), a process group, a container.
+    // Servers: a unit (db and shop: two problems), a process group, a container.
     await firing(
       c,
       orgId,
@@ -508,7 +508,8 @@ describe('Pro: every cluster and fleet', () => {
     expect(a.hosts).toEqual({ nodes: 6, servers: 5, notReporting: 1 });
     expect(a.ranges).toEqual([3600, 21_600, 86_400, 604_800, 2_592_000]);
 
-    // Needs attention: critical first, then the most recent; merged rows carry both places.
+    // Needs attention: critical first, then the newest; a problem groups the same rule's alerts
+    // in one cluster (1.9.0), its `since` the newest member's.
     const rows = a.problems.map(
       (p: { title: string; severity: string; places: { cluster: { name: string } }[] }) => ({
         severity: p.severity,
@@ -516,18 +517,36 @@ describe('Pro: every cluster and fleet', () => {
       }),
     );
     expect(rows).toEqual([
-      { severity: 'critical', places: ['acme-staging'] }, // importer, 15 min
+      { severity: 'critical', places: ['acme-prod'] }, // payments-api, 12 min
+      { severity: 'critical', places: ['acme-staging'] }, // payments-api 20 and importer 15 min
       { severity: 'critical', places: ['office-tools'] }, // silent, 18 min
-      { severity: 'critical', places: ['acme-staging', 'acme-prod'] }, // payments-api, 20 and 12 min
       { severity: 'warning', places: ['shop-servers'] }, // container, 30 min
       { severity: 'warning', places: ['shop-servers'] }, // process group, 60 min
-      { severity: 'warning', places: ['db-servers', 'shop-servers'] }, // unit, 180 and 170 min: oldest first
+      { severity: 'warning', places: ['shop-servers'] }, // unit, 170 min
+      { severity: 'warning', places: ['db-servers'] }, // unit, 180 min
     ]);
-    const merged = a.problems[2];
-    expect(merged.title).toMatch(/payments-api/);
-    expect(
-      merged.places.map((p: { problemId: string }) => p.problemId.startsWith('alert:')),
-    ).toEqual([true, true]);
+    const grouped = a.problems[1];
+    expect(grouped.title).toMatch(/payments-api/); // the oldest critical alert names it
+    expect(grouped.alerts).toHaveLength(2);
+    expect(grouped.since).toBe(new Date(NOW - 15 * MIN).toISOString()); // the newest member
+    expect(grouped.places.map((p: { problemId: string }) => p.problemId)).toEqual([
+      `alert:${grouped.alerts.find((x: { title: string }) => /payments-api/.test(x.title)).id}`,
+    ]);
+    expect(grouped.subject).toMatchObject({ kind: 'workload', name: 'payments-api' });
+    expect(grouped.where.map((w: { name: string }) => w.name).sort()).toEqual([
+      'importer',
+      'payments-api',
+    ]);
+    // The header, the pills and the rows count the same problems.
+    expect(a.totals).toEqual({ alerts: 8, problems: 7, critical: 3, warning: 4 });
+    const pills = a.clusters.reduce(
+      (n: { critical: number; warning: number }, r: { problems: typeof n }) => ({
+        critical: n.critical + r.problems.critical,
+        warning: n.warning + r.problems.warning,
+      }),
+      { critical: 0, warning: 0 },
+    );
+    expect(pills).toEqual({ critical: a.totals.critical, warning: a.totals.warning });
 
     // The table: by status, then name.
     const table = a.clusters.map((r: { name: string; status: string }) => `${r.name}:${r.status}`);
@@ -640,7 +659,8 @@ describe('Pro: every cluster and fleet', () => {
         p.places.every((pl) => pl.cluster.kind === 'server'),
       ),
     ).toBe(true);
-    expect(srv.problems).toHaveLength(4);
+    expect(srv.problems).toHaveLength(5);
+    expect(srv.totals).toEqual({ alerts: 5, problems: 5, critical: 1, warning: 4 });
     expect(srv.whatChanged.rows.map((r: { cluster: { name: string } }) => r.cluster.name)).toEqual([
       'db-servers',
     ]);
@@ -649,6 +669,7 @@ describe('Pro: every cluster and fleet', () => {
     expect(srv.counts).toEqual({ all: 6, kubernetes: 3, server: 3 });
     const k8s = (await get(c, cookie, { range: '3600', kind: 'kubernetes' })).json();
     expect(k8s.problems).toHaveLength(2);
+    expect(k8s.totals).toEqual({ alerts: 3, problems: 2, critical: 2, warning: 0 });
     expect(k8s.housekeeping.oldAgents).toEqual([]);
 
     // Another org's clusters and problems never show.
@@ -666,7 +687,7 @@ describe('Pro: every cluster and fleet', () => {
     );
     const again = (await get(c, cookie, { range: '3600' })).json();
     expect(JSON.stringify(again)).not.toContain('other-org-cluster');
-    expect(again.problems).toHaveLength(6);
+    expect(again.problems).toHaveLength(7);
     const theirAnswer = (await get(c, other.cookie, { range: '3600' })).json();
     expect(theirAnswer.clusters.map((r: { name: string }) => r.name)).toEqual([
       'other-org-cluster',
@@ -762,15 +783,18 @@ describe('50 clusters and fleets', () => {
       );
       expect(median).toBeLessThan(300);
       // CPU (range), memory used and total, systemd services and process groups, volumes'
-      // use and host boots (each cluster's own Needs attention, ADR-227): 7.
-      expect(vmCalls / 5).toBe(7);
+      // use and host boots (each cluster's own Needs attention, ADR-227): 7; and What
+      // changed's points, one range query for each of the first 3 rows whose key the
+      // detector reads with a catalog query (at most 3).
+      expect(vmCalls / 5).toBeGreaterThanOrEqual(7);
+      expect(vmCalls / 5).toBeLessThanOrEqual(10);
       const a = (await get(c, cookie)).json();
       expect(
         a.clusters.filter((r: { cpu: { now: number | null } }) => r.cpu.now !== null),
       ).toHaveLength(50);
-      // 17 firing alerts; the same rule on the same workload within 30 minutes merges them
-      // into 2 Kubernetes rows and 2 server rows (ADR-226's rule, measured from the oldest).
-      expect(a.problems).toHaveLength(4);
+      // 17 firing alerts, one per cluster or fleet: 17 problems (1.9.0 groups within one).
+      expect(a.problems).toHaveLength(17);
+      expect(a.totals).toMatchObject({ alerts: 17, problems: 17 });
       expect(
         a.problems.reduce((n: number, p: { places: unknown[] }) => n + p.places.length, 0),
       ).toBe(17);
@@ -780,8 +804,8 @@ describe('50 clusters and fleets', () => {
   }, 300_000);
 });
 
-describe('Needs attention on /all is every cluster’s own Needs attention (ADR-227)', () => {
-  it('lists exactly what each Overview lists, for both kinds, object problems included', async () => {
+describe('Needs attention on /all is every cluster’s own alerts (ADR-227, 1.9.0)', () => {
+  it("lists each Overview's alert items, for both kinds; object findings are no problem here", async () => {
     const { c, cookie, orgId } = await cloudOrg();
     const k8s = await insertCluster(c.db, orgId, 'parity-k8s', 'kubernetes');
     const fleet = await insertCluster(c.db, orgId, 'parity-servers', 'server');
@@ -884,6 +908,7 @@ describe('Needs attention on /all is every cluster’s own Needs attention (ADR-
         })
       ).json();
       const fromOverview = own.problems.items
+        .filter((p: { alertId: string | null }) => p.alertId !== null)
         .map((p: { title: string; severity: string }) => `${p.severity} ${p.title}`)
         .sort();
       const fromAll = all.problems
@@ -892,7 +917,8 @@ describe('Needs attention on /all is every cluster’s own Needs attention (ADR-
         )
         .map((p: { title: string; severity: string }) => `${p.severity} ${p.title}`)
         .sort();
-      expect(fromOverview.length).toBe(2);
+      expect(own.problems.items.length).toBe(2); // the alert and the object finding
+      expect(fromOverview.length).toBe(1);
       expect(fromAll).toEqual(fromOverview);
     }
   });
