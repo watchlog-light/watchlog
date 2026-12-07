@@ -56680,6 +56680,8 @@
                     "hosts",
                     "clusters",
                     "problems",
+                    "totals",
+                    "applications",
                     "lastResolved",
                     "resolvedThisWeek",
                     "certificatesExpiring",
@@ -56771,7 +56773,8 @@
                           "whatChanged",
                           "alerts",
                           "certificates",
-                          "jobs"
+                          "jobs",
+                          "tiles"
                         ],
                         "properties": {
                           "id": {
@@ -56969,6 +56972,1095 @@
                               }
                             },
                             "description": "Its scheduled jobs, and how many are failing"
+                          },
+                          "tiles": {
+                            "type": "object",
+                            "required": [
+                              "hosts",
+                              "applications",
+                              "workloads",
+                              "jobs",
+                              "wifi",
+                              "certificates"
+                            ],
+                            "properties": {
+                              "hosts": {
+                                "type": "object",
+                                "required": ["total", "items", "healthyMore"],
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "description": "How many there are"
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["subject", "status", "problem", "problemId"],
+                                      "properties": {
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "name",
+                                            "namespace",
+                                            "id",
+                                            "type",
+                                            "cluster"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["node"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["server"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["application"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["unit"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["group"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["job"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["device"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["certificate"]
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "namespace": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "cluster": {
+                                              "type": "object",
+                                              "required": ["id", "name", "kind"],
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string",
+                                                  "format": "uuid"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["kubernetes"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "description": "Something with its own page in the dashboard"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["critical"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["warning"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["healthy"]
+                                            }
+                                          ]
+                                        },
+                                        "problem": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Its worst open problem in one line; null when healthy"
+                                        },
+                                        "problemId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "That problem's id in `problems`"
+                                        }
+                                      }
+                                    },
+                                    "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                  },
+                                  "healthyMore": {
+                                    "type": "integer",
+                                    "description": "Healthy ones not in `items`"
+                                  }
+                                }
+                              },
+                              "applications": {
+                                "type": "object",
+                                "required": ["total", "items", "healthyMore"],
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "description": "How many there are"
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["subject", "status", "problem", "problemId"],
+                                      "properties": {
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "name",
+                                            "namespace",
+                                            "id",
+                                            "type",
+                                            "cluster"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["node"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["server"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["application"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["unit"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["group"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["job"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["device"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["certificate"]
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "namespace": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "cluster": {
+                                              "type": "object",
+                                              "required": ["id", "name", "kind"],
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string",
+                                                  "format": "uuid"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["kubernetes"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "description": "Something with its own page in the dashboard"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["critical"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["warning"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["healthy"]
+                                            }
+                                          ]
+                                        },
+                                        "problem": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Its worst open problem in one line; null when healthy"
+                                        },
+                                        "problemId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "That problem's id in `problems`"
+                                        }
+                                      }
+                                    },
+                                    "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                  },
+                                  "healthyMore": {
+                                    "type": "integer",
+                                    "description": "Healthy ones not in `items`"
+                                  }
+                                }
+                              },
+                              "workloads": {
+                                "type": "object",
+                                "required": ["total", "items", "healthyMore"],
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "description": "How many there are"
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["subject", "status", "problem", "problemId"],
+                                      "properties": {
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "name",
+                                            "namespace",
+                                            "id",
+                                            "type",
+                                            "cluster"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["node"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["server"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["application"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["unit"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["group"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["job"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["device"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["certificate"]
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "namespace": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "cluster": {
+                                              "type": "object",
+                                              "required": ["id", "name", "kind"],
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string",
+                                                  "format": "uuid"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["kubernetes"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "description": "Something with its own page in the dashboard"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["critical"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["warning"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["healthy"]
+                                            }
+                                          ]
+                                        },
+                                        "problem": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Its worst open problem in one line; null when healthy"
+                                        },
+                                        "problemId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "That problem's id in `problems`"
+                                        }
+                                      }
+                                    },
+                                    "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                  },
+                                  "healthyMore": {
+                                    "type": "integer",
+                                    "description": "Healthy ones not in `items`"
+                                  }
+                                }
+                              },
+                              "jobs": {
+                                "type": "object",
+                                "required": ["total", "items", "healthyMore"],
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "description": "How many there are"
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["subject", "status", "problem", "problemId"],
+                                      "properties": {
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "name",
+                                            "namespace",
+                                            "id",
+                                            "type",
+                                            "cluster"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["node"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["server"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["application"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["unit"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["group"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["job"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["device"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["certificate"]
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "namespace": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "cluster": {
+                                              "type": "object",
+                                              "required": ["id", "name", "kind"],
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string",
+                                                  "format": "uuid"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["kubernetes"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "description": "Something with its own page in the dashboard"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["critical"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["warning"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["healthy"]
+                                            }
+                                          ]
+                                        },
+                                        "problem": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Its worst open problem in one line; null when healthy"
+                                        },
+                                        "problemId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "That problem's id in `problems`"
+                                        }
+                                      }
+                                    },
+                                    "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                  },
+                                  "healthyMore": {
+                                    "type": "integer",
+                                    "description": "Healthy ones not in `items`"
+                                  }
+                                }
+                              },
+                              "wifi": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["total", "items", "healthyMore"],
+                                    "properties": {
+                                      "total": {
+                                        "type": "integer",
+                                        "description": "How many there are"
+                                      },
+                                      "items": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": ["subject", "status", "problem", "problemId"],
+                                          "properties": {
+                                            "subject": {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "name",
+                                                "namespace",
+                                                "id",
+                                                "type",
+                                                "cluster"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["node"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["application"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["workload"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["unit"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["group"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["container"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["job"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["device"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["certificate"]
+                                                    }
+                                                  ]
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "namespace": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "id": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "type": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "cluster": {
+                                                  "type": "object",
+                                                  "required": ["id", "name", "kind"],
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string",
+                                                      "format": "uuid"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "kind": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": ["kubernetes"]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": ["server"]
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "description": "Something with its own page in the dashboard"
+                                            },
+                                            "status": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["critical"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["warning"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["healthy"]
+                                                }
+                                              ]
+                                            },
+                                            "problem": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "description": "Its worst open problem in one line; null when healthy"
+                                            },
+                                            "problemId": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "description": "That problem's id in `problems`"
+                                            }
+                                          }
+                                        },
+                                        "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                      },
+                                      "healthyMore": {
+                                        "type": "integer",
+                                        "description": "Healthy ones not in `items`"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "certificates": {
+                                "type": "object",
+                                "required": ["total", "items", "healthyMore"],
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "description": "How many there are"
+                                  },
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["subject", "status", "problem", "problemId"],
+                                      "properties": {
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "name",
+                                            "namespace",
+                                            "id",
+                                            "type",
+                                            "cluster"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["node"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["server"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["application"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["workload"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["unit"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["group"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["container"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["job"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["device"]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": ["certificate"]
+                                                }
+                                              ]
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "namespace": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "id": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "type": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "cluster": {
+                                              "type": "object",
+                                              "required": ["id", "name", "kind"],
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string",
+                                                  "format": "uuid"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["kubernetes"]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": ["server"]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "description": "Something with its own page in the dashboard"
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["critical"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["warning"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["healthy"]
+                                            }
+                                          ]
+                                        },
+                                        "problem": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Its worst open problem in one line; null when healthy"
+                                        },
+                                        "problemId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "That problem's id in `problems`"
+                                        }
+                                      }
+                                    },
+                                    "description": "Those with a problem (critical first), then up to 6 healthy ones by name"
+                                  },
+                                  "healthyMore": {
+                                    "type": "integer",
+                                    "description": "Healthy ones not in `items`"
+                                  }
+                                }
+                              }
+                            },
+                            "description": "One tile per thing (1.9.0): hosts are nodes (Kubernetes) or servers; workloads are Kubernetes workloads, or a fleet's services, process groups and containers; wifi is its access points (Pro's network devices), null when it has none"
                           }
                         }
                       }
@@ -56987,6 +58079,9 @@
                           "alertId",
                           "object",
                           "id",
+                          "alerts",
+                          "subject",
+                          "where",
                           "places"
                         ],
                         "properties": {
@@ -57273,6 +58368,319 @@
                           "id": {
                             "type": "string"
                           },
+                          "alerts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "title",
+                                "severity",
+                                "since",
+                                "ruleKey",
+                                "cluster"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "severity": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": ["critical"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["warning"]
+                                    }
+                                  ]
+                                },
+                                "since": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ruleKey": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cluster": {
+                                  "type": "object",
+                                  "required": ["id", "name", "kind"],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["kubernetes"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["server"]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "minItems": 1,
+                            "description": "The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["kind", "name", "namespace", "id", "type", "cluster"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["node"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["server"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["workload"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["unit"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["group"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["container"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["job"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["device"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["certificate"]
+                                      }
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "namespace": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "cluster": {
+                                    "type": "object",
+                                    "required": ["id", "name", "kind"],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["kubernetes"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["server"]
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "description": "Something with its own page in the dashboard"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What to open first: the likely cause's subject, else the first alert's object"
+                          },
+                          "where": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "name", "namespace", "id", "type", "cluster"],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": ["node"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["server"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["application"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["workload"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["unit"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["group"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["container"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["job"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["device"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["certificate"]
+                                    }
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "namespace": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cluster": {
+                                  "type": "object",
+                                  "required": ["id", "name", "kind"],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["kubernetes"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["server"]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "description": "Something with its own page in the dashboard"
+                            },
+                            "maxItems": 4,
+                            "description": "Where to look: the likely cause's steps and the alerts' objects that have a page"
+                          },
                           "places": {
                             "type": "array",
                             "items": {
@@ -57324,7 +58732,48 @@
                             "description": "Where it is open: more than one when the same problem is in several clusters or fleets (same alert rule, same workload name, started within 30 minutes of each other)"
                           }
                         }
-                      }
+                      },
+                      "description": "Open problems, critical first, then the newest (1.9.0: grouped by cause)"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": ["alerts", "problems", "critical", "warning"],
+                      "properties": {
+                        "alerts": {
+                          "type": "integer",
+                          "description": "Firing, unsilenced alerts"
+                        },
+                        "problems": {
+                          "type": "integer"
+                        },
+                        "critical": {
+                          "type": "integer",
+                          "description": "Problems"
+                        },
+                        "warning": {
+                          "type": "integer",
+                          "description": "Problems"
+                        }
+                      },
+                      "description": "The page counts problems everywhere (1.9.0)"
+                    },
+                    "applications": {
+                      "type": "object",
+                      "required": ["total", "down", "degraded"],
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "down": {
+                          "type": "integer",
+                          "description": "With an open critical problem"
+                        },
+                        "degraded": {
+                          "type": "integer",
+                          "description": "With an open warning problem and no critical one"
+                        }
+                      },
+                      "description": "The applications WatchLog monitors (integrations)"
                     },
                     "lastResolved": {
                       "anyOf": [
@@ -57645,6 +59094,23 @@
                                     ]
                                   }
                                 }
+                              },
+                              "points": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "description": "[unix seconds, value] over the last 24 hours, the first 3 rows only (1.9.0)"
                               }
                             }
                           }

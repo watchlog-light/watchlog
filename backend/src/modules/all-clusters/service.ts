@@ -37,6 +37,8 @@ export const AGENT_WINDOW_MS = 7 * 86_400_000;
 /** The rule of an agent that stopped reporting (alerts/defaults.ts). */
 export const NOT_REPORTING = 'agent.not_reporting';
 
+const EMPTY_ROW = { total: 0, items: [], healthyMore: 0 };
+
 export type Kind = 'all' | ClusterKind;
 export type Status = 'critical' | 'warning' | 'healthy' | 'waiting';
 
@@ -53,10 +55,63 @@ export interface Place {
   alertId: string | null;
 }
 
-/** One row of "Needs attention, everywhere": a problem, in one or more places. */
+export interface Subject {
+  kind:
+    | 'node'
+    | 'server'
+    | 'application'
+    | 'workload'
+    | 'unit'
+    | 'group'
+    | 'container'
+    | 'job'
+    | 'device'
+    | 'certificate';
+  name: string;
+  namespace: string | null;
+  id: string | null;
+  type: string | null;
+  cluster: ClusterRef;
+}
+
+export interface ProblemAlert {
+  id: string;
+  title: string;
+  severity: 'critical' | 'warning';
+  since: string | null;
+  ruleKey: string | null;
+  cluster: ClusterRef;
+}
+
+/** One open problem: one or more alerts with one cause (1.9.0), in one or more places. */
 export interface ProblemRow extends Omit<Problem, 'id' | 'related'> {
   id: string;
   places: Place[];
+  alerts: ProblemAlert[];
+  subject: Subject | null;
+  where: Subject[];
+}
+
+export interface Tile {
+  subject: Subject;
+  status: 'critical' | 'warning' | 'healthy';
+  problem: string | null;
+  problemId: string | null;
+}
+
+export interface TileRow {
+  total: number;
+  items: Tile[];
+  healthyMore: number;
+}
+
+export interface Tiles {
+  hosts: TileRow;
+  applications: TileRow;
+  workloads: TileRow;
+  jobs: TileRow;
+  wifi: TileRow | null;
+  certificates: TileRow;
 }
 
 export interface ClusterRow extends ClusterRef {
@@ -87,6 +142,8 @@ export interface ClusterRow extends ClusterRef {
   certificates: { total: number; expiring: number };
   /** Its scheduled jobs, and how many are failing (0.13.0). */
   jobs: { total: number; failing: number };
+  /** One tile per thing, by row (1.9.0). */
+  tiles: Tiles;
 }
 
 export interface Summary {
@@ -98,6 +155,8 @@ export interface Summary {
   hosts: { nodes: number; servers: number; notReporting: number };
   clusters: ClusterRow[];
   problems: ProblemRow[];
+  totals: { alerts: number; problems: number; critical: number; warning: number };
+  applications: { total: number; down: number; degraded: number };
   lastResolved: {
     title: string;
     cluster: ClusterRef;
@@ -113,7 +172,7 @@ export interface Summary {
     jobs: { name: string; node: string; cluster: ClusterRef }[];
   };
   whatChanged: {
-    rows: (RowView & { cluster: ClusterRef })[];
+    rows: (RowView & { cluster: ClusterRef; points?: [number, number | null][] })[];
     total: number;
     learning: (ClusterRef & { until: string | null })[];
   };
@@ -509,6 +568,10 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
         problemId: m.problem.id,
         alertId: m.problem.alertId,
       })),
+      // TODO(1.9.0 BACKEND): the grouping by cause fills these.
+      alerts: [],
+      subject: null,
+      where: [],
     };
   });
   // Critical first, then the most recent first (the design's order).
@@ -639,6 +702,15 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       alerts: alertsPerCluster.get(c.id) ?? 0,
       certificates: certsBy.get(c.id) ?? { total: 0, expiring: 0 },
       jobs: jobsBy.get(c.id) ?? { total: 0, failing: 0 },
+      // TODO(1.9.0 BACKEND): one tile per thing.
+      tiles: {
+        hosts: EMPTY_ROW,
+        applications: EMPTY_ROW,
+        workloads: EMPTY_ROW,
+        jobs: EMPTY_ROW,
+        wifi: null,
+        certificates: EMPTY_ROW,
+      },
     };
   });
   clusterRows.sort(
@@ -707,6 +779,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   return {
     range,
     step,
+    // TODO(1.9.0 BACKEND): counted from the grouped problems.
+    totals: { alerts: 0, problems: problemRows.length, critical: 0, warning: 0 },
+    applications: { total: 0, down: 0, degraded: 0 },
     ranges,
     kind: input.kind,
     counts,

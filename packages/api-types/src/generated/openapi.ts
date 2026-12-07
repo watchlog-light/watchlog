@@ -19338,7 +19338,239 @@ export interface paths {
                   total: number;
                   failing: number;
                 };
+                /** @description One tile per thing (1.9.0): hosts are nodes (Kubernetes) or servers; workloads are Kubernetes workloads, or a fleet's services, process groups and containers; wifi is its access points (Pro's network devices), null when it has none */
+                tiles: {
+                  hosts: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  };
+                  applications: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  };
+                  workloads: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  };
+                  jobs: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  };
+                  wifi: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  } | null;
+                  certificates: {
+                    /** @description How many there are */
+                    total: number;
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    items: {
+                      /** @description Something with its own page in the dashboard */
+                      subject: {
+                        kind:
+                          | 'node'
+                          | 'server'
+                          | 'application'
+                          | 'workload'
+                          | 'unit'
+                          | 'group'
+                          | 'container'
+                          | 'job'
+                          | 'device'
+                          | 'certificate';
+                        name: string;
+                        namespace: string | null;
+                        id: string | null;
+                        type: string | null;
+                        cluster: {
+                          /** Format: uuid */
+                          id: string;
+                          name: string;
+                          kind: 'kubernetes' | 'server';
+                        };
+                      };
+                      status: 'critical' | 'warning' | 'healthy';
+                      /** @description Its worst open problem in one line; null when healthy */
+                      problem: string | null;
+                      /** @description That problem's id in `problems` */
+                      problemId: string | null;
+                    }[];
+                    /** @description Healthy ones not in `items` */
+                    healthyMore: number;
+                  };
+                };
               }[];
+              /** @description Open problems, critical first, then the newest (1.9.0: grouped by cause) */
               problems: {
                 source: 'alert' | 'object';
                 severity: 'critical' | 'warning';
@@ -19399,6 +19631,69 @@ export interface paths {
                   };
                 }[];
                 id: string;
+                /** @description The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet */
+                alerts: {
+                  /** Format: uuid */
+                  id: string;
+                  title: string;
+                  severity: 'critical' | 'warning';
+                  since: string | null;
+                  ruleKey: string | null;
+                  cluster: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  };
+                }[];
+                /** @description What to open first: the likely cause's subject, else the first alert's object */
+                subject: {
+                  kind:
+                    | 'node'
+                    | 'server'
+                    | 'application'
+                    | 'workload'
+                    | 'unit'
+                    | 'group'
+                    | 'container'
+                    | 'job'
+                    | 'device'
+                    | 'certificate';
+                  name: string;
+                  namespace: string | null;
+                  id: string | null;
+                  type: string | null;
+                  cluster: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  };
+                } | null;
+                /** @description Where to look: the likely cause's steps and the alerts' objects that have a page */
+                where: {
+                  kind:
+                    | 'node'
+                    | 'server'
+                    | 'application'
+                    | 'workload'
+                    | 'unit'
+                    | 'group'
+                    | 'container'
+                    | 'job'
+                    | 'device'
+                    | 'certificate';
+                  name: string;
+                  namespace: string | null;
+                  id: string | null;
+                  type: string | null;
+                  cluster: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  };
+                }[];
                 /** @description Where it is open: more than one when the same problem is in several clusters or fleets (same alert rule, same workload name, started within 30 minutes of each other) */
                 places: {
                   cluster: {
@@ -19412,6 +19707,24 @@ export interface paths {
                   alertId: string | null;
                 }[];
               }[];
+              /** @description The page counts problems everywhere (1.9.0) */
+              totals: {
+                /** @description Firing, unsilenced alerts */
+                alerts: number;
+                problems: number;
+                /** @description Problems */
+                critical: number;
+                /** @description Problems */
+                warning: number;
+              };
+              /** @description The applications WatchLog monitors (integrations) */
+              applications: {
+                total: number;
+                /** @description With an open critical problem */
+                down: number;
+                /** @description With an open warning problem and no critical one */
+                degraded: number;
+              };
               lastResolved: {
                 title: string;
                 cluster: {
@@ -19502,6 +19815,8 @@ export interface paths {
                     name: string;
                     kind: 'kubernetes' | 'server';
                   };
+                  /** @description [unix seconds, value] over the last 24 hours, the first 3 rows only (1.9.0) */
+                  points?: (number | null)[][];
                 }[];
                 total: number;
                 learning: {

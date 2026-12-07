@@ -24,14 +24,87 @@ const Place = Type.Object({
 const problemFields = Object.fromEntries(
   Object.entries(ProblemItemSchema.properties).filter(([k]) => k !== 'id' && k !== 'related'),
 ) as Omit<typeof ProblemItemSchema.properties, 'id' | 'related'>;
+const Severity = Type.Union([Type.Literal('critical'), Type.Literal('warning')]);
+const TileStatus = Type.Union([
+  Type.Literal('critical'),
+  Type.Literal('warning'),
+  Type.Literal('healthy'),
+]);
+
+/** What a tile, a link or "Go to" points at, in its side's words (ADR-124, ADR-207). */
+const Subject = Type.Object(
+  {
+    kind: Type.Union([
+      Type.Literal('node'),
+      Type.Literal('server'),
+      Type.Literal('application'),
+      Type.Literal('workload'),
+      Type.Literal('unit'),
+      Type.Literal('group'),
+      Type.Literal('container'),
+      Type.Literal('job'),
+      Type.Literal('device'),
+      Type.Literal('certificate'),
+    ]),
+    name: Type.String(),
+    namespace: S,
+    /** Its stored id where its page needs one: integration, scheduled job, certificate, device. */
+    id: S,
+    /** Kubernetes workloads: Deployment, StatefulSet…; applications: the integration type. */
+    type: S,
+    cluster: ClusterRef,
+  },
+  { description: 'Something with its own page in the dashboard' },
+);
+
+const ProblemAlert = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  title: Type.String(),
+  severity: Severity,
+  since: S,
+  ruleKey: S,
+  cluster: ClusterRef,
+});
+
 const ProblemRow = Type.Object({
   ...problemFields,
   id: Type.String(),
+  alerts: Type.Array(ProblemAlert, {
+    minItems: 1,
+    description:
+      'The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet',
+  }),
+  subject: Type.Union([Subject, Type.Null()], {
+    description: "What to open first: the likely cause's subject, else the first alert's object",
+  }),
+  where: Type.Array(Subject, {
+    maxItems: 4,
+    description: "Where to look: the likely cause's steps and the alerts' objects that have a page",
+  }),
   places: Type.Array(Place, {
     minItems: 1,
     description:
       'Where it is open: more than one when the same problem is in several clusters or fleets (same alert rule, same workload name, started within 30 minutes of each other)',
   }),
+});
+
+const Tile = Type.Object({
+  subject: Subject,
+  status: TileStatus,
+  problem: Type.Union([Type.String(), Type.Null()], {
+    description: 'Its worst open problem in one line; null when healthy',
+  }),
+  problemId: Type.Union([Type.String(), Type.Null()], {
+    description: "That problem's id in `problems`",
+  }),
+});
+
+const TileRow = Type.Object({
+  total: Type.Integer({ description: 'How many there are' }),
+  items: Type.Array(Tile, {
+    description: 'Those with a problem (critical first), then up to 6 healthy ones by name',
+  }),
+  healthyMore: Type.Integer({ description: 'Healthy ones not in `items`' }),
 });
 
 const ClusterRow = Type.Object({
@@ -76,6 +149,20 @@ const ClusterRow = Type.Object({
     { total: Type.Integer(), failing: Type.Integer() },
     { description: 'Its scheduled jobs, and how many are failing' },
   ),
+  tiles: Type.Object(
+    {
+      hosts: TileRow,
+      applications: TileRow,
+      workloads: TileRow,
+      jobs: TileRow,
+      wifi: Type.Union([TileRow, Type.Null()]),
+      certificates: TileRow,
+    },
+    {
+      description:
+        "One tile per thing (1.9.0): hosts are nodes (Kubernetes) or servers; workloads are Kubernetes workloads, or a fleet's services, process groups and containers; wifi is its access points (Pro's network devices), null when it has none",
+    },
+  ),
 });
 
 const Channel = Type.Object({ id: Type.String(), name: Type.String(), type: Type.String() });
@@ -92,7 +179,26 @@ export const AllClustersSchema = Type.Object({
     notReporting: Type.Integer(),
   }),
   clusters: Type.Array(ClusterRow),
-  problems: Type.Array(ProblemRow),
+  problems: Type.Array(ProblemRow, {
+    description: 'Open problems, critical first, then the newest (1.9.0: grouped by cause)',
+  }),
+  totals: Type.Object(
+    {
+      alerts: Type.Integer({ description: 'Firing, unsilenced alerts' }),
+      problems: Type.Integer(),
+      critical: Type.Integer({ description: 'Problems' }),
+      warning: Type.Integer({ description: 'Problems' }),
+    },
+    { description: 'The page counts problems everywhere (1.9.0)' },
+  ),
+  applications: Type.Object(
+    {
+      total: Type.Integer(),
+      down: Type.Integer({ description: 'With an open critical problem' }),
+      degraded: Type.Integer({ description: 'With an open warning problem and no critical one' }),
+    },
+    { description: 'The applications WatchLog monitors (integrations)' },
+  ),
   lastResolved: Type.Union([
     Type.Object({
       title: Type.String(),
@@ -115,7 +221,18 @@ export const AllClustersSchema = Type.Object({
     ),
   }),
   whatChanged: Type.Object({
-    rows: Type.Array(Type.Object({ ...RowSchema.properties, cluster: ClusterRef })),
+    rows: Type.Array(
+      Type.Object({
+        ...RowSchema.properties,
+        cluster: ClusterRef,
+        points: Type.Optional(
+          Type.Array(Type.Array(N), {
+            description:
+              '[unix seconds, value] over the last 24 hours, the first 3 rows only (1.9.0)',
+          }),
+        ),
+      }),
+    ),
     total: Type.Integer(),
     learning: Type.Array(Type.Object({ ...ClusterRef.properties, until: S })),
   }),
