@@ -5167,3 +5167,53 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   and 6 healthy tiles. The page reads two more tables (integrations, and the workloads among
   the stored objects it already read) and two VictoriaMetrics instant queries for the fleets'
   services and process groups, for the whole org at once.
+
+## ADR-273: What changed, rebuilt to read: a verdict, what moved on one clock, every thing against usual (1.10.0)
+
+- Date: 2026-12-07 · Status: accepted (the owner's approved design for 1.10.0; amends ADR-231's
+  page, not its data)
+- Context: the page of ADR-231 couldn't be read: a grid of squares (the live map), a chain of
+  boxes (how it spread), a 0-to-N count chart, and the word "series" throughout. The scoring,
+  the baselines, the episodes, the probable cause and the anomaly alert were right; the page
+  around them wasn't.
+- Decision:
+  - **With an episode:** a verdict card (a neutral pill "N things are outside their usual
+    range", the time, the stepper; one sentence about the first mover from fixed templates by
+    metric kind, CPU, memory, p95, requests, errors and anything else, with one phrase for a
+    linked change; a second sentence for the others with "X calls Y" only where the service map
+    has calls; the cause box, "Likely cause" or "No clear cause" with how many checks ran);
+    **What moved, and when** (one card replacing how it spread, what moved and the count chart:
+    a shared clock from 30 minutes before the first move to now or 5 minutes after the end, one
+    row per metric with its chart and band, the linked change as a line through every row and
+    each row's other changes on its own thing only, 6 rows then "and N more"); **Why WatchLog
+    thinks so** beside **Changed around then** (from 30 minutes before the first move to 5 after:
+    the story brings the whole episode's changes, dozens on a busy cluster; 6 then "Show all");
+    **Everything else is as usual** (counts by kind of thing, how many still learn, "Show them
+    all").
+  - **With none:** "As usual" with the last 7 days as a strip of marks; **Right now, against
+    usual** (one row per thing, one gauge per metric: the usual range as a blue stretch, a dot
+    for now, things outside first, 5 then all); **The last times something changed**; **On the
+    cluster / On the servers** (the window's changes by kind, repeated ones collapsed).
+  - **One metric, opened:** a drawer with its own URL parameter (`?metric=`): the sentence, now,
+    usual range and how long outside, the chart, the likely cause, the open anomaly alert, how
+    usual was learned.
+  - **Colours mean one thing each:** blue the usual range (and the line while inside), amber
+    anything outside (half strength near the edge), green as usual; pills neutral with a coloured
+    icon; new tokens `--wc-*`. The UI says "metrics" and "things", never "series".
+  - **The API adds only what the page lacked:** the story's `calls` (caller → callee between its
+    rows, from the service map only; a shared node or server is no call), its open `alerts`, its
+    sparklines on the shared clock; `marks` on GET /what-changed/recent (every episode of the 7
+    days); GET /what-changed/series (one live metric's minutes, for a gauge's drawer). Around an
+    alert the page reads the alert's window again as a range, so it tells the episode there too;
+    the alert card's answer is unchanged.
+  - Kept: the learning week, the upgrade page, the alert mode, the card on an alert's page, the
+    minute refresh while visible, reduced motion, every deep link (`window`, `from`/`to`,
+    `episode`, `focus`, `alert`). Removed: the live map, the chain, the count chart and the
+    helpers only they used.
+- Consequences: the page tells one episode in words first and keeps the evidence one card down;
+  every number on it has one source in the anomaly module. The band in a row is the usual range
+  at the hour the metric left it, drawn flat; once a row came back its value is the furthest it
+  went ("at most", or "as low as" below its band). A drop to nothing says "to 0" or "fell to
+  zero", never "÷999+"; a row that lasts while its value is back inside says "back in range",
+  never "÷0". Kubernetes and Server fleets get every state, each in its own words (ADR-124,
+  ADR-207).

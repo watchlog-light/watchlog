@@ -616,7 +616,7 @@ A watched metric:
 - shows its usual range next to its value (_usual 3.6 – 5.1 /min_), on its page, on a
   dashboard's numbers and on a pinned tile, and as a soft band under its line;
 - can be alerted on with **outside its usual range**;
-- is one more series in What changed, on the workload or server it belongs to: when something
+- is one more metric in What changed, on the workload or server it belongs to: when something
   breaks, _orders created_ left its range is in the same list and the same story as the CPU and
   the response time. (A metric tied to nothing has its range on its own page only.)
 
