@@ -345,8 +345,8 @@ const partly = computed(() => {
   return t(
     'whatChanged.learn.strip',
     {
+      // "more": the header counts the metrics compared; these join them once learned.
       n: l.series.learning.toLocaleString('en'),
-      total: (l.series.total ?? l.series.learning).toLocaleString('en'),
       ...at,
     },
     l.series.learning,
@@ -472,11 +472,17 @@ onBeforeUnmount(() => clearInterval(tickTimer));
                 {{
                   ago === null
                     ? $t('whatChanged.live.waiting')
-                    : $t(
-                        'whatChanged.live.watching',
-                        { n: counts.total.toLocaleString('en'), s: ago },
-                        counts.total,
-                      )
+                    : ago >= 120
+                      ? $t(
+                          'whatChanged.live.watchingMin',
+                          { n: counts.total.toLocaleString('en'), m: Math.floor(ago / 60) },
+                          counts.total,
+                        )
+                      : $t(
+                          'whatChanged.live.watching',
+                          { n: counts.total.toLocaleString('en'), s: ago },
+                          counts.total,
+                        )
                 }}
               </span>
             </div>

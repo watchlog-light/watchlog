@@ -3768,9 +3768,9 @@
       },
       "result": {
         "self_ok": "no restarts, OOM kills or failing containers",
-        "self_restarts": "{n} restarts in the last hour",
-        "self_restarts_exit": "{n} restarts in the last hour; last exit {reason} (code {exitCode})",
-        "self_restarts_code": "{n} restarts in the last hour; last exit code {exitCode}",
+        "self_restarts": "1 restart in the last hour | {n} restarts in the last hour",
+        "self_restarts_exit": "1 restart in the last hour; exit {reason} (code {exitCode}) | {n} restarts in the last hour; last exit {reason} (code {exitCode})",
+        "self_restarts_code": "1 restart in the last hour; exit code {exitCode} | {n} restarts in the last hour; last exit code {exitCode}",
         "self_oom_killed": "OOM-killed: it reached its memory limit",
         "self_failing": "failing: {reason}",
         "self_pending": "a pod is Pending, not running yet",
@@ -3781,10 +3781,10 @@
         "self_gone": "couldn't check: it no longer exists",
         "self_no_object": "it is about no single object, so only the changes before it were checked",
         "events_none": "no warning events in the last {minutes} minutes",
-        "events_warnings": "{n} warning events, mostly {reason}",
+        "events_warnings": "1 warning event: {reason} | {n} warning events, mostly {reason}",
         "changes_none": "no rollout, image change, scaling or re-create of {name} in the {minutes} minutes before",
-        "changes_own": "{n} changes to {name} since {minutes} minutes before the problem",
-        "changes_cluster": "{n} changes nearby (its namespace, or the cluster) since {minutes} minutes before",
+        "changes_own": "1 change to {name} since {minutes} minutes before the problem | {n} changes to {name} since {minutes} minutes before the problem",
+        "changes_cluster": "1 change nearby (its namespace, or the cluster) since {minutes} minutes before | {n} changes nearby (its namespace, or the cluster) since {minutes} minutes before",
         "changes_cluster_none": "nothing changed nearby (its namespace, or the cluster) in the {minutes} minutes before",
         "node_ok": "Ready, no memory, disk or PID pressure",
         "node_not_ready": "not Ready ({status})",
@@ -3800,8 +3800,8 @@
         "cpu_throttled": "throttled {pct}% of the time at its CPU limit",
         "cpu_no_limit": "no CPU limit, so never throttled",
         "cpu_unknown": "no throttling data",
-        "dependencies_ok": "{n} connections out, none failing or slow",
-        "dependencies_failing": "{n} failing or slow, the worst to {target}",
+        "dependencies_ok": "1 connection out, not failing or slow | {n} connections out, none failing or slow",
+        "dependencies_failing": "1 failing or slow, to {target} | {n} failing or slow, the worst to {target}",
         "dependencies_slower": "calls to {target} take {p95} at p95, well above their usual",
         "dependencies_none": "it calls nothing on the service map",
         "dependencies_no_node": "it is not on the service map",
@@ -3813,7 +3813,7 @@
         "dns_flows_off": "couldn't check: network flows are off",
         "dns_unavailable": "couldn't check: metrics are unavailable",
         "application_ok": "connected, no findings",
-        "application_findings": "{n} findings: see What WatchLog sees",
+        "application_findings": "1 finding: see What WatchLog sees | {n} findings: see What WatchLog sees",
         "application_unreachable": "couldn't check: WatchLog can't read it now",
         "edge_ok": "no failed connections, server errors or slow calls",
         "edge_failed": "{pct}% of its connections fail",
@@ -5344,14 +5344,15 @@
         "egress": "Egress watch",
         "map": "The service map"
       },
-      "strip": "{n} of {total} metrics is still learning (it joined later). It is ready on {date}, about {time}. | {n} of {total} metrics are still learning (they joined later). The last is ready on {date}, about {time}.",
+      "strip": "1 more metric is still learning (it joined later). It is ready on {date}, about {time}. | {n} more metrics are still learning (they joined later). The last is ready on {date}, about {time}.",
       "footnote": "Statistics only (a median and its spread per hour of the week), worked out inside WatchLog. Nothing is sent to an AI, and the same data always gives the same answer.",
       "resumed": "Learning resumed on {date} at {time}. What it learned before still counts; the hours in between are learned as they come round."
     },
     "live": {
       "watching": "Comparing 1 metric with its usual week · checked {s} s ago | Comparing {n} metrics with their usual week · checked {s} s ago",
       "waiting": "Waiting for the first check",
-      "label": "Live"
+      "label": "Live",
+      "watchingMin": "Comparing 1 metric with its usual week · checked {m} min ago | Comparing {n} metrics with their usual week · checked {m} min ago"
     },
     "own": {
       "hide": "Hide WatchLog's own parts ({n})",
@@ -5380,7 +5381,9 @@
     },
     "factor": {
       "up": "{x}× usual",
-      "down": "÷{x} usual"
+      "down": "÷{x} usual",
+      "zero": "zero",
+      "odd": "an unusual level"
     },
     "minutes": "1 minute | {n} minutes",
     "change": {
@@ -5755,7 +5758,9 @@
       },
       "multiple": {
         "up": "{x}×",
-        "down": "÷{x}"
+        "down": "÷{x}",
+        "zero": "to 0",
+        "inside": "back in range"
       },
       "headline": {
         "up": {
@@ -5792,8 +5797,8 @@
             "past": "{thing} was opening {x}× its usual connections to {peer}"
           },
           "other": {
-            "now": "{thing}’s {metric} is {x}× usual",
-            "past": "{thing}’s {metric} was {x}× usual"
+            "now": "{thing}’s {metric} rose to {x}× the usual level",
+            "past": "{thing}’s {metric} rose to {x}× the usual level"
           }
         },
         "down": {
@@ -5818,9 +5823,17 @@
             "past": "{thing} was failing {frac} its usual requests"
           },
           "other": {
-            "now": "{thing}’s {metric} is {frac} its usual level",
-            "past": "{thing}’s {metric} was {frac} its usual level"
+            "now": "{thing}’s {metric} fell to {frac} the usual level",
+            "past": "{thing}’s {metric} fell to {frac} the usual level"
           }
+        },
+        "zero": {
+          "now": "{thing}’s {metric} fell to zero",
+          "past": "{thing}’s {metric} fell to zero"
+        },
+        "left": {
+          "now": "{thing}’s {metric} left its usual range",
+          "past": "{thing}’s {metric} left its usual range"
         }
       },
       "after": {
@@ -5948,7 +5961,8 @@
           "outside": "outside its usual range",
           "change": "something changed (a rollout, a restart, a scheduled run)"
         },
-        "note": "The order is not proof. “Calls” is shown only where the service map has calls between two things."
+        "note": "The order is not proof. “Calls” is shown only where the service map has calls between two things.",
+        "asLow": "as low as {value}"
       },
       "why": {
         "title": "Why WatchLog thinks so",
@@ -5963,7 +5977,9 @@
         "notLinked": "not linked to what moved",
         "pipeline": "from {source}",
         "yourPipeline": "from your pipeline",
-        "empty": "Nothing changed from 30 minutes before to 5 minutes after."
+        "empty": "Nothing changed from 30 minutes before to 5 minutes after.",
+        "all": "Show all {n}",
+        "fewer": "Show fewer"
       }
     }
   },

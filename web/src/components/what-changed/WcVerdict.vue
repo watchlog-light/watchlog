@@ -48,7 +48,13 @@ const ep = computed(() => episodes.value[index.value] ?? null);
 const ended = computed(() => !!ep.value?.to);
 const now = computed(() => props.nowMs ?? Date.now());
 const first = computed(() => byFirst(story.value.rows)[0] ?? null);
-const things = computed(() => new Set(story.value.rows.map((r) => whoOf(r.object))).size);
+// While it lasts, the things still outside (some came back already); once ended, all of them.
+const stillOut = computed(() => story.value.rows.filter((r) => !r.until));
+const countPast = computed(() => ended.value || stillOut.value.length === 0);
+const things = computed(
+  () =>
+    new Set((countPast.value ? story.value.rows : stillOut.value).map((r) => whoOf(r.object))).size,
+);
 
 const when = computed(() => {
   const e = ep.value;
@@ -135,7 +141,7 @@ const goto = (i: number) => {
         <span :class="[PILL, 'h-7.5 max-w-full font-semibold']" data-testid="wc-verdict-count">
           <Activity class="size-3.75 shrink-0 text-wc-amber" aria-hidden="true" />
           <span class="truncate">{{
-            $t(`whatChanged.ep.verdict.count.${ended ? 'past' : 'now'}`, { n: things }, things)
+            $t(`whatChanged.ep.verdict.count.${countPast ? 'past' : 'now'}`, { n: things }, things)
           }}</span>
         </span>
         <span data-testid="wc-verdict-when">{{ when }}</span>
@@ -219,7 +225,9 @@ const goto = (i: number) => {
           {{ hasCause ? causeWhy : noneWhy }}
         </p>
         <div class="mt-3.5 flex flex-wrap gap-2">
+          <!-- No check applies (a fleet's edge metrics): nothing to see, the sentence says so. -->
           <button
+            v-if="hasCause || ran.length > 0"
             type="button"
             class="app-cta min-h-9.5 px-4 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text"
             data-testid="wc-verdict-evidence"

@@ -314,6 +314,23 @@ describe('WcVerdict', () => {
     expect(w.get('[data-testid="wc-verdict-goto"]').text()).toBe('Go to nginx.service');
   });
 
+  it('no check applies: no "See the 0 checks"; the count is what is still outside', async () => {
+    const a = k8s({ change: null, cause: { state: 'none', change: null }, checks: [] });
+    a.story!.rows = a.story!.rows.map((r, i) => (i === 0 ? { ...r, until: at(20) } : r));
+    const w = await mountIt(WcVerdict, {
+      answer: a,
+      kind: 'kubernetes',
+      clusterId: 'c1',
+      nowMs: NOW,
+    });
+    expect(w.find('[data-testid="wc-verdict-evidence"]').exists()).toBe(false);
+    expect(w.text()).not.toContain('0 checks');
+    // backend came back; postgres and api are still outside.
+    expect(w.get('[data-testid="wc-verdict-count"]').text()).toBe(
+      '2 things are outside their usual range',
+    );
+  });
+
   it('an ended episode: past tense, the time range', async () => {
     const w = await mountIt(WcVerdict, {
       answer: fleet(true),
@@ -332,6 +349,29 @@ describe('WcVerdict', () => {
 });
 
 describe('WcMoved', () => {
+  it('a row marks only the changes on its own thing; one that came back says how far it went', async () => {
+    const story = k8s().story!;
+    const restart: WhatChangedChange = {
+      at: at(4),
+      kind: 'scale',
+      name: 'postgres',
+      namespace: 'shop',
+      facts: { from: 1, to: 2 },
+    };
+    const rows = story.rows.map((r, i) =>
+      i === 2 ? { ...r, until: at(20), value: 0.01, usualLow: 0.1, usualHigh: 0.3 } : r,
+    );
+    const w = await mountIt(WcMoved, {
+      answer: k8s({ changes: [...story.changes, restart], rows }),
+      nowMs: NOW,
+    });
+    const shown = w.findAll('[data-testid="wc-moved-row"]');
+    const marked = shown.map((r) => r.findAll('[data-testid="wc-moved-other-change"]').length);
+    expect(marked).toEqual([0, 1, 0]);
+    expect(shown[2]!.get('[data-testid="wc-moved-value"]').text()).toMatch(/^as low as /);
+    expect(shown[0]!.get('[data-testid="wc-moved-value"]').text()).toMatch(/^now /);
+  });
+
   it('Kubernetes: one row per metric, the shared clock, the linked change, calls, against usual', async () => {
     const w = await mountIt(WcMoved, { answer: k8s(), nowMs: NOW });
     const rows = w.findAll('[data-testid="wc-moved-row"]');
@@ -350,9 +390,10 @@ describe('WcMoved', () => {
     );
     expect(rows[0]!.findAll('[data-testid="wc-moved-inside"]').length).toBeGreaterThan(0);
     expect(rows[0]!.findAll('[data-testid="wc-moved-outside"]').length).toBe(1);
-    // The rollout through every row, the two other changes unlabelled.
+    // The rollout through every row; the two other changes are on things that didn't move, so
+    // no row marks them ("Changed around then" lists them).
     expect(w.findAll('[data-testid="wc-moved-linked-line"]')).toHaveLength(3);
-    expect(w.findAll('[data-testid="wc-moved-other-change"]')).toHaveLength(6);
+    expect(w.findAll('[data-testid="wc-moved-other-change"]')).toHaveLength(0);
     expect(w.get('[data-testid="wc-moved-change"]').text()).toMatch(
       /^Rollout · backend 2\.14\.0 → 2\.15\.0 · \d\d:\d\d$/,
     );
@@ -431,6 +472,32 @@ describe('WcAround', () => {
     expect(items[1]!.text()).toContain('shop · not linked to what moved');
     expect(items[2]!.text()).toContain('Deploy reported by CI · storefront #418');
     expect(items[2]!.text()).toContain('from your pipeline · not linked to what moved');
+  });
+
+  it('only 30 minutes before the first move to 5 after; six shown, the linked one kept', async () => {
+    const story = k8s().story!;
+    const busy: WhatChangedChange[] = Array.from({ length: 12 }, (_, i) => ({
+      at: at(-29 + i),
+      kind: 'job_run',
+      name: `job-${i}`,
+      namespace: 'shop',
+      facts: {},
+    }));
+    const late: WhatChangedChange = { ...SCALED, at: at(30), name: 'late' };
+    const w = await mountIt(WcAround, {
+      story: { ...story, changes: [ROLLOUT, ...busy, late] },
+      kind: 'kubernetes',
+    });
+    const names = () =>
+      w.findAll('[data-testid="wc-around-change"]').map((i) => i.attributes('data-kind'));
+    expect(names()).toHaveLength(6);
+    expect(names()).toContain('rollout');
+    expect(w.text()).not.toContain('late');
+    const more = w.get('[data-testid="wc-around-more"]');
+    expect(more.text()).toBe('Show all 13');
+    await more.trigger('click');
+    expect(names()).toHaveLength(13);
+    expect(more.attributes('aria-expanded')).toBe('true');
   });
 
   it('Server fleets: the fleet words; nothing changed', async () => {

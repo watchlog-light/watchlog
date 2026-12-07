@@ -381,10 +381,17 @@ export function things(
 
   // A server's edges go to their source once every service and process group is known.
   const later: LiveSeries[] = [];
+  // A container's edges carry no host: they join the container of that name on its server.
+  const hostless: { head: Pick<Thing, 'key' | 'kind' | 'name' | 'where'>; s: LiveSeries }[] = [];
   for (const s of shown) {
     const head = thingOf(s, platform);
-    if (head) add(head, s);
+    if (head && head.kind === 'container' && !s.object.host) hostless.push({ head, s });
+    else if (head) add(head, s);
     else later.push(s);
+  }
+  for (const { head, s } of hostless) {
+    const same = [...map.values()].filter((t) => t.kind === 'container' && t.name === head.name);
+    add(same.length === 1 ? same[0]! : head, s);
   }
   for (const s of later) {
     const o = s.object;

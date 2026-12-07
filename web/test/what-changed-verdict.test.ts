@@ -6,6 +6,7 @@ import type { WhatChangedChange, WhatChangedRow } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
 import { createAppI18n } from '@/i18n';
 import {
+  aroundChanges,
   axisTicks,
   changeLine,
   changeTitle,
@@ -164,8 +165,9 @@ describe('headline', () => {
         `${p.name} was failing 14× more requests than usual.`,
       );
       const other = row({ ...base, key: 'node.disk.io', unit: 'bytes_per_second' });
-      expect(headline(other, null, false, tr)).toBe(`${p.name}’s disk I/O is 14× usual.`);
-      expect(headline(other, null, true, tr)).toBe(`${p.name}’s disk I/O was 14× usual.`);
+      expect(headline(other, null, false, tr)).toBe(
+        `${p.name}’s disk I/O rose to 14× the usual level.`,
+      );
       const fewer = row({
         ...base,
         key: 'nginx.requests.rate',
@@ -354,7 +356,7 @@ describe('secondSentence', () => {
       ),
     ];
     expect(partsText(secondSentence(many, [], tr))).toBe(
-      'a, b and c and 2 more followed within 5 minutes.',
+      'a, b, c and 2 more followed within 5 minutes.',
     );
   });
 
@@ -417,6 +419,60 @@ describe('changes', () => {
   it('the multiple', () => {
     expect(multipleText(row({}), tr)).toBe('14×');
     expect(multipleText(row({ value: 0.1, usualLow: 0.3, usualHigh: 0.5 }), tr)).toBe('÷3');
+    // A drop to nothing has no multiple; a value back inside its band (the row lasts until it
+    // has been inside 10 minutes) has none either.
+    expect(multipleText(row({ value: 0, usualLow: 6.5, usualHigh: 8.5 }), tr)).toBe('to 0');
+    expect(multipleText(row({ value: 0.036, usualLow: 0, usualHigh: 0.124 }), tr)).toBe(
+      'back in range',
+    );
+  });
+
+  it('the headline at zero, and back in range: no "÷999+", no "0%"', () => {
+    const gone = row({
+      key: 'mysql.connections',
+      unit: 'count',
+      value: 0,
+      usualLow: 22,
+      usualHigh: 30,
+    });
+    expect(headline(gone, null, false, tr)).toBe('backend’s MySQL connections fell to zero.');
+    const back = row({
+      key: 'mysql.connections',
+      unit: 'count',
+      value: 25,
+      usualLow: 22,
+      usualHigh: 30,
+    });
+    expect(headline(back, null, false, tr)).toBe(
+      'backend’s MySQL connections left its usual range.',
+    );
+    const fewer = row({
+      key: 'mysql.connections',
+      unit: 'count',
+      value: 1,
+      usualLow: 22,
+      usualHigh: 30,
+    });
+    expect(headline(fewer, null, false, tr)).toBe(
+      'backend’s MySQL connections fell to 1/22 of the usual level.',
+    );
+  });
+
+  it('changed around then: 30 minutes before the first move to 5 after, and the linked one', () => {
+    const rows = [{ since: at(0) }, { since: at(40) }];
+    const linked = change({ at: at(60) });
+    const all = [
+      change({ at: at(-31), name: 'early' }),
+      change({ at: at(-30), name: 'edge' }),
+      change({ at: at(5), name: 'after' }),
+      change({ at: at(6), name: 'late' }),
+      linked,
+    ];
+    expect(aroundChanges(all, rows, linked).map((c) => c.name)).toEqual([
+      'edge',
+      'after',
+      linked.name,
+    ]);
   });
 });
 
@@ -436,6 +492,14 @@ describe('the chart', () => {
       (iso) => iso.slice(11, 16),
     );
     expect(ticks.map((t) => t.label)).toEqual(['14:20', '14:40', '15:00', '15:20']);
+    // A long episode: whole hours, never more than five labels.
+    const long = axisTicks(
+      { from: Date.parse('2026-12-08T22:26:00Z'), to: Date.parse('2026-12-09T02:41:00Z') },
+      (iso) => iso.slice(11, 16),
+    );
+    expect(long.map((t) => t.label)).toEqual(['23:00', '00:00', '01:00', '02:00']);
+    const day = axisTicks({ from: 0, to: 24 * 3_600_000 }, (iso) => iso.slice(11, 16));
+    expect(day.length).toBeLessThanOrEqual(5);
   });
 
   it('blue while inside, amber from the minute it left until it came back', () => {

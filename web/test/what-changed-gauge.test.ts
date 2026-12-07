@@ -339,6 +339,26 @@ describe('things on a Server fleet', () => {
     expect(v.things[0]).toMatchObject({ kind: 'container', name: 'redis', where: 'db-1' });
   });
 
+  it('a container’s connections (no host on the edge) join that container', () => {
+    const sessions = {
+      kind: 'container' as const,
+      name: 'app-sessions-1',
+      composeProject: 'app',
+      composeService: 'sessions',
+    };
+    const v = things(
+      [
+        s({ id: 'c1', key: 'container.cpu.usage', object: { ...sessions, host: 'demo-server' } }),
+        s({ id: 'c2', key: 'edge.connections.rate', peer: 'redis', object: sessions }),
+      ],
+      'server',
+      false,
+      tr,
+    );
+    expect(v.things).toHaveLength(1);
+    expect(v.things[0]!.gauges.map((g) => g.id).sort()).toEqual(['c1', 'c2']);
+  });
+
   it('metrics still learning: grey, no range, not in the pill’s count', () => {
     const v = things(
       [

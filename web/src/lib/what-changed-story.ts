@@ -20,6 +20,9 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 export function factorText(x: unknown, dir: unknown, tr: Tr): string {
   const n = Number(x);
   if (!Number.isFinite(n)) return '';
+  // A drop to (almost) nothing has no useful multiple; one under 1 says nothing at all.
+  if (dir === 'down' && n >= 999) return tr('whatChanged.factor.zero');
+  if (n < 1) return tr('whatChanged.factor.odd');
   const v = n >= 999 ? '999+' : String(n);
   return tr(dir === 'down' ? 'whatChanged.factor.down' : 'whatChanged.factor.up', { x: v });
 }

@@ -17,6 +17,8 @@ import {
   byFirst,
   callsOf,
   changeLine,
+  changeOnThing,
+  inBand,
   isLinked,
   movedSpan,
   multipleText,
@@ -97,12 +99,13 @@ const changeX = (c: WhatChangedChange) => {
   const p = spanPct(span.value, c.at);
   return p === null ? null : (p / 100) * W;
 };
-const others = computed(() =>
+// On each row, the other changes on that thing itself: every change nearby would hatch the
+// charts (a busy cluster has dozens in half an hour); "Changed around then" lists them all.
+const othersOf = (r: WhatChangedRow) =>
   story.value.changes
-    .filter((c) => !isLinked(c, linked.value))
+    .filter((c) => !isLinked(c, linked.value) && changeOnThing(c, r.object))
     .map((c) => changeX(c))
-    .filter((x): x is number => x !== null),
-);
+    .filter((x): x is number => x !== null);
 const linkedX = computed(() => (linked.value ? changeX(linked.value) : null));
 const linkedPct = computed(() => (linked.value ? spanPct(span.value, linked.value.at) : null));
 const changeLabel = computed(() =>
@@ -149,6 +152,14 @@ const pillStyle = computed(() => {
   const p = linkedPct.value ?? 0;
   return p > 55 ? { right: `${100 - p}%` } : { left: `${p}%` };
 });
+// "now 2.9 cores" while it lasts; once it came back, its furthest: "at most" above its band,
+// "as low as" below it.
+const valueKey = (r: WhatChangedRow) =>
+  !(ended.value || r.until)
+    ? 'whatChanged.ep.moved.nowValue'
+    : r.value < r.usualLow
+      ? 'whatChanged.ep.moved.asLow'
+      : 'whatChanged.ep.moved.atMost';
 </script>
 
 <template>
@@ -259,7 +270,7 @@ const pillStyle = computed(() => {
               <span class="text-[12.5px] text-page-muted">
                 <span class="max-md:hidden">{{ metricText(r, tr) }} · </span
                 ><span class="font-mono">{{ hhmm(r.since) }}</span
-                ><span v-if="rel(r) > 0" class="font-mono">
+                ><span v-if="rel(r) > 0" class="font-mono whitespace-nowrap">
                   · {{ $t('whatChanged.ep.moved.rel', { n: rel(r) }) }}</span
                 >
               </span>
@@ -294,7 +305,7 @@ const pillStyle = computed(() => {
                 class="fill-wc-band"
               />
               <line
-                v-for="x in others"
+                v-for="x in othersOf(r)"
                 :key="`c${x}`"
                 :x1="x"
                 :x2="x"
@@ -362,19 +373,19 @@ const pillStyle = computed(() => {
 
           <span class="flex flex-col justify-center px-4.5 py-3.5 max-md:contents">
             <span
-              class="font-mono text-[22px] font-semibold tracking-[-0.02em] text-wc-amber max-md:col-start-2 max-md:row-start-1 max-md:text-[19px]"
+              class="font-mono font-semibold tracking-[-0.02em] whitespace-nowrap max-md:col-start-2 max-md:row-start-1"
+              :class="
+                !r.until && inBand(r)
+                  ? 'text-[15px] text-page-muted'
+                  : 'text-[22px] text-wc-amber max-md:text-[19px]'
+              "
               data-testid="wc-moved-multiple"
               >{{ multipleText(r, tr) }}</span
             >
             <span
               class="mt-0.5 flex flex-col text-[12.5px] text-page-muted max-md:col-span-2 max-md:row-start-3 max-md:mt-1.5 max-md:flex-row max-md:flex-wrap max-md:gap-x-1"
             >
-              <i18n-t
-                :keypath="ended ? 'whatChanged.ep.moved.atMost' : 'whatChanged.ep.moved.nowValue'"
-                tag="span"
-                scope="global"
-                data-testid="wc-moved-value"
-              >
+              <i18n-t :keypath="valueKey(r)" tag="span" scope="global" data-testid="wc-moved-value">
                 <template #value
                   ><span class="font-mono text-page-text">{{
                     valueText(r.value, r.unit)

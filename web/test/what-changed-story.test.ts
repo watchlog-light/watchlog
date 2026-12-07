@@ -132,6 +132,11 @@ describe('the story in words', () => {
       factorText(1.5, 'down', tr),
       factorText(999, 'up', tr),
     ]).toEqual(['14× usual', '÷1.5 usual', '999+× usual']);
+    // To nothing, and a multiple under 1 (the value was back inside when it was told).
+    expect([factorText(999, 'down', tr), factorText(0, 'down', tr)]).toEqual([
+      'zero',
+      'an unusual level',
+    ]);
   });
 
   it('the episode’s label: today, a range or since, how many moved', () => {

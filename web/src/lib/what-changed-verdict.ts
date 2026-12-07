@@ -69,11 +69,21 @@ export function fractionText(x: number, tr: Tr): string {
   return tr('whatChanged.ep.frac.pct', { p: Math.max(1, Math.round(100 / x)) });
 }
 
-/** The multiple as the row shows it: "14×", "÷3". */
+/** Whether a value is inside its usual band (a row that lasts can be on its way back). */
+export const inBand = (row: Pick<WhatChangedRow, 'value' | 'usualLow' | 'usualHigh'>) =>
+  row.value >= row.usualLow && row.value <= row.usualHigh;
+
+/** A drop to nothing: no multiple says it ("÷999+"), so it reads "to 0". */
+export const atZero = (row: Pick<WhatChangedRow, 'value' | 'usualLow' | 'usualHigh'>) =>
+  row.value <= 0 && row.usualLow > 0;
+
+/** The multiple as the row shows it: "14×", "÷3", "to 0", or "back in range" once inside again. */
 export function multipleText(
   row: Pick<WhatChangedRow, 'value' | 'usualLow' | 'usualHigh'>,
   tr: Tr,
 ) {
+  if (atZero(row)) return tr('whatChanged.ep.multiple.zero');
+  if (inBand(row)) return tr('whatChanged.ep.multiple.inside');
   const f = rowFactor(row.value, row.usualLow, row.usualHigh);
   const x = f.x >= 999 ? '999+' : num(f.x);
   return tr(f.dir === 'up' ? 'whatChanged.ep.multiple.up' : 'whatChanged.ep.multiple.down', { x });
@@ -134,19 +144,29 @@ export function headline(
     peer: row.peer ?? '',
   };
   const tense = ended ? 'past' : 'now';
-  const main = tr(`whatChanged.ep.headline.${f.dir}.${kind}.${tense}`, values);
+  // At zero no multiple says it; back inside its band (it lasts until 10 minutes inside), none
+  // is true now, so the sentence says only that it left.
+  const shape = atZero(row) ? 'zero' : inBand(row) ? 'left' : null;
+  const main = shape
+    ? tr(`whatChanged.ep.headline.${shape}.${tense}`, values)
+    : tr(`whatChanged.ep.headline.${f.dir}.${kind}.${tense}`, values);
   const after = change ? afterPhrase(change, row.object, tr) : '';
   return `${main}${after}.`;
 }
 
-/** "a", "a and b", "a, b and c" as parts, each name bold. */
-function listParts(names: string[], tr: Tr): Part[] {
+/**
+ * "a", "a and b", "a, b and c" as parts, each name bold; open ("a, b, c"), when "and N more"
+ * follows.
+ */
+function listParts(names: string[], tr: Tr, open = false): Part[] {
   const out: Part[] = [];
   names.forEach((n, i) => {
     if (i > 0)
       out.push({
         text:
-          i === names.length - 1 ? tr('whatChanged.ep.list.and') : tr('whatChanged.ep.list.comma'),
+          i === names.length - 1 && !open
+            ? tr('whatChanged.ep.list.and')
+            : tr('whatChanged.ep.list.comma'),
       });
     out.push({ text: n, bold: true });
   });
@@ -266,7 +286,7 @@ export function secondSentence(
     parts = fill(
       'whatChanged.ep.second.many',
       {
-        names: listParts(named, tr),
+        names: listParts(named, tr, true),
         n: others.length - MAX_NAMED,
         gap: minutes(last),
       },
@@ -347,14 +367,24 @@ export function movedSpan(
   return { from: start, to: Math.max(start + 60_000, stop), live: !end };
 }
 
-/** Axis labels every 20 minutes on the clock, in % of the span; the end is "now" while it lasts. */
+/** The clock steps the axis may label, in minutes. */
+const AXIS_STEPS = [5, 10, 15, 20, 30, 60, 120, 180, 240, 360];
+/** The most labels on the axis, besides the end's own. */
+export const AXIS_MAX = 5;
+
+/**
+ * Axis labels on round clock times, in % of the span, at the smallest step that keeps at most
+ * five of them (20 minutes for the usual hour and a half); the end is "now" while it lasts.
+ */
 export function axisTicks(
   span: { from: number; to: number },
   clock: (iso: string) => string,
 ): { left: number; label: string }[] {
-  const step = 20 * 60_000;
-  const out: { left: number; label: string }[] = [];
   const len = span.to - span.from;
+  const step =
+    (AXIS_STEPS.find((m) => len / (m * 60_000) <= AXIS_MAX) ?? AXIS_STEPS[AXIS_STEPS.length - 1]!) *
+    60_000;
+  const out: { left: number; label: string }[] = [];
   for (let t = Math.ceil(span.from / step) * step; t <= span.to; t += step) {
     const left = ((t - span.from) / len) * 100;
     // Leave room for the end's own label.
@@ -362,6 +392,29 @@ export function axisTicks(
     out.push({ left, label: clock(new Date(t).toISOString()) });
   }
   return out;
+}
+
+/** "Changed around then": 30 minutes before the first move to 5 minutes after. */
+export const AROUND_BEFORE_MS = 30 * 60_000;
+export const AROUND_AFTER_MS = 5 * 60_000;
+
+/**
+ * The changes "Changed around then" lists and the charts mark: those from 30 minutes before the
+ * first move to 5 minutes after, and the linked change wherever it is. The story brings every
+ * change of the episode; a long one has dozens.
+ */
+export function aroundChanges(
+  changes: WhatChangedChange[],
+  rows: Pick<WhatChangedRow, 'since'>[],
+  linked: WhatChangedChange | null,
+): WhatChangedChange[] {
+  const first = Math.min(...rows.map((r) => Date.parse(r.since)));
+  if (!Number.isFinite(first)) return changes.slice();
+  return changes.filter((c) => {
+    if (isLinked(c, linked)) return true;
+    const t = Date.parse(c.at);
+    return t >= first - AROUND_BEFORE_MS && t <= first + AROUND_AFTER_MS;
+  });
 }
 
 /** A time as % of the span, or null outside it. */

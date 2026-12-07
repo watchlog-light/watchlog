@@ -16,14 +16,14 @@ import {
   Server,
 } from '@lucide/vue';
 import type { WhatChangedChange, WhatChangedStory } from '@watchlog/api-types';
-import { computed, type Component } from 'vue';
+import { computed, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PILL } from '@/lib/all-clusters-board';
 import { hhmm } from '@/lib/what-changed';
-import { changeLine, isLinked } from '@/lib/what-changed-verdict';
+import { aroundChanges, changeLine, isLinked } from '@/lib/what-changed-verdict';
 
-// "Changed around then": every change from 30 minutes before the episode to 5 minutes after,
-// newest first, in the platform's words; the change linked to what moved carries "linked".
+// "Changed around then": every change from 30 minutes before the first move to 5 minutes after
+// (the story brings the whole episode's), newest first, in the platform's words; the change linked to what moved carries "linked".
 const props = defineProps<{
   story: WhatChangedStory;
   kind: 'kubernetes' | 'server';
@@ -54,9 +54,11 @@ const ICONS: Record<WhatChangedChange['kind'], Component> = {
   device_reboot: Power,
 };
 
+/** Changes shown before "Show all": the linked one is always among them. */
+const SHOWN = 6;
+const showAll = ref(false);
 const changes = computed(() =>
-  props.story.changes
-    .slice()
+  aroundChanges(props.story.changes, props.story.rows, props.story.change)
     .sort((a, b) => b.at.localeCompare(a.at))
     .map((c) => {
       const linked = isLinked(c, props.story.change);
@@ -72,6 +74,13 @@ const changes = computed(() =>
       return { c, linked, title: changeLine(c, tr), sub, icon: ICONS[c.kind] ?? Box };
     }),
 );
+// The newest first, keeping the linked change in view however far down it is.
+const shown = computed(() => {
+  if (showAll.value || changes.value.length <= SHOWN) return changes.value;
+  const top = changes.value.slice(0, SHOWN);
+  const linked = changes.value.find((x) => x.linked);
+  return linked && !top.includes(linked) ? [...top.slice(0, SHOWN - 1), linked] : top;
+});
 </script>
 
 <template>
@@ -98,7 +107,7 @@ const changes = computed(() =>
     </p>
     <ul v-else data-testid="wc-around-list">
       <li
-        v-for="(x, i) in changes"
+        v-for="(x, i) in shown"
         :key="i"
         class="flex items-center gap-3 border-t border-page-hairline px-5 py-2.75"
         :data-kind="x.c.kind"
@@ -127,5 +136,19 @@ const changes = computed(() =>
         </span>
       </li>
     </ul>
+    <button
+      v-if="changes.length > SHOWN"
+      type="button"
+      class="w-full border-t border-page-hairline px-5 py-2.5 text-left text-13 font-medium text-page-body hover:bg-page-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-page-text"
+      :aria-expanded="showAll"
+      data-testid="wc-around-more"
+      @click="showAll = !showAll"
+    >
+      {{
+        showAll
+          ? $t('whatChanged.ep.around.fewer')
+          : $t('whatChanged.ep.around.all', { n: changes.length })
+      }}
+    </button>
   </section>
 </template>
