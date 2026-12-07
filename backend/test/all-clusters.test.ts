@@ -1003,3 +1003,116 @@ describe('certificates and scheduled jobs across them all (0.13.0)', () => {
     expect(servers.jobsFailing.jobs.map((j: { name: string }) => j.name)).toEqual(['backup.timer']);
   });
 });
+
+describe('tiles (1.9.0)', () => {
+  it("an Nginx certificate alert is a certificate tile and expiring; a fleet's services row has units, groups and containers", async () => {
+    const { c, cookie, orgId } = await cloudOrg();
+    const fleet = await insertCluster(c.db, orgId, 'web-servers', 'server');
+    await agent(c, fleet.id, 'web-01', { mode: 'docker' });
+    await agent(c, fleet.id, 'web-02', { mode: 'docker' });
+    const integrationId = newId();
+    await c.db
+      .insertInto('integrations')
+      .values({
+        id: integrationId,
+        org_id: orgId,
+        cluster_id: fleet.id,
+        name: 'edge-nginx',
+        type: 'nginx',
+        target: JSON.stringify({ host: 'web-01', port: 80 }),
+      })
+      .execute();
+    const certRule = await rule(c, orgId, 'nginx-cert', {
+      rule_key: null,
+      type: 'threshold',
+      metric: 'nginx.certificate.expiry',
+      default_key: 'nginx_certificate_expiring',
+      name: 'Nginx certificate expires within 14 days',
+    });
+    await firing(
+      c,
+      orgId,
+      fleet.id,
+      certRule,
+      { service: integrationId, service_name: 'edge-nginx', tls_host: 'shop.example' },
+      40,
+    );
+    await firing(
+      c,
+      orgId,
+      fleet.id,
+      await rule(c, orgId, 'server.unit.failed'),
+      { node: 'web-01', unit: 'backup.service' },
+      20,
+    );
+    await firing(
+      c,
+      orgId,
+      fleet.id,
+      await rule(c, orgId, 'server.process.oom', { severity: 'critical' }),
+      { node: 'web-02', group: 'php-fpm: shop' },
+      10,
+      'critical',
+    );
+    await c.db
+      .insertInto('objects')
+      .values({
+        id: newId(),
+        cluster_id: fleet.id,
+        source: 'docker',
+        kind: 'DockerContainer',
+        uid: 'ctr-shop-web-1',
+        namespace: 'web-01',
+        name: 'shop-web-1',
+        node: 'web-01',
+        spec_summary: JSON.stringify({ image: 'nginx:1.27', compose_service: 'web' }),
+        status_summary: JSON.stringify({ state: 'running' }),
+      })
+      .execute();
+
+    const a = (await get(c, cookie, { range: '3600' })).json();
+    const row = a.clusters[0];
+    const t = row.tiles;
+    // The certificate the Nginx alert is about: a tile, warning, and expiring everywhere.
+    expect(t.certificates.items).toEqual([
+      expect.objectContaining({
+        subject: expect.objectContaining({ kind: 'certificate', name: 'shop.example' }),
+        status: 'warning',
+        problem: expect.stringMatching(/./),
+      }),
+    ]);
+    expect(row.certificates).toEqual({ total: 1, expiring: 1 });
+    expect(a.certificatesExpiring.count).toBe(1);
+    // Its application: a tile with the integration's id and type, degraded.
+    expect(t.applications.items).toEqual([
+      expect.objectContaining({
+        subject: expect.objectContaining({ id: integrationId, type: 'nginx', name: 'edge-nginx' }),
+        status: 'warning',
+      }),
+    ]);
+    expect(a.applications).toEqual({ total: 1, down: 0, degraded: 1 });
+    // Services: a unit and a process group (from their alerts) and a container.
+    expect(
+      t.workloads.items.map((x: Tile) => `${x.subject.kind}:${x.subject.name}:${x.status}`),
+    ).toEqual([
+      'group:php-fpm: shop:critical',
+      'unit:backup.service:warning',
+      'container:web:healthy',
+    ]);
+    expect(t.hosts.total).toBe(2);
+    expect(t.wifi).toBeNull();
+    // Every tile's problem is a row of `problems`.
+    const ids = new Set(a.problems.map((p: { id: string }) => p.id));
+    for (const k of ['certificates', 'applications', 'workloads'])
+      for (const x of t[k].items as Tile[])
+        if (x.problemId) expect(ids.has(x.problemId)).toBe(true);
+    expect(a.totals).toEqual({ alerts: 3, problems: 3, critical: 1, warning: 2 });
+    expect(row.problems).toEqual({ critical: 1, warning: 2 });
+  });
+});
+
+interface Tile {
+  subject: { kind: string; name: string };
+  status: string;
+  problemId: string | null;
+}

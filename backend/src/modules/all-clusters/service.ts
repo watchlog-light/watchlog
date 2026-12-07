@@ -3,13 +3,12 @@
 // one page, from data WatchLog already stores. Database reads are one query per table for the
 // whole org, and metrics one VictoriaMetrics query per metric grouped by `cluster_id`
 // (clustersForOrg's scope), so the answer costs the same for 2 clusters or 50.
-import { sql } from 'kysely';
 import { updateAvailable } from '../clusters/agent-update.js';
 import type { Database } from '../../db/index.js';
 import { OrgQueriesBusy } from '../../lib/org-queries.js';
 import type { QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
 import { CLUSTER_STALE_MS, clustersForOrg } from '../clusters/service.js';
-import { buildProblems, type FiringAlert, type Problem } from '../overview/problems.js';
+import { buildProblems, type Problem } from '../overview/problems.js';
 import { kubernetesProblems, serverProblems, type PvcUsage } from '../overview/cluster-problems.js';
 import { BOOT_RECENT_S, hostBoots, type HostBoot } from '../docker/host-restart.js';
 import type { ObjectRow } from '../kubernetes/views.js';

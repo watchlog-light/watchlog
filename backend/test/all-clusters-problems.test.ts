@@ -88,7 +88,7 @@ describe('grouping', () => {
     expect(row.since).toBe(b.firedAt!.toISOString()); // the newest member
     expect(row.title).toBe('worker OOM'); // the worst member names it
     expect(row.places).toHaveLength(1);
-    expect(row.where.map((w) => w.name)).toEqual(['worker', 'api']);
+    expect(row.where.map((w) => w.name)).toEqual(['worker', 'api']); // the head's first
   });
 
   it('never across clusters, and silenced alerts and object findings are left out', () => {

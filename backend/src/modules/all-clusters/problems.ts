@@ -325,10 +325,13 @@ export function rowOf(g: Group, ctx: SubjectContext): ProblemRow {
     .map(({ a, cluster }) => alertSubject(a, cluster, ctx))
     .filter((s): s is Subject => !!s);
   const likelySubject = c?.likely ? causeSubject(c.likely.subject, head.cluster, ctx) : null;
+  // The head alert's object: what the title names.
+  const headSubject = alertSubject(head.alerts[0]!, head.cluster, ctx);
   const where: Subject[] = [];
   const keys = new Set<string>();
   for (const s of [
     ...(c?.likely ? c.steps.map((o) => stepSubject(o, head.cluster, ctx)) : []),
+    headSubject,
     ...objectSubjects,
   ]) {
     if (!s || where.length >= 4) continue;
@@ -348,7 +351,7 @@ export function rowOf(g: Group, ctx: SubjectContext): ProblemRow {
     ...(c && c.possible.length ? { possibleCauses: c.possible } : {}),
     places,
     alerts,
-    subject: likelySubject ?? objectSubjects[0] ?? null,
+    subject: likelySubject ?? headSubject ?? objectSubjects[0] ?? null,
     where,
   };
 }
