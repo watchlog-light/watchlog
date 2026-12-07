@@ -160,6 +160,22 @@ function change(r: AllClusters['whatChanged']['rows'][number]) {
 }
 const notReporting = computed(() => props.data.hosts.notReporting);
 const share = computed(() => criticalShare(props.data.totals));
+
+// A problem tile's tooltip, as TooltipHint's: display:none until hover or focus (an invisible
+// one still took layout space, and a tile at the right edge of the right-hand panel gave the
+// page a horizontal scrollbar), and opened toward the side with room: right-aligned when the
+// tile's left edge plus the tooltip's widest would pass the panel's right edge.
+const TIP_MAX = 360; // max-w-[min(360px,80vw)] below
+const tipEnd = ref<Record<string, boolean>>({});
+const tipId = (clusterId: string, row: string, name: string) =>
+  `ac-tip-${clusterId}-${row}-${name}`;
+function placeTip(e: Event, id: string) {
+  const tile = e.currentTarget as HTMLElement;
+  const panel = tile.closest('[data-testid="ac-cluster"]') ?? document.documentElement;
+  const widest = Math.min(TIP_MAX, window.innerWidth * 0.8);
+  const end = tile.getBoundingClientRect().left + widest > panel.getBoundingClientRect().right;
+  if (tipEnd.value[id] !== end) tipEnd.value[id] = end;
+}
 </script>
 
 <template>
@@ -514,12 +530,18 @@ const share = computed(() => criticalShare(props.data.totals));
                 v-for="item in r.row.items"
                 :key="`${item.subject.kind}:${item.subject.namespace ?? ''}/${item.subject.name}`"
               >
-                <span class="group relative inline-flex max-w-full">
+                <span
+                  class="group relative inline-flex max-w-full"
+                  @pointerenter="
+                    item.problem && placeTip($event, tipId(c.id, r.key, item.subject.name))
+                  "
+                  @focusin="item.problem && placeTip($event, tipId(c.id, r.key, item.subject.name))"
+                >
                   <RouterLink
                     :to="subjectLink(item.subject)"
                     :class="[PILL, 'h-8 max-w-full hover:bg-surface-2 focus-visible:bg-surface-2']"
                     :aria-describedby="
-                      item.problem ? `ac-tip-${c.id}-${r.key}-${item.subject.name}` : undefined
+                      item.problem ? tipId(c.id, r.key, item.subject.name) : undefined
                     "
                     data-testid="ac-tile"
                     :data-status="item.status"
@@ -538,9 +560,12 @@ const share = computed(() => criticalShare(props.data.totals));
                   </RouterLink>
                   <span
                     v-if="item.problem"
-                    :id="`ac-tip-${c.id}-${r.key}-${item.subject.name}`"
+                    :id="tipId(c.id, r.key, item.subject.name)"
                     role="tooltip"
-                    class="pointer-events-none invisible absolute bottom-full left-0 z-20 mb-1.5 w-max max-w-[min(360px,80vw)] truncate rounded-[6px] border border-border bg-surface-3 px-2.5 py-1.5 text-13 text-text opacity-0 shadow-lg transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+                    :class="[
+                      'pointer-events-none absolute bottom-full z-20 mb-1.5 hidden w-max max-w-[min(360px,80vw)] truncate rounded-[6px] border border-border bg-surface-3 px-2.5 py-1.5 text-13 text-text shadow-lg group-focus-within:block group-hover:block',
+                      tipEnd[tipId(c.id, r.key, item.subject.name)] ? 'right-0' : 'left-0',
+                    ]"
                     data-testid="ac-tip"
                     >{{ item.problem }}</span
                   >
