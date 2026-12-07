@@ -1107,7 +1107,6 @@ REST + JSON, base path `/api/v1`. Auth: HTTP-only secure session cookie for the 
 | `GET/POST /api-tokens` · `DELETE /api-tokens/:id` | Personal API tokens (§4.11): list, create (value shown once), revoke; session only, never with a token |
 | `POST /mcp` | MCP server, Streamable HTTP (§4.11); read token. 401 with `WWW-Authenticate: Bearer` without one; `GET` and `DELETE` (2025 session operations) answer 405 |
 | `POST /demo/session` | Demo mode only (ADR-122): a passwordless, read-only viewer session (a signed cookie, no row); 404 otherwise |
-| `GET /demo/tour` · `GET /demo/tour/event/:name[/:detail]` | Demo mode only (ADR-246): the guided tour's stories from the seed and their open alerts; a tour moment, answered 204 for the demo's analytics; 404 otherwise |
 
 ## 8.2 Ingest API (agent → backend)
 
