@@ -35,7 +35,8 @@ From the top, for the last hour, 6 hours or 24 hours:
   into 14 problems".
 - **Your clusters and fleets:** one panel each, with its critical and warning problems, CPU and
   memory, and a row of tiles for each kind of thing in it:
-  - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**.
+  - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**, and
+    **Wi-Fi** when Pro monitors access points there ([Network devices](network.md)).
   - Server fleets: **Servers**, **Applications**, **Services** (systemd services, process groups
     and containers), **Jobs** (timers and cron jobs), **Certificates**.
 
@@ -63,7 +64,9 @@ have:
 
 - the **same probable cause** (the same sentence: the same cause about the same thing); or
 - the **same alert rule**: two OOM-killed workloads, two missed timers, both nodes above their
-  memory line.
+  memory line, two access points that overlap; or
+- the **same application**: its page writes one probable-cause sentence ("Right now") for it, so
+  PostgreSQL's blocked session and its long query are one problem. Its certificate is apart.
 
 Both hold inside one cluster or fleet: a cause names something in its own cluster, so the same
 fault in staging and production is two problems, one in each panel.

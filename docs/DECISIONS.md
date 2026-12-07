@@ -5132,7 +5132,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     problems critical and warning, "N alerts, grouped by cause into M problems"); **Your
     clusters and fleets** (one panel each: problem pills, CPU and memory, rows of tiles: Nodes or
     Servers, Applications, Workloads (Kubernetes) or Services (fleets: systemd services, process
-    groups and containers, ADR-207), Jobs, Certificates (the design's Wi-Fi row is not built, below); each row its problems first, up to 6 healthy, then "N more, healthy" or
+    groups and containers, ADR-207), Jobs, Certificates, Wi-Fi (Pro's access points, only where there are some); each row its problems first, up to 6 healthy, then "N more, healthy" or
     "All workloads →"; an empty row isn't shown; clusters with problems first, and with more than
     4 the healthy ones fold into a line each); **Then these** (the next 5 problems, then "All N
     problems"); **What changed** (the 3 furthest-out changes of 24 hours, each with its usual
@@ -5140,16 +5140,17 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     silence). The kind filter, the clusters table, the alerts-sent tile and housekeeping leave
     the page; their fields stay in the API.
   - **Problems, not alerts.** A problem is one or more firing, unsilenced alerts of the org with
-    the same likely cause (rule, code and subject of the cause), or the same alert rule, both
-    inside one cluster or fleet (a cause's subject is local to its cluster; the work-out is
+    the same likely cause (rule, code and subject of the cause), the same alert rule, or the
+    same application (its page writes one probable-cause sentence, "Right now", for all its
+    alerts; its certificate is a thing apart), all inside one cluster or fleet (a cause's subject is local to its cluster; the work-out is
     for the first 20 groups, as the Overview's). The backend groups them once (`modules/all-clusters`), so the page,
     `GET /overview/all` and MCP's `get_all_clusters` count the same problems, and every count on
     the page (Across everything, the panels' pills, the tiles) derives from those groups. This
     replaces ADR-226's merge rule (the same rule on the same workload name in two clusters within
     30 minutes): the same fault in two clusters is two problems, one in each panel. Findings with no
     alert stay on each cluster's Overview, so "N alerts, grouped into M problems" adds up; their
-    tiles show healthy on this page. Wi-Fi tiles need the network devices, which only the
-    Enterprise module stores and the open backend cannot read: the row is not built in 1.9.0 (the API keeps `tiles.wifi`, null).
+    tiles show healthy on this page. The access points are read by the Enterprise module's table
+    name (`network_devices`), only when it exists: the open backend imports nothing from it.
   - **Badges:** a neutral pill (surface, subtle border, normal text) with one stroke icon that
     carries the colour and the shape: octagon critical, triangle warning, circle-check healthy.
     No red, amber or green backgrounds, glows or coloured text on the page; the accent blue is
