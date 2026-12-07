@@ -91,17 +91,28 @@ const changes = computed(() => props.data.whatChanged.rows.slice(0, 3));
 const hostsTotal = computed(() => props.data.clusters.reduce((n, c) => n + c.reporting.total, 0));
 const hostsLive = computed(() => props.data.clusters.reduce((n, c) => n + c.reporting.live, 0));
 
-// The first problem's chart: the metric behind its first alert, the alert page's own data.
+// The first problem's chart: the metric behind its alerts, the alert page's own data. The
+// first of its alerts (at most 3) whose chart has a line; none, and the card has no chart
+// rather than an empty box.
 const chart = ref<AlertChart | null>(null);
+const chartAlert = ref<string | null>(null);
 watch(
-  [() => first.value?.alerts[0]?.id, () => props.range],
-  async ([id, range]) => {
+  [() => first.value?.alerts.map((a) => a.id).join(','), () => props.range],
+  async ([ids, range]) => {
     chart.value = null;
-    if (!id || props.example) return;
-    try {
-      chart.value = await api<AlertChart>(`/alerts/${id}/chart?range=${range}`);
-    } catch {
-      chart.value = null;
+    chartAlert.value = null;
+    if (!ids || props.example) return;
+    for (const a of first.value!.alerts.slice(0, 3)) {
+      try {
+        const c = await api<AlertChart>(`/alerts/${a.id}/chart?range=${range}`);
+        if (c.panels.some((p) => p.kind === 'line' && p.lines.length)) {
+          chart.value = c;
+          chartAlert.value = a.title;
+          return;
+        }
+      } catch {
+        /* the next alert's, or no chart */
+      }
     }
   },
   { immediate: true },
@@ -182,14 +193,14 @@ const share = computed(() => criticalShare(props.data.totals));
           {{ headline(first) }}
         </h2>
         <div
-          v-if="first.alerts[0]"
+          v-if="drawn && drawn.line"
           class="flex flex-col gap-3 rounded-[10px] border border-border bg-bg p-4"
           data-testid="ac-fix-chart"
         >
           <div class="flex items-start justify-between gap-3">
             <span class="text-13 text-text-muted">{{
               $t('allClusters.board.fix.chartLabel', {
-                title: first.alerts[0].title,
+                title: chartAlert ?? first.title,
                 range: rangeWords,
               })
             }}</span>
@@ -199,7 +210,6 @@ const share = computed(() => criticalShare(props.data.totals));
             >
           </div>
           <svg
-            v-if="drawn && drawn.line"
             viewBox="0 0 600 120"
             preserveAspectRatio="none"
             class="h-28 w-full"
@@ -219,7 +229,6 @@ const share = computed(() => criticalShare(props.data.totals));
               :class="first.severity === 'critical' ? 'stroke-critical' : 'stroke-warning'"
             />
           </svg>
-          <div v-else class="h-28" aria-hidden="true" />
         </div>
         <div class="flex flex-wrap gap-3">
           <button
@@ -289,7 +298,7 @@ const share = computed(() => criticalShare(props.data.totals));
             <span class="text-11 font-semibold tracking-wide text-text-muted uppercase">{{
               $t('allClusters.board.across.hosts')
             }}</span>
-            <span class="text-28 font-semibold text-text"
+            <span class="font-mono text-32 font-semibold tracking-tight text-text"
               >{{ hostsLive }}<span class="text-16 text-text-muted">/{{ hostsTotal }}</span></span
             >
             <span class="text-13 text-text-muted">{{
@@ -302,7 +311,9 @@ const share = computed(() => criticalShare(props.data.totals));
             <span class="text-11 font-semibold tracking-wide text-text-muted uppercase">{{
               $t('allClusters.board.across.apps')
             }}</span>
-            <span class="text-28 font-semibold text-text">{{ data.applications.total }}</span>
+            <span class="font-mono text-32 font-semibold tracking-tight text-text">{{
+              data.applications.total
+            }}</span>
             <span class="text-13 text-text-muted">{{
               [
                 data.applications.down
@@ -322,7 +333,9 @@ const share = computed(() => criticalShare(props.data.totals));
             <span class="text-11 font-semibold tracking-wide text-text-muted uppercase">{{
               $t('allClusters.board.across.problems')
             }}</span>
-            <span class="text-28 font-semibold text-text">{{ data.totals.problems }}</span>
+            <span class="font-mono text-32 font-semibold tracking-tight text-text">{{
+              data.totals.problems
+            }}</span>
           </div>
           <div
             v-if="data.totals.critical + data.totals.warning"
@@ -388,7 +401,11 @@ const share = computed(() => criticalShare(props.data.totals));
           <span class="text-right font-mono text-text">{{ pct(m.v) }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-13 text-text-muted">
-          <template v-for="a in c.sources?.applications ?? []" :key="a">
+          <!-- Both sides: the types of its application tiles, once each. -->
+          <template
+            v-for="a in [...new Set(c.tiles.applications.items.map((x) => x.subject.type ?? ''))]"
+            :key="a"
+          >
             <span v-if="SERVICE_LOGO_URL[a]" :class="[PILL, 'h-7 px-1.5']"
               ><ServiceLogo :type="a" class="size-4"
             /></span>
@@ -403,7 +420,7 @@ const share = computed(() => criticalShare(props.data.totals));
     <!-- 2. Your clusters and fleets. -->
     <section v-if="first" class="flex flex-col gap-4" data-testid="ac-clusters">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 class="text-18 font-semibold text-text">
+        <h2 class="text-20 font-semibold text-text">
           {{ $t('allClusters.board.clusters.title') }}
         </h2>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-text-muted">
@@ -432,7 +449,8 @@ const share = computed(() => criticalShare(props.data.totals));
               class="grid size-9 flex-none place-items-center rounded-full border border-border bg-surface-2"
               ><component :is="kindIcon(c.kind)" class="size-4 text-text-muted" aria-hidden="true"
             /></span>
-            <div class="min-w-0 flex-1">
+            <!-- At least 12rem for the name and its line: on a phone the pills wrap below. -->
+            <div class="min-w-0 flex-1 basis-48">
               <RouterLink
                 :to="{ name: 'overview', query: { cluster: c.id } }"
                 class="text-16 font-semibold text-text hover:underline"
@@ -644,7 +662,7 @@ const share = computed(() => criticalShare(props.data.totals));
           class="grid grid-cols-[72px_minmax(0,1fr)_120px] items-center gap-4 border-b border-border px-5 py-4 max-sm:grid-cols-[64px_minmax(0,1fr)_88px]"
           data-testid="ac-change"
         >
-          <span class="font-mono text-18 font-semibold text-info-text">{{ change(r).factor }}</span>
+          <span class="font-mono text-20 font-semibold text-info-text">{{ change(r).factor }}</span>
           <span class="flex min-w-0 flex-col">
             <span class="text-14 text-text">{{ change(r).title }}</span>
             <span class="text-13 text-text-muted">{{ change(r).sub }}</span>

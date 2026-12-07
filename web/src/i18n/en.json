@@ -6500,6 +6500,7 @@
       },
       "drawer": {
         "cause": "Likely cause",
+        "measured": "What fired",
         "alerts": "The alert in this problem | The {n} alerts in this problem",
         "share": "They share one cause, so they are one problem and send one message.",
         "where": "Where to look",

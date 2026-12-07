@@ -59,7 +59,7 @@ function setRange(seconds: number) {
     <div class="flex flex-wrap items-start justify-between gap-3" data-testid="ac-header">
       <div class="flex min-w-0 flex-col gap-1">
         <!-- The shell's top bar holds the page's h1 with the same words. -->
-        <h2 class="text-28 font-semibold text-text max-sm:text-24" data-testid="ac-title">
+        <h2 class="text-24 font-semibold text-text max-sm:text-20" data-testid="ac-title">
           {{ $t('allClusters.title') }}
         </h2>
         <p class="text-14 text-text-muted">{{ $t('allClusters.subtitle') }}</p>

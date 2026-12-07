@@ -35,10 +35,12 @@ const subjectChip = computed(() => {
   const type = s.kind === 'application' && s.type ? serviceName(s.type) : s.type;
   return [type, s.name].filter(Boolean).join(' · ');
 });
-/** The cause in words: the problem's own "why", else the headline when the title differs. */
-const cause = computed(
-  () => p.value.why ?? (props.headline !== p.value.title ? props.headline : null),
-);
+/**
+ * The likely cause's sentence when there is one (the headline differs from the title); else
+ * what the alert measured (its "why"), under its own label: never a measurement as a cause.
+ */
+const hasCause = computed(() => props.headline !== p.value.title);
+const cause = computed(() => (hasCause.value ? props.headline : p.value.why));
 /** Silencing is a change: not for viewers, never in the demo (auth.canManage). */
 const silenceKey = computed(() =>
   p.value.alerts.length === 1
@@ -95,7 +97,7 @@ const canSilence = computed(() => auth.canManage && !auth.demoMode && !!p.value.
         </div>
         <DialogDescription v-if="cause" as="div" class="rounded-[10px] border border-border p-4">
           <span class="text-11 font-semibold tracking-wide text-text-muted uppercase">{{
-            $t('allClusters.board.drawer.cause')
+            $t(hasCause ? 'allClusters.board.drawer.cause' : 'allClusters.board.drawer.measured')
           }}</span>
           <p class="mt-2 text-14 text-text">{{ cause }}</p>
         </DialogDescription>
