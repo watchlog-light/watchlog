@@ -31,6 +31,20 @@
   ],
   "releases": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-07",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "What changed, rebuilt to read",
+      "summary": "What changed (Pro) opens with a verdict: one sentence about what moved first and its likely cause, then every metric on one clock against its usual range. When nothing is outside, it says so and shows everything against usual right now.",
+      "highlights": [
+        "**A verdict first:** what moved, who followed, and the likely cause",
+        "**What moved, and when:** every metric on one clock, against its usual band",
+        "**As usual:** the last 7 days and every thing against its usual range right now"
+      ],
+      "docs": "what-changed"
+    },
+    {
       "version": "1.9.1",
       "date": "2026-12-07",
       "kind": "fix",
