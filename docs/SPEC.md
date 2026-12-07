@@ -96,7 +96,7 @@ _Not part of the public specification._
 | Probable cause: fixed rules with their evidence, in the UI, API, MCP and messages (v0.4, ADR-146) | ✓ | ✓ | ✓ | ✓ |
 | Data retention | Limited by your disk (default 15 d) | 3 days | 30 days | Configurable (1 year+) |
 | Users | Unlimited: Owner, Admin, Viewer (ADR-140) | 1 | Up to 10 | Unlimited |
-| Unified multi-cluster view: All clusters and fleets (0.11.0, ADR-226) | — (upgrade page) | — (upgrade page) | ✓ | ✓ |
+| Unified multi-cluster view: All clusters and fleets (0.11.0, ADR-226; rebuilt in 1.9.0, ADR-272) | — (upgrade page) | — (upgrade page) | ✓ | ✓ |
 | Network devices: switches, routers, the map, ports and links (0.16.0, §4.17, ADR-233); Wi-Fi (CAPsMAN), a NAS and iSCSI, recorders ("is it recording?") and UPSes (0.17.0, ADR-234); a device is one unit, controller-managed Wi-Fi access points free | — (teaser) | — (teaser) | ✓ | ✓ (licence feature `network`) |
 | Your metrics (1.0.0, §4.18, ADR-236): series in the org | The installation's cap (20,000) | 200 | 200 for each billed node or server, at least 1,000 | The installation's cap |
 | Your metrics: series from one scraped endpoint or one token's pushes; sources (a token's remote write has no cap of its own: the org's series limit it, 1.0.1, ADR-240) | 500; no limit | 100; 3 | 500; no limit | 500; no limit |
@@ -113,7 +113,7 @@ _Not part of the public specification._
 | Air-gapped install, offline license | — | — | — | ✓ |
 | Support | GitHub issues, community chat | Community | Email (2 business days) | SLA + dedicated channel |
 
-Rows marked (Phase 6) are not in 0.6.0: Cloud pages and the site say "coming to Pro" for them (ADR-173). The unified multi-cluster view shipped in 0.11.0 as All clusters and fleets (ADR-226), with the same editions as What changed. Basic anomaly detection shipped in 0.8.0 as What changed (§4.8, ADR-195): Pro and Enterprise in Cloud, and the live demo (ADR-203); Cloud Free and Community see an upgrade page in its place (ADR-201). Self-hosted Enterprise gets every Pro feature with an offline licence key since 0.15.0 (ADR-232, `docs/site/license.md`): one check, `proFeatures(config, license, orgId)`, for every Pro gate; units (Kubernetes nodes plus servers, the highest daily count of 7 days) with a 30-day rule over the limit; 30 days' notice and 14 days of grace. Cloud limits and how they answer (409 `plan-limit`, 402 on ingest for new nodes only): ADR-177. Cloud Free's 10 applications (ADR-262): only a new one is refused (409 `plan-limit`, `limit: "applications"`); those already monitored stay, after a downgrade too. Applications and Your metrics are never billed on their own: Pro bills nodes, servers and network devices only.
+Rows marked (Phase 6) are not in 0.6.0: Cloud pages and the site say "coming to Pro" for them (ADR-173). The unified multi-cluster view shipped in 0.11.0 as All clusters and fleets (ADR-226), with the same editions as What changed. 1.9.0 rebuilt it (ADR-272): the one problem to fix first, every cluster and fleet as rows of tiles (nodes or servers, applications, workloads or services, jobs, Wi-Fi, certificates), and problems grouped by cause: one or more open alerts with the same probable cause, or the same rule on the same cluster or fleet, counted the same on the page, in `GET /overview/all` and in MCP's `get_all_clusters`. Basic anomaly detection shipped in 0.8.0 as What changed (§4.8, ADR-195): Pro and Enterprise in Cloud, and the live demo (ADR-203); Cloud Free and Community see an upgrade page in its place (ADR-201). Self-hosted Enterprise gets every Pro feature with an offline licence key since 0.15.0 (ADR-232, `docs/site/license.md`): one check, `proFeatures(config, license, orgId)`, for every Pro gate; units (Kubernetes nodes plus servers, the highest daily count of 7 days) with a 30-day rule over the limit; 30 days' notice and 14 days of grace. Cloud limits and how they answer (409 `plan-limit`, 402 on ingest for new nodes only): ADR-177. Cloud Free's 10 applications (ADR-262): only a new one is refused (409 `plan-limit`, `limit: "applications"`); those already monitored stay, after a downgrade too. Applications and Your metrics are never billed on their own: Pro bills nodes, servers and network devices only.
 
 **Why anomaly detection is paid:** it needs at least 7-14 days of history to learn weekly seasonality, which only the paid retention tiers provide, and it costs real compute per series.
 
@@ -151,7 +151,7 @@ The first screen after login. Answers "is anything wrong right now?" in 5 second
 - Recent Kubernetes events (Warning only) with links to the affected object.
 - **Running here (0.13.0, ADR-230):** under the tiles, three cards, the same on Kubernetes and Server fleets in each one's words: **Services** (count, how many have problems, the first three, problems first), **Certificates** (count and how many need a look, the next 90 days as a strip of dots with the 14-day band, the three soonest; on a fleet "nginx :443 on app-1"; a failing renewal job on the certificate's row, "certbot.timer is failing") and **Scheduled jobs** (count and how many need a look, the three that need it first, then by next run, each with its last 12 runs as bars and an accessible summary; "systemd timer on worker-1", "cron on db-1 · 0 4 * * *"). Each card's header opens its page, its footer says one fact ("All 12 certificates · 10 renew themselves", "All 9 jobs · 240 of 340 runs fine in 24 h"). Skeletons while loading; an empty card says how they are found; agents older than 0.10 are named with a link to the update dialog. Three columns while each gets 300 px, else stacked. It replaces 0.10's certificates-and-jobs card on the Overview (a server's page keeps it).
 - **First find (0.13.0, ADR-230):** once per user and per cluster or fleet, the first time either list isn't empty: "WatchLog found 12 certificates and 9 scheduled jobs on its own", what it watches for in the platform's words, the most urgent item, "See certificates", "See scheduled jobs" and ×. Any of the three hides it for good (`users.notices`); never in the read-only demo or for an API token (`GET /clusters/:id/first-find`, `POST …/first-find/dismiss`).
-- **Guided tour (1.3.0, ADR-246), the live demo only:** a 30-second tour of one live incident: the problem's row on All clusters and fleets, the alert's probable cause, its chart and What changed, then how to get it on your own systems (Cloud, or the install command for the side chosen). It opens on a first visit, on `?tour=k8s` or `?tour=servers`, and from the demo banner; `?tour=off` never. The story is the seed's first open one with a Likely cause on that side, else a failure that never heals; nothing is recorded or faked. Each moment is a 204 request the demo's analytics count. Never loaded outside demo mode.
+- **The live demo's first page (1.9.0, ADR-271, ADR-272):** All clusters and fleets, which explains itself: the banner ("Live demo", what the visitor is looking at, "Install yours in 5 minutes"), then the one problem to fix first with its probable cause and chart. The guided tour of 1.3.0 (ADR-246) is removed.
 - Time range selector: 15 m, 1 h, 6 h, 24 h, 7 d, custom (limited by retention).
 
 ## 4.2 Nodes — P0, All
@@ -321,7 +321,7 @@ Built from eBPF data captured by the agent (§6.4). No application changes.
 | Organisations, invite users by email | P0 | Cloud |
 | Invite users by email into the installation | v0.3 | All (ADR-140) |
 | Several clusters and Docker fleets in one installation, cluster switcher | v0.4 | All (ADR-151) |
-| Unified "all clusters" overview: All clusters and fleets (ADR-226) | v0.11 | Pro, E |
+| Unified "all clusters" overview: All clusters and fleets (ADR-226, ADR-272) | v0.11 | Pro, E |
 | Roles: Owner, Admin, Viewer | v0.3 | All (ADR-140) |
 | Fine-grained RBAC (per cluster / namespace) | P2 | E |
 | SSO (OIDC, SAML), LDAP | P2 | E |
@@ -1107,7 +1107,6 @@ REST + JSON, base path `/api/v1`. Auth: HTTP-only secure session cookie for the 
 | `GET/POST /api-tokens` · `DELETE /api-tokens/:id` | Personal API tokens (§4.11): list, create (value shown once), revoke; session only, never with a token |
 | `POST /mcp` | MCP server, Streamable HTTP (§4.11); read token. 401 with `WWW-Authenticate: Bearer` without one; `GET` and `DELETE` (2025 session operations) answer 405 |
 | `POST /demo/session` | Demo mode only (ADR-122): a passwordless, read-only viewer session (a signed cookie, no row); 404 otherwise |
-| `GET /demo/tour` · `GET /demo/tour/event/:name[/:detail]` | Demo mode only (ADR-246): the guided tour's stories from the seed and their open alerts; a tour moment, answered 204 for the demo's analytics; 404 otherwise |
 
 ## 8.2 Ingest API (agent → backend)
 

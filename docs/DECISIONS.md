@@ -4322,7 +4322,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 
 ## ADR-246: The live demo's guided tour: demo mode only, live data only (1.3.0)
 
-- Date: 2026-11-28 · Status: accepted (owner's brief for 1.3.0, with the guided demo's five designs in the notes repository; extends ADR-122, ADR-130 and ADR-226)
+- Date: 2026-11-28 · Status: superseded by ADR-271 (2026-12-07; was accepted: owner's brief for 1.3.0, with the guided demo's five designs in the notes repository; extends ADR-122, ADR-130 and ADR-226)
 - Context: of the live demo's visitors in the 14 days before 1.3.0, 92 % left from the first page and 88 % never opened a page past the landing one (4 requests, a median of 3 seconds). The demo had failures with a clear cause on both sides, but nothing showed a newcomer where to look. The brief asked for a 30-second tour of one live incident: the problem, why, the proof, and how to get it on your own systems.
 - Decision:
   - **Demo mode only.** The tour is a lazy chunk (`web/src/tour/`), loaded by the app shell only when `/setup` says demo mode; outside it no tour code, request or markup exists, and its two routes answer 404 (`GET /demo/tour`, `GET /demo/tour/event/:name[/:detail]`). Self-hosted and Cloud never see it. No tour library: a spotlight, a card and a bottom sheet on phones, built on the existing pages and tokens.
@@ -5084,3 +5084,84 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   its crash-looping pods (critical, each episode 8–30 minutes over real restarts), and a few
   node CPU, new destination and deployment alerts; no rule sends short or repeated alerts in
   bulk any more.
+
+## ADR-271: The guided tour goes: the demo's first page explains itself (1.9.0)
+
+- Date: 2026-12-07 · Status: accepted (owner's brief for 1.9.0; supersedes ADR-246)
+- Context: ADR-246 added a 30-second spotlight tour over the live demo's real pages because 92 %
+  of visitors left from the first page, which said little to a newcomer. 1.9.0 rebuilds that
+  first page, All clusters and fleets (ADR-272), around the same questions the tour answered:
+  what is broken, why, the proof, and how to get it on your own systems. A tour over a page that
+  already says those things in its own order is a second explanation of the first.
+- Decision:
+  - **Removed:** the tour's lazy chunk (`web/src/tour/`), the banner's "Replay the 30-second
+    tour", the first-visit and `?tour=` openers, and both routes (`GET /demo/tour`,
+    `GET /demo/tour/event/:name[/:detail]`, now 404). The demo banner keeps "Live demo", one
+    sentence on what the visitor is looking at, and "Install yours in 5 minutes".
+  - **The seed's `demoTour`** is still accepted and ignored, so an older seed loads (ADR-107); the
+    live demo's seed no longer carries it.
+  - **The funnel:** the demo's analytics count a tour moment only when its request is answered
+    204, so an old tab's calls (404 now) stay out from the deploy on. The tour's history stays
+    readable in the admin's demo view.
+- What the funnel loses: the per-moment counts (shown, started per side, each step, finished,
+  skipped at which step, another story, replayed) and the two clicks the tour's last card
+  reported (Cloud, Install). After 1.9.0 the funnel has what it had before 1.3.0: visits, the
+  pages each visit opened and in which order, refusals and MCP tool calls. Whether the new first
+  page keeps visitors is read from the same measure ADR-246 used as its baseline: the share of
+  visits that open a page past the first one.
+- Consequences: no tour code or English strings in the bundle; the demo's scripted failures no
+  longer need a "fallback" story, though they stay, since the page shows them.
+
+## ADR-272: All clusters and fleets, rebuilt: one problem first, tiles, problems grouped by cause (1.9.0)
+
+- Date: 2026-12-07 · Status: accepted (owner's brief and design for 1.9.0, `design/all-clusters/`
+  in the notes; amends ADR-226)
+- Context: the page of ADR-226 was a dashboard of counts, a table and lists; as the demo's first
+  page it didn't say what to look at first. Its numbers also disagreed: the header counted
+  clusters ("2 critical · 0 warning") while the rows counted alerts (4 and 16); "Certificates
+  expiring: 0" sat beside an open "Nginx certificate expires within 14 days" alert (the count
+  read only the certificate inventory); and two alerts with one cause (the two PostgreSQL alerts
+  of one lock) were two rows, because the 30-minute merge joined only the same rule in different
+  clusters.
+- Decision:
+  - **The page, top to bottom:** the demo banner (demo mode only); the title and 1 h / 6 h / 24 h;
+    **Fix this first** (the most urgent problem: critical before warning, the newest within each;
+    its probable-cause sentence, the chart of its first alert from `GET /alerts/:id/chart`, "Open
+    the problem" and "Go to <subject>"; with nothing open, "Everything is running"); **Across
+    everything** (nodes and servers reporting, applications with how many are down or degraded,
+    problems critical and warning, "N alerts, grouped by cause into M problems"); **Your
+    clusters and fleets** (one panel each: problem pills, CPU and memory, rows of tiles: Nodes or
+    Servers, Applications, Workloads (Kubernetes) or Services (fleets: systemd services, process
+    groups and containers, ADR-207), Jobs, Wi-Fi (Pro's access points, only where there are
+    some), Certificates; each row its problems first, up to 6 healthy, then "N more, healthy" or
+    "All workloads →"; an empty row isn't shown; clusters with problems first, and with more than
+    4 the healthy ones fold into a line each); **Then these** (the next 5 problems, then "All N
+    problems"); **What changed** (the 3 furthest-out changes of 24 hours, each with its usual
+    range and now); the problem's **drawer** (its cause, its alerts, where to look, open and
+    silence). The kind filter, the clusters table, the alerts-sent tile and housekeeping leave
+    the page; their fields stay in the API.
+  - **Problems, not alerts.** A problem is one or more firing, unsilenced alerts of the org with
+    the same likely cause (rule, code and subject of the cause), or the same alert rule on the
+    same cluster or fleet. The backend groups them once (`modules/all-clusters`), so the page,
+    `GET /overview/all` and MCP's `get_all_clusters` count the same problems, and every count on
+    the page (Across everything, the panels' pills, the tiles) derives from those groups. This
+    replaces ADR-226's merge rule (the same rule on the same workload name in two clusters within
+    30 minutes): the same cause in two clusters is joined by the first clause. Findings with no
+    alert stay on each cluster's Overview, so "N alerts, grouped into M problems" adds up.
+  - **Badges:** a neutral pill (surface, subtle border, normal text) with one stroke icon that
+    carries the colour and the shape: octagon critical, triangle warning, circle-check healthy.
+    No red, amber or green backgrounds, glows or coloured text on the page; the accent blue is
+    kept for metrics and What changed. Applications show the product's own logos in the same
+    pill.
+  - **Certificates** count the inventory's and the applications' (Nginx's) certificates: an
+    application's certificate alert is a certificate tile and counts as expiring.
+  - **API:** additive. `problems[]` gain `alerts`, `subject`, `where`; the answer gains `totals`
+    and `applications`; each cluster `tiles`; What changed's first three rows `points` when
+    their series can be read.
+  - **Editions** unchanged (ADR-226): Pro, Enterprise and the demo; Cloud Free and Community keep
+    the upgrade card, now over the new page drawn from example data.
+- Consequences: a cluster with hundreds of workloads still shows one row of at most its problems
+  and 6 healthy tiles. The page reads two more tables (integrations, and the workloads among
+  the stored objects it already read) and two VictoriaMetrics instant queries for the fleets'
+  services and process groups, for the whole org at once.
+
