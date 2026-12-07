@@ -5359,7 +5359,7 @@
       "resumed": "Learning resumed on {date} at {time}. What it learned before still counts; the hours in between are learned as they come round."
     },
     "live": {
-      "watching": "Watching {n} series · checked {s} s ago | Watching {n} series · checked {s} s ago",
+      "watching": "Comparing 1 metric with its usual week · checked {s} s ago | Comparing {n} metrics with their usual week · checked {s} s ago",
       "waiting": "Waiting for the first check",
       "label": "Live"
     },
@@ -5530,6 +5530,253 @@
       "recent": "The last 7 days",
       "none": "Nothing left its usual range in the last 7 days.",
       "see": "See it"
+    },
+    "foot": {
+      "usual": "Usual",
+      "usualText": "is learned for each metric and each hour of the week, from its own last 14 days. A {day} at {hour} is compared with {days} at {hour}.",
+      "outside": "Outside its usual range",
+      "outsideText": "means far outside for 10 minutes in a row. One odd minute is never listed.",
+      "stats": "Statistics only.",
+      "statsText": "A median and a spread, worked out inside WatchLog. Nothing is sent to an AI, and the same data always gives the same answer.",
+      "label": "How What changed works"
+    },
+    "calm": {
+      "pill": "As usual",
+      "headline": "Everything is behaving the way it usually does.",
+      "verdict": "The one metric on {thing} matches what a {weekday} at {hour} usually looks like. When it leaves its usual range for 10 minutes, it is listed here with what happened just before. | All {n} metrics on {thing} match what a {weekday} at {hour} usually looks like. When one leaves its usual range for 10 minutes, it is listed here with what happened just before.",
+      "week": {
+        "title": "Last 7 days",
+        "summary": "Something changed once · {min} min in all | {n} times something changed · {min} min in all",
+        "none": "Nothing left its usual range in the last 7 days.",
+        "last": "Last one: {when}, for {minutes}.",
+        "lastOpen": "Last one: {when}, {minutes} so far.",
+        "when": "{day} {at}",
+        "aria": "The last 7 days: nothing was outside its usual range | The last 7 days: 1 stretch where something was outside its usual range | The last 7 days: {n} stretches where something was outside its usual range"
+      },
+      "last": {
+        "title": "The last times something changed",
+        "sub": "Last 7 days. Open one to see what moved and why.",
+        "range": "{day} {from} – {to}",
+        "since": "{day} since {from}",
+        "moved": "1 thing moved | {n} things moved",
+        "cause": "Likely cause: {change}",
+        "noCause": "No clear cause",
+        "none": "Nothing left its usual range in the last 7 days."
+      },
+      "on": {
+        "kubernetes": "On the cluster, last hour | On the cluster, last {n} hours",
+        "server": "On the servers, last hour | On the servers, last {n} hours",
+        "sub": "What WatchLog saw happen. None of it moved a metric out of its usual range.",
+        "none": "none",
+        "times": "×{n}",
+        "more": "+{n} more",
+        "less": "Show fewer",
+        "group": {
+          "rollouts": "Rollouts",
+          "images": "Image changes",
+          "scaling": "Scaling",
+          "nodes": "Node changes",
+          "ci": "Deploys reported by CI",
+          "helm": "Helm releases",
+          "runs": "Scheduled runs",
+          "services": "Services started or restarted",
+          "failed": "Services that failed",
+          "containers": "Containers and images",
+          "units": "Unit files changed",
+          "executables": "New executables",
+          "network": "Network devices"
+        }
+      },
+      "done": {
+        "rollout": "{target} rolled out",
+        "image": "{target} got a new image",
+        "scale": "{target} scaled from {from} to {to}",
+        "compose": "{target}'s Compose file changed",
+        "recreate": "{target} was recreated",
+        "node": "node {target} changed",
+        "service_start": "{target} started",
+        "service_restart": "{target} restarted",
+        "service_failed": "{target} failed",
+        "unit_changed": "{target}'s unit file changed",
+        "release": "{target} got a new executable",
+        "job_run": "{target} ran",
+        "port_down": "{target} went down",
+        "port_up": "{target} came back up",
+        "port_speed": "{target} changed speed from {from} to {to}",
+        "port_errors": "errors started on {target}",
+        "uplink_errors": "the uplink {target} dropped packets",
+        "device_reboot": "{target} rebooted",
+        "external": "{title}, as {source} said"
+      }
+    },
+    "opened": {
+      "dialog": "One metric, opened",
+      "kind": {
+        "workload": "Workload",
+        "service": "Service",
+        "process": "Process group",
+        "container": "Container",
+        "node": "Node",
+        "server": "Server",
+        "application": "Application"
+      },
+      "title": "{who} · {metric}",
+      "when": "On a {day} at {hour}",
+      "range": "{low} to {high}",
+      "usual": {
+        "uses": "{when}, {who} usually uses {range}.",
+        "p95": "{when}, {who} usually answers in {range}.",
+        "requests": "{when}, {who} usually gets {range}.",
+        "errors": "{when}, usually {range} of {who}'s requests fail.",
+        "other": "{when}, {who}'s {metric} is usually {range}."
+      },
+      "outside": {
+        "uses": "Since {since} it has been using about {value}: {factor} usual.",
+        "p95": "Since {since} it has been answering in about {value}: {factor} usual.",
+        "requests": "Since {since} it has been getting about {value}: {factor} usual.",
+        "errors": "Since {since} about {value} of them have been failing: {factor} usual.",
+        "other": "Since {since} it has been about {value}: {factor} usual.",
+        "noValue": "Since {since} it has been outside that range."
+      },
+      "ended": {
+        "uses": "From {since} to {until} it used {value} at its furthest: {factor} usual.",
+        "p95": "From {since} to {until} it answered in {value} at its furthest: {factor} usual.",
+        "requests": "From {since} to {until} it got {value} at its furthest: {factor} usual.",
+        "errors": "From {since} to {until} as many as {value} of them failed: {factor} usual.",
+        "other": "From {since} to {until} it was {value} at its furthest: {factor} usual."
+      },
+      "inside": {
+        "uses": "It is using {value} now: {tail}.",
+        "p95": "It answers in {value} now: {tail}.",
+        "requests": "It gets {value} now: {tail}.",
+        "errors": "{value} of them fail now: {tail}.",
+        "other": "It is {value} now: {tail}."
+      },
+      "tail": {
+        "inside": "as usual",
+        "near": "near the edge of its usual range"
+      },
+      "learning": {
+        "text": "WatchLog is still learning {who}'s usual week: each hour of the week needs its own data before it can say what is usual for its {metric}.",
+        "now": "It is at {value} now."
+      },
+      "fact": {
+        "now": "Now",
+        "furthest": "Furthest",
+        "usual": "Usual range",
+        "range": "{low} – {high}",
+        "outsideFor": "Outside for",
+        "state": "State",
+        "asUsual": "As usual",
+        "near": "Near the edge",
+        "learning": "Learning",
+        "stillLearning": "Still learning"
+      },
+      "pill": {
+        "outside": "Outside its usual range",
+        "back": "Back inside its usual range",
+        "inside": "As usual",
+        "near": "Near the edge of its usual range",
+        "learning": "Still learning",
+        "since": "since {at} · {duration} so far",
+        "ended": "{from} to {to} · {duration} outside"
+      },
+      "chip": {
+        "rollout": "Rollout {from} → {to}",
+        "image": "Image {from} → {to}"
+      },
+      "chart": {
+        "title": "{metric} · {from} to now",
+        "titleTo": "{metric} · {from} to {to}",
+        "cores": "{metric}, cores",
+        "now": "now",
+        "none": "No minutes to draw yet: the line starts within a minute.",
+        "aria": {
+          "outside": "{who} {metric}: inside its usual range until {since}, then about {value}",
+          "back": "{who} {metric}: outside its usual range from {since} to {until}, {value} at its furthest",
+          "inside": "{who} {metric}: inside its usual range, {value} now",
+          "near": "{who} {metric}: near the edge of its usual range, {value} now",
+          "learning": "{who} {metric}: {value} now; its usual range is still being learned"
+        }
+      },
+      "likely": {
+        "title": "Likely cause: {cause}",
+        "before": "{gap} before it left its range.",
+        "after": "{gap} after it left its range.",
+        "same": "The same minute it left its range."
+      },
+      "alert": {
+        "title": "Alert open: Unusual for this hour",
+        "text": "Warning · one alert for {who}’s {metric}, however long it lasts."
+      },
+      "learned": {
+        "title": "How “usual” was learned",
+        "text": "From {who}’s own {metric} on the last two {day}s at this hour. Minutes when another alert was firing on {who} are left out.",
+        "learningTitle": "How “usual” is learned",
+        "learningText": "From {who}’s own {metric} at each hour of the week, once it has a week of data. Minutes when another alert was firing on {who} are left out."
+      },
+      "goTo": "Go to {thing}",
+      "openAlert": "Open the alert"
+    },
+    "now": {
+      "title": "Right now, against usual",
+      "sub": "The blue stretch is the usual range for a {weekday} at {hour}; the green dot is now. A dot inside the blue is as usual; outside, it turns amber.",
+      "pill": {
+        "all": "{inside} of {total} inside",
+        "inside": "{n} inside",
+        "near": "{n} near the edge",
+        "outside": "{n} outside"
+      },
+      "usually": "usually {range}",
+      "learning": "still learning",
+      "noValue": "no value",
+      "none": "No metric is scored yet: the first check comes within a minute.",
+      "showAll": "Show all {metrics} metrics on {things} things",
+      "showMore": "Show {n} more",
+      "shown": "{shown} of {total} things",
+      "kind": {
+        "server": "Server",
+        "service": "Service",
+        "process": "Process group",
+        "container": "Container",
+        "application": "Application",
+        "node": "Node",
+        "workload": "Workload",
+        "connection": "Connection"
+      },
+      "kinds": {
+        "server": "Servers",
+        "service": "Services",
+        "process": "Process groups",
+        "container": "Containers",
+        "application": "Applications",
+        "node": "Nodes",
+        "workload": "Workloads",
+        "connection": "Connections"
+      },
+      "state": {
+        "inside": "inside its usual range",
+        "near": "near the edge of its usual range",
+        "outside": "outside its usual range",
+        "learning": "still learning its usual range"
+      },
+      "clamped": {
+        "high": "far above the gauge's end",
+        "low": "far below the gauge's start"
+      },
+      "gaugeAria": "{thing}, {metric}: {value} now, usually {range}, {state}",
+      "gaugeAriaLearning": "{thing}, {metric}: {value} now, {state}",
+      "else": {
+        "title": "Everything else is as usual",
+        "titleSome": "Everything else",
+        "line": "{inside} of {total} metrics are inside their usual range for a {weekday} at {hour}.",
+        "learning": "1 more is still learning, ready {date}. | {n} more are still learning, ready {date}.",
+        "learningSoon": "1 more is still learning. | {n} more are still learning.",
+        "showAll": "Show them all",
+        "hide": "Hide them",
+        "pillAll": "{kind}: {n}, as usual",
+        "pillOut": "{kind}: {n}, some outside their usual range"
+      }
     }
   },
   "anomaly": {
