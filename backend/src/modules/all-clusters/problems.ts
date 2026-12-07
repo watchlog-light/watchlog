@@ -318,7 +318,10 @@ export function rowOf(g: Group, ctx: SubjectContext): ProblemRow {
     places.push({ cluster: u.cluster, problemId: u.problem.id, alertId: u.problem.alertId });
   }
   const c = g.cause;
-  const objectSubjects = members
+  // The alerts' objects in the alerts' order: the worst, then the newest.
+  const order = new Map(alerts.map((x, i) => [x.id, i]));
+  const objectSubjects = [...members]
+    .sort((x, y) => order.get(x.a.id)! - order.get(y.a.id)!)
     .map(({ a, cluster }) => alertSubject(a, cluster, ctx))
     .filter((s): s is Subject => !!s);
   const likelySubject = c?.likely ? causeSubject(c.likely.subject, head.cluster, ctx) : null;
