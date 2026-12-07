@@ -216,10 +216,14 @@ export function stepSubject(
 ): Subject | null {
   switch (o.kind) {
     case 'workload':
-    case 'container':
-    case 'compose_service':
     case 'application':
       return causeSubject(`${o.kind}:${o.ref}`, cluster, ctx);
+    case 'container':
+    case 'compose_service': {
+      // A fleet's container names the server it runs on in `namespace`.
+      const s = causeSubject(`${o.kind}:${o.ref}`, cluster, ctx);
+      return s && o.host ? { ...s, namespace: o.host } : s;
+    }
     case 'node':
       return subj(cluster.kind === 'server' ? 'server' : 'node', o.name, cluster);
     case 'host':
@@ -260,11 +264,13 @@ export function alertSubject(a: Alert, cluster: ClusterRef, ctx: SubjectContext)
     if (l.node && !l.pod) return subj('node', l.node, cluster);
     return null;
   }
-  if (l.unit) return subj('unit', l.unit, cluster, { namespace: l.node ?? null });
-  if (l.group) return subj('group', l.group, cluster, { namespace: l.node ?? null });
+  // A fleet's unit, group and container name the server they run on in `namespace`.
+  const server = l.node || l.host || null;
+  if (l.unit) return subj('unit', l.unit, cluster, { namespace: server });
+  if (l.group) return subj('group', l.group, cluster, { namespace: server });
   if (l.compose_service || l.container)
     return subj('container', l.compose_service || l.container!, cluster, {
-      namespace: l.node ?? null,
+      namespace: server,
     });
   if (l.node || l.host) return subj('server', l.node || l.host!, cluster);
   return null;
@@ -380,7 +386,8 @@ export function tileRow(
     if (!accepts(subject)) continue;
     const t = tiles.get(k);
     tiles.set(k, {
-      subject: t?.subject ?? subject,
+      // The inventory's subject, with the alert's server when the inventory has none.
+      subject: t ? { ...t.subject, namespace: t.subject.namespace ?? subject.namespace } : subject,
       status: row.severity,
       problem: row.title,
       problemId: row.id,

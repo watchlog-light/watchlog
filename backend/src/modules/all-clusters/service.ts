@@ -683,15 +683,18 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   const memUsedBy = new Map(memUsed.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
   const memTotalBy = new Map(memTotal.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
   // A fleet's systemd units and process groups: one series per host, a tile per name.
+  // Each name keeps the first server it runs on (by name): the tile's `namespace`.
   const namesBy = (series: QuerySeries[], label: string) => {
-    const out = new Map<string, { count: number; names: Set<string> }>();
+    const out = new Map<string, { count: number; names: Map<string, string | null> }>();
     for (const x of series) {
       const id = x.labels.cluster_id ?? '';
       const name = x.labels[label];
       if (!id || !name) continue;
-      const e = out.get(id) ?? { count: 0, names: new Set<string>() };
+      const e = out.get(id) ?? { count: 0, names: new Map<string, string | null>() };
       e.count++;
-      e.names.add(name);
+      const host = x.labels.host || null;
+      const had = e.names.get(name);
+      if (had === undefined || (host && (had === null || host < had))) e.names.set(name, host);
       out.set(id, e);
     }
     return out;
@@ -756,8 +759,12 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
           .filter((o) => WORKLOAD_TILE_KINDS.includes(o.kind))
           .map((o) => sub('workload', o.name, { namespace: o.namespace, type: o.kind }))
       : [
-          ...[...(unitsBy.get(r.id)?.names ?? [])].map((n) => sub('unit', n)),
-          ...[...(groupsBy.get(r.id)?.names ?? [])].map((n) => sub('group', n)),
+          ...[...(unitsBy.get(r.id)?.names ?? [])].map(([n, host]) =>
+            sub('unit', n, { namespace: host }),
+          ),
+          ...[...(groupsBy.get(r.id)?.names ?? [])].map(([n, host]) =>
+            sub('group', n, { namespace: host }),
+          ),
           ...(containersOf.get(r.id) ?? []).map((o) => {
             const compose = (o.spec_summary as { compose_service?: string } | null)
               ?.compose_service;

@@ -1099,6 +1099,12 @@ describe('tiles (1.9.0)', () => {
       'unit:backup.service:warning',
       'container:web:healthy',
     ]);
+    // A fleet's unit, group and container name their server in `namespace`.
+    expect(
+      t.workloads.items.map(
+        (x: Tile & { subject: { namespace: string | null } }) => x.subject.namespace,
+      ),
+    ).toEqual(['web-02', 'web-01', 'web-01']);
     expect(t.hosts.total).toBe(2);
     expect(t.wifi).toBeNull();
     // Every tile's problem is a row of `problems`.
