@@ -78,6 +78,14 @@
   --color-page-marker-ring: var(--page-marker-ring);
   --color-page-marker-line: var(--page-marker-line);
   --color-page-marker-red: var(--page-marker-red);
+  --color-wc-blue: var(--wc-blue);
+  --color-wc-band: var(--wc-band);
+  --color-wc-stretch: var(--wc-stretch);
+  --color-wc-amber: var(--wc-amber);
+  --color-wc-amber-half: var(--wc-amber-half);
+  --color-wc-green: var(--wc-green);
+  --color-wc-glow-amber: var(--wc-glow-amber);
+  --color-wc-glow-green: var(--wc-glow-green);
   --color-page-marker-red-ring: var(--page-marker-red-ring);
   --color-page-select: var(--page-select);
   --color-page-tooltip: var(--page-tooltip);

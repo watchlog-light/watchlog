@@ -72,6 +72,7 @@ describe('tokens.css', () => {
         !name.startsWith('--chart-') &&
         !name.startsWith('--shadow') &&
         !name.startsWith('--page-') &&
+        !name.startsWith('--wc-') &&
         !(name in TEXT_TOKENS_DARK),
     );
     expect(Object.fromEntries(colourTokens)).toEqual(SPEC_TOKENS);
@@ -135,6 +136,25 @@ describe('the application page tokens', () => {
       for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
         expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.get('--page-on-cta')!, t.get('--page-cta')!)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// What changed (1.10.0): the design's values in dark; amber, blue and green read as text (the
+// multiple, "usually …") at 4.5 on the page's panels in both themes.
+const WC_DARK: Record<string, string> = {
+  '--wc-blue': '#4b9cf5',
+  '--wc-amber': '#e8b44c',
+  '--wc-green': '#3ecf8e',
+};
+describe('the What changed tokens', () => {
+  it('are the design in dark', () => {
+    for (const [k, want] of Object.entries(WC_DARK)) expect(dark.get(k), k).toBe(want);
+  });
+  it.each(['dark', 'light'])('read in %s on the panels', (theme) => {
+    const t = theme === 'dark' ? dark : light;
+    for (const k of ['--wc-blue', '--wc-amber', '--wc-green'])
+      for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
+        expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -112,6 +112,18 @@
   --page-scrim: rgba(5, 6, 8, 0.62);
   --page-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --page-drawer-shadow: -30px 0 80px rgba(0, 0, 0, 0.6);
+
+  /* What changed (1.10.0): one meaning each. Blue the usual range (and the line while inside),
+     amber outside (half strength: near the edge), green as usual; the glows are the verdict
+     card's corner only. */
+  --wc-blue: #4b9cf5;
+  --wc-band: rgba(75, 156, 245, 0.2);
+  --wc-stretch: rgba(75, 156, 245, 0.45);
+  --wc-amber: #e8b44c;
+  --wc-amber-half: rgba(232, 180, 76, 0.5);
+  --wc-green: #3ecf8e;
+  --wc-glow-amber: rgba(232, 180, 76, 0.07);
+  --wc-glow-green: rgba(62, 207, 142, 0.07);
 }
 
 :root[data-theme='dark'] {
@@ -215,4 +227,13 @@
   --page-scrim: rgba(17, 20, 24, 0.32);
   --page-panel-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 0 0 1px rgba(16, 24, 40, 0.035);
   --page-drawer-shadow: -24px 0 64px rgba(16, 24, 40, 0.18);
+
+  --wc-blue: #1f6bc0;
+  --wc-band: rgba(31, 107, 192, 0.16);
+  --wc-stretch: rgba(31, 107, 192, 0.4);
+  --wc-amber: #945806;
+  --wc-amber-half: rgba(148, 88, 6, 0.5);
+  --wc-green: #0f7547;
+  --wc-glow-amber: rgba(148, 88, 6, 0.08);
+  --wc-glow-green: rgba(15, 117, 71, 0.08);
 }
