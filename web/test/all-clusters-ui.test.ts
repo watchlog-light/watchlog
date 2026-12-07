@@ -269,7 +269,7 @@ describe('the page', () => {
       [get()]: { status: 200, body: s },
       [chartPath(s)]: { status: 200, body: CHART },
     });
-    expect(w.get('h1').text()).toBe('All clusters and fleets');
+    expect(w.get('[data-testid="ac-title"]').text()).toBe('All clusters and fleets');
     const fix = w.get('[data-testid="fix-first"]');
     expect(fix.text()).toContain('Fix this first');
     expect(fix.text()).toContain('payments-api is crash-looping');
