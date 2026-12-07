@@ -170,6 +170,9 @@ export async function prefixStats(ctx: PageContext) {
 export type PrefixStat = Awaited<ReturnType<typeof prefixStats>>['rows'][number];
 
 /** "session:" → "session:*" as the page writes a prefix. */
+/** A prefix "grows" when its share of memory rose by 5 points or more in two hours. */
+export const PREFIX_GREW = 0.05;
+
 export const star = (p: string) => (p === '(no prefix)' || p === 'other' ? p : `${p}*`);
 
 /** Each client address's detail summed over members (the collector reports per member). */

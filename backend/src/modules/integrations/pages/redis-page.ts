@@ -330,17 +330,19 @@ export function causesOf(d: RedisData): Cause[] {
   const grew = big && big.share2h !== null ? big.share - big.share2h : null;
   const full = n.evMin > 0 || (n.ratio !== null && n.ratio > 0.9);
   const sev: Severity = n.evMin > 0 || (n.ratio ?? 0) > 0.98 ? 'critical' : 'warning';
-  if (full && big && big.share >= 0.3 && ((grew ?? 0) >= 0.05 || (big.ttl ?? 1) < 0.5)) {
+  // "{from}% two hours ago" only when it grew: the same share then and now says nothing.
+  const grows = (grew ?? 0) >= deep.PREFIX_GREW;
+  if (full && big && big.share >= 0.3 && (grows || (big.ttl ?? 1) < 0.5)) {
     out.push({
       id: 'prefix',
       share: big.share,
       title: { key: `${P}.causes.prefix.${(big.ttl ?? 1) < 0.5 ? 'title' : 'titleGrows'}` },
       text: {
-        key: `${P}.causes.prefix.${big.share2h !== null ? 'text' : 'textNow'}`,
+        key: `${P}.causes.prefix.${grows ? 'text' : 'textNow'}`,
         values: {
           name: deep.star(big.prefix),
           pct: pct(big.share),
-          from: big.share2h === null ? null : pct(big.share2h),
+          from: grows ? pct(big.share2h!) : null,
           noTtl: big.ttl === null ? 0 : pct(1 - big.ttl),
         },
       },

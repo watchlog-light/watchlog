@@ -97,16 +97,18 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
   const grew = big && big.share2h !== null ? big.share - big.share2h : null;
   // Keys evicted, and the cause first: the largest prefix, mostly without a TTL or grown in two
   // hours. It replaces "memory near max" and "evicting", which it says too.
-  const filling =
-    evMin > 0 && big && big.share >= 0.3 && ((grew ?? 0) >= 0.05 || (big.ttl ?? 1) < 0.5);
+  const grows = (grew ?? 0) >= deep.PREFIX_GREW;
+  const filling = evMin > 0 && big && big.share >= 0.3 && (grows || (big.ttl ?? 1) < 0.5);
   if (filling)
     out.push({
       severity: r !== null && r > 0.98 ? 'critical' : 'warning',
-      code: big.share2h !== null ? 'prefix_fills_memory' : 'prefix_holds_memory',
+      // "Grew from A% to B%" only when it grew: a prefix that qualifies by its keys without a
+      // TTL alone (100% then and now) holds the memory, it doesn't grow into it.
+      code: grows ? 'prefix_fills_memory' : 'prefix_holds_memory',
       facts: {
         prefix: deep.star(big.prefix),
         pct: Math.round(big.share * 100),
-        from: big.share2h === null ? null : Math.round(big.share2h * 100),
+        from: grows ? Math.round(big.share2h! * 100) : null,
         noTtl: big.ttl === null ? null : Math.round((1 - big.ttl) * 100),
         evictPerMin: Math.round(evMin).toLocaleString('en'),
         memPct: r === null ? null : Math.round(r * 100),
