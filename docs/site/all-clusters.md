@@ -35,8 +35,7 @@ From the top, for the last hour, 6 hours or 24 hours:
   into 14 problems".
 - **Your clusters and fleets:** one panel each, with its critical and warning problems, CPU and
   memory, and a row of tiles for each kind of thing in it:
-  - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**, and
-    **Wi-Fi** when Pro monitors access points there ([Network devices](network.md)).
+  - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**.
   - Server fleets: **Servers**, **Applications**, **Services** (systemd services, process groups
     and containers), **Jobs** (timers and cron jobs), **Certificates**.
 
@@ -61,10 +60,12 @@ long; two workloads killed for memory in one cluster are one memory problem. The
 **problems**, and says how many alerts they hold. A problem is one or more open alerts that
 have:
 
-- the **same probable cause** (the same sentence: the same cause about the same thing), in any
-  cluster or fleet; or
-- the **same alert rule in the same cluster or fleet**: two OOM-killed workloads, two missed
-  timers, both nodes above their memory line.
+- the **same probable cause** (the same sentence: the same cause about the same thing); or
+- the **same alert rule**: two OOM-killed workloads, two missed timers, both nodes above their
+  memory line.
+
+Both hold inside one cluster or fleet: a cause names something in its own cluster, so the same
+fault in staging and production is two problems, one in each panel.
 
 The drawer of a problem lists its alerts, where to look, and the button to open it. Silenced
 alerts are left out. Findings no alert covers (a pod pending, a volume filling up that no rule
