@@ -31,6 +31,20 @@
   ],
   "releases": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-07",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "All clusters and fleets, rebuilt",
+      "summary": "All clusters and fleets (Pro) opens with the one problem to fix first, its probable cause and its chart, then every cluster and fleet as rows of tiles. Alerts with one cause are one problem, counted the same on the page, in the API and in MCP.",
+      "highlights": [
+        "**Fix this first:** the most urgent problem, its cause and its chart",
+        "**Problems, not alerts:** one cause, one rule or one application is one problem",
+        "**Tiles for everything you run,** problems first, on Kubernetes and Server fleets"
+      ],
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.8.2",
       "date": "2026-12-06",
       "kind": "fix",
