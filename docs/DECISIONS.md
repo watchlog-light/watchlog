@@ -5166,4 +5166,3 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   and 6 healthy tiles. The page reads two more tables (integrations, and the workloads among
   the stored objects it already read) and two VictoriaMetrics instant queries for the fleets'
   services and process groups, for the whole org at once.
-
