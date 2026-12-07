@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// All clusters and fleets (0.11, ADR-226) in a real browser, at 1440 and 390 px: Pro with
-// problems (the sentence, the merged row's chips, the table, the sidebar's list, the switcher's
-// first item, landing on /all), Pro all healthy, and the upgrade card for Cloud Free and
-// Community. Every width passes the layout checks (no page scroll; the table scrolls in its box).
+// All clusters and fleets (0.11, ADR-226; 1.9.0) in a real browser, at 1440 and 390 px: Pro with
+// problems (fix this first, across everything, the panels and their tiles, the drawer, the
+// sidebar's list, landing on /all), Pro all healthy, and the upgrade card for Cloud Free and
+// Community. Every width passes the layout checks (no page scroll).
 // Against a running dashboard and an account of the edition named:
 //   WATCHLOG_E2E_URL=http://localhost:4198 WATCHLOG_E2E_EDITION=pro|healthy|free|community \
 //   WATCHLOG_E2E_EMAIL=… WATCHLOG_E2E_PASSWORD=… pnpm exec playwright test e2e/all-clusters.spec.ts
@@ -41,36 +41,42 @@ for (const width of [1440, 390]) {
     ).toBeVisible();
 
     if (edition === 'pro') {
-      await expect(page.getByTestId('ac-hero')).toHaveText(/clusters and fleets need attention$/);
-      await expect(page.getByTestId('ac-hero-sub')).toContainText('share one problem');
-      // The same crash loop in prod and staging: one row, a chip for each.
-      const merged = page.getByTestId('ac-problem').filter({ hasText: 'payments-api' });
-      await expect(merged).toHaveCount(1);
-      await expect(merged.getByTestId('ac-problem-place')).toHaveCount(2);
-      await expect(page.getByTestId('ac-row').first()).toBeVisible();
-      await expect(page.getByTestId('ac-chore').first()).toBeVisible();
-      // The table scrolls inside its box when it is wider than the screen.
-      const box = page.getByTestId('ac-table-scroll');
-      const fits = await box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-      expect(fits).toBe(width >= 1024);
+      // 1.9.0: what needs you first, everything at a glance, one tile per thing.
+      await expect(page.getByTestId('fix-first')).toContainText('Fix this first');
+      await expect(page.getByTestId('across')).toContainText('grouped by cause into');
+      await expect(page.getByTestId('ac-cluster').first()).toBeVisible();
+      await expect(page.getByTestId('ac-tile').first()).toBeVisible();
+      await expect(page.locator('[data-testid^="ac-row-"]').first()).toBeVisible();
+      // Every badge is a neutral pill: no coloured background.
+      const tinted = await page
+        .locator('[data-testid="ac-tile"], [data-testid="ac-pill"]')
+        .evaluateAll(
+          (els) => els.filter((el) => /\bbg-(critical|warning|ok)\b/.test(el.className)).length,
+        );
+      expect(tinted).toBe(0);
+      // The first problem opens in the drawer; Esc closes it.
+      await page.getByTestId('ac-fix-open').click();
+      await expect(page.getByTestId('ac-drawer')).toBeVisible();
+      await expect(page.getByTestId('ac-drawer-alert').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('ac-drawer')).toHaveCount(0);
+      if (await page.getByTestId('ac-next').count()) {
+        await page.getByTestId('ac-next').first().click();
+        await expect(page.getByTestId('ac-drawer')).toBeVisible();
+        await page.keyboard.press('Escape');
+      }
       if (width === 1440) {
         await expect(page.getByTestId('nav-all')).toHaveAttribute('aria-current', 'page');
         await expect(page.getByTestId('nav-env').first()).toBeVisible();
-        // The filter narrows every section.
-        await page
-          .getByTestId('ac-filter')
-          .getByRole('button', { name: /Server fleets/ })
-          .click();
-        await expect(page).toHaveURL(/kind=server/);
-        await expect(page.getByTestId('ac-row').filter({ hasText: 'acme-prod' })).toHaveCount(0);
-        await page.getByTestId('ac-filter').getByRole('button', { name: /^All/ }).click();
+        // The range is in the URL.
+        await page.getByTestId('ac-range').getByRole('button', { name: '1h' }).click();
+        await expect(page).toHaveURL(/range=3600/);
       }
     } else if (edition === 'healthy') {
-      await expect(page.getByTestId('ac-hero')).toHaveText(
-        /^All \d+ clusters and fleets are healthy$/,
+      await expect(page.getByTestId('ac-healthy')).toContainText(
+        'Everything is running. Nothing needs you.',
       );
-      await expect(page.getByTestId('ac-attention-none')).toContainText('Nothing needs attention');
-      await expect(page.getByTestId('ac-changes-empty')).toBeVisible();
+      await expect(page.getByTestId('ac-cluster').first()).toBeVisible();
     } else {
       await expect(page.getByTestId('ac-upgrade')).toBeVisible();
       await expect(page.getByTestId('ac-content')).toHaveAttribute('aria-hidden', 'true');

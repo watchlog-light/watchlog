@@ -14,7 +14,7 @@ const DEMO = process.env.WATCHLOG_E2E_DEMO === '1';
 
 async function signIn(page: Page) {
   if (DEMO) {
-    await page.goto('/demo?tour=off', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await page.goto('/demo', { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForURL((u) => !u.pathname.startsWith('/demo'), { timeout: 60_000 });
   } else {
     const url = process.env.WATCHLOG_E2E_URL ?? 'http://localhost:4088';
