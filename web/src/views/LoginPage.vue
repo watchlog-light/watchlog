@@ -120,11 +120,11 @@ function errorMessage(err: unknown): string {
   return t('auth.errors.generic');
 }
 
-function afterSignIn(tour?: string) {
+function afterSignIn() {
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/';
   // Only follow same-app paths, never absolute URLs.
   const to = redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/';
-  return router.replace(tour ? `${to}${to.includes('?') ? '&' : '?'}tour=${tour}` : to);
+  return router.replace(to);
 }
 
 async function submit() {
@@ -158,11 +158,7 @@ async function enterDemo() {
   submitting.value = true;
   try {
     await auth.enterDemo();
-    // A link that names the guided tour's side (1.3.0): /demo?tour=k8s|servers|off carries it on.
-    const tour = route.query.tour;
-    await afterSignIn(
-      typeof tour === 'string' && /^(k8s|servers|off)$/.test(tour) ? tour : undefined,
-    );
+    await afterSignIn();
   } catch (err) {
     error.value =
       err instanceof ApiError && err.status === 429

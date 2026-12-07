@@ -122,7 +122,7 @@ describe('the snippets themselves', () => {
     expect(docSnippet('nothing')).toBeNull();
   });
 
-  it('install.md opens each way in with the commands the demo tour gives (1.3.0)', () => {
+  it('install.md opens each way in with the install commands', () => {
     const md = readFileSync(`${DOCS}install.md`, 'utf8');
     const version = /--version (\d+\.\d+\.\d+)/.exec(md)![1]!;
     expect(md).toContain(installSnippet('kubernetes', version));

@@ -438,8 +438,8 @@ describe('getting there', () => {
     it('Pro with two or more lands on All clusters and fleets after sign-in', async () => {
       expect(await land('/login', 2)).toBe('all-clusters');
       expect(await land(null, 3)).toBe('all-clusters');
-      // A link's query comes along (the demo's ?tour=servers, 1.3.0).
-      expect((await arrive('/demo', 3, true, '/?tour=servers')).fullPath).toBe('/all?tour=servers');
+      // A link's query comes along.
+      expect((await arrive('/demo', 3, true, '/?range=3600')).fullPath).toBe('/all?range=3600');
     });
     it('one cluster, Free, Community, or a click inside the app: Overview as today', async () => {
       expect(await land('/login', 1)).toBe('overview');

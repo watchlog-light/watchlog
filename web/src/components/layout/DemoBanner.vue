@@ -2,33 +2,26 @@
 <script setup lang="ts">
 import { ArrowRight } from '@lucide/vue';
 import { LINKS } from '@/lib/links';
-import { replayTour } from '@/lib/tour-signal';
 
-// Read-only demo (ADR-122): on every page, says what this is and where to get your own, and
-// (1.3.0) replays the guided tour.
+// Read-only demo (ADR-122): on every page, says what the visitor is looking at and where to get
+// their own (1.9.0: one line, no tour, ADR-271). A phone gets the short words.
 </script>
 
 <template>
   <div
-    class="flex flex-wrap items-center justify-center gap-x-2 border-b border-border bg-primary-soft px-4 py-1 text-13 text-text max-lg:py-0"
+    class="flex flex-wrap items-center justify-center gap-x-3 border-b border-border bg-surface-1 px-4 py-1.5 text-13 text-text max-lg:py-0"
     data-testid="demo-banner"
   >
     <span class="inline-flex items-center gap-2 font-semibold">
       <span class="size-2 rounded-full bg-primary" aria-hidden="true" />
       {{ $t('demo.label') }}
     </span>
-    <span class="text-text-muted" aria-hidden="true">·</span>
-    <span class="text-text-muted">{{ $t('demo.sample') }}</span>
-    <span class="text-text-muted" aria-hidden="true">·</span>
-    <button
-      type="button"
-      class="font-semibold text-link hover:text-primary-hover hover:underline max-lg:min-h-11"
-      data-testid="demo-replay-tour"
-      @click="replayTour"
+    <span class="text-text-muted max-sm:hidden" data-testid="demo-sentence">{{
+      $t('demo.sentence')
+    }}</span>
+    <span class="text-text-muted sm:hidden"
+      ><span aria-hidden="true">· </span>{{ $t('demo.short') }}</span
     >
-      {{ $t('demo.replayTour') }}
-    </button>
-    <span class="text-text-muted" aria-hidden="true">·</span>
     <a
       :href="LINKS.install"
       target="_blank"
@@ -36,7 +29,8 @@ import { replayTour } from '@/lib/tour-signal';
       class="inline-flex items-center gap-1 font-semibold text-link hover:text-primary-hover hover:underline max-lg:min-h-11"
       data-testid="demo-install"
     >
-      {{ $t('demo.install') }}
+      <span class="max-sm:hidden">{{ $t('demo.install') }}</span>
+      <span class="sm:hidden"><span aria-hidden="true">· </span>{{ $t('demo.installShort') }}</span>
       <ArrowRight class="size-4" aria-hidden="true" />
     </a>
   </div>
