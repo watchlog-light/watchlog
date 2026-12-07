@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A watched own metric on What changed's live map (1.0.1; ADR-238): the answer the backend
-// gives for one (test/fixtures/what-changed-live-own.json, which the backend's worker test
-// holds its real answer against) lands in its workload's or its server's group like every
-// other series there, and is named in the metric's own words. If the backend changes the key
-// or the object's shape, its test fails on the fixture; if the fixture changes, this one says
-// whether the map still places and names it.
+// A watched own metric on What changed's "Right now, against usual" (1.0.1, ADR-238; the gauges
+// since 1.10.0, ADR-273): the answer the backend gives for one (test/fixtures/
+// what-changed-live-own.json, which the backend's worker test holds its real answer against) is
+// a gauge of its workload or its server like every other metric there, and is named in the
+// metric's own words. If the backend changes the key or the object's shape, its test fails on
+// the fixture; if the fixture changes, this one says whether the page still places and names it.
 import { describe, expect, it } from 'vitest';
-import { liveMap, type LiveSeries } from '@/lib/what-changed-live';
+import type { WhatChangedLive } from '@watchlog/api-types';
+import { things } from '@/lib/what-changed-gauge';
+
+type LiveSeries = WhatChangedLive['series'][number];
 import { metricText } from '@/lib/what-changed';
 import fixture from './fixtures/what-changed-live-own.json';
 
@@ -27,8 +30,8 @@ const cell = (
   own: false,
 });
 
-describe('a watched own metric on the live map', () => {
-  it('Kubernetes: one more square of its workload, next to the workload’s own series', () => {
+describe('a watched own metric against usual, right now', () => {
+  it('Kubernetes: one more gauge of its workload, next to the workload’s own metrics', () => {
     const own = cell('a1', fixture.kubernetes as never);
     const cpu = cell(
       'b2',
@@ -55,20 +58,20 @@ describe('a watched own metric on the live map', () => {
       } as never,
       'inside',
     );
-    const map = liveMap([cpu, other, own], 'kubernetes', true);
-    // Its group is the workload's, first because something in it is outside its range.
-    expect(map.groups.map((g) => [g.key, g.cells.map((c) => c.id)])).toEqual([
-      ['shop/worker', ['a1', 'b2']],
-      ['shop/postgres', ['c3']],
+    const view = things([cpu, other, own], 'kubernetes', true, tr);
+    // Its thing is the workload, first because something in it is outside its range.
+    expect(view.things.map((t) => [t.name, t.where, t.gauges.map((g) => g.id).sort()])).toEqual([
+      ['worker', 'shop', ['a1', 'b2']],
+      ['postgres', 'shop', ['c3']],
     ]);
-    expect(map.groups[0]).toMatchObject({ outside: 1, host: '' });
+    expect(view.things[0]).toMatchObject({ kind: 'workload', outside: 1 });
     // It is the user's metric, not one of WatchLog's own parts: hiding those keeps it.
-    expect(map.own).toBe(0);
-    expect(map.total).toBe(3);
+    expect(view.own).toBe(0);
+    expect(view.counts.total).toBe(3);
     expect(metricText(own, tr)).toBe('queue jobs waiting');
   });
 
-  it('a Server fleet: a square of its server, before the server’s services', () => {
+  it('a Server fleet: a gauge of its server, apart from the server’s services', () => {
     const own = cell('a1', fixture.server as never);
     const service = cell(
       'b2',
@@ -80,10 +83,10 @@ describe('a watched own metric on the live map', () => {
       } as never,
       'inside',
     );
-    const map = liveMap([service, own], 'server', true);
-    expect(map.groups.map((g) => [g.key, g.host, g.cells.map((c) => c.id)])).toEqual([
-      ['db-1', 'db-1', ['a1']],
-      ['postgres · db-1', 'db-1', ['b2']],
+    const view = things([service, own], 'server', true, tr);
+    expect(view.things.map((t) => [t.kind, t.name, t.gauges.map((g) => g.id)])).toEqual([
+      ['server', 'db-1', ['a1']],
+      ['service', 'postgres', ['b2']],
     ]);
     expect(metricText(own, tr)).toBe('queue jobs waiting');
   });

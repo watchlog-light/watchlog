@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What changed in the dashboard (ADR-199; v0.8 slice 3): the page and the alert card on a
+// What changed in the dashboard (ADR-199; v0.8 slice 3; the page rebuilt in 1.10.0, ADR-273): the page and the alert card on a
 // Kubernetes cluster and a Server fleet, each in its own words; the windows and the demo's
 // 24 hours; the states (learning, nothing, error); and the gate: Pro (and the demo) see the
 // data, Cloud Free the upgrade page and a locked line to it, Community the upgrade page and no card,
@@ -429,27 +429,29 @@ function told(cluster: typeof K8S, over: Partial<WhatChanged> = {}): WhatChanged
       spark: [
         {
           rowId: 'a1',
-          from: iso(22 * MIN),
+          from: iso(42 * MIN),
           step: 60,
-          values: Array.from({ length: 22 }, (_, i) => (i < 10 ? 1 : 85)),
+          values: Array.from({ length: 43 }, (_, i) => (i < 30 ? 1 : 85)),
         },
       ],
+      calls: [{ from: 'a2', to: 'a1' }],
+      alerts: [{ rowId: 'a1', id: ALERT_ID, startedAt: iso(2 * MIN) }],
     },
     ...over,
   } as Partial<WhatChanged>);
 }
 
 describe('the page on a Pro org', () => {
-  it('Kubernetes: the live line, the map, the story, how it spread, what moved, why, the chart', async () => {
+  it('Kubernetes: the verdict, what moved and when, why, around then, everything else, one metric', async () => {
     const { calls } = mockFetch({
       ...clusters(K8S),
-      // 26 series that joined later still learn: the strip and the map's footer say the same.
       [wc(K8S.id)]: { status: 200, body: told(K8S, { learning: stillLearning }) },
       [`${wc(K8S.id)}&own=show`]: { status: 200, body: told(K8S, { learning: stillLearning }) },
       [`${wc(K8S.id)}&episode=${Math.floor((NOW - 50 * MIN) / 1000)}`]: {
         status: 200,
         body: told(K8S, { episode: 0 }),
       },
+      [`${wc(K8S.id, { window: '1h', sort: 'furthest' })}`]: { status: 200, body: told(K8S) },
       [liveUrl(K8S.id)]: live(
         [
           sq('1', wl('shop', 'reports-worker'), 'outside'),
@@ -461,63 +463,68 @@ describe('the page on a Pro org', () => {
       ),
     });
     const { w, plugins } = await open(WhatChangedPage, `/what-changed?cluster=${K8S.id}`, 'pro');
-    expect(w.get('[data-testid="wc-cluster"]').text()).toContain('acme-prod');
+    const text = (id: string) => w.get(`[data-testid="${id}"]`).text();
+    expect(text('wc-cluster')).toBe('acme-prod · Kubernetes');
     expect(w.findAll('[data-testid="wc-windows"] button').map((b) => b.text())).toEqual([
       'Last hour',
       'Last 6 hours',
       'Custom',
     ]);
-    expect(w.get('[data-testid="wc-live"]').text()).toBe('Watching 3 series · checked 12 s ago');
-    const own = w.get('[data-testid="wc-own"]');
-    expect(own.text()).toContain("Hide WatchLog's own parts (1)");
-    expect(own.attributes('aria-pressed')).toBe('true');
-    // The map: workloads, outside first; the counts; the learning line.
-    expect(w.findAll('[data-testid="wc-map-group"]').map((g) => g.find('a').text())).toEqual([
-      'shop/reports-worker',
-      'shop/checkout',
-      'shop/api',
+    expect(text('wc-live')).toBe('Comparing 3 metrics with their usual week · checked 12 s ago');
+    expect(text('wc-own')).toBe("Hide WatchLog's own parts (1)");
+    expect(w.get('[data-testid="wc-own"]').attributes('aria-checked')).toBe('true');
+    // The verdict: how many, since when, the first mover in one sentence, the others along calls.
+    expect(text('wc-verdict-count')).toBe('2 things are outside their usual range');
+    expect(text('wc-verdict-when')).toMatch(/^Today since \d\d:\d\d · 12 min so far$/);
+    expect(text('wc-verdict-headline')).toBe(
+      'reports-worker is opening 43× its usual connections to postgres, right after it was rolled out.',
+    );
+    expect(text('wc-verdict-second')).toBe(
+      'checkout followed 2 minutes later: checkout calls reports-worker.',
+    );
+    expect(text('wc-verdict-cause-title')).toBe('The rollout of reports-worker, 7 → 8');
+    expect(text('wc-verdict-of')).toBe('2 of 2');
+    // What moved, and when: in order, the chart where there are minutes, the call noted.
+    const rows = w.findAll('[data-testid="wc-moved-row"]');
+    expect(rows.map((r) => r.text().includes('reports-worker · connections'))).toEqual([
+      true,
+      false,
     ]);
-    expect(w.get('[data-testid="wc-map-counts"]').text()).toBe('1 inside1 near the edge1 outside');
-    expect(w.get('[data-testid="wc-map-foot"]').text()).toContain(
-      "26 more series are still learning and aren't shown.",
+    expect(rows[0]!.find('[data-testid="wc-moved-chart"]').exists()).toBe(true);
+    expect(rows[0]!.get('[data-testid="wc-moved-multiple"]').text()).toBe('43×');
+    expect(rows[1]!.get('[data-testid="wc-moved-call"]').text()).toContain(
+      'checkout calls reports-worker',
     );
-    // The story, its cause, the switcher.
-    expect(w.get('[data-testid="wc-story-label"]').text()).toMatch(
-      /^Today since \d\d:\d\d · 2 things moved$/,
-    );
-    expect(w.get('[data-testid="wc-story-sentence"]').text()).toMatch(
-      /^shop\/reports-worker's connections to postgres went to 43× usual 2 minutes after the rollout of reports-worker; shop\/checkout's p95 response time then went to 13× usual\.$/,
-    );
-    expect(w.get('[data-testid="wc-cause-box"]').attributes('data-state')).toBe('likely');
-    expect(w.get('[data-testid="wc-cause-box"]').text()).toMatch(
-      /The rollout of reports-worker at \d\d:\d\d\. The first move came 2 minutes later, on shop\/reports-worker\./,
-    );
-    expect(w.get('[data-testid="wc-episode-of"]').text()).toBe('2 of 2');
-    // How it spread: the rollout, then each series, with the minutes between.
+    // Why WatchLog thinks so: the check that found something first; around then, the linked one.
     expect(
-      w.findAll('[data-testid="wc-chain-node"]').map((n) => n.attributes('data-kind')),
-    ).toEqual(['change', 'first', 'then']);
-    expect(w.get('[data-testid="wc-chain"]').text()).toContain('+2 min');
-    expect(w.find('[data-testid="wc-spread-same-time"]').exists()).toBe(false);
-    // What moved: a band sparkline and the chip; furthest out reorders on the page.
-    const moved = w.findAll('[data-testid="wc-moved-row"]');
-    expect(moved.map((r) => r.text().includes('reports-worker'))).toEqual([true, false]);
-    expect(moved[0]!.find('[data-testid="wc-spark"]').exists()).toBe(true);
-    expect(moved[0]!.get('[data-testid="wc-factor"]').text()).toBe('43× usual');
-    await w.get('[data-testid="wc-moved-sort"] button:last-child').trigger('click');
-    expect(w.findAll('[data-testid="wc-moved-row"]')[0]!.text()).toContain('checkout');
-    // Why: the check that found something first; what changed around then.
-    expect(
-      w.findAll('[data-testid="wc-checks"] li').map((l) => l.attributes('data-result')),
+      w.findAll('[data-testid="wc-why-check"]').map((c) => c.attributes('data-result')),
     ).toEqual(['possible', 'ok']);
-    expect(w.get('[data-testid="wc-around"]').text()).toContain('The rollout of reports-worker');
-    // The chart: two episodes shaded, the selected one marked, the rollout as a marker.
-    expect(
-      w.findAll('[data-testid="wc-chart-band"]').map((b) => b.attributes('aria-pressed')),
-    ).toEqual(['false', 'true']);
-    expect(w.findAll('[data-testid="wc-chart-marker"]')).toHaveLength(1);
-    // The switcher asks for the older episode by its start.
-    await w.get('[data-testid="wc-episode-prev"]').trigger('click');
+    expect(w.findAll('[data-testid="wc-around-change"]')).toHaveLength(1);
+    expect(w.findAll('[data-testid="wc-around-linked"]')).toHaveLength(1);
+    // Everything else, with how many still learn; the foot.
+    expect(text('wc-else-line')).toMatch(
+      /^1 of 3 metrics are inside their usual range for a \w+ at \d\d:00\. 26 more are still learning, ready \w+ \d+ \w+\.$/,
+    );
+    expect(text('wc-foot')).toContain('Statistics only.');
+    expect(w.text()).not.toMatch(/\bseries\b/);
+    // A row opens its metric, by its own link.
+    await rows[0]!.trigger('click');
+    await flushPromises();
+    expect(plugins.router.currentRoute.value.query.metric).toBe('a1');
+    expect(document.body.querySelector('[data-testid="wc-metric-title"]')?.textContent).toContain(
+      'reports-worker',
+    );
+    expect(document.body.querySelector('[data-testid="wc-metric-alert"]')).not.toBeNull();
+    await plugins.router.replace({ query: { cluster: K8S.id } });
+    await flushPromises();
+    // Furthest out is the page's order too (`sort=furthest`).
+    await w.get('[data-testid="wc-moved-sort-furthest"]').trigger('click');
+    await flushPromises();
+    expect(plugins.router.currentRoute.value.query.sort).toBe('furthest');
+    await plugins.router.replace({ query: { cluster: K8S.id } });
+    await flushPromises();
+    // The stepper asks for the older episode by its start.
+    await w.get('[data-testid="wc-verdict-prev"]').trigger('click');
     await flushPromises();
     expect(plugins.router.currentRoute.value.query.episode).toBe(
       String(Math.floor((NOW - 50 * MIN) / 1000)),
@@ -528,7 +535,7 @@ describe('the page on a Pro org', () => {
     expect(calls.some((c) => c.path.includes('own=show'))).toBe(true);
   });
 
-  it('a Server fleet in its words; no clear cause names the checks that found something', async () => {
+  it('a Server fleet in its words; no clear cause says how many checks ran', async () => {
     mockFetch({
       ...clusters(FLEET),
       [wc(FLEET.id)]: {
@@ -536,6 +543,9 @@ describe('the page on a Pro org', () => {
         body: told(FLEET, {
           story: {
             ...told(FLEET).story!,
+            rows: DOCKER_ROWS,
+            spark: [],
+            calls: [],
             clauses: [
               {
                 code: 'first',
@@ -543,29 +553,8 @@ describe('the page on a Pro org', () => {
               },
             ],
             change: null,
+            changes: [],
             cause: { state: 'none', change: null },
-            chain: {
-              nodes: [
-                {
-                  kind: 'first',
-                  rowId: 'a1',
-                  who: 'db-1',
-                  at: iso(12 * MIN),
-                  gapMin: null,
-                  linked: false,
-                },
-                {
-                  kind: 'then',
-                  rowId: 'a2',
-                  who: 'api · app-1',
-                  at: iso(10 * MIN),
-                  gapMin: 2,
-                  linked: false,
-                },
-              ],
-              more: 0,
-              linked: false,
-            },
           },
         }),
       },
@@ -580,37 +569,39 @@ describe('the page on a Pro org', () => {
       ]),
     });
     const { w } = await open(WhatChangedPage, `/what-changed?cluster=${FLEET.id}`, 'pro');
-    expect(w.findAll('[data-testid="wc-map-group"]').map((g) => g.find('a').text())).toEqual([
-      'db-1',
-      'postgres · db-1',
-      'app-1',
+    const text = (id: string) => w.get(`[data-testid="${id}"]`).text();
+    expect(text('wc-cluster')).toBe('acceptance · Servers');
+    expect(text('wc-verdict-headline')).toBe('db started using 3.5× its usual memory.');
+    expect(text('wc-verdict-second')).toBe('docker-01 followed 3 minutes later.');
+    const cause = text('wc-verdict-cause');
+    expect(cause).toContain('No clear cause');
+    expect(cause).toContain('2 checks ran');
+    expect(text('wc-around')).toContain('Scheduled runs, services started, restarted or failed');
+    expect(w.findAll('[data-testid="wc-else-pill"]').map((p) => p.text())).toEqual([
+      'Servers2',
+      'Services1',
     ]);
-    const box = w.get('[data-testid="wc-cause-box"]');
-    expect(box.attributes('data-state')).toBe('none');
-    expect(box.text()).toContain('No clear cause');
-    // Never "2 of them found something" without saying what.
-    expect(w.findAll('[data-testid="wc-cause-found"] li')).toHaveLength(1);
-    expect(w.get('[data-testid="wc-spread-same-time"]').text()).toBe(
-      'moved at the same time; no calls between them',
-    );
+    expect(w.text()).not.toMatch(/\bseries\b/);
   });
 
-  it('around an alert: the window named by its start, asked by the alert, no story', async () => {
-    mockFetch({
-      ...clusters(K8S),
-      [wc(K8S.id, { window: 'alert', alert: ALERT_ID })]: {
-        status: 200,
-        body: answer(K8S, K8S_ROWS, {
-          window: {
-            from: iso(80 * MIN),
-            to: iso(5 * MIN),
-            alert: { id: ALERT_ID, startedAt: '2026-11-17T14:02:00Z' },
-          },
-          cause: { subject: `alert:${ALERT_ID}`, likely: null },
-        }),
+  it('around an alert: the window named by its start; the page reads the alert’s window as a range', async () => {
+    const alertAnswer = answer(K8S, K8S_ROWS, {
+      window: {
+        from: iso(80 * MIN),
+        to: iso(5 * MIN),
+        alert: { id: ALERT_ID, startedAt: '2026-11-17T14:02:00Z' },
       },
+      cause: { subject: `alert:${ALERT_ID}`, likely: null },
+    });
+    const { calls } = mockFetch({
+      ...clusters(K8S),
+      [wc(K8S.id, { window: 'alert', alert: ALERT_ID })]: { status: 200, body: alertAnswer },
+      [wc(K8S.id, {
+        window: 'custom',
+        from: Math.floor((NOW - 80 * MIN) / 1000),
+        to: Math.floor((NOW - 5 * MIN) / 1000),
+      })]: { status: 200, body: told(K8S) },
       [liveUrl(K8S.id)]: live([]),
-      [recentUrl(K8S.id)]: { status: 200, body: { episodes: [] } },
     });
     const { w } = await open(
       WhatChangedPage,
@@ -620,9 +611,14 @@ describe('the page on a Pro org', () => {
     const buttons = w.findAll('[data-testid="wc-windows"] button');
     expect(buttons[0]!.text()).toMatch(/^Around the \d\d:\d\d alert$/);
     expect(buttons[0]!.attributes('aria-pressed')).toBe('true');
+    // Asked by the alert, then its window as a range, which tells the episode.
+    expect(
+      calls.map((c) => c.path).filter((p) => p.startsWith('/api/v1/what-changed?')),
+    ).toHaveLength(2);
+    expect(w.find('[data-testid="wc-verdict"]').exists()).toBe(true);
   });
 
-  it('states: learning, everything inside with the last 7 days, an error with retry', async () => {
+  it('states: learning, as usual with the last 7 days, as usual with none, an error with retry', async () => {
     mockFetch({
       ...clusters(K8S),
       [wc(K8S.id)]: [
@@ -637,7 +633,7 @@ describe('the page on a Pro org', () => {
       'Learning what normal looks like for acme-prod.',
     );
     expect(w.find('[data-testid="wc-windows"]').exists()).toBe(false);
-    expect(w.find('[data-testid="wc-map"]').exists()).toBe(false);
+    expect(w.find('[data-testid="wc-now"]').exists()).toBe(false);
     mounted!.unmount();
 
     mockFetch({
@@ -661,14 +657,22 @@ describe('the page on a Pro org', () => {
               cause: null,
             },
           ],
+          marks: [{ from: iso(26 * 3_600_000), to: iso(26 * 3_600_000 - 20 * MIN) }],
         },
       },
     });
     ({ w } = await open(WhatChangedPage, `/what-changed?cluster=${FLEET.id}`, 'pro'));
-    expect(w.get('[data-testid="wc-quiet"]').text()).toContain(
-      'All 1 series are inside their usual range for this hour.',
+    const text = (id: string) => w.get(`[data-testid="${id}"]`).text();
+    expect(text('wc-calm-pill')).toBe('As usual');
+    expect(text('wc-calm-sentence')).toMatch(
+      /^The one metric on acceptance matches what a \w+ at \d\d:00 usually looks like\./,
     );
-    expect(w.findAll('[data-testid="wc-quiet-card"]')).toHaveLength(1);
+    expect(text('wc-calm-summary')).toBe('Something changed once · 20 min in all');
+    expect(w.findAll('[data-testid="wc-calm-mark"]')).toHaveLength(1);
+    expect(text('wc-now-pill')).toBe('1 of 1 inside');
+    expect(w.findAll('[data-testid="wc-now-thing"]')).toHaveLength(1);
+    expect(w.findAll('[data-testid="wc-last-row"]')).toHaveLength(1);
+    expect(text('wc-on-cluster')).toContain('On the servers, last hour');
     // Nothing of WatchLog's own here: no toggle to hide it.
     expect(w.find('[data-testid="wc-own"]').exists()).toBe(false);
     mounted!.unmount();
@@ -677,10 +681,13 @@ describe('the page on a Pro org', () => {
       ...clusters(FLEET),
       [wc(FLEET.id)]: { status: 200, body: answer(FLEET, []) },
       [liveUrl(FLEET.id)]: live([]),
-      [recentUrl(FLEET.id)]: { status: 200, body: { episodes: [] } },
+      [recentUrl(FLEET.id)]: { status: 200, body: { episodes: [], marks: [] } },
     });
     ({ w } = await open(WhatChangedPage, `/what-changed?cluster=${FLEET.id}`, 'pro'));
-    expect(w.get('[data-testid="wc-quiet-none"]').text()).toBe(
+    expect(w.get('[data-testid="wc-calm-none"]').text()).toBe(
+      'Nothing left its usual range in the last 7 days.',
+    );
+    expect(w.get('[data-testid="wc-last-none"]').text()).toBe(
       'Nothing left its usual range in the last 7 days.',
     );
     mounted!.unmount();
@@ -697,7 +704,7 @@ describe('the page on a Pro org', () => {
     expect(w.text()).toContain("Couldn't load What changed.");
     await w.get('[data-testid="retry"]').trigger('click');
     await flushPromises();
-    expect(w.find('[data-testid="wc-story"]').exists()).toBe(true);
+    expect(w.find('[data-testid="wc-verdict"]').exists()).toBe(true);
   });
 });
 

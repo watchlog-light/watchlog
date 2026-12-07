@@ -611,23 +611,25 @@ describe.each([K8S, FLEET])('the learning page, $kind', (c) => {
     const { w } = await open(WhatChangedPage, `/what-changed?cluster=${c.id}`, now);
     const at = readyParts(readyAt);
     expect(text(w, 'wc-partly')).toBe(
-      `12 of 1,296 series are still learning (they joined later). The last is ready on ${at.date}, about ${at.time}.`,
+      `12 of 1,296 metrics are still learning (they joined later). The last is ready on ${at.date}, about ${at.time}.`,
     );
-    // After learning: the map, then the story or the quiet page (0.14.0).
+    // After learning: the quiet page here (no episode told); with one, Everything else says how
+    // many still learn instead (1.10.0, what-changed-ui.test.ts).
     expect(w.find('[data-testid="wc-after"]').exists()).toBe(true);
-    expect(w.find('[data-testid="wc-map"]').exists()).toBe(true);
+    expect(w.find('[data-testid="wc-calm-verdict"]').exists()).toBe(true);
     expect(w.find('[data-testid="wc-windows"]').exists()).toBe(true);
     expect(w.find('[data-testid="wc-learning"]').exists()).toBe(false);
     expect(w.find('[data-testid="learning-brain"]').exists()).toBe(false);
     mounted!.unmount();
 
-    // One series, and none: the singular, and no strip.
+    // One metric, and none: the singular, and no strip.
     mockFetch(routes(c, now, { ...learning, series: { ...learning.series, learning: 1 } }, 0));
     let r = await open(WhatChangedPage, `/what-changed?cluster=${c.id}`, now);
+    // As usual: the strip above the page, with the date and time.
     expect(text(r.w, 'wc-partly')).toContain(
-      '1 of 1,296 series is still learning (it joined later)',
+      '1 of 1,296 metrics is still learning (it joined later)',
     );
-    expect(r.w.find('[data-testid="wc-quiet"]').exists()).toBe(true);
+    expect(r.w.find('[data-testid="wc-calm-verdict"]').exists()).toBe(true);
     mounted!.unmount();
     mockFetch(routes(c, now, learningAt(kindOf(c), START, now), 0));
     r = await open(WhatChangedPage, `/what-changed?cluster=${c.id}`, now);

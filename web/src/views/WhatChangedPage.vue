@@ -2,7 +2,14 @@
 <script setup lang="ts">
 import LicenseEnded from '@/components/license/LicenseEnded.vue';
 import { Hourglass, Radar } from '@lucide/vue';
-import type { Cluster, WhatChanged, WhatChangedLive, WhatChangedStory } from '@watchlog/api-types';
+import type {
+  Cluster,
+  WhatChanged,
+  WhatChangedLive,
+  WhatChangedRecent,
+  WhatChangedSeries,
+  WhatChangedStory,
+} from '@watchlog/api-types';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePolling } from '@/composables/usePolling';
 import { useI18n } from 'vue-i18n';
@@ -12,15 +19,25 @@ import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import LoadingIndicator from '@/components/ui/LoadingIndicator.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
-import WcChart from '@/components/what-changed/WcChart.vue';
-import WcEpisode from '@/components/what-changed/WcEpisode.vue';
-import WcLiveMap from '@/components/what-changed/WcLiveMap.vue';
-import WcQuiet from '@/components/what-changed/WcQuiet.vue';
+import WcAround from '@/components/what-changed/WcAround.vue';
+import WcCalmVerdict from '@/components/what-changed/WcCalmVerdict.vue';
+import WcEverythingElse from '@/components/what-changed/WcEverythingElse.vue';
+import WcFoot from '@/components/what-changed/WcFoot.vue';
+import WcLastTimes from '@/components/what-changed/WcLastTimes.vue';
+import WcMetricDrawer from '@/components/what-changed/WcMetricDrawer.vue';
+import WcMoved from '@/components/what-changed/WcMoved.vue';
+import WcOnCluster from '@/components/what-changed/WcOnCluster.vue';
+import WcRightNow from '@/components/what-changed/WcRightNow.vue';
+import WcVerdict from '@/components/what-changed/WcVerdict.vue';
+import WcWhy from '@/components/what-changed/WcWhy.vue';
 import WhatChangedLearning from '@/components/what-changed/WhatChangedLearning.vue';
 import WhatChangedUpgrade from '@/components/what-changed/WhatChangedUpgrade.vue';
 import { useLoader } from '@/composables/useLoader';
 import { useStoredChoice } from '@/composables/useStoredChoice';
-import { checkedAgo, liveMap } from '@/lib/what-changed-live';
+import { headlineLine, say } from '@/lib/causes';
+import { checkedAgo } from '@/lib/what-changed-live';
+import { headerCounts, openedMetric, windowHours } from '@/lib/what-changed-page';
+import { changePhrase, whoOf } from '@/lib/what-changed-story';
 import {
   clampCustom,
   customBounds,
@@ -41,13 +58,17 @@ import { useClustersStore } from '@/stores/clusters';
 import { usePlanStore } from '@/stores/plan';
 import { useWhatChangedLearningStore } from '@/stores/whatChangedLearning';
 
-// What changed (ADR-199, the screen Main): what left its usual range in a cluster or a fleet,
-// in the order it happened, with the probable cause underneath. Windows: around an alert (when
+// What changed (ADR-199; rebuilt to the approved design in 1.10.0, ADR-273): what left its usual
+// range in a cluster or a fleet, in the order it happened, with the probable cause underneath.
+// With an episode: the verdict, what moved and when, why WatchLog thinks so, what changed around
+// then, everything else. With none: "As usual", every thing against its usual range right now,
+// the last times something changed, and what happened on the cluster or the servers. A row or a
+// gauge opens one metric (`?metric=`) in a drawer. Windows: around an alert (when
 // opened from one), the last hour, the last 6 hours, a custom range of at most 24 hours (in
 // the demo, within its last 24 hours). Pro only: Cloud Free and Community see the upgrade
 // page (ADR-201) in its place. Everything is in the URL, so the alert card links here.
 // For the first 7 days the learning page (ADR-216) stands in the list's place; afterwards a
-// strip says how many series that joined later still learn. Back from Stripe Checkout
+// strip says how many metrics that joined later still learn. Back from Stripe Checkout
 // (`?checkout=done`), the upgrade page asks again every few seconds and turns into the
 // learning page the moment Pro is on, without a reload.
 const REFRESH_MS = 60_000;
@@ -59,6 +80,8 @@ const STARTING_POLL_MS = 10_000;
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const tr = (k: string, v?: Record<string, unknown>, n?: number) =>
+  n === undefined ? t(k, v ?? {}) : t(k, v ?? {}, n);
 const auth = useAuthStore();
 const clusters = useClustersStore();
 const plan = usePlanStore();
@@ -109,7 +132,7 @@ const page = useLoader(async () => {
   if (access.value === 'community' || access.value === 'ended') return { cluster, answer: null };
   try {
     const extra = `${hideOwn.value ? '' : '&own=show'}${episodeParam.value !== undefined ? `&episode=${episodeParam.value}` : ''}`;
-    const answer = await api<WhatChanged>(
+    let answer = await api<WhatChanged>(
       whatChangedPath(cluster.id, {
         window: win.value,
         ...(alertId.value ? { alert: alertId.value } : {}),
@@ -117,6 +140,20 @@ const page = useLoader(async () => {
         sort: sort.value,
       }) + extra,
     );
+    // Around an alert the answer is the alert card's (no episode told): the page reads the
+    // alert's own window again as a range, which tells it, and keeps the alert's window.
+    if (win.value === 'alert' && answer.window.alert && !answer.learning.learning) {
+      const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+      const told = await api<WhatChanged>(
+        whatChangedPath(cluster.id, {
+          window: 'custom',
+          from: sec(answer.window.from),
+          to: sec(answer.window.to),
+          sort: sort.value,
+        }) + extra,
+      );
+      answer = { ...told, window: answer.window };
+    }
     access.value = 'pro';
     // The sidebar's "day 3/7" follows the page.
     sidebar.set(cluster.id, answer.learning);
@@ -135,7 +172,7 @@ const page = useLoader(async () => {
 });
 const cluster = computed(() => page.data.value?.cluster ?? null);
 
-// The live map (ADR-231): its own read, every 60 s while the tab is visible.
+// The live read (ADR-231): every metric against its usual range, read every 60 s while visible.
 const live = ref<WhatChangedLive | null>(null);
 async function loadLive() {
   const c = cluster.value;
@@ -145,13 +182,83 @@ async function loadLive() {
       `/what-changed/live?cluster=${encodeURIComponent(c.id)}`,
     );
   } catch {
-    // The rest of the page stands without the map.
+    // The rest of the page stands without it.
   }
 }
 const kind = computed<'kubernetes' | 'server'>(() =>
   cluster.value?.kind === 'server' ? 'server' : 'kubernetes',
 );
-const map = computed(() => liveMap(live.value?.series ?? [], kind.value, hideOwn.value));
+const counts = computed(() => headerCounts(live.value, hideOwn.value));
+
+// The quiet page's last 7 days (GET /what-changed/recent), read when no episode is told.
+const recent = ref<WhatChangedRecent | null>(null);
+async function loadRecent() {
+  const c = cluster.value;
+  if (!c || access.value !== 'pro' || !answer.value || answer.value.learning.learning) return;
+  if (answer.value.story) return;
+  try {
+    recent.value = await api<WhatChangedRecent>(
+      `/what-changed/recent?cluster=${encodeURIComponent(c.id)}${hideOwn.value ? '' : '&own=show'}`,
+    );
+  } catch {
+    // The quiet page stands without its last 7 days.
+  }
+}
+
+// One metric, opened (`?metric=`): a row of the episode or a live gauge. A gauge's minutes are
+// read when it opens (GET /what-changed/series).
+const metricParam = computed(() =>
+  typeof route.query.metric === 'string' && /^[\w-]{1,64}$/.test(route.query.metric)
+    ? route.query.metric
+    : null,
+);
+const series = ref<WhatChangedSeries | null>(null);
+async function loadSeries() {
+  const c = cluster.value;
+  const id = metricParam.value;
+  if (!c || !id || answer.value?.story?.rows.some((r) => r.id === id)) return;
+  if (!/^[0-9a-f]{16}$/.test(id) || series.value?.id === id) return;
+  try {
+    series.value = await api<WhatChangedSeries>(
+      `/what-changed/series?cluster=${encodeURIComponent(c.id)}&id=${id}`,
+    );
+  } catch {
+    // The drawer says what it knows without its chart.
+  }
+}
+/** The drawer's likely cause, as a bare phrase ("the rollout of backend, 2.14.0 → 2.15.0"). */
+const likelyText = computed(() => {
+  const story = answer.value?.story;
+  const likely = answer.value?.cause.likely;
+  if (!story) return null;
+  if (story.cause.state === 'likely' && likely) return say(tr, headlineLine(likely));
+  if (story.cause.state === 'change' && story.cause.change)
+    return changePhrase(story.cause.change.facts, tr);
+  return null;
+});
+// "Open the evidence" on the verdict opens it under "Why WatchLog thinks so".
+const evidence = ref(false);
+function openEvidence() {
+  evidence.value = true;
+  document.getElementById('wc-why')?.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start',
+  });
+}
+watch(episodeParam, () => (evidence.value = false));
+const opened = computed(() =>
+  openedMetric(metricParam.value, {
+    answer: answer.value,
+    live: live.value,
+    series: series.value,
+    likely: likelyText.value,
+    kind: kind.value,
+    clusterName: cluster.value?.name ?? '',
+  }),
+);
+function openMetric(id: string) {
+  setQuery({ metric: id });
+}
 const tick = ref(Date.now());
 let tickTimer: ReturnType<typeof setInterval> | undefined;
 const ago = computed(() => checkedAgo(live.value?.scoredAt ?? null, tick.value));
@@ -178,6 +285,16 @@ function toggleOwn() {
 const answer = computed(() => page.data.value?.answer ?? null);
 const docker = computed(() => cluster.value?.kind === 'server');
 const platform = computed(() => (docker.value ? 'docker' : 'kubernetes'));
+const hours = computed(() => (answer.value ? windowHours(answer.value.window) : 1));
+/** The episode's metrics, narrowed to one thing by `?focus=` (the old map's links). */
+const focusedStory = computed(() => {
+  const s = withStory.value;
+  if (!s || !focus.value) return s;
+  const rows = s.story.rows.filter(
+    (r) => whoOf(r.object) === focus.value || r.object.name === focus.value,
+  );
+  return rows.length ? { ...s, story: { ...s.story, rows } } : s;
+});
 
 function setQuery(patch: Record<string, string | undefined>) {
   void router.replace({ query: { ...route.query, ...patch } });
@@ -274,10 +391,15 @@ watch(
   () => [cluster.value?.id, answer.value?.learning.learning, access.value],
   () => void loadLive(),
 );
+watch(
+  () => [cluster.value?.id, !!answer.value?.story, hideOwn.value, access.value],
+  () => void loadRecent(),
+);
+watch([metricParam, () => cluster.value?.id], () => void loadSeries());
 // Paused while the tab is hidden, spread by ±20 % (ADR-206).
 const poll = usePolling(async () => {
   await page.load();
-  await loadLive();
+  await Promise.all([loadLive(), loadRecent()]);
 }, REFRESH_MS);
 onMounted(async () => {
   poll.start();
@@ -289,7 +411,7 @@ onBeforeUnmount(() => clearInterval(tickTimer));
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-6xl flex-col">
+  <div class="mx-auto flex w-full max-w-[1160px] min-w-0 flex-col">
     <ErrorState
       v-if="page.error.value"
       :inline="page.loaded.value"
@@ -325,71 +447,69 @@ onBeforeUnmount(() => clearInterval(tickTimer));
       />
 
       <template v-else-if="answer">
-        <header class="mb-6 flex flex-wrap items-center justify-between gap-4 max-md:mb-4">
-          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 class="text-20 font-semibold text-text" data-testid="wc-title">
+        <header
+          class="mb-5 flex flex-wrap items-end justify-between gap-x-5 gap-y-3 max-md:mb-4"
+          data-testid="wc-header"
+        >
+          <div class="min-w-0">
+            <h2
+              class="text-24 font-bold tracking-[-0.02em] text-page-text max-md:text-20"
+              data-testid="wc-title"
+            >
               {{ $t('whatChanged.title') }}
             </h2>
-            <span class="text-14 text-text-muted" data-testid="wc-cluster"
-              >{{ cluster.name }}
-              <span class="text-text-subtle"
-                >· {{ $t(`whatChanged.platform.${platform}`) }}</span
-              ></span
-            >
-            <span
-              class="inline-flex h-5.5 items-center rounded-full border border-info/50 px-2.5 text-12 font-semibold text-info-text"
-              >{{ $t('whatChanged.pro') }}</span
-            >
-            <span
-              v-if="!learning"
-              class="inline-flex items-center gap-1.5 text-13 text-text-muted"
-              role="status"
-              data-testid="wc-live"
-            >
-              <span class="relative flex size-2" aria-hidden="true">
-                <span
-                  class="absolute inline-flex size-full animate-ping rounded-full bg-ok/60 motion-reduce:hidden"
-                />
-                <span class="relative inline-flex size-2 rounded-full bg-ok" />
+            <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-13 text-page-muted">
+              <span data-testid="wc-cluster"
+                >{{ cluster.name }} · {{ $t(`whatChanged.platform.${platform}`) }}</span
+              >
+              <span
+                v-if="!learning"
+                class="inline-flex items-center gap-1.5"
+                role="status"
+                data-testid="wc-live"
+              >
+                <span class="size-1.75 flex-none rounded-full bg-wc-blue" aria-hidden="true" />
+                {{
+                  ago === null
+                    ? $t('whatChanged.live.waiting')
+                    : $t(
+                        'whatChanged.live.watching',
+                        { n: counts.total.toLocaleString('en'), s: ago },
+                        counts.total,
+                      )
+                }}
               </span>
-              {{
-                ago === null
-                  ? $t('whatChanged.live.waiting')
-                  : $t(
-                      'whatChanged.live.watching',
-                      { n: map.total.toLocaleString('en'), s: ago },
-                      ago,
-                    )
-              }}
-            </span>
+            </div>
           </div>
-          <div v-if="!learning" class="flex flex-wrap items-center gap-2">
+          <div v-if="!learning" class="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
             <button
-              v-if="map.own > 0"
+              v-if="counts.own > 0"
               type="button"
-              :class="[
-                'inline-flex items-center gap-2 rounded-card border px-3 py-2 text-13 max-lg:min-h-11',
-                hideOwn
-                  ? 'border-border-strong bg-surface-3 text-text'
-                  : 'border-border text-text-muted hover:text-text',
-              ]"
-              :aria-pressed="hideOwn"
+              role="switch"
+              class="inline-flex items-center gap-2 rounded-control px-1 py-1 text-13 text-page-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
+              :aria-checked="hideOwn"
               :title="$t('whatChanged.own.hint')"
               data-testid="wc-own"
               @click="toggleOwn"
             >
               <span
                 :class="[
-                  'flex size-4 items-center justify-center rounded-[4px] border text-12',
-                  hideOwn ? 'border-ok bg-ok text-on-primary' : 'border-border-strong',
+                  'relative inline-block h-4.5 w-7.5 flex-none rounded-full transition-colors motion-reduce:transition-none',
+                  hideOwn ? 'bg-page-text' : 'bg-page-neutral',
                 ]"
                 aria-hidden="true"
-                >{{ hideOwn ? '✓' : '' }}</span
               >
-              {{ $t('whatChanged.own.hide', { n: map.own }) }}
+                <span
+                  :class="[
+                    'absolute top-0.5 size-3.5 rounded-full bg-page-bg transition-[left] motion-reduce:transition-none',
+                    hideOwn ? 'left-3.5' : 'left-0.5',
+                  ]"
+                />
+              </span>
+              {{ $t('whatChanged.own.hide', { n: counts.own }) }}
             </button>
             <div
-              class="flex flex-wrap gap-1 rounded-card border border-border bg-surface-1/60 p-1"
+              class="flex flex-wrap overflow-hidden rounded-[9px] border border-page-hairline text-13"
               role="group"
               :aria-label="$t('whatChanged.windows.label')"
               data-testid="wc-windows"
@@ -399,10 +519,10 @@ onBeforeUnmount(() => clearInterval(tickTimer));
                 :key="w"
                 type="button"
                 :class="[
-                  'rounded-control px-3.5 py-2 text-13 max-lg:min-h-11',
+                  'px-3 py-1.75 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-lg:min-h-11',
                   win === w
-                    ? 'bg-surface-3 font-semibold text-text'
-                    : 'text-text-muted hover:text-text',
+                    ? 'bg-page-raised font-medium text-page-text'
+                    : 'text-page-muted hover:text-page-text',
                 ]"
                 :aria-pressed="win === w"
                 :data-testid="`wc-window-${w}`"
@@ -456,16 +576,7 @@ onBeforeUnmount(() => clearInterval(tickTimer));
           @changed="page.load"
         />
 
-        <div v-else class="flex flex-col gap-4" data-testid="wc-after">
-          <!-- The list is on; some series that joined later still learn (ADR-216). -->
-          <p
-            v-if="partly"
-            class="flex items-start gap-3 rounded-card border border-border bg-surface-1 px-4.5 py-3 text-14 text-text-muted max-md:px-4"
-            data-testid="wc-partly"
-          >
-            <Hourglass class="mt-0.5 size-4 shrink-0 text-info-text" aria-hidden="true" />
-            <span>{{ partly }}</span>
-          </p>
+        <div v-else class="flex min-w-0 flex-col gap-5 max-md:gap-4" data-testid="wc-after">
           <p
             v-if="focus"
             class="flex flex-wrap items-center gap-2 text-13 text-text-muted"
@@ -480,39 +591,94 @@ onBeforeUnmount(() => clearInterval(tickTimer));
               {{ $t('whatChanged.map.showAll') }}
             </button>
           </p>
-          <WcLiveMap
-            :live="live"
-            :kind="kind"
-            :hide-own="hideOwn"
-            :focus="focus"
-            :learning-count="answer?.learning.series?.learning ?? null"
-          />
-          <WcEpisode
-            v-if="withStory"
-            :answer="withStory"
-            :kind="kind"
-            :cluster-id="cluster.id"
-            :cluster-name="cluster.name"
-            :focus="focus"
-            @select="pickEpisode"
-          />
-          <WcQuiet
-            v-else
-            :cluster-id="cluster.id"
-            :total="map.total"
-            :hide-own="hideOwn"
-            @select="openEpisode"
-          />
-          <WcChart :answer="answer" :kind="kind" @select="pickEpisode" />
+
+          <!-- Something changed: the selected episode. -->
+          <template v-if="focusedStory">
+            <WcVerdict
+              :answer="focusedStory"
+              :kind="kind"
+              :cluster-id="cluster.id"
+              :now-ms="tick"
+              @select="pickEpisode"
+              @evidence="openEvidence"
+            />
+            <WcMoved
+              :answer="focusedStory"
+              :now-ms="tick"
+              :sort="sort"
+              @update:sort="(s) => setQuery({ sort: s === 'furthest' ? s : undefined })"
+              @open="openMetric"
+            />
+            <div class="grid min-w-0 items-start gap-5 max-md:gap-4 lg:grid-cols-2">
+              <WcWhy
+                id="wc-why"
+                v-model:evidence="evidence"
+                :answer="focusedStory"
+                :cluster-name="cluster.name"
+              />
+              <WcAround :story="focusedStory.story" :kind="kind" />
+            </div>
+            <WcEverythingElse
+              :live="live"
+              :kind="kind"
+              :hide-own="hideOwn"
+              :learning-count="answer.learning.series.learning"
+              :ready-at="answer.learning.series.readyAt"
+              :now-ms="tick"
+              :exclude="focusedStory.story.rows.map((r) => r.id)"
+              @open="openMetric"
+            />
+          </template>
+
+          <!-- Nothing is outside: as usual. -->
+          <template v-else>
+            <p
+              v-if="partly"
+              class="flex items-start gap-3 rounded-card border border-page-hairline bg-page-panel px-4.5 py-3 text-14 text-page-muted max-md:px-4"
+              data-testid="wc-partly"
+            >
+              <Hourglass class="mt-0.5 size-4 shrink-0 text-wc-blue" aria-hidden="true" />
+              <span>{{ partly }}</span>
+            </p>
+            <WcCalmVerdict
+              :total="counts.total"
+              :thing="cluster.name"
+              :marks="recent?.marks ?? []"
+              :now-ms="tick"
+            />
+            <WcRightNow
+              :live="live"
+              :kind="kind"
+              :hide-own="hideOwn"
+              :now-ms="tick"
+              @open="openMetric"
+            />
+            <div class="grid min-w-0 items-start gap-5 max-md:gap-4 lg:grid-cols-2">
+              <WcLastTimes
+                :episodes="recent?.episodes ?? []"
+                :now-ms="tick"
+                @select="openEpisode"
+              />
+              <WcOnCluster :changes="answer.changes ?? []" :kind="kind" :hours="hours" />
+            </div>
+          </template>
         </div>
 
+        <WcFoot v-if="!learning" class="mt-6" />
         <p
+          v-else
           class="mt-5 flex flex-wrap items-center gap-x-1.5 px-1 text-13 leading-relaxed text-text-subtle"
           data-testid="wc-footnote"
         >
-          {{ learning ? $t('whatChanged.learn.footnote') : $t('whatChanged.footnote') }}
-          <LoadingIndicator :active="page.refreshing.value" class="ml-1" />
+          {{ $t('whatChanged.learn.footnote') }}
         </p>
+        <LoadingIndicator :active="page.refreshing.value" class="mt-2 ml-1" />
+
+        <WcMetricDrawer
+          :metric="opened"
+          :cluster-id="cluster.id"
+          @close="setQuery({ metric: undefined })"
+        />
       </template>
     </template>
   </div>

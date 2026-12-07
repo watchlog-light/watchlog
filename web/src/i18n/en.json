@@ -5033,18 +5033,9 @@
       "max": "At most 24 hours.",
       "demo": "Within the demo's last 24 hours."
     },
-    "hero": {
-      "title": "What changed",
-      "scope": "Outside the usual week · each metric in WatchLog's catalog"
-    },
     "chart": {
       "label": "How many series were unusual each minute; the window {from} to {to} is marked. At most {peak} at once.",
       "tip": "no series outside their usual range | {n} series outside its usual range | {n} series outside their usual range"
-    },
-    "count": {
-      "one": "1 thing left its usual range at {at}",
-      "at": "{n} things left their usual range at {at}",
-      "between": "{n} things left their usual range between {from} and {to}"
     },
     "sort": {
       "label": "Order",
@@ -5146,7 +5137,6 @@
       "ask": "Ask your AI",
       "retry": "Try again"
     },
-    "footnote": "Usual range: what each metric did at this hour of the week over the last 14 days. Something is listed when it stays far outside that range for 10 minutes. Worked out inside WatchLog; nothing is sent to an AI.",
     "card": {
       "title": "What changed around it",
       "open": "What changed · {n} thing | What changed · {n} things",
@@ -5354,7 +5344,7 @@
         "egress": "Egress watch",
         "map": "The service map"
       },
-      "strip": "{n} of {total} series is still learning (it joined later). It is ready on {date}, about {time}. | {n} of {total} series are still learning (they joined later). The last is ready on {date}, about {time}.",
+      "strip": "{n} of {total} metrics is still learning (it joined later). It is ready on {date}, about {time}. | {n} of {total} metrics are still learning (they joined later). The last is ready on {date}, about {time}.",
       "footnote": "Statistics only (a median and its spread per hour of the week), worked out inside WatchLog. Nothing is sent to an AI, and the same data always gives the same answer.",
       "resumed": "Learning resumed on {date} at {time}. What it learned before still counts; the hours in between are learned as they come round."
     },
@@ -5495,12 +5485,6 @@
       "fromTo": "{from} → {to}",
       "on": "on {host}"
     },
-    "moved": {
-      "title": "What moved, in order",
-      "rel": "+{n} min",
-      "foot": "Grey band: its usual range at this hour of the week. Dashed line: when it left it.",
-      "sparkAria": "{who} {what}: usual {range}, now {value}"
-    },
     "why": {
       "title": "Why we think so",
       "rules": "fixed rules · no AI",
@@ -5513,23 +5497,6 @@
       "ask": "Ask your AI",
       "askHint": "Your AI gets the same answer through WatchLog's MCP server:",
       "noChecks": "No check of the probable-cause engine applies to these series."
-    },
-    "chart2": {
-      "title": "Things outside their usual range",
-      "withChanges": "with what changed in the cluster",
-      "withChangesFleet": "with what changed on the servers",
-      "axis": "things outside",
-      "legendSeries": "series outside their usual range",
-      "legendChanges": "rollouts, scaling, image changes",
-      "legendChangesFleet": "service starts, restarts, scheduled runs, image changes",
-      "clickHint": "Click a shaded stretch to see it above.",
-      "aria": "Things outside their usual range over the range: at most {max} at once, {n} episodes"
-    },
-    "quiet": {
-      "all": "All {n} series are inside their usual range for this hour.",
-      "recent": "The last 7 days",
-      "none": "Nothing left its usual range in the last 7 days.",
-      "see": "See it"
     },
     "foot": {
       "usual": "Usual",
@@ -5776,6 +5743,227 @@
         "hide": "Hide them",
         "pillAll": "{kind}: {n}, as usual",
         "pillOut": "{kind}: {n}, some outside their usual range"
+      }
+    },
+    "ep": {
+      "frac": {
+        "half": "half",
+        "third": "a third of",
+        "quarter": "a quarter of",
+        "n": "1/{n} of",
+        "pct": "{p}% of"
+      },
+      "multiple": {
+        "up": "{x}×",
+        "down": "÷{x}"
+      },
+      "headline": {
+        "up": {
+          "cpu": {
+            "now": "{thing} started using {x}× its usual CPU",
+            "past": "{thing} started using {x}× its usual CPU"
+          },
+          "memory": {
+            "now": "{thing} started using {x}× its usual memory",
+            "past": "{thing} started using {x}× its usual memory"
+          },
+          "latency": {
+            "now": "{thing} is answering {x}× slower than it usually does at this hour",
+            "past": "{thing} was answering {x}× slower than it usually does at that hour"
+          },
+          "requests": {
+            "now": "{thing} is getting {x}× its usual requests",
+            "past": "{thing} was getting {x}× its usual requests"
+          },
+          "errors": {
+            "now": "{thing} is failing {x}× more requests than usual",
+            "past": "{thing} was failing {x}× more requests than usual"
+          },
+          "edgeLatency": {
+            "now": "{thing}’s calls to {peer} are taking {x}× longer than usual at this hour",
+            "past": "{thing}’s calls to {peer} were taking {x}× longer than usual at that hour"
+          },
+          "edgeRequests": {
+            "now": "{thing} is sending {x}× its usual requests to {peer}",
+            "past": "{thing} was sending {x}× its usual requests to {peer}"
+          },
+          "edgeConnections": {
+            "now": "{thing} is opening {x}× its usual connections to {peer}",
+            "past": "{thing} was opening {x}× its usual connections to {peer}"
+          },
+          "other": {
+            "now": "{thing}’s {metric} is {x}× usual",
+            "past": "{thing}’s {metric} was {x}× usual"
+          }
+        },
+        "down": {
+          "cpu": {
+            "now": "{thing} is using {frac} its usual CPU",
+            "past": "{thing} was using {frac} its usual CPU"
+          },
+          "memory": {
+            "now": "{thing} is using {frac} its usual memory",
+            "past": "{thing} was using {frac} its usual memory"
+          },
+          "latency": {
+            "now": "{thing} is answering in {frac} the time it usually takes at this hour",
+            "past": "{thing} was answering in {frac} the time it usually takes at that hour"
+          },
+          "requests": {
+            "now": "{thing} is getting {frac} its usual requests",
+            "past": "{thing} was getting {frac} its usual requests"
+          },
+          "errors": {
+            "now": "{thing} is failing {frac} its usual requests",
+            "past": "{thing} was failing {frac} its usual requests"
+          },
+          "other": {
+            "now": "{thing}’s {metric} is {frac} its usual level",
+            "past": "{thing}’s {metric} was {frac} its usual level"
+          }
+        }
+      },
+      "after": {
+        "self": {
+          "rollout": ", right after it was rolled out",
+          "image": ", right after it was rolled out",
+          "scale": ", right after it was scaled",
+          "recreate": ", right after it restarted",
+          "service_start": ", right after it restarted",
+          "service_restart": ", right after it restarted",
+          "service_failed": ", right after it failed",
+          "unit_changed": ", right after its unit file changed",
+          "release": ", right after a new version of it started",
+          "node": ", right after it changed"
+        },
+        "other": {
+          "rollout": ", right after {target} was rolled out",
+          "image": ", right after {target} was rolled out",
+          "scale": ", right after {target} was scaled",
+          "compose": ", right after the Compose change",
+          "recreate": ", right after {target} restarted",
+          "node": ", right after node {target} changed",
+          "service_start": ", right after {target} restarted",
+          "service_restart": ", right after {target} restarted",
+          "service_failed": ", right after {target} failed",
+          "unit_changed": ", right after {target}’s unit file changed",
+          "release": ", right after a new {target} started",
+          "job_run": ", right after {target} ran",
+          "external": ", right after a deploy your CI reported",
+          "port_down": ", right after {target} went down",
+          "port_up": ", right after {target} came back up",
+          "port_speed": ", right after {target} changed speed",
+          "port_errors": ", right after errors started on {target}",
+          "uplink_errors": ", right after the uplink {target} started dropping packets",
+          "device_reboot": ", right after {target} rebooted"
+        }
+      },
+      "list": {
+        "and": " and ",
+        "comma": ", ",
+        "commaAnd": ", and "
+      },
+      "calls": "{caller} calls {callee}",
+      "second": {
+        "followed": "{names} followed {gap} later",
+        "then": "then {names} {gap} later",
+        "same": "{names} moved in the same minute",
+        "thenSame": "then {names} in the same minute",
+        "many": "{names} and 1 more followed within {gap} | {names} and {n} more followed within {gap}",
+        "callsLead": ": {calls}",
+        "alone": {
+          "now": "Its {metric} is {value}; at this hour it is usually {usual}.",
+          "past": "Its {metric} reached {value}; at that hour it is usually {usual}."
+        },
+        "nothingElse": "Nothing else moved with it."
+      },
+      "cause": {
+        "external": "{title}, as {source} reported",
+        "fromTo": ", {from} → {to}",
+        "at": "At {at}, {gap} before {who}’s {metric} left its usual range.",
+        "noneTitle": "Nothing changed on {thing} just before.",
+        "noneRan": "No rollout, restart or scaling in the 15 minutes before, on {thing} or what it is linked to. 1 check ran; none found anything. | No rollout, restart or scaling in the 15 minutes before, on {thing} or what it is linked to. {n} checks ran; none found anything.",
+        "noneFound": "1 check ran; {found} found something worth a look. | {n} checks ran; {found} found something worth a look.",
+        "noneNoChecks": "No rollout, restart or scaling in the 15 minutes before, on {thing} or what it is linked to."
+      },
+      "kind": {
+        "rollout": "Rollout",
+        "image": "New image",
+        "scale": "Scaled",
+        "compose": "Compose change",
+        "recreate": "Recreated",
+        "node": "Node changed",
+        "service_start": "Started",
+        "service_restart": "Restarted",
+        "service_failed": "Failed",
+        "unit_changed": "Unit file changed",
+        "release": "New release",
+        "job_run": "Scheduled run",
+        "external": "Deploy reported by CI",
+        "port_down": "Port down",
+        "port_up": "Port up",
+        "port_speed": "Port speed",
+        "port_errors": "Port errors",
+        "uplink_errors": "Uplink errors",
+        "device_reboot": "Switch reboot"
+      },
+      "verdict": {
+        "count": {
+          "now": "1 thing is outside its usual range | {n} things are outside their usual range",
+          "past": "1 thing was outside its usual range | {n} things were outside their usual range"
+        },
+        "since": "{day} since {from} · 1 min so far | {day} since {from} · {n} min so far",
+        "range": "{day} {from} – {to}",
+        "likely": "Likely cause",
+        "none": "No clear cause",
+        "evidence": "Open the evidence",
+        "seeChecks": "See the check | See the {n} checks",
+        "goTo": "Go to {thing}",
+        "stepper": "Episodes in this range",
+        "prev": "Earlier episode",
+        "next": "Later episode",
+        "of": "{i} of {n}"
+      },
+      "moved": {
+        "title": "What moved, and when",
+        "sub": "One row for each thing, on the same clock. The shaded band is what is usual for this hour; the line is what happened.",
+        "subPhone": "The band is what is usual for this hour; the line is what happened.",
+        "subPhoneChange": "The band is what is usual for this hour; the dashed line is {change} at {at}.",
+        "order": "In the order they moved",
+        "orderFurthest": "Furthest out first",
+        "against": "Against usual",
+        "now": "now",
+        "nowValue": "now {value}",
+        "atMost": "at most {value}",
+        "usually": "usually {range}",
+        "rel": "+{n} min",
+        "noChart": "no chart",
+        "more": "and 1 more | and {n} more",
+        "less": "Show fewer",
+        "aria": "{who} {metric}: usually {range}, {multiple} usual; outside since {since}",
+        "changeLabel": "{change} · {at}",
+        "legend": {
+          "band": "usual range for this hour of the week",
+          "inside": "the value, inside",
+          "outside": "outside its usual range",
+          "change": "something changed (a rollout, a restart, a scheduled run)"
+        },
+        "note": "The order is not proof. “Calls” is shown only where the service map has calls between two things."
+      },
+      "why": {
+        "title": "Why WatchLog thinks so",
+        "sub": "Every check that ran. The ones that found something come first.",
+        "none": "No check of the probable-cause engine applies to these metrics."
+      },
+      "around": {
+        "title": "Changed around then",
+        "kubernetes": "From 30 minutes before to 5 minutes after. Rollouts, image changes, scaling, node changes, and deploys your CI reports.",
+        "server": "From 30 minutes before to 5 minutes after. Scheduled runs, services started, restarted or failed, containers and images, Compose changes, and deploys your CI reports.",
+        "linked": "linked",
+        "notLinked": "not linked to what moved",
+        "pipeline": "from {source}",
+        "yourPipeline": "from your pipeline",
+        "empty": "Nothing changed from 30 minutes before to 5 minutes after."
       }
     }
   },
