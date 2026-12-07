@@ -11,14 +11,11 @@ import type { VictoriaQueryClient } from '../../lib/victoria.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
-import { causeReader, problemSubject, wantsCause, type CausesService } from '../causes/likely.js';
+import { causeReader, causeSummary, wantsCause, type CausesService } from '../causes/likely.js';
 import { proAccess, sendProRefusal } from '../license/pro.js';
 import { maxRangeOf } from './gate.js';
 import { AllClustersSchema } from './schemas.js';
-import { buildSummary, filterKind, NOT_REPORTING, RANGES, type Kind } from './service.js';
-
-/** Rows whose likely cause is worked out, as the cluster Overview's first 20. */
-const MAX_CAUSES = 20;
+import { buildSummary, filterKind, RANGES, type Kind } from './service.js';
 
 export const allClustersRoutes: FastifyPluginAsyncTypebox<{
   db: Database;
@@ -35,7 +32,7 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
       schema: {
         summary: 'All clusters and fleets: what needs attention anywhere (ADR-226)',
         description:
-          "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (the same alert rule on the same workload name in two places, started within 30 minutes of each other, is one row with both places), critical first; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+          "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (1.9.0: a problem is one or more firing, unsilenced alerts with the same likely cause, or the same alert rule on the same cluster or fleet; `alerts` lists them, and `totals` counts alerts and problems), critical first, then the newest; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
         tags: ['overview', PUBLIC_TAG],
         querystring: Type.Object({
           range: Type.Optional(
@@ -78,40 +75,24 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
         maxRange,
         log: request.log,
         demo: config.demoMode,
+        // Problems are joined by their likely cause (1.9.0): the heads' causes come first.
+        ...(causes && wantsCause(request)
+          ? {
+              explain: async (jobs) => {
+                const answers = await causes.answers(causeReader(app, request), orgId, jobs);
+                return answers.map((a) => {
+                  if (!a) return undefined;
+                  const top =
+                    a.state === 'likely'
+                      ? a.causes.find((c) => c.strength === 'likely')
+                      : undefined;
+                  return { ...causeSummary(a), steps: top ? top.chain.map((s) => s.object) : [] };
+                });
+              },
+            }
+          : {}),
       });
       const answer = filterKind(summary, kind);
-      if (causes && wantsCause(request)) {
-        const jobs = answer.problems.slice(0, MAX_CAUSES).flatMap((p, i) => {
-          // An agent that stopped reporting is where it starts: no cause line (ADR-159).
-          if (p.ruleKey === NOT_REPORTING) return [];
-          const place = p.places[0]!;
-          const subject = problemSubject(
-            { alertId: place.alertId, object: p.object },
-            place.cluster.kind,
-          );
-          return subject ? [{ i, job: { cluster: place.cluster, subject } }] : [];
-        });
-        try {
-          const found = await causes.summaries(
-            causeReader(app, request),
-            orgId,
-            jobs.map((j) => j.job),
-          );
-          jobs.forEach(({ i }, n) => {
-            const s = found[n];
-            if (!s) return;
-            answer.problems[i] = {
-              ...answer.problems[i]!,
-              causeState: s.state,
-              ...(s.likely ? { likelyCause: s.likely } : {}),
-              ...(s.possible.length ? { possibleCauses: s.possible } : {}),
-            };
-          });
-        } catch (err) {
-          // The rows stand on their own: a failed cause leaves them without the line.
-          request.log.warn({ err: (err as Error).message }, 'all-clusters causes failed');
-        }
-      }
       return answer;
     },
   );

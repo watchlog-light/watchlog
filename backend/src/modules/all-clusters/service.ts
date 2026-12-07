@@ -3,13 +3,12 @@
 // one page, from data WatchLog already stores. Database reads are one query per table for the
 // whole org, and metrics one VictoriaMetrics query per metric grouped by `cluster_id`
 // (clustersForOrg's scope), so the answer costs the same for 2 clusters or 50.
-import { sql } from 'kysely';
 import { updateAvailable } from '../clusters/agent-update.js';
 import type { Database } from '../../db/index.js';
 import { OrgQueriesBusy } from '../../lib/org-queries.js';
 import type { QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
 import { CLUSTER_STALE_MS, clustersForOrg } from '../clusters/service.js';
-import { buildProblems, type FiringAlert, type Problem } from '../overview/problems.js';
+import { buildProblems, type Problem } from '../overview/problems.js';
 import { kubernetesProblems, serverProblems, type PvcUsage } from '../overview/cluster-problems.js';
 import { BOOT_RECENT_S, hostBoots, type HostBoot } from '../docker/host-restart.js';
 import type { ObjectRow } from '../kubernetes/views.js';
@@ -24,7 +23,34 @@ import {
   type PeriodRow,
   type RowView,
 } from '../anomaly/read.js';
-import { mergeProblems, type ClusterKind, type PlacedProblem } from './merge.js';
+import {
+  extraQueries,
+  INTEGRATION_KEYS,
+  queriesFor,
+  seriesHash,
+  subjectOf,
+} from '../anomaly/keys.js';
+import type { ListJob } from '../causes/likely.js';
+import { problemSubject } from '../causes/likely.js';
+import {
+  alertSubject,
+  byWorstNewest,
+  groupByRule,
+  groupOrder,
+  headOf,
+  integrationCert,
+  isIntegrationCert,
+  joinByCause,
+  rowOf,
+  subjectKey,
+  tileRow,
+  unitsOf,
+  type Alert,
+  type ClusterKind,
+  type Explained,
+  type Integration,
+  type Unit,
+} from './problems.js';
 
 /** The ranges the page offers, in seconds: 1h, 6h, 24h, 7d, 30d. */
 export const RANGES = [3600, 21_600, 86_400, 604_800, 2_592_000] as const;
@@ -36,8 +62,15 @@ export const TOP_CHANGES = 5;
 export const AGENT_WINDOW_MS = 7 * 86_400_000;
 /** The rule of an agent that stopped reporting (alerts/defaults.ts). */
 export const NOT_REPORTING = 'agent.not_reporting';
+/** Kubernetes workloads with a tile (1.9.0). */
+export const WORKLOAD_TILE_KINDS = ['Deployment', 'StatefulSet', 'DaemonSet'];
 
-const EMPTY_ROW = { total: 0, items: [], healthyMore: 0 };
+/** Rows whose likely cause is worked out, as the cluster Overview's first 20. */
+export const MAX_CAUSES = 20;
+/** What changed rows that carry their last 24 hours (1.9.0): one range query each. */
+export const POINTS_ROWS = 3;
+/** The points' step: 10 minutes, 144 over a day. */
+export const POINTS_STEP_S = 600;
 
 export type Kind = 'all' | ClusterKind;
 export type Status = 'critical' | 'warning' | 'healthy' | 'waiting';
@@ -240,6 +273,11 @@ export interface SummaryInput {
    */
   demo?: boolean;
   log: { warn(obj: object, msg: string): void };
+  /**
+   * Works out the likely cause of each job (the route's CausesService): the groups by rule are
+   * joined by it. Absent, problems are grouped by rule only.
+   */
+  explain?: (jobs: ListJob[]) => Promise<(Explained | undefined)[]>;
 }
 
 export async function buildSummary(input: SummaryInput): Promise<Summary> {
@@ -298,7 +336,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
           ])
           .where('cluster_id', 'in', kubeIds)
           .where('source', '=', 'kubernetes')
-          .where('kind', 'in', ['Node', 'Pod'])
+          .where('kind', 'in', ['Node', 'Pod', ...WORKLOAD_TILE_KINDS])
           .where('deleted_at', 'is', null)
           .execute() as Promise<(ObjectRow & { cluster_id: string })[]>)
       : [],
@@ -342,8 +380,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     cpuSeries,
     memUsed,
     memTotal,
-    unitCounts,
-    groupCounts,
+    unitSeries,
+    groupSeries,
+    integrationRows,
   ] = await Promise.all([
     ids.length
       ? db
@@ -446,7 +485,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       ? metric(
           input.victoria.query(
             scope,
-            'count by (cluster_id) (max by (cluster_id, host, unit) (last_over_time(watchlog_service_state[5m])))',
+            'max by (cluster_id, host, unit) (last_over_time(watchlog_service_state[5m]))',
           ),
         )
       : [],
@@ -454,9 +493,17 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       ? metric(
           input.victoria.query(
             scope,
-            'count by (cluster_id) (max by (cluster_id, host, group) (last_over_time(watchlog_process_group_instances{group!="other processes"}[5m]) > 0))',
+            'max by (cluster_id, host, group) (last_over_time(watchlog_process_group_instances{group!="other processes"}[5m]) > 0)',
           ),
         )
+      : [],
+    ids.length
+      ? (db
+          .selectFrom('integrations')
+          .select(['id', 'name', 'type', 'cluster_id'])
+          .where('org_id', '=', orgId)
+          .where('cluster_id', 'in', ids)
+          .execute() as Promise<Integration[]>)
       : [],
   ]);
 
@@ -509,8 +556,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
         bootsOf.set(id, await hostBoots((e) => metric(victoria.query(one, e)), nowMs / 1000));
       }),
   );
-  const placed: (PlacedProblem & { problem: Problem; cluster: ClusterRef })[] = [];
-  const perCluster = new Map<string, { critical: number; warning: number }>();
+  // Problems (1.9.0): each cluster's alert items as its own Overview builds them (object
+  // findings left out), grouped by rule per cluster, then joined by their likely cause.
+  const units: Unit[] = [];
   for (const c of all) {
     const alerts = alertsOf.get(c.id) ?? [];
     const objs = objectsOf.get(c.id) ?? [];
@@ -536,50 +584,62 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             clusterName: c.name,
             now: nowMs,
           });
-    perCluster.set(c.id, { critical: built.critical, warning: built.warning });
-    for (const problem of built.items) {
-      const a = alerts.find((x) => x.id === problem.alertId);
-      placed.push({
-        clusterId: c.id,
-        clusterKind: refs.get(c.id)!.kind,
-        ruleKey: a?.ruleKey ?? null,
-        ruleId: a?.ruleId ?? null,
-        labels: a?.labels ?? {},
-        since: problem.since,
-        problem,
-        cluster: refs.get(c.id)!,
+    units.push(...unitsOf(refs.get(c.id)!, built.items, alerts));
+  }
+  let groups = groupByRule(units).sort((x, y) => byWorstNewest(groupOrder(x), groupOrder(y)));
+  if (input.explain) {
+    // The likely cause of each group's head, the first 20 (an agent that stopped reporting is
+    // where it starts: no cause line, ADR-159).
+    const jobs = groups.slice(0, MAX_CAUSES).flatMap((g, i) => {
+      const head = headOf(g);
+      if (head.problem.ruleKey === NOT_REPORTING) return [];
+      const subject = problemSubject(
+        { alertId: head.problem.alertId, object: head.problem.object },
+        head.cluster.kind,
+      );
+      return subject ? [{ i, job: { cluster: head.cluster, subject } }] : [];
+    });
+    try {
+      const found = await input.explain(jobs.map((j) => j.job));
+      jobs.forEach(({ i }, n) => {
+        const f = found[n];
+        if (f) groups[i]!.cause = f;
       });
+    } catch (err) {
+      // The rows stand on their own: a failed cause leaves them without the line.
+      input.log.warn({ err: (err as Error).message }, 'all-clusters causes failed');
+    }
+    groups = joinByCause(groups);
+  }
+  const integrations = new Map(integrationRows.map((i) => [i.id, i]));
+  const ctx = { integrations };
+  const problemRows: ProblemRow[] = groups.map((g) => rowOf(g, ctx)).sort(byWorstNewest);
+  // Each cluster's pills count the problems with a member there.
+  const perCluster = new Map<string, { critical: number; warning: number }>();
+  for (const p of problemRows)
+    for (const pl of p.places) {
+      const n = perCluster.get(pl.cluster.id) ?? { critical: 0, warning: 0 };
+      n[p.severity]++;
+      perCluster.set(pl.cluster.id, n);
+    }
+  // What each problem's alerts are about, per cluster: the worst row first (rows are sorted).
+  const hitsOf = new Map<string, Map<string, { subject: Subject; row: ProblemRow }>>();
+  const alertById = new Map<string, Alert>(alertRows.map((a) => [a.id, a]));
+  for (const row of problemRows) {
+    for (const m of row.alerts) {
+      const a = alertById.get(m.id);
+      if (!a) continue;
+      const subjects = [alertSubject(a, m.cluster, ctx)];
+      if (isIntegrationCert(a)) subjects.push(integrationCert(a, m.cluster, ctx));
+      for (const s of subjects) {
+        if (!s) continue;
+        const hits = hitsOf.get(m.cluster.id) ?? new Map();
+        hitsOf.set(m.cluster.id, hits);
+        const k = subjectKey(s);
+        if (!hits.has(k)) hits.set(k, { subject: s, row });
+      }
     }
   }
-  const problemRows: ProblemRow[] = mergeProblems(placed).map((members) => {
-    const head = members[0]!.problem;
-    const rest: Omit<Problem, 'id' | 'related'> & Partial<Pick<Problem, 'id' | 'related'>> = {
-      ...head,
-    };
-    delete rest.id;
-    delete rest.related;
-    return {
-      ...rest,
-      id: `${members[0]!.clusterId}:${head.id}`,
-      severity: members.some((m) => m.problem.severity === 'critical') ? 'critical' : 'warning',
-      since: members[0]!.problem.since,
-      places: members.map((m) => ({
-        cluster: m.cluster,
-        problemId: m.problem.id,
-        alertId: m.problem.alertId,
-      })),
-      // TODO(1.9.0 BACKEND): the grouping by cause fills these.
-      alerts: [],
-      subject: null,
-      where: [],
-    };
-  });
-  // Critical first, then the most recent first (the design's order).
-  problemRows.sort(
-    (a, b) =>
-      Number(b.severity === 'critical') - Number(a.severity === 'critical') ||
-      (b.since ?? '').localeCompare(a.since ?? ''),
-  );
 
   // What changed: the last 24 hours of every cluster that has finished learning.
   const learningOfCluster = new Map(learning);
@@ -622,56 +682,126 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   const cpuBy = new Map(cpuSeries.map((s) => [s.labels.cluster_id ?? '', s.points]));
   const memUsedBy = new Map(memUsed.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
   const memTotalBy = new Map(memTotal.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
-  const unitsBy = new Map(unitCounts.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
-  const groupsBy = new Map(groupCounts.map((s) => [s.labels.cluster_id ?? '', s.points[0]?.[1]]));
+  // A fleet's systemd units and process groups: one series per host, a tile per name.
+  // Each name keeps the first server it runs on (by name): the tile's `namespace`.
+  const namesBy = (series: QuerySeries[], label: string) => {
+    const out = new Map<string, { count: number; names: Map<string, string | null> }>();
+    for (const x of series) {
+      const id = x.labels.cluster_id ?? '';
+      const name = x.labels[label];
+      if (!id || !name) continue;
+      const e = out.get(id) ?? { count: 0, names: new Map<string, string | null>() };
+      e.count++;
+      const host = x.labels.host || null;
+      const had = e.names.get(name);
+      if (had === undefined || (host && (had === null || host < had))) e.names.set(name, host);
+      out.set(id, e);
+    }
+    return out;
+  };
+  const unitsBy = namesBy(unitSeries, 'unit');
+  const groupsBy = namesBy(groupSeries, 'group');
 
-  // Certificates and scheduled jobs (0.13.0): counts per cluster, from the stored inventory.
-  const [certCounts, jobCounts, failingJobs] = ids.length
+  // Certificates and scheduled jobs (0.13.0): one row each, from the stored inventory.
+  const [certRows, jobRows] = ids.length
     ? await Promise.all([
         db
           .selectFrom('certificates')
-          .select((eb) => [
-            'cluster_id',
-            eb.fn.countAll<string>().as('total'),
-            eb.fn
-              .count<string>(
-                sql`CASE WHEN not_after < ${new Date(nowMs + 14 * 86_400_000)} THEN 1 END`,
-              )
-              .as('expiring'),
-          ])
+          .select(['cluster_id', 'cert_id', 'names', 'subject', 'node', 'not_after'])
           .where('cluster_id', 'in', ids)
           .where('current', '=', true)
-          .groupBy('cluster_id')
           .execute(),
         db
           .selectFrom('scheduled_jobs')
-          .select((eb) => [
-            'cluster_id',
-            eb.fn.countAll<string>().as('total'),
-            eb.fn.count<string>(sql`CASE WHEN state = 'failed' THEN 1 END`).as('failing'),
-          ])
+          .select(['cluster_id', 'job_id', 'name', 'node', 'state'])
           .where('cluster_id', 'in', ids)
           .where('gone_at', 'is', null)
-          .groupBy('cluster_id')
-          .execute(),
-        db
-          .selectFrom('scheduled_jobs')
-          .select(['cluster_id', 'name', 'node'])
-          .where('cluster_id', 'in', ids)
-          .where('gone_at', 'is', null)
-          .where('state', '=', 'failed')
-          .orderBy('name')
-          .limit(10)
           .execute(),
       ])
-    : [[], [], []];
-  const certsBy = new Map(
-    certCounts.map((r) => [r.cluster_id, { total: Number(r.total), expiring: Number(r.expiring) }]),
-  );
-  const jobsBy = new Map(
-    jobCounts.map((r) => [r.cluster_id, { total: Number(r.total), failing: Number(r.failing) }]),
-  );
+    : [[], []];
+  const certsOf = byCluster(certRows);
+  const jobsOf = byCluster(jobRows);
+  const failingJobs = jobRows
+    .filter((j) => j.state === 'failed')
+    .sort((x, y) => x.name.localeCompare(y.name))
+    .slice(0, 10);
+  const expiringBefore = nowMs + 14 * 86_400_000;
+  const integrationsOf = byCluster(integrationRows);
 
+  // One tile per thing (1.9.0), with its worst problem.
+  const tilesOf = (r: ClusterRef, hosts: { node: string; mode: string }[]): Tiles => {
+    const hits = hitsOf.get(r.id) ?? new Map<string, { subject: Subject; row: ProblemRow }>();
+    const is =
+      (...kinds: Subject['kind'][]) =>
+      (s: Subject) =>
+        kinds.includes(s.kind);
+    const sub = (
+      kind: Subject['kind'],
+      name: string,
+      extra: Partial<Pick<Subject, 'namespace' | 'id' | 'type'>> = {},
+    ): Subject => ({
+      kind,
+      name,
+      namespace: extra.namespace ?? null,
+      id: extra.id ?? null,
+      type: extra.type ?? null,
+      cluster: r,
+    });
+    const kube = r.kind === 'kubernetes';
+    const objs = objectsOf.get(r.id) ?? [];
+    const hostInventory = kube
+      ? objs.filter((o) => o.kind === 'Node').map((o) => sub('node', o.name))
+      : [...new Set(hosts.filter((a) => a.mode === 'docker').map((a) => a.node))].map((n) =>
+          sub('server', n),
+        );
+    const workloads = kube
+      ? objs
+          .filter((o) => WORKLOAD_TILE_KINDS.includes(o.kind))
+          .map((o) => sub('workload', o.name, { namespace: o.namespace, type: o.kind }))
+      : [
+          ...[...(unitsBy.get(r.id)?.names ?? [])].map(([n, host]) =>
+            sub('unit', n, { namespace: host }),
+          ),
+          ...[...(groupsBy.get(r.id)?.names ?? [])].map(([n, host]) =>
+            sub('group', n, { namespace: host }),
+          ),
+          ...(containersOf.get(r.id) ?? []).map((o) => {
+            const compose = (o.spec_summary as { compose_service?: string } | null)
+              ?.compose_service;
+            return sub('container', compose || o.name, { namespace: o.node });
+          }),
+        ];
+    return {
+      hosts: tileRow(hostInventory, hits, is('node', 'server')),
+      applications: tileRow(
+        (integrationsOf.get(r.id) ?? []).map((i) =>
+          sub('application', i.name, { id: i.id, type: i.type }),
+        ),
+        hits,
+        is('application'),
+      ),
+      workloads: tileRow(workloads, hits, is('workload', 'unit', 'group', 'container')),
+      jobs: tileRow(
+        (jobsOf.get(r.id) ?? []).map((j) =>
+          sub('job', j.name, { id: j.job_id, namespace: kube ? null : j.node }),
+        ),
+        hits,
+        is('job'),
+      ),
+      // Access points are Pro's network devices (ee): not read from here.
+      wifi: null,
+      certificates: tileRow(
+        (certsOf.get(r.id) ?? []).map((x) =>
+          sub('certificate', x.names[0] || x.subject || x.cert_id, {
+            id: x.cert_id,
+            namespace: x.node || null,
+          }),
+        ),
+        hits,
+        is('certificate'),
+      ),
+    };
+  };
   const clusterRows: ClusterRow[] = all.map((c) => {
     const r = refs.get(c.id)!;
     const hosts = agentsOf.get(c.id) ?? [];
@@ -680,6 +810,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     const used = memUsedBy.get(c.id);
     const total = memTotalBy.get(c.id);
     const l = learningOfCluster.get(c.id);
+    const tiles = tilesOf(r, hosts);
+    const expiringCerts = tiles.certificates.items.filter((t) => t.status !== 'healthy');
     return {
       ...r,
       status: statusOf(p, c.first_seen_at !== null || hosts.length > 0),
@@ -689,8 +821,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       sources:
         r.kind === 'server'
           ? {
-              services: Number(unitsBy.get(c.id) ?? 0),
-              processGroups: Number(groupsBy.get(c.id) ?? 0),
+              services: unitsBy.get(c.id)?.count ?? 0,
+              processGroups: groupsBy.get(c.id)?.count ?? 0,
               containers: sources.get(c.id)?.containers ?? 0,
               applications: sources.get(c.id)?.applications ?? [],
             }
@@ -700,17 +832,22 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       problems: p,
       whatChanged: l && l.learning === false ? (changesPerCluster.get(c.id) ?? 0) : null,
       alerts: alertsPerCluster.get(c.id) ?? 0,
-      certificates: certsBy.get(c.id) ?? { total: 0, expiring: 0 },
-      jobs: jobsBy.get(c.id) ?? { total: 0, failing: 0 },
-      // TODO(1.9.0 BACKEND): one tile per thing.
-      tiles: {
-        hosts: EMPTY_ROW,
-        applications: EMPTY_ROW,
-        workloads: EMPTY_ROW,
-        jobs: EMPTY_ROW,
-        wifi: null,
-        certificates: EMPTY_ROW,
+      // Expiring: the stored ones within 14 days, and any certificate with an open problem
+      // (an integration's certificate alert, too).
+      certificates: {
+        total: tiles.certificates.total,
+        expiring: new Set([
+          ...(certsOf.get(c.id) ?? [])
+            .filter((x) => x.not_after.getTime() < expiringBefore)
+            .map((x) => `${c.id}:certificate#${x.cert_id}`),
+          ...expiringCerts.map((t) => subjectKey(t.subject)),
+        ]).size,
       },
+      jobs: {
+        total: (jobsOf.get(c.id) ?? []).length,
+        failing: (jobsOf.get(c.id) ?? []).filter((j) => j.state === 'failed').length,
+      },
+      tiles,
     };
   });
   clusterRows.sort(
@@ -773,15 +910,50 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     return [{ cluster: refs.get(c.id)!, count: off.length, reasons }];
   });
 
+  // What changed's top rows; the first 3 carry their last 24 hours.
+  const topChanges: Summary['whatChanged']['rows'] = sortRows(
+    oncePerSeries(changeRows, (r) => r.cluster.id),
+    'furthest',
+  ).slice(0, TOP_CHANGES);
+  if (input.victoria) {
+    const victoria = input.victoria;
+    const to = Math.floor(nowMs / 1000 / POINTS_STEP_S) * POINTS_STEP_S;
+    const from = to - WHAT_CHANGED_WINDOW_MS / 1000;
+    await Promise.all(
+      topChanges.slice(0, POINTS_ROWS).map(async (row) => {
+        const one = scopeOf(row.cluster.id);
+        if (!one) return;
+        // The detector's own query for the key (anomaly/keys.ts), and the row's series in it.
+        let q = queriesFor(row.cluster.kind, Object.keys(INTEGRATION_KEYS)).find(
+          (x) => x.key === row.key,
+        );
+        if (!q) q = (await extraQueries(db, row.cluster.id)).find((x) => x.key === row.key);
+        if (!q) return;
+        try {
+          const series = await victoria.queryRange(one, q.expr, from, to, POINTS_STEP_S);
+          const hash = seriesHash(row.key, subjectOf(row.subject)).toString('hex');
+          const own = series.find(
+            (x) => seriesHash(row.key, subjectOf(x.labels)).toString('hex') === hash,
+          );
+          if (own) row.points = own.points.map(([t, v]) => [t, v]);
+        } catch (err) {
+          if (err instanceof OrgQueriesBusy) throw err;
+          input.log.warn(
+            { err: (err as Error).message },
+            'all-clusters what-changed points failed',
+          );
+        }
+      }),
+    );
+  }
+
   const last = resolved[0];
   const nodes = clusterRows.filter((c) => c.kind === 'kubernetes').reduce((n, c) => n + c.hosts, 0);
   const servers = clusterRows.filter((c) => c.kind === 'server').reduce((n, c) => n + c.hosts, 0);
   return {
     range,
     step,
-    // TODO(1.9.0 BACKEND): counted from the grouped problems.
-    totals: { alerts: 0, problems: problemRows.length, critical: 0, warning: 0 },
-    applications: { total: 0, down: 0, degraded: 0 },
+    ...countsOf(clusterRows, problemRows),
     ranges,
     kind: input.kind,
     counts,
@@ -820,10 +992,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     },
     whatChanged: {
       // One row per series (ADR-229), the cluster part of the series.
-      rows: sortRows(
-        oncePerSeries(changeRows, (r) => r.cluster.id),
-        'furthest',
-      ).slice(0, TOP_CHANGES),
+      rows: topChanges,
       total: changePeriods.length,
       learning: all
         .filter((c) => learningOfCluster.get(c.id)?.learning !== false)
@@ -853,6 +1022,7 @@ export function filterKind(s: Summary, kind: Kind): Summary {
   const keep = new Set(s.clusters.filter((c) => c.kind === kind).map((c) => c.id));
   const has = (c: ClusterRef) => keep.has(c.id);
   const clusters = s.clusters.filter((c) => keep.has(c.id));
+  const problems = s.problems.filter((p) => p.places.some((pl) => has(pl.cluster)));
   return {
     ...s,
     kind,
@@ -862,7 +1032,8 @@ export function filterKind(s: Summary, kind: Kind): Summary {
       servers: kind === 'server' ? s.hosts.servers : 0,
       notReporting: clusters.reduce((n, c) => n + c.reporting.total - c.reporting.live, 0),
     },
-    problems: s.problems.filter((p) => p.places.some((pl) => has(pl.cluster))),
+    problems,
+    ...countsOf(clusters, problems),
     lastResolved: s.lastResolved && has(s.lastResolved.cluster) ? s.lastResolved : null,
     certificatesExpiring: {
       count: clusters.reduce((n, c) => n + c.certificates.expiring, 0),
@@ -886,11 +1057,33 @@ export function filterKind(s: Summary, kind: Kind): Summary {
   };
 }
 
+/**
+ * The page's counts, from the same groups as the rows and the pills: alerts are the problems'
+ * members; applications are the integrations' tiles (down: a critical problem; degraded: a
+ * warning one and no critical).
+ */
+export function countsOf(
+  clusters: ClusterRow[],
+  problems: ProblemRow[],
+): Pick<Summary, 'totals' | 'applications'> {
+  const apps = clusters.flatMap((c) => c.tiles.applications.items);
+  return {
+    totals: {
+      alerts: problems.reduce((n, p) => n + p.alerts.length, 0),
+      problems: problems.length,
+      critical: problems.filter((p) => p.severity === 'critical').length,
+      warning: problems.filter((p) => p.severity === 'warning').length,
+    },
+    applications: {
+      total: clusters.reduce((n, c) => n + c.tiles.applications.total, 0),
+      down: apps.filter((t) => t.status === 'critical').length,
+      degraded: apps.filter((t) => t.status === 'warning').length,
+    },
+  };
+}
+
 /** Firing alerts of several clusters at once, as overview/problems.ts's firingAlerts. */
-async function firingAlertsOf(
-  db: Database,
-  clusterIds: string[],
-): Promise<(FiringAlert & { clusterId: string })[]> {
+async function firingAlertsOf(db: Database, clusterIds: string[]): Promise<Alert[]> {
   const rows = await db
     .selectFrom('alert_states')
     .innerJoin('alert_rules', 'alert_rules.id', 'alert_states.rule_id')
@@ -899,6 +1092,7 @@ async function firingAlertsOf(
       'alert_states.cluster_id',
       'alert_states.rule_id',
       'alert_rules.rule_key',
+      'alert_rules.default_key',
       'alert_rules.name',
       'alert_states.severity',
       'alert_states.silenced',
@@ -916,6 +1110,7 @@ async function firingAlertsOf(
     clusterId: r.cluster_id,
     ruleId: r.rule_id,
     ruleKey: r.rule_key,
+    defaultKey: r.default_key,
     ruleName: r.name,
     severity: r.severity,
     silenced: r.silenced,

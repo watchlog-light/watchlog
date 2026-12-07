@@ -56058,7 +56058,7 @@
       "get": {
         "summary": "All clusters and fleets: what needs attention anywhere (ADR-226)",
         "tags": ["overview", "public"],
-        "description": "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (the same alert rule on the same workload name in two places, started within 30 minutes of each other, is one row with both places), critical first; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+        "description": "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (1.9.0: a problem is one or more firing, unsilenced alerts with the same likely cause, or the same alert rule on the same cluster or fleet; `alerts` lists them, and `totals` counts alerts and problems), critical first, then the newest; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
         "parameters": [
           {
             "schema": {
@@ -58177,7 +58177,7 @@
                               }
                             },
                             "minItems": 1,
-                            "description": "Where it is open: more than one when the same problem is in several clusters or fleets (same alert rule, same workload name, started within 30 minutes of each other)"
+                            "description": "Where it is open: one per cluster or fleet of its alerts (1.9.0: problems group within one cluster or fleet, so one place)"
                           }
                         }
                       },

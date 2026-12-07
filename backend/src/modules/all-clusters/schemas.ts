@@ -84,7 +84,7 @@ const ProblemRow = Type.Object({
   places: Type.Array(Place, {
     minItems: 1,
     description:
-      'Where it is open: more than one when the same problem is in several clusters or fleets (same alert rule, same workload name, started within 30 minutes of each other)',
+      'Where it is open: one per cluster or fleet of its alerts (1.9.0: problems group within one cluster or fleet, so one place)',
   }),
 });
 
