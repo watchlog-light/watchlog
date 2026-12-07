@@ -246,6 +246,10 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/what-changed/learning': org,
   'GET /api/v1/what-changed/live': org,
   'GET /api/v1/what-changed/recent': org,
+  // One live metric's minutes for the page's drawer (1.10.0, ADR-273): read by the cluster
+  // the route resolves under RLS, like /live, so B with A's cluster gets 404 and nothing of A's
+  // (what-changed-story-api.test.ts reads its own org's metric).
+  'GET /api/v1/what-changed/series': org,
   'PUT /api/v1/what-changed/ready-email': {
     kind: 'org',
     control:
