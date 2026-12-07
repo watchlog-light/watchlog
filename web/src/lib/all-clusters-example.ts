@@ -15,6 +15,67 @@ const DB = ref(4, 'db-servers', 'server');
 const SHOP = ref(5, 'shop-servers', 'server');
 const EDGE = ref(6, 'eu-edge', 'kubernetes');
 
+type Ref = { id: string; name: string; kind: 'kubernetes' | 'server' };
+type Status = 'critical' | 'warning' | 'healthy';
+type SubjectKind =
+  AllClusters['clusters'][number]['tiles']['hosts']['items'][number]['subject']['kind'];
+const tile = (
+  cluster: Ref,
+  kind: SubjectKind,
+  name: string,
+  status: Status,
+  type: string | null = null,
+) => ({
+  subject: { kind, name, namespace: null, id: null, type, cluster },
+  status,
+  problem: status === 'healthy' ? null : `${name} needs attention`,
+  problemId: null,
+});
+const tileRow = (items: ReturnType<typeof tile>[], healthyMore = 0) => ({
+  total: items.length + healthyMore,
+  items,
+  healthyMore,
+});
+/** One tile per thing (1.9.0): made-up names, the worst first. */
+const tilesFor = (r: Ref, status: Status, hosts: number) => {
+  const bad: Status = status === 'healthy' ? 'healthy' : status;
+  const k8s = r.kind === 'kubernetes';
+  return {
+    hosts: tileRow(
+      Array.from({ length: Math.min(hosts, 3) }, (_, i) =>
+        tile(
+          r,
+          k8s ? 'node' : 'server',
+          `${k8s ? 'node' : 'web'}-${i + 1}`,
+          i === 0 ? bad : 'healthy',
+        ),
+      ),
+      Math.max(0, hosts - 3),
+    ),
+    applications: tileRow([
+      tile(
+        r,
+        'application',
+        k8s ? 'shop/postgres' : 'Nginx',
+        status === 'healthy' ? 'healthy' : 'warning',
+        k8s ? 'postgres' : 'nginx',
+      ),
+      tile(r, 'application', k8s ? 'shop/redis' : 'PHP-FPM', 'healthy', k8s ? 'redis' : 'php-fpm'),
+    ]),
+    workloads: tileRow(
+      [
+        tile(r, k8s ? 'workload' : 'unit', k8s ? 'api' : 'invoices.service', bad),
+        tile(r, k8s ? 'workload' : 'unit', k8s ? 'checkout' : 'pm2-app.service', 'healthy'),
+        tile(r, k8s ? 'workload' : 'unit', k8s ? 'search' : 'cron.service', 'healthy'),
+      ],
+      8,
+    ),
+    jobs: tileRow([tile(r, 'job', k8s ? 'report-builder' : 'backup.timer', 'healthy')], 4),
+    wifi: null,
+    certificates: tileRow([tile(r, 'certificate', `${r.name} certificate`, 'healthy')], 1),
+  };
+};
+
 const row = (
   r: typeof PROD,
   status: 'critical' | 'warning' | 'healthy',
@@ -47,6 +108,7 @@ const row = (
   },
   whatChanged: changes,
   alerts,
+  tiles: tilesFor(r, status, hosts),
   ...extra,
 });
 
@@ -67,6 +129,18 @@ const problem = (
   since: since(min),
   alertId: null,
   object: null,
+  alerts: [
+    {
+      id: id(300 + min),
+      title,
+      severity,
+      since: since(min),
+      ruleKey: null,
+      cluster: places[0]!,
+    },
+  ],
+  subject: null,
+  where: [],
   places: places.map((cluster) => ({ cluster, problemId: `alert:${title}`, alertId: null })),
 });
 
@@ -118,6 +192,8 @@ export const EXAMPLE: AllClusters = {
       [SHOP],
     ),
   ],
+  totals: { alerts: 7, problems: 5, critical: 2, warning: 3 },
+  applications: { total: 12, down: 1, degraded: 2 },
   lastResolved: null,
   resolvedThisWeek: 3,
   certificatesExpiring: {

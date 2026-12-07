@@ -20,6 +20,7 @@ import {
   sparkPath,
   tiles,
 } from '@/lib/all-clusters';
+import { arrangeClusters } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { installLandingRule, routes } from '@/router';
 import { useAuthStore } from '@/stores/auth';
@@ -198,59 +199,173 @@ async function open(
   return { w, plugins, calls };
 }
 
+/** A Kubernetes cluster whose rows show the tile order, an empty row and the ends. */
+function boardData(): AllClusters {
+  const s = structuredClone(ATTENTION);
+  const c = s.clusters[0]!;
+  const ref = { id: c.id, name: c.name, kind: c.kind };
+  const tile = (name: string, status: 'critical' | 'warning' | 'healthy') => ({
+    subject: {
+      kind: 'workload' as const,
+      name,
+      namespace: 'shop',
+      id: null,
+      type: 'Deployment',
+      cluster: ref,
+    },
+    status,
+    problem: status === 'healthy' ? null : `${name} is crash-looping`,
+    problemId: null,
+  });
+  c.tiles.workloads = {
+    total: 20,
+    items: [
+      tile('api', 'critical'),
+      tile('audit', 'warning'),
+      ...['a', 'b', 'c', 'd', 'e', 'f'].map((n) => tile(n, 'healthy')),
+    ],
+    healthyMore: 12,
+  };
+  c.tiles.jobs = { total: 0, items: [], healthyMore: 0 };
+  return s;
+}
+const chartPath = (p: AllClusters) =>
+  `GET /api/v1/alerts/${p.problems[0]!.alerts[0]!.id}/chart?range=86400`;
+const CHART = {
+  window: { from: 0, to: 3600 },
+  panels: [
+    {
+      id: 'metric',
+      kind: 'line',
+      metric: null,
+      unit: 'count',
+      lines: [
+        {
+          name: 'x',
+          points: [
+            [0, 0],
+            [1800, 0],
+            [3600, 2],
+          ],
+        },
+      ],
+      thresholds: [],
+      rows: [],
+      more: 0,
+    },
+  ],
+  markers: [],
+  firing: null,
+  episodes: [],
+  gaps: [],
+  silent: null,
+  ruleChanged: null,
+};
+
 describe('the page', () => {
-  it('problems: the sentence, tiles, merged rows with a chip per place, the table, What changed, housekeeping', async () => {
-    const { w } = await open('/all', 'pro', { [get()]: { status: 200, body: ATTENTION } });
-    expect(w.get('[data-testid="ac-hero"]').text()).toBe('5 clusters and fleets need attention');
-    expect(w.findAll('[data-testid^="ac-tile-"]')).toHaveLength(6);
-    const rows = w.findAll('[data-testid="ac-problem"]');
-    expect(rows).toHaveLength(5);
-    // The same crash loop in staging and prod: one row, two chips, each to its own cluster.
-    const chips = rows[0]!.findAll('[data-testid="ac-problem-place"]');
-    expect(chips.map((c) => c.text())).toEqual(['acme-staging', 'acme-prod']);
-    expect(chips[1]!.attributes('href')).toContain(`cluster=${EXAMPLE.clusters[0]!.id}`);
-    expect(rows[1]!.findAll('[data-testid="ac-problem-place"]')).toHaveLength(1);
-    // The table, by status; a silent server in red; the kind line in each side's words.
-    const table = w.findAll('[data-testid="ac-row"]');
-    expect(table).toHaveLength(6);
-    expect(table[2]!.get('[data-testid="ac-row-reporting"]').classes()).toContain(
-      'text-critical-text',
-    );
-    expect(table[3]!.get('[data-testid="ac-row-kind"]').text()).toBe(
-      'Server fleet · 3 servers · PostgreSQL',
-    );
+  it('fix this first, across everything, the panels, then these, What changed', async () => {
+    const s = boardData();
+    const { w } = await open('/all', 'pro', {
+      [get()]: { status: 200, body: s },
+      [chartPath(s)]: { status: 200, body: CHART },
+    });
+    expect(w.get('h1').text()).toBe('All clusters and fleets');
+    const fix = w.get('[data-testid="fix-first"]');
+    expect(fix.text()).toContain('Fix this first');
+    expect(fix.text()).toContain('payments-api is crash-looping');
+    expect(fix.text()).toContain('Critical · acme-staging · started');
+    expect(fix.get('[data-testid="ac-fix-chart"]').text()).toContain('2 now');
+    const across = w.get('[data-testid="across"]').text();
+    expect(across).toContain('6 clusters and fleets, right now');
+    expect(across).toContain('1 down, 2 degraded');
+    expect(across).toContain('7 alerts, grouped by cause into 5 problems');
+    // Problems first: the critical clusters, then the warning ones; at most 4 → all panels.
+    const panels = w.findAll('[data-testid="ac-cluster"]');
+    expect(panels).toHaveLength(5);
+    expect(w.findAll('[data-testid="ac-folded-row"]').map((r) => r.text())).toEqual([
+      expect.stringContaining('eu-edge'),
+    ]);
+    expect(w.findAll('[data-testid="ac-next"]')).toHaveLength(4);
+    expect(w.get('[data-testid="ac-next"]').text()).toContain('2');
     expect(w.findAll('[data-testid="ac-change"]')).toHaveLength(2);
-    expect(w.findAll('[data-testid="ac-chore"]')).toHaveLength(4);
+    expect(w.get('[data-testid="ac-change"]').text()).toContain('3.4×');
     expect(w.find('[data-testid="ac-upgrade"]').exists()).toBe(false);
-    // The wide table scrolls inside its own box (390 px).
-    expect(w.get('[data-testid="ac-table-scroll"]').classes()).toContain('overflow-x-auto');
   });
 
-  it('healthy: the sentence, "Nothing needs attention" with the last resolved, the empty What changed', async () => {
-    const { w } = await open('/all', 'pro', { [get()]: { status: 200, body: HEALTHY } });
-    expect(w.get('[data-testid="ac-hero"]').text()).toBe('All 6 clusters and fleets are healthy');
-    const none = w.get('[data-testid="ac-attention-none"]').text();
-    expect(none).toContain('Nothing needs attention');
-    expect(none).toContain('Disk on pg-02 in db-servers');
-    expect(none).toContain('after 3h');
-    expect(w.get('[data-testid="ac-changes-empty"]').text()).toBe(
-      'Nothing has left its usual range in the last 24 hours, in any cluster or fleet.',
+  it('a row: problems, the healthy ones, then "All workloads"; a row with nothing is left out', async () => {
+    const s = boardData();
+    const { w } = await open('/all', 'pro', {
+      [get()]: { status: 200, body: s },
+      [chartPath(s)]: { status: 200, body: CHART },
+    });
+    const panel = w
+      .findAll('[data-testid="ac-cluster"]')
+      .find((p) => p.attributes('data-cluster') === 'acme-prod')!;
+    const row = panel.get('[data-testid="ac-row-workloads"]');
+    const tiles = row.findAll('[data-testid="ac-tile"]');
+    expect(tiles.map((t) => t.attributes('data-status'))).toEqual([
+      'critical',
+      'warning',
+      ...Array(6).fill('healthy'),
+    ]);
+    expect(tiles[0]!.attributes('href')).toContain('wname=api');
+    expect(row.get('[data-testid="ac-all"]').text()).toBe('All workloads');
+    expect(row.find('[data-testid="ac-more"]').exists()).toBe(false);
+    expect(row.get('[data-testid="ac-tip"]').text()).toBe('api is crash-looping');
+    expect(panel.find('[data-testid="ac-row-jobs"]').exists()).toBe(false);
+    expect(panel.get('[data-testid="ac-row-certificates"] [data-testid="ac-more"]').text()).toBe(
+      '1 more, healthy',
     );
   });
 
-  it('the learning week: says which ones still learn', async () => {
-    const s = {
-      ...HEALTHY,
-      whatChanged: { rows: [], total: 0, learning: [{ ...EXAMPLE.clusters[1]!, until: null }] },
-    };
+  it('every badge is a neutral pill: no coloured background, only the icon has colour', async () => {
+    const s = boardData();
+    const { w } = await open('/all', 'pro', {
+      [get()]: { status: 200, body: s },
+      [chartPath(s)]: { status: 200, body: CHART },
+    });
+    const badges = [
+      ...w.findAll('[data-testid="ac-tile"]'),
+      ...w.findAll('[data-testid="ac-pill"]'),
+      w.get('[data-testid="ac-fix-chip"]'),
+    ];
+    expect(badges.length).toBeGreaterThan(10);
+    for (const b of badges) {
+      const cls = b.classes().join(' ');
+      expect(cls).toContain('bg-surface-1');
+      expect(cls).not.toMatch(/\b(bg|text|border)-(critical|warning|ok)/);
+    }
+  });
+
+  it('more than four with problems: every one a panel; healthy ones fold into a line each', () => {
+    const many = [
+      { status: 'healthy' as const, n: 'a' },
+      { status: 'critical' as const, n: 'b' },
+      { status: 'warning' as const, n: 'c' },
+      { status: 'healthy' as const, n: 'd' },
+      { status: 'critical' as const, n: 'e' },
+    ];
+    const { panels, folded } = arrangeClusters(many);
+    expect(panels.map((c) => c.n)).toEqual(['b', 'e', 'c']);
+    expect(folded.map((c) => c.n)).toEqual(['a', 'd']);
+    expect(arrangeClusters(many.slice(0, 4)).folded).toEqual([]);
+  });
+
+  it('no problem: "Everything is running", the counts and a card per cluster', async () => {
+    const s = { ...HEALTHY, totals: { alerts: 0, problems: 0, critical: 0, warning: 0 } };
     const { w } = await open('/all', 'pro', { [get()]: { status: 200, body: s } });
-    expect(w.get('[data-testid="ac-changes-learning"]').text()).toBe(
-      'Still learning: acme-staging.',
+    expect(w.find('[data-testid="fix-first"]').exists()).toBe(false);
+    const card = w.get('[data-testid="ac-healthy"]');
+    expect(card.text()).toContain('Everything is running. Nothing needs you.');
+    expect(w.get('[data-testid="ac-healthy-line"]').text()).toMatch(
+      /^6 clusters and fleets · 30 nodes and servers · 12 applications · the last problem resolved .+ ago$/,
     );
+    expect(w.findAll('[data-testid="ac-cluster"]')).toHaveLength(6);
+    expect(w.find('[data-testid="ac-next"]').exists()).toBe(false);
   });
 
   it('loading: skeletons', async () => {
-    mockFetch({ [get()]: { status: 200, body: ATTENTION } });
+    mockFetch({ [get()]: { status: 200, body: HEALTHY } });
     const plugins = await createPlugins('/all');
     useAuthStore().user = USER;
     useAuthStore().cloud = CONFIG;
@@ -263,41 +378,19 @@ describe('the page', () => {
     expect(w.find('[data-testid="ac-skeleton"]').exists()).toBe(false);
   });
 
-  it('one cluster only: the page still works', async () => {
-    const one = {
-      ...HEALTHY,
-      counts: { all: 1, kubernetes: 1, server: 0 },
-      clusters: HEALTHY.clusters.slice(0, 1),
-    };
-    const { w } = await open('/all', 'pro', { [get()]: { status: 200, body: one } });
-    expect(w.get('[data-testid="ac-hero"]').text()).toBe('The cluster or fleet is healthy');
-    expect(w.findAll('[data-testid="ac-row"]')).toHaveLength(1);
-  });
-
-  it('the filter and the range are in the URL and the request', async () => {
-    const server = {
-      ...ATTENTION,
-      kind: 'server' as const,
-      clusters: ATTENTION.clusters.filter((c) => c.kind === 'server'),
-    };
+  it('the range is in the URL and the request: 1h, 6h, 24h', async () => {
     const { w, plugins, calls } = await open('/all', 'pro', {
-      [get()]: { status: 200, body: ATTENTION },
-      [get(86_400, 'server')]: { status: 200, body: server },
-      [get(604_800, 'server')]: { status: 200, body: server },
+      [get()]: { status: 200, body: HEALTHY },
+      [get(3600)]: { status: 200, body: HEALTHY },
     });
-    const filter = w.get('[data-testid="ac-filter"]').findAll('button');
-    expect(filter.map((b) => b.text())).toEqual(['All 6', 'Kubernetes 3', 'Server fleets 3']);
-    await filter[2]!.trigger('click');
-    await flushPromises();
-    expect(plugins.router.currentRoute.value.query.kind).toBe('server');
-    expect(w.findAll('[data-testid="ac-row"]')).toHaveLength(3);
     const range = w.get('[data-testid="ac-range"]').findAll('button');
-    await range.find((b) => b.text() === '7d')!.trigger('click');
+    expect(range.map((b) => b.text())).toEqual(['1h', '6h', '24h']);
+    await range[0]!.trigger('click');
     await flushPromises();
+    expect(plugins.router.currentRoute.value.query.range).toBe('3600');
     expect(calls.map((c) => c.path)).toEqual([
       `/api/v1${allClustersPath(86_400, 'all')}`,
-      `/api/v1${allClustersPath(86_400, 'server')}`,
-      `/api/v1${allClustersPath(604_800, 'server')}`,
+      `/api/v1${allClustersPath(3600, 'all')}`,
     ]);
   });
 

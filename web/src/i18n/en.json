@@ -6408,6 +6408,118 @@
       "keeps": "Your self-hosted install keeps everything it has today, with no limits.",
       "example": "Behind this card: example data, not yours.",
       "checkoutError": "Checkout could not start. Try again, or open Settings › Plan & billing."
+    },
+    "subtitle": "Everything you run, and what needs you first.",
+    "board": {
+      "age": {
+        "s": "{n} s",
+        "min": "{n} min",
+        "h": "{n} h",
+        "d": "1 day | {n} days"
+      },
+      "range": {
+        "1h": "last hour",
+        "6h": "last 6 hours",
+        "24h": "last 24 hours"
+      },
+      "fix": {
+        "chip": "Fix this first",
+        "started": "started {age} ago",
+        "chartLabel": "{title}, {range}",
+        "now": "now",
+        "open": "Open the problem",
+        "go": "Go to {name}"
+      },
+      "healthy": {
+        "label": "Right now",
+        "title": "Everything is running. Nothing needs you.",
+        "clusters": "{n} cluster or fleet | {n} clusters and fleets",
+        "apps": "{n} application | {n} applications",
+        "resolved": "the last problem resolved {age} ago",
+        "appsAll": "no applications | {n} application, healthy | {n} applications, all healthy"
+      },
+      "across": {
+        "title": "Across everything",
+        "sub": "{n} cluster or fleet, right now | {n} clusters and fleets, right now",
+        "hosts": "Nodes and servers",
+        "allReporting": "all reporting",
+        "apps": "Applications",
+        "down": "{n} down",
+        "degraded": "{n} degraded",
+        "allHealthy": "all healthy",
+        "problems": "Open problems",
+        "critical": "{n} critical",
+        "warning": "{n} warning",
+        "alerts": "{n} alert | {n} alerts",
+        "grouped": "{alerts}, grouped by cause into {n} problem | {alerts}, grouped by cause into {n} problems"
+      },
+      "clusters": {
+        "title": "Your clusters and fleets"
+      },
+      "legend": {
+        "critical": "critical",
+        "warning": "warning",
+        "healthy": "healthy",
+        "hint": "Hover for the problem, click to open."
+      },
+      "healthyPill": "healthy",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "short": "CPU {cpu} · memory {memory}",
+      "reporting": {
+        "all": "{hosts}, all reporting",
+        "both": "{hosts}, both reporting",
+        "one": "{hosts}, reporting",
+        "some": "{hosts}, {n} not reporting"
+      },
+      "rows": {
+        "nodes": "Nodes",
+        "servers": "Servers",
+        "applications": "Applications",
+        "workloads": "Workloads",
+        "services": "Services",
+        "jobs": "Jobs",
+        "wifi": "Wi-Fi",
+        "certificates": "Certificates"
+      },
+      "all": {
+        "workloads": "All workloads",
+        "services": "All services"
+      },
+      "more": "{n} more, healthy",
+      "then": {
+        "title": "Then these",
+        "order": "Critical first, then the newest",
+        "all": "All {n} problem | All {n} problems"
+      },
+      "changes": {
+        "title": "What changed",
+        "link": "{n} in 24 h",
+        "sub": "usually {usual}, now {value} · {cluster}",
+        "foot": "Shaded: each metric's usual range for this hour."
+      },
+      "drawer": {
+        "cause": "Likely cause",
+        "alerts": "The alert in this problem | The {n} alerts in this problem",
+        "share": "They share one cause, so they are one problem and send one message.",
+        "where": "Where to look",
+        "open": "Open {name}",
+        "silenceOne": "Silence it",
+        "silenceTwo": "Silence both",
+        "silenceAll": "Silence all {n}"
+      },
+      "kind": {
+        "node": "node",
+        "server": "server",
+        "application": "application",
+        "workload": "workload",
+        "unit": "service",
+        "group": "process group",
+        "container": "container",
+        "job": "scheduled job",
+        "device": "access point",
+        "certificate": "certificate"
+      }
     }
   },
   "agents": {
