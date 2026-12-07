@@ -3,7 +3,7 @@
 // episode with a linked rollout (Kubernetes) and a scheduled run (a Server fleet), no clear
 // cause, the episode switcher, WatchLog's own parts left out by default, the live map's states
 // and the quiet page's last 7 days. On an injected clock, with generated rows.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../src/config.js';
 import { newId } from '../src/lib/ids.js';
 import { seriesHash } from '../src/modules/anomaly/keys.js';
@@ -20,6 +20,7 @@ const nowS = Math.floor(NOW / 1000);
 
 let ctx: TestContext | undefined;
 afterEach(async () => {
+  vi.unstubAllGlobals();
   if (ctx) await closeTestContext(ctx);
   ctx = undefined;
 });
@@ -62,8 +63,12 @@ const CLOUD: Partial<Config> = {
 };
 const offline = (async () => new Response('offline', { status: 599 })) as typeof fetch;
 
-async function proOrg(kind: 'kubernetes' | 'server', causes = causesWith('likely')) {
-  ctx = await createTestContext(CLOUD, { fetch: offline, now: () => NOW, causes });
+async function proOrg(
+  kind: 'kubernetes' | 'server',
+  causes = causesWith('likely'),
+  fetch: typeof globalThis.fetch = offline,
+) {
+  ctx = await createTestContext(CLOUD, { fetch, now: () => NOW, causes });
   const c = ctx;
   const res = await c.app.inject({
     method: 'POST',
@@ -516,7 +521,7 @@ describe('the live map', () => {
 describe('the quiet page', () => {
   it('the last 7 days’ episodes in brief, newest first; none: an empty list', async () => {
     const { c, orgId, clusterId, get } = await proOrg('kubernetes');
-    expect((await get('/recent', {})).json()).toEqual({ episodes: [] });
+    expect((await get('/recent', {})).json()).toEqual({ episodes: [], marks: [] });
     await period(c, orgId, clusterId, {
       ...backendCpu,
       startedAgo: 3 * DAY,
@@ -543,5 +548,73 @@ describe('the quiet page', () => {
       b.episodes.map((e: { clauses: { facts: { who: string } }[] }) => e.clauses[0]!.facts.who),
     ).toEqual(['shop/postgres', 'shop/backend']);
     expect(b.episodes[0].cause).toBeNull();
+    // The week strip: every episode of the 7 days, oldest first (1.10.0).
+    expect(b.marks).toEqual([
+      {
+        from: new Date(NOW - 3 * DAY).toISOString(),
+        to: new Date(NOW - 3 * DAY + 20 * MIN).toISOString(),
+      },
+      { from: new Date(NOW - DAY).toISOString(), to: new Date(NOW - DAY + 10 * MIN).toISOString() },
+    ]);
+  });
+});
+
+describe('one metric, minute by minute (the opened metric, 1.10.0)', () => {
+  it('a live series by its id over the last hour; an unknown id is 404', async () => {
+    // VictoriaMetrics' client calls the global fetch: its query_range is answered here.
+    const asked: string[] = [];
+    const real = globalThis.fetch;
+    const vm = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.includes('query_range')) return real(input, init);
+      asked.push(url);
+      const start = Number(new URL(url).searchParams.get('start'));
+      return Response.json({
+        status: 'success',
+        data: {
+          resultType: 'matrix',
+          result: [
+            {
+              metric: backendCpu.subject,
+              values: [
+                [start, '0.2'],
+                [start + 60, '0.3'],
+              ],
+            },
+          ],
+        },
+      });
+    }) as typeof fetch;
+    const { c, orgId, clusterId, get } = await proOrg('kubernetes', causesWith('none'));
+    vi.stubGlobal('fetch', vm);
+    const stored = toStored({
+      key: backendCpu.metric,
+      subject: backendCpu.subject,
+      value: 2.9,
+      low: 0.1,
+      high: 0.3,
+      score: 9,
+      open: true,
+    });
+    await c.db
+      .insertInto('anomaly_live')
+      .values({
+        org_id: orgId,
+        cluster_id: clusterId,
+        scored_at: new Date(NOW - 12_000),
+        learning: 0,
+        series: JSON.stringify([stored]),
+      })
+      .execute();
+    const id = (await get('/live', {})).json().series[0].id as string;
+    const r = await get('/series', { id });
+    expect(r.statusCode, r.body).toBe(200);
+    const b = r.json();
+    expect(b.id).toBe(id);
+    expect(b.step).toBe(60);
+    expect(b.values.slice(0, 2)).toEqual([0.2, 0.3]);
+    expect(b.values.length).toBe(61);
+    expect(asked.some((u) => u.includes('query_range'))).toBe(true);
+    expect((await get('/series', { id: '0123456789abcdef' })).statusCode).toBe(404);
   });
 });

@@ -266,6 +266,7 @@ export type WhatChangedChange = WhatChangedStory['changes'][number];
 export type WhatChangedClause = WhatChangedStory['clauses'][number];
 export type WhatChangedLive = JsonBody<Responses<'/api/v1/what-changed/live', 'get'>[200]>;
 export type WhatChangedRecent = JsonBody<Responses<'/api/v1/what-changed/recent', 'get'>[200]>;
+export type WhatChangedSeries = JsonBody<Responses<'/api/v1/what-changed/series', 'get'>[200]>;
 /** The learning week as data (ADR-216): the day, the hours of the week learned, the series. */
 export type WhatChangedLearning = WhatChanged['learning'];
 // The agents and their update command (ADR-227).

@@ -230,6 +230,29 @@ function idsOf(o: ObjectView, map: MapRead): Set<string> {
 }
 
 /**
+ * The calls the service map has between the story's things (1.10.0): caller → callee, by row
+ * id, for each pair of rows whose things the map joins. "backend calls postgres" is said only
+ * from these; a shared node or server is no call.
+ */
+export function callsBetween(
+  rows: { id: string; object: ObjectView }[],
+  map: MapRead | null,
+): { from: string; to: string }[] {
+  if (!map || !map.edges.length) return [];
+  const ids = rows.map((r) => ({ id: r.id, map: idsOf(r.object, map) }));
+  const out: { from: string; to: string }[] = [];
+  for (const a of ids) {
+    if (!a.map.size) continue;
+    for (const b of ids) {
+      if (a === b || !b.map.size) continue;
+      if (map.edges.some((e) => a.map.has(e.source) && b.map.has(e.target)))
+        out.push({ from: a.id, to: b.id });
+    }
+  }
+  return out;
+}
+
+/**
  * Related (ADR-231): calls between them on the service map (either way), or the same server,
  * or (Kubernetes) a node both run pods on, or a node and a workload on it.
  */

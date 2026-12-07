@@ -18335,6 +18335,21 @@ export interface paths {
                   step: number;
                   values: (number | null)[];
                 }[];
+                /** @description Calls on the service map between the things of two rows (1.10.0), caller to callee; a shared node or server is not a call */
+                calls: {
+                  /** @description The caller's row id */
+                  from: string;
+                  /** @description The callee's row id */
+                  to: string;
+                }[];
+                /** @description The open "Unusual for this hour" alerts of the rows (ADR-200) */
+                alerts: {
+                  rowId: string;
+                  /** Format: uuid */
+                  id: string;
+                  /** Format: date-time */
+                  startedAt: string;
+                }[];
               } | null;
               /** @description What changed in the chart's range: its markers (rollouts, scaling, image changes, service starts and restarts, scheduled runs) */
               changes: {
@@ -18626,6 +18641,115 @@ export interface paths {
                   };
                 } | null;
               }[];
+              /** @description Every episode of the 7 days (1.10.0), oldest first: the quiet page's week strip */
+              marks: {
+                /** Format: date-time */
+                from: string;
+                to: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/what-changed/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One metric of What changed, minute by minute
+     * @description One series of the live read (its `id` from GET /what-changed/live) minute by minute over the last hour (at most 6 hours with `minutes`), for the opened metric's chart (1.10.0). 404 when the series isn't in the worker's last minute. Pro: 403 `pro-feature` for Cloud orgs without it; Community answers 404.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+          id: string;
+          minutes?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              id: string;
+              /** Format: date-time */
+              from: string;
+              step: number;
+              values: (number | null)[];
             };
           };
         };

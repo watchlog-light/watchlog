@@ -30,12 +30,17 @@ import { parseSubject } from '../causes/subject.js';
 import { extraQueries, INTEGRATION_KEYS, queriesFor, seriesHash, subjectOf } from './keys.js';
 import { causeSubjectOf, oncePerSeries, sortRows, type ClusterKind, type RowView } from './read.js';
 import type { OwnParts } from './live.js';
-import { readChanges, relatedBy, workloadNodes, type MapRead } from './story-read.js';
+import { anomalyFingerprint } from './alerts.js';
+import { callsBetween, readChanges, relatedBy, workloadNodes, type MapRead } from './story-read.js';
 
 /** Sparklines at most per story (the chain's series and the next ones). */
 export const SPARKS_MAX = 8;
-/** A sparkline's minutes before the series left its band and after the episode. */
-const SPARK_PAD_MS = 10 * 60_000;
+/**
+ * The sparklines' shared clock (1.10.0): from 30 minutes before the first move to 5 minutes
+ * after the episode (or now), as "Changed around then" reads.
+ */
+const SPARK_BEFORE_MS = 30 * 60_000;
+const SPARK_AFTER_MS = 5 * 60_000;
 const SPARK_STEP_S = 60;
 
 export interface ChangeView {
@@ -75,6 +80,10 @@ export interface StoryView {
   changes: ChangeView[];
   rows: RowView[];
   spark: { rowId: string; from: string; step: number; values: (number | null)[] }[];
+  /** Calls on the service map between the rows' things, caller → callee (by row id). */
+  calls: { from: string; to: string }[];
+  /** The open "Unusual for this hour" alerts of the rows (ADR-200). */
+  alerts: { rowId: string; id: string; startedAt: string }[];
 }
 
 export const storyRow = (r: RowView): StoryRow => ({
@@ -118,7 +127,7 @@ async function relatedFor(
   deps: StoryDeps,
   cluster: StoryCluster,
   rangeS: number,
-): Promise<Related> {
+): Promise<{ related: Related; map: MapRead | null }> {
   let map: MapRead | null = null;
   try {
     map = await deps.reader.get<MapRead>(`/clusters/${cluster.id}/service-map`, {
@@ -129,14 +138,38 @@ async function relatedFor(
   }
   const nodes =
     cluster.kind === 'kubernetes' ? await workloadNodes(deps.db, cluster.id) : new Map();
-  return relatedBy(cluster.kind, map, nodes);
+  return { related: relatedBy(cluster.kind, map, nodes), map };
+}
+
+/** The open anomaly alerts of the story's rows, by their fingerprint (ADR-200). */
+async function openAlerts(
+  db: Database,
+  orgId: string,
+  clusterId: string,
+  rows: RowView[],
+): Promise<StoryView['alerts']> {
+  if (!rows.length) return [];
+  const byPrint = new Map(rows.map((r) => [anomalyFingerprint(r.key, r.subject), r.id]));
+  const open = await db
+    .selectFrom('alert_states')
+    .select(['id', 'fingerprint', 'started_at'])
+    .where('org_id', '=', orgId)
+    .where('cluster_id', '=', clusterId)
+    .where('state', '<>', 'resolved')
+    .where('fingerprint', 'in', [...byPrint.keys()])
+    .execute();
+  return open.map((a) => ({
+    rowId: byPrint.get(a.fingerprint)!,
+    id: a.id,
+    startedAt: a.started_at.toISOString(),
+  }));
 }
 
 /** Each sparkline's minutes, one query per metric key. */
 async function sparks(
-  deps: StoryDeps,
-  cluster: StoryCluster,
-  rows: RowView[],
+  deps: Pick<StoryDeps, 'db' | 'victoria' | 'log'>,
+  cluster: Pick<StoryCluster, 'id' | 'kind' | 'scope'>,
+  rows: Pick<RowView, 'id' | 'key' | 'subject'>[],
   fromMs: number,
   toMs: number,
 ): Promise<StoryView['spark']> {
@@ -176,6 +209,18 @@ async function sparks(
   return out;
 }
 
+/** One series' minutes (the opened metric's chart, 1.10.0); null when it can't be read. */
+export async function seriesMinutes(
+  deps: Pick<StoryDeps, 'db' | 'victoria' | 'log'>,
+  cluster: Pick<StoryCluster, 'id' | 'kind' | 'scope'>,
+  series: { id: string; key: string; subject: Record<string, string> },
+  fromMs: number,
+  toMs: number,
+): Promise<StoryView['spark'][number] | null> {
+  const [s] = await sparks(deps, cluster, [series], fromMs, toMs);
+  return s ?? null;
+}
+
 export interface BuiltStory {
   episodes: EpisodeView[];
   episode: number;
@@ -207,7 +252,7 @@ export async function buildStory(
   const rows = sortRows(oncePerSeries(all.filter((r) => ids.has(r.id))), 'first');
   const srows = rows.map(storyRow);
   const end = ep.to ?? nowMs;
-  const [changes, related] = await Promise.all([
+  const [changes, { related, map }, alerts] = await Promise.all([
     readChanges(
       deps.db,
       cluster.id,
@@ -216,6 +261,7 @@ export async function buildStory(
       cluster.own ?? null,
     ),
     relatedFor(deps, cluster, Math.ceil((end - ep.from) / 1000) + 3600),
+    openAlerts(deps.db, orgId, cluster.id, rows),
   ]);
   const first = srows[0]!;
   const change = linkedChange(first, changes, related);
@@ -246,8 +292,8 @@ export async function buildStory(
     deps,
     cluster,
     rows.filter((r) => shownIds.has(r.id)).slice(0, SPARKS_MAX),
-    ep.from - SPARK_PAD_MS,
-    Math.min(end + SPARK_PAD_MS, nowMs),
+    ep.from - SPARK_BEFORE_MS,
+    Math.min(end + SPARK_AFTER_MS, nowMs),
   );
   return {
     ...base,
@@ -273,6 +319,8 @@ export async function buildStory(
       changes: changesAround(changes, ep, nowMs).map(changeView),
       rows,
       spark,
+      calls: callsBetween(rows, map),
+      alerts,
     },
   };
 }

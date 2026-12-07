@@ -32,8 +32,16 @@ import { clusterForOrg } from '../clusters/service.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import type { VictoriaQueryClient } from '../../lib/victoria.js';
 import { proAccess, sendProRefusal } from '../license/pro.js';
-import { isOwnSeries, liveView, ownParts } from './live.js';
-import { buildStory, changeView, recentEpisodes, type BuiltStory } from './story-build.js';
+import { isOwnSeries, liveEntryById, liveView, ownParts } from './live.js';
+import {
+  buildStory,
+  changeView,
+  recentEpisodes,
+  seriesMinutes,
+  storyRow,
+  type BuiltStory,
+} from './story-build.js';
+import { episodesOf } from '../causes/story.js';
 import { readChanges } from './story-read.js';
 import { composeMap } from './exclusion.js';
 import { BREAKDOWN_KEYS, learningOf } from './learning.js';
@@ -54,6 +62,8 @@ const DateTime = Type.String({ format: 'date-time' });
 /** The quiet page's last days, and the episodes it shows at most. */
 const RECENT_DAYS = 7;
 const RECENT_MAX = 5;
+/** The week strip's episodes at most. */
+const MARKS_MAX = 500;
 const Opt = <T extends Parameters<typeof Type.Optional>[0]>(t: T) => Type.Optional(t);
 
 export const ObjectSchema = Type.Object({
@@ -266,6 +276,24 @@ export const StorySchema = Type.Object(
         values: Type.Array(Type.Union([Type.Number(), Type.Null()])),
       }),
       { maxItems: 8 },
+    ),
+    calls: Type.Array(
+      Type.Object({
+        from: Type.String({ description: "The caller's row id" }),
+        to: Type.String({ description: "The callee's row id" }),
+      }),
+      {
+        description:
+          'Calls on the service map between the things of two rows (1.10.0), caller to callee; a shared node or server is not a call',
+      },
+    ),
+    alerts: Type.Array(
+      Type.Object({
+        rowId: Type.String(),
+        id: Type.String({ format: 'uuid' }),
+        startedAt: DateTime,
+      }),
+      { description: 'The open "Unusual for this hour" alerts of the rows (ADR-200)' },
     ),
   },
   { description: 'The selected episode told (ADR-231); null when the window has none' },
@@ -597,6 +625,14 @@ export const whatChangedRoutes: FastifyPluginAsyncTypebox<{
               }),
               { maxItems: RECENT_MAX },
             ),
+            marks: Type.Array(
+              Type.Object({ from: DateTime, to: Type.Union([DateTime, Type.Null()]) }),
+              {
+                maxItems: MARKS_MAX,
+                description:
+                  "Every episode of the 7 days (1.10.0), oldest first: the quiet page's week strip",
+              },
+            ),
           }),
           401: ProblemSchema,
           403: ProblemSchema,
@@ -646,7 +682,64 @@ export const whatChangedRoutes: FastifyPluginAsyncTypebox<{
         nowMs,
         RECENT_MAX,
       );
-      return { episodes };
+      const marks = episodesOf(rows.map(storyRow), nowMs)
+        .slice(-MARKS_MAX)
+        .map((e) => ({
+          from: new Date(e.from).toISOString(),
+          to: e.to === null ? null : new Date(e.to).toISOString(),
+        }));
+      return { episodes, marks };
+    },
+  );
+
+  app.get(
+    '/what-changed/series',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'One metric of What changed, minute by minute',
+        description:
+          "One series of the live read (its `id` from GET /what-changed/live) minute by minute over the last hour (at most 6 hours with `minutes`), for the opened metric's chart (1.10.0). 404 when the series isn't in the worker's last minute. Pro: 403 `pro-feature` for Cloud orgs without it; Community answers 404.",
+        tags: ['what-changed'],
+        querystring: Type.Object({
+          cluster: Type.String({ format: 'uuid' }),
+          id: Type.String({ pattern: '^[0-9a-f]{16}$' }),
+          minutes: Type.Optional(Type.Integer({ minimum: 10, maximum: 360 })),
+        }),
+        response: {
+          200: Type.Object({
+            id: Type.String(),
+            from: DateTime,
+            step: Type.Integer(),
+            values: Type.Array(Type.Union([Type.Number(), Type.Null()])),
+          }),
+          401: ProblemSchema,
+          403: ProblemSchema,
+          404: ProblemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const g = await gate(request, reply, request.query.cluster);
+      if (!g) return reply;
+      const row = await db
+        .selectFrom('anomaly_live')
+        .select(['series'])
+        .where('org_id', '=', g.orgId)
+        .where('cluster_id', '=', g.row.id)
+        .executeTakeFirst();
+      const e = row ? liveEntryById(row.series, request.query.id) : null;
+      if (!e) return sendProblem(reply, 404, 'Metric not found');
+      const nowMs = now();
+      const s = await seriesMinutes(
+        { db, victoria, log: request.log },
+        { id: g.row.id, kind: g.kind, scope: g.row.scope },
+        { id: request.query.id, key: e.key, subject: e.subject },
+        nowMs - (request.query.minutes ?? 60) * 60_000,
+        nowMs,
+      );
+      if (!s) return sendProblem(reply, 404, 'Metric not found');
+      return { id: request.query.id, from: s.from, step: s.step, values: s.values };
     },
   );
 

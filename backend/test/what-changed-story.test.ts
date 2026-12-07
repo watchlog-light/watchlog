@@ -19,7 +19,7 @@ import {
   type StoryRow,
 } from '../src/modules/causes/story.js';
 import { isOwnChange, isOwnPod, isOwnSeries, stateOf } from '../src/modules/anomaly/live.js';
-import { markerTarget, relatedBy } from '../src/modules/anomaly/story-read.js';
+import { callsBetween, markerTarget, relatedBy } from '../src/modules/anomaly/story-read.js';
 
 const T0 = Date.UTC(2026, 10, 22, 14, 31);
 const MIN = 60_000;
@@ -330,6 +330,40 @@ describe('the reads’ pure parts', () => {
       name: 'shop-api-1',
     });
     expect(markerTarget('Node/k3d-0')).toEqual({ kind: 'Node', name: 'k3d-0' });
+  });
+
+  it('calls between the rows: caller to callee from the map only, never a shared node', () => {
+    const map = {
+      nodes: [
+        { id: 'w:shop/Deployment/backend', name: 'backend', namespace: 'shop' },
+        { id: 'w:shop/StatefulSet/postgres', name: 'postgres', namespace: 'shop' },
+        { id: 'w:shop/Deployment/api', name: 'api', namespace: 'shop' },
+      ],
+      edges: [
+        { source: 'w:shop/Deployment/backend', target: 'w:shop/StatefulSet/postgres' },
+        { source: 'w:shop/Deployment/api', target: 'w:shop/Deployment/backend' },
+      ],
+    };
+    const rows = [
+      { id: 'r1', object: backend },
+      { id: 'r2', object: postgres },
+      { id: 'r3', object: api },
+    ];
+    expect(callsBetween(rows, map)).toEqual([
+      { from: 'r1', to: 'r2' },
+      { from: 'r3', to: 'r1' },
+    ]);
+    expect(callsBetween(rows, null)).toEqual([]);
+    // A fleet: two services on one server share it, but don't call each other.
+    expect(
+      callsBetween(
+        [
+          { id: 'a', object: { kind: 'workload', name: 'nginx.service', host: 'web-1' } },
+          { id: 'b', object: { kind: 'workload', name: 'php-fpm.service', host: 'web-1' } },
+        ],
+        { nodes: [], edges: [] },
+      ),
+    ).toEqual([]);
   });
 
   it('related: calls on the map either way, a shared server, a shared node', () => {

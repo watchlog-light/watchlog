@@ -17366,7 +17366,9 @@
                             "checks",
                             "changes",
                             "rows",
-                            "spark"
+                            "spark",
+                            "calls",
+                            "alerts"
                           ],
                           "properties": {
                             "clauses": {
@@ -17773,6 +17775,34 @@
                                 }
                               },
                               "maxItems": 8
+                            },
+                            "calls": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["from", "to"],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "description": "The caller's row id"
+                                  },
+                                  "to": { "type": "string", "description": "The callee's row id" }
+                                }
+                              },
+                              "description": "Calls on the service map between the things of two rows (1.10.0), caller to callee; a shared node or server is not a call"
+                            },
+                            "alerts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["rowId", "id", "startedAt"],
+                                "properties": {
+                                  "rowId": { "type": "string" },
+                                  "id": { "type": "string", "format": "uuid" },
+                                  "startedAt": { "type": "string", "format": "date-time" }
+                                }
+                              },
+                              "description": "The open \"Unusual for this hour\" alerts of the rows (ADR-200)"
                             }
                           },
                           "description": "The selected episode told (ADR-231); null when the window has none"

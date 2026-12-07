@@ -218,6 +218,16 @@ export function liveView(
   return { scoredAt: row.scored_at.toISOString(), learning: row.learning, series };
 }
 
+/** One stored series of the live row by its short id (GET /what-changed/series). */
+export function liveEntryById(series: unknown, id: string): LiveEntry | null {
+  const list = Array.isArray(series) ? series : [];
+  for (const raw of list) {
+    const e = fromStored(raw);
+    if (e && seriesHash(e.key, subjectOf(e.subject)).toString('hex').slice(0, 16) === id) return e;
+  }
+  return null;
+}
+
 /** The worker's write: the cluster's row, replaced. */
 export async function writeLive(
   db: Database,

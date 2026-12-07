@@ -53943,7 +53943,9 @@
                             "checks",
                             "changes",
                             "rows",
-                            "spark"
+                            "spark",
+                            "calls",
+                            "alerts"
                           ],
                           "properties": {
                             "clauses": {
@@ -54717,6 +54719,45 @@
                                 }
                               },
                               "maxItems": 8
+                            },
+                            "calls": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["from", "to"],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "description": "The caller's row id"
+                                  },
+                                  "to": {
+                                    "type": "string",
+                                    "description": "The callee's row id"
+                                  }
+                                }
+                              },
+                              "description": "Calls on the service map between the things of two rows (1.10.0), caller to callee; a shared node or server is not a call"
+                            },
+                            "alerts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["rowId", "id", "startedAt"],
+                                "properties": {
+                                  "rowId": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "startedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                }
+                              },
+                              "description": "The open \"Unusual for this hour\" alerts of the rows (ADR-200)"
                             }
                           },
                           "description": "The selected episode told (ADR-231); null when the window has none"
@@ -55347,7 +55388,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["episodes"],
+                  "required": ["episodes", "marks"],
                   "properties": {
                     "episodes": {
                       "type": "array",
@@ -55438,6 +55479,218 @@
                         }
                       },
                       "maxItems": 5
+                    },
+                    "marks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["from", "to"],
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 500,
+                      "description": "Every episode of the 7 days (1.10.0), oldest first: the quiet page's week strip"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/what-changed/series": {
+      "get": {
+        "summary": "One metric of What changed, minute by minute",
+        "tags": ["what-changed"],
+        "description": "One series of the live read (its `id` from GET /what-changed/live) minute by minute over the last hour (at most 6 hours with `minutes`), for the opened metric's chart (1.10.0). 404 when the series isn't in the worker's last minute. Pro: 403 `pro-feature` for Cloud orgs without it; Community answers 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 360
+            },
+            "in": "query",
+            "name": "minutes",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "from", "step", "values"],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "step": {
+                      "type": "integer"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     }
                   }
                 }
