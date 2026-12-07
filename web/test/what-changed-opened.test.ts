@@ -241,6 +241,14 @@ describe('the sentence', () => {
     expect(openedSentence(edge, tr, NOW).text).toContain(
       "backend's connections to postgres is usually 2 to 4/s. Since 14:31 it has been about 20/s: 5× usual.",
     );
+    // To zero, and back inside the band while it still lasts: no "÷999+", no "÷0".
+    const gone = { ...edge, value: 0 };
+    expect(openedSentence(gone, tr, NOW).text).toContain(
+      'Since 14:31 it has been at 0/s, outside that range.',
+    );
+    expect(openedSentence(gone, tr, NOW).text).not.toContain('÷');
+    const back = { ...edge, value: 3 };
+    expect(openedSentence(back, tr, NOW).text).not.toMatch(/÷|×/);
     const near = { ...SERVICE_MEMORY, state: 'near' as const, value: 299 * MiB };
     expect(openedSentence(near, tr, NOW).text).toContain(
       'It is using 299 MiB now: near the edge of its usual range.',

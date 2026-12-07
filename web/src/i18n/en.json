@@ -5606,14 +5606,16 @@
         "requests": "Since {since} it has been getting about {value}: {factor} usual.",
         "errors": "Since {since} about {value} of them have been failing: {factor} usual.",
         "other": "Since {since} it has been about {value}: {factor} usual.",
-        "noValue": "Since {since} it has been outside that range."
+        "noValue": "Since {since} it has been outside that range.",
+        "bare": "Since {since} it has been at {value}, outside that range."
       },
       "ended": {
         "uses": "From {since} to {until} it used {value} at its furthest: {factor} usual.",
         "p95": "From {since} to {until} it answered in {value} at its furthest: {factor} usual.",
         "requests": "From {since} to {until} it got {value} at its furthest: {factor} usual.",
         "errors": "From {since} to {until} as many as {value} of them failed: {factor} usual.",
-        "other": "From {since} to {until} it was {value} at its furthest: {factor} usual."
+        "other": "From {since} to {until} it was {value} at its furthest: {factor} usual.",
+        "bare": "From {since} to {until} it was outside that range, at {value} at its furthest."
       },
       "inside": {
         "uses": "It is using {value} now: {tail}.",

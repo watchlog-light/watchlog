@@ -139,7 +139,7 @@ const shown = computed(() => {
     <button
       v-if="changes.length > SHOWN"
       type="button"
-      class="w-full border-t border-page-hairline px-5 py-2.5 text-left text-13 font-medium text-page-body hover:bg-page-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-page-text"
+      class="w-full border-t border-page-hairline px-5 py-2.5 text-left max-md:min-h-11 text-13 font-medium text-page-body hover:bg-page-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-page-text"
       :aria-expanded="showAll"
       data-testid="wc-around-more"
       @click="showAll = !showAll"

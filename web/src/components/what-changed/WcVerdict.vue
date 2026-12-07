@@ -229,7 +229,7 @@ const goto = (i: number) => {
           <button
             v-if="hasCause || ran.length > 0"
             type="button"
-            class="app-cta min-h-9.5 px-4 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+            class="app-cta min-h-9.5 px-4 max-md:min-h-11 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text"
             data-testid="wc-verdict-evidence"
             @click="emit('evidence')"
           >

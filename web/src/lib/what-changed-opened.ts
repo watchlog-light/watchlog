@@ -281,11 +281,15 @@ export function openedSentence(
     return joined(parts);
   }
   const factor: Part = { text: multipleText(value!, low, high), tone: 'factor' };
+  // At zero no multiple says it ("÷999+"); back inside the band (a row lasts until 10 minutes
+  // inside) none is true: the sentence says only where it was.
+  const bare = (value! <= 0 && low > 0) || (value! >= low && value! <= high);
+  const said = bare ? 'bare' : kind;
   if (tone === 'back') {
     const until = hhmm(m.until ?? new Date(nowMs).toISOString(), locale);
-    parts.push(...marked(tr, `${K}.ended.${kind}`, { since, until }, { value: amount, factor }));
+    parts.push(...marked(tr, `${K}.ended.${said}`, { since, until }, { value: amount, factor }));
   } else {
-    parts.push(...marked(tr, `${K}.outside.${kind}`, { since }, { value: amount, factor }));
+    parts.push(...marked(tr, `${K}.outside.${said}`, { since }, { value: amount, factor }));
   }
   return joined(parts);
 }
