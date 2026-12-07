@@ -8,6 +8,7 @@ import {
   groupByRule,
   joinByCause,
   rowOf,
+  stepSubject,
   tileRow,
   unitsOf,
   type Alert,
@@ -181,9 +182,26 @@ describe('grouping', () => {
     expect(
       joinByCause([
         { units: [u1!], cause },
-        { units: [u2!], cause: { ...cause, likely: { ...cause.likely!, code: 'other' } } },
+        {
+          units: [u2!],
+          cause: {
+            ...cause,
+            likely: {
+              ...cause.likely!,
+              code: 'other',
+              headline: { code: 'y', facts: {} } as never,
+            },
+          },
+        },
       ]),
     ).toHaveLength(2);
+    // Another cause with the same sentence (a unit crash-looping and failed): one problem.
+    expect(
+      joinByCause([
+        { units: [u1!], cause },
+        { units: [u2!], cause: { ...cause, likely: { ...cause.likely!, rule: 'unit-failed' } } },
+      ]),
+    ).toHaveLength(1);
   });
 });
 
@@ -203,6 +221,20 @@ describe('subjects from labels', () => {
       type: 'Deployment',
     });
     expect(s(K8S, { node: 'n1' })).toMatchObject({ kind: 'node', name: 'n1' });
+    // A fleet's workload as a server cause's step: the unit on its server.
+    expect(
+      stepSubject(
+        {
+          kind: 'host',
+          ref: 'web-01',
+          name: 'invoices.service',
+          platform: 'server',
+          host: 'web-01',
+        },
+        SRV,
+        ctx,
+      ),
+    ).toMatchObject({ kind: 'unit', name: 'invoices.service', namespace: 'web-01' });
     // A network device (Pro's access points, the demo's overlapping Wi-Fi).
     expect(s(K8S, { device: 'ap-warehouse', device_id: 'd1', other: 'ap-office' })).toMatchObject({
       kind: 'device',

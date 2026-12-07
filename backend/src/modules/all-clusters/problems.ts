@@ -108,21 +108,36 @@ export function groupByRule(units: Unit[]): Group[] {
   return out;
 }
 
-/** (a): groups with the same likely cause in the same cluster or fleet are joined. */
+/** A sentence's identity: its code and facts, the facts in a stable order. */
+const sentenceKey = (h: { code: string; facts?: Record<string, unknown> }) =>
+  JSON.stringify([h.code, Object.entries(h.facts ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
+
+/**
+ * (a): groups with the same likely cause in the same cluster or fleet are joined: the same
+ * cause (rule, code and subject), or the same sentence (its headline's code and facts), as two
+ * alerts of one failing unit ("fails since its last change", crash-looping and failed) read.
+ */
 export function joinByCause(groups: Group[]): Group[] {
   const out: Group[] = [];
   const at = new Map<string, Group>();
   for (const g of groups) {
     const l = g.cause?.likely;
-    const key = l
-      ? `${g.units[0]!.cluster.id}\u0000${l.rule}\u0000${l.code}\u0000${l.subject}`
-      : null;
+    const c = g.units[0]!.cluster.id;
+    const keys = l
+      ? [
+          `${c}\u0000cause\u0000${l.rule}\u0000${l.code}\u0000${l.subject}`,
+          ...(l.headline ? [`${c}\u0000sentence\u0000${sentenceKey(l.headline)}`] : []),
+        ]
+      : [];
+    const key = keys.find((k) => at.has(k)) ?? keys[0] ?? null;
     const into = key ? at.get(key) : undefined;
-    if (into) into.units.push(...g.units);
-    else {
+    if (into) {
+      into.units.push(...g.units);
+      for (const k of keys) if (!at.has(k)) at.set(k, into);
+    } else {
       const n: Group = { units: [...g.units], ...(g.cause ? { cause: g.cause } : {}) };
       out.push(n);
-      if (key) at.set(key, n);
+      for (const k of keys) at.set(k, n);
     }
   }
   return out;
@@ -232,6 +247,15 @@ export function stepSubject(
     case 'node':
       return subj(cluster.kind === 'server' ? 'server' : 'node', o.name, cluster);
     case 'host':
+      // A fleet's workload on its host (the server causes' step): its name is the workload's,
+      // its ref the server's. A systemd unit by its suffix, else a process group.
+      if (o.name !== o.ref && o.name !== o.host)
+        return subj(
+          /\.(service|timer|socket|mount|path|target)$/.test(o.name) ? 'unit' : 'group',
+          o.name,
+          cluster,
+          { namespace: o.host ?? o.ref },
+        );
       return subj('server', o.name, cluster);
     default:
       return null;
