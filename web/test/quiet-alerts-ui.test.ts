@@ -294,7 +294,7 @@ describe('the rule editor, the channel row and ?silence=1', () => {
       [`PATCH /api/v1/alert-rules/${RULE.id}`]: { status: 200, body: RULE },
     });
     const { default: RuleDrawer } = await import('@/components/alerts/RuleDrawer.vue');
-    await mountIt(RuleDrawer, '/alerts?view=rules', {
+    const w = await mountIt(RuleDrawer, '/alerts?view=rules', {
       open: true,
       rule: RULE,
       channels: [],
@@ -312,6 +312,8 @@ describe('the rule editor, the channel row and ?silence=1', () => {
       reminder: 'never',
       renotifySeconds: 0,
     });
+    // Unmounted, so its preview timer can't fire into a later test's fetch.
+    w.unmount();
   });
 
   it("editing a threshold keeps the rule's resolve level (ADR-270); one past it is dropped", async () => {
