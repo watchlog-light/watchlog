@@ -4,6 +4,7 @@
 // whole org, and metrics one VictoriaMetrics query per metric grouped by `cluster_id`
 // (clustersForOrg's scope), so the answer costs the same for 2 clusters or 50.
 import { updateAvailable } from '../clusters/agent-update.js';
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { OrgQueriesBusy } from '../../lib/org-queries.js';
 import type { QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
@@ -38,8 +39,6 @@ import {
   groupByRule,
   groupOrder,
   headOf,
-  integrationCert,
-  isIntegrationCert,
   joinByCause,
   rowOf,
   subjectKey,
@@ -630,7 +629,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       const a = alertById.get(m.id);
       if (!a) continue;
       const subjects = [alertSubject(a, m.cluster, ctx)];
-      if (isIntegrationCert(a)) subjects.push(integrationCert(a, m.cluster, ctx));
+      // Two access points that overlap: both are the problem's.
+      if (a.labels.device && a.labels.other)
+        subjects.push({ ...subjects[0]!, name: a.labels.other, id: null });
       for (const s of subjects) {
         if (!s) continue;
         const hits = hitsOf.get(m.cluster.id) ?? new Map();
@@ -720,6 +721,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       ])
     : [[], []];
   const certsOf = byCluster(certRows);
+  const apsOf = byCluster(ids.length ? await accessPoints(db, ids) : []);
   const jobsOf = byCluster(jobRows);
   const failingJobs = jobRows
     .filter((j) => j.state === 'failed')
@@ -788,8 +790,15 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
         hits,
         is('job'),
       ),
-      // Access points are Pro's network devices (ee): not read from here.
-      wifi: null,
+      // Access points are Pro's network devices: only where the Enterprise module stores some.
+      wifi: (apsOf.get(r.id) ?? []).length
+        ? tileRow(
+            apsOf.get(r.id)!.map((d) => sub('device', d.name, { id: d.id, type: 'ap' })),
+            hits,
+            // Only the access points: a switch's alert has no tile in this row.
+            (s) => s.kind === 'device' && apsOf.get(r.id)!.some((d) => d.name === s.name),
+          )
+        : null,
       certificates: tileRow(
         (certsOf.get(r.id) ?? []).map((x) =>
           sub('certificate', x.names[0] || x.subject || x.cert_id, {
@@ -1212,4 +1221,24 @@ async function kubeletVersions(db: Database, clusterIds: string[]): Promise<Map<
     if (v) out.set(r.cluster_id, v.replace(/^v/, '').replace(/^(\d+\.\d+).*$/, '$1'));
   }
   return out;
+}
+
+/**
+ * The access points of these clusters and fleets (Pro's network devices, ADR-234), or none
+ * when the Enterprise module's table isn't there (Community): read by name, so the open
+ * backend imports nothing from it.
+ */
+async function accessPoints(
+  db: Database,
+  clusterIds: string[],
+): Promise<{ cluster_id: string; id: string; name: string }[]> {
+  const there = await sql<{ t: string | null }>`select to_regclass('network_devices')::text as t`
+    .execute(db)
+    .catch(() => ({ rows: [{ t: null }] }));
+  if (!there.rows[0]?.t) return [];
+  const r = await sql<{ cluster_id: string; id: string; name: string }>`
+    select cluster_id, id::text as id, name from network_devices
+    where kind in ('ap', 'managed_ap') and removed_at is null
+      and cluster_id = any(${clusterIds}::uuid[])`.execute(db);
+  return r.rows;
 }

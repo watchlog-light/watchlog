@@ -4,7 +4,8 @@
 //   (a) the same likely cause (rule, code and subject, in the same cluster or fleet), or
 //   (b) the same alert rule (its default key, or the rule itself for a custom rule) in the
 //       same cluster or fleet: two OOM-killed workloads, two missed timers, both nodes above
-//       their memory line.
+//       their memory line; an application's alerts are one problem, since its page writes one
+//       probable-cause sentence for it (the two PostgreSQL alerts of one lock).
 // The summary groups by (b) first; the route works out the likely cause of each group's head;
 // groups whose likely cause is the same are then joined. Object findings with no alert are no
 // problem here, so "N alerts, grouped by cause into M problems" adds up. The page, the API and
@@ -90,7 +91,11 @@ export function groupByRule(units: Unit[]): Group[] {
   const out: Group[] = [];
   const at = new Map<string, Group>();
   for (const u of units) {
-    const rule = ruleOf({ ruleKey: u.alerts[0]!.ruleKey, ruleId: u.alerts[0]!.ruleId });
+    const first = u.alerts[0]!;
+    // An application's alerts share its probable-cause sentence (its page's "Right now"): one
+    // problem per application, whatever the rules. Its certificate is a thing of its own.
+    const app = first.labels.service && !isIntegrationCert(first) ? first.labels.service : null;
+    const rule = app ? `app:${app}` : ruleOf({ ruleKey: first.ruleKey, ruleId: first.ruleId });
     const key = rule ? `${u.cluster.id}\u0000${rule}` : null;
     const g = key ? at.get(key) : undefined;
     if (g) g.units.push(u);
@@ -242,7 +247,11 @@ export function alertSubject(a: Alert, cluster: ClusterRef, ctx: SubjectContext)
   const l = a.labels;
   const d = a.details ?? {};
   const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  if (isIntegrationCert(a)) return integrationCert(a, cluster, ctx);
   if (l.service) return application(l.service, cluster, ctx);
+  // A network device (Pro): the device the alert names.
+  if (l.device_id || l.device)
+    return subj('device', l.device || l.device_id!, cluster, { id: l.device_id ?? null });
   if (a.ruleKey?.startsWith('cert.') || l.certificate)
     return subj('certificate', l.certificate || str(d.certId) || 'certificate', cluster, {
       id: str(d.certId),
@@ -279,12 +288,13 @@ export function alertSubject(a: Alert, cluster: ClusterRef, ctx: SubjectContext)
 /** An integration certificate alert's certificate: a tile of its own. */
 export function integrationCert(a: Alert, cluster: ClusterRef, ctx: SubjectContext): Subject {
   const app = application(a.labels.service!, cluster, ctx);
-  const name = a.labels.tls_host || a.labels.cn || `${app.name} certificate`;
+  const name = a.labels.tls_host || a.labels.cn || `${app.type ?? app.name} certificate`;
   return subj('certificate', name, cluster, { type: app.type });
 }
 
 /** One key per thing: what a tile and an alert agree on. */
 export function subjectKey(s: Subject): string {
+  if (s.kind === 'device') return `${s.cluster.id}:device:${s.name}`;
   if ((s.kind === 'application' || s.kind === 'certificate' || s.kind === 'job') && s.id)
     return `${s.cluster.id}:${s.kind}#${s.id}`;
   const ns = s.kind === 'workload' ? `${s.namespace ?? ''}/` : '';

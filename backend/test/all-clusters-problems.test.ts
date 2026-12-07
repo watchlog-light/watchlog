@@ -128,7 +128,9 @@ describe('grouping', () => {
     const groups = groupByRule(
       unitsOf(SRV, [item(conns, 'connections'), item(slow, 'slow queries')], [conns, slow]),
     );
-    expect(groups).toHaveLength(2); // two custom rules
+    // One application, one "Right now" sentence: one problem, whatever the rules (1.9.0).
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.units).toHaveLength(2);
     const cause: Explained = {
       state: 'likely',
       possible: [],
@@ -152,7 +154,6 @@ describe('grouping', () => {
       ],
     };
     groups[0]!.cause = cause;
-    groups[1]!.cause = cause;
     const joined = joinByCause(groups);
     expect(joined).toHaveLength(1);
     const row = rowOf(joined[0]!, ctx);
@@ -169,9 +170,20 @@ describe('grouping', () => {
       'application:orders-db',
       'server:pg-02',
     ]);
-    // A different cause stays apart.
-    groups[1]!.cause = { ...cause, likely: { ...cause.likely!, code: 'other' } };
-    expect(joinByCause(groups)).toHaveLength(2);
+    // Two groups with the same likely cause join; a different cause stays apart.
+    const [u1, u2] = groups[0]!.units;
+    expect(
+      joinByCause([
+        { units: [u1!], cause },
+        { units: [u2!], cause },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      joinByCause([
+        { units: [u1!], cause },
+        { units: [u2!], cause: { ...cause, likely: { ...cause.likely!, code: 'other' } } },
+      ]),
+    ).toHaveLength(2);
   });
 });
 
@@ -191,6 +203,12 @@ describe('subjects from labels', () => {
       type: 'Deployment',
     });
     expect(s(K8S, { node: 'n1' })).toMatchObject({ kind: 'node', name: 'n1' });
+    // A network device (Pro's access points, the demo's overlapping Wi-Fi).
+    expect(s(K8S, { device: 'ap-warehouse', device_id: 'd1', other: 'ap-office' })).toMatchObject({
+      kind: 'device',
+      name: 'ap-warehouse',
+      id: 'd1',
+    });
     expect(s(SRV, { node: 'h1', unit: 'a.service' })).toMatchObject({
       kind: 'unit',
       name: 'a.service',

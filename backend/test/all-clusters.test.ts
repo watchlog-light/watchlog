@@ -1083,14 +1083,15 @@ describe('tiles (1.9.0)', () => {
     ]);
     expect(row.certificates).toEqual({ total: 1, expiring: 1 });
     expect(a.certificatesExpiring.count).toBe(1);
-    // Its application: a tile with the integration's id and type, degraded.
+    // Its application: a tile with the integration's id and type, healthy: the certificate is
+    // a thing of its own (1.9.0).
     expect(t.applications.items).toEqual([
       expect.objectContaining({
         subject: expect.objectContaining({ id: integrationId, type: 'nginx', name: 'edge-nginx' }),
-        status: 'warning',
+        status: 'healthy',
       }),
     ]);
-    expect(a.applications).toEqual({ total: 1, down: 0, degraded: 1 });
+    expect(a.applications).toEqual({ total: 1, down: 0, degraded: 0 });
     // Services: a unit and a process group (from their alerts) and a container.
     expect(
       t.workloads.items.map((x: Tile) => `${x.subject.kind}:${x.subject.name}:${x.status}`),
