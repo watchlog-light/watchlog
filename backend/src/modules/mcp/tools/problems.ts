@@ -66,7 +66,7 @@ export const getProblemsTool = defineTool({
   title: 'Get problems',
   description: describe(
     'What needs attention in one cluster right now: the dashboard\'s "Needs attention" list. Start here for "what is wrong?".',
-    'On Kubernetes: crash-looping or OOM-killed pods, nodes not ready, failing connections and firing alerts. On a Docker fleet: restarting, unhealthy or OOM-killed containers, silent hosts and firing alerts.',
+    'On Kubernetes: crash-looping or OOM-killed pods, nodes not ready, failing connections and firing alerts. On a Server fleet: restarting, unhealthy or OOM-killed containers, silent hosts and firing alerts.',
     `Returns health (ok, warning or critical), counts, and up to ${MAX_PROBLEMS} problems, most severe first. Each has severity, type (crashloop, oom, connections, nodes, other), reason (WatchLog's explanation), object (kind, namespace and name on Kubernetes; host and container name on Docker), detail (the dashboard's line, e.g. the last exit code), since, alertId and rule when an alert covers it, subject (what explain_problem takes) and likelyCause when one cause likely explains it (from fixed rules over collected data, no score: rule, headline as a code with its facts, since). A problem without likelyCause has only possible causes, no clear one, or was not worked out in time: explain_problem tells which. When the list is cut, pass \`namespace\` (Kubernetes) to narrow it.`,
     "Next steps: explain_problem with a problem's subject for its probable cause and evidence; explain_alert for a problem with an alertId; get_pod for a pod or container; get_workload for a Deployment or a Compose service.",
     'Example question: "Why is my prod cluster red?"',
@@ -83,7 +83,7 @@ export const getProblemsTool = defineTool({
     const cluster = await resolveCluster(api, args.cluster);
     if (args.namespace && cluster.kind === 'server') {
       throw new ToolError(
-        'Namespaces are a Kubernetes notion; this cluster is a Docker fleet.',
+        'Namespaces are a Kubernetes notion; this cluster is a Server fleet.',
         'Leave `namespace` out. Docker problems name their host and container.',
         { cluster: clusterField(cluster) },
       );

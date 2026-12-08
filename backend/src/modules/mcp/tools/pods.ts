@@ -151,7 +151,7 @@ export async function podFacts(api: ApiReader, cluster: ClusterRef, ns: string, 
   };
 }
 
-/** One container of a Docker fleet, found by name (and host when the name runs on several). */
+/** One container of a Server fleet, found by name (and host when the name runs on several). */
 export async function findContainer(
   api: ApiReader,
   cluster: ClusterRef,
@@ -260,7 +260,7 @@ export const getPodTool = defineTool({
   name: 'get_pod',
   title: 'Get a pod or a container',
   description: describe(
-    'One pod on a Kubernetes cluster, or one container on a Docker fleet, with why it is failing.',
+    'One pod on a Kubernetes cluster, or one container on a Server fleet, with why it is failing.',
     `Kubernetes: pass \`namespace\` and the pod \`name\` (from get_problems). Returns phase, node, workload, restarts, the last termination (reason such as OOMKilled or Error, exit code, when), up to ${MAX_CONTAINERS} containers with state, reason, exit code, restart count and CPU and memory against requests and limits, and the pod's last ${MAX_EVENTS} events.`,
     `Docker: pass the container \`name\`, and \`host\` when the same name runs on several hosts. Returns state, health check, restarts, exit code, whether it was OOM-killed, image, Compose project and service, CPU and memory against limits, and its last ${MAX_EVENTS} events.`,
     'Example question: "Why does the cart pod keep restarting?"',
@@ -306,7 +306,7 @@ export const getPodTool = defineTool({
     }
     if (args.namespace) {
       throw new ToolError(
-        'Namespaces are a Kubernetes notion; this cluster is a Docker fleet.',
+        'Namespaces are a Kubernetes notion; this cluster is a Server fleet.',
         'Pass the container `name`, and `host` if needed, without `namespace`.',
         { cluster: clusterField(cluster) },
       );

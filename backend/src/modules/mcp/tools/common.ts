@@ -63,7 +63,7 @@ export function notFound(
 
 export const NOT_KUBERNETES = (what: string) =>
   new ToolError(
-    'Namespaces are a Kubernetes notion; this cluster is a Docker fleet.',
+    'Namespaces are a Kubernetes notion; this cluster is a Server fleet.',
     `${what} without \`namespace\`.`,
   );
 

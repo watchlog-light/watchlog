@@ -84,7 +84,7 @@ export const getServiceMapTool = defineTool({
     const cluster = await resolveCluster(api, args.cluster);
     if (cluster.kind === 'server' && args.namespace) {
       throw new ToolError(
-        'Namespaces are a Kubernetes notion; this cluster is a Docker fleet.',
+        'Namespaces are a Kubernetes notion; this cluster is a Server fleet.',
         'Pass a container or Compose service as `workload` instead.',
         { cluster: clusterField(cluster) },
       );

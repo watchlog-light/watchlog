@@ -152,7 +152,7 @@ export async function workloadFacts(
   };
 }
 
-/** A Compose service on a Docker fleet: its containers (all of them) and their events. */
+/** A Compose service on a Server fleet: its containers (all of them) and their events. */
 export async function composeServiceFacts(
   api: ApiReader,
   cluster: ClusterRef,
@@ -214,7 +214,7 @@ export const getWorkloadTool = defineTool({
   name: 'get_workload',
   title: 'Get a workload or a Compose service',
   description: describe(
-    'One workload with its replicas, pods and recent events: a Deployment, StatefulSet, DaemonSet, Job or CronJob on Kubernetes; a Compose service on a Docker fleet.',
+    'One workload with its replicas, pods and recent events: a Deployment, StatefulSet, DaemonSet, Job or CronJob on Kubernetes; a Compose service on a Server fleet.',
     `Kubernetes: pass \`namespace\` and the workload \`name\` (and \`kind\` when several kinds share the name). Returns health, desired, ready and updated replicas, pod states, restarts (all time and the last hour), images, the problem WatchLog sees, the last rollout, CPU and memory against requests and limits, up to ${MAX_PODS} pods with their last termination, and the ${MAX_EVENTS} newest events.`,
     `Docker: pass the Compose service \`name\` (and \`project\` when several projects have it). Returns its containers (state, health, restarts, exit code, OOM kill), images, hosts and the ${MAX_EVENTS} newest events of its failing containers.`,
     'Use get_pod for one pod or container, get_service_map for its connections.',
@@ -272,7 +272,7 @@ export const getWorkloadTool = defineTool({
     }
     if (args.namespace || args.kind) {
       throw new ToolError(
-        'Namespaces and workload kinds are Kubernetes notions; this cluster is a Docker fleet.',
+        'Namespaces and workload kinds are Kubernetes notions; this cluster is a Server fleet.',
         'Pass the Compose service `name`, and `project` if needed.',
         { cluster: clusterField(cluster) },
       );

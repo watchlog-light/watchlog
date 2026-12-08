@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // list_applications and get_application (SPEC §4.12, ADR-135): the services WatchLog
 // monitors (Redis, PostgreSQL, MySQL, MongoDB, Nginx, Traefik, RabbitMQ, Kafka…), their health with its reasons, and
-// who connects to them, on Kubernetes clusters and Docker fleets.
+// who connects to them, on Kubernetes clusters and Server fleets.
 import { Type } from 'typebox';
 import { clusterField, resolveCluster, type ClusterRef } from '../clusters.js';
 import { name, text, ToolError } from '../output.js';
@@ -294,7 +294,7 @@ export const listApplicationsTool = defineTool({
   name: 'list_applications',
   title: 'List monitored services',
   description: describe(
-    'The services WatchLog monitors in a cluster or Docker fleet: databases, caches, queues and web servers (Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ, Kafka), problems first.',
+    'The services WatchLog monitors in a cluster or Server fleet: databases, caches, queues and web servers (Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ, Kafka), problems first.',
     "Each has its type, version, where it runs (namespace on Kubernetes; host and Compose project on Docker), health (ok, warning, critical, unknown) with a reason code, a sentence and facts, and how many of its members (pods or containers) the collector reaches. Pass `cluster` to see one cluster; leave it out to see every cluster the token can read. Use get_application for one service's reasons and who connects to it.",
     'Example question: "Is any of our databases unhealthy?"',
   ),

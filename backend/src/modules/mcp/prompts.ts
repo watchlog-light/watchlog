@@ -74,7 +74,7 @@ const whyIsItCrashing = definePrompt({
       given('Namespace', a.namespace),
       given('Cluster', a.cluster),
       '',
-      '1. Call get_workload for it (on a Docker fleet it may be a Compose service; if not, call get_pod with it as a container name).',
+      '1. Call get_workload for it (on a Server fleet it may be a Compose service; if not, call get_pod with it as a container name).',
       "2. Call explain_problem with workload:<namespace>/<name> (on Docker compose_service:<project>/<service> or container:<name>): WatchLog's probable cause and what it checked. Treat a possible cause as a lead to check.",
       "3. Call get_pod for a failing pod or container: look at the last termination's reason and exit code (137 with OOMKilled means the memory limit; 1 or another code means the program exited with an error), restarts, and its events.",
       '4. Call get_recent_changes to see whether an image change, a rollout or a re-created container came just before the crashes.',

@@ -34,7 +34,7 @@ export async function resolveCluster(api: ApiReader, arg: string | undefined): P
   if (clusters.length === 0) {
     throw new ToolError(
       'This token sees no clusters.',
-      'Add a Kubernetes cluster or a Docker fleet in WatchLog (Settings → Clusters).',
+      'Add a Kubernetes cluster or a Server fleet in WatchLog (Settings → Clusters).',
     );
   }
   const pick = (c: ApiCluster): ClusterRef => ({ id: c.id, name: c.name, kind: c.kind });

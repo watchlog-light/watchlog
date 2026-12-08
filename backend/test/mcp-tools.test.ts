@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Contract tests of the MCP tools (ADR-128, ADR-129) against a seeded backend, for a
-// Kubernetes cluster (the kind fixtures, as the cluster-agent sent them) and a Docker fleet
+// Kubernetes cluster (the kind fixtures, as the cluster-agent sent them) and a Server fleet
 // (an ingested inventory): shapes, helpful errors, caps with their hints, the 16 KB limit,
 // hostile cluster text kept in its fields, and no secret in any answer.
 import { randomUUID } from 'node:crypto';
@@ -146,7 +146,7 @@ describe('MCP tools on a Kubernetes cluster', () => {
   });
 });
 
-describe('MCP tools on a Docker fleet', () => {
+describe('MCP tools on a Server fleet', () => {
   it('names hosts and containers, and explains a crashing or OOM-killed container', async () => {
     ctx = await createTestContext();
     const cookie = await setupAdmin(ctx.app);
@@ -235,10 +235,10 @@ describe('MCP tools on a Docker fleet', () => {
     expect(stale.isError, stale.text).toBe(false);
     expect(stale.data.container).toMatchObject({ host: 'docker-01', state: 'restarting' });
     expect(stale.data).toMatchObject({ staleOn: ['docker-old'] });
-    // Kubernetes words on a Docker fleet.
+    // Kubernetes words on a Server fleet.
     const ns = await mcp.call('get_problems', { cluster: 'fleet', namespace: 'shop' });
     expect(ns.data.error).toBe(
-      'Namespaces are a Kubernetes notion; this cluster is a Docker fleet.',
+      'Namespaces are a Kubernetes notion; this cluster is a Server fleet.',
     );
   });
 

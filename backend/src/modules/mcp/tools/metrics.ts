@@ -130,8 +130,8 @@ export const queryMetricTool = defineTool({
     if (!allowed.some((p) => metric.startsWith(p))) {
       throw new ToolError(
         cluster.kind === 'server'
-          ? 'This metric is for Kubernetes clusters; this cluster is a Docker fleet.'
-          : 'This metric is for Docker fleets; this cluster is Kubernetes.',
+          ? 'This metric is for Kubernetes clusters; this cluster is a Server fleet.'
+          : 'This metric is for Server fleets; this cluster is Kubernetes.',
         `Use a metric starting with ${allowed.join(', ')}`,
         { metric },
       );

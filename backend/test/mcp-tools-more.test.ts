@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Contract tests of the slice 5 MCP tools and prompts (ADR-128, ADR-129), for a Kubernetes
-// cluster (the kind fixtures) and a Docker fleet: explain_alert, get_workload, get_node,
+// cluster (the kind fixtures) and a Server fleet: explain_alert, get_workload, get_node,
 // get_service_map, get_events, get_recent_changes, query_metric; investigate_problem and
 // why_is_it_crashing. Then every tool over hostile cluster text, and the secret scan.
 import { randomUUID } from 'node:crypto';
@@ -221,7 +221,7 @@ describe('slice 5 tools on a Kubernetes cluster', () => {
     });
     expect(withPoints.data.series[0].points.length).toBeLessThanOrEqual(60);
     const wrong = await mcp.call('query_metric', { metric: 'host.load1' });
-    expect(wrong.data.error).toBe('This metric is for Docker fleets; this cluster is Kubernetes.');
+    expect(wrong.data.error).toBe('This metric is for Server fleets; this cluster is Kubernetes.');
 
     // explain_alert: the OOM alert, with the pod's termination and events.
     await fireAlerts(ctx);
@@ -252,7 +252,7 @@ describe('slice 5 tools on a Kubernetes cluster', () => {
   });
 });
 
-describe('slice 5 tools on a Docker fleet', () => {
+describe('slice 5 tools on a Server fleet', () => {
   it('explain an alert, a Compose service, a host, events, changes, the map and a metric', async () => {
     ctx = await createTestContext();
     const cookie = await setupAdmin(ctx.app);
@@ -313,7 +313,7 @@ describe('slice 5 tools on a Docker fleet', () => {
       object: { host: 'docker-01', name: 'shop-api-1' },
     });
     expect((await mcp.call('get_workload', { name: 'web', namespace: 'shop' })).data.error).toBe(
-      'Namespaces and workload kinds are Kubernetes notions; this cluster is a Docker fleet.',
+      'Namespaces and workload kinds are Kubernetes notions; this cluster is a Server fleet.',
     );
 
     // get_node: a host.
@@ -429,7 +429,7 @@ describe('slice 5 tools on a Docker fleet', () => {
       last: 2.5,
     });
     expect((await mcp.call('query_metric', { metric: 'pod.restarts' })).data.error).toBe(
-      'This metric is for Kubernetes clusters; this cluster is a Docker fleet.',
+      'This metric is for Kubernetes clusters; this cluster is a Server fleet.',
     );
 
     // explain_alert: the unhealthy container's alert, with its state; health without probes.

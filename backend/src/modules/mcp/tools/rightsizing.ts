@@ -86,7 +86,7 @@ export const getRightSizingTool = defineTool({
     }
     if (!kube && (args.namespace || args.workload)) {
       throw new ToolError(
-        'This cluster is a Docker fleet: filter by `host`, `container` or `composeService`.',
+        'This cluster is a Server fleet: filter by `host`, `container` or `composeService`.',
         'Leave out `namespace` and `workload`; they are Kubernetes notions.',
         { cluster: clusterField(cluster) },
       );

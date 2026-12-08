@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// get_node (ADR-128): a Kubernetes node, or a host of a Docker fleet.
+// get_node (ADR-128): a Kubernetes node, or a host of a Server fleet.
 import { Type } from 'typebox';
 import { clusterField, resolveCluster } from '../clusters.js';
 import { message, name, text, ToolError } from '../output.js';
@@ -99,7 +99,7 @@ export const getNodeTool = defineTool({
   name: 'get_node',
   title: 'Get a node or a Docker host',
   description: describe(
-    'One machine: a node of a Kubernetes cluster, or a host of a Docker fleet.',
+    'One machine: a node of a Kubernetes cluster, or a host of a Server fleet.',
     `Kubernetes: pass the node \`name\`. Returns status, roles, whether it is cordoned, taints, versions, CPU and memory use against requests and allocatable, disk use, pods against capacity, its conditions (pressure, readiness), the WatchLog agent's state, the ${TOP} pods using the most CPU and memory, and its last ${MAX_EVENTS} events.`,
     `Docker: pass the host \`name\`. Returns whether it reports, Docker and kernel versions, container counts (running, stopped, unhealthy), CPU, memory and disk use, load, the fullest disks, and the ${TOP} containers using the most CPU and memory.`,
     'Example question: "Is node worker-2 under memory pressure?"',

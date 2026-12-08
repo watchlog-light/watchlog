@@ -131,7 +131,7 @@ export const getContainerLogsTool = defineTool({
     } else {
       if (args.namespace || args.container || args.previous) {
         throw new ToolError(
-          'This cluster is a Docker fleet: pass the container `name`, and `host` if needed.',
+          'This cluster is a Server fleet: pass the container `name`, and `host` if needed.',
           'Leave out `namespace`, `container` and `previous`; they are Kubernetes notions.',
           { cluster: clusterField(cluster) },
         );
