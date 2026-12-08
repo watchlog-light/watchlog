@@ -31,6 +31,20 @@
   ],
   "releases": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-08",
+      "kind": "feature",
+      "categories": ["Platform", "Cloud"],
+      "title": "Connect Claude and ChatGPT by address",
+      "summary": "Paste your WatchLog's MCP address into claude.ai or ChatGPT, sign in and allow the app on a consent page: no token to make or paste. Settings lists each connected app with its calls, and Disconnect ends its access at once.",
+      "highlights": [
+        "**Connect by address:** claude.ai, the Claude apps and ChatGPT sign in to `/mcp`",
+        "**A consent page** that names the app, where it returns and the organization it reads",
+        "**Connected apps:** last use, calls in 30 days, and Disconnect"
+      ],
+      "docs": "mcp"
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-07",
       "kind": "feature",
