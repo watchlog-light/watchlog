@@ -4,7 +4,13 @@
 // Monitor. Computed on read from the stored objects, so it is always current.
 import type { Database } from '../../db/index.js';
 import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js';
-import { clusterFlows, containerKey, looksLikeClient, workloadKey } from './clients.js';
+import {
+  clusterFlows,
+  containerKey,
+  looksLikeClient,
+  workloadKey,
+  type FlowSides,
+} from './clients.js';
 import type { IntegrationTarget, IntegrationType } from './collector-config.js';
 
 export interface ServiceKind {
@@ -24,6 +30,12 @@ export interface ServiceKind {
    * names it (postgresql@16-main.service, mariadb.service, redis-server, pool www).
    */
   native?: RegExp;
+  /**
+   * Its image also ships the command-line client (psql, mysql, mongosh, redis-cli, Kafka's
+   * scripts, rabbitmqadmin), which pods and containers run as jobs: offered only once it
+   * shows it serves (1.11.2, ADR-275).
+   */
+  client?: true;
 }
 
 /** ADR-132's table. Image paths are matched after the registry host is removed. */
@@ -33,6 +45,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
     image: /(^|\/)(redis|redis-stack-server|redis-stack|valkey)$/,
     not: /(exporter|sentinel|commander|insight)/,
     ports: [6379],
+    client: true,
     native: /^(redis|redis-server|valkey|valkey-server)(@[^.]*)?(\.service)?$/,
     available: true,
   },
@@ -41,6 +54,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
     image: /(^|\/)(postgres|postgresql|postgis|timescaledb|timescaledb-ha|postgresql-repmgr)$/,
     not: /(exporter|pgbouncer|pgpool|operator|backup)/,
     ports: [5432],
+    client: true,
     native: /^(postgres|postgresql|postmaster)(-[\d.]+)?(@[^.]*)?(\.service)?$/,
     available: true,
   },
@@ -59,6 +73,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
     image: /(^|\/)rabbitmq$/,
     not: /(exporter|operator)/,
     ports: [5672, 15692],
+    client: true,
     native: /^(rabbitmq-server|rabbitmq|beam\.smp)(\.service)?$/,
     available: true,
   },
@@ -70,6 +85,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
       /(^|\/)(mysql|mysql-server|community-server|enterprise-server|mariadb|percona|percona-server|mariadb-galera)$/,
     not: /(exporter|router|operator|backup|sidecar|xtrabackup|maxscale|proxysql|adminer|phpmyadmin)/,
     ports: [3306],
+    client: true,
     native: /^(mysql|mysqld|mariadb|mariadbd)(@[^.]*)?(\.service)?$/,
     available: true,
   },
@@ -81,6 +97,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
       /(^|\/)(mongo|mongodb|mongodb-community-server|mongodb-enterprise-server|percona-server-mongodb)$/,
     not: /(exporter|express|operator|agent|backup|sidecar|compass)/,
     ports: [27017],
+    client: true,
     native: /^(mongod|mongodb)(\.service)?$/,
     available: true,
   },
@@ -103,6 +120,7 @@ export const SERVICE_KINDS: ServiceKind[] = [
     image: /(^|\/)(kafka|kafka-native|cp-kafka|cp-server)$/,
     not: /(exporter|operator|ui|connect|rest|schema-registry|zookeeper|bridge|mirror|cruise|kafdrop|akhq)/,
     ports: [9092],
+    client: true,
     native: /^(kafka|kafka-server|confluent-server|kafka\.Kafka)(\.service)?$/,
     available: true,
   },
@@ -248,6 +266,43 @@ export function targetKey(clusterId: string, type: string, t: IntegrationTarget)
   }
 }
 
+/** A Kubernetes Service as stored: its selector, ports and the workloads it reached. */
+interface StoredService {
+  selector: Record<string, string>;
+  ports: number[];
+  workloads: { kind: string; name: string }[];
+}
+
+/**
+ * A Service is in front of the workload on one of the type's ports (1.11.2, ADR-275): it
+ * selects the pod (or its endpoints are the workload's), and it serves one of those ports or
+ * none at all (a headless Service that only names the pods, as a StatefulSet's often is).
+ */
+export function servedByService(
+  services: readonly StoredService[],
+  workload: { kind: string; name: string },
+  labels: Record<string, string> | undefined,
+  ports: readonly number[],
+): boolean {
+  return services.some((s) => {
+    const selects =
+      s.workloads.some((w) => w.kind === workload.kind && w.name === workload.name) ||
+      (Object.keys(s.selector).length > 0 &&
+        Object.entries(s.selector).every(([k, v]) => labels?.[k] === v));
+    return selects && (s.ports.length === 0 || s.ports.some((p) => ports.includes(p)));
+  });
+}
+
+/** It listens on one of the type's ports, or a connection reached it on one. */
+function serves(
+  kind: ServiceKind,
+  who: string,
+  listens: readonly number[],
+  sides: FlowSides | undefined,
+): boolean {
+  return kind.ports.some((p) => listens.includes(p) || !!sides?.in.has(`${who}|${p}`));
+}
+
 /** A pod in phase Running, or a running container. */
 export function isRunning(kind: string, status: unknown): boolean {
   const st = (status ?? {}) as { phase?: string; state?: string };
@@ -288,7 +343,7 @@ export async function discover(
       .selectFrom('objects')
       .select(['cluster_id', 'kind', 'namespace', 'name', 'node', 'spec_summary', 'status_summary'])
       .where('cluster_id', 'in', ids)
-      .where('kind', 'in', ['Pod', 'DockerContainer'])
+      .where('kind', 'in', ['Pod', 'DockerContainer', 'Service'])
       .where('deleted_at', 'is', null)
       .execute(),
     db
@@ -319,6 +374,24 @@ export async function discover(
       )
     : new Map();
   const found = new Map<string, Discovered>();
+  // Each namespace's Services, to tell a database from a client that runs its image.
+  const services = new Map<string, StoredService[]>();
+  for (const o of objects) {
+    if (o.kind !== 'Service') continue;
+    const spec = (o.spec_summary ?? {}) as {
+      selector?: Record<string, string> | null;
+      ports?: { port?: number }[] | null;
+    };
+    const status = (o.status_summary ?? {}) as { workloads?: { kind: string; name: string }[] };
+    const k = `${o.cluster_id}/${o.namespace}`;
+    const list = services.get(k) ?? [];
+    list.push({
+      selector: spec.selector ?? {},
+      ports: (spec.ports ?? []).flatMap((p) => (p.port ? [p.port] : [])),
+      workloads: status.workloads ?? [],
+    });
+    services.set(k, list);
+  }
   // Compose projects that are WatchLog itself (its backend or web image runs in them).
   const ownProjects = new Set(
     objects.flatMap((o) =>
@@ -331,6 +404,7 @@ export async function discover(
   );
 
   for (const o of objects) {
+    if (o.kind === 'Service') continue;
     // Only what runs now: a stopped container or a finished pod isn't a service to offer.
     if (!isRunning(o.kind, o.status_summary)) continue;
     const cluster = byCluster.get(o.cluster_id)!;
@@ -382,7 +456,15 @@ export async function discover(
       name = `${o.namespace}/${workload.name}`;
       group = o.namespace;
       who = workloadKey(o.namespace, workload.kind, workload.name);
-      listens = declared;
+      // A Service in front of it on the type's port says it listens, as a declared port does.
+      listens = servedByService(
+        services.get(`${o.cluster_id}/${o.namespace}`) ?? [],
+        { kind: workload.kind, name: workload.name },
+        spec.labels as Record<string, string> | undefined,
+        kind.ports,
+      )
+        ? [...declared, ...kind.ports]
+        : declared;
     } else {
       if (o.namespace && ownProjects.has(`${o.cluster_id}/${o.namespace}`)) continue;
       image = spec.image as string | undefined;
@@ -418,6 +500,15 @@ export async function discover(
     if (!kind.available) continue;
     const sides = flows.get(o.cluster_id);
     if (sides && looksLikeClient(sides, who, kind.ports, listens)) continue;
+    // A client image (ADR-275) is offered only once it shows it serves: a port it declares
+    // or publishes, a Service in front of it, or a connection that reached it there. A pod
+    // that shows none is a client the flows haven't caught yet (a session opened before the
+    // agent started, idle since; no eBPF). A container too where the cluster has flows;
+    // without any, Compose databases (which rarely publish their port) are offered as before.
+    if (kind.client && !serves(kind, who, listens, sides)) {
+      if (o.kind === 'Pod') continue;
+      if (sides && (sides.in.size > 0 || sides.out.size > 0)) continue;
+    }
     const key = targetKey(o.cluster_id, kind.type, target);
     if (taken.has(key) || ignoredKeys.has(key)) continue;
     if (group && ignoredGroups.has(`${o.cluster_id}/${group}`)) continue;

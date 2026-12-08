@@ -245,8 +245,15 @@ describe('Applications API', () => {
       .set({ status_summary: JSON.stringify({ phase: 'Succeeded' }) })
       .where('name', '=', 'api-1')
       .execute();
-    // MongoDB (v0.5, ADR-164): offered by its image.
-    await pod(k8s.id, 'billing', 'mongo-0', ['StatefulSet', 'mongo'], [{ image: 'mongo:7.0' }]);
+    // MongoDB (v0.5, ADR-164): offered by its image, on the port it serves (a client image
+    // must show it serves, ADR-275).
+    await pod(
+      k8s.id,
+      'billing',
+      'mongo-0',
+      ['StatefulSet', 'mongo'],
+      [{ image: 'mongo:7.0', ports: [27017] }],
+    );
     await container(docker.id, 'docker-01', 'analytics-redis-1', 'redis:7.2', {
       project: 'analytics',
       service: 'redis',
@@ -474,9 +481,10 @@ describe('Applications API', () => {
   it('ignores one discovered service or a whole namespace or project, and restores them', async () => {
     const k8s = await cluster('prod', 'kubernetes');
     const docker = await cluster('docker-01', 'server');
-    await pod(k8s.id, 'shop', 'redis-0', ['StatefulSet', 'redis'], [{ image: 'redis:7.2' }]);
-    await pod(k8s.id, 'pg-e2e', 'pg-0', ['StatefulSet', 'pg'], [{ image: 'postgres:17' }]);
-    await pod(k8s.id, 'pg-e2e', 'pg2-0', ['StatefulSet', 'pg2'], [{ image: 'postgres:13' }]);
+    const db = (image: string, port: number) => [{ image, ports: [port] }];
+    await pod(k8s.id, 'shop', 'redis-0', ['StatefulSet', 'redis'], db('redis:7.2', 6379));
+    await pod(k8s.id, 'pg-e2e', 'pg-0', ['StatefulSet', 'pg'], db('postgres:17', 5432));
+    await pod(k8s.id, 'pg-e2e', 'pg2-0', ['StatefulSet', 'pg2'], db('postgres:13', 5432));
     await container(docker.id, 'docker-01', 'cache-1', 'valkey/valkey:8.0', {
       project: 'storefront',
       service: 'cache',
@@ -536,7 +544,7 @@ describe('Applications API', () => {
       'redis shop/redis',
     ]);
     // A new pod in an ignored namespace stays out too.
-    await pod(k8s.id, 'pg-e2e', 'pg3-0', ['StatefulSet', 'pg3'], [{ image: 'postgres:16' }]);
+    await pod(k8s.id, 'pg-e2e', 'pg3-0', ['StatefulSet', 'pg3'], db('postgres:16', 5432));
     expect((await list()).discovered.map((d) => d.name)).toEqual(['storefront/cache']);
     // Restored: back in the list.
     expect(
