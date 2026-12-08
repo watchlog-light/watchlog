@@ -68,6 +68,8 @@ const SYSTEM_DB: Record<string, string> = {
   'modules/onboarding/install-codes.ts': 'resolves an install code, before the org is known',
   'modules/setup/routes.ts': 'first-run setup, before any org exists',
   'modules/users/routes.ts': 'invite and password-reset links, signed out',
+  'modules/oauth/routes.ts':
+    "the MCP server's OAuth (ADR-274): registrations, codes and tokens before any org; the consent and Connected apps across the user's orgs",
   'plugins/api-token.ts': 'the API token lookup',
   'plugins/auth.ts': 'the session lookup',
   'plugins/demo.ts': 'the demo session lookup',

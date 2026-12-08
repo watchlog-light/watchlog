@@ -249,17 +249,20 @@ export interface ApiTokens {
   created_at: Generated<Timestamp>;
   expires_at: Timestamp | null;
   id: string;
+  kind: Generated<string>;
   last_used_at: Timestamp | null;
   last_used_country: string | null;
   last_used_ip: string | null;
   name: string;
+  oauth_client_id: string | null;
+  oauth_offline: Generated<boolean>;
   org_id: string;
   prefix: string;
   reminded_at: Timestamp | null;
   revoked_at: Timestamp | null;
   revoked_by: string | null;
   scope: Generated<string>;
-  token_hash: Buffer;
+  token_hash: Buffer | null;
   updated_at: Generated<Timestamp>;
   used_rest_at: Timestamp | null;
   user_id: string;
@@ -601,6 +604,50 @@ export interface Notifications {
   sent_at: Timestamp | null;
   status: Generated<string>;
   updated_at: Generated<Timestamp>;
+}
+
+export interface OauthClients {
+  client_id: string;
+  client_name: string | null;
+  client_secret_hash: Buffer | null;
+  client_uri: string | null;
+  created_at: Generated<Timestamp>;
+  id: string;
+  kind: string;
+  last_used_at: Timestamp | null;
+  metadata_expires_at: Timestamp | null;
+  redirect_uris: string[];
+  registered_ip: string | null;
+  token_endpoint_auth_method: Generated<string>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface OauthCodes {
+  client_id: string;
+  code_challenge: string;
+  code_hash: Buffer;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  grant_id: string | null;
+  org_id: string;
+  redirect_uri: string;
+  redirect_uri_given: boolean;
+  resource: string;
+  scope: string;
+  used_at: Timestamp | null;
+  user_id: string;
+}
+
+export interface OauthTokens {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  grant_id: string;
+  id: string;
+  kind: string;
+  org_id: string;
+  resource: string;
+  token_hash: Buffer;
+  used_at: Timestamp | null;
 }
 
 export interface Objects {
@@ -1122,6 +1169,9 @@ export interface DB {
   node_sightings: NodeSightings;
   notification_alerts: NotificationAlerts;
   notifications: Notifications;
+  oauth_clients: OauthClients;
+  oauth_codes: OauthCodes;
+  oauth_tokens: OauthTokens;
   objects: Objects;
   onboarding_states: OnboardingStates;
   org_deletions: OrgDeletions;

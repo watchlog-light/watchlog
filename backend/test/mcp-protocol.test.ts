@@ -97,11 +97,20 @@ describe('MCP server', () => {
       expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
       for (const t of tools) {
         // Read-only, for the client's permission prompts.
+        // The connector directories read these (ADR-274): a title, read-only, never
+        // destructive, and no world outside the user's own WatchLog.
         expect(t.annotations, t.name).toMatchObject({
           readOnlyHint: true,
           destructiveHint: false,
           idempotentHint: true,
+          openWorldHint: false,
         });
+        expect(t.annotations?.title, t.name).toMatch(/^\S.{3,60}$/);
+        // Descriptions describe the tool: no promotion, and nothing that steers the model
+        // beyond the tool's use (the directories refuse both).
+        expect(t.description, t.name).not.toMatch(
+          /\b(upgrade|pricing|subscribe|buy|plan|pro|free trial|ignore (all|previous)|disregard|you must|always call|important:)\b/i,
+        );
         expect(t.inputSchema.type, t.name).toBe('object');
         // Written for an AI reader: an example question, and the data note (ADR-129).
         expect(t.description, t.name).toMatch(/Example question: "/);

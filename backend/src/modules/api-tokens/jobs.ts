@@ -6,7 +6,10 @@
 //   - 7 days before a token expires, its owner gets one email through the email server of
 //     the email alert channels. Without one the reminder waits; a failed send is retried
 //     the next hour;
-//   - MCP calls older than 30 days leave the call log (ADR-127).
+//   - MCP calls older than 30 days leave the call log (ADR-127);
+//   - OAuth (ADR-274): expired codes and tokens go, and so do apps that registered or were
+//     fetched 30 days ago and were never used. A grant is an api_tokens row: it is marked
+//     expired and deleted 30 days later like a token, but never gets the expiry email.
 // Every step is idempotent and safe with several workers.
 import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
@@ -15,6 +18,8 @@ import { tokenExpiryEmail } from '../emails/notices.js';
 import type { Edition } from '../../config.js';
 import { transport } from '../alerts/channels.js';
 import { deleteOldMcpCalls } from '../mcp/calls.js';
+import { pruneUnusedClients } from '../oauth/clients.js';
+import { deleteOldOAuthRows } from '../oauth/grants.js';
 import type { AlertingSettings } from '../settings/service.js';
 import { DEAD_TOKEN_KEPT_MS, EXPIRES_SOON_MS, shortIp } from './tokens.js';
 
@@ -41,6 +46,8 @@ export interface TokenJobReport {
   reminded: number;
   failed: number;
   mcpCallsDeleted: number;
+  oauthRowsDeleted: number;
+  oauthClientsPruned: number;
 }
 
 /** Runs the steps; one that fails is logged and does not stop the others. */
@@ -52,6 +59,8 @@ export async function runApiTokenJobs(deps: TokenJobDeps, nowMs: number): Promis
     reminded: 0,
     failed: 0,
     mcpCallsDeleted: 0,
+    oauthRowsDeleted: 0,
+    oauthClientsPruned: 0,
   };
   const step = async (name: string, run: () => Promise<void>) => {
     try {
@@ -74,12 +83,18 @@ export async function runApiTokenJobs(deps: TokenJobDeps, nowMs: number): Promis
   await step('mcp-calls', async () => {
     report.mcpCallsDeleted = await deleteOldMcpCalls(deps.db, now);
   });
+  await step('oauth', async () => {
+    report.oauthRowsDeleted = await deleteOldOAuthRows(deps.db, now);
+    report.oauthClientsPruned = await pruneUnusedClients(deps.db, now);
+  });
   if (
     report.expired ||
     report.deleted ||
     report.reminded ||
     report.failed ||
-    report.mcpCallsDeleted
+    report.mcpCallsDeleted ||
+    report.oauthRowsDeleted ||
+    report.oauthClientsPruned
   ) {
     deps.log.info({ ...report }, 'API token upkeep');
   }
@@ -150,6 +165,7 @@ export async function sendExpiryReminders(
     .selectFrom('api_tokens as t')
     .innerJoin('users as u', 'u.id', 't.user_id')
     .select(['t.id', 't.name', 't.prefix', 't.expires_at', 'u.email', 'u.name as user_name'])
+    .where('t.kind', '=', 'pat')
     .where('t.revoked_at', 'is', null)
     .where('t.reminded_at', 'is', null)
     .where('t.expires_at', '>', now)

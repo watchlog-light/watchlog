@@ -110,6 +110,15 @@ export interface Config {
   seedFile?: string;
   /** The MCP server at /mcp (ADR-127); on by default, it needs an API token anyway. */
   mcpEnabled: boolean;
+  /**
+   * OAuth sign-in for the MCP server (ADR-274): Claude and ChatGPT connect by URL. On with
+   * MCP unless WATCHLOG_MCP_OAUTH_ENABLED=false; always off in demo mode and without MCP.
+   */
+  mcpOAuthEnabled: boolean;
+  /** Ranges the OAuth endpoints' per-address limits leave alone, besides the assistants'. */
+  mcpOAuthExemptRanges: string[];
+  /** ChatGPT's domain check (WATCHLOG_OPENAI_APPS_CHALLENGE): served as text when set. */
+  openaiAppsChallenge?: string;
   /** Per API token and minute (ADR-125): REST requests, and MCP tool calls (v0.2 slice 4). */
   apiTokenLimits: { restPerMinute: number; mcpCallsPerMinute: number };
   /** Accounts in Cloud (ADR-175); read only with WATCHLOG_EDITION=cloud. */
@@ -326,6 +335,27 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
   if (mcpEnabled !== undefined && mcpEnabled !== 'true' && mcpEnabled !== 'false') {
     throw new Error(`Invalid WATCHLOG_MCP_ENABLED: ${mcpEnabled} (expected true or false)`);
   }
+  const mcpOAuth = env.WATCHLOG_MCP_OAUTH_ENABLED;
+  if (mcpOAuth !== undefined && mcpOAuth !== 'true' && mcpOAuth !== 'false') {
+    throw new Error(`Invalid WATCHLOG_MCP_OAUTH_ENABLED: ${mcpOAuth} (expected true or false)`);
+  }
+  const mcpOAuthExemptRanges = (env.WATCHLOG_MCP_OAUTH_EXEMPT_RANGES ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  try {
+    parseTrustedProxies(mcpOAuthExemptRanges);
+  } catch (err) {
+    throw new Error(`Invalid WATCHLOG_MCP_OAUTH_EXEMPT_RANGES: ${(err as Error).message}`, {
+      cause: err,
+    });
+  }
+  const appsChallenge = env.WATCHLOG_OPENAI_APPS_CHALLENGE?.trim() || undefined;
+  if (appsChallenge !== undefined && !/^[\x21-\x7e]{1,512}$/.test(appsChallenge)) {
+    throw new Error(
+      'Invalid WATCHLOG_OPENAI_APPS_CHALLENGE: expected the value the ChatGPT portal shows (printable, no spaces, at most 512 characters)',
+    );
+  }
   if (
     env.WATCHLOG_CLIENT_IP_HEADER !== undefined &&
     !/^[A-Za-z0-9-]{1,64}$/.test(env.WATCHLOG_CLIENT_IP_HEADER)
@@ -524,6 +554,9 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
     queryTimeoutMs: demoMode === 'true' ? 10_000 : 15_000,
     seedFile: env.WATCHLOG_SEED_FILE,
     mcpEnabled: mcpEnabled !== 'false',
+    mcpOAuthEnabled: mcpEnabled !== 'false' && mcpOAuth !== 'false' && demoMode !== 'true',
+    mcpOAuthExemptRanges,
+    ...(appsChallenge && demoMode !== 'true' ? { openaiAppsChallenge: appsChallenge } : {}),
     apiTokenLimits: {
       restPerMinute: API_TOKEN_REST_PER_MINUTE,
       mcpCallsPerMinute: API_TOKEN_MCP_CALLS_PER_MINUTE,

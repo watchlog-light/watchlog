@@ -10,7 +10,7 @@ import {
 import { registerMcpRoutes } from './modules/mcp/routes.js';
 import { publicSpec } from './openapi/public.js';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify';
 import type { Config } from './config.js';
 import type { Database } from './db/index.js';
 import { registerProblemHandlers } from './lib/problem.js';
@@ -113,6 +113,15 @@ import { metricsClient } from './modules/entitlements/metrics.js';
 import { CloudAccounts } from './modules/accounts/context.js';
 import { FunnelRecorder } from './modules/funnel/recorder.js';
 import { EgressPolicy, type Resolver } from './lib/egress.js';
+import { ANTHROPIC_EGRESS, OPENAI_EGRESS } from './modules/oauth/assistant-ranges.js';
+import { CimdFetcher } from './modules/oauth/cimd.js';
+import { oauthUrls, type OAuthUrls } from './modules/oauth/model.js';
+import {
+  oauthApiRoutes,
+  publicBase,
+  registerAppsChallenge,
+  registerOAuthServer,
+} from './modules/oauth/routes.js';
 import { CLOUD_HELMET } from './lib/csp.js';
 
 export const API_PREFIX = '/api/v1';
@@ -175,6 +184,8 @@ export interface AppDeps {
   licenseTest?: { trusted: readonly string[]; now?: () => number };
   /** Test hook: Enterprise modules instead of those found in ee/backend (ADR-232). */
   eeModules?: EeBackendModule[];
+  /** Test hook: how client ID metadata documents are fetched (ADR-274). */
+  cimd?: CimdFetcher;
 }
 
 declare module 'fastify' {
@@ -262,12 +273,23 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     keyGenerator: (request) =>
       request.apiToken ? `api-token:${request.apiToken.id}` : request.clientIp,
   });
-  // Personal API tokens (ADR-125): before the session cookie and the demo's sessions.
+  // OAuth for the MCP server (ADR-274): never in demo mode or without MCP (config.ts). The
+  // addresses come from the public URL (the setting is read when a request needs it).
+  const oauthOn = config.mcpEnabled && config.mcpOAuthEnabled && !config.demoMode;
+  const oauth = oauthOn
+    ? {
+        urls: async (request: FastifyRequest): Promise<OAuthUrls> =>
+          oauthUrls(await publicBase(request, settings)),
+      }
+    : undefined;
+  // Personal API tokens (ADR-125) and OAuth access tokens: before the session cookie and the
+  // demo's sessions.
   registerApiTokenAuth(app, {
     db: deps.db,
     systemDb,
     restPerMinute: config.apiTokenLimits.restPerMinute,
     demoMode: config.demoMode,
+    ...(oauth ? { oauth } : {}),
   });
   // Cloud's support mode (ADR-179): a staff member's read-only session for one org, checked
   // before the session cookie.
@@ -328,6 +350,10 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   );
   app.addHook('onClose', () => alertHttp.close());
   const settings = new SettingsService(deps.db, config);
+  // Client ID metadata documents (ADR-274) are fetched through the egress policy in every
+  // edition: an address someone else chose, fetched by this server (ADR-181).
+  const cimd = oauthOn ? (deps.cimd ?? new CimdFetcher(new EgressPolicy(deps.resolve))) : null;
+  if (cimd) app.addHook('onClose', () => cimd.close());
   // The org's privacy choices (ADR-251): one cache for the settings page and the heartbeat.
   const privacy = new PrivacySettings(deps.db);
   // Enterprise modules (ee/backend, ADR-232, ADR-233), if ee/ is there: found once, given one
@@ -517,6 +543,15 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         ...(deps.now ? { now: deps.now } : {}),
       });
       await api.register(apiTokenRoutes, { db: deps.db });
+      // The consent page and Settings → Connected apps (ADR-274).
+      if (oauthOn) {
+        await api.register(oauthApiRoutes, {
+          systemDb,
+          settings,
+          cimd: cimd!,
+          edition: config.edition,
+        });
+      }
       await api.register(ownMetricsRoutes, {
         db: deps.db,
         own,
@@ -570,9 +605,28 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     },
     { prefix: API_PREFIX },
   );
-  // The MCP server (ADR-127): API tokens only, on by default (WATCHLOG_MCP_ENABLED).
+  // OAuth's metadata, registration, token and revocation endpoints (ADR-274), at the root.
+  if (oauthOn) {
+    await registerOAuthServer(app, {
+      systemDb,
+      settings,
+      cimd: cimd!,
+      exempt: parseTrustedProxies([
+        ...ANTHROPIC_EGRESS,
+        ...OPENAI_EGRESS,
+        ...config.mcpOAuthExemptRanges,
+      ]),
+    });
+  }
+  // ChatGPT's domain check (WATCHLOG_OPENAI_APPS_CHALLENGE), never in demo mode (config.ts).
+  if (config.openaiAppsChallenge && !config.demoMode) {
+    registerAppsChallenge(app, config.openaiAppsChallenge);
+  }
+  // The MCP server (ADR-127): API tokens and OAuth access tokens, on by default
+  // (WATCHLOG_MCP_ENABLED).
   if (config.mcpEnabled) {
     await registerMcpRoutes(app, {
+      ...(oauth ? { oauth } : {}),
       db: deps.db,
       version: config.version,
       callsPerMinute: config.apiTokenLimits.mcpCallsPerMinute,

@@ -127,7 +127,7 @@ describe('API tokens API', () => {
 
     // Only the hash is stored.
     const row = await tokenRow(created.token.id);
-    expect(row.token_hash.equals(sha256(created.value))).toBe(true);
+    expect(row.token_hash!.equals(sha256(created.value))).toBe(true);
     expect(JSON.stringify(row)).not.toContain(created.value.slice(7));
 
     const list = await api('GET', '/api-tokens', { cookie });

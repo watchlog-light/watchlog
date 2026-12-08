@@ -501,6 +501,9 @@ describe('every mutating route declares its roles (ADR-140)', () => {
       'POST /api/v1/alerts/:id/opened': ALL,
       'POST /api/v1/clusters/:id/first-find/dismiss': ALL,
       'DELETE /api/v1/api-tokens/:id': ALL,
+      // Any member connects an app to their own read access, and disconnects it (ADR-274).
+      'POST /api/v1/oauth/authorize': ALL,
+      'DELETE /api/v1/oauth/grants/:id': ALL,
       'POST /api/v1/query/range': ALL,
       // A member's own "email me when What changed is ready" (ADR-216): Viewers too.
       'PUT /api/v1/what-changed/ready-email': ALL,

@@ -30,6 +30,9 @@ export const GLOBAL_TABLES = [
   // migrations (ADR-233) keep their own, present only with ee/.
   'pgmigrations',
   'pgmigrations_ee',
+  // The MCP server's OAuth apps (ADR-274): a registration or a fetched client document names
+  // no org; what an app may read is its grant, an api_tokens row of one org.
+  'oauth_clients',
   // The columns Enterprise modules encrypt, for rotate-secret-key (ADR-233): table names only.
   'module_secret_columns',
 ] as const;

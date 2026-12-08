@@ -5,6 +5,7 @@
 // services, tokens, invites and users. Everything of org A carries the marker `zzalpha`
 // (or is one of A's ids); org B's carries `zzbeta`. No agent is needed: the clusters'
 // data arrives through the ingest API with each cluster's token, as agents send it.
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { sql } from 'kysely';
@@ -101,7 +102,14 @@ export async function cloudWorld(opts: { resolve?: Resolver } = {}): Promise<Clo
   await setup.initialize(owner, {}, { info: () => {}, warn: () => {} });
   const routes: TableRoute[] = [];
   const app = await buildApp(
-    testConfig({ edition: 'cloud', databaseUrl: appUrl, databaseSystemUrl: ownerUrl }),
+    testConfig({
+      edition: 'cloud',
+      databaseUrl: appUrl,
+      databaseSystemUrl: ownerUrl,
+      // As in production: OAuth tokens are bound to this address's /mcp (ADR-274), whatever
+      // address the suite's MCP client connects to.
+      publicUrl: ISOLATION_PUBLIC_URL,
+    }),
     {
       db: appDb,
       systemDb: owner,
@@ -194,6 +202,8 @@ export interface SeededOrg {
   /** The org's expected destinations (ADR-186): Kubernetes, then Docker. */
   expectedIds: [string, string];
   apiToken: { id: string; value: string };
+  /** An app connected by its Owner through OAuth (ADR-274): the grant and its access token. */
+  oauth: { grantId: string; access: string };
   /** Your metrics (1.0.0): a write-only token and a panel-added endpoint on the Kubernetes cluster. */
   own: {
     tokenId: string;
@@ -209,6 +219,73 @@ export interface SeededOrg {
   /** The org's certificate and scheduled job on its Kubernetes cluster (0.10). */
   certId: string;
   jobId: string;
+}
+
+export const ISOLATION_PUBLIC_URL = 'https://cloud.isolation.test';
+
+/**
+ * An app connected the way Claude connects one (ADR-274): it registers, the Owner allows it
+ * for the org, and it trades the code for tokens.
+ */
+async function connectApp(app: FastifyInstance, cookie: string, orgId: string, label: string) {
+  const redirect = `https://${label}.example.org/callback`;
+  const reg = await app.inject({
+    method: 'POST',
+    url: '/oauth/register',
+    payload: {
+      client_name: `${label} assistant`,
+      redirect_uris: [redirect],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+    },
+  });
+  if (reg.statusCode !== 201) throw new Error(`oauth register: ${reg.statusCode} ${reg.body}`);
+  const clientId = reg.json().client_id as string;
+  const verifier = randomBytes(32).toString('base64url');
+  const params = {
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirect,
+    scope: 'read',
+    state: label,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    resource: `${ISOLATION_PUBLIC_URL}/mcp`,
+  };
+  const allowed = await app.inject({
+    method: 'POST',
+    url: '/api/v1/oauth/authorize',
+    cookies: { wl_session: cookie },
+    payload: { params, decision: 'allow', orgId },
+  });
+  if (allowed.statusCode !== 200)
+    throw new Error(`oauth allow: ${allowed.statusCode} ${allowed.body}`);
+  const code = new URL(allowed.json().redirectTo).searchParams.get('code')!;
+  const tokens = await app.inject({
+    method: 'POST',
+    url: '/oauth/token',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    payload: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirect,
+      client_id: clientId,
+      code_verifier: verifier,
+    }).toString(),
+  });
+  if (tokens.statusCode !== 200)
+    throw new Error(`oauth token: ${tokens.statusCode} ${tokens.body}`);
+  const grants = await app.inject({
+    method: 'GET',
+    url: '/api/v1/oauth/grants',
+    cookies: { wl_session: cookie },
+  });
+  const grant = (grants.json().apps as { id: string; orgId: string }[]).find(
+    (g) => g.orgId === orgId,
+  );
+  if (!grant) throw new Error(`oauth grants: ${grants.body}`);
+  return { grantId: grant.id, access: tokens.json().access_token as string };
 }
 
 async function ingest(
@@ -805,6 +882,7 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     })
     .execute();
   const token = await api('POST', '/api-tokens', { name: `${label}-token` });
+  const oauth = await connectApp(app, cookie, orgId, label);
   const ownToken = await api('POST', `/clusters/${k8s.id}/own-metrics/tokens`, {
     name: `${label}-metrics`,
   });
@@ -893,6 +971,7 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     ignoreId,
     expectedIds: expectedIds as [string, string],
     apiToken: { id: token.token.id as string, value: token.value as string },
+    oauth,
     own: {
       tokenId: ownToken.id as string,
       token: ownToken.value as string,

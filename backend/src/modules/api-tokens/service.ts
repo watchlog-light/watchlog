@@ -33,6 +33,8 @@ export interface RequestToken {
   lastUsedAt: Date | null;
   /** The live demo's published token (ADR-130): limited per visitor, its use not kept. */
   public: boolean;
+  /** An OAuth grant's access token (ADR-274): the resource it is for, and the app's client ID. */
+  oauth?: { resource: string; clientId: string };
 }
 
 export interface ApiTokenView {
@@ -114,12 +116,16 @@ export function toTokenView(row: TokenRow, now: Date, mcpCalls = 0): ApiTokenVie
 
 /** A token counts towards the limit until it is revoked or expired. */
 function activeFor(db: Database, userId: string, now: Date) {
-  return db
-    .selectFrom('api_tokens')
-    .select((eb) => eb.fn.countAll<string>().as('n'))
-    .where('user_id', '=', userId)
-    .where('revoked_at', 'is', null)
-    .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]));
+  return (
+    db
+      .selectFrom('api_tokens')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('user_id', '=', userId)
+      // Connected apps (OAuth grants, ADR-274) have their own limit.
+      .where('kind', '=', 'pat')
+      .where('revoked_at', 'is', null)
+      .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]))
+  );
 }
 
 /** A user's tokens: the live ones, and the expired or revoked ones of the last 30 days. */
@@ -133,6 +139,8 @@ export async function listApiTokens(
   const rows = await tokenRows(db)
     .where('t.user_id', '=', userId)
     .where('t.org_id', '=', orgId)
+    // Connected apps are listed apart (GET /oauth/grants, ADR-274).
+    .where('t.kind', '=', 'pat')
     .where((eb) =>
       eb.or([
         eb('t.revoked_at', '>', keptSince),
@@ -159,6 +167,7 @@ async function findOwnRow(db: Database, userId: string, orgId: string, id: strin
     .where('t.id', '=', id)
     .where('t.user_id', '=', userId)
     .where('t.org_id', '=', orgId)
+    .where('t.kind', '=', 'pat')
     .executeTakeFirst();
 }
 
@@ -328,6 +337,7 @@ export async function verifyApiToken(
       'o.plan as org_plan',
     ])
     .where('t.token_hash', '=', sha256(value))
+    .where('t.kind', '=', 'pat')
     .where('t.revoked_at', 'is', null)
     // A disabled account's tokens stop with its sessions (SR-17).
     .where('u.disabled_at', 'is', null)

@@ -5,7 +5,11 @@
 //   - unknown, expired or revoked: 401 with WWW-Authenticate: Bearer;
 //   - outside the token's scope: 403 `token-scope` (modules/api-tokens/scope.ts);
 //   - above 300 requests a minute per token (REST and /mcp): 429 with Retry-After;
-//   - in-process reads of an MCP tool (lib/internal-call.ts) are neither limited nor recorded.
+//   - in-process reads of an MCP tool (lib/internal-call.ts) are neither limited nor recorded;
+//   - an OAuth access token (ADR-274) is for /mcp only, bound to this instance's /mcp URL
+//     (RFC 8707): anywhere else it is refused, except the in-process reads of the MCP tool
+//     it called. Its grant then acts exactly as a read token of the same user. A 401 from
+//     /mcp points at the protected resource metadata (RFC 9728), so assistants can sign in.
 // Otherwise the request acts as the token's user in the token's org. Token requests skip
 // the cookie CSRF check (plugins/csrf.ts): they carry no cookie a browser could add.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -15,6 +19,8 @@ import { isInternalCall } from '../lib/internal-call.js';
 import { ProblemType, sendProblem } from '../lib/problem.js';
 import { SESSION_COOKIE } from '../modules/auth/sessions.js';
 import { isTokenPath, MCP_PATH, tokenAllows } from '../modules/api-tokens/scope.js';
+import { verifyAccessToken } from '../modules/oauth/grants.js';
+import { isAccessToken, mcpChallenge, type OAuthUrls } from '../modules/oauth/model.js';
 import { isMetricToken } from '../modules/own-metrics/tokens.js';
 
 /** POST here takes an own-metrics token, not an API token (own-metrics/events.ts). */
@@ -40,6 +46,14 @@ export function bearerToken(request: FastifyRequest): string | undefined {
 export const TOKEN_INVALID_MESSAGE = 'The API token is invalid, expired or revoked';
 export const TOKEN_WITH_SESSION_MESSAGE = 'Send either an API token or a session cookie, not both';
 export const TOKEN_SCOPE_MESSAGE = 'API tokens are read-only and cannot use this endpoint';
+export const OAUTH_AUDIENCE_MESSAGE =
+  'This access token is for the MCP server only; use an API token for the REST API';
+
+/** Whether a request is for the MCP server (its path, with or without a query string). */
+export const isMcpRequest = (url: string) => {
+  const path = url.split('?')[0]!;
+  return path === MCP_PATH || path.startsWith(`${MCP_PATH}/`);
+};
 
 export interface ApiTokenAuthOptions {
   db: Database;
@@ -49,6 +63,8 @@ export interface ApiTokenAuthOptions {
   restPerMinute: number;
   /** The demo's public token works only in demo mode (ADR-130). */
   demoMode?: boolean;
+  /** OAuth for the MCP server (ADR-274): this request's addresses; unset when it is off. */
+  oauth?: { urls: (request: FastifyRequest) => Promise<OAuthUrls> };
   now?: () => Date;
 }
 
@@ -84,10 +100,32 @@ export function registerApiTokenAuth(app: FastifyInstance, opts: ApiTokenAuthOpt
       return sendProblem(reply, 400, TOKEN_WITH_SESSION_MESSAGE, ProblemType.tokenWithSession);
     }
     const at = now();
-    const found = await verifyApiToken(opts.systemDb, value, at);
+    const mcp = isMcpRequest(request.url);
+    const refuse = async (message: string) => {
+      reply.header(
+        'www-authenticate',
+        mcp && opts.oauth
+          ? mcpChallenge(await opts.oauth.urls(request), 'invalid_token')
+          : 'Bearer error="invalid_token"',
+      );
+      return sendProblem(reply, 401, message);
+    };
+    let found;
+    if (isAccessToken(value)) {
+      found = opts.oauth ? await verifyAccessToken(opts.systemDb, value, at) : null;
+      if (found && mcp) {
+        // Audience (RFC 8707): only a token issued for this MCP server's own URL.
+        if (found.token.oauth.resource !== (await opts.oauth!.urls(request)).resource) {
+          found = null;
+        }
+      } else if (found && !isInternalCall(request)) {
+        return refuse(OAUTH_AUDIENCE_MESSAGE);
+      }
+    } else {
+      found = await verifyApiToken(opts.systemDb, value, at);
+    }
     if (!found || (found.token.public && !opts.demoMode)) {
-      reply.header('www-authenticate', 'Bearer error="invalid_token"');
-      return sendProblem(reply, 401, TOKEN_INVALID_MESSAGE);
+      return refuse(TOKEN_INVALID_MESSAGE);
     }
     const route = request.routeOptions.url;
     const tags = (request.routeOptions.schema as { tags?: string[] } | undefined)?.tags;

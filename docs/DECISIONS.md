@@ -5217,3 +5217,75 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   zero", never "÷999+"; a row that lasts while its value is back inside says "back in range",
   never "÷0". Kubernetes and Server fleets get every state, each in its own words (ADR-124,
   ADR-207).
+
+## ADR-274: Connect by URL: OAuth 2.1 for the MCP server, so claude.ai and ChatGPT sign in (1.11.0)
+
+- Date: 2026-12-08 · Status: accepted (amends ADR-127's authentication and ADR-130's demo
+  endpoint; the token setups of both stay as they are)
+- Context: the MCP server took only a personal API token in a header (ADR-127). Claude Code,
+  Codex and Cursor can send one; claude.ai's custom connectors, Claude's Connectors Directory
+  and ChatGPT's apps can't: they connect to a URL and sign in with OAuth, following the MCP
+  authorization spec (2025-11-25: RFC 9728 resource metadata, RFC 8414 server metadata, PKCE,
+  RFC 8707 resource indicators, client ID metadata documents or dynamic registration).
+- Decision:
+  - **WatchLog is its own authorization server.** The issuer is the public URL (else the
+    request's own address); the resource is `<public URL>/mcp`. Both editions, every
+    installation: no outside identity provider, nothing new to run.
+  - **Resource server.** /mcp without a token answers 401 before the MCP SDK runs, with
+    `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource",
+    scope="read"` (and `error="invalid_token"` for a refused one); never on a 200. The metadata
+    is served at `/.well-known/oauth-protected-resource` and at `…/mcp`. An OAuth access token
+    is taken from the header only, and only when it was issued for this resource; on the REST
+    API it is refused ("for the MCP server only"), except the MCP tools' own in-process reads.
+  - **An OAuth grant reads exactly what a read API token reads.** A grant is an `api_tokens` row
+    of `kind` `oauth` (`wl_oag_` prefix, no hash of its own): the same allowlist (ADR-125), org
+    scoping and Row-Level Security, demo redaction, 60 tool calls a minute and 300 requests a
+    minute per grant, the `mcp_calls` log, last use, removal with the user or the membership,
+    and deletion 30 days after it ended. It never gets the expiry email. Grants are counted
+    apart from the 10-token limit: at most 20 live grants per user.
+  - **Authorization server.** RFC 8414 metadata (code flow only, S256 only, `none`,
+    `client_secret_post` and `client_secret_basic`, scopes `read` and `offline_access`,
+    `client_id_metadata_document_supported`, revocation, `iss` in responses). Clients:
+    - a **client ID metadata document**: an https URL with a path, fetched through the egress
+      guard (5 s, 64 KB, no redirects, JSON), kept for its `Cache-Control` (1 h by default, at
+      most a day, `no-store` refetched each time); `client_id` must equal the URL, 1 to 10
+      redirect URIs, no client secret. ChatGPT's document (`private_key_jwt` with `none`) is a
+      public client here;
+    - **dynamic registration** (RFC 7591, JSON): public clients by default, 20 an hour per
+      address; an app never used is deleted 30 days after it registered or was fetched.
+    Redirect URIs match exactly, except a loopback address with any port (RFC 8252). PKCE S256 is
+    required; `state` comes back unchanged and `iss` (RFC 9207) is on every redirect; errors use
+    RFC 6749's codes. Until the client and its redirect are known to be right, nothing is sent
+    back to it: the page shows the problem.
+  - **Tokens.** Opaque, stored as SHA-256: access tokens (`wl_oat_`) live 1 hour; a refresh
+    token (`wl_ort_`, 90 days) only with `offline_access`, rotated on every use; a reused refresh
+    token or code revokes the grant (RFC 9700). Codes (`wl_oac_`) live 60 seconds, once. The
+    token endpoint takes form posts only and refuses repeated fields; revocation is RFC 7009.
+    The per-address limits on registration and the token endpoint leave Anthropic's and
+    OpenAI's published egress ranges alone (`WATCHLOG_MCP_OAUTH_EXEMPT_RANGES` adds more).
+  - **Consent** (`/oauth/authorize`, the web app): a signed-in session is required (password,
+    2FA, GitHub or Google in Cloud), and signing in comes back to the page by the safe `next`
+    of SR-7. It shows the app's name as plain text (cleaned, 100 characters), how it is known
+    (registered or described at its URL), where it returns, prominently, with a warning when
+    an app returns only to this computer, one sentence about read access, the org picker in
+    Cloud, and Allow and Deny. No logo: the Cloud CSP allows no remote images, and loading one
+    would tell the app's host who opened the page; a monogram stands in.
+  - **Connected apps** in Settings → API tokens: app, org, created, last used, MCP calls in 30
+    days, Disconnect. "Add to Claude" (claude.ai's custom connector link with the /mcp URL) and
+    short ChatGPT steps sit by the token reveal and the empty state.
+  - **Configuration.** `WATCHLOG_MCP_OAUTH_ENABLED` (default on when MCP is on; Helm
+    `mcp.oauth.enabled`), `WATCHLOG_OPENAI_APPS_CHALLENGE` (ChatGPT's domain check, served as
+    text at `/.well-known/openai-apps-challenge`, 404 unset; Helm `mcp.openaiAppsChallenge`).
+    The web image's Caddy forwards the well-known paths and `/oauth/token|register|revoke` to
+    the backend; `/oauth/authorize` is the web app's page.
+  - **The demo keeps ADR-130 exactly:** OAuth is off there (every well-known and `/oauth/*`
+    path 404), and its public token is unchanged.
+  - **Kubernetes and Servers alike (ADR-124, ADR-207):** sign-in is about the user, not a
+    platform. A grant reads every cluster and fleet of its org, with every tool, for services,
+    process groups and containers, as the token does; the tests read both with an OAuth token.
+  - **Not done:** OpenID Connect (no ID tokens are issued, so no `openid-configuration`), JWT
+    access tokens (opaque ones are revoked at once), scopes beyond `read`, DPoP.
+- Consequences: claude.ai, the Connectors Directory and ChatGPT connect with the URL alone;
+  existing `wl_pat_` tokens, header setups and the demo token work as before. Revoking a grant
+  in Connected apps ends its tokens at once. A grant without `offline_access` signs in again
+  every hour, which is the app's choice.

@@ -217,6 +217,8 @@ export async function buildExport(db: Database, orgId: string, now = new Date())
       .innerJoin('users as u', 'u.id', 't.user_id')
       .select([
         't.name',
+        // pat: an API token; oauth: an app connected to the MCP server (ADR-274).
+        't.kind',
         't.prefix',
         't.scope',
         'u.email as user',

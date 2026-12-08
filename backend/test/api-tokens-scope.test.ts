@@ -7,6 +7,7 @@ import type { RouteOptions } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { insertCluster } from '../src/modules/clusters/service.js';
 import { tokenAllows } from '../src/modules/api-tokens/scope.js';
+import { OAUTH_PATHS } from '../src/modules/oauth/model.js';
 import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
 
 let ctx: TestContext;
@@ -123,6 +124,17 @@ async function walk(kind: 'kubernetes' | 'server') {
     if (r.url.startsWith('/ingest/')) {
       // An API token is not an agent's token.
       expect(res.statusCode, name).toBe(401);
+      continue;
+    }
+    if (r.url.startsWith('/.well-known/') || r.url.startsWith('/oauth/')) {
+      // The OAuth server's own endpoints (ADR-274) are public: clients authenticate in the
+      // form, and a bearer token there is no credential and changes nothing.
+      expect(
+        (Object.values(OAUTH_PATHS) as string[]).some((p) => r.url.startsWith(p)),
+        name,
+      ).toBe(true);
+      expect(res.statusCode, `${name}: ${res.body}`).not.toBe(403);
+      expect(res.statusCode, `${name}: ${res.body}`).toBeLessThan(500);
       continue;
     }
     if (r.url === '/install.sh') {

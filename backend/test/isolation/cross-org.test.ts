@@ -87,6 +87,7 @@ function pathFor(route: string, o: SeededOrg): string {
     .replace('/probes/:id', `/probes/${o.probeId}`)
     .replace('/applications/:id', `/applications/${o.serviceId}`)
     .replace('/api-tokens/:id', `/api-tokens/${o.apiToken.id}`)
+    .replace('/oauth/grants/:id', `/oauth/grants/${o.oauth.grantId}`)
     .replace('/users/invites/:id', `/users/invites/${o.inviteId}`)
     .replace('/orgs/:id', `/orgs/${o.orgId}`)
     .replace('/auth/sessions/:id', `/auth/sessions/${o.kept.id}`)
@@ -1021,37 +1022,43 @@ describe('every MCP tool', () => {
     expect(await fingerprint(A.orgId)).toEqual(before);
   });
 
-  it("as B with A's ids: never a marker of A; A gets its own", async () => {
-    const asB = await connect(B.apiToken.value);
-    const asA = await connect(A.apiToken.value);
-    const { tools } = await asB.listTools();
-    expect(tools.length).toBeGreaterThan(10);
-    const problems: string[] = [];
-    let aSaw = 0;
-    const text = (r: Awaited<ReturnType<Client['callTool']>>) =>
-      (r.content as { type: string; text?: string }[]).map((c) => c.text ?? '').join('\n');
-    for (const tool of tools) {
-      for (const docker of [false, true]) {
-        const ids = { ...A, k8s: docker ? { ...A.k8s, id: A.docker.id } : A.k8s };
-        const args = sample(tool.inputSchema as Schema, 'args', ids) as Record<string, unknown>;
-        // Fill the optional ids too: each is a chance to reach A's rows.
-        for (const [k, p] of Object.entries((tool.inputSchema as Schema).properties ?? {})) {
-          if (args[k] === undefined && /id$/i.test(k) && (p as Schema).type === 'string')
-            args[k] = idFor(k, ids);
+  // An app connected through OAuth (ADR-274) reads exactly what the user's API token reads.
+  it.each(['API token', 'OAuth access token'] as const)(
+    "as B with A's ids, by %s: never a marker of A; A gets its own",
+    async (kind) => {
+      const tokenOf = (o: SeededOrg) => (kind === 'API token' ? o.apiToken.value : o.oauth.access);
+      const asB = await connect(tokenOf(B));
+      const asA = await connect(tokenOf(A));
+      const { tools } = await asB.listTools();
+      expect(tools.length).toBeGreaterThan(10);
+      const problems: string[] = [];
+      let aSaw = 0;
+      const text = (r: Awaited<ReturnType<Client['callTool']>>) =>
+        (r.content as { type: string; text?: string }[]).map((c) => c.text ?? '').join('\n');
+      for (const tool of tools) {
+        for (const docker of [false, true]) {
+          const ids = { ...A, k8s: docker ? { ...A.k8s, id: A.docker.id } : A.k8s };
+          const args = sample(tool.inputSchema as Schema, 'args', ids) as Record<string, unknown>;
+          // Fill the optional ids too: each is a chance to reach A's rows.
+          for (const [k, p] of Object.entries((tool.inputSchema as Schema).properties ?? {})) {
+            if (args[k] === undefined && /id$/i.test(k) && (p as Schema).type === 'string')
+              args[k] = idFor(k, ids);
+          }
+          const b = text(await asB.callTool({ name: tool.name, arguments: args }));
+          const found = leaks(b, JSON.stringify(args));
+          if (found.length)
+            problems.push(`${tool.name}: B saw ${found.join(', ')}: ${b.slice(0, 200)}`);
+          const a = text(await asA.callTool({ name: tool.name, arguments: args }));
+          if (leaks(a).length) aSaw++;
         }
-        const b = text(await asB.callTool({ name: tool.name, arguments: args }));
-        const found = leaks(b, JSON.stringify(args));
-        if (found.length)
-          problems.push(`${tool.name}: B saw ${found.join(', ')}: ${b.slice(0, 200)}`);
-        const a = text(await asA.callTool({ name: tool.name, arguments: args }));
-        if (leaks(a).length) aSaw++;
       }
-    }
-    await asA.close();
-    await asB.close();
-    expect(problems).toEqual([]);
-    expect(aSaw).toBeGreaterThan(3);
-  }, 120_000);
+      await asA.close();
+      await asB.close();
+      expect(problems).toEqual([]);
+      expect(aSaw).toBeGreaterThan(3);
+    },
+    120_000,
+  );
 });
 
 // ------------------------------------------------------------------------------- ingest
@@ -1280,7 +1287,8 @@ describe('support mode (ADR-179): a session of B, read-only, never reaching A', 
     for (const [route, cls] of Object.entries(ROUTES)) {
       // The installation's settings answer 404 in Cloud before anything else.
       if (cls.kind === 'mcp' || cls.kind === 'ingest' || cls.kind === 'installation') continue;
-      if (route.startsWith('GET ')) continue;
+      // Safe methods change nothing; OPTIONS is the OAuth endpoints' CORS preflight (ADR-274).
+      if (route.startsWith('GET ') || route.startsWith('OPTIONS ')) continue;
       const [method, url] = route.split(' ');
       if (SUPPORT_ALLOWED.some((a) => a.method === method && a.url === url)) continue;
       for (const ids of [A, B]) {

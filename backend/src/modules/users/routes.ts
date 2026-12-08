@@ -141,6 +141,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<{
               .selectFrom('api_tokens as t')
               .select((e) => e.fn.countAll<string>().as('n'))
               .whereRef('t.user_id', '=', 'u.id')
+              .where('t.kind', '=', 'pat')
               .where('t.revoked_at', 'is', null)
               .where((w) => w.or([w('t.expires_at', 'is', null), w('t.expires_at', '>', now)]))
               .as('tokens'),

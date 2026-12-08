@@ -448,6 +448,27 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /mcp': mcp,
   'DELETE /mcp': mcp,
 
+  // The MCP server's OAuth (ADR-274). Its own endpoints answer before anyone signs in: the
+  // metadata, a registration and the token exchange name no org. The consent and the
+  // Connected apps list are about the signed-in user only (their orgs, their grants), so
+  // `public`; disconnecting names a grant, which another org's member gets 404 for.
+  'GET /.well-known/oauth-protected-resource': pub,
+  'OPTIONS /.well-known/oauth-protected-resource': pub,
+  'GET /.well-known/oauth-protected-resource/mcp': pub,
+  'OPTIONS /.well-known/oauth-protected-resource/mcp': pub,
+  'GET /.well-known/oauth-authorization-server': pub,
+  'OPTIONS /.well-known/oauth-authorization-server': pub,
+  'POST /oauth/register': pub,
+  'OPTIONS /oauth/register': pub,
+  'POST /oauth/token': pub,
+  'OPTIONS /oauth/token': pub,
+  'POST /oauth/revoke': pub,
+  'OPTIONS /oauth/revoke': pub,
+  'GET /api/v1/oauth/authorize': pub,
+  'POST /api/v1/oauth/authorize': pub,
+  'GET /api/v1/oauth/grants': pub,
+  'DELETE /api/v1/oauth/grants/:id': org,
+
   'POST /ingest/v1/write': ingest,
   'POST /ingest/v1/objects': ingest,
   // Own metrics (ADR-236): a collector's scrapes with the cluster token; pushes with a
