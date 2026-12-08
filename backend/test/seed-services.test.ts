@@ -72,15 +72,20 @@ describe('seeded services', () => {
     // Nothing reported yet: nothing monitored, and nothing marked as done.
     expect((await applySeedServices(ctx.db, SERVICES, undefined, log)).monitored).toEqual([]);
 
-    for (const [name, image] of [
-      ['redis', 'redis:7-alpine'],
-      ['postgres', 'postgres:16-alpine'],
-    ]) {
+    // Each declares its port, as the demo's StatefulSets do: discovery offers a database's
+    // image only once it shows it serves (ADR-275).
+    for (const [name, image, port] of [
+      ['redis', 'redis:7-alpine', 6379],
+      ['postgres', 'postgres:16-alpine', 5432],
+    ] as const) {
       await object(k8s, {
         kind: 'Pod',
         namespace: 'shop',
         name: `${name}-0`,
-        spec: { workload: { kind: 'StatefulSet', name }, containers: [{ image }] },
+        spec: {
+          workload: { kind: 'StatefulSet', name },
+          containers: [{ image, ports: [{ port, protocol: 'TCP' }] }],
+        },
         status: { phase: 'Running', pod_ip: '10.244.0.5' },
       });
     }
