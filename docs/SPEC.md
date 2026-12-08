@@ -354,7 +354,7 @@ Let people ask their own AI assistant about their cluster ("why is payments-api 
   - 60 tool calls a minute per token; `/mcp` requests also count toward the token's 300 requests a minute;
   - `mcp.enabled` in Helm and Compose, default on;
   - every call logged with the tool, a short argument summary, the status, the duration and the size, never the output; kept 30 days, the last 50 shown per token;
-  - OAuth for native "custom connectors" in a later version.
+  - OAuth for apps that connect by address (1.11.0, below).
 - **Tools (ADR-128), read-only, for Kubernetes and Docker alike:** each takes a cluster and returns its kind with that kind's vocabulary.
 
   | Tool | Kubernetes | Docker |
@@ -384,6 +384,13 @@ Let people ask their own AI assistant about their cluster ("why is payments-api 
   - never Secrets, env values, payloads, channel targets, SMTP or Telegram settings, or tokens;
   - cluster-controlled text (names, labels, messages) only in delimited data fields, capped and stripped of control characters, never inside WatchLog's own sentences (ADR-129);
   - read-only scope bounds the effect of prompt injection.
+- **Connect by address (1.11.0, ADR-274):** claude.ai, Claude's Connectors Directory and ChatGPT sign in with OAuth 2.1; WatchLog is its own authorization server (issuer: the public URL), in both editions.
+  - `/mcp` without a token answers 401 with `WWW-Authenticate` naming the RFC 9728 metadata (`/.well-known/oauth-protected-resource`, also at `…/mcp`) and `scope="read"`; RFC 8414 metadata at `/.well-known/oauth-authorization-server`.
+  - Clients: a client ID metadata document (fetched through the egress guard, 5 s, 64 KB, its `Cache-Control`) or dynamic registration (RFC 7591, public clients, 20 an hour per address, pruned after 30 unused days). Exact redirects, loopback any port; PKCE S256; `state` and `iss` on every redirect.
+  - `POST /oauth/token` (form only): opaque tokens stored as SHA-256; access 1 hour, bound to `<public URL>/mcp` (RFC 8707) and refused on the REST API; refresh only with `offline_access`, rotated, reuse revokes; codes once, 60 seconds. `POST /oauth/revoke` (RFC 7009).
+  - A grant is an `api_tokens` row of kind `oauth`: the read token's allowlist, org, redaction, limits and call log; at most 20 per user, apart from the 10 tokens.
+  - The consent page `/oauth/authorize` (a session; the app's name as text, the redirect host, a warning when it returns only to this computer, the org picker in Cloud, Allow and Deny) and Settings → API tokens → Connected apps (Disconnect).
+  - `mcp.oauth.enabled` (default on with MCP), `mcp.openaiAppsChallenge` (ChatGPT's domain check at `/.well-known/openai-apps-challenge`); off in demo mode, where ADR-130's token stays.
 - **Live demo (ADR-130):** a public read token for demo.watchlog.io: 30 tool calls a minute per visitor and 600 in total, plus the demo's query caps.
 - **Docs:** `docs/site/mcp.md` with setup for Claude Code (`claude mcp add --transport http … --header`), Claude Desktop (`mcp-remote`) and Cursor, examples for a Kubernetes cluster and a Docker fleet, and the security notes. The site's "Ask your cluster" section stays behind a flag.
 
@@ -1064,7 +1071,7 @@ Migrations: `node-pg-migrate` (or Drizzle migrations — decide in Phase 0), for
 
 # 8. API
 
-REST + JSON, base path `/api/v1`. Auth: HTTP-only secure session cookie for the web app; `Authorization: Bearer wl_pat_...` for personal API tokens (read scope, ADR-125; never both on one request). The MCP server is `POST /mcp` with the same tokens (§4.11, ADR-127). Errors follow RFC 9457 (`application/problem+json`). OpenAPI 3.1 spec generated from Fastify schemas; `/api/v1/openapi.json` serves its public part (ADR-126), and `packages/api-types/openapi.json` holds the full spec for the dashboard.
+REST + JSON, base path `/api/v1`. Auth: HTTP-only secure session cookie for the web app; `Authorization: Bearer wl_pat_...` for personal API tokens (read scope, ADR-125; never both on one request). An OAuth access token (`wl_oat_`, ADR-274) is accepted on `/mcp` only. The OAuth endpoints themselves are outside `/api/v1`: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token`, `POST /oauth/revoke` (§4.11). The MCP server is `POST /mcp` with the same tokens (§4.11, ADR-127). Errors follow RFC 9457 (`application/problem+json`). OpenAPI 3.1 spec generated from Fastify schemas; `/api/v1/openapi.json` serves its public part (ADR-126), and `packages/api-types/openapi.json` holds the full spec for the dashboard.
 
 ## 8.1 Public API (excerpt)
 
@@ -1105,6 +1112,7 @@ REST + JSON, base path `/api/v1`. Auth: HTTP-only secure session cookie for the 
 | `GET /alerts` (firing & history) · `POST /silences` | `GET /alerts/:id` lists the messages sent for the alert; each carries `withCause: true` when it had the likely cause line (ADR-157) |
 | `POST /funnel` | Client-side funnel events (§10.4) |
 | `GET/POST /api-tokens` · `DELETE /api-tokens/:id` | Personal API tokens (§4.11): list, create (value shown once), revoke; session only, never with a token |
+| `GET/POST /oauth/authorize` · `GET /oauth/grants` · `DELETE /oauth/grants/:id` (1.11.0, session only) | The MCP sign-in's consent (ADR-274): the question for the consent page (the app, its redirect, the orgs, `replaces`, `limitReached`) or a redirect back with an error; the decision `{params, decision, orgId?}` returns `{redirectTo}`. Connected apps: list and disconnect. Never with a token or a support session |
 | `POST /mcp` | MCP server, Streamable HTTP (§4.11); read token. 401 with `WWW-Authenticate: Bearer` without one; `GET` and `DELETE` (2025 session operations) answer 405 |
 | `POST /demo/session` | Demo mode only (ADR-122): a passwordless, read-only viewer session (a signed cookie, no row); 404 otherwise |
 

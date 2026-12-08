@@ -1,6 +1,6 @@
 ---
 title: Ask your cluster (MCP)
-description: Connect Claude Code, Claude Desktop, ChatGPT or Cursor to WatchLog and ask about your Kubernetes clusters and Linux servers.
+description: Connect claude.ai, ChatGPT, Claude Code or Cursor to WatchLog by address or with a token, and ask about your Kubernetes clusters and Linux servers.
 ---
 
 # Ask your cluster
@@ -38,15 +38,75 @@ It allows 30 tool calls a minute per visitor and 600 a minute in total.
 
 ## Connect your WatchLog
 
+The MCP server is at `<your address>/mcp`, for example `https://watchlog.example.com/mcp`,
+where your address is the one in **Settings → General → Public address**. Apps that run in
+the cloud, like claude.ai and ChatGPT, reach it over the internet. For apps on your own
+computer, it only has to be reachable from that computer. If WatchLog is only on a private
+network, connect through a VPN or a tunnel first.
+
+There are two ways to connect:
+
+- **By address** (claude.ai, the Claude apps, ChatGPT): you paste the address, sign in to
+  WatchLog and allow the app. No token to copy.
+- **With a token** (Claude Code, Claude Desktop through `mcp-remote`, Codex, Cursor, scripts):
+  you create a personal API token and put it in the app's settings.
+
+Either way, the app reads as you, only what you can read, and nothing it does can change
+anything.
+
+## Connect by address
+
+### Claude
+
+In **Settings → API tokens**, choose **Add to Claude**: claude.ai opens its custom connector
+form with WatchLog's address filled in. Or open **Customize → Connectors → Add custom
+connector** in Claude yourself, name it WatchLog and paste the address. Then choose
+**Connect**: WatchLog's sign-in opens.
+
+A connector you add on claude.ai also works in the Claude desktop and mobile apps.
+
+### ChatGPT
+
+Where your ChatGPT plan offers developer mode:
+
+1. Open **Settings → Apps → Advanced settings** and turn on **Developer mode**.
+2. Choose **Create app**, name it WatchLog, paste the address and choose **OAuth**.
+3. Sign in to WatchLog and allow it.
+
+### Signing in
+
+The app sends you to WatchLog's sign-in page. Sign in as usual, with your password, two-step
+code, or GitHub or Google on WatchLog Cloud, and you come back to a page that asks:
+
+- **Which app:** its name, and whether it registered itself with WatchLog or is described
+  at its own address (ChatGPT's is chatgpt.com).
+- **Where you return:** the address the answer goes to, such as claude.ai or chatgpt.com.
+  Allow only if that's the app you just started from. If an app returns only to this
+  computer, the page warns you: allow it only if you started it yourself, just now.
+- **Which organization** (WatchLog Cloud, when you belong to several): the app reads that
+  one only.
+
+Choose **Allow**, and the app reads what you can read in that organization: clusters,
+Server fleets, alerts, logs and metrics. **Deny** sends it back with nothing.
+
+### Connected apps
+
+**Settings → API tokens → Connected apps** lists the apps you allowed: the app, the
+organization, when you connected it, its last use with the address and country, and its
+MCP calls of the last 30 days. **Disconnect** ends its access at once; to use it again,
+connect it again from the app. Disconnected apps stay in the list for 30 days.
+
+Each user can connect up to 20 apps; they don't count toward the 10 tokens. An app stays
+connected until you disconnect it, or after an hour if it didn't ask to stay signed in.
+
+## Connect with a token
+
 You need:
 
 - **A personal API token.** In WatchLog, open **Settings → API tokens** and choose
   **Create token**. Use one token per app, so you can revoke one without breaking the others.
-- **WatchLog's address,** reachable from the machine your assistant runs on. That's the
-  address in **Settings → General → Public address**. If WatchLog is only on a private
-  network, connect through a VPN or a tunnel first.
+- **WatchLog's address,** as above.
 
-The MCP server is at `<your address>/mcp`, for example `https://watchlog.example.com/mcp`.
 After you create a token, WatchLog shows the setup for each app below with your address and
 token filled in.
 
@@ -83,7 +143,7 @@ which needs Node.js. Open **Settings → Developer → Edit config** and add:
 Restart Claude Desktop. The token stays in the environment variable, out of the
 command line.
 
-### ChatGPT
+### ChatGPT desktop and Codex
 
 The ChatGPT desktop app and the Codex CLI read their MCP servers from
 `~/.codex/config.toml`. Add:
@@ -105,8 +165,7 @@ http_headers = { "Authorization" = "Bearer wl_pat_..." }
 
 Restart the app, and WatchLog shows up under **Settings → MCP servers**.
 
-ChatGPT on the web adds MCP apps in developer mode. Those apps sign in with OAuth, which
-WatchLog doesn't offer yet, so use the desktop app or Codex for now.
+ChatGPT on the web connects by address instead: see [ChatGPT](#chatgpt) above.
 
 From your own code, OpenAI's Responses API takes WatchLog as a remote MCP server:
 `{"type": "mcp", "server_label": "watchlog", "server_url": "https://watchlog.example.com/mcp", "authorization": "wl_pat_..."}`.
@@ -221,19 +280,34 @@ assistant the same evidence as the dashboard's "Likely cause" panel:
 - **Your call log.** **Settings → API tokens → a token** shows its last 50 tool calls: the
   tool, a short summary of the arguments, the status, the time and the size, never the
   answer. Calls are kept 30 days.
-- **Revoking** a token stops it at the next call.
+- **Revoking** a token stops it at the next call. **Disconnecting** an app ends its access
+  at once.
+- **Signing in by address** is OAuth 2.1, with WatchLog as its own sign-in server. The app
+  never sees your password: it gets a token for WatchLog's MCP server only, which the REST
+  API refuses. Tokens last an hour; an app that asked to stay signed in gets a new one with
+  a refresh token, which works once, and a reused one disconnects the app. WatchLog keeps
+  only a hash of each. The page never loads anything from the app: no logo, no link it
+  chose. [Security](security.md#connecting-apps-by-address) has the details.
 
 ## Turn it off
 
-The MCP server is on by default, since it needs a token anyway. To turn it off, set
-`mcp.enabled: false` in the Helm chart, or `WATCHLOG_MCP_ENABLED=false` with Docker Compose.
-`/mcp` then answers 404. Tokens still work with the [REST API](api.md).
+The MCP server is on by default, since it needs a token or a sign-in anyway. To turn it off,
+set `mcp.enabled: false` in the Helm chart, or `WATCHLOG_MCP_ENABLED=false` with Docker
+Compose. `/mcp` then answers 404. Tokens still work with the [REST API](api.md).
+
+To keep tokens but turn off connecting by address, set `mcp.oauth.enabled: false`
+(`WATCHLOG_MCP_OAUTH_ENABLED=false`). Apps you connected stop at once. See
+[Configuration](configuration.md) for a reverse proxy in front of WatchLog.
 
 ## Troubleshooting
 
 | What you see                           | What to check                                                                                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | 401                                    | The token is wrong, expired or revoked. Create a new one in Settings → API tokens.                                    |
+| The app can't find WatchLog's sign-in  | Use the address with `/mcp`. Behind a reverse proxy, pass `/.well-known/` and `/oauth/` to WatchLog too.              |
+| The sign-in returns to the wrong place | Set Settings → General → Public address to the https address people use; tokens are bound to it.                      |
+| "Connecting apps is off here"          | `mcp.oauth.enabled` is false, or this is the live demo. Use a token.                                                  |
+| An app asks you to sign in every hour  | It didn't ask to stay signed in (`offline_access`). Connected apps shows which apps did.                              |
 | 404                                    | The address must end in `/mcp`, at WatchLog's address (not under `/api/v1`), or the MCP server is turned off.         |
 | "Rate limited"                         | More than 60 tool calls a minute with this token. The answer says how many seconds to wait.                           |
 | The client can't connect               | Open WatchLog's address in a browser on the same machine. If it doesn't load, connect a VPN or set up a tunnel first. |

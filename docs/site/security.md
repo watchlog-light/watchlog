@@ -164,7 +164,38 @@ Services you monitor on the Applications page (Redis, PostgreSQL, Nginx, RabbitM
 - **MCP call log:** each tool call's tool, a short argument summary, status, time and answer size, never the answer itself. Kept 30 days.
 - **Limits:** 300 requests and 60 tool calls a minute per token.
 - **Prompt injection:** names and messages from your cluster reach an AI assistant only as data, in their own fields, cleaned and cut to a fixed length. Since every tool only reads, an injected instruction can't make WatchLog do anything. See [Ask your cluster](mcp.md#security).
-- **Turning MCP off:** set `mcp.enabled: false` (Helm) or `WATCHLOG_MCP_ENABLED=false` (Compose).
+- **Turning MCP off:** set `mcp.enabled: false` (Helm) or `WATCHLOG_MCP_ENABLED=false` (Compose). Apps can also connect by address, without a token: see below.
+
+## Connecting apps by address
+
+Apps such as claude.ai and ChatGPT connect to the MCP server with its address and a sign-in
+(OAuth 2.1). WatchLog is its own sign-in server: no outside identity provider is involved.
+
+- **The app never sees your password.** You sign in on WatchLog's own page, as usual, and
+  allow the app there. The page shows the app's name as plain text, how WatchLog knows it,
+  and the address it returns to, and warns when that address is on your own computer. It
+  loads nothing from the app: no logo, no page of the app's choosing.
+- **What it gets:** exactly what a read-only API token of yours gets, in the one organization
+  you chose: the same routes, limits (300 requests and 60 tool calls a minute), redaction and
+  call log. It can't change anything.
+- **Tokens:** opaque random values (256 bits); the server keeps only a SHA-256 hash. Access
+  tokens last an hour and are bound to this WatchLog's MCP address (RFC 8707): the REST API
+  refuses them. An app that asks to stay signed in gets a refresh token, which works once; a
+  refresh token or sign-in code used twice disconnects the app (it was copied). Sign-in codes
+  last 60 seconds.
+- **The sign-in itself:** PKCE (S256) is required, so a stolen code is useless; each answer
+  carries the app's `state` and WatchLog's address (`iss`, RFC 9207); the address an app
+  returns to must match one it registered exactly (any port on this computer, RFC 8252).
+  Until the app and its return address check out, nothing is sent back to it.
+- **Apps WatchLog learns about:** an app either registers itself (RFC 7591; 20 an hour per
+  address, deleted after 30 days if never used) or names a document at its own https
+  address, which WatchLog fetches through the same guard as other outgoing requests: no
+  private or internal addresses, 5 seconds, 64 KB.
+- **Connected apps** (Settings → API tokens): each app, its organization and last use;
+  **Disconnect** ends it at once. Removing a user, or their membership in the organization,
+  ends their apps too. At most 20 per user.
+- **Turning it off:** `mcp.oauth.enabled: false` (Helm) or `WATCHLOG_MCP_OAUTH_ENABLED=false`
+  (Compose). The live demo has it off and keeps its public token.
 
 ## Reporting a vulnerability
 
