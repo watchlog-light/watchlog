@@ -132,6 +132,8 @@ describe('get_all_clusters', () => {
     const r = await mcp.call('get_all_clusters', {});
     expect(r.isError).toBe(true);
     expect(r.text).toContain(ALL_CLUSTERS_REFUSAL);
+    // Neutral, as the AI apps' directories ask: what the plan is, no upgrade pitch or link.
+    expect(r.text).not.toMatch(/upgrade|buy|subscribe|pricing|https?:\/\//i);
   });
 
   it('Community: not listed', async () => {

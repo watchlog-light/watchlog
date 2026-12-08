@@ -198,7 +198,7 @@ export const getWhatChangedTool = defineTool({
       if (err instanceof ApiReadError && err.status === 403) {
         throw new ToolError(
           PRO_REFUSAL,
-          'An Owner or Admin can upgrade in WatchLog under Settings → Plan & billing. The other tools work on Free.',
+          'An Owner or Admin sees the plan in WatchLog under Settings → Plan & billing. The other tools work on Free.',
           { cluster: clusterField(cluster) },
         );
       }

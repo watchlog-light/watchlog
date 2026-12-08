@@ -511,6 +511,8 @@ describe('the gate (ADR-202)', () => {
       expect(r.isError).toBe(true);
       expect(r.data.error).toBe(PRO_REFUSAL);
       expect(r.data.hint).toContain('Plan & billing');
+      // Neutral, as the AI apps' directories ask: what the plan is, no upgrade pitch or link.
+      expect(r.text).not.toMatch(/upgrade|buy|subscribe|pricing|https?:\/\//i);
       expect(r.data.cluster).toEqual({ id: cl.id, name: `free-${kind}`, kind });
       expect(r.text).not.toContain('reports-worker');
       expect(r.text).not.toContain('shop-api-1');

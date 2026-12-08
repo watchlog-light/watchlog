@@ -118,7 +118,7 @@ export const getAllClustersTool = defineTool({
       if (err instanceof ApiReadError && err.status === 403) {
         throw new ToolError(
           ALL_CLUSTERS_REFUSAL,
-          'An Owner or Admin can upgrade in WatchLog under Settings → Plan & billing. list_clusters and get_problems work on Free.',
+          'An Owner or Admin sees the plan in WatchLog under Settings → Plan & billing. list_clusters and get_problems work on Free.',
         );
       }
       if (err instanceof ApiReadError && err.status === 400) {
