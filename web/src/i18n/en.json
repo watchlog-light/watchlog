@@ -2379,7 +2379,8 @@
     "empty": {
       "title": "No API tokens yet",
       "text": "Create one to ask Claude or Cursor about your clusters, or to read WatchLog from a script. Tokens are read only and you can revoke them at any time.",
-      "action": "Create your first token"
+      "action": "Create your first token",
+      "byUrl": "Using claude.ai or ChatGPT? They need no token: see Connected apps below."
     },
     "create": {
       "open": "Create token",
@@ -2422,7 +2423,9 @@
       "address": "The address comes from Settings → General → Public address.",
       "copySnippet": "Copy snippet",
       "ack": "I've copied and stored the token",
-      "done": "Done"
+      "done": "Done",
+      "byUrl": "Using claude.ai or ChatGPT? They need no token: they connect to {url} and you sign in.",
+      "byUrlChatgpt": "ChatGPT: Settings → Apps → Advanced settings → Developer mode, then Create app with that address."
     },
     "revoke": {
       "open": "Revoke",
@@ -2479,6 +2482,95 @@
       "ownTitle": "Your own tokens",
       "ownText": "Install WatchLog on a Kubernetes cluster or a server, then create tokens here.",
       "install": "Install WatchLog →"
+    }
+  },
+  "connectedApps": {
+    "title": "Connected apps",
+    "intro": "Apps you allowed to read WatchLog by signing in, such as Claude and ChatGPT. Each reads what you can read, in one organization, and nothing else.",
+    "loadFailed": "Could not load your connected apps.",
+    "thisComputer": "This computer",
+    "columns": {
+      "app": "App",
+      "org": "Organization",
+      "connected": "Connected"
+    },
+    "status": {
+      "active": "Connected",
+      "expired": "Ended",
+      "revoked": "Disconnected"
+    },
+    "calls": "No calls | {n} call | {n} calls",
+    "card": {
+      "connected": "connected {date}",
+      "lastUsed": "Last used {when}"
+    },
+    "footnote": "Disconnected apps stay in the list for 30 days. Connected apps don't count toward your 10 tokens; you can connect up to {n}.",
+    "byUrl": {
+      "title": "Connect Claude or ChatGPT by address",
+      "text": "No token needed: the app signs in here and you choose what it reads."
+    },
+    "empty": {
+      "title": "No connected apps yet",
+      "text": "Claude and ChatGPT connect with WatchLog's address alone: you sign in here and choose what they read. No token needed."
+    },
+    "claude": {
+      "text": "Opens Claude's connector form with this address filled in. Choose Add, then sign in here.",
+      "action": "Add to Claude"
+    },
+    "chatgpt": {
+      "step1": "Settings → Apps → Advanced settings: turn on Developer mode.",
+      "step2": "Create app, paste the address, choose OAuth.",
+      "step3": "Sign in here and allow it."
+    },
+    "disconnect": {
+      "open": "Disconnect",
+      "title": "Disconnect {name}?",
+      "text": "{name} stops reading {org} at once. To use it again, connect it again from {name}.",
+      "confirm": "Disconnect",
+      "failed": "Could not disconnect this app. Try again."
+    }
+  },
+  "oauth": {
+    "consent": {
+      "pageTitle": "Connect an app",
+      "unnamed": "An app",
+      "registered": "Registered itself with WatchLog",
+      "describedAt": "Described at {host}",
+      "title": "Allow {app} to read WatchLog?",
+      "reads": "{app} will read what you can read: clusters, Server fleets, alerts, logs and metrics. It can't change anything.",
+      "returnTo": "Then you return to",
+      "returnLocal": "Then you return to this computer",
+      "localTitle": "This app returns to this computer, not to a website.",
+      "localText": "Allow it only if you started it yourself, just now.",
+      "org": "Organization",
+      "orgHint": "{app} reads this organization only. You belong to {n}.",
+      "replaces": "{app} is already connected to {org}: allowing replaces that connection.",
+      "readOnly": "Read only, with the tools of the MCP server.",
+      "stays": "Stays connected until you disconnect it.",
+      "hour": "Asks you again after an hour.",
+      "disconnect": "Disconnect it any time in Settings → API tokens.",
+      "allow": "Allow",
+      "deny": "Deny",
+      "signedInAs": "Signed in as {email}",
+      "notYou": "Not you?",
+      "failed": "That didn't go through. Try again.",
+      "loadFailed": "Could not load this sign-in request."
+    },
+    "problem": {
+      "invalid": {
+        "title": "This sign-in link can't be used",
+        "after": "Nothing was sent back to the app. Start again from the app."
+      },
+      "off": {
+        "title": "Connecting apps is off here",
+        "text": "This WatchLog doesn't let apps sign in. An API token works instead: Settings → API tokens."
+      },
+      "limit": {
+        "title": "You have {n} connected apps",
+        "text": "That's the most one account can have. Disconnect one you no longer use, then come back to this page.",
+        "action": "Connected apps"
+      },
+      "home": "Go to WatchLog"
     }
   },
   "applications": {

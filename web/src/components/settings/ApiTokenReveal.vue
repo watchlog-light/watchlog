@@ -6,17 +6,19 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import { useCopy } from '@/composables/useCopy';
 import { useNarrow } from '@/composables/useNarrow';
 import { snippet, SNIPPET_TABS, type SnippetTab } from '@/lib/api-tokens';
+import { addToClaudeUrl, mcpUrl } from '@/lib/connect';
 
 // The token's value, shown once, and how to connect each app (ADR-125): Claude Code,
 // Claude Desktop through mcp-remote, Cursor, or any HTTP client. "Done" waits until the
 // user ticks that they stored the token.
-const props = defineProps<{ token: ApiToken; value: string; baseUrl: string }>();
+const props = defineProps<{ token: ApiToken; value: string; baseUrl: string; byUrl?: boolean }>();
 defineEmits<{ done: [] }>();
 const narrow = useNarrow();
 
 const tab = ref<SnippetTab>('code');
 const ack = ref(false);
 const code = computed(() => snippet(tab.value, props.baseUrl, props.value));
+const claude = computed(() => addToClaudeUrl(mcpUrl(props.baseUrl)));
 const valueCopy = useCopy();
 const snippetCopy = useCopy();
 const copyLabel = (state: 'idle' | 'copied' | 'failed') =>
@@ -114,6 +116,23 @@ function onTabKey(e: KeyboardEvent) {
       </div>
     </div>
 
+    <!-- claude.ai and ChatGPT need no token here (ADR-274): they sign in by address. -->
+    <p
+      v-if="byUrl"
+      class="rounded-control border border-border bg-surface-2 px-3.5 py-3 text-13 leading-normal text-text-muted"
+      data-testid="api-token-by-url"
+    >
+      {{ $t('apiTokens.reveal.byUrl', { url: mcpUrl(baseUrl) }) }}
+      <a
+        :href="claude"
+        target="_blank"
+        rel="noopener"
+        class="font-medium text-link hover:underline"
+        data-testid="api-token-add-to-claude"
+        >{{ $t('connectedApps.claude.action') }} →</a
+      >
+      <span class="mt-1 block">{{ $t('apiTokens.reveal.byUrlChatgpt') }}</span>
+    </p>
     <div
       :class="[
         'flex gap-2.5 border-t border-border pt-3.5',

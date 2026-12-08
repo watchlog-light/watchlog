@@ -189,6 +189,14 @@ export type CreateApiTokenResponse = JsonBody<Responses<'/api/v1/api-tokens', 'p
 export type ApiTokenDetail = JsonBody<Responses<'/api/v1/api-tokens/{id}', 'get'>[200]>;
 export type ApiTokenEvent = ApiTokenDetail['history'][number];
 
+// The MCP server's OAuth (ADR-274): the consent page and Settings → Connected apps.
+export type OAuthConsent = JsonBody<Responses<'/api/v1/oauth/authorize', 'get'>[200]>;
+export type OAuthConsentQuestion = Extract<OAuthConsent, { kind: 'consent' }>;
+export type OAuthDecisionRequest = RequestBody<'/api/v1/oauth/authorize', 'post'>;
+export type OAuthDecision = JsonBody<Responses<'/api/v1/oauth/authorize', 'post'>[200]>;
+export type ConnectedAppList = JsonBody<Responses<'/api/v1/oauth/grants', 'get'>[200]>;
+export type ConnectedApp = ConnectedAppList['apps'][number];
+
 // Applications (v0.3, SPEC §4.12).
 export type ApplicationList = JsonBody<Responses<'/api/v1/applications', 'get'>[200]>;
 export type Application = ApplicationList['applications'][number];

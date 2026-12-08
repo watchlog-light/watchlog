@@ -20,7 +20,8 @@ import {
 
 // Create a token (name, expiry; always read only), then show it once with the snippets
 // for each app (ADR-125). The reveal can't be dismissed until the user says they stored it.
-const props = defineProps<{ baseUrl: string }>();
+// byUrl: claude.ai and ChatGPT can connect by address here (ADR-274): the reveal says so.
+const props = defineProps<{ baseUrl: string; byUrl?: boolean }>();
 const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{ created: [] }>();
 const { t } = useI18n();
@@ -99,6 +100,7 @@ async function create() {
       :token="created.token"
       :value="created.value"
       :base-url="props.baseUrl"
+      :by-url="props.byUrl"
       @done="open = false"
     />
 

@@ -3,7 +3,8 @@
 # The web image's cache headers (ADR-206), on the image's own Caddy with web/Caddyfile and a
 # stand-in /srv: hashed assets a year and immutable, a missing asset a plain 404 (never the
 # dashboard's HTML), index.html and the dashboard's routes revalidated (no-cache), and
-# /install.sh sent to the backend (ADR-209), in both editions. Needs Docker; takes a few seconds. Usage: deploy/test/web-cache-headers.sh
+# /install.sh and the MCP server's OAuth endpoints sent to the backend (ADR-209, ADR-274),
+# while the consent page /oauth/authorize is the dashboard's, in both editions. Needs Docker; takes a few seconds. Usage: deploy/test/web-cache-headers.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -50,5 +51,14 @@ for edition in community cloud; do
   check "a root file" /favicon.svg 200 '^cache-control: no-cache$'
   # The install script goes to the backend (unreachable here: 502), never index.html's 200.
   check "the install script, from the backend" /install.sh 502 '!no-cache'
+  # OAuth (ADR-274): the metadata, ChatGPT's check and the endpoints are the backend's (it
+  # answers 404 when OAuth is off); the consent page is a dashboard route.
+  for path in /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp \
+    /.well-known/oauth-authorization-server /.well-known/openid-configuration \
+    /.well-known/openai-apps-challenge /oauth/token /oauth/register /oauth/revoke; do
+    check "$path, from the backend" "$path" 502 '!no-cache'
+  done
+  check "the consent page" '/oauth/authorize?client_id=x' 200 '^cache-control: no-cache$'
+  check "an unknown /oauth path" /oauth/tokens 200 '^cache-control: no-cache$'
 done
 exit "$fail"

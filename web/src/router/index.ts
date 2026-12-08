@@ -273,6 +273,15 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/ResetPasswordPage.vue'),
     meta: { titleKey: 'reset.title', public: true },
   },
+  // An MCP app's sign-in (ADR-274): the consent page. It needs a session: a visitor signs in
+  // and comes back here with the request whole. `bare`: no cluster is chosen or added to the
+  // query, which is the app's request.
+  {
+    name: 'oauth-authorize',
+    path: '/oauth/authorize',
+    component: () => import('@/views/OAuthConsentPage.vue'),
+    meta: { titleKey: 'oauth.consent.pageTitle', bare: true },
+  },
   // Read-only demo (ADR-122): opens a demo session at once (the sign-in page has a button).
   {
     name: 'demo',

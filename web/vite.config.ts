@@ -31,6 +31,12 @@ export default defineConfig({
       '/mcp': { target: process.env.WATCHLOG_API_URL ?? 'http://127.0.0.1:4080' },
       // Agents may use the dashboard origin as WATCHLOG_ENDPOINT in development.
       '/ingest': { target: process.env.WATCHLOG_API_URL ?? 'http://127.0.0.1:4080' },
+      // The MCP server's OAuth (ADR-274), as the web image's Caddy forwards it; the consent
+      // page /oauth/authorize stays the dashboard's.
+      '^/\\.well-known/': { target: process.env.WATCHLOG_API_URL ?? 'http://127.0.0.1:4080' },
+      '^/oauth/(token|register|revoke)$': {
+        target: process.env.WATCHLOG_API_URL ?? 'http://127.0.0.1:4080',
+      },
     },
   },
   test: {

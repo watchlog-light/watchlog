@@ -48,13 +48,15 @@
 			flush_interval -1
 		}
 	}
-	# MCP clients look for OAuth metadata when a token is refused. WatchLog uses bearer
-	# tokens (no OAuth yet, ADR-127): answer 404, not the dashboard's HTML.
-	handle /.well-known/oauth-* {
-		respond 404
-	}
-	handle /.well-known/openid-configuration* {
-		respond 404
+	# The MCP server's OAuth (ADR-274): the metadata, ChatGPT's domain check and the token,
+	# registration and revocation endpoints are the backend's, which answers 404 for each
+	# when OAuth is off (the demo, WATCHLOG_MCP_OAUTH_ENABLED=false) and for OpenID discovery
+	# always. Never the dashboard's HTML. /oauth/authorize is the dashboard's consent page.
+	@oauth path /.well-known/oauth-* /.well-known/openid-configuration* /.well-known/openai-apps-challenge /oauth/token /oauth/register /oauth/revoke
+	handle @oauth {
+		reverse_proxy {$WATCHLOG_BACKEND:backend:4080} {
+			header_up X-Forwarded-For {remote_host}
+		}
 	}
 	# The server install script (ADR-209): the backend writes it with this WatchLog's address,
 	# for `curl -fsSL <public address>/install.sh | sudo sh`. Never the dashboard's HTML.

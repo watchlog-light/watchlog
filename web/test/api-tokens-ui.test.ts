@@ -17,7 +17,7 @@ import { LINKS } from '@/lib/links';
 import { useAuthStore } from '@/stores/auth';
 import ApiTokenPage from '@/views/ApiTokenPage.vue';
 import SettingsPage from '@/views/SettingsPage.vue';
-import { mockFetch, USER, type Routes } from './fetch-mock';
+import { mockFetch, problem, USER, type Routes } from './fetch-mock';
 import { createPlugins } from './helpers';
 
 afterEach(() => {
@@ -87,7 +87,8 @@ async function mountTokens(routes: Routes, opts: { demo?: boolean; demoToken?: s
   auth.user = { ...USER, role: 'viewer' };
   auth.demoMode = !!opts.demo;
   auth.demoMcpToken = opts.demoToken ?? null;
-  const { calls } = mockFetch(routes);
+  // Connected apps (ADR-274) is oauth-ui.test.ts's: off here, so nothing of it shows.
+  const { calls } = mockFetch({ 'GET /api/v1/oauth/grants': problem(404, 'Not Found'), ...routes });
   const wrapper = mount(SettingsPage, {
     attachTo: document.body,
     global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
