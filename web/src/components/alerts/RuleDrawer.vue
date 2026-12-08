@@ -29,7 +29,14 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import ComboBox from '@/components/ui/ComboBox.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import TextField from '@/components/ui/TextField.vue';
-import { CUSTOM_METRICS, fromInput, SERVICE_METRICS, serviceMetrics, toInput } from '@/lib/alerts';
+import {
+  CUSTOM_METRICS,
+  fromInput,
+  inputUnit,
+  SERVICE_METRICS,
+  serviceMetrics,
+  toInput,
+} from '@/lib/alerts';
 import { serviceName } from '@/lib/applications';
 import type { Unit } from '@/lib/units';
 import RuleSentence from './RuleSentence.vue';
@@ -123,7 +130,11 @@ const metricOptions = computed(() =>
     }),
   ),
 );
-const unitLabel = computed(() => (unit.value ? t(`alerts.custom.units.${unit.value}`) : ''));
+// A duration is typed in its own unit (days for a certificate's expiry, minutes for a long query).
+const typedUnit = computed(() => inputUnit(unit.value, form.metric));
+const unitLabel = computed(() =>
+  typedUnit.value ? t(`alerts.custom.units.${typedUnit.value}`) : '',
+);
 const metricName = (key: string) => {
   const k = `metricNames.${key.replaceAll('.', '_')}`;
   return te(k) ? t(k) : key;
@@ -148,13 +159,13 @@ function reset() {
     clusterId: r?.clusterId ?? preset?.clusterId ?? props.clusters[0]?.id ?? null,
     metric: r?.metric ?? (preset ? SERVICE_METRICS[0]!.key : CUSTOM_METRICS.kubernetes[0]!.key),
     op: r?.condition?.op ?? '>',
-    value: r?.condition ? toInput(r.condition.value, u) : '',
+    value: r?.condition ? toInput(r.condition.value, u, r.metric) : '',
     // A custom rule saved as all-critical becomes "critical from the same threshold".
     critical:
       r?.condition?.critical !== undefined
-        ? toInput(r.condition.critical, u)
+        ? toInput(r.condition.critical, u, r.metric)
         : r?.condition && r.severity === 'critical' && r.type === 'threshold'
-          ? toInput(r.condition.value, u)
+          ? toInput(r.condition.value, u, r.metric)
           : '',
     forMinutes: Math.round((r?.forSeconds ?? 300) / 60),
     severity: r?.severity ?? 'warning',
@@ -199,7 +210,7 @@ function startFor(metric: string) {
   const m = serviceMetrics(serviceType.value).find((x) => x.key === metric);
   if (!m || !isNew.value) return;
   form.op = m.start.op;
-  form.value = toInput(m.start.value, m.unit);
+  form.value = toInput(m.start.value, m.unit, m.key);
 }
 watch(
   () => form.metric,
@@ -240,7 +251,7 @@ function scope(): CreateAlertRuleRequest['scope'] {
 }
 function condition() {
   if (form.value === '') return undefined;
-  const value = fromInput(Number(form.value), unit.value);
+  const value = fromInput(Number(form.value), unit.value, form.metric);
   // The rule's resolve level (Raw IP egress, CPU throttling, ADR-270) has no field here: it is
   // kept while it stays on the resolving side of the threshold, so editing the threshold or the
   // duration doesn't drop it.
@@ -249,7 +260,9 @@ function condition() {
   return {
     op: form.op,
     value,
-    ...(form.critical !== '' ? { critical: fromInput(Number(form.critical), unit.value) } : {}),
+    ...(form.critical !== ''
+      ? { critical: fromInput(Number(form.critical), unit.value, form.metric) }
+      : {}),
     ...(keepClear ? { clear } : {}),
   };
 }

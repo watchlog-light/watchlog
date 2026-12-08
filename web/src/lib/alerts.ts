@@ -265,17 +265,44 @@ export function humanSeconds(s: number): string {
 
 /** A threshold in the unit people read: 85%, 512 MiB, 0.5 cores, 3. */
 export function formatValueIn(value: number, unit: string | null): string {
-  if (unit === 'ratio') return `${Math.round(value * 1000) / 10}%`;
+  if (unit === 'ratio') {
+    const pct = value * 100;
+    return `${Math.abs(pct) >= 1 ? Math.round(pct * 10) / 10 : plainNumber(pct)}%`;
+  }
   if (unit === 'bytes') {
     return value >= 2 ** 30
       ? `${Math.round((value / 2 ** 30) * 10) / 10} GiB`
       : `${Math.round(value / 2 ** 20)} MiB`;
   }
   if (unit === 'cores') return `${Math.round(value * 100) / 100} cores`;
-  if (unit === 'seconds') {
-    return value < 1 ? `${Math.round(value * 1000)} ms` : `${Math.round(value * 100) / 100} s`;
-  }
-  return String(Math.round(value * 100) / 100);
+  if (unit === 'seconds') return durationText(value);
+  if (unit === 'per_second') return `${plainNumber(value)}/s`;
+  return plainNumber(value);
+}
+
+/**
+ * Two decimals at most, two significant digits below 1, so a small value stays visible
+ * (0.000015, never 0): the backend's alert values (values.ts) read the same.
+ */
+export function plainNumber(v: number): string {
+  const a = Math.abs(v);
+  if (a === 0 || !Number.isFinite(v)) return Number.isFinite(v) ? '0' : String(v);
+  if (a >= 1) return String(Math.round(v * 100) / 100);
+  return String(Number(v.toFixed(Math.min(12, 1 - Math.floor(Math.log10(a))))));
+}
+
+const tenths = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+
+/** "350 ms", "4.5 s", "12 min", "3.2 h", "5.9 days", as the backend's alert texts write them. */
+export function durationText(seconds: number): string {
+  const a = Math.abs(seconds);
+  const sign = seconds < 0 ? '-' : '';
+  if (a === 0) return '0 s';
+  if (a < 1) return `${sign}${plainNumber(a * 1000 < 1 ? a * 1000 : Math.round(a * 1000))} ms`;
+  if (a < 90) return `${sign}${tenths(a)} s`;
+  if (a < 90 * 60) return `${sign}${Math.round(a / 60)} min`;
+  if (a < 48 * 3600) return `${sign}${tenths(a / 3600)} h`;
+  return `${sign}${tenths(a / 86_400)} days`;
 }
 
 export type RuleGroup = 'pods' | 'nodes' | 'docker' | 'watchlog' | 'custom';
@@ -416,6 +443,12 @@ export const SERVICE_METRICS_BY_TYPE: Record<string, typeof SERVICE_METRICS> = {
     { key: 'mongodb.connections', unit: 'count', start: { op: '>', value: 500 } },
     { key: 'mongodb.ops.rate', unit: 'per_second', start: { op: '>', value: 5000 } },
     { key: 'mongodb.cache.ratio', unit: 'ratio', start: { op: '>', value: 0.95 } },
+    { key: 'mongodb.cache.app_eviction', unit: 'ratio', start: { op: '>', value: 0.05 } },
+    {
+      key: 'mongodb.cache.app_evicted_pages',
+      unit: 'per_second',
+      start: { op: '>', value: 1 },
+    },
   ],
   traefik: [
     { key: 'traefik.5xx.ratio', unit: 'ratio', start: { op: '>', value: 0.05 } },
@@ -471,10 +504,48 @@ export const serviceMetrics = (type?: string) => [
   ...(type ? (SERVICE_METRICS_BY_TYPE[type] ?? []) : []),
 ];
 
-/** Thresholds are typed in the unit people read: percent, MiB and milliseconds. */
-export const INPUT_FACTOR: Record<string, number> = { ratio: 0.01, bytes: 2 ** 20, seconds: 0.001 };
-export const toInput = (v: number, unit: string | null) =>
-  Math.round((v / (INPUT_FACTOR[unit ?? ''] ?? 1)) * 100) / 100;
+/**
+ * Durations are typed in the unit they are counted in (1.11.2): a certificate's expiry in
+ * days, an oplog window or a time to fill in hours, a long query or transaction in minutes,
+ * a replication lag in seconds; latencies stay in milliseconds.
+ */
+const DURATION_INPUT: Record<string, 'days' | 'hours' | 'minutes' | 'secs'> = {
+  'cert.expires_in': 'days',
+  'nginx.certificate.expiry': 'days',
+  'traefik.certificate.expiry': 'days',
+  'mongodb.oplog.window': 'hours',
+  'postgres.slot.fill_eta': 'hours',
+  'mysql.binlog.fill_eta': 'hours',
+  'rabbitmq.queue.watermark_eta': 'hours',
+  'postgres.query.longest': 'minutes',
+  'postgres.idle_in_transaction.longest': 'minutes',
+  'postgres.blocked.longest': 'minutes',
+  'postgres.xact.oldest': 'minutes',
+  'mysql.query.longest': 'minutes',
+  'mysql.blocked.longest': 'minutes',
+  'mysql.xact.oldest': 'minutes',
+  'postgres.replication.lag': 'secs',
+  'mysql.replication.lag': 'secs',
+  'mongodb.replication.lag': 'secs',
+};
+
+/** The unit a threshold is typed in: the metric's, or for a duration the one above. */
+export function inputUnit(unit: string | null, metric?: string | null): string | null {
+  return unit === 'seconds' ? (DURATION_INPUT[metric ?? ''] ?? 'seconds') : unit;
+}
+
+/** Thresholds are typed in the unit people read: percent, MiB, and durations as above. */
+export const INPUT_FACTOR: Record<string, number> = {
+  ratio: 0.01,
+  bytes: 2 ** 20,
+  seconds: 0.001,
+  secs: 1,
+  minutes: 60,
+  hours: 3600,
+  days: 86_400,
+};
+export const toInput = (v: number, unit: string | null, metric?: string | null) =>
+  Math.round((v / (INPUT_FACTOR[inputUnit(unit, metric) ?? ''] ?? 1)) * 100) / 100;
 /** Percent back to a ratio by division (95 / 100 is 0.95; 95 * 0.01 is not). */
-export const fromInput = (v: number, unit: string | null) =>
-  unit === 'ratio' ? v / 100 : v * (INPUT_FACTOR[unit ?? ''] ?? 1);
+export const fromInput = (v: number, unit: string | null, metric?: string | null) =>
+  unit === 'ratio' ? v / 100 : v * (INPUT_FACTOR[inputUnit(unit, metric) ?? ''] ?? 1);
