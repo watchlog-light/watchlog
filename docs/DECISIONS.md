@@ -5306,3 +5306,59 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     agents need the update to get it.
   - **Not here:** the reviewers' account and its data are Cloud operations, outside this
     repository.
+
+## ADR-275: What a reviewer saw: a client offered as a database, an alert at "0/s", a certificate in seconds (1.11.2)
+
+- Date: 2026-12-08 · Status: accepted (amends ADR-132's and ADR-172's discovery, ADR-085's
+  threshold values and ADR-164's MongoDB defaults)
+- Context: the account set up for the MCP directories' reviewers showed three things on its
+  first day, all on the demo's data, so any user could see them:
+  - **"review-watchlog-agent-integrations cannot reach stock-sync."** The demo's `stock-sync` is
+    a psql client on the `postgres:16-alpine` image. Discovery offered it as a PostgreSQL: the
+    client check (ADR-172) needs eBPF flows showing it connect out and nothing connect in, and
+    its one session had been opened before the agent started and stayed idle in its
+    transaction, so there were none. Monitoring it tried the connection every 5 s for 15
+    minutes, and the failed connections named WatchLog's own collector.
+  - **"MongoDB application threads evicting from the cache" firing at "0/s".** The default was
+    "above 0". MongoDB 8.0 counts the time application threads spend evicting, and a healthy
+    server spends a few microseconds a second on it (measured on the demo: 12.87 s since its
+    start, 15 µs a second at most), so the rule crossed 0 and the value was rounded to 0/s.
+  - **"Nginx certificate expires within 14 days" at "509063.02 s".** Every metric in seconds was
+    written in seconds, whatever its size: 5 minutes read "300 s", a certificate's expiry 5.9
+    days as 509,063 s; the rule drawer typed them in milliseconds (14 days: 1,209,600,000).
+- Decision:
+  - **A client image must show it serves.** For the types whose images ship their command-line
+    client (PostgreSQL, MySQL/MariaDB, MongoDB, Redis, RabbitMQ, Kafka), a pod is offered only
+    with one of: a port of the type it declares; a Service in front of it, one that selects it
+    (or whose endpoints are its workload's) on one of the type's ports, or a headless one with
+    no ports (a StatefulSet's); a connection established to it on that port in the last day. A
+    container on a Server fleet the same with a published port, where the cluster has eBPF
+    flows; without any flows it is offered as before, because Compose databases rarely publish
+    their port. A Service in front of a pod also counts as a port it listens on for the client
+    check, so a replica that connects out to its primary stays a server. Nginx, Traefik and
+    PHP-FPM are unchanged: nobody runs them as clients, and PHP-FPM often listens only inside
+    its pod. Services installed on servers were already found from their listening sockets.
+  - **MongoDB's eviction, two rules with real thresholds.** `mongodb.cache.app_eviction` is 8.0's
+    share of time (a ratio: 0.05 is 50 ms a second), default above 5% for 5 minutes;
+    `mongodb.cache.app_evicted_pages` is the pages a second before 8.0, default above 1 for 5
+    minutes. One metric had mixed the two units under one threshold. The upgrade moves rules at
+    the old default and gives every MongoDB with the rule the pages rule beside it (on or off
+    as the first, same channels): the old rule covered pages too.
+  - **Values read in their own unit, in one place** (`alerts/values.ts`, mirrored in the web's
+    `formatValueIn`): durations as ms, s, min, h or days; a certificate's expiry (the Nginx and
+    Traefik metrics and `cert.expires_in`) as "5.9 days left, expires 14 Dec", its threshold
+    "14 days"; any value that isn't zero with two significant digits (0.000015/s), never 0. The
+    stored summary, the title and why line, every channel, the API and MCP use it. The rule
+    drawer types a duration in its own unit: days for an expiry, hours for an oplog window or a
+    time to fill, minutes for long queries, blocked sessions and open transactions, seconds for
+    replication lag, milliseconds for latencies.
+  - **Kubernetes and Servers alike (ADR-124, ADR-207):** discovery for pods and for containers
+    (services installed on servers already needed a listening socket); the MongoDB rules and the
+    values on both, tested on each.
+  - **Not done:** the failed-connections rule still counts WatchLog's own collector as a source.
+    A collector that can't reach what it was told to monitor is a real failure; with clients no
+    longer offered, it no longer comes from discovery.
+- Consequences: a database with no declared port, no Service and no connection yet is offered
+  once something connects to it. Open alerts of the eviction rule below the new threshold
+  resolve at the next evaluation. Thresholds typed in the drawer for durations change unit, not
+  value.

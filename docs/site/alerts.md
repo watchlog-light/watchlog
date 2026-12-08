@@ -49,6 +49,31 @@ reminded and is quiet at once. To keep reminders every 4 hours for a warning rul
 under Alerts › Rules and set **Reminders** to _Every 4 hours_ (or `PATCH
 /api/v1/alert-rules/:id` with `{"reminder": "repeat", "renotifySeconds": 14400}`).
 
+### Defaults changed in 1.11.2
+
+MongoDB's **application threads evicting from the cache** fired on any eviction at all. MongoDB
+8.0 counts the time application threads spend evicting, and a healthy server spends a few
+microseconds a second on it, so the alert fired on servers with no cache pressure (and showed
+its value as "0/s"). It is now two rules:
+
+| Default rule                                                    | Until 1.11.1             | Since 1.11.2                                                                  |
+| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- |
+| MongoDB application threads evicting from the cache             | Fires above 0, 5 min     | MongoDB 8.0 and later: fires above **5% of the time** (50 ms a second), 5 min |
+| MongoDB application threads evicting pages from the cache (new) | (part of the rule above) | Before 8.0: fires above **1 page a second**, 5 min                            |
+
+- **At the upgrade** a rule still at the old default gets the new threshold; one you edited
+  keeps its own. Every MongoDB that had the rule gets the pages rule beside it, on or off as the
+  first one was, with the same channels. An open alert below the new threshold resolves at the
+  next evaluation.
+
+Values read in their own unit everywhere since 1.11.2 (an alert's title and why line, the
+messages, the API and MCP, and the rule drawer): a duration in seconds reads as milliseconds,
+seconds, minutes, hours or days (**5 min**, not 300 s); a certificate's expiry as what is left
+and the day (**5.9 days left, expires 14 Dec**); a value that isn't zero is never shown as 0.
+In the rule drawer a duration is typed in its own unit: a certificate's expiry in days, an
+oplog window or a time to fill in hours, a long query, blocked session or open transaction in
+minutes, a replication lag in seconds, a latency in milliseconds.
+
 ### Defaults changed in 1.8.2
 
 Two groups of default rules changed in 1.8.2:

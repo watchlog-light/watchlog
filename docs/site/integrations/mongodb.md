@@ -205,7 +205,10 @@ tab offers the ones a service monitored before 1.4 doesn't have yet.
 
 - The replica set has no primary for a minute (critical)
 - A member down, or more than 60 seconds behind, for a minute (critical)
-- Application threads evicting from the cache for 5 minutes (warning)
+- Application threads spending over 5% of their time evicting from the cache (50 ms a second)
+  for 5 minutes, MongoDB 8.0 and later (warning)
+- Application threads evicting over 1 page a second from the cache for 5 minutes, before 8.0
+  (warning)
 - Collection scans above 100 a minute for 5 minutes (warning)
 - The oplog window under 12 hours for 10 minutes, once the oplog is full (warning)
 - A replica set member down for a minute (critical), replication lag above 30 seconds for
