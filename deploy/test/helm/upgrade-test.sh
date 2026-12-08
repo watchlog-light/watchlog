@@ -9,7 +9,8 @@
 # logs on demand and its pods/log grant come on), 0.5.0's (v0.5.0/), 0.6.0's (v0.6.0/,
 # where alerting.egressLearningDays is new and read nil-safe), 0.7.2's (v0.7.2/, where
 # anomalyWorker is new, read nil-safe and renders nothing by default) and 0.8.2's (v0.8.2/,
-# where demoCache is new and read nil-safe). Needs helm; run
+# where demoCache is new and read nil-safe; 1.11.0's mcp.oauth and mcp.openaiAppsChallenge
+# are checked from them too). Needs helm; run
 # from anywhere.
 set -euo pipefail
 
@@ -401,6 +402,20 @@ for pair in "$AGENT:watchlog-agent" "$UMBRELLA:watchlog"; do
     fails=$((fails + 1))
   fi
 done
+# 1.11.0 adds mcp.oauth and mcp.openaiAppsChallenge (ADR-274), read nil-safe: 0.8.2's values
+# (an mcp block without them) render no OAuth variable, so OAuth is on as in a fresh install,
+# and a reused release takes them when set.
+oauth_vars() { grep -cE 'WATCHLOG_MCP_OAUTH_|WATCHLOG_OPENAI_APPS_CHALLENGE' || true; }
+n="$(helm template rel "$(reused "$UMBRELLA" "$V082/watchlog.values.yaml")" -n ns | oauth_vars)"
+m="$(helm template rel "$(reused "$UMBRELLA" "$V082/watchlog.values.yaml")" -n ns \
+  --set mcp.oauth.enabled=false --set 'mcp.oauth.exemptRanges={192.0.2.0/24}' \
+  --set mcp.openaiAppsChallenge=abc123 | oauth_vars)"
+if [[ "$n" == 0 && "$m" == 3 ]]; then
+  echo "PASS  watchlog chart from 0.8.2's values: no OAuth variable by default, all three when set"
+else
+  echo "FAIL  watchlog chart from 0.8.2's values: $n OAuth variables by default (want 0), $m when set (want 3)"
+  fails=$((fails + 1))
+fi
 if git -C "$ROOT" rev-parse -q --verify 'v0.8.2^{commit}' >/dev/null; then
   mkdir -p "$TMP/v0.8.2"
   git -C "$ROOT" archive v0.8.2 deploy/helm | tar -x -C "$TMP/v0.8.2"

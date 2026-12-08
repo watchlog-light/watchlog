@@ -33,6 +33,18 @@ clusterName: kubernetes
 # on by default; false turns it off (404), and tokens still read the REST API.
 mcp:
   enabled: true
+  # Connect by address (ADR-274): claude.ai, Claude's Connectors Directory and ChatGPT sign
+  # in with OAuth and the user allows them on a consent page; each reads as that user, read
+  # only. Off with MCP and in demoMode; false turns only this off (the metadata and /oauth
+  # paths 404) and API tokens work as before.
+  oauth:
+    enabled: true
+    # Address ranges the per-address limits on registration and token requests leave alone,
+    # besides Anthropic's and OpenAI's published ranges (CIDRs).
+    exemptRanges: []
+  # ChatGPT's domain check for publishing an app: the value its portal shows, served as text
+  # at /.well-known/openai-apps-challenge. Empty: 404.
+  openaiAppsChallenge: ''
 # A read-only public demo (ADR-122): anyone can open the dashboard as a viewer without a
 # password, and every change is refused, admins included. Not for a real installation.
 demoMode: false

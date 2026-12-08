@@ -72,6 +72,18 @@ spec:
             # The MCP server at /mcp is off (ADR-127); API tokens still read the REST API.
             - { name: WATCHLOG_MCP_ENABLED, value: 'false' }
             {{- end }}
+            {{- $mcpOAuth := (.Values.mcp | default dict).oauth | default dict }}
+            {{- if eq (toString $mcpOAuth.enabled) "false" }}
+            # Connecting apps by address (ADR-274) is off; API tokens work as before.
+            - { name: WATCHLOG_MCP_OAUTH_ENABLED, value: 'false' }
+            {{- end }}
+            {{- with $mcpOAuth.exemptRanges }}
+            - { name: WATCHLOG_MCP_OAUTH_EXEMPT_RANGES, value: {{ join "," . | quote }} }
+            {{- end }}
+            {{- with (.Values.mcp | default dict).openaiAppsChallenge }}
+            # ChatGPT's domain check (ADR-274), served at /.well-known/openai-apps-challenge.
+            - { name: WATCHLOG_OPENAI_APPS_CHALLENGE, value: {{ . | quote }} }
+            {{- end }}
             {{- if .Values.demoMode }}
             # A read-only public demo (ADR-122): passwordless viewer sessions, changes refused.
             - { name: WATCHLOG_DEMO_MODE, value: 'true' }

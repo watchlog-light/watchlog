@@ -79,6 +79,42 @@ describe('loadConfig', () => {
     );
   });
 
+  it("reads the MCP server's OAuth settings (ADR-274): on with MCP, off in the demo", () => {
+    const base = { DATABASE_URL: 'x', WATCHLOG_SECRET_KEY: KEY };
+    expect(loadConfig(base)).toMatchObject({ mcpOAuthEnabled: true, mcpOAuthExemptRanges: [] });
+    expect(loadConfig(base).openaiAppsChallenge).toBeUndefined();
+    // Compose's empty values are unset.
+    const blank = loadConfig({
+      ...base,
+      WATCHLOG_MCP_OAUTH_ENABLED: '',
+      WATCHLOG_MCP_OAUTH_EXEMPT_RANGES: '',
+      WATCHLOG_OPENAI_APPS_CHALLENGE: '',
+    });
+    expect(blank.mcpOAuthEnabled).toBe(true);
+    expect(blank.openaiAppsChallenge).toBeUndefined();
+    for (const off of [
+      { WATCHLOG_MCP_OAUTH_ENABLED: 'false' },
+      { WATCHLOG_MCP_ENABLED: 'false' },
+      { WATCHLOG_DEMO_MODE: 'true' },
+    ]) {
+      expect(loadConfig({ ...base, ...off }).mcpOAuthEnabled, JSON.stringify(off)).toBe(false);
+    }
+    expect(
+      loadConfig({ ...base, WATCHLOG_MCP_OAUTH_EXEMPT_RANGES: '192.0.2.0/24, 2001:db8::/32' })
+        .mcpOAuthExemptRanges,
+    ).toEqual(['192.0.2.0/24', '2001:db8::/32']);
+    expect(
+      loadConfig({ ...base, WATCHLOG_OPENAI_APPS_CHALLENGE: ' abc-123_XYZ ' }).openaiAppsChallenge,
+    ).toBe('abc-123_XYZ');
+    for (const [name, bad] of [
+      ['WATCHLOG_MCP_OAUTH_ENABLED', 'yes'],
+      ['WATCHLOG_MCP_OAUTH_EXEMPT_RANGES', 'not-a-range'],
+      ['WATCHLOG_OPENAI_APPS_CHALLENGE', 'has a space'],
+    ] as const) {
+      expect(() => loadConfig({ ...base, [name]: bad })).toThrow(new RegExp(name));
+    }
+  });
+
   it('rejects invalid URLs and ports', () => {
     const base = { DATABASE_URL: 'x', WATCHLOG_SECRET_KEY: KEY };
     expect(() => loadConfig({ ...base, WATCHLOG_PUBLIC_URL: 'not a url' })).toThrow(

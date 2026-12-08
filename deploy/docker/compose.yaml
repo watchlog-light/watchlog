@@ -88,6 +88,11 @@ services:
       WATCHLOG_CLIENT_IP_HEADER: ${WATCHLOG_CLIENT_IP_HEADER:-}
       WATCHLOG_CLIENT_COUNTRY_HEADER: ${WATCHLOG_CLIENT_COUNTRY_HEADER:-}
       WATCHLOG_MCP_ENABLED: ${WATCHLOG_MCP_ENABLED:-true}
+      # Connect by address (ADR-274): claude.ai and ChatGPT sign in with OAuth; false turns it off.
+      WATCHLOG_MCP_OAUTH_ENABLED: ${WATCHLOG_MCP_OAUTH_ENABLED:-true}
+      WATCHLOG_MCP_OAUTH_EXEMPT_RANGES: ${WATCHLOG_MCP_OAUTH_EXEMPT_RANGES:-}
+      # ChatGPT's domain check for publishing an app; empty answers 404.
+      WATCHLOG_OPENAI_APPS_CHALLENGE: ${WATCHLOG_OPENAI_APPS_CHALLENGE:-}
       # Your metrics: series of your own metrics kept active at once.
       WATCHLOG_OWN_METRIC_SERIES: ${WATCHLOG_OWN_METRIC_SERIES:-20000}
       # Your metrics: when the backend is strained, calls with your own metrics give way first.
