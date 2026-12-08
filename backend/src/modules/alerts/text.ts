@@ -14,7 +14,7 @@ import {
   subjectWords,
   valueWords,
 } from '../anomaly/alerts.js';
-import { formatMetricValue } from './threshold.js';
+import { durationText, EXPIRY_METRICS, expiryText, formatMetricValue } from './values.js';
 
 export interface AlertTextInput {
   ruleKey: string | null;
@@ -408,6 +408,17 @@ export function alertText(a: AlertTextInput): AlertText {
       l.pvc ??
       l.namespace ??
       a.cluster.name;
+    // A certificate's expiry: what is left and the day, against the threshold in days.
+    if (EXPIRY_METRICS.has(a.metric)) {
+      return {
+        title: `${a.ruleName}: ${who}`,
+        why: join(
+          expiryText(num(d.value)!, a.now),
+          num(d.threshold) !== null && `threshold ${durationText(num(d.threshold)!)}`,
+          str(d.reason),
+        ),
+      };
+    }
     return {
       title: `${a.ruleName}: ${who} at ${formatMetricValue(num(d.value)!, unit)}`,
       why: join(

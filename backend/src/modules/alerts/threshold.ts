@@ -19,6 +19,7 @@ import { nginxSources } from '../query/nginx.js';
 import { INTEGRATION_TYPES } from '../integrations/collector-config.js';
 import { conditionError, isServiceMetric, metricKinds } from './conditions.js';
 import type { Observation } from './state-machine.js';
+import { formatMetricValue } from './values.js';
 
 export const MAX_SELECTOR_PODS = 500;
 
@@ -144,19 +145,7 @@ export async function resolveScope(
   return q;
 }
 
-const UNITS: Record<string, (v: number) => string> = {
-  ratio: (v) => `${Math.round(v * 1000) / 10} %`,
-  bytes: (v) =>
-    v >= 2 ** 30 ? `${(v / 2 ** 30).toFixed(2)} GiB` : `${Math.round(v / 2 ** 20)} MiB`,
-  bytes_per_second: (v) =>
-    v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(1)} MiB/s` : `${Math.round(v / 2 ** 10)} KiB/s`,
-  cores: (v) => `${v.toFixed(2)} cores`,
-  seconds: (v) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${Math.round(v * 100) / 100} s`),
-  per_second: (v) => `${Math.round(v * 100) / 100}/s`,
-};
-export function formatMetricValue(v: number, unit: string | null): string {
-  return (unit && UNITS[unit]?.(v)) ?? String(Math.round(v * 100) / 100);
-}
+export { formatMetricValue };
 
 /** Series labels as alert labels: Docker's `host` is the `node` (silences, links). */
 function alertLabels(series: Record<string, string>): Record<string, string> {
@@ -200,7 +189,7 @@ export function thresholdEvaluator(metric: string): RuleEvaluator | undefined {
           severity: hit.severity,
           labels,
           details: {
-            summary: formatMetricValue(hit.value, unit),
+            summary: formatMetricValue(hit.value, unit, { metric, now: ctx.now }),
             value: hit.value,
             op: (ctx.rule.condition as { op?: string }).op ?? '>',
             threshold: (ctx.rule.condition as { value?: number }).value ?? null,
