@@ -35,6 +35,15 @@
   ],
   "releases": [
     {
+      "version": "1.11.2",
+      "date": "2026-12-08",
+      "kind": "fix",
+      "categories": ["Applications", "Platform"],
+      "title": "A client isn't a database, and values in their own unit",
+      "summary": "Discovery no longer offers a database's command-line client as the database, MongoDB's eviction alert no longer fires on a healthy 8.0 server, and durations read in their own unit: a certificate's expiry as \"5.9 days left, expires 14 Dec\".",
+      "docs": "alerts"
+    },
+    {
       "version": "1.11.1",
       "date": "2026-12-08",
       "kind": "feature",
