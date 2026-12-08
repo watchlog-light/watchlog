@@ -302,6 +302,20 @@ describe('the checks, alone', () => {
 
   it('only paths on this site are followed after OAuth', () => {
     expect(safeNext('/clusters')).toBe('/clusters');
+    // An MCP app's consent page comes back whole after signing in (ADR-274).
+    const consent = `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: 'https://chatgpt.com/oauth/client.json',
+      redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      scope: 'read offline_access',
+      state: 's'.repeat(600),
+      code_challenge: 'c'.repeat(43),
+      code_challenge_method: 'S256',
+      resource: 'https://cloud.watchlog.io/mcp',
+    })}`;
+    expect(consent.length).toBeGreaterThan(512);
+    expect(safeNext(consent)).toBe(consent);
+    expect(safeNext(`/${'x'.repeat(2048)}`)).toBeUndefined();
     expect(safeNext('//evil.example')).toBeUndefined();
     expect(safeNext('https://evil.example')).toBeUndefined();
     expect(safeNext('/\\evil')).toBeUndefined();
@@ -324,7 +338,7 @@ describe('the checks, alone', () => {
       'javascript:alert(1)',
       ' /clusters',
       '/%E0%A4%A',
-      '/'.padEnd(513, 'x'),
+      '/'.padEnd(2049, 'x'),
     ]) {
       expect(safeNext(bad), JSON.stringify(bad)).toBeUndefined();
     }

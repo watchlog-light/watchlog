@@ -5231,10 +5231,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **WatchLog is its own authorization server.** The issuer is the public URL (else the
     request's own address); the resource is `<public URL>/mcp`. Both editions, every
     installation: no outside identity provider, nothing new to run.
-  - **Resource server.** /mcp without a token answers 401 before the MCP SDK runs, with
-    `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource",
-    scope="read"` (and `error="invalid_token"` for a refused one); never on a 200. The metadata
-    is served at `/.well-known/oauth-protected-resource` and at `…/mcp`. An OAuth access token
+  - **Resource server.** /mcp without a token answers 401 before the MCP SDK runs, with a
+    `WWW-Authenticate` challenge naming `resource_metadata` (the URL below) and `scope="read"`
+    (and `error="invalid_token"` for a refused one); never on a 200. The metadata is served at `/.well-known/oauth-protected-resource` and at `…/mcp`. An OAuth access token
     is taken from the header only, and only when it was issued for this resource; on the REST
     API it is refused ("for the MCP server only"), except the MCP tools' own in-process reads.
   - **An OAuth grant reads exactly what a read API token reads.** A grant is an `api_tokens` row
@@ -5253,10 +5252,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
       public client here;
     - **dynamic registration** (RFC 7591, JSON): public clients by default, 20 an hour per
       address; an app never used is deleted 30 days after it registered or was fetched.
-    Redirect URIs match exactly, except a loopback address with any port (RFC 8252). PKCE S256 is
-    required; `state` comes back unchanged and `iss` (RFC 9207) is on every redirect; errors use
-    RFC 6749's codes. Until the client and its redirect are known to be right, nothing is sent
-    back to it: the page shows the problem.
+  - **The authorization request.** Redirect URIs match exactly, except a loopback address with
+    any port (RFC 8252). PKCE S256 is required; `state` comes back unchanged and `iss` (RFC 9207)
+    is on every redirect; errors use RFC 6749's codes. Until the client and its redirect are
+    known to be right, nothing is sent back to it: the page shows the problem.
   - **Tokens.** Opaque, stored as SHA-256: access tokens (`wl_oat_`) live 1 hour; a refresh
     token (`wl_ort_`, 90 days) only with `offline_access`, rotated on every use; a reused refresh
     token or code revokes the grant (RFC 9700). Codes (`wl_oac_`) live 60 seconds, once. The

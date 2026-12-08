@@ -41,6 +41,7 @@ import {
   OAuthError,
   oauthClient,
   openState,
+  NEXT_MAX_LENGTH,
   safeNext,
   sealState,
   stateMatches,
@@ -1217,7 +1218,7 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         params: Type.Object({ provider: ProviderParam }),
         querystring: Type.Object({
           intent: Type.Optional(Type.Union([Type.Literal('signin'), Type.Literal('link')])),
-          next: Type.Optional(Type.String({ maxLength: 512 })),
+          next: Type.Optional(Type.String({ maxLength: NEXT_MAX_LENGTH })),
           /** A signup invite (ADR-173), kept sealed in the state cookie for a new account. */
           invite: Type.Optional(Type.String({ maxLength: 128 })),
         }),

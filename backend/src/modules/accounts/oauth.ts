@@ -81,8 +81,11 @@ const UNSAFE_IN_NEXT = /[\u0000-\u001f\u007f\\]/;
  * value and its percent-decoded form must both be a plain absolute path, and resolving it
  * must stay on this origin; the answer is the resolved path, query and fragment.
  */
+export const NEXT_MAX_LENGTH = 2048;
+
 export function safeNext(next: string | undefined): string | undefined {
-  if (!next || next.length > 512) return;
+  // 2048: an MCP app's consent page (ADR-274) carries its whole authorization request.
+  if (!next || next.length > NEXT_MAX_LENGTH) return;
   let decoded: string;
   try {
     decoded = decodeURIComponent(next);
