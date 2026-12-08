@@ -17,6 +17,12 @@ import { groupByNamespace, restartsHigh, shortImage } from '@/lib/workloads';
 // Containers grouped by Compose project, problem groups first (the Workloads page's
 // design for Docker). Running containers show a green dot; problem rows a badge and the
 // diagnosis line. A click shows the last health probes and the last exit.
+
+/**
+ * Its last exit, for a container that isn't running: a running one keeps its last run's end
+ * (the agent sends it since 1.11 for the restart-loop rule) but Docker zeroes its exit code.
+ */
+const lastExit = (c: ContainerRow) => c.state !== 'running' && (!!c.finishedAt || !!c.exitCode);
 const props = withDefaults(
   defineProps<{
     containers: ContainerRow[];
@@ -249,7 +255,7 @@ const meaning = (code: number) => {
           <tr v-else :ref="measure" :data-index="index" class="exp" data-testid="container-detail">
             <td colspan="9">
               <div class="flex flex-col gap-1.5 text-12">
-                <p v-if="item.c.finishedAt || item.c.exitCode" data-testid="last-exit">
+                <p v-if="lastExit(item.c)" data-testid="last-exit">
                   <span class="text-text-muted">{{ $t('docker.list.lastExit') }}</span>
                   {{
                     $t('docker.list.exit', {
@@ -282,9 +288,7 @@ const meaning = (code: number) => {
                   </div>
                 </template>
                 <p
-                  v-if="
-                    !item.c.healthDetail?.probes.length && !item.c.finishedAt && !item.c.exitCode
-                  "
+                  v-if="!item.c.healthDetail?.probes.length && !lastExit(item.c)"
                   class="text-text-subtle"
                 >
                   {{ $t('docker.list.nothingYet') }}

@@ -141,6 +141,32 @@ describe('reasons in the list and the top bar', () => {
     ]);
   });
 
+  it("shows a stopped container's last exit, not a running one's (Docker zeroes its code)", async () => {
+    const plugins = await createPlugins('/');
+    const w = mount(ContainerList, {
+      props: {
+        containers: containerRows([
+          // Running again after a crash: the agent sends its last run's end since 1.11.
+          container('looping', { restartCount: 131, finishedAt: '2026-12-08T18:46:18Z' }),
+          container('stopped', {
+            state: 'exited',
+            exitCode: 1,
+            finishedAt: '2026-12-08T18:40:00Z',
+          }),
+        ] as DockerContainer[]),
+        range: 3600,
+      },
+      global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
+    });
+    const detail = async (name: string) => {
+      const row = w.findAll('[data-testid="container-row"]').find((r) => r.text().includes(name))!;
+      await row.trigger('click');
+      return w.get('[data-testid="container-detail"]');
+    };
+    expect((await detail('looping')).find('[data-testid="last-exit"]').exists()).toBe(false);
+    expect((await detail('stopped')).get('[data-testid="last-exit"]').text()).toContain('1');
+  });
+
   it('replaces the namespace filter with host and Compose project filters on Docker pages', async () => {
     mockFetch({
       'GET /api/v1/clusters': { status: 200, body: { clusters: [FLEET] } },
