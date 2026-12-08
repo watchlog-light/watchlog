@@ -1076,12 +1076,24 @@ const ENTRIES = {
     expr: (s) =>
       `count by (service, service_type) ((max by (service, service_type, rs_member) (1 - watchlog_mongodb_member_health${s()}) > 0) or (max by (service, service_type, rs_member) (watchlog_mongodb_replication_lag_seconds${s()}) > 60)) or max by (service, service_type) (watchlog_mongodb_replica_set${s()}) * 0`,
   },
-  /** Application threads doing eviction (time a second on 8.0, pages a second before). */
+  /**
+   * Application threads doing eviction, MongoDB 8.0 and later: the share of time they spend
+   * on it (seconds a second; 0.05 is 50 ms a second). A healthy server shows a few
+   * microseconds a second (1.11.2: the demo's peak was 15 µs), so it is a ratio with a real
+   * threshold, not "above 0".
+   */
   'mongodb.cache.app_eviction': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, r) =>
+      `sum by (service, service_type) (rate(watchlog_mongodb_app_eviction_seconds_total${s()}[${r}]))`,
+  },
+  /** The same before 8.0, which counts pages evicted by application threads, not time. */
+  'mongodb.cache.app_evicted_pages': {
     unit: 'per_second',
     agg: 'max',
     expr: (s, r) =>
-      `(sum by (service, service_type) (rate(watchlog_mongodb_app_eviction_seconds_total${s()}[${r}]))) or (sum by (service, service_type) (rate(watchlog_mongodb_app_evicted_pages_total${s()}[${r}])))`,
+      `sum by (service, service_type) (rate(watchlog_mongodb_app_evicted_pages_total${s()}[${r}]))`,
   },
   /** Collection scans a minute (serverStatus; the oplog's tailable scans left out on 6.0+). */
   'mongodb.collscan.rate': {

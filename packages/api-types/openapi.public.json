@@ -16543,6 +16543,7 @@
                       { "type": "string", "enum": ["mongodb.statement.slower"] },
                       { "type": "string", "enum": ["mongodb.members.unhealthy"] },
                       { "type": "string", "enum": ["mongodb.cache.app_eviction"] },
+                      { "type": "string", "enum": ["mongodb.cache.app_evicted_pages"] },
                       { "type": "string", "enum": ["mongodb.collscan.rate"] },
                       { "type": "string", "enum": ["kafka.partitions.offline"] },
                       { "type": "string", "enum": ["kafka.partitions.under_replicated"] },

@@ -305,11 +305,21 @@ const BY_TYPE: Partial<Record<IntegrationType, ServiceAlertDefault[]>> = {
       forSeconds: 60,
       severity: 'critical',
     },
+    // 1.11.2: "above 0" fired on a healthy 8.0 server (a few microseconds a second of
+    // application-thread eviction read as "0/s"). 8.0 counts time, older versions pages: two
+    // rules, each with a threshold that means pressure.
     {
       key: 'mongodb_app_eviction',
       name: 'MongoDB application threads evicting from the cache',
       metric: 'mongodb.cache.app_eviction',
-      condition: { op: '>', value: 0 },
+      condition: { op: '>', value: 0.05 },
+      forSeconds: 300,
+    },
+    {
+      key: 'mongodb_app_evicted_pages',
+      name: 'MongoDB application threads evicting pages from the cache',
+      metric: 'mongodb.cache.app_evicted_pages',
+      condition: { op: '>', value: 1 },
       forSeconds: 300,
     },
     {

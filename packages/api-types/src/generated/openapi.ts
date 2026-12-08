@@ -2259,6 +2259,7 @@ export interface paths {
               | 'mongodb.statement.slower'
               | 'mongodb.members.unhealthy'
               | 'mongodb.cache.app_eviction'
+              | 'mongodb.cache.app_evicted_pages'
               | 'mongodb.collscan.rate'
               | 'kafka.partitions.offline'
               | 'kafka.partitions.under_replicated'

@@ -5492,6 +5492,10 @@
                       },
                       {
                         "type": "string",
+                        "enum": ["mongodb.cache.app_evicted_pages"]
+                      },
+                      {
+                        "type": "string",
                         "enum": ["mongodb.collscan.rate"]
                       },
                       {
