@@ -1,6 +1,10 @@
 {
   "unpublished": [
     {
+      "version": "1.11.0",
+      "reason": "Tagged, never published: a test still expected the MCP egress tool's old \"Docker fleet\" wording, so CI failed. 1.11.1 is the same release."
+    },
+    {
       "version": "1.8.0",
       "reason": "Tagged, never published: the generated API types and the public API snapshot were not regenerated, so CI failed. 1.8.1 is the same release."
     },
@@ -31,7 +35,7 @@
   ],
   "releases": [
     {
-      "version": "1.11.0",
+      "version": "1.11.1",
       "date": "2026-12-08",
       "kind": "feature",
       "categories": ["Platform", "Cloud"],
