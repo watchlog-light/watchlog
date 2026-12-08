@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The MCP server end to end with real clients (v0.2 slice 6, ADR-127): run by
-// deploy/test/k8s/mcp-e2e.sh against a WatchLog with a kind cluster and a Docker host
-// reporting (deploy/test/demo-up.sh). It makes an API token, then:
+// deploy/test/k8s/mcp-e2e.sh against a WatchLog with a kind cluster and a Server fleet (a
+// Docker host) reporting (deploy/test/demo-up.sh). It makes an API token, then:
 //   - the SDK client, in the 2026-07-28 and the 2025 protocol generations: the tools are
 //     listed and read-only, get_problems names the crash-looping and OOM-killed pods and
 //     containers, get_pod gives their exit codes;
@@ -11,8 +11,15 @@
 //     cluster with "What's wrong with my clusters?": which tools it called, and whether
 //     its answer names the real problems. Transcripts go to WATCHLOG_E2E_OUT;
 //   - Cursor when its `cursor-agent` CLI is installed (skipped otherwise);
-//   - revoking the token stops the next call.
-// The token is revoked at the end whatever happens. It never appears in the output.
+//   - revoking the token stops the next call;
+//   - connecting by address (ADR-274), where the server offers it: the SDK's OAuth client
+//     signs in as Claude and ChatGPT do, once registering itself (DCR) and once naming a
+//     client metadata document (CIMD; by default Claude Code's own, which returns to this
+//     computer). The consent is given through the dashboard's API with the account's session,
+//     as the consent page does; then the same checks on both clusters, the app under
+//     Connected apps with its calls, and disconnecting it stops the next call.
+// The token is revoked and the apps disconnected at the end whatever happens. No token
+// appears in the output.
 //
 // `mcp-e2e.ts causes` (run by deploy/test/causes-e2e.sh mcp, v0.4 slice 5, ADR-148): the
 // probable cause over MCP against the triggered scenarios of causes-e2e.sh (its SCENARIOS
@@ -23,7 +30,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+  type OAuthClientProvider,
+} from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const BASE = (process.env.WATCHLOG_URL ?? 'http://localhost:4080').replace(/\/+$/, '');
@@ -31,14 +43,23 @@ const OUT = process.env.WATCHLOG_E2E_OUT ?? join(tmpdir(), 'watchlog-mcp-e2e');
 /** Pinned: the newest release at least two weeks old when this was written. */
 const MCP_REMOTE = 'mcp-remote@0.15.2';
 const QUESTION = "What's wrong with my clusters?";
+/**
+ * The client metadata document the CIMD sign-in names: Claude Code's by default, a real one
+ * that returns to this computer (http://127.0.0.1/callback, any port, RFC 8252).
+ */
+const CIMD_URL =
+  process.env.WATCHLOG_E2E_CIMD_URL ?? 'https://claude.ai/oauth/claude-code-client-metadata';
+/** Where the OAuth client says it waits; nothing listens: the code is read from the answer. */
+const CALLBACK = 'http://127.0.0.1:43117/callback';
 // 0.5 added get_container_logs (ADR-167) and get_right_sizing (ADR-168); 0.7 added
-// get_egress, get_new_destinations and get_expected_destinations (ADR-189). 0.8 added
-// get_what_changed (ADR-202), registered only in Cloud and the live demo: a Community
-// server lists 19, a Cloud or demo server 20.
-const COMMUNITY_TOOLS = 19;
-const PRO_TOOLS = ['get_what_changed'];
+// get_egress, get_new_destinations and get_expected_destinations (ADR-189); 0.9 get_server
+// and list_workloads (ADR-207); 0.10 list_certificates and list_scheduled_jobs. Cloud and
+// the live demo also register get_what_changed (ADR-202) and get_all_clusters (ADR-226): a
+// Community server lists 23, a Cloud or demo server 25 (tools/index.ts).
+const COMMUNITY_TOOLS = 23;
+const PRO_TOOLS = ['get_what_changed', 'get_all_clusters'];
 
-/** Whether the listed tools are Community's 19, or those and What changed's. */
+/** Whether the listed tools are Community's, or those and Cloud's two. */
 function toolCount(tools: { name: string }[]): boolean {
   const extra = tools.filter((t) => PRO_TOOLS.includes(t.name)).length;
   return tools.length === COMMUNITY_TOOLS + extra && (extra === 0 || extra === PRO_TOOLS.length);
@@ -47,7 +68,7 @@ function toolCount(tools: { name: string }[]): boolean {
 interface Cluster {
   id: string;
   name: string;
-  kind: 'kubernetes' | 'docker';
+  kind: 'kubernetes' | 'server';
   status: string;
   lastSeenAt: string | null;
 }
@@ -204,7 +225,7 @@ async function claudeCode(token: string, cluster: Cluster, expect: string[]) {
     }),
     { mode: 0o600 },
   );
-  const focus = `This test session looks at one cluster: answer about the ${cluster.kind === 'docker' ? 'Docker fleet' : 'Kubernetes cluster'} named "${cluster.name}" only.`;
+  const focus = `This test session looks at one cluster: answer about the ${cluster.kind === 'server' ? 'Server fleet' : 'Kubernetes cluster'} named "${cluster.name}" only.`;
   const started = Date.now();
   try {
     const out = await new Promise<string>((resolve, reject) => {
@@ -353,7 +374,11 @@ async function causesMain() {
   const cookie = await session();
   const { clusters } = await api<{ clusters: Cluster[] }>(cookie, 'GET', '/clusters');
   const kube = pick(clusters, 'kubernetes', process.env.WATCHLOG_E2E_KUBE);
-  const docker = pick(clusters, 'docker', process.env.WATCHLOG_E2E_DOCKER);
+  const docker = pick(
+    clusters,
+    'server',
+    process.env.WATCHLOG_E2E_SERVER ?? process.env.WATCHLOG_E2E_DOCKER,
+  );
   console.log(`WatchLog ${BASE}: Kubernetes "${kube.name}", Docker "${docker.name}"`);
   const created = await api<{ value: string; token: { id: string; prefix: string } }>(
     cookie,
@@ -390,7 +415,10 @@ async function causesMain() {
       );
     }
     for (const [scenario, plats, kCause, dCause, kSubj, dSubj] of chosen) {
-      for (const kind of plats!.split(',') as Cluster['kind'][]) {
+      // causes-e2e.sh's table says docker for a Server fleet's containers.
+      for (const kind of plats!
+        .split(',')
+        .map((k) => (k === 'docker' ? 'server' : k)) as Cluster['kind'][]) {
         const [expected, subject, c] =
           kind === 'kubernetes' ? [kCause!, kSubj!, kube] : [dCause!, dSubj!, docker];
         const label = `${scenario} on ${kind}`;
@@ -441,11 +469,161 @@ async function causesMain() {
   process.exit(failed.length ? 1 : 0);
 }
 
+/** The OAuth client's side (ADR-274): its store in memory, and the address it would open. */
+function oauthClient(cimd: boolean) {
+  const store: {
+    client?: Awaited<ReturnType<OAuthClientProvider['clientInformation']>>;
+    tokens?: Awaited<ReturnType<OAuthClientProvider['tokens']>>;
+    verifier?: string;
+    opened?: URL;
+  } = {};
+  const provider: OAuthClientProvider = {
+    get redirectUrl() {
+      return CALLBACK;
+    },
+    ...(cimd ? { clientMetadataUrl: CIMD_URL } : {}),
+    get clientMetadata() {
+      return {
+        client_name: 'WatchLog MCP e2e',
+        redirect_uris: [CALLBACK],
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      };
+    },
+    clientInformation: () => store.client,
+    saveClientInformation: (c) => {
+      store.client = c;
+    },
+    tokens: () => store.tokens,
+    saveTokens: (t) => {
+      store.tokens = t;
+    },
+    redirectToAuthorization: (url) => {
+      store.opened = url;
+    },
+    saveCodeVerifier: (v) => {
+      store.verifier = v;
+    },
+    codeVerifier: () => store.verifier!,
+  };
+  return { provider, store };
+}
+
+interface ConnectedApp {
+  id: string;
+  clientId: string;
+  name: string;
+  status: string;
+  mcpCalls30d: number;
+}
+
+/**
+ * One app connected by address, the way Claude or ChatGPT does it: the 401 sends the SDK to
+ * the metadata, it registers or names its document and opens the consent page; the user
+ * allows it (here through the dashboard's API, with the session); the code comes back with
+ * state and iss, which the SDK checks before it trades the code. Returns the signed-in client
+ * and the grant's id.
+ */
+async function connectByAddress(
+  cookie: string,
+  label: string,
+  cimd: boolean,
+  kube: Cluster,
+  fleet: Cluster,
+  connected: Set<string>,
+) {
+  const mcpUrl = new URL(`${BASE}/mcp`);
+  const { provider, store } = oauthClient(cimd);
+  const first = new StreamableHTTPClientTransport(mcpUrl, { authProvider: provider });
+  const refused = await new Client({ name: 'watchlog-mcp-e2e', version: '1.0.0' })
+    .connect(first)
+    .then(
+      () => 'connected without signing in',
+      (e: unknown) => (e instanceof UnauthorizedError ? 'unauthorized' : String(e)),
+    );
+  const opened = store.opened;
+  check(
+    `${label}: no token → the sign-in starts at the consent page`,
+    refused === 'unauthorized' && !!opened,
+    refused,
+  );
+  if (!opened) return null;
+  check(
+    `${label}: PKCE S256 and the MCP server as the resource`,
+    opened.searchParams.get('code_challenge_method') === 'S256' &&
+      opened.searchParams.get('resource') === mcpUrl.href,
+    `${opened.searchParams.get('code_challenge_method')} ${opened.searchParams.get('resource')}`,
+  );
+  const clientId = opened.searchParams.get('client_id') ?? '';
+  check(
+    `${label}: client_id is ${cimd ? 'the document URL' : 'a registered client'}`,
+    cimd ? clientId === CIMD_URL : /^wlc_/.test(clientId),
+    clientId,
+  );
+
+  // The consent page's question, then Allow.
+  const question = await api<Json>(cookie, 'GET', `/oauth/authorize?${opened.searchParams}`);
+  check(
+    `${label}: the consent page names the app and where it returns`,
+    question.kind === 'consent' &&
+      typeof question.client?.name === 'string' &&
+      question.client.registration === (cimd ? 'document' : 'registered') &&
+      question.redirect?.localOnly === true,
+    `${question.kind}: ${question.client?.name}, ${question.client?.registration}, ${question.redirect?.host ?? 'this computer'}`,
+  );
+  const { redirectTo } = await api<{ redirectTo: string }>(cookie, 'POST', '/oauth/authorize', {
+    params: Object.fromEntries(opened.searchParams),
+    decision: 'allow',
+  });
+  const back = new URL(redirectTo);
+  check(
+    `${label}: Allow returns to the app with a code, its state and the issuer`,
+    `${back.origin}${back.pathname}` === CALLBACK &&
+      !!back.searchParams.get('code') &&
+      back.searchParams.get('state') === opened.searchParams.get('state') &&
+      !!back.searchParams.get('iss'),
+    `iss ${back.searchParams.get('iss')}`,
+  );
+  await first.finishAuth(back.searchParams);
+  const tokens = store.tokens;
+  check(
+    `${label}: the code bought an access token (refresh token: ${tokens?.refresh_token ? 'yes' : 'no'})`,
+    /^wl_oat_/.test(tokens?.access_token ?? '') && tokens?.token_type?.toLowerCase() === 'bearer',
+    `expires in ${tokens?.expires_in} s, scope ${tokens?.scope}`,
+  );
+
+  const { apps } = await api<{ apps: ConnectedApp[] }>(cookie, 'GET', '/oauth/grants');
+  const app = apps.find((a) => a.clientId === clientId && a.status === 'active');
+  if (app) connected.add(app.id);
+
+  const client = new Client(
+    { name: 'watchlog-mcp-e2e', version: '1.0.0' },
+    { versionNegotiation: { mode: { pin: '2026-07-28' } } },
+  );
+  await client.connect(new StreamableHTTPClientTransport(mcpUrl, { authProvider: provider }));
+  await contract(label, client, kube, fleet);
+
+  const listed = (await api<{ apps: ConnectedApp[] }>(cookie, 'GET', '/oauth/grants')).apps.find(
+    (a) => a.id === app?.id,
+  );
+  check(
+    `${label}: Connected apps lists it, with its calls`,
+    !!listed && listed.mcpCalls30d >= 1,
+    listed ? `${listed.name}: ${listed.mcpCalls30d} calls` : 'not listed',
+  );
+  return { client, grantId: app?.id ?? null };
+}
+
 async function main() {
   const cookie = await session();
   const { clusters } = await api<{ clusters: Cluster[] }>(cookie, 'GET', '/clusters');
   const kube = pick(clusters, 'kubernetes', process.env.WATCHLOG_E2E_KUBE);
-  const docker = pick(clusters, 'docker', process.env.WATCHLOG_E2E_DOCKER);
+  const docker = pick(
+    clusters,
+    'server',
+    process.env.WATCHLOG_E2E_SERVER ?? process.env.WATCHLOG_E2E_DOCKER,
+  );
   console.log(`WatchLog ${BASE}: Kubernetes "${kube.name}", Docker "${docker.name}"`);
   const created = await api<{ value: string; token: { id: string; prefix: string } }>(
     cookie,
@@ -464,6 +642,8 @@ async function main() {
     await api(cookie, 'DELETE', `/api-tokens/${created.token.id}`);
   };
   console.log(`token ${created.token.prefix}… (revoked at the end)`);
+  /** Apps this run connected and hasn't disconnected yet. */
+  const connected = new Set<string>();
   try {
     // 1. The SDK client, both protocol generations.
     for (const [label, mode, version] of [
@@ -524,8 +704,43 @@ async function main() {
     );
     check('revoked token: the next call fails', after !== 'answered', after.slice(0, 80));
     await client.close().catch(() => {});
+
+    // 6. Connecting by address (ADR-274), where the server offers it.
+    const prm = await fetch(`${BASE}/.well-known/oauth-protected-resource/mcp`);
+    if (prm.status !== 200) {
+      skip(
+        'connect by address',
+        `no protected resource metadata (${prm.status}): OAuth is off here`,
+      );
+    } else {
+      for (const [label, cimd] of [
+        ['OAuth (registered, DCR)', false],
+        [`OAuth (document, CIMD: ${new URL(CIMD_URL).host})`, true],
+      ] as const) {
+        const done = await connectByAddress(cookie, label, cimd, kube, docker, connected);
+        if (!done) continue;
+        if (done.grantId) {
+          await api(cookie, 'DELETE', `/oauth/grants/${done.grantId}`);
+          connected.delete(done.grantId);
+        }
+        const gone = await done.client.callTool({ name: 'list_clusters', arguments: {} }).then(
+          () => 'answered',
+          (e: Error) => e.message,
+        );
+        check(
+          `${label}: disconnected → the next call fails`,
+          gone !== 'answered',
+          gone.slice(0, 80),
+        );
+        await done.client.close().catch(() => {});
+      }
+    }
   } finally {
     await revoke().catch((e) => console.log(`could not revoke the token: ${String(e)}`));
+    for (const id of connected)
+      await api(cookie, 'DELETE', `/oauth/grants/${id}`).catch((e) =>
+        console.log(`could not disconnect an app: ${String(e)}`),
+      );
   }
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
