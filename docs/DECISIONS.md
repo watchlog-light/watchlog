@@ -5218,7 +5218,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   never "÷0". Kubernetes and Server fleets get every state, each in its own words (ADR-124,
   ADR-207).
 
-## ADR-274: Connect by URL: OAuth 2.1 for the MCP server, so claude.ai and ChatGPT sign in (1.11.0)
+## ADR-274: Connect by URL: OAuth 2.1 for the MCP server, so claude.ai and ChatGPT sign in (1.11.1)
 
 - Date: 2026-12-08 · Status: accepted (amends ADR-127's authentication and ADR-130's demo
   endpoint; the token setups of both stay as they are)
@@ -5288,3 +5288,21 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   existing `wl_pat_` tokens, header setups and the demo token work as before. Revoking a grant
   in Connected apps ends its tokens at once. A grant without `offline_access` signs in again
   every hour, which is the app's choice.
+- **Amended at the release (2026-12-08).** It shipped in **1.11.1**: 1.11.0 was tagged, but a test
+  still expected the egress tool's old wording, so its CI failed and nothing was published.
+  Checking the tools against both directories' review rules changed three things:
+  - **Server fleet in every tool.** The descriptions, answers and `list_clusters` said "Docker
+    fleet" and documented `kind` as `docker`; they say Server fleet and `server`, as the answers
+    have since 0.9 (ADR-207). A reviewer reads the descriptions as the product's.
+  - **No upgrade pitch over MCP.** On Cloud Free, `get_what_changed` and `get_all_clusters` said
+    an Owner or Admin "can upgrade". ChatGPT's app guidelines refuse promotion inside an app's
+    answers, so they now say where an Owner or Admin sees the plan, and that the other tools work
+    on Free; a test fails on "upgrade", "buy", "pricing" or a link in that answer.
+  - **A running container's last exit.** The release e2e found that a container in a crash loop
+    whose process runs a while (20 s) was never "keeps restarting": the agent sent `finished_at`
+    only for stopped containers, and the restart-loop rule needs it. From 1.11.1 the agent sends
+    the last run's end for running containers too (Docker keeps it; the zero time means never),
+    and the containers list shows a last exit only once the container has stopped. Servers'
+    agents need the update to get it.
+  - **Not here:** the reviewers' account and its data are Cloud operations, outside this
+    repository.
