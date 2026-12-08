@@ -185,3 +185,49 @@ func BenchmarkCollectWithHealth(b *testing.B) {
 		_, _ = c.Collect()
 	}
 }
+
+// loopDocker serves two running containers as Docker 29 inspects them on the Lima VM: one
+// in a crash loop whose process runs 20 s (restarted 131 times, its last run ended 127 ms
+// before this start) and one that never ended (FinishedAt is Docker's zero time).
+type loopDocker struct{}
+
+func (loopDocker) Negotiate(context.Context) (docker.Version, error) {
+	return docker.Version{Version: "29.9.2"}, nil
+}
+
+func (loopDocker) ListContainers(context.Context, bool) ([]docker.ContainerSummary, error) {
+	var out []docker.ContainerSummary
+	err := json.Unmarshal([]byte(`[
+	  {"Id":"c1","Names":["/fx-crashloop"],"Image":"busybox:latest","State":"running","Status":"Up 2 seconds"},
+	  {"Id":"c2","Names":["/fx-limited"],"Image":"busybox:latest","State":"running","Status":"Up 44 minutes"}]`), &out)
+	return out, err
+}
+
+func (loopDocker) Inspect(_ context.Context, id string) (docker.ContainerState, error) {
+	var st docker.ContainerState
+	raw := map[string]string{
+		"c1": `{"Id":"c1","RestartCount":131,"State":{"Status":"running","Running":true,"ExitCode":0,
+		  "StartedAt":"2026-12-08T18:46:18.994063715Z","FinishedAt":"2026-12-08T18:46:18.866720064Z"}}`,
+		"c2": `{"Id":"c2","RestartCount":0,"State":{"Status":"running","Running":true,"ExitCode":0,
+		  "StartedAt":"2026-12-08T18:02:15.386544421Z","FinishedAt":"0001-01-01T00:00:00Z"}}`,
+	}[id]
+	return st, json.Unmarshal([]byte(raw), &st)
+}
+
+func (loopDocker) Events(context.Context, time.Time, func(docker.Event)) error { return nil }
+
+// A running container reports when its last run ended, so the backend can tell a policy
+// restart moments after a crash (a loop whose process runs a while) from a long run.
+func TestInventoryKeepsARunningContainersLastFinish(t *testing.T) {
+	c := New(loopDocker{}, noCgroups{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	_, _ = c.Collect()
+	inv, _ := c.Inventory()
+	objs := byName(inv)
+	if l := objs["fx-crashloop"]; l.FinishedAt != "2026-12-08T18:46:18.866720064Z" ||
+		l.StartedAt != "2026-12-08T18:46:18.994063715Z" || l.RestartCount != 131 {
+		t.Errorf("fx-crashloop = %+v", l)
+	}
+	if n := objs["fx-limited"]; n.FinishedAt != "" || n.StartedAt == "" {
+		t.Errorf("fx-limited = %+v, want no finish time (Docker's zero time)", n)
+	}
+}

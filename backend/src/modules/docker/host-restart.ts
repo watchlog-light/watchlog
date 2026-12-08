@@ -94,9 +94,9 @@ const finishedS = (st: Status) => {
 
 /**
  * The stopped containers whose stop came with their host's reboot or their daemon's
- * restart, keyed `host\u0000name`. Running containers are left out: the agent reports a
- * finish time only for a stopped one, and Docker's starts at boot add no restart (their
- * restart count stays), so no rule reads them as a crash.
+ * restart, keyed `host\u0000name`. Running containers are left out: their finish time (sent
+ * since the 1.11 agent) is their last run's, and Docker's starts at boot add no restart
+ * (their restart count stays), so no rule reads them as a crash.
  */
 export function stoppedWithHost(
   rows: Row[],
