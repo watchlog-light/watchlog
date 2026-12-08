@@ -754,7 +754,9 @@ describe('the PostgreSQL page on one scroll', () => {
     const mean = (
       kind(st, 'stat') as unknown as { tiles: { id: string; value: number }[] }
     ).tiles.find((t) => t.id === 'mean')!.value;
-    expect(mean).toBeCloseTo(rows.rows[0]!.values[1]!.value, 6);
+    // Each request reads its window up to its own now: on a slow runner a 15 s step can pass
+    // between two of them, so they agree to 3 decimals, not 6 (CI on 1.11.0: 0.88541/0.88522).
+    expect(mean).toBeCloseTo(rows.rows[0]!.values[1]!.value, 3);
     const cl = await panels(id, 'tab=client&client=shop%2Fcheckout-api');
     // A client whose sessions wait: the cause names the holder.
     expect(JSON.stringify(cl[0])).toContain('drawer.clientBlocked');
@@ -762,7 +764,7 @@ describe('the PostgreSQL page on one scroll', () => {
     const clShare = (
       kind(cl, 'stat') as unknown as { tiles: { id: string; value: number }[] }
     ).tiles.find((t) => t.id === 'share')!.value;
-    expect(clShare).toBeCloseTo(flow.left.find((n) => n.id === 'shop/checkout-api')!.value, 6);
+    expect(clShare).toBeCloseTo(flow.left.find((n) => n.id === 'shop/checkout-api')!.value, 3);
     const holder = await panels(id, 'tab=client&client=shop%2Finventory-sync');
     expect(holder[0]).toMatchObject({
       kind: 'cause',

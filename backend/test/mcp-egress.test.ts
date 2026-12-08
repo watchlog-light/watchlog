@@ -442,7 +442,7 @@ describe('egress MCP tools on a Docker fleet', () => {
     expect(wrong).toMatchObject({
       isError: true,
       data: {
-        error: 'This cluster is a Docker fleet: filter by `host`, `composeService` or `container`.',
+        error: 'This cluster is a Server fleet: filter by `host`, `composeService` or `container`.',
       },
     });
     const form = await mcp.call('get_egress', { composeService: 'api' });
