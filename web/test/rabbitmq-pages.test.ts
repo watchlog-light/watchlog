@@ -564,7 +564,7 @@ describe('Clients and Nodes', () => {
       ],
     });
     const rows = w.findAll('[data-testid="client-row"]');
-    expect(rows[0]!.text()).toMatch(/OOMKilled, \d\d:\d\d \(2 min ago\)/);
+    expect(rows[0]!.text()).toMatch(/OOMKilled, (\w+ \d+, )?\d\d:\d\d \(2 min ago\)/);
     expect(rows[0]!.find('[data-testid="mostly-consumes"]').text()).toBe('consumes');
     expect(rows[0]!.text()).toContain('shop · Deployment');
     expect(rows[1]!.find('[data-testid^="mostly-"]').exists()).toBe(false);
@@ -777,7 +777,8 @@ describe('the queue page', () => {
     expect(events[0]!.text()).toContain('Kubernetes');
     expect(events[1]!.text()).toContain('Consumers on this queue: 3 → 0');
     expect(w.get('[data-testid="cause-text"]').text()).toMatch(
-      /shop\/payments-worker was connected to this broker and was OOMKilled at \d\d:\d\d/,
+      // Half an hour ago reads "Dec 8, 23:53" just after midnight (clock(), app-page.ts).
+      /shop\/payments-worker was connected to this broker and was OOMKilled at (\w+ \d+, )?\d\d:\d\d/,
     );
     expect(w.text()).toContain("RabbitMQ doesn't say which client consumed which queue.");
     expect(w.text()).toContain('41 MiB');
