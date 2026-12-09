@@ -35,6 +35,15 @@
   ],
   "releases": [
     {
+      "version": "1.11.3",
+      "date": "2026-12-09",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Add to Claude opens WatchLog in Claude's connector directory",
+      "summary": "WatchLog Cloud is listed in Claude's connector directory, and Add to Claude in Settings → API tokens opens the listing there. A self-hosted WatchLog keeps Claude's custom connector form with its own address.",
+      "docs": "mcp"
+    },
+    {
       "version": "1.11.2",
       "date": "2026-12-08",
       "kind": "fix",
