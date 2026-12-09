@@ -79,7 +79,8 @@ A connector you add on claude.ai also works in the Claude desktop and mobile app
 
 ### ChatGPT
 
-Where your ChatGPT plan offers developer mode:
+**Connect to ChatGPT** in **Settings → API tokens** brings you to these steps. Where your
+ChatGPT plan offers developer mode:
 
 1. Open **Settings → Apps → Advanced settings** and turn on **Developer mode**.
 2. Choose **Create app**, name it WatchLog, paste the address and choose **OAuth**.

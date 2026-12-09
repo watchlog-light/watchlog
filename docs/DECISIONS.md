@@ -5385,3 +5385,48 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     hidden until ChatGPT's listing exists (each button shows only once its address is set).
 - Consequences: Cloud users connect without copying an address. The panel change ships in the
   next release; until then Cloud's button opens the custom connector form, which works too.
+
+## ADR-277: The ChatGPT and Claude buttons: OpenAI's Blossom, a neutral icon for Claude
+
+- Date: 2026-12-09 · Status: accepted (amends ADR-274's card and ADR-276's buttons)
+- Context: People should recognise the "Add to Claude" and "Connect to ChatGPT" buttons at a
+  glance, so the owner asked for each app's logo on them, under each owner's brand rules.
+  - **OpenAI** ([openai.com/brand](https://openai.com/brand/)) offers its logos for use that
+    relates directly to OpenAI's services. They must be used exactly as provided, with no
+    recolouring, cropping or effects, never more prominent than your own marks, and with no
+    suggestion that OpenAI endorses you.
+  - **Anthropic** provides `claude-logo.svg` only on the page for Linked Billing's "Link your
+    Claude organization" button. The Linked Billing Beta Terms let a customer use those marks
+    "solely to enable Users to establish and manage Links". Anthropic's trademark guidelines
+    allow its marks only "as specifically permitted by us and only in materials we approve
+    beforehand". A connector button is neither. Claude's own docs suggest a "Connect to Claude"
+    button for a directory listing, so the name may name the action.
+- Decision:
+  - **The panel** (Settings → API tokens): the card is now **Connect an AI app**, both as
+    Connected apps' empty state and beside the list. It has two equal secondary buttons and
+    the MCP address with Copy below them; on a phone the buttons stack at full width.
+    - **Add to Claude**: a neutral chat icon (lucide `MessageSquare`), the words and an
+      external-link icon. It keeps ADR-276's links: the directory listing on WatchLog Cloud,
+      Claude's custom connector form anywhere else.
+    - **Connect to ChatGPT**: OpenAI's Blossom, the words and an external-link icon. It opens
+      the docs' ChatGPT steps (`https://watchlog.io/docs/mcp/#chatgpt`) until ChatGPT lists
+      WatchLog; then WatchLog Cloud opens the listing (`CHATGPT_DIRECTORY_URL` in
+      `web/src/lib/connect.ts`), and any other address keeps the steps, as with Claude.
+    - The panel no longer lists ChatGPT's steps itself.
+  - **The Blossom**: OpenAI's `OAI_OpenAI-Blossom_Black.svg` and `OAI_OpenAI-Blossom_White.svg`,
+    byte for byte. Each file is served as it is (`?no-inline`), black on the light theme and
+    white on the dark one, never recoloured. The file is uncropped, so its own clear space
+    stays: a 28 px box shows a mark of about 14 px, smaller than WatchLog's 32 px logo. It is
+    used only on controls that connect to ChatGPT. Both icons are decorative (`aria-hidden`,
+    empty `alt`), and the words name the action.
+  - **The site's `/docs/mcp/`**: the "Add to Claude" button gets the same neutral icon and an
+    external-link icon. A row of app tabs (Claude, ChatGPT, Claude Code, Codex, Cursor) links
+    to each app's section on the page, with the neutral icon on Claude and the Blossom on
+    ChatGPT. The ChatGPT directory button is "Connect to ChatGPT" with the Blossom, and stays
+    hidden until its listing address is set.
+  - **TRADEMARKS.md** names the files' source and says that the marks belong to OpenAI and
+    Anthropic, and why the Claude logo isn't shown.
+- Consequences: The ChatGPT button is recognisable at once; the Claude button relies on its
+  words. If Anthropic gives written permission, or publishes the logo for connectors, the
+  Claude button can take Anthropic's file without other changes. The panel part ships in the
+  next patch release.

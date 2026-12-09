@@ -68,7 +68,22 @@ kind of cluster, and the services on the Applications page.
   [rules for the Linux mark](https://www.linuxfoundation.org/legal/the-linux-mark), to say
   what WatchLog runs on.
 
-The Kubernetes and Docker files are the owners' artwork as published, not changed or
+- **OpenAI's Blossom** (`web/src/assets/brands/openai-blossom-black.svg` and
+  `openai-blossom-white.svg`): OpenAI's files `OAI_OpenAI-Blossom_Black.svg` and
+  `OAI_OpenAI-Blossom_White.svg` from the logo download on [OpenAI's brand
+  page](https://openai.com/brand/), byte for byte as provided: not recoloured, cropped or
+  changed. The Blossom and the names OpenAI, ChatGPT and Codex are trademarks of OpenAI. WatchLog
+  shows the Blossom only on controls that connect to ChatGPT: the dashboard's **Connect to
+  ChatGPT** button (black on the light theme, white on the dark one, smaller than WatchLog's
+  logo), and the website's ChatGPT button and tab on the MCP page. OpenAI doesn't sponsor or
+  endorse WatchLog, and isn't a partner of it.
+- **Claude** and **Anthropic** are trademarks of Anthropic. WatchLog uses the name Claude only
+  to name the app it connects to, as in **Add to Claude**. It doesn't show the Claude logo:
+  Anthropic provides that logo only for its Linked Billing button, and its trademark guidelines
+  allow other uses only with its permission. The button has a neutral chat icon instead.
+  Anthropic doesn't sponsor or endorse WatchLog.
+
+The Kubernetes, Docker and OpenAI files are the owners' artwork as published, not changed or
 recoloured. Forks keep these notices with the files.
 
 ## Questions
