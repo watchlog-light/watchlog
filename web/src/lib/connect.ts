@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Connecting an AI app by address (ADR-274): the MCP server's URL, Claude's "add a custom
-// connector" link, and the few words the consent page and Connected apps show for an app.
+// connector" link (or, on WatchLog Cloud, its listing in Claude's connector directory), and the
+// few words the consent page and Connected apps show for an app.
 import type { OAuthConsentQuestion } from '@watchlog/api-types';
 
 /** The MCP server's address: what claude.ai and ChatGPT connect to. */
@@ -12,6 +13,24 @@ export function addToClaudeUrl(mcp: string): string {
     'https://claude.ai/customize/connectors?modal=add-custom-connector' +
     `&connectorName=WatchLog&connectorUrl=${encodeURIComponent(mcp)}`
   );
+}
+
+/**
+ * WatchLog Cloud's listing in Claude's connector directory (published 2026-12-09). The
+ * listing connects to Cloud's MCP server, so only that server sends people to it.
+ */
+export const CLAUDE_DIRECTORY_URL = 'https://claude.ai/directory/connectors/watchlog';
+export const CLOUD_MCP_URL = 'https://cloud.watchlog.io/mcp';
+
+/**
+ * "Add to Claude": on WatchLog Cloud, its listing in Claude's connector directory; anywhere
+ * else (a self-hosted WatchLog, or a Cloud instance at another address, such as a test one),
+ * Claude's custom connector form with this WatchLog's own address.
+ */
+export function addToClaude(mcp: string, cloud: boolean): { href: string; directory: boolean } {
+  return cloud && mcp === CLOUD_MCP_URL
+    ? { href: CLAUDE_DIRECTORY_URL, directory: true }
+    : { href: addToClaudeUrl(mcp), directory: false };
 }
 
 /** The host of a client ID that is a URL (an app described by a document), else null. */

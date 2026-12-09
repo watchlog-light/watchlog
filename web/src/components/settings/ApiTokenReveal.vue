@@ -6,7 +6,8 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import { useCopy } from '@/composables/useCopy';
 import { useNarrow } from '@/composables/useNarrow';
 import { snippet, SNIPPET_TABS, type SnippetTab } from '@/lib/api-tokens';
-import { addToClaudeUrl, mcpUrl } from '@/lib/connect';
+import { addToClaude, mcpUrl } from '@/lib/connect';
+import { useAuthStore } from '@/stores/auth';
 
 // The token's value, shown once, and how to connect each app (ADR-125): Claude Code,
 // Claude Desktop through mcp-remote, Cursor, or any HTTP client. "Done" waits until the
@@ -18,7 +19,9 @@ const narrow = useNarrow();
 const tab = ref<SnippetTab>('code');
 const ack = ref(false);
 const code = computed(() => snippet(tab.value, props.baseUrl, props.value));
-const claude = computed(() => addToClaudeUrl(mcpUrl(props.baseUrl)));
+// On WatchLog Cloud, its listing in Claude's connector directory; elsewhere Claude's form.
+const auth = useAuthStore();
+const claude = computed(() => addToClaude(mcpUrl(props.baseUrl), auth.isCloud).href);
 const valueCopy = useCopy();
 const snippetCopy = useCopy();
 const copyLabel = (state: 'idle' | 'copied' | 'failed') =>

@@ -5,8 +5,17 @@
 // nothing of it where OAuth is off.
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import type { ConnectedApp, OAuthConsentQuestion } from '@watchlog/api-types';
+import type { CloudConfig } from '@/api/cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addToClaudeUrl, appName, documentHost, mcpUrl, monogram } from '@/lib/connect';
+import {
+  addToClaude,
+  addToClaudeUrl,
+  appName,
+  CLAUDE_DIRECTORY_URL,
+  documentHost,
+  mcpUrl,
+  monogram,
+} from '@/lib/connect';
 import { useAuthStore } from '@/stores/auth';
 import OAuthConsentPage from '@/views/OAuthConsentPage.vue';
 import SettingsPage from '@/views/SettingsPage.vue';
@@ -72,6 +81,21 @@ describe('connect helpers', () => {
     expect(addToClaudeUrl(mcp)).toBe(
       'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=WatchLog&connectorUrl=https%3A%2F%2Fcloud.watchlog.io%2Fmcp',
     );
+  });
+
+  it("sends WatchLog Cloud to its listing in Claude's directory, any other WatchLog to the form", () => {
+    expect(addToClaude('https://cloud.watchlog.io/mcp', true)).toEqual({
+      href: 'https://claude.ai/directory/connectors/watchlog',
+      directory: true,
+    });
+    // A self-hosted WatchLog keeps the form with its own address, whatever its address is.
+    expect(addToClaude('https://watchlog.example.com/mcp', false)).toEqual({
+      href: addToClaudeUrl('https://watchlog.example.com/mcp'),
+      directory: false,
+    });
+    expect(addToClaude('https://cloud.watchlog.io/mcp', false).directory).toBe(false);
+    // A Cloud instance elsewhere (a test one): the listing would connect to production.
+    expect(addToClaude('http://localhost:4098/mcp', true).directory).toBe(false);
   });
 
   it("names an app by its own name, else its document's host, and draws one letter", () => {
@@ -234,9 +258,21 @@ const app = (over: Partial<ConnectedApp> = {}): ConnectedApp => ({
   ...over,
 });
 
-async function openSettings(routes: Routes) {
+const CLOUD: CloudConfig = {
+  signup: true,
+  signupMode: 'public',
+  providers: { github: false, google: false },
+  turnstileSiteKey: null,
+  passwordMinLength: 10,
+  verifyGraceDays: 7,
+  supportEmail: 'support@watchlog.io',
+  sampleUrl: 'https://demo.watchlog.io',
+};
+
+async function openSettings(routes: Routes, cloud: CloudConfig | null = null) {
   const plugins = await createPlugins('/settings?tab=tokens');
   useAuthStore().user = { ...USER, role: 'viewer' };
+  useAuthStore().cloud = cloud;
   const { calls } = mockFetch({
     'GET /api/v1/api-tokens': { status: 200, body: { tokens: [], limit: 10 } },
     'GET /api/v1/settings/general': { status: 403, body: { status: 403 } },
@@ -310,6 +346,25 @@ describe('Settings → Connected apps', () => {
     expect(add.get('[data-testid="add-to-claude"]').attributes('target')).toBe('_blank');
     expect(add.get('[data-testid="chatgpt-steps"]').text()).toContain('Developer mode');
     expect(body().get('[data-testid="api-tokens-empty"]').text()).toContain('They need no token');
+  });
+
+  it("on WatchLog Cloud, Add to Claude opens its listing in Claude's connector directory", async () => {
+    await openSettings(
+      {
+        'GET /api/v1/oauth/grants': { status: 200, body: { apps: [], limit: 20 } },
+        'GET /api/v1/settings/general': {
+          status: 200,
+          body: { publicUrl: 'https://cloud.watchlog.io/', publicUrlSource: 'env' },
+        },
+      },
+      CLOUD,
+    );
+    const add = body().get('[data-testid="add-by-url"]');
+    expect(add.get('[data-testid="mcp-url"]').text()).toBe('https://cloud.watchlog.io/mcp');
+    expect(add.get('[data-testid="add-to-claude"]').attributes('href')).toBe(CLAUDE_DIRECTORY_URL);
+    expect(add.text()).toContain("Opens WatchLog in Claude's connector directory");
+    // ChatGPT isn't listed yet: its steps stay.
+    expect(add.get('[data-testid="chatgpt-steps"]').text()).toContain('Developer mode');
   });
 
   it('where OAuth is off (404), shows no Connected apps and no "no token needed" hint', async () => {

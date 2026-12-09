@@ -4,13 +4,16 @@ import { Copy, ExternalLink, Plug } from '@lucide/vue';
 import { computed } from 'vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { useCopy } from '@/composables/useCopy';
-import { addToClaudeUrl } from '@/lib/connect';
+import { addToClaude } from '@/lib/connect';
+import { useAuthStore } from '@/stores/auth';
 
 // Connecting Claude or ChatGPT by address (ADR-274): no token, the app signs in here. Shown
-// under Connected apps (`compact`, beside the list) and as its empty state.
+// under Connected apps (`compact`, beside the list) and as its empty state. On WatchLog Cloud,
+// "Add to Claude" opens its listing in Claude's connector directory.
 const props = defineProps<{ url: string; compact?: boolean }>();
 const copy = useCopy();
-const claude = computed(() => addToClaudeUrl(props.url));
+const auth = useAuthStore();
+const claude = computed(() => addToClaude(props.url, auth.isCloud));
 </script>
 
 <template>
@@ -57,9 +60,15 @@ const claude = computed(() => addToClaudeUrl(props.url));
     <div class="mt-1 grid gap-4 md:grid-cols-2">
       <div class="flex flex-col gap-2">
         <h4 class="text-13 font-semibold text-text">Claude</h4>
-        <p class="text-13 leading-normal text-text-muted">{{ $t('connectedApps.claude.text') }}</p>
+        <p class="text-13 leading-normal text-text-muted">
+          {{
+            claude.directory
+              ? $t('connectedApps.claude.directoryText')
+              : $t('connectedApps.claude.text')
+          }}
+        </p>
         <a
-          :href="claude"
+          :href="claude.href"
           target="_blank"
           rel="noopener"
           class="inline-flex min-h-9 items-center gap-2 self-start rounded-control bg-page-cta px-3.5 text-13 font-semibold text-page-on-cta hover:opacity-90 max-lg:min-h-11"

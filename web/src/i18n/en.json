@@ -2520,6 +2520,7 @@
     },
     "claude": {
       "text": "Opens Claude's connector form with this address filled in. Choose Add, then sign in here.",
+      "directoryText": "Opens WatchLog in Claude's connector directory. Connect it there, then sign in here.",
       "action": "Add to Claude"
     },
     "chatgpt": {
