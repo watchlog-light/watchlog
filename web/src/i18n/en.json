@@ -2510,23 +2510,17 @@
       "lastUsed": "Last used {when}"
     },
     "footnote": "Disconnected apps stay in the list for 30 days. Connected apps don't count toward your 10 tokens; you can connect up to {n}.",
-    "byUrl": {
-      "title": "Connect Claude or ChatGPT by address",
-      "text": "No token needed: the app signs in here and you choose what it reads."
-    },
-    "empty": {
-      "title": "No connected apps yet",
-      "text": "Claude and ChatGPT connect with WatchLog's address alone: you sign in here and choose what they read. No token needed."
+    "connect": {
+      "title": "Connect an AI app",
+      "text": "No token needed: the app signs in here and you choose what it reads.",
+      "empty": "No apps connected yet. Claude and ChatGPT connect with WatchLog's address alone: you sign in here and choose what they read. No token needed.",
+      "address": "MCP address"
     },
     "claude": {
-      "text": "Opens Claude's connector form with this address filled in. Choose Add, then sign in here.",
-      "directoryText": "Opens WatchLog in Claude's connector directory. Connect it there, then sign in here.",
       "action": "Add to Claude"
     },
     "chatgpt": {
-      "step1": "Settings → Apps → Advanced settings: turn on Developer mode.",
-      "step2": "Create app, paste the address, choose OAuth.",
-      "step3": "Sign in here and allow it."
+      "action": "Connect to ChatGPT"
     },
     "disconnect": {
       "open": "Disconnect",

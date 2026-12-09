@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Connecting an AI app by address (ADR-274): the MCP server's URL, Claude's "add a custom
-// connector" link (or, on WatchLog Cloud, its listing in Claude's connector directory), and the
-// few words the consent page and Connected apps show for an app.
+// connector" link (or, on WatchLog Cloud, its listing in Claude's connector directory), where
+// "Connect to ChatGPT" goes, and the few words the consent page and Connected apps show for an app.
 import type { OAuthConsentQuestion } from '@watchlog/api-types';
+import { LINKS } from '@/lib/links';
 
 /** The MCP server's address: what claude.ai and ChatGPT connect to. */
 export const mcpUrl = (base: string): string => `${base.replace(/\/+$/, '')}/mcp`;
@@ -31,6 +32,27 @@ export function addToClaude(mcp: string, cloud: boolean): { href: string; direct
   return cloud && mcp === CLOUD_MCP_URL
     ? { href: CLAUDE_DIRECTORY_URL, directory: true }
     : { href: addToClaudeUrl(mcp), directory: false };
+}
+
+/**
+ * WatchLog Cloud's listing in ChatGPT's app directory: none yet (ADR-277). Until it is set,
+ * "Connect to ChatGPT" opens the docs' ChatGPT steps.
+ */
+export const CHATGPT_DIRECTORY_URL = '';
+export const CHATGPT_STEPS_URL = `${LINKS.mcp}#chatgpt`;
+
+/**
+ * "Connect to ChatGPT", like "Add to Claude": on WatchLog Cloud, its listing once there is one;
+ * otherwise the docs' steps for adding WatchLog's address in ChatGPT.
+ */
+export function connectToChatGpt(
+  mcp: string,
+  cloud: boolean,
+  listing: string = CHATGPT_DIRECTORY_URL,
+): { href: string; directory: boolean } {
+  return listing && cloud && mcp === CLOUD_MCP_URL
+    ? { href: listing, directory: true }
+    : { href: CHATGPT_STEPS_URL, directory: false };
 }
 
 /** The host of a client ID that is a URL (an app described by a document), else null. */

@@ -11,7 +11,9 @@ import {
   addToClaude,
   addToClaudeUrl,
   appName,
+  CHATGPT_STEPS_URL,
   CLAUDE_DIRECTORY_URL,
+  connectToChatGpt,
   documentHost,
   mcpUrl,
   monogram,
@@ -96,6 +98,25 @@ describe('connect helpers', () => {
     expect(addToClaude('https://cloud.watchlog.io/mcp', false).directory).toBe(false);
     // A Cloud instance elsewhere (a test one): the listing would connect to production.
     expect(addToClaude('http://localhost:4098/mcp', true).directory).toBe(false);
+  });
+
+  it("sends Connect to ChatGPT to the docs' steps until a listing is set, then Cloud to it", () => {
+    expect(CHATGPT_STEPS_URL).toBe('https://watchlog.io/docs/mcp/#chatgpt');
+    // No listing yet (ADR-277): the steps, on Cloud too.
+    expect(connectToChatGpt('https://cloud.watchlog.io/mcp', true)).toEqual({
+      href: CHATGPT_STEPS_URL,
+      directory: false,
+    });
+    const listing = 'https://chatgpt.com/apps/watchlog';
+    expect(connectToChatGpt('https://cloud.watchlog.io/mcp', true, listing)).toEqual({
+      href: listing,
+      directory: true,
+    });
+    // Like Claude's: a self-hosted WatchLog, or a Cloud instance elsewhere, keeps the steps.
+    expect(connectToChatGpt('https://watchlog.example.com/mcp', false, listing).href).toBe(
+      CHATGPT_STEPS_URL,
+    );
+    expect(connectToChatGpt('http://localhost:4098/mcp', true, listing).directory).toBe(false);
   });
 
   it("names an app by its own name, else its document's host, and draws one letter", () => {
@@ -336,15 +357,36 @@ describe('Settings → Connected apps', () => {
     expect(body().findAll('[data-testid="connected-app-disconnect"]')).toHaveLength(0);
   });
 
-  it("with none: Claude's link, ChatGPT's steps, and the token list says no token is needed", async () => {
+  it('with none: Connect an AI app, two buttons and the address, and the token list says no token is needed', async () => {
     await openSettings({
       'GET /api/v1/oauth/grants': { status: 200, body: { apps: [], limit: 20 } },
     });
     const add = body().get('[data-testid="add-by-url"]');
-    expect(add.text()).toContain('No connected apps yet');
+    expect(add.get('h3').text()).toBe('Connect an AI app');
+    expect(add.text()).toContain('No apps connected yet');
     expect(add.get('[data-testid="mcp-url"]').text()).toBe('http://localhost:3000/mcp');
-    expect(add.get('[data-testid="add-to-claude"]').attributes('target')).toBe('_blank');
-    expect(add.get('[data-testid="chatgpt-steps"]').text()).toContain('Developer mode');
+    const claude = add.get('[data-testid="add-to-claude"]');
+    expect(claude.text()).toBe('Add to Claude');
+    expect(claude.attributes('target')).toBe('_blank');
+    expect(claude.attributes('href')).toBe(addToClaudeUrl('http://localhost:3000/mcp'));
+    // Claude's button has a neutral icon, no Claude logo (ADR-277); every icon is decorative.
+    expect(claude.findAll('img')).toHaveLength(0);
+    expect(claude.findAll('svg').every((i) => i.attributes('aria-hidden') === 'true')).toBe(true);
+    const chatgpt = add.get('[data-testid="connect-chatgpt"]');
+    expect(chatgpt.text()).toBe('Connect to ChatGPT');
+    expect(chatgpt.attributes('href')).toBe(CHATGPT_STEPS_URL);
+    expect(chatgpt.attributes('target')).toBe('_blank');
+    // OpenAI's Blossom, one file per theme, decorative: the text names the action.
+    const marks = chatgpt.findAll('img');
+    expect(marks).toHaveLength(2);
+    for (const m of marks) {
+      expect(m.attributes('alt')).toBe('');
+      expect(m.attributes('aria-hidden')).toBe('true');
+    }
+    expect(marks[0]!.attributes('src')).toContain('openai-blossom-white');
+    expect(marks[0]!.classes()).toContain('light:hidden');
+    expect(marks[1]!.attributes('src')).toContain('openai-blossom-black');
+    expect(marks[1]!.classes()).toContain('light:block');
     expect(body().get('[data-testid="api-tokens-empty"]').text()).toContain('They need no token');
   });
 
@@ -362,15 +404,15 @@ describe('Settings → Connected apps', () => {
     const add = body().get('[data-testid="add-by-url"]');
     expect(add.get('[data-testid="mcp-url"]').text()).toBe('https://cloud.watchlog.io/mcp');
     expect(add.get('[data-testid="add-to-claude"]').attributes('href')).toBe(CLAUDE_DIRECTORY_URL);
-    expect(add.text()).toContain("Opens WatchLog in Claude's connector directory");
-    // ChatGPT isn't listed yet: its steps stay.
-    expect(add.get('[data-testid="chatgpt-steps"]').text()).toContain('Developer mode');
+    // ChatGPT isn't listed yet: its button opens the docs' steps.
+    expect(add.get('[data-testid="connect-chatgpt"]').attributes('href')).toBe(CHATGPT_STEPS_URL);
   });
 
   it('where OAuth is off (404), shows no Connected apps and no "no token needed" hint', async () => {
     await openSettings({ 'GET /api/v1/oauth/grants': problem(404, 'Not Found') });
     expect(body().find('[data-testid="connected-apps"]').exists()).toBe(false);
     expect(body().find('[data-testid="add-to-claude"]').exists()).toBe(false);
+    expect(body().find('[data-testid="connect-chatgpt"]').exists()).toBe(false);
     expect(body().get('[data-testid="api-tokens-empty"]').text()).not.toContain(
       'They need no token',
     );
