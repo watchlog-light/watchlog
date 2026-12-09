@@ -4,7 +4,7 @@
 // source per number (the hero's numbers are the chart's lines at their end; the hero, the
 // causes, the rows and the group's drawer say the same cause); a group's time behind from
 // the topic's end offsets; broken on a Docker host, calm on Kubernetes.
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
@@ -37,7 +37,10 @@ beforeEach(async () => {
   ctx = await createTestContext();
   cookie = await setupAdmin(ctx.app);
 });
-afterEach(() => closeTestContext(ctx));
+afterEach(() => {
+  vi.useRealTimers();
+  return closeTestContext(ctx);
+});
 afterAll(async () => {
   await fetch(
     `${TEST_VM_URL}/api/v1/admin/tsdb/delete_series?match[]=${encodeURIComponent(`{run="${RUN}"}`)}`,
@@ -260,6 +263,9 @@ describe("Kafka's page on one scroll", () => {
 
     const panels = async (q: string) =>
       (await api('GET', `/applications/${id}/panels?tab=${q}`)).json().panels as Panel[];
+    // The page and the group's drawer are two requests, each at its own now: one clock, so a
+    // chart step that ends between them can't give the hero and the facts different points.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     const page = await panels('page&range=3600');
     expect(page.map((p) => p.kind)).toEqual([
       'hero',
