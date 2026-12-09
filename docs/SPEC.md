@@ -391,6 +391,7 @@ Let people ask their own AI assistant about their cluster ("why is payments-api 
   - A grant is an `api_tokens` row of kind `oauth`: the read token's allowlist, org, redaction, limits and call log; at most 20 per user, apart from the 10 tokens.
   - The consent page `/oauth/authorize` (a session; the app's name as text, the redirect host, a warning when it returns only to this computer, the org picker in Cloud, Allow and Deny) and Settings → API tokens → Connected apps (Disconnect).
   - `mcp.oauth.enabled` (default on with MCP), `mcp.openaiAppsChallenge` (ChatGPT's domain check at `/.well-known/openai-apps-challenge`); off in demo mode, where ADR-130's token stays.
+  - **Claude's connector directory (ADR-276):** WatchLog Cloud is listed at `https://claude.ai/directory/connectors/watchlog`. On Cloud at `https://cloud.watchlog.io/mcp`, the panel's **Add to Claude** opens that listing. Elsewhere, including any self-hosted WatchLog, it opens Claude's custom connector form with the install's own address.
 - **Live demo (ADR-130):** a public read token for demo.watchlog.io: 30 tool calls a minute per visitor and 600 in total, plus the demo's query caps.
 - **Docs:** `docs/site/mcp.md` with setup for Claude Code (`claude mcp add --transport http … --header`), Claude Desktop (`mcp-remote`) and Cursor, examples for a Kubernetes cluster and a Docker fleet, and the security notes. The site's "Ask your cluster" section stays behind a flag.
 

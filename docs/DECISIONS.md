@@ -5362,3 +5362,26 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   once something connects to it. Open alerts of the eviction rule below the new threshold
   resolve at the next evaluation. Thresholds typed in the drawer for durations change unit, not
   value.
+
+## ADR-276: WatchLog Cloud in Claude's connector directory
+
+- Date: 2026-12-09 · Status: accepted (amends ADR-274's "Add to Claude" for WatchLog Cloud)
+- Context: Anthropic approved and published WatchLog Cloud's MCP server in Claude's connector
+  directory, at `https://claude.ai/directory/connectors/watchlog`. Claude's documentation says
+  a published listing's slug is permanent, because it determines that address. The listing
+  connects to `https://cloud.watchlog.io/mcp`, and a self-hosted WatchLog has its own address.
+  ChatGPT's directory has no listing yet.
+- Decision:
+  - **The panel** (Settings → API tokens, Connected apps and the token just created): on WatchLog
+    Cloud at `https://cloud.watchlog.io/mcp`, **Add to Claude** opens the directory listing. On
+    any other address, it still opens Claude's custom connector form with that address filled
+    in, as ADR-274 has it. That covers a self-hosted WatchLog and a Cloud instance elsewhere,
+    such as a test one, because the listing would connect to production. ChatGPT keeps its
+    developer-mode steps.
+  - **The docs** (`docs/site/mcp.md`): for Claude on the web, desktop and mobile, the page
+    leads with the directory listing for WatchLog Cloud. Connecting by address stays, for a
+    self-hosted WatchLog. The README's MCP line links the listing.
+  - **The site**: `/docs/mcp/` shows "Add to Claude" to the listing. Its "Add to ChatGPT" stays
+    hidden until ChatGPT's listing exists (each button shows only once its address is set).
+- Consequences: Cloud users connect without copying an address. The panel change ships in the
+  next release; until then Cloud's button opens the custom connector form, which works too.

@@ -18,7 +18,7 @@
 - **Logs when you need them, and sizes that fit.** A container's last lines on its page, streamed and never stored ([logs on demand](docs/site/logs.md)). Requests and limits compared with what each container really uses, in plain sentences ([right-sizing](docs/site/right-sizing.md)).
 - **Alerts that work on day one.** Crash loops, OOM kills, node pressure, failing connections and more, sent to Slack, Telegram, email or webhooks.
 - **A small, read-only agent.** Under 64 MB of memory and 1 % of a core. It never reads Secrets, ConfigMaps, environment values or payloads; see [what it can access](docs/site/security.md).
-- **For your team.** Owners, Admins and Viewers, invited by email; an MCP server and a REST API for your AI assistant and scripts, read-only.
+- **For your team.** Owners, Admins and Viewers, invited by email; an MCP server and a REST API for your AI assistant and scripts, read-only. WatchLog Cloud is in [Claude's connector directory](https://claude.ai/directory/connectors/watchlog).
 - **Self-hosted and free**, for as many Kubernetes clusters, Server fleets, nodes and servers as you run, under AGPL-3.0.
 
 ![PostgreSQL's page in the live demo: "Right now" says one query became nine times slower, names the statement and the service that sends it, beside transactions, mean query time, lock waits and connections](docs/images/application-postgresql.png)

@@ -1,6 +1,6 @@
 ---
 title: Ask your cluster (MCP)
-description: Connect claude.ai, ChatGPT, Claude Code or Cursor to WatchLog by address or with a token, and ask about your Kubernetes clusters and Linux servers.
+description: Find WatchLog in Claude's connector directory, or connect claude.ai, ChatGPT, Claude Code or Cursor by address or with a token, and ask about your Kubernetes clusters and Linux servers.
 ---
 
 # Ask your cluster
@@ -44,22 +44,34 @@ the cloud, like claude.ai and ChatGPT, reach it over the internet. For apps on y
 computer, it only has to be reachable from that computer. If WatchLog is only on a private
 network, connect through a VPN or a tunnel first.
 
-There are two ways to connect:
+There are three ways to connect:
 
-- **By address** (claude.ai, the Claude apps, ChatGPT): you paste the address, sign in to
-  WatchLog and allow the app. No token to copy.
+- **From Claude's connector directory** (WatchLog Cloud, in claude.ai and the Claude desktop
+  and mobile apps): you find WatchLog, connect it and sign in. No address, no token.
+- **By address** (a self-hosted WatchLog in Claude, and ChatGPT): you paste the address, sign
+  in to WatchLog and allow the app. No token to copy.
 - **With a token** (Claude Code, Claude Desktop through `mcp-remote`, Codex, Cursor, scripts):
   you create a personal API token and put it in the app's settings.
 
-Either way, the app reads as you, only what you can read, and nothing it does can change
-anything.
+Whichever way you connect, the app reads as you, only what you can read, and nothing it does
+can change anything.
+
+## Find WatchLog in Claude's connector directory
+
+WatchLog Cloud is in [Claude's connector directory](https://claude.ai/directory/connectors/watchlog).
+Open the listing, connect it, and sign in with your WatchLog Cloud account; [Signing
+in](#signing-in) shows what the page asks. It works in claude.ai and in the Claude desktop and
+mobile apps.
+
+The listing connects to WatchLog Cloud (`https://cloud.watchlog.io/mcp`). For a self-hosted
+WatchLog, add it by address.
 
 ## Connect by address
 
-### Claude
+### Claude, for a self-hosted WatchLog
 
 In **Settings → API tokens**, choose **Add to Claude**: claude.ai opens its custom connector
-form with WatchLog's address filled in. Or open **Customize → Connectors → Add custom
+form with your WatchLog's address filled in. Or open **Customize → Connectors → Add custom
 connector** in Claude yourself, name it WatchLog and paste the address. Then choose
 **Connect**: WatchLog's sign-in opens.
 
