@@ -35,6 +35,20 @@
   ],
   "releases": [
     {
+      "version": "1.12.0",
+      "date": "2026-12-11",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "Know why it broke, at a glance",
+      "summary": "Probable cause is drawn as a chain of circles, the symptom first and where it starts last, with what was checked always in view. A new Problems page lists every open problem with its cause, and Pro shows which causes came back in the last 30 days.",
+      "highlights": [
+        "**The chain:** each step a circle with an icon, the sentence above it",
+        "**Problems:** every open problem, grouped by how sure the cause is",
+        "**Has this happened before?** (Pro): causes that came back in 30 days"
+      ],
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.11.3",
       "date": "2026-12-09",
       "kind": "fix",
