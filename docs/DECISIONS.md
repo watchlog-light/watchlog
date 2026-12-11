@@ -5556,3 +5556,16 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: one cause worked out per firing alert where it wasn't before, bounded by the
   run's cap; the resolve message of an alert that had no firing message still says nothing
   (it has no message). The history fills for every org, with or without channels.
+
+## ADR-281: Keeping a cause without a message gets a 10 s budget
+
+- Date: 2026-12-11 · Status: accepted
+- Context: ADR-280's `keepCauses` asked with a message's 2 s budget for each org's batch. On
+  its first runs, 3 of 6 alerts on Cloud and 3 of 5 on the live demo came back late, kept as
+  "late" and never asked again, so their causes never reached the history.
+- Decision: `keepCauses` asks with its own work-out, built with `KEEP_BUDGET_MS` (10 s). No
+  message waits on it, and each worker task has its own timer, so delivery isn't held up. The
+  answer cache (`CausesService`) is shared with the messages' work-out. Everything else in
+  ADR-280 stands.
+- Consequences: a batch of up to 20 alerts can take up to 10 s every 15 s in the alert-worker,
+  in-process; messages keep their 2 s.
