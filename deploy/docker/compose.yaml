@@ -125,6 +125,8 @@ services:
     environment:
       DATABASE_URL: postgres://watchlog:${WATCHLOG_DB_PASSWORD}@postgres:5432/watchlog
       VICTORIAMETRICS_URL: http://victoriametrics:8428
+      # The demo's cause history (ADR-279) is written by this worker.
+      WATCHLOG_DEMO_MODE: ${WATCHLOG_DEMO_MODE:-}
       <<: *alerting
     depends_on:
       migrate:

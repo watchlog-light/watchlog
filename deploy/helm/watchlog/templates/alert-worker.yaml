@@ -33,6 +33,10 @@ spec:
             - name: VICTORIAMETRICS_URL
               value: http://{{ .Release.Name }}-victoriametrics:8428
             {{- include "watchlog.alertingEnv" . | nindent 12 }}
+            {{- if .Values.demoMode }}
+            # The demo's cause history (ADR-279) and What changed rule are written here.
+            - { name: WATCHLOG_DEMO_MODE, value: 'true' }
+            {{- end }}
             - { name: WATCHLOG_WORKER_PORT, value: '4081' }
           ports:
             - { name: health, containerPort: 4081 }
