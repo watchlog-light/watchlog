@@ -172,18 +172,20 @@ const link = (n: ChainNode) =>
                 : 'flex w-full min-w-0 flex-col items-center gap-0.5 wrap-anywhere'
             "
           >
+            <!-- The logo flows with the name: a name on two lines stays centred with it. -->
             <span
               :class="[
-                'inline-flex min-w-0 items-start gap-1.5 font-semibold break-words text-text',
+                'min-w-0 font-semibold break-words text-text',
                 n.nameSans ? '' : 'font-mono',
                 lg ? 'text-14' : 'max-w-full text-12',
               ]"
               data-testid="cause-name"
             >
-              <CauseObjectLogo v-if="lg && n.object" :object="n.object" class="mt-0.5" /><span
-                class="min-w-0 break-words"
-                >{{ text(n.name) }}</span
-              >
+              <CauseObjectLogo
+                v-if="lg && n.object"
+                :object="n.object"
+                class="mr-1.5 inline-block align-[-3px]"
+              />{{ text(n.name) }}
             </span>
             <span
               v-if="n.fact"
