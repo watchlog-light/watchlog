@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// One cluster's or fleet's problems with what they are built from, read in one place for its
+// Overview (ADR-110) and GET /problems (the Problems page and the sidebar's count), so the two
+// lists never differ. Kubernetes: the firing alerts, the nodes, the pods and the volumes' usage.
+// Server fleets: the firing alerts (services, process groups and containers alike), the
+// containers, the hosts reporting now and the recent host boots. `addCauses` adds each
+// problem's probable cause the same way for both routes.
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Database } from '../../db/index.js';
+import type { QuerySeries } from '../../lib/victoria.js';
+import { causeReader, problemSubject, type CausesService } from '../causes/likely.js';
+import type { ClusterRef } from '../causes/resolve.js';
+import { CLUSTER_STALE_MS } from '../clusters/service.js';
+import { hostBoots } from '../docker/host-restart.js';
+import type { ObjectRow } from '../kubernetes/views.js';
+import { buildQuery, type QueryScope } from '../query/catalog.js';
+import { kubernetesProblems, podWorkloads, serverProblems } from './cluster-problems.js';
+import { firingAlerts, type Problem, type Problems } from './problems.js';
+
+/** One instant query; the caller decides what a storage error gives. */
+export type Instant = (expr: string) => Promise<QuerySeries[]>;
+
+/** The alert rule of an agent that stopped reporting (alerts/defaults.ts). */
+const NOT_REPORTING = 'agent.not_reporting';
+
+/** The cluster's agents: their node or host, mode, capabilities and last report. */
+export function agentRows(db: Database, clusterId: string) {
+  return db
+    .selectFrom('agent_instances')
+    .select(['node', 'mode', 'capabilities', 'last_seen_at'])
+    .where('cluster_id', '=', clusterId)
+    .execute();
+}
+
+/** A Kubernetes cluster's objects of these kinds, in these namespaces when given. */
+export function kubernetesObjects(
+  db: Database,
+  clusterId: string,
+  kinds: string[],
+  namespaces?: string[],
+) {
+  let q = db
+    .selectFrom('objects')
+    .select(['kind', 'namespace', 'name', 'node', 'spec_summary', 'status_summary'])
+    .where('cluster_id', '=', clusterId)
+    .where('source', '=', 'kubernetes')
+    .where('kind', 'in', kinds)
+    .where('deleted_at', 'is', null);
+  if (namespaces) q = q.where('namespace', 'in', namespaces);
+  return q.execute() as Promise<ObjectRow[]>;
+}
+
+/** A Kubernetes cluster's problems, with the alerts, nodes and pods they come from. */
+export async function kubernetesProblemInput(
+  db: Database,
+  instant: Instant,
+  cluster: { id: string; name: string },
+  nowMs: number,
+  namespaces?: string[],
+) {
+  const scope: QueryScope = namespaces ? { namespaces } : {};
+  const [alerts, nodes, pods, pvc] = await Promise.all([
+    firingAlerts(db, cluster.id),
+    kubernetesObjects(db, cluster.id, ['Node']),
+    kubernetesObjects(db, cluster.id, ['Pod'], namespaces),
+    instant(buildQuery('pvc.utilization', scope, 15).expr),
+  ]);
+  const podWorkload = podWorkloads(pods);
+  const problems = kubernetesProblems({
+    alerts,
+    nodes,
+    pods,
+    pvc: pvc.flatMap((s) =>
+      s.points[0]?.[1] == null
+        ? []
+        : [
+            {
+              namespace: s.labels.namespace ?? '',
+              name: s.labels.persistentvolumeclaim ?? '',
+              ratio: s.points[0][1],
+            },
+          ],
+    ),
+    clusterName: cluster.name,
+    now: nowMs,
+    podWorkload,
+  });
+  return { alerts, nodes, pods, podWorkload, problems };
+}
+
+/**
+ * A Server fleet's problems, with the agents, alerts, containers, live hosts and host boots
+ * they come from.
+ */
+export async function serverProblemInput(
+  db: Database,
+  instant: Instant,
+  cluster: { id: string; name: string },
+  nowMs: number,
+) {
+  const [agents, alerts, containers, boots] = await Promise.all([
+    agentRows(db, cluster.id),
+    firingAlerts(db, cluster.id),
+    db
+      .selectFrom('objects')
+      .select(['node', 'name', 'namespace', 'spec_summary', 'status_summary'])
+      .where('cluster_id', '=', cluster.id)
+      .where('kind', '=', 'DockerContainer')
+      .where('deleted_at', 'is', null)
+      .execute(),
+    hostBoots(instant, nowMs / 1000),
+  ]);
+  const liveHosts = new Set(
+    agents
+      .filter((a) => a.mode === 'docker' && nowMs - a.last_seen_at.getTime() <= CLUSTER_STALE_MS)
+      .map((a) => a.node),
+  );
+  const problems = serverProblems({
+    alerts,
+    containers,
+    liveHosts,
+    boots,
+    clusterName: cluster.name,
+    now: nowMs,
+  });
+  return { agents, alerts, containers, liveHosts, boots, problems };
+}
+
+/** A cluster's or fleet's problems alone: what its Overview's `problems` is. */
+export async function clusterProblems(
+  db: Database,
+  instant: Instant,
+  cluster: ClusterRef,
+  nowMs: number,
+  namespaces?: string[],
+): Promise<Problems> {
+  return cluster.kind === 'server'
+    ? (await serverProblemInput(db, instant, cluster, nowMs)).problems
+    : (await kubernetesProblemInput(db, instant, cluster, nowMs, namespaces)).problems;
+}
+
+/**
+ * Each problem's probable cause, in place (ADR-155, ADR-156): its state; the likely cause
+ * with its evidence chain, else the first possible ones; the answer's headline, what it is
+ * about and how many checks applied. The first LIST_MAX problems at most, within the list's
+ * budget (CausesService.summaries); one not worked out in time keeps none of these fields.
+ */
+export async function addCauses(
+  app: FastifyInstance,
+  request: FastifyRequest,
+  causes: CausesService,
+  cluster: ClusterRef,
+  items: Problem[],
+): Promise<void> {
+  const jobs = items.flatMap((p, i) => {
+    // An agent that stopped reporting is where it starts: no cause line (ADR-159).
+    if (p.ruleKey === NOT_REPORTING) return [];
+    const subject = problemSubject(p, cluster.kind);
+    return subject ? [{ i, job: { cluster, subject } }] : [];
+  });
+  const found = await causes.summaries(
+    causeReader(app, request),
+    request.user!.org.id,
+    jobs.map((j) => j.job),
+  );
+  jobs.forEach(({ i }, n) => {
+    const s = found[n];
+    if (!s) return;
+    items[i] = {
+      ...items[i]!,
+      causeState: s.state,
+      ...(s.likely ? { likelyCause: s.likely } : {}),
+      ...(s.possible.length ? { possibleCauses: s.possible } : {}),
+      ...(s.chain ? { causeChain: s.chain } : {}),
+      causeHeadline: s.headline,
+      causeAbout: s.about,
+      causeChecked: s.checked,
+    };
+  });
+}

@@ -21,9 +21,14 @@ const Place = Type.Object({
   alertId: S,
 });
 
+/** The Overview item's id and related (a row has its own), and the Problems page's cause fields. */
+const NOT_ON_ROWS = ['id', 'related', 'causeChain', 'causeHeadline', 'causeAbout', 'causeChecked'];
 const problemFields = Object.fromEntries(
-  Object.entries(ProblemItemSchema.properties).filter(([k]) => k !== 'id' && k !== 'related'),
-) as Omit<typeof ProblemItemSchema.properties, 'id' | 'related'>;
+  Object.entries(ProblemItemSchema.properties).filter(([k]) => !NOT_ON_ROWS.includes(k)),
+) as Omit<
+  typeof ProblemItemSchema.properties,
+  'id' | 'related' | 'causeChain' | 'causeHeadline' | 'causeAbout' | 'causeChecked'
+>;
 const Severity = Type.Union([Type.Literal('critical'), Type.Literal('warning')]);
 const TileStatus = Type.Union([
   Type.Literal('critical'),

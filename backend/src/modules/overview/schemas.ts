@@ -2,12 +2,23 @@
 // The overview API (ADR-110): everything the page shows in
 // one response.
 import { Type, type TSchema } from 'typebox';
-import { LikelyCauseSchema, PossibleCauseSchema } from '../causes/schemas.js';
+import {
+  HeadlineSchema,
+  LikelyCauseSchema,
+  ObjectRefSchema,
+  PossibleCauseSchema,
+  StepSchema,
+} from '../causes/schemas.js';
 import { IngestFailureSchema } from '../clusters/schemas.js';
 
 const N = Type.Union([Type.Number(), Type.Null()]);
 const S = Type.Union([Type.String(), Type.Null()]);
 const Nullable = <T extends TSchema>(t: T) => Type.Union([t, Type.Null()]);
+/** A copy of a shared schema object (TypeBox's hidden kind kept) with this field's description. */
+const described = <T extends TSchema>(t: T, description: string): T =>
+  Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(t)) as T, {
+    description,
+  });
 /** [unix seconds, value] */
 export const Points = Type.Array(Type.Array(N));
 const Sev = Type.Union([Type.Literal('critical'), Type.Literal('warning')]);
@@ -48,6 +59,55 @@ export const ProblemItemSchema = Type.Object({
       description: 'With no likely cause: the first possible ones (GET /causes has them all)',
     }),
   ),
+  causeChain: Type.Optional(
+    Type.Array(StepSchema, {
+      maxItems: 3,
+      description:
+        "Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time",
+    }),
+  ),
+  causeHeadline: Type.Optional(
+    described(
+      HeadlineSchema,
+      "The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time",
+    ),
+  ),
+  causeAbout: Type.Optional(
+    described(
+      ObjectRefSchema,
+      "What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time",
+    ),
+  ),
+  causeChecked: Type.Optional(
+    Type.Integer({
+      minimum: 0,
+      description:
+        "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time",
+    }),
+  ),
+});
+
+/**
+ * A cluster's or fleet's problems: the overview's `problems` and GET /problems's, built by
+ * one function so the two never differ.
+ */
+export const ProblemsSchema = Type.Object({
+  items: Type.Array(ProblemItemSchema),
+  critical: Type.Integer(),
+  warning: Type.Integer(),
+  types: Type.Array(Type.Object({ type: PType, count: Type.Integer(), severity: Sev, ruleId: S })),
+  silenced: Type.Integer(),
+  oldestSince: S,
+});
+
+/** GET /problems (the Problems page, the sidebar's count): one cluster's problems only. */
+export const ClusterProblemsSchema = Type.Object({
+  cluster: Type.Object({
+    id: Type.String(),
+    name: Type.String(),
+    kind: Type.Union([Type.Literal('kubernetes'), Type.Literal('server')]),
+  }),
+  problems: ProblemsSchema,
 });
 
 const Resource = Type.Object({ usage: N, requests: N, allocatable: N });
@@ -103,16 +163,7 @@ export const OverviewSchema = Type.Object({
     Type.Literal('unknown'),
   ]),
   /** The one list the status strip counts and Needs attention shows. */
-  problems: Type.Object({
-    items: Type.Array(ProblemItemSchema),
-    critical: Type.Integer(),
-    warning: Type.Integer(),
-    types: Type.Array(
-      Type.Object({ type: PType, count: Type.Integer(), severity: Sev, ruleId: S }),
-    ),
-    silenced: Type.Integer(),
-    oldestSince: S,
-  }),
+  problems: ProblemsSchema,
   kpis: Type.Object({
     /** Kubernetes: nodes Ready; Docker: hosts reporting. */
     nodes: Type.Object({ ready: Type.Integer(), total: Type.Integer(), series: Points }),

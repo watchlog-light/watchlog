@@ -7,9 +7,9 @@
 /** @type {Record<string, string>} */
 export const HEADLINES = {
   none_no_changes:
-    'We checked {n} things around {name} and none of them explains it. Nothing changed in the {minutes} minutes before.',
+    "We checked one thing around {name} and it doesn't explain it. Nothing changed in the {minutes} minutes before. | We checked {n} things around {name} and none of them explains it. Nothing changed in the {minutes} minutes before.",
   none_found:
-    'No rule explains what happens to {name}. We checked {n} things; {found} of them found something to look at.',
+    'No rule explains what happens to {name}. We checked one thing. | No rule explains what happens to {name}. We checked {n} things; {found} of them found something to look at.',
   none_flows_off:
     "Nothing on {name} itself explains it. Without network flows we couldn't check the services it calls.",
   possible:

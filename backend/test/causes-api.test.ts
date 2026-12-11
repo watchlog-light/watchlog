@@ -518,7 +518,12 @@ describe('causeState and possibleCauses on the problems (ADR-156)', () => {
     expect(kp.causeState).toBe('possible');
     expect(kp.likelyCause).toBeUndefined();
     const last = top.chain.at(-1)!;
-    const where = { code: last.code, facts: last.facts, name: last.object.name };
+    const where = {
+      code: last.code,
+      facts: last.facts,
+      name: last.object.name,
+      kind: last.object.kind,
+    };
     expect(kp.possibleCauses).toEqual([
       { rule: 'dependency_down', code: top.code, facts: top.facts, since: top.since, where },
       { rule: 'cpu_throttled', code: 'cpu_throttled', facts: top.facts, since: top.since, where },

@@ -8,6 +8,7 @@ import type { Database } from '../../db/index.js';
 import type { AttentionItem } from '../kubernetes/views.js';
 import { alertText } from '../alerts/text.js';
 import type { LikelyCause, PossibleCause } from '../causes/likely.js';
+import type { ObjectRef, Sentence, Step } from '../causes/types.js';
 
 export type ProblemType = 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
 export type Severity = 'critical' | 'warning';
@@ -49,6 +50,14 @@ export interface Problem {
   causeState?: 'likely' | 'possible' | 'none';
   /** Without a likely cause: the first possible ones, at most 2 (ADR-156). */
   possibleCauses?: PossibleCause[];
+  /** With a likely cause: its evidence chain, as GET /causes gives it (the Problems page). */
+  causeChain?: Step[];
+  /** The answer's first sentence (GET /causes's headline), when the cause was worked out. */
+  causeHeadline?: Sentence;
+  /** What GET /causes was asked about (its `subject`), when the cause was worked out. */
+  causeAbout?: ObjectRef;
+  /** How many checks applied (not `not_applicable`), when the cause was worked out. */
+  causeChecked?: number;
 }
 
 export interface Problems {

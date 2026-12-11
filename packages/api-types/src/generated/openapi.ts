@@ -7298,8 +7298,90 @@ export interface paths {
                       };
                       /** @description The object the step is about */
                       name: string;
+                      /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
+                      kind?: string;
                     };
                   }[];
+                  /** @description Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time */
+                  causeChain?: {
+                    /** @description What a step or check is about, and where it links to */
+                    object: {
+                      kind:
+                        | 'pod'
+                        | 'workload'
+                        | 'container'
+                        | 'compose_service'
+                        | 'edge'
+                        | 'application'
+                        | 'alert'
+                        | 'node'
+                        | 'host'
+                        | 'change'
+                        | 'cluster';
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      ref: string;
+                      name: string;
+                      platform: 'kubernetes' | 'server';
+                      workloadKind?: string;
+                      host?: string;
+                      /** @description An application: postgres, redis, rabbitmq… */
+                      type?: string;
+                      /** @description An application whose server is another product of its type: mariadb, valkey */
+                      product?: string;
+                    };
+                    /** @description Where the fact comes from */
+                    source:
+                      | 'service_map'
+                      | 'kubernetes'
+                      | 'docker'
+                      | 'change_marker'
+                      | 'metrics'
+                      | 'dns'
+                      | 'application';
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    at: string | null;
+                    since: string | null;
+                    next: ('calls' | 'because' | 'consumed_by' | 'looks_up' | 'after') | null;
+                  }[];
+                  /** @description The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time */
+                  causeHeadline?: {
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  };
+                  /** @description What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time */
+                  causeAbout?: {
+                    kind:
+                      | 'pod'
+                      | 'workload'
+                      | 'container'
+                      | 'compose_service'
+                      | 'edge'
+                      | 'application'
+                      | 'alert'
+                      | 'node'
+                      | 'host'
+                      | 'change'
+                      | 'cluster';
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    ref: string;
+                    name: string;
+                    platform: 'kubernetes' | 'server';
+                    workloadKind?: string;
+                    host?: string;
+                    /** @description An application: postgres, redis, rabbitmq… */
+                    type?: string;
+                    /** @description An application whose server is another product of its type: mariadb, valkey */
+                    product?: string;
+                  };
+                  /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
+                  causeChecked?: number;
                 }[];
                 critical: number;
                 warning: number;
@@ -7431,6 +7513,266 @@ export interface paths {
                 failing: string | null;
                 watchlog: boolean;
               }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/problems': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One cluster's or fleet's open problems: the Problems page and the sidebar's count
+     * @description Only the problems of one Kubernetes cluster or Server fleet: the very list its overview's `problems` gives at the same moment (Needs attention and get_problems read that one), built by the same code. Each problem carries its probable cause as the overview's do (causeState, likelyCause or possibleCauses), with causeChain (the likely cause's evidence chain), causeHeadline, causeAbout and causeChecked, for the first 20 problems within 2 s. `causes=0` (or the `x-watchlog-no-cause: 1` header) leaves every cause out and works none out: the sidebar's count, polled on every page, reads only the database and the few metric queries the problems need.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The cluster or Server fleet id */
+          cluster: string;
+          /** @description 1 (the default): each problem's probable cause, as on the overview; 0: none, and no cause work */
+          causes?: '0' | '1';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              cluster: {
+                id: string;
+                name: string;
+                kind: 'kubernetes' | 'server';
+              };
+              problems: {
+                items: {
+                  id: string;
+                  source: 'alert' | 'object';
+                  severity: 'critical' | 'warning';
+                  type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  title: string;
+                  why: string | null;
+                  since: string | null;
+                  alertId: string | null;
+                  object: {
+                    kind: string;
+                    namespace: string | null;
+                    name: string;
+                  } | null;
+                  related: number;
+                  /** @description The likely cause (ADR-148): only when one cause is likely; left out when causes are only possible, none is clear, or it was not worked out in time */
+                  likelyCause?: {
+                    /** @description The catalog rule (ADR-150), e.g. oom_limit */
+                    rule: string;
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    since: string | null;
+                    /** @description The answer's first sentence (the same as GET /causes's headline) */
+                    headline: {
+                      code: string;
+                      /** @description The sentence's values; every placeholder of the code's sentence is here */
+                      facts: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    /** @description GET /causes?cluster=<the cluster id>&subject=<this> gives the whole answer: the evidence chain, any other cause and what was checked */
+                    subject: string;
+                  };
+                  /** @description likely: likelyCause has it; possible: possibleCauses lists the leads; none: no clear cause. Left out when the cause was not worked out in time */
+                  causeState?: 'likely' | 'possible' | 'none';
+                  /** @description With no likely cause: the first possible ones (GET /causes has them all) */
+                  possibleCauses?: {
+                    /** @description The catalog rule (ADR-150), e.g. cpu_throttled */
+                    rule: string;
+                    /** @description The cause in one line (causes.cause.<code>) */
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    since: string | null;
+                    /** @description Where it starts: the last step of the cause's chain, which the dashboard's line shows */
+                    where?: {
+                      /** @description The step in one sentence (causes.step.<code>) */
+                      code: string;
+                      /** @description The sentence's values; every placeholder of the code's sentence is here */
+                      facts: {
+                        [key: string]: string | number | null;
+                      };
+                      /** @description The object the step is about */
+                      name: string;
+                      /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
+                      kind?: string;
+                    };
+                  }[];
+                  /** @description Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time */
+                  causeChain?: {
+                    /** @description What a step or check is about, and where it links to */
+                    object: {
+                      kind:
+                        | 'pod'
+                        | 'workload'
+                        | 'container'
+                        | 'compose_service'
+                        | 'edge'
+                        | 'application'
+                        | 'alert'
+                        | 'node'
+                        | 'host'
+                        | 'change'
+                        | 'cluster';
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      ref: string;
+                      name: string;
+                      platform: 'kubernetes' | 'server';
+                      workloadKind?: string;
+                      host?: string;
+                      /** @description An application: postgres, redis, rabbitmq… */
+                      type?: string;
+                      /** @description An application whose server is another product of its type: mariadb, valkey */
+                      product?: string;
+                    };
+                    /** @description Where the fact comes from */
+                    source:
+                      | 'service_map'
+                      | 'kubernetes'
+                      | 'docker'
+                      | 'change_marker'
+                      | 'metrics'
+                      | 'dns'
+                      | 'application';
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    at: string | null;
+                    since: string | null;
+                    next: ('calls' | 'because' | 'consumed_by' | 'looks_up' | 'after') | null;
+                  }[];
+                  /** @description The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time */
+                  causeHeadline?: {
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  };
+                  /** @description What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time */
+                  causeAbout?: {
+                    kind:
+                      | 'pod'
+                      | 'workload'
+                      | 'container'
+                      | 'compose_service'
+                      | 'edge'
+                      | 'application'
+                      | 'alert'
+                      | 'node'
+                      | 'host'
+                      | 'change'
+                      | 'cluster';
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    ref: string;
+                    name: string;
+                    platform: 'kubernetes' | 'server';
+                    workloadKind?: string;
+                    host?: string;
+                    /** @description An application: postgres, redis, rabbitmq… */
+                    type?: string;
+                    /** @description An application whose server is another product of its type: mariadb, valkey */
+                    product?: string;
+                  };
+                  /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
+                  causeChecked?: number;
+                }[];
+                critical: number;
+                warning: number;
+                types: {
+                  type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  count: number;
+                  severity: 'critical' | 'warning';
+                  ruleId: string | null;
+                }[];
+                silenced: number;
+                oldestSince: string | null;
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
             };
           };
         };
@@ -19454,6 +19796,8 @@ export interface paths {
                     };
                     /** @description The object the step is about */
                     name: string;
+                    /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
+                    kind?: string;
                   };
                 }[];
                 id: string;
@@ -26330,6 +26674,153 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cause-history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Probable causes that came back in a cluster or fleet (last 30 days)
+     * @description The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object; listed with Pro, counted only in Cloud without it.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The cluster or server fleet id */
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /**
+               * @description pro: the causes are listed; locked (Cloud without Pro): only the count
+               * @enum {string}
+               */
+              access: 'pro' | 'locked';
+              /** @description The window, in days */
+              days: number;
+              /** @description How many causes came back (2+ occurrences) */
+              recurring: number;
+              /** @description Pro only: by count, then the newest first */
+              causes?: {
+                /** @description What makes two occurrences one cause: rule|name|target */
+                key: string;
+                /** @description The catalog rule (ADR-150), e.g. oom_limit */
+                rule: string;
+                code: string;
+                /** @description The sentence's values, as GET /causes gives them */
+                facts: {
+                  [key: string]: string | number | null;
+                };
+                headline: {
+                  code: string;
+                  /** @description The sentence's values, as GET /causes gives them */
+                  facts: {
+                    [key: string]: string | number | null;
+                  };
+                };
+                /** @description GET /causes?cluster=…&subject=<this>, as the newest occurrence had it */
+                subject: string;
+                /** @description The object the cause is about (workload, container…) */
+                name: string;
+                /** @description Occurrences in the last `days` days */
+                count: number;
+                /** @description The newest occurrence's start (ISO 8601) */
+                lastAt: string;
+                /** @description Starts of the occurrences, oldest first, the newest 60 at most */
+                times: string[];
+                /** @description One occurrence is firing now */
+                open: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;

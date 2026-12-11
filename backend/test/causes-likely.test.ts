@@ -238,6 +238,14 @@ describe('causeSummary: the Needs-attention line (ADR-156)', () => {
     expect(s.state).toBe('likely');
     expect(s.likely).toEqual(likelyCause(a));
     expect(s.possible).toEqual([]);
+    // The Problems page's fields: the likely cause's chain, the headline, the subject and
+    // the checks that applied.
+    expect(s.chain).toEqual(a.causes.find((c) => c.strength === 'likely')!.chain);
+    expect(s.chain!.length).toBeGreaterThan(0);
+    expect(s.headline).toEqual(a.headline);
+    expect(s.about).toEqual(a.subject);
+    expect(s.checked).toBe(a.checks.filter((x) => x.result !== 'not_applicable').length);
+    expect(s.checked).toBeGreaterThan(0);
   });
 
   it('possible: the first two possible causes, short; none: only the state', async () => {
@@ -254,6 +262,7 @@ describe('causeSummary: the Needs-attention line (ADR-156)', () => {
     };
     const s = causeSummary(possible);
     expect(s.likely).toBeUndefined();
+    expect(s.chain).toBeUndefined();
     const last = c.chain.at(-1)!;
     expect(s.possible).toEqual(
       [0, 1].map((i) => ({
@@ -261,7 +270,12 @@ describe('causeSummary: the Needs-attention line (ADR-156)', () => {
         code: `${c.code}_${i}`,
         facts: c.facts,
         since: c.since,
-        where: { code: last.code, facts: last.facts, name: last.object.name },
+        where: {
+          code: last.code,
+          facts: last.facts,
+          name: last.object.name,
+          kind: last.object.kind,
+        },
       })),
     );
     // Docker: where it starts is the throttled container's own step.
@@ -269,6 +283,9 @@ describe('causeSummary: the Needs-attention line (ADR-156)', () => {
     expect(causeSummary({ ...a, state: 'none', causes: [] })).toEqual({
       state: 'none',
       possible: [],
+      headline: a.headline,
+      about: a.subject,
+      checked: a.checks.filter((x) => x.result !== 'not_applicable').length,
     });
   });
 

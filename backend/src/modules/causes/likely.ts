@@ -13,7 +13,7 @@ import type { Reader } from './evidence.js';
 import { memoReader } from './gather.js';
 import type { ClusterRef } from './resolve.js';
 import { formatSubject, type Subject } from './subject.js';
-import type { Facts, Sentence } from './types.js';
+import type { Facts, ObjectRef, Sentence, Step } from './types.js';
 
 /** The top cause, short: the panel (GET /causes) has the chain and what was checked. */
 export interface LikelyCause {
@@ -50,8 +50,8 @@ export interface PossibleCause {
   code: string;
   facts: Facts;
   since: string | null;
-  /** Where it starts: the chain's last step (its sentence and the object it is about). */
-  where?: { code: string; facts: Facts; name: string };
+  /** Where it starts: the chain's last step (its sentence, the object it is about and its kind). */
+  where?: { code: string; facts: Facts; name: string; kind?: ObjectRef['kind'] };
 }
 
 /** At most this many possible causes go on a problem (the line joins them with " · "). */
@@ -59,16 +59,26 @@ export const POSSIBLE_MAX = 2;
 
 /**
  * An answer in brief, for a list's line (ADR-156): its state, the likely cause when there is
- * one, else the first possible ones.
+ * one, else the first possible ones; its headline, what it was asked about and how many
+ * checks applied; and the likely cause's evidence chain, for the Problems page.
  */
 export interface CauseSummary {
   state: CausesAnswer['state'];
   likely?: LikelyCause;
   possible: PossibleCause[];
+  /** The answer's first sentence (GET /causes's `headline`), whatever the state. */
+  headline: Sentence;
+  /** What the answer is about: GET /causes's `subject`. */
+  about: ObjectRef;
+  /** How many of the answer's checks applied: those whose result isn't `not_applicable`. */
+  checked: number;
+  /** Only with a likely cause: its evidence chain, the symptom first, where it starts last. */
+  chain?: Step[];
 }
 
 export function causeSummary(a: CausesAnswer): CauseSummary {
   const likely = likelyCause(a);
+  const top = likely ? a.causes.find((c) => c.strength === 'likely') : undefined;
   const possible = likely
     ? []
     : a.causes
@@ -82,11 +92,26 @@ export function causeSummary(a: CausesAnswer): CauseSummary {
             facts: c.facts,
             since: c.since,
             ...(last
-              ? { where: { code: last.code, facts: last.facts, name: last.object.name } }
+              ? {
+                  where: {
+                    code: last.code,
+                    facts: last.facts,
+                    name: last.object.name,
+                    kind: last.object.kind,
+                  },
+                }
               : {}),
           };
         });
-  return { state: a.state, ...(likely ? { likely } : {}), possible };
+  return {
+    state: a.state,
+    ...(likely ? { likely } : {}),
+    possible,
+    headline: a.headline,
+    about: a.subject,
+    checked: a.checks.filter((c) => c.result !== 'not_applicable').length,
+    ...(top ? { chain: top.chain } : {}),
+  };
 }
 
 /**

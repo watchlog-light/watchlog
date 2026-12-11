@@ -143,6 +143,9 @@ describe('grouping', () => {
         headline: { code: 'x', facts: {} } as never,
         subject: 'application:i-pg',
       },
+      headline: { code: 'x', facts: {} },
+      about: { kind: 'application', ref: 'i-pg', name: 'orders-db', platform: 'server' },
+      checked: 4,
       steps: [
         {
           kind: 'application',

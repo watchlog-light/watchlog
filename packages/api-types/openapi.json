@@ -20742,6 +20742,10 @@
                                         "name": {
                                           "type": "string",
                                           "description": "The object the step is about"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
                                         }
                                       },
                                       "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
@@ -20751,6 +20755,340 @@
                                 },
                                 "maxItems": 2,
                                 "description": "With no likely cause: the first possible ones (GET /causes has them all)"
+                              },
+                              "causeChain": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "object",
+                                    "source",
+                                    "code",
+                                    "facts",
+                                    "at",
+                                    "since",
+                                    "next"
+                                  ],
+                                  "properties": {
+                                    "object": {
+                                      "type": "object",
+                                      "required": ["kind", "ref", "name", "platform"],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["pod"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["workload"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["container"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["compose_service"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["edge"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["alert"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["node"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["host"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["change"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["cluster"]
+                                            }
+                                          ]
+                                        },
+                                        "ref": {
+                                          "type": "string",
+                                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "platform": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["kubernetes"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["server"]
+                                            }
+                                          ]
+                                        },
+                                        "workloadKind": {
+                                          "type": "string"
+                                        },
+                                        "host": {
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "An application: postgres, redis, rabbitmq…"
+                                        },
+                                        "product": {
+                                          "type": "string",
+                                          "description": "An application whose server is another product of its type: mariadb, valkey"
+                                        }
+                                      },
+                                      "description": "What a step or check is about, and where it links to"
+                                    },
+                                    "source": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["service_map"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["kubernetes"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["docker"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["change_marker"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["metrics"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["dns"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["application"]
+                                        }
+                                      ],
+                                      "description": "Where the fact comes from"
+                                    },
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "facts": {
+                                      "type": "object",
+                                      "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                      "additionalProperties": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "A moment: a change, a kill"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "since": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "Since when a state lasts"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "next": {
+                                      "anyOf": [
+                                        {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["calls"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["because"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["consumed_by"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["looks_up"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["after"]
+                                            }
+                                          ],
+                                          "description": "How this step leads to the next; null on the last step"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "maxItems": 3,
+                                "description": "Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time"
+                              },
+                              "causeHeadline": {
+                                "type": "object",
+                                "required": ["code", "facts"],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "facts": {
+                                    "type": "object",
+                                    "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "description": "The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time"
+                              },
+                              "causeAbout": {
+                                "type": "object",
+                                "required": ["kind", "ref", "name", "platform"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["pod"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["workload"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["container"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["compose_service"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["edge"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["alert"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["node"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["host"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["change"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["cluster"]
+                                      }
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "platform": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["kubernetes"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["server"]
+                                      }
+                                    ]
+                                  },
+                                  "workloadKind": {
+                                    "type": "string"
+                                  },
+                                  "host": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "description": "An application: postgres, redis, rabbitmq…"
+                                  },
+                                  "product": {
+                                    "type": "string",
+                                    "description": "An application whose server is another product of its type: mariadb, valkey"
+                                  }
+                                },
+                                "description": "What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time"
+                              },
+                              "causeChecked": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time"
                               }
                             }
                           }
@@ -21566,6 +21904,934 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/problems": {
+      "get": {
+        "summary": "One cluster's or fleet's open problems: the Problems page and the sidebar's count",
+        "tags": ["overview"],
+        "description": "Only the problems of one Kubernetes cluster or Server fleet: the very list its overview's `problems` gives at the same moment (Needs attention and get_problems read that one), built by the same code. Each problem carries its probable cause as the overview's do (causeState, likelyCause or possibleCauses), with causeChain (the likely cause's evidence chain), causeHeadline, causeAbout and causeChecked, for the first 20 problems within 2 s. `causes=0` (or the `x-watchlog-no-cause: 1` header) leaves every cause out and works none out: the sidebar's count, polled on every page, reads only the database and the few metric queries the problems need.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true,
+            "description": "The cluster or Server fleet id"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["0"]
+                },
+                {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "causes",
+            "required": false,
+            "description": "1 (the default): each problem's probable cause, as on the overview; 0: none, and no cause work"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["cluster", "problems"],
+                  "properties": {
+                    "cluster": {
+                      "type": "object",
+                      "required": ["id", "name", "kind"],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["kubernetes"]
+                            },
+                            {
+                              "type": "string",
+                              "enum": ["server"]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "problems": {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "critical",
+                        "warning",
+                        "types",
+                        "silenced",
+                        "oldestSince"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "source",
+                              "severity",
+                              "type",
+                              "title",
+                              "why",
+                              "since",
+                              "alertId",
+                              "object",
+                              "related"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["alert"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["object"]
+                                  }
+                                ]
+                              },
+                              "severity": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["critical"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["warning"]
+                                  }
+                                ]
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["crashloop"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["oom"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["connections"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["nodes"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["other"]
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "since": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "alertId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "object": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["kind", "namespace", "name"],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "namespace": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "related": {
+                                "type": "integer"
+                              },
+                              "likelyCause": {
+                                "type": "object",
+                                "required": [
+                                  "rule",
+                                  "code",
+                                  "facts",
+                                  "since",
+                                  "headline",
+                                  "subject"
+                                ],
+                                "properties": {
+                                  "rule": {
+                                    "type": "string",
+                                    "description": "The catalog rule (ADR-150), e.g. oom_limit"
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "facts": {
+                                    "type": "object",
+                                    "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "since": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "When the cause began"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "headline": {
+                                    "type": "object",
+                                    "required": ["code", "facts"],
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "facts": {
+                                        "type": "object",
+                                        "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "description": "The answer's first sentence (the same as GET /causes's headline)"
+                                  },
+                                  "subject": {
+                                    "type": "string",
+                                    "description": "GET /causes?cluster=<the cluster id>&subject=<this> gives the whole answer: the evidence chain, any other cause and what was checked"
+                                  }
+                                },
+                                "description": "The likely cause (ADR-148): only when one cause is likely; left out when causes are only possible, none is clear, or it was not worked out in time"
+                              },
+                              "causeState": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["likely"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["possible"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["none"]
+                                  }
+                                ],
+                                "description": "likely: likelyCause has it; possible: possibleCauses lists the leads; none: no clear cause. Left out when the cause was not worked out in time"
+                              },
+                              "possibleCauses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["rule", "code", "facts", "since"],
+                                  "properties": {
+                                    "rule": {
+                                      "type": "string",
+                                      "description": "The catalog rule (ADR-150), e.g. cpu_throttled"
+                                    },
+                                    "code": {
+                                      "type": "string",
+                                      "description": "The cause in one line (causes.cause.<code>)"
+                                    },
+                                    "facts": {
+                                      "type": "object",
+                                      "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                      "additionalProperties": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "since": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "When the cause began"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "where": {
+                                      "type": "object",
+                                      "required": ["code", "facts", "name"],
+                                      "properties": {
+                                        "code": {
+                                          "type": "string",
+                                          "description": "The step in one sentence (causes.step.<code>)"
+                                        },
+                                        "facts": {
+                                          "type": "object",
+                                          "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                          "additionalProperties": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "description": "The object the step is about"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
+                                        }
+                                      },
+                                      "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
+                                    }
+                                  },
+                                  "description": "A possible cause: a lead to check, not proven"
+                                },
+                                "maxItems": 2,
+                                "description": "With no likely cause: the first possible ones (GET /causes has them all)"
+                              },
+                              "causeChain": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "object",
+                                    "source",
+                                    "code",
+                                    "facts",
+                                    "at",
+                                    "since",
+                                    "next"
+                                  ],
+                                  "properties": {
+                                    "object": {
+                                      "type": "object",
+                                      "required": ["kind", "ref", "name", "platform"],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["pod"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["workload"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["container"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["compose_service"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["edge"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["application"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["alert"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["node"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["host"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["change"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["cluster"]
+                                            }
+                                          ]
+                                        },
+                                        "ref": {
+                                          "type": "string",
+                                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "platform": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["kubernetes"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["server"]
+                                            }
+                                          ]
+                                        },
+                                        "workloadKind": {
+                                          "type": "string"
+                                        },
+                                        "host": {
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "An application: postgres, redis, rabbitmq…"
+                                        },
+                                        "product": {
+                                          "type": "string",
+                                          "description": "An application whose server is another product of its type: mariadb, valkey"
+                                        }
+                                      },
+                                      "description": "What a step or check is about, and where it links to"
+                                    },
+                                    "source": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["service_map"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["kubernetes"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["docker"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["change_marker"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["metrics"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["dns"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["application"]
+                                        }
+                                      ],
+                                      "description": "Where the fact comes from"
+                                    },
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "facts": {
+                                      "type": "object",
+                                      "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                      "additionalProperties": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "A moment: a change, a kill"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "since": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "Since when a state lasts"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "next": {
+                                      "anyOf": [
+                                        {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["calls"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["because"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["consumed_by"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["looks_up"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["after"]
+                                            }
+                                          ],
+                                          "description": "How this step leads to the next; null on the last step"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "maxItems": 3,
+                                "description": "Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time"
+                              },
+                              "causeHeadline": {
+                                "type": "object",
+                                "required": ["code", "facts"],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "facts": {
+                                    "type": "object",
+                                    "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "description": "The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time"
+                              },
+                              "causeAbout": {
+                                "type": "object",
+                                "required": ["kind", "ref", "name", "platform"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["pod"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["workload"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["container"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["compose_service"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["edge"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["alert"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["node"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["host"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["change"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["cluster"]
+                                      }
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "platform": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["kubernetes"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["server"]
+                                      }
+                                    ]
+                                  },
+                                  "workloadKind": {
+                                    "type": "string"
+                                  },
+                                  "host": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "description": "An application: postgres, redis, rabbitmq…"
+                                  },
+                                  "product": {
+                                    "type": "string",
+                                    "description": "An application whose server is another product of its type: mariadb, valkey"
+                                  }
+                                },
+                                "description": "What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time"
+                              },
+                              "causeChecked": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time"
+                              }
+                            }
+                          }
+                        },
+                        "critical": {
+                          "type": "integer"
+                        },
+                        "warning": {
+                          "type": "integer"
+                        },
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["type", "count", "severity", "ruleId"],
+                            "properties": {
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["crashloop"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["oom"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["connections"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["nodes"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["other"]
+                                  }
+                                ]
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "severity": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["critical"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["warning"]
+                                  }
+                                ]
+                              },
+                              "ruleId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "silenced": {
+                          "type": "integer"
+                        },
+                        "oldestSince": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
                     }
                   }
                 }
@@ -58060,6 +59326,10 @@
                                     "name": {
                                       "type": "string",
                                       "description": "The object the step is about"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
                                     }
                                   },
                                   "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
@@ -74055,6 +75325,283 @@
                     },
                     "max": {
                       "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cause-history": {
+      "get": {
+        "summary": "Probable causes that came back in a cluster or fleet (last 30 days)",
+        "tags": ["causes"],
+        "description": "The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object; listed with Pro, counted only in Cloud without it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true,
+            "description": "The cluster or server fleet id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["access", "days", "recurring"],
+                  "properties": {
+                    "access": {
+                      "type": "string",
+                      "enum": ["pro", "locked"],
+                      "description": "pro: the causes are listed; locked (Cloud without Pro): only the count"
+                    },
+                    "days": {
+                      "type": "integer",
+                      "description": "The window, in days"
+                    },
+                    "recurring": {
+                      "type": "integer",
+                      "description": "How many causes came back (2+ occurrences)"
+                    },
+                    "causes": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "rule",
+                          "code",
+                          "facts",
+                          "headline",
+                          "subject",
+                          "name",
+                          "count",
+                          "lastAt",
+                          "times",
+                          "open"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "What makes two occurrences one cause: rule|name|target"
+                          },
+                          "rule": {
+                            "type": "string",
+                            "description": "The catalog rule (ADR-150), e.g. oom_limit"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "facts": {
+                            "type": "object",
+                            "description": "The sentence's values, as GET /causes gives them",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "headline": {
+                            "type": "object",
+                            "required": ["code", "facts"],
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "facts": {
+                                "type": "object",
+                                "description": "The sentence's values, as GET /causes gives them",
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "subject": {
+                            "type": "string",
+                            "description": "GET /causes?cluster=…&subject=<this>, as the newest occurrence had it"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "The object the cause is about (workload, container…)"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "description": "Occurrences in the last `days` days"
+                          },
+                          "lastAt": {
+                            "type": "string",
+                            "description": "The newest occurrence's start (ISO 8601)"
+                          },
+                          "times": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 60,
+                            "description": "Starts of the occurrences, oldest first, the newest 60 at most"
+                          },
+                          "open": {
+                            "type": "boolean",
+                            "description": "One occurrence is firing now"
+                          }
+                        }
+                      },
+                      "description": "Pro only: by count, then the newest first"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
                     }
                   }
                 }

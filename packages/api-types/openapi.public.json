@@ -7334,6 +7334,10 @@
                                         "name": {
                                           "type": "string",
                                           "description": "The object the step is about"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
                                         }
                                       },
                                       "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
@@ -7343,6 +7347,192 @@
                                 },
                                 "maxItems": 2,
                                 "description": "With no likely cause: the first possible ones (GET /causes has them all)"
+                              },
+                              "causeChain": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "object",
+                                    "source",
+                                    "code",
+                                    "facts",
+                                    "at",
+                                    "since",
+                                    "next"
+                                  ],
+                                  "properties": {
+                                    "object": {
+                                      "type": "object",
+                                      "required": ["kind", "ref", "name", "platform"],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            { "type": "string", "enum": ["pod"] },
+                                            { "type": "string", "enum": ["workload"] },
+                                            { "type": "string", "enum": ["container"] },
+                                            { "type": "string", "enum": ["compose_service"] },
+                                            { "type": "string", "enum": ["edge"] },
+                                            { "type": "string", "enum": ["application"] },
+                                            { "type": "string", "enum": ["alert"] },
+                                            { "type": "string", "enum": ["node"] },
+                                            { "type": "string", "enum": ["host"] },
+                                            { "type": "string", "enum": ["change"] },
+                                            { "type": "string", "enum": ["cluster"] }
+                                          ]
+                                        },
+                                        "ref": {
+                                          "type": "string",
+                                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                        },
+                                        "name": { "type": "string" },
+                                        "platform": {
+                                          "anyOf": [
+                                            { "type": "string", "enum": ["kubernetes"] },
+                                            { "type": "string", "enum": ["server"] }
+                                          ]
+                                        },
+                                        "workloadKind": { "type": "string" },
+                                        "host": { "type": "string" },
+                                        "type": {
+                                          "type": "string",
+                                          "description": "An application: postgres, redis, rabbitmq…"
+                                        },
+                                        "product": {
+                                          "type": "string",
+                                          "description": "An application whose server is another product of its type: mariadb, valkey"
+                                        }
+                                      },
+                                      "description": "What a step or check is about, and where it links to"
+                                    },
+                                    "source": {
+                                      "anyOf": [
+                                        { "type": "string", "enum": ["service_map"] },
+                                        { "type": "string", "enum": ["kubernetes"] },
+                                        { "type": "string", "enum": ["docker"] },
+                                        { "type": "string", "enum": ["change_marker"] },
+                                        { "type": "string", "enum": ["metrics"] },
+                                        { "type": "string", "enum": ["dns"] },
+                                        { "type": "string", "enum": ["application"] }
+                                      ],
+                                      "description": "Where the fact comes from"
+                                    },
+                                    "code": { "type": "string" },
+                                    "facts": {
+                                      "type": "object",
+                                      "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                      "additionalProperties": {
+                                        "anyOf": [
+                                          { "type": "string" },
+                                          { "type": "number" },
+                                          { "type": "null" }
+                                        ]
+                                      }
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "A moment: a change, a kill"
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "since": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "description": "Since when a state lasts"
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "next": {
+                                      "anyOf": [
+                                        {
+                                          "anyOf": [
+                                            { "type": "string", "enum": ["calls"] },
+                                            { "type": "string", "enum": ["because"] },
+                                            { "type": "string", "enum": ["consumed_by"] },
+                                            { "type": "string", "enum": ["looks_up"] },
+                                            { "type": "string", "enum": ["after"] }
+                                          ],
+                                          "description": "How this step leads to the next; null on the last step"
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "maxItems": 3,
+                                "description": "Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time"
+                              },
+                              "causeHeadline": {
+                                "type": "object",
+                                "required": ["code", "facts"],
+                                "properties": {
+                                  "code": { "type": "string" },
+                                  "facts": {
+                                    "type": "object",
+                                    "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        { "type": "string" },
+                                        { "type": "number" },
+                                        { "type": "null" }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "description": "The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time"
+                              },
+                              "causeAbout": {
+                                "type": "object",
+                                "required": ["kind", "ref", "name", "platform"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["pod"] },
+                                      { "type": "string", "enum": ["workload"] },
+                                      { "type": "string", "enum": ["container"] },
+                                      { "type": "string", "enum": ["compose_service"] },
+                                      { "type": "string", "enum": ["edge"] },
+                                      { "type": "string", "enum": ["application"] },
+                                      { "type": "string", "enum": ["alert"] },
+                                      { "type": "string", "enum": ["node"] },
+                                      { "type": "string", "enum": ["host"] },
+                                      { "type": "string", "enum": ["change"] },
+                                      { "type": "string", "enum": ["cluster"] }
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                  },
+                                  "name": { "type": "string" },
+                                  "platform": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["kubernetes"] },
+                                      { "type": "string", "enum": ["server"] }
+                                    ]
+                                  },
+                                  "workloadKind": { "type": "string" },
+                                  "host": { "type": "string" },
+                                  "type": {
+                                    "type": "string",
+                                    "description": "An application: postgres, redis, rabbitmq…"
+                                  },
+                                  "product": {
+                                    "type": "string",
+                                    "description": "An application whose server is another product of its type: mariadb, valkey"
+                                  }
+                                },
+                                "description": "What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time"
+                              },
+                              "causeChecked": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time"
                               }
                             }
                           }
@@ -15420,6 +15610,10 @@
                                     "name": {
                                       "type": "string",
                                       "description": "The object the step is about"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
                                     }
                                   },
                                   "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"

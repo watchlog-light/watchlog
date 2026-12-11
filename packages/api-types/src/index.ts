@@ -248,6 +248,10 @@ export type CauseObject = Causes['subject'];
 export type LikelyCause = NonNullable<AlertDetail['likelyCause']>;
 /** A possible cause on a Needs-attention problem with no likely one (ADR-156). */
 export type PossibleCause = NonNullable<OverviewProblem['possibleCauses']>[number];
+/** One cluster's or fleet's open problems with their causes, for the Problems page (ADR-278). */
+export type ClusterProblems = JsonBody<Responses<'/api/v1/problems', 'get'>[200]>;
+/** Which likely causes came back in the last 30 days (Pro, ADR-279); Cloud Free gets only a count. */
+export type CauseHistoryAnswer = JsonBody<Responses<'/api/v1/cause-history', 'get'>[200]>;
 // Right-sizing hints (ADR-168).
 export type RightSizing = JsonBody<Responses<'/api/v1/clusters/{id}/right-sizing', 'get'>[200]>;
 export type RightSizingHint = RightSizing['hints'][number];

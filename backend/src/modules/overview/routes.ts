@@ -2,6 +2,8 @@
 // GET /clusters/:id/overview (SPEC §4.1, ADR-110): the whole
 // overview page in one response, from database and metric queries run in parallel.
 // Kubernetes clusters and Docker fleets get the same shape with their own numbers.
+// GET /problems: the same problems alone, from the same reads (problems-input.ts), for the
+// Problems page and the sidebar's count.
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
@@ -19,7 +21,6 @@ import {
   nodeStatus,
   podFailing,
   podIsActive,
-  type ObjectRow,
   type PodSpec,
   type PodStatus,
 } from '../kubernetes/views.js';
@@ -29,15 +30,21 @@ import { systemNamespaces, type SettingsService } from '../settings/service.js';
 import { sparkStep } from './step.js';
 import { groupEvents } from './events.js';
 import { FAILING, dockerProblem } from './docker-problems.js';
-import { hostBoots, stoppedWithHost } from '../docker/host-restart.js';
-import { firingAlerts, type Problems } from './problems.js';
-import { kubernetesProblems, serverProblems } from './cluster-problems.js';
-import { OverviewSchema } from './schemas.js';
+import { stoppedWithHost } from '../docker/host-restart.js';
+import type { Problems } from './problems.js';
+import {
+  addCauses,
+  agentRows,
+  clusterProblems,
+  kubernetesObjects,
+  kubernetesProblemInput,
+  serverProblemInput,
+  type Instant,
+} from './problems-input.js';
+import { ClusterProblemsSchema, OverviewSchema } from './schemas.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
-import { causeReader, problemSubject, wantsCause, type CausesService } from '../causes/likely.js';
-
-/** The alert rule of an agent that stopped reporting (alerts/defaults.ts). */
-const NOT_REPORTING = 'agent.not_reporting';
+import { wantsCause, type CausesService } from '../causes/likely.js';
+import type { ClusterRef } from '../causes/resolve.js';
 
 const MAX_RANGE_S = 7 * 86400;
 const CHANGES_WINDOW_MS = 7 * 86400_000;
@@ -111,6 +118,11 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       ),
     );
   }
+  /** One query of `instant`'s, for the problem builders (problems-input.ts). */
+  const instantOne =
+    (scope: ClusterScope): Instant =>
+    (expr) =>
+      instant(scope, [expr]).then((r) => r[0] ?? []);
   function ranged(scope: ClusterScope, exprs: string[], start: number, end: number, step: number) {
     return Promise.all(
       exprs.map((e) =>
@@ -123,14 +135,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
           : Promise.resolve([] as QuerySeries[]),
       ),
     );
-  }
-
-  function agentRows(clusterId: string) {
-    return db
-      .selectFrom('agent_instances')
-      .select(['node', 'mode', 'capabilities', 'last_seen_at'])
-      .where('cluster_id', '=', clusterId)
-      .execute();
   }
 
   function markers(clusterId: string, from: Date, to: Date, namespaces?: string[], limit = 200) {
@@ -230,38 +234,60 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
                 namespaces,
               )),
             };
+      // The likely cause (ADR-155), else the state and the possible ones for the
+      // Needs-attention line (ADR-156), as GET /problems adds them.
       if (causes && wantsCause(request)) {
         const ref = {
           id: cluster.id,
           name: cluster.name,
-          kind: cluster.kind as 'kubernetes' | 'server',
+          kind: cluster.kind as ClusterRef['kind'],
         };
-        const items = answer.problems.items;
-        const jobs = items.flatMap((p, i) => {
-          // An agent that stopped reporting is where it starts: no cause line (ADR-159).
-          if (p.ruleKey === NOT_REPORTING) return [];
-          const subject = problemSubject(p, ref.kind);
-          return subject ? [{ i, job: { cluster: ref, subject } }] : [];
-        });
-        const found = await causes.summaries(
-          causeReader(app, request),
-          request.user!.org.id,
-          jobs.map((j) => j.job),
-        );
-        // The likely cause (ADR-155), else the state and the possible ones for the
-        // Needs-attention line (ADR-156).
-        jobs.forEach(({ i }, n) => {
-          const s = found[n];
-          if (!s) return;
-          items[i] = {
-            ...items[i]!,
-            causeState: s.state,
-            ...(s.likely ? { likelyCause: s.likely } : {}),
-            ...(s.possible.length ? { possibleCauses: s.possible } : {}),
-          };
-        });
+        await addCauses(app, request, causes, ref, answer.problems.items);
       }
       return answer;
+    },
+  );
+
+  app.get(
+    '/problems',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary:
+          "One cluster's or fleet's open problems: the Problems page and the sidebar's count",
+        description:
+          "Only the problems of one Kubernetes cluster or Server fleet: the very list its overview's `problems` gives at the same moment (Needs attention and get_problems read that one), built by the same code. Each problem carries its probable cause as the overview's do (causeState, likelyCause or possibleCauses), with causeChain (the likely cause's evidence chain), causeHeadline, causeAbout and causeChecked, for the first 20 problems within 2 s. `causes=0` (or the `x-watchlog-no-cause: 1` header) leaves every cause out and works none out: the sidebar's count, polled on every page, reads only the database and the few metric queries the problems need.",
+        tags: ['overview'],
+        querystring: Type.Object({
+          cluster: Type.String({ format: 'uuid', description: 'The cluster or Server fleet id' }),
+          causes: Type.Optional(
+            Type.Union([Type.Literal('0'), Type.Literal('1')], {
+              description:
+                "1 (the default): each problem's probable cause, as on the overview; 0: none, and no cause work",
+            }),
+          ),
+        }),
+        response: {
+          200: ClusterProblemsSchema,
+          400: ProblemSchema,
+          401: ProblemSchema,
+          404: ProblemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      // The overview builds a fleet's problems for `server` and a cluster's for anything else.
+      const ref: ClusterRef = {
+        id: cluster.id,
+        name: cluster.name,
+        kind: cluster.kind === 'server' ? 'server' : 'kubernetes',
+      };
+      const problems = await clusterProblems(db, instantOne(cluster.scope), ref, Date.now());
+      if (causes && wantsCause(request) && request.query.causes !== '0')
+        await addCauses(app, request, causes, ref, problems.items);
+      return { cluster: ref, problems };
     },
   );
 
@@ -280,17 +306,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const ns = namespaces ? `namespace=~"${anyOf(namespaces)}"` : '';
     const sel = (...m: string[]) => `{${[...m, ns].filter(Boolean).join(',')}}`;
     const win = `${Math.max(60, 2 * step)}s`;
-    const objects = (kinds: string[], filterNs = true) => {
-      let q = db
-        .selectFrom('objects')
-        .select(['kind', 'namespace', 'name', 'node', 'spec_summary', 'status_summary'])
-        .where('cluster_id', '=', clusterId)
-        .where('source', '=', 'kubernetes')
-        .where('kind', 'in', kinds)
-        .where('deleted_at', 'is', null);
-      if (filterNs && namespaces) q = q.where('namespace', 'in', namespaces);
-      return q.execute() as Promise<ObjectRow[]>;
-    };
     const usageCpu = namespaces
       ? `sum(${buildQuery('namespace.cpu.usage', scope, step).expr})`
       : `sum(${buildQuery('node.cpu.usage', {}, step).expr})`;
@@ -301,17 +316,24 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const flows = `watchlog_flow_connections_total${sel()}`;
 
     const [
-      [nodes, pods, workloads, agents, alerting, alerts, inRange, recent, eventRows],
+      // Problems: one source for the strip and the list, built as GET /problems and All
+      // clusters build them.
+      { alerts, nodes, pods, podWorkload, problems },
+      [workloads, agents, alerting, inRange, recent, eventRows],
       instantR,
       rangeR,
     ] = await Promise.all([
+      kubernetesProblemInput(
+        db,
+        instantOne(cluster),
+        { id: clusterId, name: clusterName },
+        nowMs,
+        namespaces,
+      ),
       Promise.all([
-        objects(['Node'], false),
-        objects(['Pod']),
-        objects(['Deployment', 'StatefulSet', 'DaemonSet'], false),
-        agentRows(clusterId),
+        kubernetesObjects(db, clusterId, ['Deployment', 'StatefulSet', 'DaemonSet']),
+        agentRows(db, clusterId),
         alertingStatus(db, nowMs),
-        firingAlerts(db, clusterId),
         markers(clusterId, new Date(start * 1000), new Date(end * 1000), namespaces),
         markers(clusterId, new Date(nowMs - CHANGES_WINDOW_MS), new Date(nowMs), namespaces, 8),
         (() => {
@@ -338,7 +360,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         usageMem,
         `sum(increase(${restarts}[${range}s]))`,
         `sum(increase(${restarts}[${range}s] offset ${range}s))`,
-        buildQuery('pvc.utilization', scope, 15).expr,
         buildQuery('node.cpu.usage', {}, 15).expr,
         buildQuery('node.memory.used', {}, 15).expr,
         buildQuery('pod.cpu.usage', scope, 15).expr,
@@ -371,7 +392,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       memNow,
       restartsNow,
       restartsPrev,
-      pvc,
       nodeCpu,
       nodeMem,
       podCpu,
@@ -385,20 +405,18 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const [readySeries, runningSeries, restartSeries, trafficSeries, cpuSeries, memSeries, rx, tx] =
       rangeR;
 
-    // Pods, requests and the pod → workload map.
+    // Pods and requests (the pod → workload map comes with the problems' input).
     const podCounts = { running: 0, pending: 0, failed: 0, total: pods.length };
     let requestsCores = 0;
     let requestsBytes = 0;
-    const podWorkload = new Map<string, string>();
     const podsPerNode = new Map<string, number>();
     const requestOf = new Map<string, { cpu: number; mem: number }>();
     for (const p of pods) {
       const st = p.status_summary as PodStatus;
-      const spec = p.spec_summary as PodSpec & { workload?: { kind: string; name: string } };
+      const spec = p.spec_summary as PodSpec;
       if (st.phase === 'Running') podCounts.running++;
       else if (st.phase === 'Pending') podCounts.pending++;
       else if (st.phase === 'Failed') podCounts.failed++;
-      if (spec.workload?.name) podWorkload.set(`${p.namespace}/${p.name}`, spec.workload.name);
       if (!podIsActive(st)) continue;
       if (p.node) podsPerNode.set(p.node, (podsPerNode.get(p.node) ?? 0) + 1);
       const r = containerResources(spec.containers);
@@ -465,27 +483,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       await settings.namespaces(),
       [...ownWorkloads].map((k) => k.split('/')[0]!),
     );
-
-    // Problems: one source for the strip and the list, built as All clusters builds them.
-    const problems = kubernetesProblems({
-      alerts,
-      nodes,
-      pods,
-      pvc: pvc!.flatMap((s) =>
-        s.points[0]?.[1] == null
-          ? []
-          : [
-              {
-                namespace: s.labels.namespace ?? '',
-                name: s.labels.persistentvolumeclaim ?? '',
-                ratio: s.points[0][1],
-              },
-            ],
-      ),
-      clusterName,
-      now: nowMs,
-      podWorkload,
-    });
 
     // Events: grouped; covered and WatchLog's own flagged for the page to hide.
     const coverage = {
@@ -656,22 +653,15 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const cpuUsed = `sum(rate(watchlog_node_cpu_seconds_total{mode!="idle"}[${win}]))`;
     const memUsed = `sum(watchlog_node_memory_bytes{state="total"}) - sum(watchlog_node_memory_bytes{state="available"})`;
     const [
-      [agents, alerting, alerts, containers, hostRows, inRange, recent, eventRows],
+      // Problems: built as GET /problems and All clusters build them.
+      { agents, alerts, containers, liveHosts, boots, problems },
+      [alerting, hostRows, inRange, recent, eventRows],
       instantR,
       rangeR,
-      boots,
     ] = await Promise.all([
+      serverProblemInput(db, instantOne(cluster), { id: clusterId, name: clusterName }, nowMs),
       Promise.all([
-        agentRows(clusterId),
         alertingStatus(db, nowMs),
-        firingAlerts(db, clusterId),
-        db
-          .selectFrom('objects')
-          .select(['node', 'name', 'namespace', 'spec_summary', 'status_summary'])
-          .where('cluster_id', '=', clusterId)
-          .where('kind', '=', 'DockerContainer')
-          .where('deleted_at', 'is', null)
-          .execute(),
         db
           .selectFrom('objects')
           .select(['name', 'spec_summary'])
@@ -734,7 +724,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         end,
         step,
       ),
-      hostBoots((e) => instant(cluster, [e]).then((r) => r[0] ?? []), nowMs / 1000),
     ]);
     const [
       cpuNow,
@@ -760,11 +749,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const hosts = [
       ...new Set([...hostAgents.map((a) => a.node), ...containers.map((c) => c.node)]),
     ].sort();
-    const liveHosts = new Set(
-      hostAgents
-        .filter((a) => nowMs - a.last_seen_at.getTime() <= CLUSTER_STALE_MS)
-        .map((a) => a.node),
-    );
     const reporting = liveHosts.size;
     // Containers their host's reboot or their daemon's restart stopped (ADR-159).
     const withHost = stoppedWithHost(containers, boots);
@@ -787,14 +771,6 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       } else counts.pending++;
       if (st.health === 'unhealthy') counts.failed++;
     }
-    const problems = serverProblems({
-      alerts,
-      containers,
-      liveHosts,
-      boots,
-      clusterName,
-      now: nowMs,
-    });
     // Warning events, grouped; covered (a problem names the container) and WatchLog's own
     // containers flagged, as for Kubernetes.
     const covered = new Set(

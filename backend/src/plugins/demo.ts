@@ -155,6 +155,8 @@ export const DEMO_QUERY_ROUTES: readonly string[] = [
   'POST /api/v1/query/range',
   'GET /api/v1/alerts/:id/chart',
   'GET /api/v1/clusters/:id/overview',
+  // The overview's problems alone (the Problems page, the sidebar's count), with causes.
+  'GET /api/v1/problems',
   // Your metrics (1.0.0): the list's values, a metric's line, a page's pins.
   'GET /api/v1/clusters/:id/own-metrics/metrics',
   'GET /api/v1/clusters/:id/own-metrics/metrics/:metricId',

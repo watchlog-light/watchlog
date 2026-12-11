@@ -82,6 +82,9 @@ export const EE_ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/network/feed-options': net,
   'PUT /api/v1/network/devices/:id/feeds': net,
   'POST /ingest/v1/network/report': ingest,
+  // Has this happened before? (Pro): the cluster from the query (another org's is 404), its
+  // rows by org; Cloud Free gets only a count (ee/backend/test/cause-history.test.ts).
+  'GET /api/v1/cause-history': org,
 };
 
 export const ROUTES: Record<string, RouteClass> = {
@@ -274,6 +277,8 @@ export const ROUTES: Record<string, RouteClass> = {
   },
   'GET /api/v1/clusters/:id/search': { kind: 'org', query: { q: 'web' } },
   'GET /api/v1/clusters/:id/overview': org,
+  // The overview's problems alone (the Problems page, the sidebar's count): ?cluster=.
+  'GET /api/v1/problems': org,
   'GET /api/v1/clusters/:id/service-map': org,
   // The live connection checklist (ADR-176), both editions; its stream form is in STREAMS.
   'GET /api/v1/clusters/:id/onboarding-status': org,

@@ -43,7 +43,8 @@ export const ObjectRefSchema = Type.Object(
   { description: 'What a step or check is about, and where it links to' },
 );
 
-const StepSchema = Type.Object({
+/** One step of an evidence chain (GET /causes's `causes[].chain`, a problem's `causeChain`). */
+export const StepSchema = Type.Object({
   object: ObjectRefSchema,
   source: Type.Union(
     [
@@ -155,6 +156,12 @@ export const CausesSchema = Type.Object({
   ),
 });
 
+/** An answer's first sentence, as a code with facts: GET /causes's `headline`. */
+export const HeadlineSchema = Type.Object(
+  { code: Type.String(), facts: Facts },
+  { description: "The answer's first sentence (the same as GET /causes's headline)" },
+);
+
 /**
  * The likely cause on the alert detail, a Needs-attention problem and an application with a
  * finding (ADR-148, ADR-155): GET /causes's top cause, short, only when it is likely.
@@ -165,10 +172,7 @@ export const LikelyCauseSchema = Type.Object(
     code: Type.String(),
     facts: Facts,
     since: Nullable(Type.String({ description: 'When the cause began' })),
-    headline: Type.Object(
-      { code: Type.String(), facts: Facts },
-      { description: "The answer's first sentence (the same as GET /causes's headline)" },
-    ),
+    headline: HeadlineSchema,
     subject: Type.String({
       description:
         'GET /causes?cluster=<the cluster id>&subject=<this> gives the whole answer: the evidence chain, any other cause and what was checked',
@@ -196,6 +200,12 @@ export const PossibleCauseSchema = Type.Object(
           code: Type.String({ description: 'The step in one sentence (causes.step.<code>)' }),
           facts: Facts,
           name: Type.String({ description: 'The object the step is about' }),
+          kind: Type.Optional(
+            Type.String({
+              description:
+                "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster",
+            }),
+          ),
         },
         {
           description:
