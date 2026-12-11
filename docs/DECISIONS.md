@@ -5533,3 +5533,26 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     coming back is part of Pro."
 - Consequences: a small table, one row per resolved alert with a cause, bounded by 30 days.
   The plans and the site's pricing list it under Pro. MCP has no tool for it yet.
+
+## ADR-280: The cause of every firing alert is kept, not only of those that send a message
+
+- Date: 2026-12-11 · Status: accepted
+- Context: "Has this happened before?" (ADR-279) copies the likely cause kept with each
+  resolved alert (`alert_states.cause`). That cause was worked out only just before a firing
+  message went out (ADR-157). An alert whose rule has no channel, a quiet one or a silenced
+  one never got one, so an org without channels, and the live demo (which sends nothing),
+  had an empty history.
+- Decision:
+  - **The alert-worker keeps the cause of firing alerts that have none** (`keepCauses`, a
+    task every 15 s): each one 30 s after it fires (so a message, when there is one, works it
+    out first and says it), at most 20 a run across orgs, the newest first, with the same
+    2 s budget and the same stored answer as a message's (`StoredCause`). The first answer
+    kept stays. Alerts that fired more than 30 minutes ago keep none, so an upgrade doesn't
+    work out old alerts. Nothing is sent.
+  - **Only where the history is read:** Cloud, the demo, or a self-hosted install with a
+    licence key; Community without one does no extra work.
+  - The chart and the Compose file give `WATCHLOG_DEMO_MODE` to the alert-worker too (1.12.2),
+    so the demo's worker writes its history.
+- Consequences: one cause worked out per firing alert where it wasn't before, bounded by the
+  run's cap; the resolve message of an alert that had no firing message still says nothing
+  (it has no message). The history fills for every org, with or without channels.

@@ -142,8 +142,8 @@ one row per cause, with its sentence, "N times in the last 30 days Â· last at â€
 with a dot for each time. It tells a one-off from a pattern.
 
 WatchLog keeps one row for each alert that resolved with a likely cause, for 30 days, whatever the
-alert history's retention is. Two rows are the same cause when the rule, the object it names and
-its target match.
+alert history's retention is. Every firing alert's cause counts, whether or not its rule sends a
+message. Two rows are the same cause when the rule, the object it names and its target match.
 
 On Cloud Free the section shows only how many causes came back, over blurred example rows, with
 **Upgrade to Pro**; the causes themselves never leave the server. A self-hosted install without a
