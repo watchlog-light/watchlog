@@ -25,6 +25,8 @@
     "close": "Close navigation",
     "applications": "Applications",
     "problems": "{n} with a problem | {n} with problems",
+    "problemsPage": "Problems",
+    "problemsOpen": "{n} open problem | {n} open problems",
     "egress": "Egress",
     "newDestinations": "{n} new destination in 24 hours | {n} new destinations in 24 hours",
     "newShort": "{n} new",
@@ -2305,6 +2307,54 @@
       "empty": "No pods are running."
     }
   },
+  "problems": {
+    "headline": {
+      "broken": "1 thing is broken. | {n} things are broken.",
+      "knows": "WatchLog knows why for {m}.",
+      "knowsAll": "WatchLog knows why. | WatchLog knows why for all {n}.",
+      "knowsNone": "No single cause stands out yet."
+    },
+    "legend": {
+      "likely": "likely cause | likely causes",
+      "possible": "leads to check | leads to check",
+      "none": "no clear cause | no clear cause"
+    },
+    "group": {
+      "likely": {
+        "title": "Knows why",
+        "description": "one cause, with a complete chain of evidence"
+      },
+      "possible": {
+        "title": "Leads to check",
+        "description": "causes as strong as each other"
+      },
+      "none": {
+        "title": "No clear cause",
+        "description": "you get what was checked, to start from"
+      }
+    },
+    "listLabel": "Open problems by cause",
+    "empty": {
+      "title": "Nothing is broken.",
+      "kubernetes": "When something breaks in {name}, it shows here with why.",
+      "server": "When something breaks on {name}, it shows here with why."
+    },
+    "error": "Couldn't load the problems.",
+    "history": {
+      "title": "Has this happened before?",
+      "sub": "every cause of the last {days} days, resolved ones included",
+      "community": "Which causes keep coming back is part of Pro.",
+      "none": "No cause came back in the last {days} days.",
+      "count": "once in the last {days} days · at {last} | {n} times in the last {days} days · last at {last}",
+      "open": "open now",
+      "line": "Came back once in {days} days | Came back {n} times in {days} days",
+      "recurring": "1 cause came back in the last {days} days. | {n} causes came back in the last {days} days.",
+      "lockedTitle": "See which causes keep coming back",
+      "lockedLead": "Pro keeps every problem with its cause for {days} days, so you can tell a one-off from a pattern.",
+      "upgrade": "Upgrade to Pro",
+      "compare": "Compare plans"
+    }
+  },
   "heat": {
     "cell": "{name} · CPU {cpu} cores, {pct} of its {req} request",
     "cellDocker": "{name} · CPU {cpu} cores, {pct} of its {req} limit",
@@ -3859,6 +3909,20 @@
         "application": "{name}",
         "edge": "The connection"
       },
+      "short": {
+        "self": "{name} itself",
+        "alert": "The alert",
+        "events": "Its events",
+        "changes": "Recent changes",
+        "node": "Node {node}",
+        "node_none": "Its node",
+        "host": "Host {host}",
+        "cpu": "Its CPU",
+        "dependencies": "Services it calls",
+        "dns": "DNS lookups",
+        "application": "{name}",
+        "edge": "The connection"
+      },
       "result": {
         "self_ok": "no restarts, OOM kills or failing containers",
         "self_restarts": "1 restart in the last hour | {n} restarts in the last hour",
@@ -4092,7 +4156,7 @@
         "not_run": "Couldn't check",
         "not_applicable": "Doesn't apply"
       },
-      "footer": "Fixed rules over data WatchLog already collects. No AI, no scores.",
+      "footer": "Fixed rules over data WatchLog already collects. The same facts give the same answer.",
       "tool": "Your AI gets the same evidence:",
       "open": {
         "pod": "Open pod",
@@ -4112,7 +4176,16 @@
         "description": "Claude, ChatGPT or Cursor connected over MCP get this same evidence.",
         "label": "MCP tool call"
       },
-      "marker": "{what} · {at}"
+      "marker": "{what} · {at}",
+      "showChecks": "Show what each found",
+      "hideChecks": "Hide what each found",
+      "openLogs": "Open its logs",
+      "askToggle": "Show how to ask your AI about this"
+    },
+    "chain": {
+      "checks": "{n} check | {n} checks",
+      "lead": "Possible cause {n}",
+      "symptom": "The symptom"
     },
     "object": {
       "pod": "Pod",
@@ -4137,7 +4210,7 @@
       "time": " ({time})",
       "root": " — where it starts",
       "possible": "Possible: {name}: {cause}",
-      "footer": "From WatchLog: fixed rules over collected data, no AI, no scores."
+      "footer": "From WatchLog: fixed rules over collected data. The same facts give the same answer."
     }
   },
   "logs": {
@@ -5196,7 +5269,7 @@
     },
     "cause": {
       "title": "Probable cause",
-      "rules": "Fixed rules · no AI · same answer every time",
+      "rules": "Fixed rules · the same answer every time",
       "label": {
         "likely": "Likely · where it starts",
         "was": "Was likely · where it started",
@@ -5583,7 +5656,7 @@
     },
     "why": {
       "title": "Why we think so",
-      "rules": "fixed rules · no AI",
+      "rules": "fixed rules over collected data",
       "around": "Changed around then",
       "aroundNone": "Nothing changed in the 30 minutes before it.",
       "evidence": "Open the evidence",
@@ -6402,7 +6475,9 @@
         "oom_killed": "being killed",
         "restarting": "restarting",
         "unhealthy": "unhealthy",
-        "exited": "stopped"
+        "exited": "stopped",
+        "gone": "gone",
+        "memory_near": "near its memory limit"
       },
       "label": "Probable cause",
       "likely": "Likely · {what}",
@@ -6439,7 +6514,18 @@
       },
       "copy": "Copy as text",
       "copied": "Copied",
-      "seeLog": "See the error in the log"
+      "seeLog": "See the error in the log",
+      "exits": "Exits with code {code}.",
+      "symptomLine": {
+        "crash_looping": "Restarting repeatedly.",
+        "failed": "Failed.",
+        "oom_killed": "OOM-killed.",
+        "restarting": "Restarting.",
+        "unhealthy": "Unhealthy.",
+        "exited": "Stopped.",
+        "gone": "Gone.",
+        "memory_near": "Near its memory limit."
+      }
     },
     "kindTag": {
       "compose": "Compose project",

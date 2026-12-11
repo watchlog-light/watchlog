@@ -86,6 +86,11 @@ export function checkLine(c: Pick<CauseCheck, 'topic' | 'code' | 'facts'>): {
   };
 }
 
+/** A check's short label, for "What we checked"'s strip of status icons (1.12.0). */
+export function checkShort(c: Pick<CauseCheck, 'topic' | 'code' | 'facts'>): Line {
+  return { key: `causes.check.short.${WHAT[c.code] ?? c.topic}`, values: values(c.facts) };
+}
+
 /** The hop word between two steps, or null on the last. */
 export const connectorKey = (s: Pick<CauseStep, 'next'>) =>
   s.next ? `causes.connector.${s.next}` : null;
@@ -153,6 +158,13 @@ export function objectLink(o: CauseObject, clusterId: string): RouteLocationRaw 
     default:
       return undefined;
   }
+}
+
+/** The page of an object that has its logs (a pod, a Docker container), at its Logs panel. */
+export function logsLink(o: CauseObject, clusterId: string): RouteLocationRaw | undefined {
+  if (o.kind !== 'pod' && o.kind !== 'container') return undefined;
+  const to = objectLink(o, clusterId);
+  return to && typeof to === 'object' ? { ...to, hash: '#logs' } : undefined;
 }
 
 // ---- The panel (v0.4 slice 6, ADR-148, ADR-156) ----

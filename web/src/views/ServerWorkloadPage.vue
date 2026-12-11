@@ -5,6 +5,9 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
+import { Check, Copy, Route, ScrollText } from '@lucide/vue';
+import CauseChain from '@/components/causes/CauseChain.vue';
+import { CHECK_STATUS } from '@/components/causes/causeIcons';
 import TonePill from '@/components/kube/TonePill.vue';
 import LogsPanel from '@/components/logs/LogsPanel.vue';
 import SourceChip from '@/components/servers/SourceChip.vue';
@@ -14,6 +17,7 @@ import LoadingIndicator from '@/components/ui/LoadingIndicator.vue';
 import SkeletonDetailHeader from '@/components/ui/SkeletonDetailHeader.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
+import { checksNode, type Chain, type ChainIcon } from '@/lib/cause-chain';
 import { formatCores } from '@/lib/resources';
 import { portsText, timelineBars, workloadLink } from '@/lib/servers';
 import { formatBytes, formatValue } from '@/lib/units';
@@ -185,12 +189,68 @@ const causeChecks = computed(() =>
       key = 'servers.cause.check.memory_ok_nolimit';
     return {
       key,
+      result: c.result,
       ok: c.result === 'ok',
       explains: c.result === 'explains',
+      possible: c.result === 'possible',
       vals: factVals(c.facts),
     };
   }),
 );
+// The card in the panel's language (1.12.0, ADR-278): the sentence, the symptom's circle
+// joined to the cause's (or to its checks when nothing explains it), the checks as a strip.
+const SYMPTOM_ICON: Record<string, ChainIcon> = {
+  crash_looping: 'restart',
+  restarting: 'restart',
+  failed: 'restart',
+  exited: 'restart',
+  oom_killed: 'memory',
+  unhealthy: 'workload',
+};
+const CAUSE_ICON: Record<string, ChainIcon> = {
+  release: 'release',
+  memory_limit: 'memory',
+  oom: 'memory',
+  dependency: 'connection',
+  cpu_limit: 'cpu',
+};
+const causeChain = computed<Chain>(() => {
+  const c = cause.value;
+  const x = w.value;
+  if (!c || !x?.problem) return { nodes: [], links: [] };
+  const code = typeof c.symptom.exitCode === 'number' ? c.symptom.exitCode : null;
+  const symptom = {
+    icon: SYMPTOM_ICON[x.problem.kind] ?? 'workload',
+    tone: 'symptom' as const,
+    name: x.name,
+    fact:
+      code !== null
+        ? { key: 'servers.cause.exits', values: { code } }
+        : { key: `servers.cause.symptomLine.${x.problem.kind}`, values: {} },
+  };
+  const explains = causeChecks.value.find((k) => k.explains || k.possible);
+  if (!c.code) {
+    return {
+      nodes: [symptom, checksNode(causeChecks.value.length)],
+      links: [{ word: null, kind: 'neutral' }],
+    };
+  }
+  const likely = c.state === 'likely';
+  return {
+    nodes: [
+      symptom,
+      {
+        icon: CAUSE_ICON[c.code] ?? 'change',
+        tone: likely ? 'root' : 'possible',
+        name: { key: `servers.cause.what.${c.code}`, values: {} },
+        nameSans: true,
+        ...(explains ? { fact: { key: explains.key, values: explains.vals } } : {}),
+        ...(likely ? { root: true } : {}),
+      },
+    ],
+    links: [{ word: 'causes.connector.because', kind: likely ? 'toRoot' : 'possible' }],
+  };
+});
 const copied = ref(false);
 async function copyCause() {
   const lines = [causeHeadline.value, ...causeChecks.value.map((c) => `- ${t(c.key, c.vals)}`)];
@@ -293,11 +353,12 @@ onMounted(() => {
 
     <section
       v-if="showCause && w && cause"
-      class="rounded-card border border-border bg-surface-1 px-5 py-4"
+      class="flex flex-col gap-6 rounded-card border border-border bg-surface-1 px-8 py-7 max-md:gap-5 max-md:px-4 max-md:py-4"
       data-testid="cause-card"
     >
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="text-11 tracking-[0.08em] text-text-muted uppercase">
+      <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <Route class="size-4.5 shrink-0 text-info-text" aria-hidden="true" />
+        <h3 class="text-14 font-semibold text-text">
           {{
             $t('servers.cause.title', {
               name: w.name,
@@ -305,56 +366,75 @@ onMounted(() => {
             })
           }}
         </h3>
-        <span class="text-11 tracking-[0.08em] text-text-subtle uppercase">{{
-          $t('servers.cause.label')
-        }}</span>
-      </div>
-      <div
-        class="mt-3 border-l-2 pl-4"
-        :class="cause.state === 'likely' ? 'border-primary' : 'border-warning'"
-      >
-        <p
+        <span
           v-if="cause.code"
-          class="text-11 tracking-[0.08em] uppercase"
-          :class="cause.state === 'likely' ? 'text-link' : 'text-warning-text'"
-        >
-          {{
+          :class="['text-12', cause.state === 'likely' ? 'text-info-text' : 'text-warning-text']"
+          data-testid="cause-state"
+          >{{
             $t(`servers.cause.${cause.state === 'likely' ? 'likely' : 'possible'}`, {
               what: $t(`servers.cause.what.${cause.code}`),
             })
-          }}
-        </p>
-        <p class="mt-1 text-20 font-semibold text-text" data-testid="cause-headline">
-          {{ causeHeadline }}
-        </p>
-      </div>
-      <ul class="mt-4 grid gap-2 md:grid-cols-3">
-        <li
-          v-for="c in causeChecks"
-          :key="c.key"
-          class="rounded-control bg-surface-2 px-3 py-2 text-13"
-          :class="c.explains ? 'text-text' : 'text-text-muted'"
+          }}</span
         >
-          <span :class="c.explains ? 'text-link' : c.ok ? 'text-ok-text' : 'text-warning-text'">{{
-            c.explains ? '●' : c.ok ? '✓' : '!'
-          }}</span>
-          {{ $t(c.key, c.vals) }}
-        </li>
-      </ul>
-      <div class="mt-4 flex flex-wrap gap-2">
-        <a
-          href="#logs"
-          class="inline-flex items-center rounded-control border border-border px-3 py-1.5 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
-          >{{ $t('servers.cause.seeLog') }}</a
-        >
-        <button
-          type="button"
-          class="rounded-control border border-border px-3 py-1.5 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
-          @click="copyCause"
-        >
-          {{ copied ? $t('servers.cause.copied') : $t('servers.cause.copy') }}
-        </button>
-      </div>
+        <span class="ml-auto flex flex-wrap gap-2 max-md:w-full">
+          <a
+            href="#logs"
+            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
+            ><ScrollText class="size-3.5" aria-hidden="true" />{{ $t('servers.cause.seeLog') }}</a
+          >
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
+            @click="copyCause"
+          >
+            <Check v-if="copied" class="size-3.5 text-ok-text" aria-hidden="true" />
+            <Copy v-else class="size-3.5" aria-hidden="true" />
+            {{ copied ? $t('servers.cause.copied') : $t('servers.cause.copy') }}
+          </button>
+        </span>
+      </header>
+      <p
+        class="max-w-[55rem] text-24 leading-[1.18] font-bold tracking-tight text-pretty text-text md:text-32"
+        data-testid="cause-headline"
+      >
+        {{ causeHeadline }}
+      </p>
+      <CauseChain
+        :chain="causeChain"
+        :cluster-id="fleetStore.fleet?.id ?? ''"
+        :severity="w.problem!.kind === 'unhealthy' ? 'warning' : 'critical'"
+      />
+      <section class="flex flex-col gap-3 border-t border-border pt-5" data-testid="cause-checks">
+        <h4 class="text-14 font-semibold text-text">{{ $t('causes.panel.checks') }}</h4>
+        <ul class="flex flex-wrap gap-x-4 gap-y-3.5" data-testid="cause-strip">
+          <li
+            v-for="c in causeChecks"
+            :key="c.key"
+            class="flex w-40 items-start gap-2.5 text-12 leading-snug max-md:w-full"
+            :class="c.explains ? 'text-text' : 'text-text-muted'"
+            :data-result="c.result"
+            data-testid="cause-strip-item"
+          >
+            <span
+              :class="[
+                'flex size-7 shrink-0 items-center justify-center rounded-full',
+                CHECK_STATUS[c.result].circle,
+              ]"
+              aria-hidden="true"
+            >
+              <component
+                :is="CHECK_STATUS[c.result].icon"
+                :class="['size-3.5', CHECK_STATUS[c.result].icon_]"
+                :stroke-width="1.8"
+              />
+            </span>
+            <span class="pt-1"
+              ><span class="sr-only">{{ $t(`causes.panel.checkResult.${c.result}`) }}: </span
+              >{{ $t(c.key, c.vals) }}</span
+            >
+          </li>
+        </ul>
+      </section>
     </section>
 
     <dl v-if="tiles.length" class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

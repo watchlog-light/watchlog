@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The probable-cause panel (v0.4 slice 6, ADR-146 to ADR-148, ADR-156) in every state, from
-// GET /causes answers replayed from the kind and Docker e2e recordings (slices 1 to 5):
-// likely with its chain, "Also possible", possible only, no clear cause (checks open),
-// loading, network flows off, a resolved alert ("was likely"), the compact form, an error
-// that never breaks the page, "Copy as text", and the Needs-attention line.
+// The probable-cause panel (v0.4 slice 6, ADR-146 to ADR-148, ADR-156; laid out again in
+// 1.12.0, ADR-278) in every state, from GET /causes answers replayed from the kind and Docker
+// e2e recordings (slices 1 to 5): likely with its chain of circles, "Also possible", possible
+// only (side by side), no clear cause (the checks circle, the list open), loading, network
+// flows off, a resolved alert ("was likely", toned down), the compact form, an error that
+// never breaks the page, "Copy as text", Ask your AI, and Needs attention's small chain.
 import type { Causes, OverviewProblem } from '@watchlog/api-types';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -89,12 +90,6 @@ async function render(
   return { w, calls };
 }
 
-/** A summary's words, its parts joined as a screen reader reads them. */
-const said = (el: { findAll(s: string): { text(): string }[] }) =>
-  el
-    .findAll('span')
-    .map((x) => x.text())
-    .join(' ');
 const texts = (w: ReturnType<typeof mount>, testid: string) =>
   w.findAll(`[data-testid="${testid}"]`).map((x) => x.text());
 
@@ -103,24 +98,44 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+/** The circles' data, in order: tone and icon. */
+const circles = (w: ReturnType<typeof mount>) =>
+  w.findAll('[data-testid="cause-chain"] > li').map((li) => ({
+    tone: li.attributes('data-tone'),
+    icon: li.get('[data-testid="cause-circle"]').attributes('data-icon'),
+  }));
+const lineKinds = (w: ReturnType<typeof mount>) =>
+  w.findAll('[data-testid="cause-line"]').map((l) => l.attributes('data-kind'));
+const strip = (w: ReturnType<typeof mount>) => w.get('[data-testid="cause-checks"]');
+
 describe('the panel: likely, on Kubernetes and Docker', () => {
-  it('kind dependency down: headline, three steps with connectors, where it starts, links, checks closed', async () => {
+  it('kind dependency down: the sentence, three circles joined by lines, where it starts, links, the checks strip', async () => {
     const { w } = await render(answer(kubeDep));
     const panel = w.get('[data-testid="cause-panel"]');
     expect(panel.attributes('data-state')).toBe('likely');
-    expect(w.get('[data-testid="cause-chip"]').text()).toBe('Likely');
     expect(w.get('h2').text()).toBe('Likely cause');
-    // The section is named by its heading.
+    // The section is named by its heading; no chip in the header any more (1.12.0).
     expect(panel.attributes('aria-labelledby')).toBe(w.get('h2').attributes('id'));
+    expect(w.find('[data-testid="cause-chip"]').exists()).toBe(false);
     expect(w.get('[data-testid="cause-headline"]').text()).toBe(
       'web fails because api was scaled to 0: nothing answers its calls.',
     );
+    // The chain: an ordered list, the symptom first, where it starts last.
+    expect(w.get('[data-testid="cause-chain"]').element.tagName).toBe('OL');
     const steps = w.findAll('[data-testid="cause-step"]');
     expect(steps).toHaveLength(3);
-    expect(texts(w, 'cause-source')).toEqual(['service map', 'Kubernetes', 'change marker']);
+    expect(circles(w)).toEqual([
+      { tone: 'symptom', icon: 'connection' },
+      { tone: 'middle', icon: 'workload' },
+      { tone: 'root', icon: 'scale' },
+    ]);
+    // The failing connection's line is dashed (critical, with its ✕); the line into the root
+    // ends in the info colour.
+    expect(lineKinds(w)).toEqual(['failing', 'toRoot']);
     expect(texts(w, 'cause-hop')).toEqual(['calls', 'because']);
     expect(steps[0]!.text()).toContain('causes-e2e/web → causes-e2e/api');
-    expect(steps[1]!.text()).toContain('Deployment');
+    // Each step is labelled for a screen reader.
+    expect(steps.map((s) => s.get('.sr-only').text())).toEqual(['Step 1', 'Step 2', 'Step 3']);
     // Only the last step is where it starts.
     expect(steps.map((s) => s.find('[data-testid="cause-root"]').exists())).toEqual([
       false,
@@ -136,14 +151,19 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
     ]);
     expect(links[0]!.attributes('href')).toContain('/service-map');
     expect(links[1]!.attributes('href')).toContain('wname=api');
-    // "What we checked": closed when a cause is likely, with its summary.
-    const details = w.get('[data-testid="cause-checks"]');
-    expect((details.element as HTMLDetailsElement).open).toBe(false);
-    expect(said(details.get('summary'))).toBe('What we checked · 7 checks, 1 explains it');
-    expect(w.findAll('[data-testid="cause-check"]')).toHaveLength(7);
-    // The footer: no AI, and the MCP tool for anything but an alert.
-    expect(w.get('[data-testid="cause-footer"]').text()).toContain('No AI, no scores.');
-    expect(w.get('[data-testid="cause-footer"]').text()).toContain('explain_problem');
+    // "What we checked": always in view as a strip, the full list a click away.
+    expect(strip(w).attributes('data-open')).toBe('false');
+    expect(w.get('[data-testid="cause-checks-summary"]').text()).toBe('7 checks, 1 explains it');
+    const items = w.findAll('[data-testid="cause-strip-item"]');
+    expect(items).toHaveLength(7);
+    expect(items.filter((i) => i.attributes('data-result') === 'explains')).toHaveLength(1);
+    // The footer: fixed rules, and the MCP tool for anything but an alert.
+    const footer = w.get('[data-testid="cause-footer"]').text();
+    expect(footer).toContain(
+      'Fixed rules over data WatchLog already collects. The same facts give the same answer.',
+    );
+    expect(footer).not.toMatch(/no AI/i);
+    expect(footer).toContain('explain_problem');
     // Every sentence was worded: no raw key, placeholder or null.
     expect(panel.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
   });
@@ -151,8 +171,8 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
   it('Docker dependency stopped: the Compose service, the lookup and the stopped container', async () => {
     const { w } = await render(answer(dockerDep));
     expect(w.get('[data-testid="cause-headline"]').text()).toContain('was stopped (exit code 0)');
-    expect(texts(w, 'cause-source')).toEqual(['DNS', 'Docker']);
     expect(texts(w, 'cause-hop')).toEqual(['calls']);
+    expect(circles(w).at(-1)!.tone).toBe('root');
     const links = w.findAll('[data-testid="cause-link"]');
     expect(links[1]!.attributes('href')).toContain('/containers/docker-01/causes-e2e-api-1');
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
@@ -169,7 +189,8 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
         /^orders is filling up because its consumer .+ is OOM-killed at its .+ memory limit\.$/,
       );
       expect(texts(w, 'cause-hop')).toEqual([hop]);
-      expect(texts(w, 'cause-source')[0]).toBe('application');
+      expect(circles(w)[0]!.icon).toBe('application');
+      expect(circles(w).at(-1)!.icon).toBe('memory');
       // The application's step carries the RabbitMQ logo.
       expect(w.find('[data-logo="rabbitmq"]').exists()).toBe(true);
     },
@@ -183,10 +204,15 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
     expect(answer(a).causes[0]!.rule).toBe(rule);
     const { w } = await render(answer(a));
     expect(w.findAll('[data-testid="cause-root"]')).toHaveLength(1);
+    // Never a bare number or word in a circle: each one holds an icon.
+    for (const c of w.findAll('[data-testid="cause-circle"]')) {
+      expect(c.find('svg').exists()).toBe(true);
+      expect(c.text()).toBe('');
+    }
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
   });
 
-  it('a second cause is "Also possible"', async () => {
+  it('a second cause is "Also possible", quietly under the chain', async () => {
     const a = answer(kubeDep);
     const two = {
       ...a,
@@ -200,43 +226,79 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
     expect(also.get('h3').text()).toBe('Also possible');
     expect(also.findAll('[data-testid="cause-possible"]')).toHaveLength(1);
     expect(also.text()).toContain('CPU-throttled');
-    expect(also.get('[data-testid="cause-chip"]').text()).toBe('Possible');
+    // The chain is still the likely cause's alone.
+    expect(w.findAll('[data-testid="cause-step"]')).toHaveLength(3);
+  });
+
+  it('Ask your AI: the header button shows the MCP call for this answer', async () => {
+    const { w } = await render(answer(kubeDep));
+    const ask = w.get('[data-testid="cause-ask"]');
+    const box = w.get('[data-testid="cause-ask-panel"]');
+    expect(ask.attributes('aria-expanded')).toBe('false');
+    expect((box.element as HTMLElement).style.display).toBe('none');
+    await ask.trigger('click');
+    expect(ask.attributes('aria-expanded')).toBe('true');
+    expect(ask.attributes('aria-controls')).toBe(box.attributes('id'));
+    expect(box.text()).toContain(
+      `explain_problem(cluster: "${answer(kubeDep).cluster.name}", subject: "${subjectOf(answer(kubeDep))}")`,
+    );
   });
 });
 
 describe('the other states', () => {
-  it('possible only: the chip says Possible, no chain, the leads, checks closed', async () => {
+  it('possible only: the symptom and the possible causes side by side, as equals', async () => {
     const { w } = await render(possible(answer(kubeDep)));
     expect(w.get('[data-testid="cause-panel"]').attributes('data-state')).toBe('possible');
-    expect(w.get('header [data-testid="cause-chip"]').text()).toBe('Possible');
     expect(w.get('h2').text()).toBe('Possible causes');
     expect(w.get('[data-testid="cause-headline"]').text()).toBe(
       'Nothing proves one cause for causes-e2e/web. These 2 could explain it.',
     );
-    expect(w.find('[data-testid="cause-chain"]').exists()).toBe(false);
-    expect(w.get('[data-testid="cause-also"] h3').text()).toBe('Leads to check');
-    expect(w.findAll('[data-testid="cause-possible"]')).toHaveLength(2);
-    expect((w.get('[data-testid="cause-checks"]').element as HTMLDetailsElement).open).toBe(false);
+    const tones = circles(w).map((c) => c.tone);
+    expect(tones).toEqual(['symptom', 'possible', 'possible']);
+    // One dashed line to the first; the others stand beside it, unjoined.
+    expect(lineKinds(w)).toEqual(['possible']);
+    const leads = w.findAll('[data-testid="cause-possible"]');
+    expect(leads).toHaveLength(2);
+    expect(leads.map((l) => l.get('.sr-only').text())).toEqual([
+      'Possible cause 1',
+      'Possible cause 2',
+    ]);
+    expect(w.find('[data-testid="cause-root"]').exists()).toBe(false);
+    expect(strip(w).attributes('data-open')).toBe('false');
   });
 
-  it('no clear cause (Docker): checks open, every check worded', async () => {
+  it('no clear cause (Docker): the symptom and the checks circle, the list open, every check worded', async () => {
     const { w } = await render(none(answer(dockerDns)));
-    expect(w.get('[data-testid="cause-chip"]').text()).toBe('No clear cause');
-    const details = w.get('[data-testid="cause-checks"]');
-    expect((details.element as HTMLDetailsElement).open).toBe(true);
-    expect(said(details.get('summary'))).toMatch(/^What we checked · 6 checks, 2 possible$/);
-    expect(w.find('[data-testid="cause-chain"]').exists()).toBe(false);
+    expect(w.get('h2').text()).toBe('No clear cause');
+    expect(circles(w)).toEqual([
+      expect.objectContaining({ tone: 'symptom' }),
+      { tone: 'checks', icon: 'checks' },
+    ]);
+    expect(lineKinds(w)).toEqual(['neutral']);
+    expect(strip(w).attributes('data-open')).toBe('true');
+    expect(w.get('[data-testid="cause-checks-summary"]').text()).toMatch(/^6 checks, 2 possible$/);
+    // The list and the strip show every check, the one that doesn't apply too (neutral);
+    // the summary counts those that applied.
+    const all = answer(dockerDns).checks;
+    expect(all.filter((c) => c.result !== 'not_applicable')).toHaveLength(6);
+    expect(w.findAll('[data-testid="cause-check"]')).toHaveLength(all.length);
+    expect(w.findAll('[data-testid="cause-strip-item"]')).toHaveLength(all.length);
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
   });
 
-  it('"What we checked" opens from the keyboard: a native disclosure with a summary', async () => {
+  it('"Show what each found" opens the full list from the keyboard: a button with aria-expanded', async () => {
     const { w } = await render(answer(kubeDep));
-    const details = w.get('[data-testid="cause-checks"]').element as HTMLDetailsElement;
-    const summary = details.querySelector('summary')!;
-    // The summary is the details' first child: Enter and Space toggle it in every browser.
-    expect(details.firstElementChild).toBe(summary);
-    summary.click();
-    expect(details.open).toBe(true);
+    const toggle = w.get('[data-testid="cause-checks-toggle"]');
+    expect(toggle.element.tagName).toBe('BUTTON');
+    expect(toggle.text()).toBe('Show what each found');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    const list = w.get(`#${CSS.escape(toggle.attributes('aria-controls')!)}`);
+    expect((list.element as HTMLElement).style.display).toBe('none');
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(toggle.text()).toBe('Hide what each found');
+    expect((list.element as HTMLElement).style.display).toBe('');
+    expect(list.findAll('[data-testid="cause-check"]')).toHaveLength(7);
   });
 
   it('loading: a skeleton, marked busy, for the first moments', async () => {
@@ -286,10 +348,13 @@ describe('the other states', () => {
     expect(w.get('[data-testid="cause-headline"]').text()).toContain(
       "Without network flows we couldn't check the services it calls.",
     );
-    expect(said(w.get('summary'))).toContain("1 couldn't run");
+    expect(w.get('[data-testid="cause-checks-summary"]').text()).toContain("1 couldn't run");
+    expect(
+      w.findAll('[data-testid="cause-strip-item"]').map((i) => i.attributes('data-result')),
+    ).toContain('not_run');
   });
 
-  it('a resolved alert: "Was likely", the resolution line, explain_alert', async () => {
+  it('a resolved alert: "Was likely", the same row toned down, the resolution line, explain_alert', async () => {
     const a = answer(kubeDep);
     const was: Causes = {
       ...a,
@@ -303,18 +368,26 @@ describe('the other states', () => {
     };
     const { w } = await render(was);
     expect(w.get('[data-testid="cause-panel"]').attributes('data-state')).toBe('was');
-    expect(w.get('[data-testid="cause-chip"]').text()).toBe('Was likely');
+    expect(w.get('h2').text()).toBe('Was likely');
+    expect(w.get('[data-testid="cause-chain"]').classes()).toContain('opacity-70');
     expect(w.get('[data-testid="cause-resolved"]').text()).toMatch(/^Resolved at .+\.$/);
     expect(w.get('[data-testid="cause-meta"]').text()).toMatch(/^resolved /);
-    expect(said(w.get('summary'))).toContain('1 explained it');
+    expect(w.get('[data-testid="cause-checks-summary"]').text()).toContain('1 explained it');
     expect(w.get('[data-testid="cause-footer"]').text()).toContain('explain_alert');
+    await w.get('[data-testid="cause-ask"]').trigger('click');
+    expect(w.get('[data-testid="cause-ask-panel"]').text()).toContain(
+      'explain_alert(id: "01a1c74f-028f-74f2-8692-f1b4c3e65d7e")',
+    );
   });
 
-  it('compact (the edge panel, a phone): the headline and the chain only', async () => {
+  it('compact (the edge panel, a phone): the sentence and a short list of the steps', async () => {
     const { w } = await render(answer(kubeDep), { compact: true });
     expect(w.get('[data-testid="cause-panel"]').attributes('data-compact')).toBe('true');
+    const list = w.get('[data-testid="cause-chain"]');
+    expect(list.element.tagName).toBe('OL');
     expect(w.findAll('[data-testid="cause-step"]')).toHaveLength(3);
-    for (const gone of ['cause-checks', 'cause-footer', 'cause-copy', 'cause-also'])
+    expect(w.find('[data-testid="cause-circle"]').exists()).toBe(false);
+    for (const gone of ['cause-checks', 'cause-footer', 'cause-copy', 'cause-also', 'cause-ask'])
       expect(w.find(`[data-testid="${gone}"]`).exists(), gone).toBe(false);
   });
 
@@ -348,6 +421,23 @@ describe('the other states', () => {
     );
     expect(err.w.find('[data-testid="cause-panel"]').exists()).toBe(false);
   });
+
+  it('the chart slot sits in the same card, under the chain', async () => {
+    const isAnswer = answer(kubeDep);
+    mockFetch({ [url(isAnswer.cluster.id, subjectOf(isAnswer))]: { status: 200, body: isAnswer } });
+    const plugins = await createPlugins();
+    const w = mount(CausePanel, {
+      props: { clusterId: isAnswer.cluster.id, subject: subjectOf(isAnswer), name: 'web' },
+      slots: { chart: '<div data-testid="the-chart">chart</div>' },
+      global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
+    });
+    await flushPromises();
+    const panel = w.get('[data-testid="cause-panel"]').element;
+    const chart = w.get('[data-testid="the-chart"]').element;
+    const chain = w.get('[data-testid="cause-chain"]').element;
+    expect(panel.contains(chart)).toBe(true);
+    expect(chain.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe('live answers (captured from the e2e backend)', () => {
@@ -362,7 +452,7 @@ describe('live answers (captured from the e2e backend)', () => {
 
   it('kind pinned alert: possible only, one lead', async () => {
     const { w } = await render(answer(livePossible));
-    expect(w.get('header [data-testid="cause-chip"]').text()).toBe('Possible');
+    expect(w.get('h2').text()).toBe('Possible causes');
     expect(w.get('[data-testid="cause-headline"]').text()).toMatch(/This one could explain it\.$/);
     expect(w.findAll('[data-testid="cause-possible"]')).toHaveLength(1);
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
@@ -371,10 +461,14 @@ describe('live answers (captured from the e2e backend)', () => {
   it('kind hot alert: no clear cause, checks open, counted as the headline counts', async () => {
     const a = answer(liveNone);
     const { w } = await render(a);
-    expect((w.get('[data-testid="cause-checks"]').element as HTMLDetailsElement).open).toBe(true);
+    expect(strip(w).attributes('data-open')).toBe('true');
     const n = a.checks.filter((c) => c.result !== 'not_applicable').length;
-    expect(said(w.get('summary'))).toBe(`What we checked · ${n} checks, none explains it`);
+    expect(w.get('[data-testid="cause-checks-summary"]').text()).toBe(
+      `${n} checks, none explains it`,
+    );
     expect(w.get('[data-testid="cause-headline"]').text()).toContain(`We checked ${n} things`);
+    // The checks circle counts the same.
+    expect(w.get('[data-tone="checks"]').text()).toContain(`${n} checks`);
   });
 
   it.each([
@@ -382,7 +476,7 @@ describe('live answers (captured from the e2e backend)', () => {
     ['Docker', liveWasDocker],
   ])('%s resolved alert: was likely', async (_, a) => {
     const { w } = await render(answer(a));
-    expect(w.get('[data-testid="cause-chip"]').text()).toBe('Was likely');
+    expect(w.get('h2').text()).toBe('Was likely');
     expect(w.find('[data-testid="cause-resolved"]').exists()).toBe(true);
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
   });
@@ -519,36 +613,77 @@ describe('Needs attention: one line under each problem (ADR-156)', () => {
   });
 
   it.each(['kubernetes', 'docker'] as const)(
-    'renders the chips and sentences (%s)',
+    'renders the small chain and the sentence (%s)',
     async (kind) => {
       const plugins = await createPlugins();
+      const withChain: OverviewProblem[] = [
+        {
+          ...items[0]!,
+          causeChain: a.causes[0]!.chain,
+          causeHeadline: a.headline,
+          causeAbout: a.subject,
+          causeChecked: 7,
+        },
+        {
+          ...items[1]!,
+          causeHeadline: { code: 'possible', facts: { name: 'backend', n: 2 } },
+          causeAbout: {
+            kind: 'workload',
+            ref: 'shop/Deployment/backend',
+            name: 'backend',
+            platform: 'kubernetes',
+          },
+        },
+        {
+          ...items[2]!,
+          causeHeadline: { code: 'none_found', facts: { name: 'web', n: 5, found: 0 } },
+          causeChecked: 5,
+        },
+        items[3]!,
+      ];
       const overview = {
         kind,
         health: 'critical',
-        problems: { items, critical: 4, warning: 0, types: [], silenced: 0, oldestSince: null },
+        cluster: { id: KUBE, name: 'kind', ingestFailure: null },
+        problems: {
+          items: withChain,
+          critical: 4,
+          warning: 0,
+          types: [],
+          silenced: 0,
+          oldestSince: null,
+        },
       } as unknown as Overview;
       const w = mount(AttentionCard, {
         props: { overview },
         global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
       });
       const lines = w.findAll('[data-testid="attention-cause"]');
-      expect(lines).toHaveLength(3);
-      expect(lines.map((l) => l.get('[data-testid="cause-chip"]').text())).toEqual([
-        'Likely',
-        'Possible',
-        'No clear cause',
-      ]);
-      expect(lines[0]!.text()).toContain('was scaled to 0: nothing answers its calls.');
-      expect(lines[1]!.text()).toContain(
-        'backend: Rolled out: revision 1 → 2 · backend is throttled 100% of the time at its 100m CPU limit',
+      // The fourth wasn't worked out in time: nothing under it.
+      expect(lines.map((l) => l.attributes('data-state'))).toEqual(['likely', 'possible', 'none']);
+      const tones = (i: number) =>
+        lines[i]!.findAll('[data-testid="cause-chain"] > li').map((li) =>
+          li.attributes('data-tone'),
+        );
+      expect(tones(0)).toEqual(['symptom', 'middle', 'root']);
+      expect(tones(1)).toEqual(['symptom', 'possible', 'possible']);
+      expect(tones(2)).toEqual(['symptom', 'checks']);
+      expect(
+        lines.every((l) => l.get('[data-testid="cause-chain"]').attributes('data-size') === 'sm'),
+      ).toBe(true);
+      expect(lines[0]!.get('[data-testid="attention-cause-text"]').text()).toBe(
+        'web fails because api was scaled to 0: nothing answers its calls.',
       );
-      expect(lines[1]!.text()).not.toContain('The new version fails');
-      // No clear cause: the chip alone; what was checked is in the panel (ADR-159).
-      expect(lines[2]!.text()).toBe('No clear cause');
-      expect(lines[2]!.find('[data-testid="attention-cause-text"]').exists()).toBe(false);
-      // Never cut with an ellipsis: the whole headline wraps.
+      expect(lines[1]!.get('[data-testid="attention-cause-text"]').text()).toBe(
+        'Nothing proves one cause for backend. These 2 could explain it.',
+      );
+      expect(lines[2]!.text()).toContain('5 checks');
+      // No link inside the item's link: the small chain has no "Open" links.
+      expect(w.findAll('[data-testid="attention-item"] a')).toHaveLength(0);
+      // Never cut with an ellipsis: the whole sentence wraps.
       for (const t of w.findAll('[data-testid="attention-cause-text"]'))
         expect(t.classes().some((c) => c.startsWith('line-clamp') || c === 'truncate')).toBe(false);
+      expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
     },
   );
 

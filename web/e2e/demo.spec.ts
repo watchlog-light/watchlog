@@ -58,6 +58,7 @@ for (const width of [390, 1280]) {
       '/nodes',
       '/workloads',
       '/events',
+      '/problems',
       '/service-map',
       '/alerts',
       '/alerts?view=rules',

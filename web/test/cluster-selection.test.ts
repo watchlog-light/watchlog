@@ -127,11 +127,12 @@ describe('the selected cluster', () => {
       'Scheduled jobs',
       'NetworkPro',
       'Your metrics',
+      'Problems',
+      'Alerts',
       'Events',
       'What changed',
       'Service Map',
       'Egress',
-      'Alerts',
       'Settings',
     ]);
     store.select(KIND.id);
@@ -146,11 +147,12 @@ describe('the selected cluster', () => {
       'Scheduled jobs',
       'NetworkPro',
       'Your metrics',
+      'Problems',
+      'Alerts',
       'Events',
       'What changed',
       'Service Map',
       'Egress',
-      'Alerts',
       'Settings',
     ]);
     w.unmount();

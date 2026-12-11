@@ -4,6 +4,7 @@ import { Copy, RefreshCw } from '@lucide/vue';
 import type { paths } from '@watchlog/api-types';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import { API_BASE, api, ApiError } from '@/api/client';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import ComboBox from '@/components/ui/ComboBox.vue';
@@ -286,7 +287,22 @@ function time(ts: string | null): string {
   return Number.isNaN(d.getTime()) ? ts : d.toISOString().replace('T', ' ').slice(0, 23);
 }
 
+// "Open its logs" (the cause panel, 1.12.0) opens the object's page at #logs: in view at once.
+const route = useRoute();
+const root = ref<HTMLElement>();
+watch(
+  () => route?.hash,
+  async (hash) => {
+    if (hash !== '#logs') return;
+    await nextTick();
+    root.value?.scrollIntoView?.({ block: 'start' });
+  },
+);
 onMounted(async () => {
+  if (route?.hash === '#logs') {
+    await nextTick();
+    root.value?.scrollIntoView?.({ block: 'start' });
+  }
   try {
     access.value = (await api<{ access: Access }>('/settings/logs')).access;
   } catch {
@@ -297,7 +313,7 @@ onBeforeUnmount(stopFollowing);
 </script>
 
 <template>
-  <section data-testid="logs-panel" aria-labelledby="logs-title">
+  <section ref="root" data-testid="logs-panel" aria-labelledby="logs-title">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 id="logs-title" class="text-16 font-semibold text-text">{{ $t('logs.title') }}</h3>
       <p class="text-12 text-text-subtle">{{ $t('logs.note') }}</p>

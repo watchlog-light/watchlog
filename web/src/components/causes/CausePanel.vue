@@ -1,45 +1,54 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ArrowRight, Check, CircleAlert, Copy, Route, TriangleAlert } from '@lucide/vue';
-import type { Cause, Causes } from '@watchlog/api-types';
-import { computed, onMounted, watch } from 'vue';
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  Copy,
+  Route,
+  ScrollText,
+  Sparkles,
+  TriangleAlert,
+} from '@lucide/vue';
+import type { Causes } from '@watchlog/api-types';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import { usePolling } from '@/composables/usePolling';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { api } from '@/api/client';
+import CodeBlock from '@/components/ui/CodeBlock.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
 import { useCopy } from '@/composables/useCopy';
 import { useLoader } from '@/composables/useLoader';
+import { duration } from '@/lib/alerts';
+import { answerChain, stepIcon } from '@/lib/cause-chain';
 import {
   causeLine,
   causesText,
-  connectorKey,
   headlineLine,
   likelyOf,
+  logsLink,
   mcpTool,
-  objectKind,
-  objectLink,
-  openKey,
   panelState,
-  possibleOf,
   say,
-  sourceKey,
   stepLine,
   stepTime,
 } from '@/lib/causes';
 import { formatWhen } from '@/lib/format';
 import { since } from '@/lib/time';
-import CauseChecks from './CauseChecks.vue';
-import CauseChip from './CauseChip.vue';
-import CauseObjectLogo from './CauseObjectLogo.vue';
+import CauseChain from './CauseChain.vue';
+import CauseCheckStrip from './CauseCheckStrip.vue';
+import { CHAIN_ICON } from './causeIcons';
 
-// The probable-cause panel (ADR-146 to ADR-148, the v0.4 mock-ups): GET /causes for one
-// subject, in this order: the headline, the likely cause's chain (at most 3 steps, the
-// symptom on top, where it starts last), the other causes, "What we checked" (closed when
-// a cause is likely, open when none is clear), and the footer with the MCP tool that gives
-// the same answer. Every sentence is a code with facts, worded through en.json (ADR-147).
-// `compact` is the service-map edge panel's form (and fits a phone): the headline and the
-// chain only. `quiet` hides the panel on an object with nothing to explain (a healthy pod).
+// The probable-cause panel (ADR-146 to ADR-148; laid out again in 1.12.0, ADR-278): GET /causes
+// for one subject. The sentence is the headline, large and bold; the evidence chain is a row
+// of circles joined by lines (symptom first, where it starts last; possible causes side by
+// side; with no clear cause, the checks); the `chart` slot (the alert's chart) sits under the
+// chain; "What we checked" is always in view as a strip of status icons, with the full list a
+// click away; the footer names the MCP tool that gives the same answer. Every sentence is a
+// code with facts, worded through en.json (ADR-147). `compact` is the service-map edge
+// panel's form: the sentence and a short list of the steps. `quiet` hides the panel on an
+// object with nothing to explain (a healthy pod).
 const props = defineProps<{
   clusterId: string;
   /** In GET /causes's form: `alert:<id>`, `pod:<ns>/<name>`, `edge:<id>`… */
@@ -48,6 +57,8 @@ const props = defineProps<{
   name?: string;
   compact?: boolean;
   quiet?: boolean;
+  /** The symptom's tint: the alert's severity (critical by default). */
+  severity?: 'critical' | 'warning';
 }>();
 const emit = defineEmits<{ answer: [a: Causes | null] }>();
 const { t } = useI18n();
@@ -64,9 +75,24 @@ const page = useLoader(() =>
 const a = computed(() => page.data.value ?? null);
 const state = computed(() => (a.value ? panelState(a.value) : null));
 const top = computed(() => (a.value ? likelyOf(a.value) : null));
-const others = computed<Cause[]>(() => (a.value ? possibleOf(a.value) : []));
-const steps = computed(() => top.value?.chain ?? []);
 const time = (iso: string) => formatWhen(iso);
+const chain = computed(() => (a.value ? answerChain(a.value, time) : { nodes: [], links: [] }));
+/** Beside a likely cause, the weaker ones: "Also possible", one quiet line each. */
+const also = computed(() =>
+  top.value && a.value
+    ? a.value.causes
+        .filter((c) => c !== top.value)
+        .map((c) => {
+          const where = c.chain[c.chain.length - 1];
+          return {
+            icon: where ? stepIcon(where) : ('alert' as const),
+            name: where?.object.name ?? null,
+            line: causeLine(c),
+            fact: where ? stepLine(where) : null,
+          };
+        })
+    : [],
+);
 
 /** Nothing to explain: no symptom, no cause and nothing abnormal among the checks. */
 const nothing = computed(
@@ -80,7 +106,6 @@ const nothing = computed(
 const hidden = computed(() => props.quiet && (nothing.value || (!a.value && !!page.error.value)));
 
 const checks = computed(() => a.value?.checks ?? []);
-const checksOpen = computed(() => a.value?.state === 'none');
 const flowsNodes = computed(() => (a.value?.flowsOff ?? []).map((f) => f.node).join(', '));
 const meta = computed(() => {
   const x = a.value;
@@ -89,11 +114,39 @@ const meta = computed(() => {
   const ago = since(x.checkedAt);
   return ago === '0s' ? t('causes.panel.checkedNow') : t('causes.panel.checked', { ago });
 });
+/** "Resolved at 10:09, 7 min after it began." */
+const resolvedLine = computed(() => {
+  const x = a.value;
+  if (!x?.resolvedAt) return '';
+  const from = x.symptomSince ? Date.parse(x.symptomSince) : NaN;
+  const to = Date.parse(x.resolvedAt);
+  if (Number.isFinite(from) && to > from) {
+    return t('causes.panel.resolvedAfter', {
+      time: time(x.resolvedAt),
+      d: duration(x.symptomSince!, x.resolvedAt),
+    });
+  }
+  return t('causes.panel.resolved', { time: time(x.resolvedAt) });
+});
+/** With no clear cause on a pod or a container: its logs are the next place to look. */
+const logs = computed(() =>
+  state.value === 'none' && a.value?.object ? logsLink(a.value.object, props.clusterId) : undefined,
+);
 
 const { state: copyState, copy } = useCopy();
 function copyText() {
   if (a.value) void copy(causesText(a.value, tr, time));
 }
+
+// "Ask your AI": what the alert page's section shows, the MCP call for this answer.
+const askOpen = ref(false);
+const askId = useId();
+const askCode = computed(() => {
+  if (props.subject.startsWith('alert:'))
+    return `explain_alert(id: "${props.subject.slice('alert:'.length)}")`;
+  const cluster = a.value?.cluster.name;
+  return `explain_problem(${cluster ? `cluster: "${cluster}", ` : ''}subject: "${props.subject}")`;
+});
 
 // Paused while the tab is hidden, spread by ±20 % (ADR-206).
 const poll = usePolling(() => page.load(), REFRESH_MS);
@@ -106,82 +159,101 @@ onMounted(() => {
   void page.load();
   poll.start();
 });
+
+const BUTTON =
+  'inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11';
 </script>
 
 <template>
   <section
     v-if="!hidden"
     :aria-labelledby="`cause-title-${subject}`"
-    :class="[
-      'overflow-hidden rounded-card border bg-surface-1',
-      state === 'likely' ? 'border-info/35' : 'border-border',
-    ]"
+    class="@container overflow-hidden rounded-card border border-border bg-surface-1"
     :data-state="state ?? (page.error.value ? 'error' : 'loading')"
     :data-compact="compact ? 'true' : undefined"
     data-testid="cause-panel"
   >
     <header
       :class="[
-        'flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-border',
-        compact ? 'px-3.5 py-3' : 'px-4.5 py-3.5 max-md:px-4',
+        'flex flex-wrap items-center gap-x-2.5 gap-y-2',
+        compact ? 'px-3.5 pt-3.5' : 'px-4 pt-4 @xl:px-8 @xl:pt-7',
       ]"
     >
       <Route class="size-4.5 shrink-0 text-info-text" aria-hidden="true" />
       <h2 :id="`cause-title-${subject}`" class="text-14 font-semibold text-text">
         {{ $t(`causes.panel.title.${state ?? 'likely'}`) }}
       </h2>
-      <CauseChip v-if="state" :state="state" />
-      <span v-if="meta" class="ml-auto text-12 text-text-muted" data-testid="cause-meta">{{
-        meta
-      }}</span>
-      <button
-        v-if="a && !compact"
-        type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
-        :class="{ 'ml-auto': !meta }"
-        :aria-label="$t('causes.panel.copyLabel')"
-        data-testid="cause-copy"
-        @click="copyText"
-      >
-        <Check v-if="copyState === 'copied'" class="size-3.5 text-ok-text" aria-hidden="true" />
-        <Copy v-else class="size-3.5" aria-hidden="true" />
-        {{
-          copyState === 'copied'
-            ? $t('common.copied')
-            : copyState === 'failed'
-              ? $t('common.copyFailed')
-              : $t('causes.panel.copy')
-        }}
-      </button>
+      <span v-if="meta" class="text-12 text-text-muted" data-testid="cause-meta">{{ meta }}</span>
+      <span v-if="a && !compact" class="flex flex-wrap gap-2 @max-xl:w-full @xl:ml-auto">
+        <button
+          type="button"
+          :class="BUTTON"
+          :aria-label="$t('causes.panel.copyLabel')"
+          data-testid="cause-copy"
+          @click="copyText"
+        >
+          <Check v-if="copyState === 'copied'" class="size-3.5 text-ok-text" aria-hidden="true" />
+          <Copy v-else class="size-3.5" aria-hidden="true" />
+          {{
+            copyState === 'copied'
+              ? $t('common.copied')
+              : copyState === 'failed'
+                ? $t('common.copyFailed')
+                : $t('causes.panel.copy')
+          }}
+        </button>
+        <button
+          type="button"
+          :class="BUTTON"
+          :aria-expanded="askOpen ? 'true' : 'false'"
+          :aria-controls="askId"
+          data-testid="cause-ask"
+          @click="askOpen = !askOpen"
+        >
+          <Sparkles class="size-3.5" aria-hidden="true" />{{ $t('causes.panel.ask.title') }}
+        </button>
+      </span>
       <span class="sr-only" aria-live="polite">{{
         copyState === 'copied' ? $t('common.copied') : ''
       }}</span>
     </header>
 
-    <!-- The first 1–2 s: a skeleton of the headline and two steps. -->
+    <!-- Ask your AI: the same evidence over MCP, as the call to make. -->
+    <div
+      v-if="a && !compact"
+      v-show="askOpen"
+      :id="askId"
+      class="mx-4 mt-4 flex flex-col gap-2 border-t border-border pt-4 @xl:mx-8"
+      data-testid="cause-ask-panel"
+    >
+      <p class="text-13 text-text-muted">{{ $t('causes.panel.ask.description') }}</p>
+      <CodeBlock :label="$t('causes.panel.ask.label')" :code="askCode" />
+    </div>
+
+    <!-- The first 1–2 s: a skeleton of the sentence and the circles. -->
     <div
       v-if="!a && !page.error.value"
-      :class="['flex flex-col gap-3.5', compact ? 'p-3.5' : 'p-4.5 max-md:p-4']"
+      :class="['flex flex-col gap-4', compact ? 'p-3.5' : 'px-4 pt-5 pb-4 @xl:px-8 @xl:pb-7']"
       aria-busy="true"
       data-testid="cause-loading"
     >
       <span class="text-13 text-text-muted">{{
         name ? $t('causes.panel.loading', { name }) : $t('causes.panel.loadingAny')
       }}</span>
-      <div v-if="page.skeleton.value" class="flex flex-col gap-2.5">
-        <Skeleton class="w-4/5 text-14" />
-        <Skeleton class="w-3/5 text-14" />
-        <div class="flex flex-col gap-2.5 pl-10">
-          <Skeleton shape="rect" class="h-14 w-full" />
-          <Skeleton shape="rect" class="h-14 w-full" />
+      <div v-if="page.skeleton.value" class="flex flex-col gap-3">
+        <Skeleton class="w-4/5 text-20" />
+        <Skeleton class="w-3/5 text-20" />
+        <div v-if="!compact" class="flex flex-col gap-3 pt-4 @2xl:flex-row @2xl:gap-6">
+          <Skeleton v-for="n in 3" :key="n" shape="circle" class="size-14 @2xl:size-28" />
         </div>
       </div>
+      <slot v-if="!compact" name="chart" />
     </div>
 
-    <!-- Never breaks the page: one line and a retry. -->
+    <!-- Never breaks the page: one line and a retry; the chart stays. -->
     <div
       v-else-if="!a"
-      class="flex flex-wrap items-center gap-3 px-4.5 py-3.5 text-13 text-text-muted max-md:px-4"
+      class="flex flex-wrap items-center gap-3 px-4 pt-4 pb-4 text-13 text-text-muted @xl:px-8 @xl:pb-7"
       role="status"
       data-testid="cause-error"
     >
@@ -195,10 +267,16 @@ onMounted(() => {
       >
         {{ $t('common.retry') }}
       </button>
+      <div v-if="!compact && $slots.chart" class="basis-full pt-3"><slot name="chart" /></div>
     </div>
 
     <template v-else>
-      <div :class="['flex flex-col gap-4', compact ? 'p-3.5' : 'p-4.5 max-md:p-4']">
+      <div
+        :class="[
+          'flex flex-col',
+          compact ? 'gap-3 p-3.5' : 'gap-5 px-4 pt-4 pb-5 @xl:gap-7 @xl:px-8 @xl:pt-6 @xl:pb-7',
+        ]"
+      >
         <div
           v-if="a.flowsOff?.length"
           class="flex items-start gap-2.5 rounded-card border border-warning/40 bg-warning/5 px-3.5 py-3 text-13 text-text"
@@ -216,165 +294,127 @@ onMounted(() => {
           </span>
         </div>
 
+        <!-- The sentence is the headline. -->
         <p
-          :class="['leading-normal font-medium text-text', compact ? 'text-14' : 'text-16']"
+          :class="[
+            'font-bold text-pretty',
+            compact
+              ? 'text-16 leading-snug font-semibold'
+              : 'max-w-[55rem] text-20 leading-[1.18] tracking-tight @xl:text-24 @3xl:text-32',
+            state === 'was' ? 'text-text-muted' : 'text-text',
+          ]"
           data-testid="cause-headline"
         >
           {{ say(tr, headlineLine(a)) }}
         </p>
 
+        <!-- Compact: the likely cause's steps as a short list. -->
         <ol
-          v-if="steps.length"
-          class="flex flex-col"
+          v-if="compact && top?.chain.length"
+          class="flex flex-col gap-1.5"
           :aria-label="$t('causes.panel.chain')"
           data-testid="cause-chain"
         >
           <li
-            v-for="(s, i) in steps"
+            v-for="(s, i) in top.chain"
             :key="i"
-            class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3"
+            :class="[
+              'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-13 leading-snug',
+              i === top.chain.length - 1 ? 'text-info-text' : 'text-text',
+            ]"
             data-testid="cause-step"
           >
-            <div class="flex flex-col items-center">
-              <span
-                :class="[
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-12 font-semibold',
-                  i === steps.length - 1
-                    ? state === 'was'
-                      ? 'bg-info/50 text-bg light:text-text'
-                      : 'bg-info text-bg'
-                    : 'border border-border-strong text-text-muted',
-                ]"
-                aria-hidden="true"
-                >{{ i + 1 }}</span
+            <span class="font-mono text-12 text-text-muted tabular" aria-hidden="true">{{
+              i + 1
+            }}</span>
+            <span class="min-w-0">
+              <span class="sr-only"
+                >{{ $t('causes.panel.step', { n: i + 1 }) }} · {{ s.object.name }}: </span
+              ><span data-testid="cause-fact">{{ say(tr, stepLine(s)) }}</span
+              ><span v-if="i === top.chain.length - 1" class="sr-only" data-testid="cause-root">
+                · {{ $t('causes.panel.root') }}</span
               >
-              <span v-if="i < steps.length - 1" class="block min-h-3.5 w-0.5 flex-1 bg-border" />
-            </div>
-            <div class="flex min-w-0 flex-col gap-1.5">
-              <div
-                :class="[
-                  'flex flex-col gap-1.5 rounded-card border',
-                  compact ? 'px-3 py-2.5' : 'px-3.5 py-3',
-                  i === steps.length - 1
-                    ? state === 'was'
-                      ? 'border-border-strong bg-surface-2'
-                      : 'border-info/45 bg-info/5'
-                    : 'border-border bg-bg',
-                ]"
-              >
-                <span class="sr-only">{{ $t('causes.panel.step', { n: i + 1 }) }}</span>
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span class="inline-flex min-w-0 items-start gap-2">
-                    <CauseObjectLogo :object="s.object" class="mt-0.5" />
-                    <span class="min-w-0 font-mono text-13 font-medium break-words text-text">{{
-                      s.object.name
-                    }}</span>
-                  </span>
-                  <span class="text-12 text-text-muted">{{ say(tr, objectKind(s.object)) }}</span>
-                  <span
-                    class="ml-auto inline-flex h-5 items-center rounded-[5px] border border-border px-1.5 text-12 text-text-muted"
-                    data-testid="cause-source"
-                    >{{ $t(sourceKey(s)) }}</span
-                  >
-                </div>
-                <span class="text-14 leading-normal text-text" data-testid="cause-fact">{{
-                  say(tr, stepLine(s))
-                }}</span>
-                <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-12 text-text-muted">
-                  <span v-if="stepTime(s, time)" class="font-mono tabular">{{
-                    say(tr, stepTime(s, time)!)
-                  }}</span>
-                  <span
-                    v-if="i === steps.length - 1"
-                    class="font-semibold text-info-text"
-                    data-testid="cause-root"
-                    >{{ $t('causes.panel.root') }}</span
-                  >
-                  <RouterLink
-                    v-if="objectLink(s.object, clusterId)"
-                    :to="objectLink(s.object, clusterId)!"
-                    class="ml-auto inline-flex min-h-6 items-center gap-1 text-text-muted hover:text-text hover:underline max-lg:min-h-11"
-                    data-testid="cause-link"
-                    >{{ $t(openKey(s.object)) }} <ArrowRight class="size-3.5" aria-hidden="true"
-                  /></RouterLink>
-                </div>
-              </div>
-              <span
-                v-if="i < steps.length - 1 && connectorKey(s)"
-                class="pt-0.5 pb-1 font-mono text-11 font-medium tracking-wider text-text-muted uppercase"
-                data-testid="cause-hop"
-                >{{ $t(connectorKey(s)!) }}</span
-              >
-            </div>
+            </span>
+            <span v-if="stepTime(s, time)" class="font-mono text-12 text-text-muted tabular">{{
+              s.at ? time(s.at) : time(s.since!)
+            }}</span>
           </li>
         </ol>
 
-        <div v-if="!compact && others.length" class="flex flex-col gap-2" data-testid="cause-also">
-          <h3 class="text-12 font-semibold tracking-wider text-text-muted uppercase">
-            {{ top ? $t('causes.panel.also') : $t('causes.panel.leads') }}
-          </h3>
-          <div
-            v-for="(c, i) in others"
-            :key="i"
-            class="flex flex-col gap-1.5 rounded-card border border-dashed border-border-strong bg-bg px-3.5 py-3"
-            data-testid="cause-possible"
-          >
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <CauseChip state="possible" />
-              <CauseObjectLogo
-                v-if="c.chain.length"
-                :object="c.chain[c.chain.length - 1]!.object"
-              />
-              <span
-                v-if="c.chain.length"
-                class="min-w-0 font-mono text-13 font-medium break-words text-text"
-                >{{ c.chain[c.chain.length - 1]!.object.name }}</span
-              >
-              <span class="text-14 leading-normal text-text">{{ say(tr, causeLine(c)) }}</span>
-            </div>
-            <!-- Where it would start, in its own words. -->
-            <span
-              v-if="c.chain.length"
-              class="text-13 leading-normal text-text-muted"
-              data-testid="cause-possible-fact"
-              >{{ say(tr, stepLine(c.chain[c.chain.length - 1]!)) }}</span
+        <CauseChain
+          v-else-if="!compact && chain.nodes.length"
+          :chain="chain"
+          :cluster-id="clusterId"
+          :severity="severity ?? 'critical'"
+          :muted="state === 'was'"
+        />
+
+        <!-- Beside the likely cause, the weaker ones, quietly. -->
+        <div v-if="!compact && also.length" class="flex flex-col gap-2.5" data-testid="cause-also">
+          <h3 class="text-13 font-semibold text-text-muted">{{ $t('causes.panel.also') }}</h3>
+          <ul class="flex flex-col gap-2.5">
+            <li
+              v-for="(c, i) in also"
+              :key="i"
+              class="flex items-start gap-3"
+              data-testid="cause-possible"
             >
-            <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-12 text-text-muted">
-              <span v-if="c.chain.length">{{ $t(sourceKey(c.chain[c.chain.length - 1]!)) }}</span>
-              <span v-if="c.since" class="font-mono tabular">{{
-                $t('causes.panel.possibleSince', { time: time(c.since) })
-              }}</span>
-              <RouterLink
-                v-if="c.chain.length && objectLink(c.chain[c.chain.length - 1]!.object, clusterId)"
-                :to="objectLink(c.chain[c.chain.length - 1]!.object, clusterId)!"
-                class="ml-auto inline-flex min-h-6 items-center gap-1 text-text-muted hover:text-text hover:underline max-lg:min-h-11"
-                >{{ $t(openKey(c.chain[c.chain.length - 1]!.object)) }}
-                <ArrowRight class="size-3.5" aria-hidden="true"
-              /></RouterLink>
-            </div>
-          </div>
+              <span
+                class="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-warning/70"
+                aria-hidden="true"
+              >
+                <component
+                  :is="CHAIN_ICON[c.icon]"
+                  class="size-4 text-warning-text"
+                  :stroke-width="1.8"
+                />
+              </span>
+              <span class="flex min-w-0 flex-col gap-0.5 pt-1 text-13 leading-snug">
+                <span class="text-text">
+                  <span v-if="c.name" class="font-mono font-semibold break-words"
+                    >{{ c.name }} · </span
+                  >{{ say(tr, c.line) }}
+                </span>
+                <span v-if="c.fact" class="text-text-muted" data-testid="cause-possible-fact">{{
+                  say(tr, c.fact)
+                }}</span>
+              </span>
+            </li>
+          </ul>
         </div>
+
+        <slot v-if="!compact" name="chart" />
 
         <p
           v-if="a.resolvedAt"
-          class="flex items-center gap-2.5 rounded-card border border-ok/30 bg-ok/5 px-3 py-2.5 text-13 text-text"
+          class="flex items-center gap-2.5 text-13 text-text"
           data-testid="cause-resolved"
         >
           <Check class="size-4 shrink-0 text-ok-text" aria-hidden="true" />
-          {{ $t('causes.panel.resolved', { time: time(a.resolvedAt) }) }}
+          {{ resolvedLine }}
         </p>
 
-        <CauseChecks
+        <RouterLink
+          v-if="!compact && logs"
+          :to="logs"
+          :class="[BUTTON, 'w-fit']"
+          data-testid="cause-logs"
+        >
+          <ScrollText class="size-3.5" aria-hidden="true" />{{ $t('causes.panel.openLogs') }}
+          <ArrowRight class="size-3.5" aria-hidden="true" />
+        </RouterLink>
+
+        <CauseCheckStrip
           v-if="!compact && checks.length"
           :checks="checks"
-          :open="checksOpen"
+          :open="state === 'none'"
           :resolved="state === 'was'"
         />
       </div>
 
       <footer
         v-if="!compact"
-        class="flex flex-wrap gap-x-4.5 gap-y-1.5 border-t border-border px-4.5 py-2.5 text-12 text-text-muted max-md:px-4"
+        class="flex flex-wrap gap-x-4.5 gap-y-1.5 border-t border-border px-4 py-3 text-12 text-text-muted @xl:px-8"
         data-testid="cause-footer"
       >
         <span>{{ $t('causes.panel.footer') }}</span>

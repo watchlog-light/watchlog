@@ -76,7 +76,7 @@ describe('the cause card: a likely cause', () => {
     expect(c.attributes('data-state')).toBe('likely');
     expect(c.classes()).toContain('border-ok/40');
     expect(c.text()).toContain('Probable cause');
-    expect(c.text()).toContain('Fixed rules · no AI · same answer every time');
+    expect(c.text()).toContain('Fixed rules · the same answer every time');
     // What the answer checked: where it started, what explains it first, then what was fine.
     expect(texts(w, 'wc-cause-fact')).toEqual([
       'Started from what moved first',

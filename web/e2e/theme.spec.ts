@@ -179,6 +179,8 @@ async function pages(api: APIRequestContext): Promise<{ name: string; path: stri
   const list: { name: string; path: string }[] = [];
   for (const c of [kube, fleet]) {
     if (c) list.push({ name: `overview-${c.kind}`, path: `/?cluster=${c.id}` });
+    // Problems (1.12.0, ADR-278): the chains' tones in both themes.
+    if (c) list.push({ name: `problems-${c.kind}`, path: `/problems?cluster=${c.id}` });
   }
   if (kube) {
     const { workloads } = await get<{

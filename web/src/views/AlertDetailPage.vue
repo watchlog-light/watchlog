@@ -25,7 +25,6 @@ import AnomalyAlertView from '@/components/what-changed/AnomalyAlertView.vue';
 import WhatChangedAlertCard from '@/components/what-changed/WhatChangedAlertCard.vue';
 import TonePill from '@/components/kube/TonePill.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
-import CodeBlock from '@/components/ui/CodeBlock.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import SkeletonDetailHeader from '@/components/ui/SkeletonDetailHeader.vue';
@@ -300,13 +299,28 @@ onMounted(() => {
         :alert="page.data.value.alert"
       />
 
+      <!-- The cause panel, with the alert's chart in the same card, under the chain, the
+           chain's moments marked on it (1.12.0, ADR-278). -->
       <CausePanel
         v-if="!isAnomalyAlert(page.data.value.alert)"
         :cluster-id="page.data.value.alert.cluster.id"
         :subject="`alert:${page.data.value.alert.id}`"
         :name="alertTargetName(page.data.value.alert) || undefined"
+        :severity="page.data.value.alert.severity === 'warning' ? 'warning' : 'critical'"
         @answer="(a) => (cause = a)"
-      />
+      >
+        <template #chart>
+          <AlertChart
+            plain
+            :chart="chart.data.value ?? null"
+            :extra-markers="causeMarks"
+            :severity="page.data.value.alert.severity"
+            :loading="chart.loading.value"
+            :error="!!chart.error.value"
+            @retry="chart.load"
+          />
+        </template>
+      </CausePanel>
 
       <WhatChangedAlertCard
         v-if="!isAnomalyAlert(page.data.value.alert)"
@@ -320,31 +334,36 @@ onMounted(() => {
         :alert="page.data.value.alert"
       />
 
-      <AlertChart
-        v-if="!isAnomalyAlert(page.data.value.alert)"
-        :chart="chart.data.value ?? null"
-        :extra-markers="causeMarks"
-        :severity="page.data.value.alert.severity"
-        :loading="chart.loading.value"
-        :error="!!chart.error.value"
-        @retry="chart.load"
-      />
-
-      <section class="rounded-card border border-border bg-surface-1 p-5 max-md:p-4">
-        <h3 class="mb-3 text-14 font-semibold text-text">{{ $t('alerts.detail.timeline') }}</h3>
-        <ol class="flex flex-col gap-3" data-testid="alert-timeline">
+      <!-- The timeline and "Ask your AI", quieter (1.12.0): no card, one line each step. -->
+      <section class="flex flex-col gap-2.5 px-2 max-md:px-0" data-testid="alert-timeline-section">
+        <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <h3 class="text-13 font-semibold text-text">{{ $t('alerts.detail.timeline') }}</h3>
+          <p
+            class="ml-auto min-w-0 text-13 break-words text-text-muted max-md:ml-0"
+            data-testid="ask-ai"
+          >
+            {{ $t('causes.panel.tool') }}
+            <code class="font-mono break-all text-text"
+              >explain_alert(id: "{{ page.data.value.alert.id }}")</code
+            >
+          </p>
+        </div>
+        <ol class="flex flex-col gap-1.5" data-testid="alert-timeline">
           <!-- Phones: the time next to the icon, what happened below it. -->
           <li
             v-for="(s, i) in steps"
             :key="i"
-            class="flex items-start gap-3 text-13 max-md:flex-wrap max-md:gap-y-0.5"
+            class="flex items-start gap-3 text-13 text-text-muted max-md:flex-wrap max-md:gap-y-0.5"
           >
             <component
               :is="s.icon"
-              class="mt-0.5 size-4 shrink-0 text-text-muted"
+              class="mt-0.5 size-3.5 shrink-0 text-text-subtle"
               aria-hidden="true"
             />
-            <span class="w-56 shrink-0 text-12 text-text-muted tabular max-md:w-auto max-md:flex-1">
+            <span
+              class="w-56 shrink-0 font-mono text-12 text-text-muted tabular max-md:w-auto max-md:flex-1"
+              :title="formatDateTime(s.at)"
+            >
               {{ when(s.at) }}
             </span>
             <span
@@ -426,18 +445,6 @@ onMounted(() => {
         >
           {{ $t('alerts.detail.noMessages') }}
         </p>
-      </section>
-
-      <section
-        class="flex flex-col gap-2.5 rounded-card border border-border bg-surface-1 p-5 max-md:p-4"
-        data-testid="ask-ai"
-      >
-        <h3 class="text-14 font-semibold text-text">{{ $t('causes.panel.ask.title') }}</h3>
-        <p class="text-13 text-text-muted">{{ $t('causes.panel.ask.description') }}</p>
-        <CodeBlock
-          :label="$t('causes.panel.ask.label')"
-          :code="`explain_alert(id: &quot;${page.data.value.alert.id}&quot;)`"
-        />
       </section>
 
       <section

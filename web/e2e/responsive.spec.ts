@@ -235,6 +235,9 @@ async function discover(api: APIRequestContext, baseURL: string | undefined): Pr
       shot: true,
     },
     { name: 'events', path: `/events${k}`, shot: true },
+    // Problems (1.12.0, ADR-278): every open problem with its cause, on both kinds.
+    { name: 'problems', path: `/problems${k}`, shot: true },
+    { name: 'problems-docker', path: `/problems${d}` },
     // Applications (v0.3 slice 2): whatever the dev stack monitors and discovers.
     { name: 'applications', path: `/applications${k}`, shot: true },
     { name: 'applications-docker', path: `/applications${d}` },

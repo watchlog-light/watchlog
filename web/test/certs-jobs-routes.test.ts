@@ -58,7 +58,15 @@ describe('the old addresses under Applications', () => {
       'network',
       'your-metrics',
     ]);
-    expect(by('investigate')).toEqual(['events', 'what-changed', 'service-map', 'egress']);
-    expect(by('end')).toEqual(['alerts', 'settings']);
+    // 1.12.0 (ADR-278): Problems first in Investigate, Alerts under it.
+    expect(by('investigate')).toEqual([
+      'problems',
+      'alerts',
+      'events',
+      'what-changed',
+      'service-map',
+      'egress',
+    ]);
+    expect(by('end')).toEqual(['settings']);
   });
 });

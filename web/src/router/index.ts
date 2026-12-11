@@ -19,6 +19,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Route,
 } from '@lucide/vue';
 
 declare module 'vue-router' {
@@ -130,7 +131,16 @@ export const NAV_ITEMS: NavItem[] = [
     icon: ChartSpline,
     group: 'running',
   },
-  // Investigate.
+  // Investigate (1.12.0, ADR-278): Problems first, every open problem with its cause, then
+  // Alerts (moved here from the end group, as the design puts them together).
+  {
+    name: 'problems',
+    path: '/problems',
+    titleKey: 'nav.problemsPage',
+    icon: Route,
+    group: 'investigate',
+  },
+  { name: 'alerts', path: '/alerts', titleKey: 'nav.alerts', icon: Bell, group: 'investigate' },
   {
     name: 'events',
     path: '/events',
@@ -156,7 +166,6 @@ export const NAV_ITEMS: NavItem[] = [
   },
   // Egress watch (ADR-188): external destinations, for both kinds of cluster.
   { name: 'egress', path: '/egress', titleKey: 'nav.egress', icon: Globe, group: 'investigate' },
-  { name: 'alerts', path: '/alerts', titleKey: 'nav.alerts', icon: Bell, group: 'end' },
   { name: 'settings', path: '/settings', titleKey: 'nav.settings', icon: Settings, group: 'end' },
 ];
 
@@ -196,6 +205,7 @@ const views: Record<string, () => Promise<Component>> = {
   events: () => import('@/views/EventsPage.vue'),
   servers: () => import('@/views/ServersPage.vue'),
   applications: () => import('@/views/ApplicationsPage.vue'),
+  problems: () => import('@/views/ProblemsPage.vue'),
   certificates: () => import('@/views/CertificatesPage.vue'),
   'scheduled-jobs': () => import('@/views/ScheduledJobsPage.vue'),
   'service-map': () => import('@/views/ServiceMapPage.vue'),

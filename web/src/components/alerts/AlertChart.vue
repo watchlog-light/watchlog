@@ -26,7 +26,10 @@ const props = defineProps<{
   error?: boolean;
   /** More lines: the probable cause's moments (the alert detail page). */
   extraMarkers?: ChartMarker[];
+  /** Inside the cause panel's card (1.12.0): no border or background of its own. */
+  plain?: boolean;
 }>();
+const frame = computed(() => (props.plain ? '' : 'rounded-card border border-border bg-surface-1'));
 defineEmits<{ retry: [] }>();
 const { t, te } = useI18n();
 
@@ -84,7 +87,7 @@ const changed = computed(() => {
 
     <section
       v-if="!chart && loading"
-      class="rounded-card border border-border bg-surface-1 p-4"
+      :class="[frame, plain ? '' : 'p-4']"
       role="status"
       :aria-label="$t('common.loading')"
       data-testid="alert-chart-skeleton"
@@ -93,7 +96,7 @@ const changed = computed(() => {
     </section>
     <section
       v-else-if="!chart && error"
-      class="flex flex-col items-center gap-3 rounded-card border border-border bg-surface-1 p-6 text-13 text-text-subtle"
+      :class="['flex flex-col items-center gap-3 p-6 text-13 text-text-subtle', frame]"
       role="alert"
     >
       {{ $t('alerts.chart.error') }}
@@ -108,7 +111,7 @@ const changed = computed(() => {
     </section>
     <p
       v-else-if="chart && chart.panels.length === 0"
-      class="rounded-card border border-border bg-surface-1 p-6 text-center text-13 text-text-subtle"
+      :class="['p-6 text-center text-13 text-text-subtle', frame]"
       data-testid="alert-chart-none"
     >
       {{ $t('alerts.chart.none') }}
@@ -122,6 +125,7 @@ const changed = computed(() => {
         :series="panelSeries(p, t)"
         :window="span"
         :thresholds="panelThresholds(p, t)"
+        :plain="plain"
         :areas="areas"
         :markers="markers"
         :loading="loading"
@@ -134,7 +138,7 @@ const changed = computed(() => {
       />
       <section
         v-else
-        class="flex flex-col gap-3 rounded-card border border-border bg-surface-1 p-4"
+        :class="['flex flex-col gap-3', frame, plain ? '' : 'p-4']"
         :data-testid="`alert-chart-${p.id}`"
       >
         <h3 class="text-13 font-medium text-text-muted">

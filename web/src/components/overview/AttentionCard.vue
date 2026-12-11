@@ -3,16 +3,19 @@
 import { CircleCheck } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import CauseChip from '@/components/causes/CauseChip.vue';
-import { problemCause, say } from '@/lib/causes';
+import CauseChain from '@/components/causes/CauseChain.vue';
+import { problemChain } from '@/lib/cause-chain';
+import { say } from '@/lib/causes';
+import { formatWhen } from '@/lib/format';
 import { problemLink, type Overview } from '@/lib/overview';
+import { problemSentence } from '@/lib/problems';
 import { since } from '@/lib/time';
 import OverviewCard from './OverviewCard.vue';
 
 // Needs attention: exactly the status strip's list. Firing alerts first, then object
 // problems no alert covers; a title and a "why" line in words; age; a click opens the
-// alert or the object. Under each, its cause (ADR-148, ADR-156): the chip and the likely
-// cause's headline, the possible ones joined, or the "No clear cause" chip alone; never cut
+// alert or the object. Under each, its cause (ADR-148, ADR-156; 1.12.0, ADR-278) as the
+// Problems page shows it: the small chain of circles and the answer's sentence, never cut
 // with an ellipsis (it wraps). The first ATTENTION_MAX items, worst first (ADR-159), so the
 // card stays about as tall as the resources chart beside it; the rest are in Alerts.
 defineProps<{ overview: Overview }>();
@@ -21,8 +24,12 @@ const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
 function causeOf(p: Overview['problems']['items'][number]) {
-  const c = problemCause(p);
-  return c ? { state: c.state, text: c.line.map((l) => say(tr, l)).join(' · ') } : null;
+  if (!p.causeState) return null;
+  const chain = problemChain(p, (iso) => formatWhen(iso));
+  const l = problemSentence(p);
+  return chain.nodes.length > 1 || l
+    ? { state: p.causeState, chain, text: l ? say(tr, l) : '' }
+    : null;
 }
 </script>
 
@@ -67,13 +74,20 @@ function causeOf(p: Overview['problems']['items'][number]) {
             >
             <span
               v-if="causeOf(p)"
-              class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"
+              class="mt-2 flex flex-col gap-1.5"
+              :data-state="causeOf(p)!.state"
               data-testid="attention-cause"
             >
-              <CauseChip :state="causeOf(p)!.state" />
+              <CauseChain
+                v-if="causeOf(p)!.chain.nodes.length > 1"
+                :chain="causeOf(p)!.chain"
+                :cluster-id="overview.cluster.id"
+                size="sm"
+                :severity="p.severity"
+              />
               <span
                 v-if="causeOf(p)!.text"
-                class="min-w-0 flex-[1_1_12rem] text-12 break-words text-text"
+                class="text-12 break-words text-text"
                 data-testid="attention-cause-text"
                 >{{ causeOf(p)!.text }}</span
               >

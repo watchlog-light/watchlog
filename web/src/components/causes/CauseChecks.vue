@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { Check, CircleAlert, CircleCheck, Minus } from '@lucide/vue';
+import { Check, CircleAlert, CircleCheck, CircleHelp, Minus } from '@lucide/vue';
 import type { CauseCheck } from '@watchlog/api-types';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,6 +14,8 @@ const props = defineProps<{
   open?: boolean;
   /** A resolved alert's likely cause: "explained it". */
   resolved?: boolean;
+  /** The list alone, without its disclosure: the panel's "Show what each found" (1.12.0). */
+  listOnly?: boolean;
 }>();
 const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
@@ -29,13 +31,34 @@ const CHECK_ICON: Record<CauseCheck['result'], { icon: typeof Check; class: stri
   explains: { icon: CircleCheck, class: 'text-info-text' },
   ok: { icon: Check, class: 'text-ok-text' },
   possible: { icon: CircleAlert, class: 'text-warning-text' },
-  not_run: { icon: CircleAlert, class: 'text-warning-text' },
+  not_run: { icon: CircleHelp, class: 'text-text-muted' },
   not_applicable: { icon: Minus, class: 'text-text-subtle' },
 };
 </script>
 
 <template>
+  <ul v-if="listOnly" class="grid gap-x-6 gap-y-2 md:grid-cols-2" data-testid="cause-checks-list">
+    <li
+      v-for="(c, i) in checks"
+      :key="i"
+      class="grid grid-cols-[1rem_minmax(0,1fr)] gap-2.5 text-13 leading-normal text-text-muted"
+      data-testid="cause-check"
+      :data-result="c.result"
+    >
+      <component
+        :is="CHECK_ICON[c.result].icon"
+        :class="['mt-0.5 size-3.5', CHECK_ICON[c.result].class]"
+        aria-hidden="true"
+      />
+      <span>
+        <span class="sr-only">{{ $t(`causes.panel.checkResult.${c.result}`) }}: </span>
+        <span class="text-text">{{ say(tr, checkLine(c).what) }}</span>
+        — {{ say(tr, checkLine(c).result) }}
+      </span>
+    </li>
+  </ul>
   <details
+    v-else
     :open="open"
     class="group rounded-card border border-border bg-bg px-3.5"
     data-testid="cause-checks"

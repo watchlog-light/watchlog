@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { NAV_GROUPS, navFor, type NavGroup, type NavItem } from '@/router';
 import { certBadge, jobBadge, type NavBadge } from '@/lib/certs-jobs';
 import { useCertsJobsStore } from '@/stores/certsJobs';
+import { useProblemsStore } from '@/stores/problems';
 import { countLine, showsProLabel, toneOf, type Tone } from '@/lib/all-clusters';
 import { networkOn } from '@/lib/network';
 import { useAllClustersStore } from '@/stores/allClusters';
@@ -56,12 +57,19 @@ const listBadge = (item: NavItem): NavBadge | null => {
 };
 const sayBadge = (b: NavBadge) =>
   t(b.words.key, b.words.values ?? {}, Number(b.words.values?.n ?? 1));
+// Problems (1.12.0, ADR-278): how many problems are open, a quiet count, read without causes.
+const problems = useProblemsStore();
+const problemCount = (item: NavItem) =>
+  item.name === 'problems' && problems.countFor === clusters.selected?.id
+    ? (problems.count ?? 0)
+    : 0;
 watch(
   () => [clusters.selected?.id, route.name] as const,
   ([id]) => {
     if (!id) return;
     void certsJobs.loadCerts(id).catch(() => undefined);
     void certsJobs.loadJobs(id).catch(() => undefined);
+    void problems.loadCount(id).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -366,6 +374,21 @@ async function signOut() {
                 >
                   <span class="sr-only">{{ $t('nav.problems', { n: badge(item) }) }}</span>
                   <span aria-hidden="true">{{ badge(item) }}</span>
+                </span>
+                <span
+                  v-else-if="problemCount(item) > 0"
+                  data-testid="nav-count"
+                  :class="[
+                    'flex items-center justify-center rounded-full font-mono text-12 text-text-muted tabular-nums',
+                    collapsed
+                      ? 'absolute -top-0.5 right-0.5 h-4 min-w-4 bg-surface-3 px-1 text-text'
+                      : 'ml-auto h-5 min-w-5 px-1.5',
+                  ]"
+                >
+                  <span class="sr-only">{{
+                    $t('nav.problemsOpen', { n: problemCount(item) }, problemCount(item))
+                  }}</span>
+                  <span aria-hidden="true">{{ problemCount(item) }}</span>
                 </span>
                 <span
                   v-else-if="listBadge(item)"
