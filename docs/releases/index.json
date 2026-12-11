@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.12.2",
+      "date": "2026-12-11",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "The live demo keeps its cause history",
+      "summary": "On the live demo, \"Has this happened before?\" stayed empty because the alert-worker didn't run in demo mode. The chart and the Compose file now give it demo mode too.",
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.12.1",
       "date": "2026-12-11",
       "kind": "feature",
