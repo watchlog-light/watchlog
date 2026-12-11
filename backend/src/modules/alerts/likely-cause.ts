@@ -241,11 +241,17 @@ export const KEEP_AFTER_MS = 30_000;
 export const KEEP_WITHIN_MS = 30 * 60_000;
 /** At most this many alerts a run, across orgs, the newest first. */
 export const KEEP_PER_RUN = 20;
+/**
+ * Its budget for each org's batch (ADR-281): no message waits on it, so it has longer than a
+ * message's 2 s; with that, a batch of several alerts doesn't come back late.
+ */
+export const KEEP_BUDGET_MS = 10_000;
 
 /**
  * Keeps the cause of firing alerts that have none a little after they fire: an alert whose
- * rule sends no message (no channel), or a quiet or silenced one. The same budget and the same
- * stored answer as a message's; nothing is sent. Never throws. Returns how many it asked about.
+ * rule sends no message (no channel), or a quiet or silenced one. The same stored answer as a
+ * message's, asked with `workOut` (the worker's is built with KEEP_BUDGET_MS); nothing is sent.
+ * Never throws. Returns how many it asked about.
  */
 export async function keepCauses(
   db: Database,

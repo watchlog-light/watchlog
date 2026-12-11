@@ -11,6 +11,7 @@ import { checkSecretKey, usePreviousSecretKey } from './lib/secrets.js';
 import { HttpClient } from './modules/alerts/channels.js';
 import { EgressPolicy } from './lib/egress.js';
 import {
+  KEEP_BUDGET_MS,
   KEEP_EVERY_MS,
   keepCauses,
   workerCauses,
@@ -230,13 +231,16 @@ const egressTasks: WorkerTask[] = egress
       },
     ]
   : [];
+const causesService = new CausesService();
+// The cause of an alert that sends no message: no one waits on it, so a longer budget (ADR-281).
+const keepWorkOut = workerCauses(reads, causesService, KEEP_BUDGET_MS);
 const channelDeps = {
   db: systemDb,
   secretKey: config.secretKey,
   http,
   settings: () => settings.alerting(),
   log,
-  causes: workerCauses(reads, new CausesService()),
+  causes: workerCauses(reads, causesService),
   // What changed around a firing alert (Pro): one line in its email (ADR-220).
   changes: workerChanges(reads),
   edition: config.edition,
@@ -285,7 +289,7 @@ const worker = new AlertWorker({
       everyMs: KEEP_EVERY_MS,
       run: async (now) => {
         if (cloud || config.demoMode || (await license.configured())) {
-          await keepCauses(systemDb, channelDeps.causes, log, now);
+          await keepCauses(systemDb, keepWorkOut, log, now);
         }
       },
     },

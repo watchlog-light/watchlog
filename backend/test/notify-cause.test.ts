@@ -19,6 +19,7 @@ import { deliverDue, type DeliveryDeps } from '../src/modules/alerts/delivery.js
 import type { EvaluatorLookup } from '../src/modules/alerts/engine.js';
 import {
   KEEP_AFTER_MS,
+  KEEP_BUDGET_MS,
   KEEP_WITHIN_MS,
   NOTIFY_BUDGET_MS,
   keepCauses,
@@ -580,6 +581,20 @@ describe('the cause of an alert that sends no message (ADR-279)', () => {
     // Once: the next run asks nothing.
     expect(await keepCauses(ctx.db, never, silentLog, fired + KEEP_AFTER_MS + 15_000)).toBe(0);
     expect(await ctx.db.selectFrom('notifications').select('id').execute()).toEqual([]);
+  });
+
+  it('asks with a longer budget than a message: nothing waits on it (ADR-281)', async () => {
+    const budgets: number[] = [];
+    const service = {
+      answers: async (_r: unknown, _o: string, jobs: unknown[], o: { budgetMs: number }) => {
+        budgets.push(o.budgetMs);
+        return jobs.map(() => undefined);
+      },
+    } as unknown as CausesService;
+    await workerCauses(ctx.app, service, KEEP_BUDGET_MS)('o', []);
+    await workerCauses(ctx.app, service)('o', []);
+    expect(budgets).toEqual([KEEP_BUDGET_MS, NOTIFY_BUDGET_MS]);
+    expect(KEEP_BUDGET_MS).toBeGreaterThan(NOTIFY_BUDGET_MS);
   });
 
   it('leaves old and resolved alerts alone; an answer that fails is kept as late', async () => {
