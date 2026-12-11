@@ -5430,3 +5430,106 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   words. If Anthropic gives written permission, or publishes the logo for connectors, the
   Claude button can take Anthropic's file without other changes. The panel part ships in the
   next patch release.
+
+## ADR-278: Probable cause, drawn as a chain of circles; the Problems page
+
+- Date: 2026-12-11 · Status: accepted (amends ADR-148's panel, ADR-156's Needs-attention line
+  and ADR-230's navigation)
+- Context: The owner's redesign of the probable-cause panel, the Problems page and the
+  landing page asks for one visual language: the sentence is the answer, and the evidence is a
+  chain you can read at a glance. The panel had a chip, a numbered list and a closed "What we
+  checked". There was no page listing every open problem with its cause: the overview shows
+  six, and MCP's `get_problems` had no screen of its own.
+- Decision:
+  - **The panel** (`CausePanel`, `CauseChain`, `CauseCheckStrip`): the sentence is the headline,
+    large and bold, with no box. The chain is a row of circles joined by lines, the symptom
+    first and where it starts last. Each circle holds one lucide icon for the kind of thing it
+    is (a failing connection, a workload or container, a node or host, a change, a memory or
+    CPU limit, a release, an application, a DNS lookup, and so on; `lib/cause-chain.ts` maps
+    step codes and object kinds), never a bare number or word. Under each: the name in mono,
+    the fact, the time and "Open …". The symptom takes the alert's tint, the steps between are
+    dashed neutral, and where it starts is solid info with "Where it starts". A failing
+    connection's line is dashed critical with a small ✕, and the line into the root ends in
+    info. Possible causes are dashed warning circles side by side as equals. No clear cause is
+    the symptom and a neutral "N checks" circle. "Was likely" is the same row toned down.
+    Beside a likely cause, weaker ones are one quiet "Also possible" line each (the designs
+    leave them out; the data stays).
+  - **What we checked** is always in view: a strip of small round status icons with short
+    labels (explains: info; a lead: warning; fine: ok; couldn't run or doesn't apply: neutral).
+    "Show what each found" opens the full list. It is open at first when no cause is clear.
+  - **Layout:** container queries, not the viewport, because the panel also sits in narrow
+    drawers. Below a 42 rem container the chain runs down the page, each circle with its words
+    beside it; nothing scrolls sideways at 320 px. `compact` (the service map's edge panel)
+    stays the sentence and a short numbered list. Existing tokens and classes only: no new
+    backgrounds, gradients, glows or shadows, dark and light alike.
+  - **The alert page:** the alert's chart moves into the panel's card, under the chain, with
+    the cause's markers. The separate chart card goes for alerts with a cause panel. The
+    header gets "Copy as text" and "Ask your AI", which shows the MCP call (`explain_alert` or
+    `explain_problem`). The timeline and the old Ask section stay, quieter: no card, one line
+    with the call. Silence stays in the page header, where it already was. With no clear cause
+    on a pod or a container, "Open its logs" goes to the page's logs (`#logs` scrolls to them).
+  - **Words:** the footer says "Fixed rules over data WatchLog already collects. The same facts
+    give the same answer." "No AI" leaves every product string and the docs. The cause phrase
+    in the sentence is not highlighted: the headline templates are plain strings shared with
+    the notifications (ADR-157), and marking a phrase would mean rewording all of them. The
+    two "We checked N things" templates get a singular form.
+  - **Server fleets:** a service's or process group's "Why is it restarting?" card takes the
+    same form: the sentence, the symptom circle joined to its cause (release, memory, a
+    dependency, the CPU limit) or to the checks circle, and the five checks as a strip.
+  - **The Problems page** (`/problems`): first under Investigate, with Alerts moved there from
+    the end group right under it, as the design shows; Settings stays after the divider. The
+    sidebar shows the open count, quiet and neutral, from `GET /problems?causes=0`: database
+    reads and the few metric queries the problems need, no cause work, read again after 30 s.
+    The page: "N things are broken. WatchLog knows why for M.", a thin three-part bar with a
+    legend, then "Knows why", "Leads to check" and "No clear cause", each hidden when empty.
+    A problem whose cause wasn't worked out in time goes with no clear cause. Each row: the
+    small chain, the sentence (the row's link to the alert or the object), the title with its
+    object and cluster, how long. A calm empty state. The overview's Needs attention uses the
+    same small chain instead of the chips.
+  - **`GET /problems?cluster=`** (not public, as the overview): the list the overview's
+    `problems` gives, from the same reads (`overview/problems-input.ts`, shared by both
+    routes so they can't drift), with the same causes (`causes.summaries`, the first 20
+    within 2 s). Each problem gains `causeChain` (only with a likely cause), `causeHeadline`,
+    `causeAbout` and `causeChecked`; a possible cause's `where` gains `kind`. All clusters'
+    rows don't carry the four new fields. The overview couldn't serve the page: it is heavy
+    (series, events, nodes) and had no chain.
+- Consequences: one picture of a cause everywhere: the alert, the Problems page, Needs
+  attention, the server card and the site. Tests pin the circles' tones, icons and line kinds
+  rather than text. The demo counts `GET /problems` among its metric routes (its rate limit
+  and cache).
+
+## ADR-279: "Has this happened before?": 30 days of resolved causes (Pro)
+
+- Date: 2026-12-11 · Status: accepted
+- Context: The Problems page shows what is broken now. Whether a cause keeps coming back (the
+  same container OOM-killed nine times this month) needs the causes of problems that are
+  gone, which WatchLog didn't keep: `alert_states` holds an alert's likely cause only while
+  its history lasts, and nothing groups them.
+- Decision:
+  - **Storage** (`ee/`, migration `cause_history`): one row per alert that resolved with a
+    likely cause (`alert_states.cause->'likely'`), written once when it resolves and kept 30
+    days whatever the alert retention is. Columns: the rule and code, the cause's facts, the
+    headline, the subject and the name it names, when it started and resolved, and
+    `cause_key`. A tenant table with Row-Level Security, cascading with its org and cluster.
+  - **The writer** runs in the alert-worker (the ee `worker` hook): every 60 s it copies the
+    alerts resolved since its last run (minus 10 minutes, so none is missed), in batches, and
+    hourly drops rows older than 30 days. The first run fills the last 30 days. It writes in
+    Cloud (every org, so a Free org that upgrades sees its month at once), on the demo, and
+    self-hosted with a licence listing `pro`.
+  - **Same cause:** `cause_key` = `<rule>|<the object the headline names>|<its target>`.
+    Only likely causes count: possible ones are leads, not causes. Object problems that never
+    became an alert aren't kept: they have no row that resolves.
+  - **`GET /cause-history?cluster=`**: the causes that came back (two or more times in 30
+    days), the most frequent first, at most 20, each with its count, its last time, every
+    occurrence's start (at most 60) and whether one is open. Pro gets the list. Cloud Free
+    gets `{access: "locked", days, recurring}`, only the count: no row, name or sentence
+    leaves the server. Self-hosted without `pro` gets the licence gate's own answer (404 as if
+    absent, 403 when the licence ended), and the page shows one quiet line.
+  - **The section**, under the Problems page's groups: one row per recurring cause with its
+    rule's icon in a circle, the name and the cause's line, "N times in the last 30 days ·
+    last at …", and a 30-day line with a dot per time. Cloud Free: placeholder rows under a
+    blur, a lock, "See which causes keep coming back", one line, the count, "Upgrade to Pro"
+    (Plan & billing) and "Compare plans" (the pricing page). Community: "Which causes keep
+    coming back is part of Pro."
+- Consequences: a small table, one row per resolved alert with a cause, bounded by 30 days.
+  The plans and the site's pricing list it under Pro. MCP has no tool for it yet.

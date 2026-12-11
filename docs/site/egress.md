@@ -50,7 +50,7 @@ re-created container keeps its history. Any other container is its name on its h
 
 ## The Egress page
 
-**Egress** is in the navigation of every cluster and fleet, between Service Map and Alerts,
+**Egress** is in the navigation of every cluster and fleet, under Investigate,
 with "N new" beside it when destinations were first seen in the last 24 hours.
 
 The page starts with "What acme-prod talks to on the internet", how many days of traffic it

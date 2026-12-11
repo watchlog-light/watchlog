@@ -205,7 +205,10 @@ Every Server fleet has these default rules, which you can tune or turn off in **
 
 A workload's page answers **why**: likely the release (its executable changed just before
 the first crash), memory (OOM-killed at its limit, or the server ran low), a dependency whose
-connections fail, or its CPU limit, with what was checked.
+connections fail, or its CPU limit, with what was checked. It is drawn as everywhere else: the
+sentence, the symptom joined to its cause, and the five checks as a strip. The fleet's
+[Problems page](probable-cause.md#the-problems-page) lists every open problem of its services,
+process groups and containers with its cause.
 
 ## Logs on demand
 

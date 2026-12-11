@@ -1,6 +1,6 @@
 ---
 title: Probable cause
-description: How WatchLog names the likely cause of an alert or a problem on Kubernetes, Docker and Linux servers, the twelve rules it uses, and where the answer shows up.
+description: How WatchLog names the likely cause of an alert or a problem on Kubernetes, Docker and Linux servers, the twelve rules it uses, where the answer shows up, and the Problems page that lists every open problem with its cause.
 ---
 
 # Probable cause
@@ -23,8 +23,8 @@ uses only what WatchLog already collects: the state of pods, containers and node
 and restarts, the metrics, the change markers (rollouts, image changes, scaling), the service
 map's connections and HTTP calls, DNS lookups, and the findings of monitored applications.
 
-**No AI and no scores.** The answer comes from fixed rules over that data. The same data gives the
-same answer, and every step names the fact it rests on.
+**Fixed rules, the same answer.** The answer comes from fixed rules over that data. The same facts
+give the same answer, there are no scores, and every step names the fact it rests on.
 
 ## Likely, Possible, No clear cause
 
@@ -40,6 +40,33 @@ A cause always adds a fact the problem doesn't already state. A container that e
 stays stopped, or a pod with one exit that runs again, is "No clear cause": the exit is the
 problem itself. A restart caused by a node's or a host's reboot, or by the Docker daemon's
 restart, is not a crash: the node or host is the cause.
+
+## How the answer looks
+
+The sentence comes first, large: it is the answer. Under it, the evidence chain is a row of
+circles joined by lines, the symptom first and where it starts last. Each circle holds an icon
+for the kind of thing it is (a failing connection, a workload or container, a node or host, a
+change, a memory or CPU limit, a release, an application, a DNS lookup), and under it its name,
+the fact, the time and a link to open it. The word on each line says how one leads to the next:
+_calls_, _because_, _consumed by_, _looks up_, _after_.
+
+- **Likely:** the symptom in the alert's colour, the steps between dashed, and where it starts
+  solid blue, marked "Where it starts". A failing connection's line is dashed red with a small ✕.
+- **Possible:** the symptom and the possible causes side by side as equals, each a dashed amber
+  circle. None is drawn as the answer.
+- **No clear cause:** the symptom and one grey circle with how many checks ran. On a pod or
+  container, "Open its logs" goes to its logs.
+- **Was likely** (a resolved alert): the same row, toned down, with when it resolved.
+
+Beside a likely cause, a weaker one is listed under the chain as **Also possible**.
+
+**What we checked** is always in view: a strip of small round icons, one per check (explains it:
+blue; a lead: amber; fine: green; couldn't run or doesn't apply: grey). **Show what each found**
+opens the full list. On a phone the chain runs down the page instead of across.
+
+On the alert page the alert's chart sits in the same card, under the chain, with the cause's
+moments marked on it. **Ask your AI** in the card's header shows the MCP call that gives the same
+answer (`explain_alert` or `explain_problem`).
 
 ## The rules
 
@@ -67,11 +94,17 @@ off, the answer says so, and those rules can't run.
 
 ## Where you see it
 
-- **Alert detail:** the panel above the chart, the cause's moments marked on the chart.
-- **Overview, Needs attention:** one line under each problem: the chip and the sentence.
-- **Pods, workloads, Docker containers and Compose services:** the panel on their pages when they
+- **Problems:** every open problem of the cluster or fleet, grouped by how sure the cause is (see
+  [the Problems page](#the-problems-page) below).
+- **Alert detail:** the card at the top: the sentence, the chain, the alert's chart under it and
+  what was checked.
+- **Overview, Needs attention:** under each problem, the small chain and the sentence.
+- **Pods, workloads, Docker containers and Compose services:** the card on their pages when they
   have a problem.
-- **Service map:** the panel for a failing or slow connection, in the side panel.
+- **Server fleets:** on a service's or process group's page, "Why is it restarting?" in the same
+  form: the sentence, the symptom joined to its cause, and the five checks.
+- **Service map:** for a failing or slow connection, in the side panel, as the sentence and a
+  short list of the steps.
 - **Applications:** beside a finding.
 - **What changed** (Pro): under the list of what left its usual range, for the alert or the first
   workload or container that moved ([What changed](what-changed.md)).
@@ -80,6 +113,41 @@ off, the answer says so, and those rules can't run.
 
 Times in the sentences are in your browser's time zone in the dashboard and in UTC in alert
 messages. A moment on another day carries its date ("restarted at Nov 10, 10:33").
+
+## The Problems page
+
+**Problems** is the first item under **Investigate** in the sidebar, with the number of open
+problems beside it. It lists the same problems as the overview's Needs attention and the MCP
+tool `get_problems`, each with its cause, for a Kubernetes cluster or a Server fleet (its
+systemd services, process groups and containers alike).
+
+The page opens with one sentence: "5 things are broken. WatchLog knows why for 3." A thin bar in
+three parts shows the split, with a legend. Then three groups, each hidden when it is empty:
+
+| Group              | What is in it                                                            |
+| ------------------ | ------------------------------------------------------------------------ |
+| **Knows why**      | One cause, with a complete chain of evidence                             |
+| **Leads to check** | Possible causes, as strong as each other                                 |
+| **No clear cause** | What was checked, to start from; also a cause not worked out in time yet |
+
+Each row shows the cause as a small chain of circles, the cause's sentence, the alert or problem
+with its object and cluster, and how long it has been open. A click opens the alert, or the
+object's page when no alert covers it. With nothing broken the page says so, calmly. The page
+refreshes every 30 seconds.
+
+## Has this happened before? (Pro)
+
+Under the problems, Pro lists which causes came back in the last 30 days, resolved ones included:
+one row per cause, with its sentence, "N times in the last 30 days · last at …", and a 30-day line
+with a dot for each time. It tells a one-off from a pattern.
+
+WatchLog keeps one row for each alert that resolved with a likely cause, for 30 days, whatever the
+alert history's retention is. Two rows are the same cause when the rule, the object it names and
+its target match.
+
+On Cloud Free the section shows only how many causes came back, over blurred example rows, with
+**Upgrade to Pro**; the causes themselves never leave the server. A self-hosted install without a
+Pro licence shows one line saying it is part of Pro.
 
 ## In alert messages
 

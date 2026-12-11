@@ -39,10 +39,11 @@ Then add an alert channel (Slack, Telegram or email) and open the dashboard. Eve
 | Users                                | 1          | Up to 10                                                                                                                |
 | Applications monitored               | 10         | Unlimited                                                                                                               |
 | What changed and anomaly alerts      |            | ✓                                                                                                                       |
+| Has this happened before?            |            | ✓                                                                                                                       |
 | Support                              |            | Email, within 2 business days                                                                                           |
 | Price                                | Free       | $3 per node or server a month, $15 minimum (the first 5); annual: $30 per node a year (2 months free), at least 5 nodes |
 
-Every monitoring feature is in both plans. Pro adds [What changed](what-changed.md): anomaly detection that learns each metric's usual week, lists what left its range first when something breaks, and raises anomaly alerts; and [All clusters and fleets](all-clusters.md): every cluster and Server fleet on one page, with what needs attention anywhere. SLO reports are **coming to Pro**; they are not built yet.
+Every monitoring feature is in both plans. Pro adds [What changed](what-changed.md): anomaly detection that learns each metric's usual week, lists what left its range first when something breaks, and raises anomaly alerts; [All clusters and fleets](all-clusters.md): every cluster and Server fleet on one page, with what needs attention anywhere; and [Has this happened before?](probable-cause.md#has-this-happened-before-pro) on the Problems page: which causes came back in the last 30 days. SLO reports are **coming to Pro**; they are not built yet.
 
 **When you reach a limit,** nothing that already works stops:
 
