@@ -4,7 +4,7 @@
 // (a crash-looping pod on Kubernetes, an exited container on Docker); alarms, unacked
 // messages; the plugin check with its command; the list; the default rule firing; the
 // application's likely cause on both platforms (ADR-148).
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { lookupEvaluator } from '../src/modules/alerts/rules.js';
@@ -39,7 +39,10 @@ beforeEach(async () => {
   ctx = await createTestContext();
   cookie = await setupAdmin(ctx.app);
 });
-afterEach(() => closeTestContext(ctx));
+afterEach(() => {
+  vi.useRealTimers();
+  return closeTestContext(ctx);
+});
 afterAll(async () => {
   await fetch(
     `${TEST_VM_URL}/api/v1/admin/tsdb/delete_series?match[]=${encodeURIComponent(`{run="${RUN}"}`)}`,
@@ -366,6 +369,10 @@ describe('the RabbitMQ page', () => {
     ]);
     await fetch(`${TEST_VM_URL}/internal/force_flush`);
 
+    // The page and the queue's drawer are separate requests, each at its own now: one clock,
+    // so a chart step that ends between them can't give the two shares different windows
+    // (CI on 1.12.3: 0.99917 against 0.99905).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.id).toBe('rabbitmq');
     // 1.1.0: Overview, Queues, Clients, Nodes, Alerts (the queue's page has its own address).

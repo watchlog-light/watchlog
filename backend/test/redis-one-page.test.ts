@@ -4,7 +4,7 @@
 // collector's series; one source per number (the hero's numbers are the chart's lines at their
 // end; the hero, the causes, the rows and the prefix's drawer say the same cause with the same
 // share); broken on Kubernetes, calm on a server.
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   TEST_VM_URL,
@@ -35,7 +35,10 @@ beforeEach(async () => {
   ctx = await createTestContext();
   cookie = await setupAdmin(ctx.app);
 });
-afterEach(() => closeTestContext(ctx));
+afterEach(() => {
+  vi.useRealTimers();
+  return closeTestContext(ctx);
+});
 afterAll(async () => {
   await fetch(
     `${TEST_VM_URL}/api/v1/admin/tsdb/delete_series?match[]=${encodeURIComponent(`{run="${RUN}"}`)}`,
@@ -193,6 +196,9 @@ describe('the Redis page on one scroll', () => {
     await status(k8s.token, '', id);
     await seed(k8s.id, id, true);
 
+    // The page and the prefix's drawer are separate requests, each at its own now: one clock,
+    // so a chart step that ends between them can't give the two shares different windows.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     const detail = (await api('GET', `/applications/${id}`)).json();
     expect(detail.page.onePage).toBe(true);
     const panels = await panelsOf(id);
