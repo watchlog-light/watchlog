@@ -13,3 +13,12 @@ describe('the network module', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
+
+describe('the cause history module', () => {
+  it('is in the entry, behind the pro feature, with its alert-worker hook', async () => {
+    const { modules } = await import('../src/index.js');
+    const m = modules.find((x) => x.name === 'cause-history');
+    expect(m?.feature).toBe('pro');
+    expect(typeof m?.worker).toBe('function');
+  });
+});
