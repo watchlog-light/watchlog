@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.12.4",
+      "date": "2026-12-11",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "No alert's cause comes back too late for the history",
+      "summary": "Keeping the cause of an alert that sends no message now has 10 seconds instead of a message's 2, so a batch of alerts no longer loses some of them. Messages keep their 2 seconds.",
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.12.3",
       "date": "2026-12-11",
       "kind": "fix",
