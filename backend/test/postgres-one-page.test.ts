@@ -4,7 +4,7 @@
 // pairs), then the whole page from series and the collector's status: a lock held by an idle
 // transaction on Kubernetes (the hero, the causes and the drawers name the same holder with the
 // same numbers), the same database on a server, and a calm one.
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
@@ -311,7 +311,10 @@ beforeEach(async () => {
   ctx = await createTestContext();
   cookie = await setupAdmin(ctx.app);
 });
-afterEach(() => closeTestContext(ctx));
+afterEach(() => {
+  vi.useRealTimers();
+  return closeTestContext(ctx);
+});
 afterAll(async () => {
   await fetch(
     `${TEST_VM_URL}/api/v1/admin/tsdb/delete_series?match[]=${encodeURIComponent(`{run="${RUN}"}`)}`,
@@ -627,6 +630,10 @@ describe('the PostgreSQL page on one scroll', () => {
       ])
       .execute();
 
+    // The page and the drawers are separate requests, each at its own now: one clock, so a
+    // chart step that ends between them can't give the row and the drawer different windows
+    // (CI on 1.12.1: 0.6361 against 0.6028).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.onePage).toBe(true);
     const page = await panels(id, 'tab=page');
