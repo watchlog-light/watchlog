@@ -1,6 +1,10 @@
 {
   "unpublished": [
     {
+      "version": "1.12.0",
+      "reason": "Tagged, never published: Go security fixes published that day failed the agent's vulnerability check, so CI failed. 1.12.1 is the same release."
+    },
+    {
       "version": "1.11.0",
       "reason": "Tagged, never published: a test still expected the MCP egress tool's old \"Docker fleet\" wording, so CI failed. 1.11.1 is the same release."
     },
@@ -35,7 +39,7 @@
   ],
   "releases": [
     {
-      "version": "1.12.0",
+      "version": "1.12.1",
       "date": "2026-12-11",
       "kind": "feature",
       "categories": ["Platform", "Servers"],
