@@ -10,7 +10,12 @@ import { createDb, describeDbError, waitForDatabase } from './db/index.js';
 import { checkSecretKey, usePreviousSecretKey } from './lib/secrets.js';
 import { HttpClient } from './modules/alerts/channels.js';
 import { EgressPolicy } from './lib/egress.js';
-import { workerCauses, workerChanges } from './modules/alerts/likely-cause.js';
+import {
+  KEEP_EVERY_MS,
+  keepCauses,
+  workerCauses,
+  workerChanges,
+} from './modules/alerts/likely-cause.js';
 import { CausesService } from './modules/causes/likely.js';
 import { SetupState } from './modules/setup/service.js';
 import { deliverDue } from './modules/alerts/delivery.js';
@@ -273,6 +278,17 @@ const worker = new AlertWorker({
   retentionDays: config.alertRetentionDays,
   tasks: [
     { name: 'deliver', everyMs: 2_000, run: (now) => deliverDue(channelDeps, now) },
+    // The cause of an alert that sends no message, kept for "Has this happened before?"
+    // (ADR-279): only where the history is read (Cloud, the demo, a licence key).
+    {
+      name: 'keep-causes',
+      everyMs: KEEP_EVERY_MS,
+      run: async (now) => {
+        if (cloud || config.demoMode || (await license.configured())) {
+          await keepCauses(systemDb, channelDeps.causes, log, now);
+        }
+      },
+    },
     // The weekly summary (quiet alerts): Mondays 09:00–09:59 UTC, once per week and channel.
     {
       name: 'weekly-summary',

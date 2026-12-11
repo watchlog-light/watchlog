@@ -5,7 +5,9 @@
 // when it fired. A likely cause adds one line to the message ("Likely cause: …"), and the
 // webhook an object; possible, none and an answer not ready in time add nothing, and the
 // message is never held back for it. The resolve message says "Was likely: …" from the same
-// stored answer, so it repeats what the firing message said.
+// stored answer, so it repeats what the firing message said. An alert that sends no message
+// (no channel, quiet, silenced) gets its cause kept too, a little after it fires
+// (`keepCauses`), so "Has this happened before?" (ADR-279) has every alert's cause.
 import type { FastifyInstance } from 'fastify';
 import type { Selectable } from 'kysely';
 import { headlineText } from '@watchlog/cause-words';
@@ -20,7 +22,7 @@ import {
   type CausesService,
   type ListJob,
 } from '../causes/likely.js';
-import type { Facts, Sentence } from '../causes/types.js';
+import type { Facts, Platform, Sentence } from '../causes/types.js';
 import { ApiReader } from '../mcp/reader.js';
 import type { MessagePayload } from './outbox.js';
 import { changeLine } from './text.js';
@@ -161,6 +163,126 @@ export interface CauseLog {
   warn(obj: object, msg: string): void;
 }
 
+/** Alerts to work out, by org. */
+type Wanted = Map<string, { orgId: string; jobs: ListJob[] }>;
+
+/**
+ * Works out each org's alerts within the budget (orgs side by side) and keeps each answer
+ * with its alert. The first answer kept stays: two workers, or a message and `keepCauses`,
+ * agree.
+ */
+async function workOutAndKeep(
+  db: Database,
+  workOut: WorkOut,
+  wanted: Wanted,
+  log: CauseLog,
+  now: number,
+  changesOut?: ChangesOut,
+): Promise<void> {
+  await Promise.all(
+    [...wanted.values()].map(async ({ orgId, jobs }) => {
+      const began = Date.now();
+      // What changed around each alert (Pro), side by side with the cause, same budget.
+      const changesP = changesOut
+        ? Promise.all(
+            jobs.map((j) =>
+              changesOut(orgId, j.cluster.id, (j.subject as { id: string }).id).catch(() => null),
+            ),
+          )
+        : Promise.resolve(jobs.map(() => null));
+      const [answers, changes] = await Promise.all([
+        workOut(orgId, jobs).catch((err: Error) => {
+          log.warn({ err: err.message }, 'likely causes could not be worked out');
+          return jobs.map(() => undefined);
+        }),
+        changesP,
+      ]);
+      const ms = Date.now() - began;
+      await Promise.all(
+        jobs.map(async (j, i) => {
+          const a = answers[i];
+          const likely = a && notifyCause(a);
+          const changed = changes[i];
+          const stored: StoredCause = {
+            state: a ? a.state : 'late',
+            ms,
+            ...(likely ? { likely } : {}),
+            ...(changed ? { changed } : {}),
+          };
+          const id = (j.subject as { id: string }).id;
+          // The first answer kept stays: two workers sending to two channels agree.
+          await db
+            .updateTable('alert_states')
+            .set({ cause: JSON.stringify(stored), cause_at: new Date(now) })
+            .where('id', '=', id)
+            .where('cause_at', 'is', null)
+            .execute();
+        }),
+      );
+      log.info(
+        {
+          org: orgId,
+          alerts: jobs.length,
+          likely: answers.filter((a) => a?.state === 'likely').length,
+          late: answers.filter((a) => !a).length,
+          ms,
+        },
+        'likely causes worked out for firing alerts',
+      );
+    }),
+  );
+}
+
+/** `keepCauses` runs this often in the alert worker. */
+export const KEEP_EVERY_MS = 15_000;
+/** It leaves an alert alone this long after it fires, so its first message works it out. */
+export const KEEP_AFTER_MS = 30_000;
+/** Alerts that fired longer ago keep none: no work on old alerts after an upgrade. */
+export const KEEP_WITHIN_MS = 30 * 60_000;
+/** At most this many alerts a run, across orgs, the newest first. */
+export const KEEP_PER_RUN = 20;
+
+/**
+ * Keeps the cause of firing alerts that have none a little after they fire: an alert whose
+ * rule sends no message (no channel), or a quiet or silenced one. The same budget and the same
+ * stored answer as a message's; nothing is sent. Never throws. Returns how many it asked about.
+ */
+export async function keepCauses(
+  db: Database,
+  workOut: WorkOut,
+  log: CauseLog,
+  now = Date.now(),
+): Promise<number> {
+  try {
+    const rows = await db
+      .selectFrom('alert_states as a')
+      .innerJoin('clusters as c', 'c.id', 'a.cluster_id')
+      .select(['a.id', 'a.org_id', 'c.id as clusterId', 'c.name as clusterName', 'c.kind as kind'])
+      .where('a.state', '=', 'firing')
+      .where('a.cause_at', 'is', null)
+      .where('a.fired_at', '<=', new Date(now - KEEP_AFTER_MS))
+      .where('a.fired_at', '>=', new Date(now - KEEP_WITHIN_MS))
+      .orderBy('a.fired_at', 'desc')
+      .limit(KEEP_PER_RUN)
+      .execute();
+    if (!rows.length) return 0;
+    const wanted: Wanted = new Map();
+    for (const r of rows) {
+      const w = wanted.get(r.org_id) ?? { orgId: r.org_id, jobs: [] };
+      w.jobs.push({
+        cluster: { id: r.clusterId, name: r.clusterName, kind: r.kind as Platform },
+        subject: { kind: 'alert', id: r.id },
+      });
+      wanted.set(r.org_id, w);
+    }
+    await workOutAndKeep(db, workOut, wanted, log, now);
+    return rows.length;
+  } catch (err) {
+    log.warn({ err: (err as Error).message }, 'likely causes could not be kept');
+    return 0;
+  }
+}
+
 /**
  * Before claimed messages are sent: works out the cause of each alert that fires in them and
  * has none yet (each org within the budget, orgs side by side), keeps it with the alert, and
@@ -188,7 +310,7 @@ export async function attachCauses(
     const byId = new Map(states.map((s) => [s.id, s]));
 
     // Work out what's missing: alerts firing now, in a message that fires.
-    const wanted = new Map<string, { orgId: string; jobs: ListJob[] }>();
+    const wanted: Wanted = new Map();
     for (const r of carrying.filter((x) => WORKS_OUT.has(x.kind))) {
       const p = payloadOf(r);
       for (const it of p.items) {
@@ -204,58 +326,7 @@ export async function attachCauses(
         wanted.set(s.org_id, w);
       }
     }
-    await Promise.all(
-      [...wanted.values()].map(async ({ orgId, jobs }) => {
-        const began = Date.now();
-        // What changed around each alert (Pro), side by side with the cause, same budget.
-        const changesP = changesOut
-          ? Promise.all(
-              jobs.map((j) =>
-                changesOut(orgId, j.cluster.id, (j.subject as { id: string }).id).catch(() => null),
-              ),
-            )
-          : Promise.resolve(jobs.map(() => null));
-        const [answers, changes] = await Promise.all([
-          workOut(orgId, jobs).catch((err: Error) => {
-            log.warn({ err: err.message }, 'likely causes could not be worked out');
-            return jobs.map(() => undefined);
-          }),
-          changesP,
-        ]);
-        const ms = Date.now() - began;
-        await Promise.all(
-          jobs.map(async (j, i) => {
-            const a = answers[i];
-            const likely = a && notifyCause(a);
-            const changed = changes[i];
-            const stored: StoredCause = {
-              state: a ? a.state : 'late',
-              ms,
-              ...(likely ? { likely } : {}),
-              ...(changed ? { changed } : {}),
-            };
-            const id = (j.subject as { id: string }).id;
-            // The first answer kept stays: two workers sending to two channels agree.
-            await db
-              .updateTable('alert_states')
-              .set({ cause: JSON.stringify(stored), cause_at: new Date(now) })
-              .where('id', '=', id)
-              .where('cause_at', 'is', null)
-              .execute();
-          }),
-        );
-        log.info(
-          {
-            org: orgId,
-            alerts: jobs.length,
-            likely: answers.filter((a) => a?.state === 'likely').length,
-            late: answers.filter((a) => !a).length,
-            ms,
-          },
-          'likely causes worked out for firing alerts',
-        );
-      }),
-    );
+    await workOutAndKeep(db, workOut, wanted, log, now, changesOut);
 
     // Put what is kept on each message's items.
     const kept = await db

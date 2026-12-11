@@ -18,7 +18,10 @@ import {
 import { deliverDue, type DeliveryDeps } from '../src/modules/alerts/delivery.js';
 import type { EvaluatorLookup } from '../src/modules/alerts/engine.js';
 import {
+  KEEP_AFTER_MS,
+  KEEP_WITHIN_MS,
   NOTIFY_BUDGET_MS,
+  keepCauses,
   notifyCause,
   workerCauses,
   type StoredCause,
@@ -506,6 +509,101 @@ describe('delivery with the likely cause (ADR-157)', () => {
       ['resolved', true],
       ['resolved', true],
     ]);
+  });
+});
+
+describe('the cause of an alert that sends no message (ADR-279)', () => {
+  beforeEach(async () => {
+    ctx = await createTestContext();
+  });
+  afterEach(() => closeTestContext(ctx));
+
+  /** One alert that fires on a fake clock; its rule has no channel, so no message goes out. */
+  async function firing(kind: 'kubernetes' | 'server') {
+    const { orgId } = await createOrgCluster(ctx.db, kind);
+    await insertRule(ctx.db, orgId, { name: 'Connections failing', severity: 'critical' });
+    const lookup: EvaluatorLookup = () => ({
+      kinds: [kind],
+      evaluate: async () => [
+        {
+          fingerprint: 'edge:web>api',
+          severity: 'critical',
+          labels: (kind === 'kubernetes'
+            ? { namespace: 'causes-e2e', workload: 'web', workload_kind: 'Deployment' }
+            : { node: 'docker-01', container: 'causes-e2e-web-1' }) as Record<string, string>,
+          details: { summary: 'web cannot reach api' },
+        },
+      ],
+    });
+    const clock = { now: Date.now() - 10 * 60_000 };
+    const worker = testWorker(ctx.db, clock, lookup);
+    await worker.runCycle();
+    clock.now += 30_000;
+    await worker.runCycle();
+    await worker.stop();
+    const state = await ctx.db.selectFrom('alert_states').selectAll().executeTakeFirstOrThrow();
+    expect(state.state).toBe('firing');
+    expect(state.cause_at).toBeNull();
+    return { orgId, state, fired: new Date(state.fired_at!).getTime() };
+  }
+  const kept = async (id: string) =>
+    (
+      await ctx.db
+        .selectFrom('alert_states')
+        .select('cause')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow()
+    ).cause as unknown as StoredCause | null;
+  const never: WorkOut = async () => {
+    throw new Error('asked');
+  };
+
+  it.each<[RecordingName, 'kubernetes' | 'server']>([
+    ['kube-dependency-down', 'kubernetes'],
+    ['docker-dependency-down', 'server'],
+  ])('%s: kept once, a little after it fires, and nothing is sent', async (name, kind) => {
+    const answer = await recorded(name);
+    const { orgId, state, fired } = await firing(kind);
+    const asked: string[] = [];
+    const workOut: WorkOut = async (o, jobs) => {
+      asked.push(...jobs.map((j) => `${o}:${j.cluster.kind}:${JSON.stringify(j.subject)}`));
+      return jobs.map(() => answer);
+    };
+    // Too soon: a message, if the rule had a channel, would work it out first.
+    expect(await keepCauses(ctx.db, workOut, silentLog, fired + KEEP_AFTER_MS - 1_000)).toBe(0);
+    expect(await keepCauses(ctx.db, workOut, silentLog, fired + KEEP_AFTER_MS)).toBe(1);
+    expect(asked).toEqual([`${orgId}:${kind}:${JSON.stringify({ kind: 'alert', id: state.id })}`]);
+    expect(await kept(state.id)).toMatchObject({
+      state: 'likely',
+      likely: { text: headlineText(answer.headline, { utc: true }) },
+    });
+    // Once: the next run asks nothing.
+    expect(await keepCauses(ctx.db, never, silentLog, fired + KEEP_AFTER_MS + 15_000)).toBe(0);
+    expect(await ctx.db.selectFrom('notifications').select('id').execute()).toEqual([]);
+  });
+
+  it('leaves old and resolved alerts alone; an answer that fails is kept as late', async () => {
+    const { state, fired } = await firing('kubernetes');
+    // Fired more than 30 minutes ago: no work on old alerts after an upgrade.
+    expect(await keepCauses(ctx.db, never, silentLog, fired + KEEP_WITHIN_MS + 1_000)).toBe(0);
+    await ctx.db
+      .updateTable('alert_states')
+      .set({ state: 'resolved', resolved_at: new Date(fired + 60_000) })
+      .where('id', '=', state.id)
+      .execute();
+    expect(await keepCauses(ctx.db, never, silentLog, fired + KEEP_AFTER_MS)).toBe(0);
+    await ctx.db
+      .updateTable('alert_states')
+      .set({ state: 'firing', resolved_at: null })
+      .where('id', '=', state.id)
+      .execute();
+    // It never throws: the failed answer is kept as late, and not asked again.
+    const failing: WorkOut = async () => {
+      throw new Error('down');
+    };
+    expect(await keepCauses(ctx.db, failing, silentLog, fired + KEEP_AFTER_MS)).toBe(1);
+    expect(await kept(state.id)).toMatchObject({ state: 'late' });
+    expect(await keepCauses(ctx.db, never, silentLog, fired + KEEP_AFTER_MS + 15_000)).toBe(0);
   });
 });
 
