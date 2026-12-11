@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.12.3",
+      "date": "2026-12-11",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Every alert's cause counts for \"Has this happened before?\"",
+      "summary": "The history counted only alerts that sent a message. The alert-worker now keeps the cause of every firing alert, with or without a channel, so the history fills for every organization.",
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.12.2",
       "date": "2026-12-11",
       "kind": "fix",
