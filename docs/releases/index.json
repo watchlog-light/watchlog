@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.12.5",
+      "date": "2026-12-13",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Self-hosted installs start with any database password",
+      "summary": "Docker Compose and the Helm chart give WatchLog the database password on its own instead of inside a URL, so a password with symbols needs no URL encoding. A DATABASE_URL that can't be read stops the start with one clear line.",
+      "docs": "install"
+    },
+    {
       "version": "1.12.4",
       "date": "2026-12-11",
       "kind": "fix",
