@@ -13,8 +13,9 @@
 // What the post takes from a note (ADR-283):
 //   - "## In short", when the note has it (every note from 1.12.4 on): its first sentence is the
 //     summary and its bullets are the list, whole; nothing else of the note is quoted. The
-//     list is headed "What's new" when the release has features, else "What we fixed". A line
-//     "Not announced" in it means no post at all: the script says so and sends nothing;
+//     list is headed "What's new" when the release has features, else "What we fixed". The
+//     comment <!-- telegram: skip --> in it means no post at all: the script says so and sends
+//     nothing. Being a comment, it shows neither on GitHub nor on the site's changelog;
 //   - without it (older notes): the title after "# WatchLog X.Y.Z:", then the first sentence of
 //     the paragraph under it; the first sentence of each top-level bullet of "What's new" (or
 //     "What ships", "Added"), or the fixes when there are none, then the changes, then the
@@ -41,8 +42,13 @@ const MAX_WAIT_SECONDS = 60;
 
 /** "## In short": at most this many bullets (ADR-283). */
 export const MAX_IN_SHORT = 4;
-/** A line of its own in "## In short" that keeps the release off the channel. */
-const NOT_ANNOUNCED = /^\s*(?:[-*+]\s+)?not announced\.?\s*$/i;
+/** The comment in "## In short" that keeps the release off the channel. */
+export const SKIP_MARKER = '<!-- telegram: skip -->';
+const SKIP = /^<!--\s*telegram\s*:\s*skip\s*-->$/i;
+/** What a skip comment becomes before the other comments go: a line no note can hold. */
+const SKIP_LINE = '\u0000telegram-skip\u0000';
+/** The visible marker it replaced (ADR-285), which no longer keeps a release off. */
+const OLD_MARKER = /^(?:[-*+]\s+)?not announced\.?$/i;
 
 /**
  * Bullets about our own work rather than the product, which an older note without "In short"
@@ -84,8 +90,10 @@ const kindOf = (heading) => {
  * stays inside its section.
  */
 export function parseNote(markdown) {
-  const lines = markdown.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
-  const note = { version: null, title: null, intro: [], sections: [] };
+  const lines = markdown
+    .replace(/<!--[\s\S]*?-->/g, (comment) => (SKIP.test(comment) ? `\n${SKIP_LINE}\n` : ''))
+    .split(/\r?\n/);
+  const note = { version: null, title: null, intro: [], sections: [], skipOutside: false };
   let blocks = note.intro;
   let open = null; // the paragraph or bullet that the next line may continue
   let nested = false; // inside a nested bullet, whose lines are skipped
@@ -121,8 +129,9 @@ export function parseNote(markdown) {
       continue;
     }
     const section = note.sections.at(-1);
-    if (section?.kind === 'short' && NOT_ANNOUNCED.test(line)) {
-      section.notAnnounced = true;
+    if (line === SKIP_LINE) {
+      if (section?.kind === 'short') section.notAnnounced = true;
+      else note.skipOutside = true;
       open = null;
       continue;
     }
@@ -321,8 +330,8 @@ function listOf(note) {
 }
 
 /**
- * The note's "## In short" (ADR-283), or null: its sentence, its bullets, whether it says "Not
- * announced", and the heading its list gets in the post.
+ * The note's "## In short" (ADR-283), or null: its sentence, its bullets, whether it holds the
+ * skip comment, and the heading its list gets in the post.
  */
 export function inShortOf(note) {
   const section = note.sections.find((s) => s.kind === 'short');
@@ -332,19 +341,28 @@ export function inShortOf(note) {
     sentence: lean(section.blocks.find((b) => b.type === 'paragraph')?.text ?? ''),
     bullets: bulletsOf(section.blocks),
     notAnnounced: Boolean(section.notAnnounced),
+    oldMarker: section.blocks.some((b) => OLD_MARKER.test(lean(b.text))),
     heading: has('feature') ? "What's new" : has('fix') ? 'What we fixed' : 'What we changed',
   };
 }
 
 /** What a note's "## In short" breaks of the convention (ADR-283), as sentences; [] when right. */
 export function inShortProblems(markdown) {
-  const short = inShortOf(parseNote(markdown));
+  const note = parseNote(markdown);
+  const short = inShortOf(note);
   if (!short) return ['no "## In short" section'];
   const out = [];
+  if (note.skipOutside) out.push(`${SKIP_MARKER} goes inside "## In short", or it skips nothing`);
+  if (short.oldMarker)
+    out.push(`a visible "Not announced" line no longer skips the post: write ${SKIP_MARKER}`);
   if (!short.sentence) out.push('"In short" starts with one plain sentence');
   else if (sentences(short.sentence).length > 1)
     out.push(`"In short" starts with one sentence, not ${sentences(short.sentence).length}`);
-  if (!short.notAnnounced && (short.bullets.length < 1 || short.bullets.length > MAX_IN_SHORT))
+  if (
+    !short.notAnnounced &&
+    !short.oldMarker &&
+    (short.bullets.length < 1 || short.bullets.length > MAX_IN_SHORT)
+  )
     out.push(`"In short" has 1 to ${MAX_IN_SHORT} bullets, not ${short.bullets.length}`);
   for (const b of short.bullets)
     if (isInternal(b)) out.push(`"In short" is for users, not our own work: ${lean(b)}`);
@@ -368,7 +386,7 @@ export const escapeHtml = (s) =>
  * and entities, what MAX_CHARS counts), the `buttons` row and the whole sendMessage `payload`;
  * `source` says whether it came from "In short" or the rest of the note. Bullets get shorter,
  * then the summary, until the post fits MAX_CHARS. `{ announced: false }` alone when "In short"
- * says "Not announced".
+ * holds the skip comment.
  */
 export function buildMessage(tag, markdown, { starButton = true, chatId } = {}) {
   if (!TAG.test(tag)) throw new Error(`not a release tag (vX.Y.Z): ${tag}`);
@@ -515,7 +533,7 @@ export async function main(
     chatId,
   });
   if (!message.announced) {
-    const why = `${tag} is not announced: its release note's "In short" says "Not announced". Nothing ${dryRun ? 'would be' : 'was'} sent.`;
+    const why = `${tag} is not announced: its release note's "In short" has ${SKIP_MARKER}. Nothing ${dryRun ? 'would be' : 'was'} sent.`;
     console.log(
       env.GITHUB_ACTIONS === 'true' ? `::notice title=Telegram announcement::${why}` : why,
     );

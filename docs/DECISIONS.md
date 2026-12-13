@@ -5611,7 +5611,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 
 ## ADR-283: Every release note starts with "In short", for users; it is the Telegram post
 
-- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13)
+- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13); the `Not announced` line is
+  amended by ADR-285
 - Context: ADR-282's post for 1.12.4 said "No alert's cause comes back too late for the
   history." and listed a fix to our own tests. The notes are written for people who run
   WatchLog and want the detail; the channel's readers want what changed for them. A script
@@ -5681,3 +5682,17 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   starts the Compose kit with `Ab/c#d?e%25f@g:h+i` and waits for `/api/v1/health`
   (`deploy/test/acceptance/compose-password.sh`), and checks the old spliced URL gives the
   one-line error.
+
+## ADR-285: A release is kept off Telegram by a comment, not a visible line
+
+- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13); amends ADR-283's `Not announced`
+- Context: ADR-283's `Not announced` line showed on the GitHub release and on the site's
+  changelog, where it means nothing to a reader.
+- Decision: the marker is the comment `<!-- telegram: skip -->` in `## In short` (spacing and
+  case are free). `scripts/release/telegram-notify.mjs` reads it before it drops a note's other
+  comments; `changelog.sh` and the site already drop comment lines, so no reader sees it.
+  It counts only inside In short: anywhere else, CI's check says where it goes. The visible
+  line no longer skips the post, and the check names the comment when a note still has it. No
+  note used the old line.
+- Consequences: same behaviour, invisible. `docs/dev/releasing.md`, the public CLAUDE.md and
+  the release workflow's comment say so.

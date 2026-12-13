@@ -482,8 +482,8 @@ jobs:
 
   # The release on the project's Telegram channel (ADR-282): a short post written from the
   # release's note by scripts/release/telegram-notify.mjs, once the GitHub release exists.
-  # Never for a dry run or any other tag with a "-"; a note whose "In short" says "Not
-  # announced" (ADR-283) gets a notice and no post. Where nothing is configured (a fork: no
+  # Never for a dry run or any other tag with a "-"; a note whose "In short" has
+  # <!-- telegram: skip --> (ADR-283, ADR-285) gets a notice and no post. Where nothing is configured (a fork: no
   # TELEGRAM_BOT_TOKEN and no TELEGRAM_CHAT_ID) it says so and sends nothing. It can't fail
   # the release: a post that doesn't go out is a warning on the run, and the "Telegram
   # announcement" workflow sends it again (docs/dev/releasing.md).

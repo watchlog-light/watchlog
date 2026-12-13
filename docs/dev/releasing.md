@@ -30,8 +30,11 @@ written for the people who use WatchLog, not for us, and it is the whole Telegra
   Probable cause." "Self-hosted installs now work with any database password."
 - **Then 1 to 4 bullets,** each a change a user can see, in plain words. Never tests, CI,
   refactors, internal tooling or dependency updates: they stay in the sections below.
-- **A release with nothing for users** (only tests, CI or internal changes) says so with a line
-  `Not announced` under the sentence. It gets no Telegram post.
+- **A release with nothing for users** (only tests, CI or internal changes) has the comment
+  `<!-- telegram: skip -->` under the sentence instead of bullets. It gets no Telegram post. Being
+  a comment, it shows neither on the GitHub release nor on the site's changelog. It counts only
+  inside In short; the check says so when it is anywhere else, or when a note still has the old
+  visible `Not announced` line (ADR-285).
 
 ```markdown
 # WatchLog 1.12.4: no alert's cause comes back too late for the history
@@ -66,7 +69,7 @@ The text is written from the release's note by `scripts/release/telegram-notify.
 
 The job can't fail a release. If the post doesn't go out, the run shows a warning ("Telegram
 announcement not sent") and stays green; [send it again](#preview-or-send-a-post-again) when
-you see it. Dry runs, any tag with a `-` and a note whose In short says `Not announced` are never
+you see it. Dry runs, any tag with a `-` and a note whose In short has `<!-- telegram: skip -->` are never
 announced; the last shows a notice on the run.
 
 ### Configuration
@@ -120,7 +123,7 @@ gh workflow run telegram-announce.yml -f tag=v1.12.4 -f dry_run=false  # send
 Or in the browser: **Actions → Telegram announcement → Run workflow**, the tag, and untick
 **Only print the post** to send.
 
-A note marked `Not announced` sends nothing here either; the run says so.
+A note with `<!-- telegram: skip -->` sends nothing here either; the run says so.
 
 Sending again posts a second message; it doesn't replace the first. Delete the old one in the
 channel if both are there. When a send fails, the log has Telegram's own reason (for example

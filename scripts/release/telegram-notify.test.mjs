@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Telegram announcement of a release (ADR-282, ADR-283): the post from a note's "In short",
-// "Not announced", what it takes from older notes without it (and the bullets about our own
+// The Telegram announcement of a release (ADR-282, ADR-283, ADR-285): the post from a note's
+// "In short", the skip comment, what it takes from older notes without it (and the bullets about our own
 // work it leaves out), HTML escaping, the six-bullet limit, the star button, and that sending
 // waits on 429 and never prints the token.
 //   node --test scripts/release/telegram-notify.test.mjs
@@ -26,6 +26,7 @@ import {
   ROOT,
   send,
   sentences,
+  SKIP_MARKER,
   starButtonOn,
   withoutAsides,
 } from './telegram-notify.mjs';
@@ -151,25 +152,67 @@ test('"In short": its sentence and bullets, whole; the heading from what the rel
   assert.doesNotMatch(bare.visible, /What we fixed|long fix/);
 });
 
-test('"Not announced" in "In short": no post, and the command says so', () => {
-  for (const marker of ['Not announced', 'Not announced.', '- not announced'])
+test('<!-- telegram: skip --> in "In short": no post; elsewhere, or the old visible line, the check says so', () => {
+  assert.equal(SKIP_MARKER, '<!-- telegram: skip -->');
+  for (const marker of [
+    '<!-- telegram: skip -->',
+    '<!--telegram:skip-->',
+    '<!-- Telegram: Skip -->',
+    'Only our own tests change. <!-- telegram: skip -->',
+  ])
     assert.deepEqual(
       buildMessage('v9.9.9', short(['Only our own tests change.', '', marker])),
       { announced: false, source: 'in-short' },
       marker,
     );
-  // Only as a line of its own, and only in "In short".
-  assert.equal(
-    buildMessage('v9.9.9', short(['This release is not announced anywhere else.', '', '- One.']))
-      .announced,
-    true,
+  assert.deepEqual(
+    inShortProblems(short(['Only our own tests change.', '', '<!-- telegram: skip -->'])),
+    [],
   );
-  assert.equal(
-    buildMessage('v9.9.9', short(['A fix.', '', '- One.'], ['## Fixed', '', 'Not announced']))
-      .announced,
-    true,
+
+  // Other comments skip nothing, and the marker skips only from "In short": anywhere else the
+  // check says where it goes.
+  for (const comment of ['<!-- telegram skip later -->', '<!-- skip -->'])
+    assert.equal(
+      buildMessage('v9.9.9', short(['A fix.', '', comment, '- One.'])).announced,
+      true,
+      comment,
+    );
+  const misplaced = short(['A fix.', '', '- One.'], ['## Fixed', '', '<!-- telegram: skip -->']);
+  assert.equal(buildMessage('v9.9.9', misplaced).announced, true);
+  assert.deepEqual(inShortProblems(misplaced), [
+    '<!-- telegram: skip --> goes inside "## In short", or it skips nothing',
+  ]);
+
+  // The visible line it replaced no longer skips; the check names the comment instead.
+  for (const old of ['Not announced', 'Not announced.', '- not announced']) {
+    const note = short(['Only our own tests change.', '', old]);
+    assert.notEqual(buildMessage('v9.9.9', note).announced, false, old);
+    assert.deepEqual(
+      inShortProblems(note),
+      ['a visible "Not announced" line no longer skips the post: write <!-- telegram: skip -->'],
+      old,
+    );
+  }
+  assert.deepEqual(
+    inShortProblems(short(['This release is not announced anywhere else.', '', '- One.'])),
+    [],
   );
-  assert.deepEqual(inShortProblems(short(['Only our own tests change.', '', 'Not announced'])), []);
+});
+
+test("the skip comment is not in the GitHub release's text", () => {
+  // The GitHub release's body: changelog.sh's highlights, which drop comment lines.
+  const sh = readFileSync(join(ROOT, 'scripts', 'release', 'changelog.sh'), 'utf8');
+  const sed = /sed (-e '[^']+' -e '[^']+') "docs\/releases\/\$tag\.md"/.exec(sh);
+  assert.ok(sed, 'changelog.sh prints the note through sed');
+  const note = short(
+    ['Only our own tests change.', '', '<!-- telegram: skip -->'],
+    ['## Fixed', '', '- One.'],
+  );
+  const printed = spawnSync('sh', ['-c', `sed ${sed[1]}`], { input: note, encoding: 'utf8' });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.doesNotMatch(printed.stdout, /telegram|<!--/);
+  assert.match(printed.stdout, /## In short\n\nOnly our own tests change\.\n/);
 });
 
 test('without "In short", bullets about our own work are left out', () => {
@@ -591,10 +634,13 @@ test('the command: --dry-run prints the post and needs no configuration', () => 
     assert.equal(run([...bad, '--dry-run']).status, 2, bad.join(' '));
 });
 
-test('the command: a note marked "Not announced" sends nothing, with a notice in Actions', async (t) => {
+test('the command: a note with the skip comment sends nothing, with a notice in Actions', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'telegram-notify-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'v9.9.9.md'), short(['Only our own tests change.', '', 'Not announced']));
+  writeFileSync(
+    join(dir, 'v9.9.9.md'),
+    short(['Only our own tests change.', '', '<!-- telegram: skip -->']),
+  );
   writeFileSync(join(dir, 'v9.9.8.md'), short(['A fix for you.', '', '- One fix.']));
   const printed = [];
   t.mock.method(console, 'log', (line) => printed.push(line));
@@ -606,12 +652,12 @@ test('the command: a note marked "Not announced" sends nothing, with a notice in
   assert.equal(await main(['v9.9.9'], env, { notesDir: dir, fetchImpl }), 0);
   assert.equal(calls, 0);
   assert.deepEqual(printed, [
-    '::notice title=Telegram announcement::v9.9.9 is not announced: its release note\'s "In short" says "Not announced". Nothing was sent.',
+    '::notice title=Telegram announcement::v9.9.9 is not announced: its release note\'s "In short" has <!-- telegram: skip -->. Nothing was sent.',
   ]);
   printed.length = 0;
   assert.equal(await main(['v9.9.9', '--dry-run'], {}, { notesDir: dir, fetchImpl }), 0);
   assert.deepEqual(printed, [
-    'v9.9.9 is not announced: its release note\'s "In short" says "Not announced". Nothing would be sent.',
+    'v9.9.9 is not announced: its release note\'s "In short" has <!-- telegram: skip -->. Nothing would be sent.',
   ]);
 
   // An announced note through the same path is sent, once.
