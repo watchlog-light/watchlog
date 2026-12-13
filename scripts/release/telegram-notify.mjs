@@ -10,12 +10,16 @@
 // environment; TELEGRAM_STAR_BUTTON=false leaves the star button out. Neither the token nor
 // the chat is ever printed.
 //
-// What the post takes from a note:
-//   - the summary: the title after "# WatchLog X.Y.Z:", then the first sentence of the
-//     paragraph under it (two sentences when the title is the version alone);
-//   - the bullets: the first sentence of each top-level bullet of "What's new" (or "What
-//     ships", "Added"). A release without such a section lists its fixes instead, then its
-//     changes, then the bullets under its title. Six at most, then "…and N more";
+// What the post takes from a note (ADR-283):
+//   - "## In short", when the note has it (every note from 1.12.4 on): its first sentence is the
+//     summary and its bullets are the list, whole; nothing else of the note is quoted. The
+//     list is headed "What's new" when the release has features, else "What we fixed". A line
+//     "Not announced" in it means no post at all: the script says so and sends nothing;
+//   - without it (older notes): the title after "# WatchLog X.Y.Z:", then the first sentence of
+//     the paragraph under it; the first sentence of each top-level bullet of "What's new" (or
+//     "What ships", "Added"), or the fixes when there are none, then the changes, then the
+//     bullets under the title. Bullets about our own work (tests, CI, refactoring, lint,
+//     dependency updates) are left out. Six at most, then "…and N more";
 //   - the upgrade line: "pull the new images, no manual steps" unless the note's upgrade
 //     section ("Upgrading", "What changes for an existing install") starts with anything other
 //     than "Nothing to do" or "No manual steps"; then the post points at that section.
@@ -35,7 +39,34 @@ const DEFAULT_UPGRADE = 'Upgrade: pull the new images, no manual steps.';
 /** A wait Telegram asks for beyond this ends the attempt: the post can be sent again later. */
 const MAX_WAIT_SECONDS = 60;
 
+/** "## In short": at most this many bullets (ADR-283). */
+export const MAX_IN_SHORT = 4;
+/** A line of its own in "## In short" that keeps the release off the channel. */
+const NOT_ANNOUNCED = /^\s*(?:[-*+]\s+)?not announced\.?\s*$/i;
+
+/**
+ * Bullets about our own work rather than the product, which an older note without "In short"
+ * may list: a test of a page, a backend or end-to-end test, CI's runs, a refactor, lint,
+ * dependency updates, the toolchain a binary builds with. By phrase, not by word: "tests the
+ * login before you save", the Test button and "POST /api/v1/events from CI" are for users.
+ */
+const INTERNAL = [
+  /\b(?:tests?|test suites?) (?:of|for) the\b/i,
+  /\b(?:backend|frontend|web|agent|unit|e2e|end-to-end|integration|flaky|our|timing) tests?\b/i,
+  /\bCI(?:'s)? (?:run|runs|job|jobs|check|checks|pipeline|workflow|failed|fails|passed|passes)\b/i,
+  /\brefactor/i,
+  /\blint(?:s|ing|er)?\b/i,
+  /^dependenc(?:y|ies)\b/i,
+  /\bdependenc(?:y|ies) (?:update|updates|bump|bumps)\b/i,
+  /\bdependabot\b/i,
+  /\bbump(?:s|ed)? \S+ to\b/i,
+  /\bbuilds? with (?:Go|Node)\b/i,
+];
+/** True when a bullet (markdown) is about our own work, not something a user sees. */
+export const isInternal = (markdown) => INTERNAL.some((re) => re.test(lean(markdown)));
+
 const KINDS = [
+  ['short', /^in short\b/],
   ['feature', /^(what's new|what ships|added|new)\b/],
   ['fix', /^(fixed|fixes|what's fixed|bug fixes)\b/],
   ['change', /^(changed|what's changed|what changed)\b/],
@@ -86,6 +117,12 @@ export function parseNote(markdown) {
       continue;
     }
     if (/^\|/.test(line)) {
+      open = null;
+      continue;
+    }
+    const section = note.sections.at(-1);
+    if (section?.kind === 'short' && NOT_ANNOUNCED.test(line)) {
+      section.notAnnounced = true;
       open = null;
       continue;
     }
@@ -261,24 +298,57 @@ function summaryOf(note) {
 
 /**
  * What the post lists, by the first of these that has bullets: the features, the fixes, the
- * changes, the bullets under the title, then the first other section that has any.
+ * changes, the bullets under the title, then the first other section that has any. Bullets
+ * about our own work don't count.
  */
 function listOf(note) {
+  const users = (bullets) => bullets.filter((b) => !isInternal(b));
   const of = (kind) =>
-    note.sections.filter((s) => s.kind === kind).flatMap((s) => bulletsOf(s.blocks));
+    users(note.sections.filter((s) => s.kind === kind).flatMap((s) => bulletsOf(s.blocks)));
   const others = note.sections
     .filter((s) => s.kind === 'other')
-    .map((s) => bulletsOf(s.blocks))
+    .map((s) => users(bulletsOf(s.blocks)))
     .filter((b) => b.length);
   for (const [heading, bullets] of [
     ["What's new", of('feature')],
     ['What we fixed', of('fix')],
     ['What we changed', of('change')],
-    ['What we changed', bulletsOf(note.intro)],
+    ['What we changed', users(bulletsOf(note.intro))],
     ['What we changed', others[0] ?? []],
   ])
     if (bullets.length) return { heading, bullets };
   return { heading: '', bullets: [] };
+}
+
+/**
+ * The note's "## In short" (ADR-283), or null: its sentence, its bullets, whether it says "Not
+ * announced", and the heading its list gets in the post.
+ */
+export function inShortOf(note) {
+  const section = note.sections.find((s) => s.kind === 'short');
+  if (!section) return null;
+  const has = (kind) => note.sections.some((s) => s.kind === kind && bulletsOf(s.blocks).length);
+  return {
+    sentence: lean(section.blocks.find((b) => b.type === 'paragraph')?.text ?? ''),
+    bullets: bulletsOf(section.blocks),
+    notAnnounced: Boolean(section.notAnnounced),
+    heading: has('feature') ? "What's new" : has('fix') ? 'What we fixed' : 'What we changed',
+  };
+}
+
+/** What a note's "## In short" breaks of the convention (ADR-283), as sentences; [] when right. */
+export function inShortProblems(markdown) {
+  const short = inShortOf(parseNote(markdown));
+  if (!short) return ['no "## In short" section'];
+  const out = [];
+  if (!short.sentence) out.push('"In short" starts with one plain sentence');
+  else if (sentences(short.sentence).length > 1)
+    out.push(`"In short" starts with one sentence, not ${sentences(short.sentence).length}`);
+  if (!short.notAnnounced && (short.bullets.length < 1 || short.bullets.length > MAX_IN_SHORT))
+    out.push(`"In short" has 1 to ${MAX_IN_SHORT} bullets, not ${short.bullets.length}`);
+  for (const b of short.bullets)
+    if (isInternal(b)) out.push(`"In short" is for users, not our own work: ${lean(b)}`);
+  return out;
 }
 
 /** The default line, unless the note's upgrade section says there is something to know. */
@@ -295,17 +365,23 @@ export const escapeHtml = (s) =>
 
 /**
  * The post for a tag from its note: `text` (HTML, as sent), `visible` (the same without tags
- * and entities, what MAX_CHARS counts), the `buttons` row and the whole sendMessage `payload`.
- * Bullets get shorter, then the summary, until the post fits MAX_CHARS.
+ * and entities, what MAX_CHARS counts), the `buttons` row and the whole sendMessage `payload`;
+ * `source` says whether it came from "In short" or the rest of the note. Bullets get shorter,
+ * then the summary, until the post fits MAX_CHARS. `{ announced: false }` alone when "In short"
+ * says "Not announced".
  */
 export function buildMessage(tag, markdown, { starButton = true, chatId } = {}) {
   if (!TAG.test(tag)) throw new Error(`not a release tag (vX.Y.Z): ${tag}`);
   const note = parseNote(markdown);
-  const { heading, bullets } = listOf(note);
+  const short = inShortOf(note);
+  if (short?.notAnnounced) return { announced: false, source: 'in-short' };
+  // "In short" is written for this: its sentence and its bullets, whole, and nothing else.
+  const { heading, bullets } = short ?? listOf(note);
+  const line = short ? (b, max) => truncate(unstopped(lean(b)), max) : bulletLine;
   const shown = bullets.slice(0, MAX_BULLETS);
   const more = bullets.length - shown.length;
   const upgrade = upgradeOf(note);
-  const full = summaryOf(note);
+  const full = short?.sentence ? [truncate(stopped(short.sentence), MAX_SUMMARY)] : summaryOf(note);
 
   const compose = (summary, max) => {
     const parts = [{ bold: `WatchLog ${tag} is out`, before: '🚀 ' }];
@@ -314,7 +390,7 @@ export function buildMessage(tag, markdown, { starButton = true, chatId } = {}) 
       parts.push({
         bold: heading,
         lines: [
-          ...shown.map((b) => `• ${bulletLine(b, max)}`),
+          ...shown.map((b) => `• ${line(b, max)}`),
           ...(more > 0 ? [`…and ${more} more`] : []),
         ],
       });
@@ -356,6 +432,8 @@ export function buildMessage(tag, markdown, { starButton = true, chatId } = {}) 
   const buttons = [{ text: 'View release', url: `${REPO}/releases/tag/${tag}` }];
   if (starButton) buttons.push({ text: '⭐ Star on GitHub', url: REPO });
   return {
+    announced: true,
+    source: short ? 'in-short' : 'notes',
     ...message,
     buttons,
     payload: {
@@ -408,7 +486,15 @@ export async function send(payload, token, { fetchImpl = fetch, sleep, retries =
   }
 }
 
-async function main(argv, env) {
+/**
+ * The command. Returns its exit code. `notesDir` and `fetchImpl` are for the tests: the notes
+ * are docs/releases/ and Telegram is the real one otherwise.
+ */
+export async function main(
+  argv,
+  env,
+  { notesDir = join(ROOT, 'docs', 'releases'), fetchImpl = fetch } = {},
+) {
   const args = argv.filter((a) => a !== '--dry-run');
   const dryRun = args.length !== argv.length;
   const [tag] = args;
@@ -416,18 +502,29 @@ async function main(argv, env) {
     console.error('usage: telegram-notify.mjs vX.Y.Z [--dry-run]');
     return 2;
   }
-  const file = join(ROOT, 'docs', 'releases', `${tag}.md`);
+  const file = join(notesDir, `${tag}.md`);
   if (!existsSync(file)) {
     console.error(`no release note: docs/releases/${tag}.md`);
     return 1;
   }
   const token = env.TELEGRAM_BOT_TOKEN ?? '';
   const chatId = env.TELEGRAM_CHAT_ID ?? '';
-  const message = buildMessage(tag, readFileSync(file, 'utf8'), {
+  const markdown = readFileSync(file, 'utf8');
+  const message = buildMessage(tag, markdown, {
     starButton: starButtonOn(env.TELEGRAM_STAR_BUTTON),
     chatId,
   });
+  if (!message.announced) {
+    const why = `${tag} is not announced: its release note's "In short" says "Not announced". Nothing ${dryRun ? 'would be' : 'was'} sent.`;
+    console.log(
+      env.GITHUB_ACTIONS === 'true' ? `::notice title=Telegram announcement::${why}` : why,
+    );
+    return 0;
+  }
   if (dryRun) {
+    if (message.source === 'notes')
+      console.log('(no "## In short" in this note: the post is built from the rest of it)');
+    else for (const problem of inShortProblems(markdown)) console.log(`warning: ${problem}`);
     console.log(`--- message (parse_mode HTML, ${message.visible.length} characters shown) ---`);
     console.log(message.text);
     console.log('--- buttons (one row) ---');
@@ -440,7 +537,7 @@ async function main(argv, env) {
     return 1;
   }
   try {
-    const sent = await send(message.payload, token);
+    const sent = await send(message.payload, token, { fetchImpl });
     console.log(`announced ${tag} on Telegram (message ${sent?.message_id ?? '?'})`);
     return 0;
   } catch (e) {

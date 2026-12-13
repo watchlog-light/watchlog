@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Telegram announcement of a release (ADR-282): what it takes from real release notes,
-// HTML escaping, the six-bullet limit, the star button, and that sending waits on 429 and
-// never prints the token.
+// The Telegram announcement of a release (ADR-282, ADR-283): the post from a note's "In short",
+// "Not announced", what it takes from older notes without it (and the bullets about our own
+// work it leaves out), HTML escaping, the six-bullet limit, the star button, and that sending
+// waits on 429 and never prints the token.
 //   node --test scripts/release/telegram-notify.test.mjs
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   buildMessage,
   bulletLine,
   escapeHtml,
+  inShortProblems,
+  isInternal,
+  main,
   MAX_BULLETS,
   MAX_CHARS,
+  MAX_IN_SHORT,
   parseNote,
   plain,
   REPO,
@@ -48,26 +54,183 @@ const made = (n, m, { title = 'a made-up release', upgrade = '- Nothing to do.' 
     ...Array.from({ length: m }, (_, i) => `- Fix ${i + 1} no longer breaks.`),
   ].join('\n');
 
-test('a fix release (v1.12.4): the title as the summary, its fixes as the list', () => {
+test('v1.12.4: the post is its "In short", whole, and nothing else of the note', () => {
   const message = post('v1.12.4');
+  assert.equal(message.source, 'in-short');
   assert.equal(
     message.text,
     [
       '🚀 <b>WatchLog v1.12.4 is out</b>',
       '',
-      "No alert's cause comes back too late for the history.",
+      'A small fix for Probable cause.',
       '',
       '<b>What we fixed</b>',
-      '• Some alerts\' causes still missed "Has this happened before?"',
-      '• Two tests of the RabbitMQ and Redis pages compared requests made at slightly different times; they now read one clock',
+      '• "Has this happened before?" (Pro) no longer misses causes when several alerts fire at once',
       '',
       'Upgrade: pull the new images, no manual steps.',
     ].join('\n'),
   );
+  // Neither the title nor the notes' own fixes (one of them about tests) are quoted.
+  assert.doesNotMatch(message.visible, /too late for the history|tests|RabbitMQ/);
   assert.deepEqual(message.buttons, [
     { text: 'View release', url: `${REPO}/releases/tag/v1.12.4` },
     { text: '⭐ Star on GitHub', url: REPO },
   ]);
+});
+
+/** A note with "In short" in the notes' shape: its lines, then what follows it. */
+const short = (lines, rest = ['## Fixed', '', '- A long fix that the post never quotes.']) =>
+  [
+    '<!-- Release highlights, printed above the commit list by scripts/release/changelog.sh. -->',
+    '',
+    '# WatchLog 9.9.9: a title the post never quotes',
+    '',
+    '(9.9.8 was tagged but never published.)',
+    '',
+    '## In short',
+    '',
+    ...lines,
+    '',
+    ...rest,
+  ].join('\n');
+
+test('"In short": its sentence and bullets, whole; the heading from what the release has', () => {
+  const fix = buildMessage(
+    'v9.9.9',
+    short([
+      'Self-hosted installs now work with **any** database password.',
+      '',
+      '- A password with `&`, `<` or `>` in it [works](https://example.com/docs), the setup screen',
+      '  included. The second sentence of a bullet stays too.',
+      '- Upgrade by pulling the new images.',
+    ]),
+  );
+  assert.equal(fix.source, 'in-short');
+  assert.equal(
+    fix.text,
+    [
+      '🚀 <b>WatchLog v9.9.9 is out</b>',
+      '',
+      'Self-hosted installs now work with any database password.',
+      '',
+      '<b>What we fixed</b>',
+      '• A password with &amp;, &lt; or &gt; in it works, the setup screen included. The second sentence of a bullet stays too',
+      '• Upgrade by pulling the new images',
+      '',
+      'Upgrade: pull the new images, no manual steps.',
+    ].join('\n'),
+  );
+  assert.doesNotMatch(fix.visible, /title the post never quotes|never published|long fix/);
+
+  // A release with features heads the same bullets "What's new"; the upgrade line still
+  // follows the note's upgrade section.
+  const feature = buildMessage(
+    'v9.9.9',
+    short(
+      ['Problems get a page of their own.', '', '- A Problems page.', '- A fix to the map.'],
+      [
+        "## What's new",
+        '',
+        '- **Problems.** A page.',
+        '',
+        '## What changes for an existing install',
+        '',
+        '- Set the new value first.',
+      ],
+    ),
+  );
+  assert.match(feature.text, /<b>What's new<\/b>\n• A Problems page\n• A fix to the map\n\n/);
+  assert.match(
+    feature.visible,
+    /\nBefore you upgrade: read “What changes for an existing install”/,
+  );
+
+  // "In short" without bullets lists nothing, rather than reaching into the rest of the note.
+  const bare = buildMessage('v9.9.9', short(['Nothing you will see changes.']));
+  assert.equal(bullets(bare).length, 0);
+  assert.doesNotMatch(bare.visible, /What we fixed|long fix/);
+});
+
+test('"Not announced" in "In short": no post, and the command says so', () => {
+  for (const marker of ['Not announced', 'Not announced.', '- not announced'])
+    assert.deepEqual(
+      buildMessage('v9.9.9', short(['Only our own tests change.', '', marker])),
+      { announced: false, source: 'in-short' },
+      marker,
+    );
+  // Only as a line of its own, and only in "In short".
+  assert.equal(
+    buildMessage('v9.9.9', short(['This release is not announced anywhere else.', '', '- One.']))
+      .announced,
+    true,
+  );
+  assert.equal(
+    buildMessage('v9.9.9', short(['A fix.', '', '- One.'], ['## Fixed', '', 'Not announced']))
+      .announced,
+    true,
+  );
+  assert.deepEqual(inShortProblems(short(['Only our own tests change.', '', 'Not announced'])), []);
+});
+
+test('without "In short", bullets about our own work are left out', () => {
+  // v1.12.4's notes without their "In short": the RabbitMQ and Redis tests go.
+  const withoutShort = note('v1.12.4').replace(/## In short[\s\S]*?(?=## Fixed)/, '');
+  const old = buildMessage('v1.12.4', withoutShort);
+  assert.equal(old.source, 'notes');
+  assert.deepEqual(bullets(old), [
+    '• Some alerts\' causes still missed "Has this happened before?"',
+  ]);
+  assert.equal(old.visible.split('\n')[2], "No alert's cause comes back too late for the history.");
+  // v1.6.3's minimatch update and v1.12.1's Go toolchain are not listed either.
+  assert.doesNotMatch(post('v1.6.3').visible, /minimatch|Dependencies/);
+  for (const internal of [
+    'A test of the PostgreSQL page compared two requests made at slightly different times.',
+    'A backend test that depended on a few seconds of timing.',
+    "**The release checks CI's runs itself.** It waits.",
+    'Refactored the alert worker.',
+    'The lint step runs on scripts too.',
+    '**Dependencies:** minimatch 11.0.7, for GHSA-cf2h-pxjq-68xw.',
+    'Dependency updates for the open advisories: ws 8.23.',
+    'Bumped vite to 8.1.',
+    'The agent and the integrations collector build with Go 1.27.5.',
+  ])
+    assert.equal(isInternal(internal), true, internal);
+  // The same words, for users.
+  for (const user of [
+    'Connecting: WatchLog writes the command that creates a read-only user and tests the login before you save.',
+    '**Test against an address.** The form reads one device before anything is saved.',
+    '**Change events from outside.** `POST /api/v1/events` from CI or a script: a deploy.',
+    'Service map destinations right after an agent starts, before it had the dependency map.',
+  ])
+    assert.equal(isInternal(user), false, user);
+  const fixes = buildMessage(
+    'v9.9.9',
+    made(0, 2).replace(
+      '## Fixed\n',
+      '## Fixed\n\n- Two tests of the Redis page now read one clock.\n',
+    ),
+  );
+  assert.deepEqual(bullets(fixes), ['• Fix 1 no longer breaks', '• Fix 2 no longer breaks']);
+});
+
+test('every note from 1.12.4 on has an "In short" that keeps the convention', () => {
+  const newer = (v) => {
+    const [a, b, c] = v.split('.').map(Number);
+    return a > 1 || (a === 1 && (b > 12 || (b === 12 && c >= 4)));
+  };
+  const tags = readdirSync(releases)
+    .map((f) => /^v(\d+\.\d+\.\d+)\.md$/.exec(f)?.[1])
+    .filter((v) => v && newer(v));
+  assert.ok(tags.includes('1.12.4'));
+  for (const v of tags) assert.deepEqual(inShortProblems(note(`v${v}`)), [], `v${v}.md`);
+  // What the check catches.
+  const found = (lines) => inShortProblems(short(lines)).join('\n');
+  assert.match(inShortProblems(made(1, 0)).join(), /no "## In short"/);
+  assert.match(found(['- Only a bullet.']), /starts with one plain sentence/);
+  assert.match(found(['One. Two.', '', '- A.']), /one sentence, not 2/);
+  assert.match(found(['A fix.']), new RegExp(`1 to ${MAX_IN_SHORT} bullets, not 0`));
+  assert.match(found(['A fix.', '', '- A.', '- B.', '- C.', '- D.', '- E.']), /not 5/);
+  assert.match(found(['A fix.', '', '- Two tests of the Redis page read one clock.']), /for users/);
 });
 
 test('a feature release (v1.12.1): features only, six of seven, the aside left out', () => {
@@ -426,4 +589,34 @@ test('the command: --dry-run prints the post and needs no configuration', () => 
   assert.equal(run(['v99.0.0', '--dry-run']).status, 1);
   for (const bad of [[], ['1.12.4'], ['v1.12.4-rc.1'], ['../v1.12.4'], ['v1.12.4', 'v1.12.3']])
     assert.equal(run([...bad, '--dry-run']).status, 2, bad.join(' '));
+});
+
+test('the command: a note marked "Not announced" sends nothing, with a notice in Actions', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'telegram-notify-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'v9.9.9.md'), short(['Only our own tests change.', '', 'Not announced']));
+  writeFileSync(join(dir, 'v9.9.8.md'), short(['A fix for you.', '', '- One fix.']));
+  const printed = [];
+  t.mock.method(console, 'log', (line) => printed.push(line));
+  t.mock.method(console, 'error', (line) => printed.push(line));
+  let calls = 0;
+  const fetchImpl = async () => (calls++, answer(200, { ok: true, result: { message_id: 7 } }));
+  const env = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '@a_channel', GITHUB_ACTIONS: 'true' };
+
+  assert.equal(await main(['v9.9.9'], env, { notesDir: dir, fetchImpl }), 0);
+  assert.equal(calls, 0);
+  assert.deepEqual(printed, [
+    '::notice title=Telegram announcement::v9.9.9 is not announced: its release note\'s "In short" says "Not announced". Nothing was sent.',
+  ]);
+  printed.length = 0;
+  assert.equal(await main(['v9.9.9', '--dry-run'], {}, { notesDir: dir, fetchImpl }), 0);
+  assert.deepEqual(printed, [
+    'v9.9.9 is not announced: its release note\'s "In short" says "Not announced". Nothing would be sent.',
+  ]);
+
+  // An announced note through the same path is sent, once.
+  printed.length = 0;
+  assert.equal(await main(['v9.9.8'], env, { notesDir: dir, fetchImpl }), 0);
+  assert.equal(calls, 1);
+  assert.deepEqual(printed, ['announced v9.9.8 on Telegram (message 7)']);
 });
