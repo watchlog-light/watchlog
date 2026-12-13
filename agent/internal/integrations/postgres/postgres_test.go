@@ -161,6 +161,9 @@ func value(samples []metrics.Sample, name string) float64 {
 	return sum
 }
 
+// symbolsPass has every character a URL or a keyword DSN gives a meaning.
+const symbolsPass = `Ab/c#d?e%25f@g:h+i = 'q' \\ x`
+
 func TestRealServer(t *testing.T) {
 	for _, addr := range servers(t) {
 		t.Run(addr, func(t *testing.T) { realServer(t, addr) })
@@ -179,10 +182,15 @@ func realServer(t *testing.T, addr string) {
 	exec(t, a, "drop database if exists shop")
 	exec(t, a, "drop role if exists watchlog")
 	exec(t, a, "drop role if exists watchlog_nomon")
+	exec(t, a, "drop role if exists watchlog_symbols")
 	exec(t, a, "CREATE ROLE watchlog LOGIN PASSWORD '"+pass+"'")
 	exec(t, a, "GRANT pg_monitor TO watchlog")
 	exec(t, a, "CREATE ROLE watchlog_nomon LOGIN PASSWORD '"+pass+"'")
 	exec(t, a, "ALTER ROLE watchlog_nomon PASSWORD '"+pass+"'")
+	// Every character a URL or a keyword DSN gives a meaning (ADR-284): the password is set
+	// on the parsed config, never inside the DSN, so it reaches PostgreSQL as written.
+	exec(t, a, "CREATE ROLE watchlog_symbols LOGIN PASSWORD '"+strings.ReplaceAll(symbolsPass, "'", "''")+"'")
+	exec(t, a, "GRANT pg_monitor TO watchlog_symbols")
 	exec(t, a, "create database shop")
 	stmts := false
 	if _, err := a.Exec(ctx, "create extension if not exists pg_stat_statements"); err == nil {
@@ -216,6 +224,10 @@ func realServer(t *testing.T, addr string) {
 		r := p.Probe(pctx, target(addr, "watchlog", pass))
 		if r.Code != integrations.ProbeOK || len(r.Excess) != 0 || !strings.HasPrefix(r.Version, "1") {
 			t.Fatalf("watchlog: %+v", r)
+		}
+		r = p.Probe(pctx, target(addr, "watchlog_symbols", symbolsPass))
+		if r.Code != integrations.ProbeOK {
+			t.Fatalf("a password with / # ? %% @ : + spaces and quotes: %+v", r)
 		}
 		r = p.Probe(pctx, target(addr, "watchlog", "wrong"))
 		if r.Code != integrations.ProbeAuthFailed {

@@ -6,6 +6,7 @@
 # Then the Docker pages' data (Docker parity): a failing container shows as a problem on
 # the overview, its events arrive, hosts report their boot time and disks.
 # Optional: PUBLIC_URL (http://<primary IP>:8080), TIMEOUT (60), BACKEND_RUNTIME_IMAGE,
+#           DB_PASSWORD (default Ab/c#d?e%25f@g:h+i, any characters but a single quote),
 #           GOPROXY (for networks where proxy.golang.org is blocked),
 #           KEEP=1 to leave the stack and agent running afterwards.
 set -euo pipefail
@@ -28,10 +29,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A password with every character a URL gives a meaning, as a user may pick it (ADR-284);
+# DB_PASSWORD sets another. Single quotes in .env keep it as written.
 if [ ! -f .env ]; then
   {
-    echo "WATCHLOG_DB_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    echo "WATCHLOG_SECRET_KEY=$(head -c 32 /dev/urandom | base64)"
+    echo "WATCHLOG_DB_PASSWORD='${DB_PASSWORD:-Ab/c#d?e%25f@g:h+i}'"
+    echo "WATCHLOG_SECRET_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
     echo "WATCHLOG_PUBLIC_URL=$PUBLIC_URL"
     [ -n "${BACKEND_RUNTIME_IMAGE:-}" ] && echo "BACKEND_RUNTIME_IMAGE=$BACKEND_RUNTIME_IMAGE"
   } > .env

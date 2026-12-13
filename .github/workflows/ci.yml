@@ -503,6 +503,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
       - name: Report size and smoke-test
         run: scripts/ci/smoke-image.sh ${{ matrix.image }} ghcr.io/watchlog-light/${{ matrix.image }}:ci
+      # The self-host compose.yaml with a password full of URL characters (ADR-284): it comes up
+      # and /api/v1/health answers ok; DATABASE_URL alone still works URL-encoded.
+      - name: Compose with any database password
+        if: matrix.image == 'backend'
+        timeout-minutes: 6
+        run: bash deploy/test/acceptance/compose-password.sh ci
       # SPEC §6.1: the agents' images stay within 40 MB on every platform, measured as
       # the exported filesystem (uncompressed; the same on any Docker image store).
       - name: Export the agent image filesystems (no push)
