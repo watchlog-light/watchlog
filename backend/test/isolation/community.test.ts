@@ -48,12 +48,12 @@ describe('Community (WATCHLOG_EDITION unset)', () => {
     };
     expect(loadConfig(base)).toMatchObject({
       edition: 'community',
-      databaseSystemUrl: base.DATABASE_URL,
+      databaseSystem: { connectionString: base.DATABASE_URL },
     });
     // Community ignores DATABASE_SYSTEM_URL: one connection, as in 0.5.0.
     expect(
-      loadConfig({ ...base, DATABASE_SYSTEM_URL: 'postgres://o@h/db' }).databaseSystemUrl,
-    ).toBe(base.DATABASE_URL);
+      loadConfig({ ...base, DATABASE_SYSTEM_URL: 'postgres://o@h/db' }).databaseSystem,
+    ).toEqual({ connectionString: base.DATABASE_URL });
     expect(() => loadConfig({ ...base, WATCHLOG_EDITION: 'cloud' })).toThrow(/DATABASE_SYSTEM_URL/);
     expect(() =>
       loadConfig({ ...base, WATCHLOG_EDITION: 'cloud', DATABASE_SYSTEM_URL: base.DATABASE_URL }),

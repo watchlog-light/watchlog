@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
+import type { DbConnection } from '../../db/connection.js';
 import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
 import type { VictoriaQueryClient } from '../../lib/victoria.js';
@@ -30,7 +31,8 @@ export interface WorkerOptions {
    * `db`.
    */
   systemDb?: Database;
-  databaseUrl: string;
+  /** The owner's connection, for the session that holds the advisory locks. */
+  database: DbConnection;
   version: string;
   log: WorkerLogger;
   evaluators: EvaluatorLookup;
@@ -80,7 +82,7 @@ export class AlertWorker {
     this.now = opts.now ?? Date.now;
     this.startedAt = this.now();
     this.lastLoopAt = this.startedAt;
-    this.locks = new LockSession(opts.databaseUrl, opts.log);
+    this.locks = new LockSession(opts.database, opts.log);
   }
 
   get lockPid(): number | null {

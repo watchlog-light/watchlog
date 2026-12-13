@@ -3,6 +3,7 @@
 import { runner } from 'node-pg-migrate';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { DbConnection } from './connection.js';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../../migrations', import.meta.url));
 
@@ -25,9 +26,13 @@ export interface MigrateLogger {
 }
 
 /** Applies all pending migrations and returns the names that ran. */
-export async function migrateUp(databaseUrl: string, logger?: MigrateLogger): Promise<string[]> {
+export async function migrateUp(
+  connection: DbConnection | string,
+  logger?: MigrateLogger,
+): Promise<string[]> {
   const ran = await runner({
-    databaseUrl,
+    // node-pg-migrate takes a URL or pg's client config as `databaseUrl` (ADR-284).
+    databaseUrl: connection,
     dir: MIGRATIONS_DIR,
     direction: 'up',
     migrationsTable: 'pgmigrations',
@@ -42,13 +47,13 @@ export async function migrateUp(databaseUrl: string, logger?: MigrateLogger): Pr
 
 /** Applies the Enterprise modules' migrations, when ee/ is there; returns the names that ran. */
 export async function migrateEeUp(
-  databaseUrl: string,
+  connection: DbConnection | string,
   logger?: MigrateLogger,
   dir = eeMigrationsDir(),
 ): Promise<string[]> {
   if (!dir) return [];
   const ran = await runner({
-    databaseUrl,
+    databaseUrl: connection,
     dir,
     direction: 'up',
     migrationsTable: 'pgmigrations_ee',

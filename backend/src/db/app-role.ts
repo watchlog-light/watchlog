@@ -8,20 +8,15 @@
 // Security. Community never creates or needs this role.
 import { sql } from 'kysely';
 import pg from 'pg';
+import type { DbConnection } from './connection.js';
 import type { Database } from './index.js';
-
-/** The role DATABASE_URL names in Cloud, or watchlog_app when the URL names none. */
-export function appRoleName(databaseUrl: string): string {
-  const user = URL.canParse(databaseUrl) ? decodeURIComponent(new URL(databaseUrl).username) : '';
-  return user || 'watchlog_app';
-}
 
 /**
  * Grants the app role what the request path needs: rows of every table (RLS decides which),
  * never the migrations' bookkeeping, never DDL. Idempotent; run by `migrate` in Cloud.
  */
-export async function grantAppRole(ownerUrl: string, role: string): Promise<void> {
-  const client = new pg.Client({ connectionString: ownerUrl });
+export async function grantAppRole(owner: DbConnection, role: string): Promise<void> {
+  const client = new pg.Client(owner);
   await client.connect();
   try {
     const found = await client.query<{ bypass: boolean; superuser: boolean }>(

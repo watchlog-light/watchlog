@@ -83,8 +83,8 @@ const log = pino({
 // across orgs (listing orgs, the outbox, Telegram polling, token jobs, pruning) as the owner.
 // Community: one connection, as in 0.5.0.
 const cloud = config.edition === 'cloud';
-const db = createDb(config.databaseUrl, { orgScoped: cloud });
-const systemDb = cloud ? createDb(config.databaseSystemUrl) : db;
+const db = createDb(config.database, { orgScoped: cloud });
+const systemDb = cloud ? createDb(config.databaseSystem) : db;
 
 try {
   // The backend applies the migrations; on a fresh install this may start first.
@@ -93,7 +93,7 @@ try {
     { log: (msg) => log.info(msg) },
   );
 } catch (err) {
-  log.error(describeDbError(err, config.databaseUrl));
+  log.error(describeDbError(err, config.database));
   process.exit(1);
 }
 usePreviousSecretKey(config.previousSecretKey);
@@ -266,7 +266,7 @@ if (eeModules.length) {
 const worker = new AlertWorker({
   db,
   systemDb,
-  databaseUrl: config.databaseSystemUrl,
+  database: config.databaseSystem,
   version: config.version,
   log,
   evaluators: lookupEvaluator,

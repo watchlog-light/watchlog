@@ -126,7 +126,7 @@ describe('loadConfig', () => {
 
   it('refuses to start without a valid WATCHLOG_SECRET_KEY and never generates one (ADR-079)', () => {
     expect(() => loadConfig({ DATABASE_URL: 'x' })).toThrow(
-      /WATCHLOG_SECRET_KEY is not set.*openssl rand -base64 32.*backup/,
+      /WATCHLOG_SECRET_KEY is not set.*openssl rand -hex 32.*backup/,
     );
     for (const bad of ['short', Buffer.alloc(16).toString('base64'), 'z'.repeat(64)]) {
       expect(() => loadConfig({ DATABASE_URL: 'x', WATCHLOG_SECRET_KEY: bad })).toThrow(

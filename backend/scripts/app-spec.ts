@@ -15,7 +15,7 @@ export async function appSpec(): Promise<Record<string, unknown>> {
     logLevel: 'silent',
     version: '0.0.0',
   };
-  const db = createDb(config.databaseUrl);
+  const db = createDb(config.database);
   const app = await buildApp(config, { db, setup: new SetupState() });
   await app.ready();
   const spec = app.swagger() as unknown as Record<string, unknown>;

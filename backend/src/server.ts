@@ -33,8 +33,8 @@ if (config.seedFile) {
 // Cloud (ADR-174): the request path as watchlog_app, the org set on every checkout; the
 // allow-listed systemDb as the owner. Community: one connection, as in 0.5.0.
 const cloud = config.edition === 'cloud';
-const db = createDb(config.databaseUrl, { orgScoped: cloud });
-const systemDb = cloud ? createDb(config.databaseSystemUrl) : db;
+const db = createDb(config.database, { orgScoped: cloud });
+const systemDb = cloud ? createDb(config.databaseSystem) : db;
 const setup = new SetupState();
 // Under pressure a user's own metrics give way first, never the agents' data (1.0.3).
 const pressure = watchPressure(config.shed, {
@@ -60,7 +60,7 @@ try {
     { info: (obj, msg) => app.log.info(obj, msg), warn: (msg) => app.log.warn(msg) },
   );
 } catch (err) {
-  app.log.error(describeDbError(err, config.databaseUrl));
+  app.log.error(describeDbError(err, config.database));
   await app.close();
   process.exit(1);
 }

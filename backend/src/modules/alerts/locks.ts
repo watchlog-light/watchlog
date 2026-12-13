@@ -4,6 +4,7 @@
 // as lost and the worker stops evaluating until it has reconnected and re-acquired.
 import { createHash } from 'node:crypto';
 import pg from 'pg';
+import type { DbConnection } from '../../db/connection.js';
 
 export const BUCKETS = 64;
 /** First key of the two-key advisory lock: "WLA". */
@@ -25,7 +26,7 @@ export class LockSession {
   pid: number | null = null;
 
   constructor(
-    private readonly databaseUrl: string,
+    private readonly database: DbConnection,
     private readonly log: LockLogger,
   ) {}
 
@@ -45,7 +46,7 @@ export class LockSession {
   async ensure(): Promise<boolean> {
     if (!this.client) {
       const client = new pg.Client({
-        connectionString: this.databaseUrl,
+        ...this.database,
         keepAlive: true,
         query_timeout: 5_000,
         connectionTimeoutMillis: 5_000,

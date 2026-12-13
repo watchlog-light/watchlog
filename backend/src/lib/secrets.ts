@@ -17,7 +17,7 @@ export function parseSecretKey(value: string | undefined): Buffer {
   if (value === undefined) {
     throw new SecretKeyError(
       'WATCHLOG_SECRET_KEY is not set. It encrypts alert channel secrets; create one with ' +
-        '`openssl rand -base64 32` and keep a backup of it.',
+        '`openssl rand -hex 32` and keep a backup of it.',
     );
   }
   const v = value.trim();
@@ -28,7 +28,7 @@ export function parseSecretKey(value: string | undefined): Buffer {
       : null;
   if (!key || key.length !== 32) {
     throw new SecretKeyError(
-      'WATCHLOG_SECRET_KEY is malformed: expected 32 bytes as base64 (`openssl rand -base64 32`) or 64 hex characters.',
+      'WATCHLOG_SECRET_KEY is malformed: expected 64 hex characters (`openssl rand -hex 32`) or 32 bytes as base64.',
     );
   }
   return key;

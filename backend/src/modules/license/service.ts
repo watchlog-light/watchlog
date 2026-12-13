@@ -7,6 +7,7 @@
 // reads it the same way, cached for a few seconds, and nothing ever leaves the machine.
 import { readFileSync } from 'node:fs';
 import type { Config } from '../../config.js';
+import type { DbConnection } from '../../db/connection.js';
 import { createDb, type Database } from '../../db/index.js';
 import { decryptJson, encryptJson } from '../../lib/secrets.js';
 import { grants, verifyLicense, type LicenseCheck } from '../../lib/license.js';
@@ -29,12 +30,15 @@ export interface LicenseReader {
 }
 
 /**
- * Whether a key was pasted in Settings, read on a database URL alone (the anomaly-worker's
- * first look, before its configuration): false when the database can't be read.
+ * Whether a key was pasted in Settings, read on the database setting alone (the
+ * anomaly-worker's first look, before its configuration): false when the database can't be
+ * read.
  */
-export async function storedLicenseExists(url: string | undefined): Promise<boolean> {
-  if (!url) return false;
-  const db = createDb(url);
+export async function storedLicenseExists(
+  connection: DbConnection | string | null | undefined,
+): Promise<boolean> {
+  if (!connection) return false;
+  const db = createDb(connection);
   try {
     const row = await db
       .selectFrom('server_settings')

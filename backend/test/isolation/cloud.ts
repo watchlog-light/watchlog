@@ -77,7 +77,7 @@ export async function ensureAppRole(ownerUrl: string): Promise<void> {
   } finally {
     await client.end();
   }
-  await grantAppRole(ownerUrl, APP_ROLE);
+  await grantAppRole({ connectionString: ownerUrl }, APP_ROLE);
 }
 
 /**
@@ -104,8 +104,8 @@ export async function cloudWorld(opts: { resolve?: Resolver } = {}): Promise<Clo
   const app = await buildApp(
     testConfig({
       edition: 'cloud',
-      databaseUrl: appUrl,
-      databaseSystemUrl: ownerUrl,
+      database: { connectionString: appUrl },
+      databaseSystem: { connectionString: ownerUrl },
       // As in production: OAuth tokens are bound to this address's /mcp (ADR-274), whatever
       // address the suite's MCP client connects to.
       publicUrl: ISOLATION_PUBLIC_URL,

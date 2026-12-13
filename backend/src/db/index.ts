@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Kysely, PostgresDialect, type PostgresPool } from 'kysely';
 import pg from 'pg';
+import { describeTarget, type DbConnection } from './connection.js';
 import { currentOrgId, isReadOnlyScope } from './org-context.js';
 import type { DB } from './types.js';
 
@@ -17,8 +18,10 @@ export interface DbOptions {
 
 const pools = new WeakMap<Database, pg.Pool>();
 
-export function createDb(databaseUrl: string, opts: DbOptions = {}): Database {
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
+/** A database on a connection (ADR-284: a URL, or the parts), or on a URL as written. */
+export function createDb(connection: DbConnection | string, opts: DbOptions = {}): Database {
+  const conn = typeof connection === 'string' ? { connectionString: connection } : connection;
+  const pool = new pg.Pool({ ...conn, max: 10 });
   const db = new Kysely<DB>({
     dialect: new PostgresDialect({ pool: opts.orgScoped ? orgScopedPool(pool) : pool }),
   });
@@ -59,17 +62,23 @@ export function orgScopedPool(pool: pg.Pool): PostgresPool {
   };
 }
 
-/** Turns connection errors into an actionable message. */
-export function describeDbError(err: unknown, databaseUrl: string): string {
+/** Turns connection errors into an actionable message; never with the password. */
+export function describeDbError(err: unknown, connection: DbConnection | string): string {
+  const conn = typeof connection === 'string' ? { connectionString: connection } : connection;
   const code = (err as { code?: string }).code;
-  const target = URL.canParse(databaseUrl) ? new URL(databaseUrl).host : 'the configured host';
+  const target = describeTarget(conn);
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
     return `PostgreSQL is not reachable at ${target}. For local development run \`pnpm infra:up\`.`;
   }
   if (code === '3D000') {
-    return `The database in DATABASE_URL does not exist on ${target}.`;
+    return `The database does not exist on ${target}.`;
   }
-  return err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  // 28P01: a wrong password. One in a URL is decoded first, so a % in it is another password.
+  if (code === '28P01' && conn.connectionString !== undefined) {
+    return `${message}. If the password is in DATABASE_URL, a % / # ? @ or : in it must be URL-encoded; or set it on its own in WATCHLOG_DB_PASSWORD.`;
+  }
+  return message;
 }
 
 /**

@@ -79,7 +79,7 @@ export function testWorker(
 ): AlertWorker {
   return new AlertWorker({
     db,
-    databaseUrl: inject('databaseUrl'),
+    database: { connectionString: inject('databaseUrl') },
     version: '1.2.3-test',
     log: silentLog,
     evaluators,

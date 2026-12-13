@@ -6,7 +6,7 @@
 // prints a single-use password reset link, valid for one hour, for a locked-out Owner
 // (no --email) or any user. Whoever can run a command in the backend container already
 // controls the install, so printing the link there is safe. Every use is audited.
-import { loadConfig } from './config.js';
+import { loadConfig, tryLoadDatabase } from './config.js';
 import { createDb, describeDbError } from './db/index.js';
 import { SettingsService } from './modules/settings/service.js';
 import { audit, CLI_ACTOR, createResetLink } from './modules/users/service.js';
@@ -80,14 +80,14 @@ async function main(argv: string[]) {
   try {
     const opts = parse(argv);
     const config = loadConfig();
-    db = createDb(config.databaseUrl);
+    db = createDb(config.database);
     console.log(await resetPassword(db, new SettingsService(db, config), opts));
   } catch (err) {
     if (err instanceof UsageError) {
       console.error(err.message);
       process.exitCode = 2;
     } else {
-      console.error(`watchlog: ${describeDbError(err, process.env.DATABASE_URL ?? '')}`);
+      console.error(`watchlog: ${describeDbError(err, tryLoadDatabase() ?? '')}`);
       process.exitCode = 1;
     }
   } finally {

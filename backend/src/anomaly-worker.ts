@@ -8,7 +8,7 @@
 // before. With a key that ended or lacks `pro` it stays up and scores nothing until a working
 // key is set; nothing learned is deleted.
 import { pino } from 'pino';
-import { loadConfig, type Config } from './config.js';
+import { loadConfig, tryLoadDatabase, type Config } from './config.js';
 import { createDb, describeDbError, waitForDatabase } from './db/index.js';
 import { EntitlementsService } from './modules/entitlements/service.js';
 import { metricsClient } from './modules/entitlements/metrics.js';
@@ -30,9 +30,9 @@ const envLicensed = !!(
 );
 const early = workerRefusal(earlyGate, envLicensed);
 // Self-hosted without a key in the environment (ADR-232): one look for a key pasted in
-// Settings, on DATABASE_URL alone; a database that can't be read counts as none, so a
-// Community install still exits at once.
-if (early && !(await storedLicenseExists(process.env.DATABASE_URL))) {
+// Settings, on the database setting alone (DATABASE_URL or its parts, ADR-284); a database
+// that can't be read counts as none, so a Community install still exits at once.
+if (early && !(await storedLicenseExists(tryLoadDatabase()))) {
   console.error(`watchlog anomaly-worker does not start: ${early}`);
   process.exit(0);
 }
@@ -54,8 +54,8 @@ const log = pino({
 // Cloud (ADR-174): each org's work as watchlog_app under RLS, inside withOrg; the list of
 // entitled orgs and of learning rows as the owner. The demo (Community): one connection.
 const cloud = config.edition === 'cloud';
-const db = createDb(config.databaseUrl, { orgScoped: cloud });
-const systemDb = cloud ? createDb(config.databaseSystemUrl) : db;
+const db = createDb(config.database, { orgScoped: cloud });
+const systemDb = cloud ? createDb(config.databaseSystem) : db;
 
 const license = new LicenseService({ config, db });
 
@@ -66,7 +66,7 @@ try {
     { log: (msg) => log.info(msg) },
   );
 } catch (err) {
-  log.error(describeDbError(err, config.databaseUrl));
+  log.error(describeDbError(err, config.database));
   process.exit(1);
 }
 const entitlements = cloud ? new EntitlementsService(systemDb) : null;

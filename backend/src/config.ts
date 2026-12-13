@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {
+  DB_PART_VARIABLES,
+  endpoint,
+  resolveDatabase,
+  urlConnection,
+  type DbConnection,
+} from './db/connection.js';
 import { OWN_SELF_HOSTED_SERIES } from './modules/entitlements/own-metrics.js';
 import { parseSecretKey } from './lib/secrets.js';
 import {
@@ -21,13 +28,17 @@ export interface Config {
   logLevel: string;
   version: string;
   isDevelopment: boolean;
-  databaseUrl: string;
+  /**
+   * The request path's connection: DATABASE_URL, or its parts in WATCHLOG_DB_HOST, _PORT,
+   * _USER, _PASSWORD and _NAME, which win over the URL's (ADR-284; db/connection.ts).
+   */
+  database: DbConnection;
   /**
    * The owner's connection (ADR-174), for migrations and the allow-listed `systemDb`. Cloud
-   * reads it from DATABASE_SYSTEM_URL, and DATABASE_URL is then `watchlog_app`, which can't
-   * bypass Row-Level Security. Community: the same URL as databaseUrl.
+   * reads it from DATABASE_SYSTEM_URL, and the request path is then `watchlog_app`, which
+   * can't bypass Row-Level Security. Community: the same connection as `database`.
    */
-  databaseSystemUrl: string;
+  databaseSystem: DbConnection;
   /** Public origin of the web app (e.g. https://watchlog.example.com); optional. */
   publicUrl?: string;
   /** Trust X-Forwarded-* headers from a reverse proxy. */
@@ -204,49 +215,84 @@ const DEV_VICTORIAMETRICS_URL = 'http://127.0.0.1:8428';
 export const DEV_SECRET_KEY = 'd2F0Y2hsb2ctZGV2LWtleS1ub3Qtc2VjcmV0LTMyYiE=';
 const DEV_SMTP_URL = 'smtp://127.0.0.1:1025';
 
+const DATABASE_REQUIRED = `DATABASE_URL is required, or the database's parts: ${DB_PART_VARIABLES.join(', ')}`;
+
+/** The request path's connection (ADR-284), from an environment whose empty values are unset. */
+function requestDatabase(env: NodeJS.ProcessEnv): DbConnection {
+  const conn = resolveDatabase(env, env.NODE_ENV === 'development' ? DEV_DATABASE_URL : undefined);
+  if (!conn) throw new Error(DATABASE_REQUIRED);
+  return conn;
+}
+
+/** Compose passes unset variables as empty strings; treat them as unset. */
+const withoutEmpty = (rawEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(
+    Object.entries(rawEnv).filter(([, v]) => v !== undefined && v !== ''),
+  ) as NodeJS.ProcessEnv;
+
 /**
- * The database URL alone, for `migrate`, which needs no other setting (and no secret key).
- * Migrations run as the owner: DATABASE_SYSTEM_URL in Cloud (ADR-174), DATABASE_URL otherwise.
+ * The owner's connection alone, for `migrate` and `rotate-secret-key`, which need no other
+ * setting: DATABASE_SYSTEM_URL in Cloud (ADR-174), else the request path's (DATABASE_URL or
+ * its parts, ADR-284).
  */
-export function loadDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+export function loadOwnerDatabase(rawEnv: NodeJS.ProcessEnv = process.env): DbConnection {
+  const env = withoutEmpty(rawEnv);
   if (env.WATCHLOG_EDITION === 'cloud') {
     if (!env.DATABASE_SYSTEM_URL) {
       throw new Error('DATABASE_SYSTEM_URL is required with WATCHLOG_EDITION=cloud');
     }
-    return env.DATABASE_SYSTEM_URL;
+    return urlConnection('DATABASE_SYSTEM_URL', env.DATABASE_SYSTEM_URL);
   }
-  const url = env.DATABASE_URL || (env.NODE_ENV === 'development' ? DEV_DATABASE_URL : undefined);
-  if (!url) throw new Error('DATABASE_URL is required');
-  return url;
+  return requestDatabase(env);
+}
+
+/**
+ * The request path's connection, or null when it isn't set or can't be read: for the first
+ * looks made before the configuration is loaded (the anomaly-worker's licence check) and for
+ * messages.
+ */
+export function tryLoadDatabase(rawEnv: NodeJS.ProcessEnv = process.env): DbConnection | null {
+  try {
+    return requestDatabase(withoutEmpty(rawEnv));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The role the request path connects as in Cloud, for `migrate`'s grants (ADR-174):
+ * WATCHLOG_DB_USER, else DATABASE_URL's user, else watchlog_app. Never fails: a URL that
+ * can't be read names no role.
+ */
+export function loadAppRoleName(rawEnv: NodeJS.ProcessEnv = process.env): string {
+  const env = withoutEmpty(rawEnv);
+  if (env.WATCHLOG_DB_USER) return env.WATCHLOG_DB_USER;
+  const url = env.DATABASE_URL ?? '';
+  return (URL.canParse(url) && endpoint({ connectionString: url }).user) || 'watchlog_app';
 }
 
 export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
-  // Compose passes unset variables as empty strings; treat them as unset.
-  const env = Object.fromEntries(
-    Object.entries(rawEnv).filter(([, v]) => v !== undefined && v !== ''),
-  ) as NodeJS.ProcessEnv;
+  const env = withoutEmpty(rawEnv);
   const port = Number(env.PORT ?? 4080);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`Invalid PORT: ${env.PORT}`);
   }
   const isDevelopment = env.NODE_ENV === 'development';
-  const databaseUrl = env.DATABASE_URL ?? (isDevelopment ? DEV_DATABASE_URL : undefined);
-  if (!databaseUrl) {
-    throw new Error('DATABASE_URL is required');
-  }
+  const database = requestDatabase(env);
   const edition = env.WATCHLOG_EDITION ?? 'community';
   if (edition !== 'community' && edition !== 'cloud') {
     throw new Error(`Invalid WATCHLOG_EDITION: ${edition} (expected community or cloud)`);
   }
   // Cloud: the request path runs as watchlog_app and only systemDb as the owner (ADR-174).
-  // Community never needs a second role: both are DATABASE_URL.
-  const databaseSystemUrl = edition === 'cloud' ? env.DATABASE_SYSTEM_URL : databaseUrl;
-  if (!databaseSystemUrl) {
+  // Community never needs a second role: both are the one connection.
+  if (edition === 'cloud' && !env.DATABASE_SYSTEM_URL) {
     throw new Error(
       'DATABASE_SYSTEM_URL is required with WATCHLOG_EDITION=cloud (the database owner; DATABASE_URL is watchlog_app)',
     );
   }
-  if (edition === 'cloud' && databaseSystemUrl === databaseUrl) {
+  const databaseSystem =
+    edition === 'cloud' ? urlConnection('DATABASE_SYSTEM_URL', env.DATABASE_SYSTEM_URL!) : database;
+  if (edition === 'cloud' && sameRole(database, databaseSystem)) {
     throw new Error(
       'With WATCHLOG_EDITION=cloud, DATABASE_URL must be the watchlog_app role, not DATABASE_SYSTEM_URL',
     );
@@ -509,8 +555,8 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL ?? 'info',
     version: env.WATCHLOG_VERSION ?? '0.0.0-dev',
     isDevelopment,
-    databaseUrl,
-    databaseSystemUrl,
+    database,
+    databaseSystem,
     publicUrl: env.WATCHLOG_PUBLIC_URL,
     trustProxy: env.WATCHLOG_TRUST_PROXY === 'true',
     ingestUrl: env.WATCHLOG_INGEST_URL,
@@ -587,6 +633,13 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
 }
 
 /** An integer setting within bounds, its default when unset or empty; anything else stops the start. */
+/** Two connections that log in as the same role on the same database (Cloud's check). */
+function sameRole(a: DbConnection, b: DbConnection): boolean {
+  if (a.connectionString !== undefined && a.connectionString === b.connectionString) return true;
+  const [x, y] = [endpoint(a), endpoint(b)];
+  return x.host === y.host && x.port === y.port && x.user === y.user && x.database === y.database;
+}
+
 function boundedInt(
   env: NodeJS.ProcessEnv,
   name: string,
