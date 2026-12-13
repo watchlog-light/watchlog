@@ -44,7 +44,9 @@ written in the repository or printed in a log.
 | `TELEGRAM_CHAT_ID`     | variable | The channel: its `@name` or its numeric id.                           |
 | `TELEGRAM_STAR_BUTTON` | variable | Optional. `false` leaves the star button out; anything else shows it. |
 
-Without `TELEGRAM_CHAT_ID` the job is skipped, so a fork's releases announce nothing.
+`TELEGRAM_CHAT_ID` may be a secret of the same name instead; the variable wins when both are
+set. With neither the token nor the channel set, as in a fork, the job says so in a notice and
+sends nothing. With only one of them, the post fails and the run shows the warning.
 
 ### What the post takes from the note
 

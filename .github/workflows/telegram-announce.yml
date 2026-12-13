@@ -62,6 +62,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          # A variable, or a secret of the same name.
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_STAR_BUTTON: ${{ vars.TELEGRAM_STAR_BUTTON }}
         run: node scripts/release/telegram-notify.mjs "$TAG"

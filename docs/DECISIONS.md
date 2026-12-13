@@ -5580,8 +5580,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Decision:
   - **A `telegram` job in the Release workflow**, after the job that creates the GitHub
     release, with `contents: read` only. It never runs for a dry run or a tag with a `-`, and
-    is skipped where `TELEGRAM_CHAT_ID` isn't set (a fork). It can't fail the release: a post
-    that doesn't go out is a warning annotation on a green run.
+    where nothing is configured (a fork) it says so and sends nothing. It can't fail the
+    release: a post that doesn't go out is a warning annotation on a green run.
   - **`scripts/release/telegram-notify.mjs vX.Y.Z [--dry-run]`**, plain Node with no
     dependencies, writes the post from the note: the title and the first sentence under it as
     the summary; the first sentence of each **What's new** bullet (the fixes only when the
@@ -5594,7 +5594,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **The words stay the note's.** The script cuts; it doesn't rewrite. Only its own lines
     ("is out", "What we fixed", the upgrade line) are in the team's voice.
   - **Configuration is the repository's:** the secret `TELEGRAM_BOT_TOKEN`, the variables
-    `TELEGRAM_CHAT_ID` and `TELEGRAM_STAR_BUTTON`. None is in the repository; the script
+    `TELEGRAM_CHAT_ID` (or a secret of that name) and `TELEGRAM_STAR_BUTTON`. None is in the
+    repository; the script
     prints neither the token nor the chat, and an error carries Telegram's description only,
     never the request's address.
   - **429:** it waits the seconds Telegram names and tries again, three times at most; a wait

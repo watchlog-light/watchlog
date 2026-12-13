@@ -482,14 +482,14 @@ jobs:
 
   # The release on the project's Telegram channel (ADR-282): a short post written from the
   # release's note by scripts/release/telegram-notify.mjs, once the GitHub release exists.
-  # Never for a dry run or any other tag with a "-", and only where the channel is configured
-  # (the variable TELEGRAM_CHAT_ID and the secret TELEGRAM_BOT_TOKEN). It can't fail the
-  # release: a post that doesn't go out is a warning on the run, and the "Telegram
+  # Never for a dry run or any other tag with a "-". Where nothing is configured (a fork: no
+  # TELEGRAM_BOT_TOKEN and no TELEGRAM_CHAT_ID) it says so and sends nothing. It can't fail
+  # the release: a post that doesn't go out is a warning on the run, and the "Telegram
   # announcement" workflow sends it again (docs/dev/releasing.md).
   telegram:
     name: Telegram announcement
     needs: [check, release]
-    if: ${{ needs.check.outputs.dryrun != 'true' && !contains(github.ref_name, '-') && vars.TELEGRAM_CHAT_ID != '' }}
+    if: ${{ needs.check.outputs.dryrun != 'true' && !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
@@ -507,8 +507,13 @@ jobs:
       - name: Post the release (a failure is a warning, never a failed release)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          # A variable, or a secret of the same name.
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_STAR_BUTTON: ${{ vars.TELEGRAM_STAR_BUTTON }}
         run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN$TELEGRAM_CHAT_ID" ]; then
+            echo "::notice title=Telegram announcement::Not configured here (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID): nothing sent."
+            exit 0
+          fi
           node scripts/release/telegram-notify.mjs "$GITHUB_REF_NAME" ||
             echo "::warning title=Telegram announcement not sent::$GITHUB_REF_NAME was not announced on Telegram. Send it with the \"Telegram announcement\" workflow (tag $GITHUB_REF_NAME, dry_run off)."
