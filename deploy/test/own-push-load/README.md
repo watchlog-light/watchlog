@@ -38,7 +38,7 @@ docker run -d --name load-backend --network load-net --cpus 2 --memory 1g \
   -e DATABASE_URL=postgres://load_app:load_app_local@load-pg:5432/load \
   -e DATABASE_SYSTEM_URL=postgres://watchlog:watchlog@load-pg:5432/load \
   -e VICTORIAMETRICS_URL=http://load-vm:8428 -e WATCHLOG_PUBLIC_URL=https://load.example \
-  -e WATCHLOG_SECRET_KEY="$(openssl rand -base64 32)" ghcr.io/watchlog-light/backend:load
+  -e WATCHLOG_SECRET_KEY="$(openssl rand -hex 32)" ghcr.io/watchlog-light/backend:load
 
 # 4. 40 organisations on Pro, each with a fleet and 5 own-metrics tokens.
 (cd backend && pnpm exec tsx scripts/own-push-load-seed.ts orgs $OWNER \

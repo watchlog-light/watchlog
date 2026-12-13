@@ -66,8 +66,8 @@ curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.
 
 Edit `.env` and set:
 
-- `WATCHLOG_DB_PASSWORD`: any strong password.
-- `WATCHLOG_SECRET_KEY`: from `openssl rand -base64 32`. Back it up with the database.
+- `WATCHLOG_DB_PASSWORD`: from `openssl rand -hex 32`. Any password works, symbols included: WatchLog never puts it in a URL, so it needs no encoding.
+- `WATCHLOG_SECRET_KEY`: from `openssl rand -hex 32`. Back it up with the database.
 - `WATCHLOG_PUBLIC_URL`: how agents and browsers reach this host, for example `http://10.0.0.5:8080`.
 - `WATCHLOG_VERSION=1.12.4`.
 

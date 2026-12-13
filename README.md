@@ -45,7 +45,7 @@ Open http://localhost:8080 and enter the setup code from `kubectl -n watchlog lo
 mkdir watchlog && cd watchlog
 curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.12.4/deploy/docker/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.12.4/deploy/docker/.env.example
-# set WATCHLOG_DB_PASSWORD, WATCHLOG_SECRET_KEY (openssl rand -base64 32), WATCHLOG_PUBLIC_URL in .env
+# set WATCHLOG_DB_PASSWORD and WATCHLOG_SECRET_KEY (openssl rand -hex 32 for each), WATCHLOG_PUBLIC_URL in .env
 docker compose up -d && docker compose logs backend | grep "setup code"
 ```
 

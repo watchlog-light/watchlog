@@ -5637,3 +5637,47 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the note's In short also shows on the GitHub release and the site's changelog
   page, as the first section; that is where users read it too. A release commit without one
   fails CI, so the release can't go out without it (ADR-250). 1.12.4's note has one.
+
+## ADR-284: The database is set by its parts, so any password works
+
+- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13; 1.12.5)
+- Context: the Compose kit spliced `WATCHLOG_DB_PASSWORD` into `DATABASE_URL` and gave
+  PostgreSQL the same value as written. A `/`, `#` or `?` in it made the URL unreadable
+  (`migration failed: Invalid URL`: the migrate step exits, so the dashboard never starts), and
+  a `%25` decoded to another password (`password authentication failed`). The install guide said
+  `openssl rand -base64 32`, which has a `/` or a `+` most of the time. The Helm chart built
+  the URL the same way from `postgresql.password` (safe only while generated). `@`, `:`, `+`
+  and spaces already worked; nothing can tell a `%` that decodes from one meant as written.
+- Decision:
+  - **The backend takes the database as parts:** `WATCHLOG_DB_HOST` (required), `WATCHLOG_DB_PORT`
+    (5432), `WATCHLOG_DB_USER` (`watchlog`), `WATCHLOG_DB_PASSWORD`, `WATCHLOG_DB_NAME`
+    (`watchlog`), the names the Compose kit already had for the password. They make a pg
+    config object (`backend/src/db/connection.ts`): the password goes to PostgreSQL as written,
+    never through a URL. Not `POSTGRES_*`: those are the PostgreSQL image's own names.
+  - **With both, each part that is set wins** over that piece of `DATABASE_URL`; the URL's
+    other settings (`sslmode`) stay. **`DATABASE_URL` alone** is passed to pg exactly as
+    before, so an install that sets only it (its own PostgreSQL, the old `.env`) changes
+    nothing (ADR-107).
+  - **A `DATABASE_URL` (or `DATABASE_SYSTEM_URL`) that can't be read stops the start** with one
+    line that names the variable, says the password must be URL-encoded there or set in
+    `WATCHLOG_DB_PASSWORD`, and never prints the password or the URL. A login refused with a
+    URL adds the same hint (the `%` case).
+  - **Every process that connects uses it:** the API server (and its seed file), the alert and
+    anomaly workers, the migrations (node-pg-migrate gets the config object), `watchlog`'s CLI
+    and `rotate-secret-key`. `ee/` has no connection of its own. Developer scripts under
+    `backend/scripts` keep taking a URL.
+  - **Compose and Helm pass the parts,** not a URL: the password from `.env` or the chart's
+    Secret goes into `WATCHLOG_DB_PASSWORD` unchanged. Cloud mode keeps its two URLs
+    (`DATABASE_URL`, `DATABASE_SYSTEM_URL`, ADR-174); the parts apply to the request role there.
+  - **Secrets are generated with `openssl rand -hex 32`** in the install guide, `.env.example`,
+    the README and the backend's own hints. `WATCHLOG_SECRET_KEY` already accepted 64 hex
+    characters.
+  - **The PostgreSQL integration** needed no change: the agent gives the password to pgx as a
+    field, never in its DSN. A test now logs in with `Ab/c#d?e%25f@g:h+i = 'q' \\ x`.
+- Consequences: an upgrade needs nothing: an old `.env` has `WATCHLOG_DB_PASSWORD` already, and
+  the new `compose.yaml` reads the same variable. A `compose.override.yaml` that pointed
+  `DATABASE_URL` at another PostgreSQL now has its host replaced by the kit's parts; it must set
+  `WATCHLOG_DB_HOST` (and the others) instead. Nothing documented that. CI's backend image job
+  starts the Compose kit with `Ab/c#d?e%25f@g:h+i` and waits for `/api/v1/health`
+  (`deploy/test/acceptance/compose-password.sh`), and checks the old spliced URL gives the
+  one-line error.
