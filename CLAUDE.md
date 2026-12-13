@@ -28,6 +28,11 @@
   release on Telegram from its note (ADR-282). Before tagging, read the post:
   `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. The checklist is
   `docs/dev/releasing.md`.
+- Every release note starts with `## In short` under its title (ADR-283), written for users: one
+  plain sentence on what the release means for them, then 1–4 bullets of changes they can see.
+  Never tests, CI, refactors, internal tooling or dependency updates. It is the whole Telegram
+  post. A release with nothing for users has the line `Not announced` there instead of bullets,
+  and gets no post. CI checks every note from 1.12.4 on.
 - Commits show only the owner as author: no Co-Authored-By, Claude-Session or 'Generated with Claude Code' lines.
 
 ## What belongs here

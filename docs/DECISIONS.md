@@ -5608,3 +5608,32 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   posts a second message. `scripts/release/telegram-notify.test.mjs` runs in CI: it builds the
   post of every note in `docs/releases/` and checks escaping, the six-bullet limit, the star
   button, the 429 waits and that no error holds the token.
+
+## ADR-283: Every release note starts with "In short", for users; it is the Telegram post
+
+- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13)
+- Context: ADR-282's post for 1.12.4 said "No alert's cause comes back too late for the
+  history." and listed a fix to our own tests. The notes are written for people who run
+  WatchLog and want the detail; the channel's readers want what changed for them. A script
+  can't tell a user's change from ours reliably, or reword one well.
+- Decision:
+  - **Every release note gets `## In short`** right under its title: one plain sentence on
+    what the release means for a user, then 1 to 4 bullets of changes a user can see. Never
+    tests, CI, refactors, internal tooling or dependency updates. The sections below keep the
+    detail. Documented in `docs/dev/releasing.md` and the public CLAUDE.md.
+  - **The post is the In short, whole:** its sentence as the summary, its bullets as the list,
+    nothing else of the note quoted. The heading ("What's new" or "What we fixed") and the
+    upgrade line still follow the rest of the note (ADR-282).
+  - **`Not announced`,** a line of its own in In short, marks a release with nothing for users:
+    the Release workflow's job and the "Telegram announcement" workflow send nothing and leave
+    a notice.
+  - **Older notes keep ADR-282's reading,** without the bullets about our own work: a test of a
+    page, a backend or end-to-end test, CI's runs, a refactor, lint, dependency updates, the
+    toolchain a binary builds with. Matched by phrase, so "tests the login before you save",
+    the Test button and "events from CI" stay. They aren't backfilled.
+  - **CI checks the convention** for every note from 1.12.4 on
+    (`scripts/release/telegram-notify.test.mjs`): the section, one sentence, 1 to 4 bullets
+    unless Not announced, none about our own work.
+- Consequences: the note's In short also shows on the GitHub release and the site's changelog
+  page, as the first section; that is where users read it too. A release commit without one
+  fails CI, so the release can't go out without it (ADR-250). 1.12.4's note has one.

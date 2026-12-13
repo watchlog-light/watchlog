@@ -3,21 +3,56 @@
 A release is a tag `vX.Y.Z` on `main`. The Release workflow (`.github/workflows/release.yml`)
 does the rest: images, charts, server packages, signatures, the GitHub release and the Telegram
 announcement. This page is the checklist. The reasons are in `docs/DECISIONS.md`: ADR-250 (the
-workflow), ADR-261 (the releases index) and ADR-282 (the Telegram announcement).
+workflow), ADR-261 (the releases index), ADR-282 (the Telegram announcement) and ADR-283 (the
+note's "In short").
 
 ## Checklist
 
 1. **The release commit** (`chore(release): X.Y.Z`) holds:
-   - the note, `docs/releases/vX.Y.Z.md`;
+   - the note, `docs/releases/vX.Y.Z.md`, with its [In short](#in-short) section;
    - its entry in `docs/releases/index.json` (`node --test scripts/release/releases-index.test.mjs`
      checks it, and `scripts/release/changelog.sh` refuses a tag without it);
    - the version wherever the docs and templates name it.
 2. **Read the Telegram post before the tag:**
    `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. If it reads badly, change the
-   note, not the script (see [what the post takes from the note](#what-the-post-takes-from-the-note)).
+   note's In short, not the script.
 3. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
    The workflow builds while CI runs on the commit and publishes nothing until CI has passed.
 4. **Verify:** run the "Verify release" workflow with the version once the release is out.
+
+## In short
+
+Every release note starts with a short `## In short` section, right under the title (and under
+a bracketed line such as "(1.12.0 was tagged but never published: …)" when there is one). It is
+written for the people who use WatchLog, not for us, and it is the whole Telegram post.
+
+- **First line:** one plain sentence on what the release means for a user. "A small fix for
+  Probable cause." "Self-hosted installs now work with any database password."
+- **Then 1 to 4 bullets,** each a change a user can see, in plain words. Never tests, CI,
+  refactors, internal tooling or dependency updates: they stay in the sections below.
+- **A release with nothing for users** (only tests, CI or internal changes) says so with a line
+  `Not announced` under the sentence. It gets no Telegram post.
+
+```markdown
+# WatchLog 1.12.4: no alert's cause comes back too late for the history
+
+## In short
+
+A small fix for Probable cause.
+
+- "Has this happened before?" (Pro) no longer misses causes when several alerts fire at once.
+
+## Fixed
+
+- **Some alerts' causes still missed "Has this happened before?".** …
+```
+
+The sections below it (What's new, Fixed, What changes for an existing install) stay as they
+were, with the details. `node --test scripts/release/telegram-notify.test.mjs`, which CI runs,
+fails for a note from 1.12.4 on without an In short that keeps these rules. The notes before
+1.12.4 have none and aren't backfilled.
+
+## Trying the pipeline
 
 To try the pipeline without a release, push a `v0.0.0-dryrun.N` tag. It pushes and signs under
 that version only, creates no GitHub release and announces nothing. Afterwards run "Release
@@ -31,7 +66,8 @@ The text is written from the release's note by `scripts/release/telegram-notify.
 
 The job can't fail a release. If the post doesn't go out, the run shows a warning ("Telegram
 announcement not sent") and stays green; [send it again](#preview-or-send-a-post-again) when
-you see it. Dry runs and any tag with a `-` are never announced.
+you see it. Dry runs, any tag with a `-` and a note whose In short says `Not announced` are never
+announced; the last shows a notice on the run.
 
 ### Configuration
 
@@ -50,17 +86,17 @@ sends nothing. With only one of them, the post fails and the run shows the warni
 
 ### What the post takes from the note
 
-- **The summary:** the title after `# WatchLog X.Y.Z:`, then the first sentence of the paragraph
-  under it. A line that stands alone in brackets, such as "(1.12.0 was tagged but never
-  published: …)", is left out.
-- **The list:** the first sentence of each top-level bullet under **What's new**. A bold lead
-  of two words or more that ends in a full stop or a colon (`**A live map:**`) is that bullet's
-  title, and stands alone when the sentence is too long. A release with no **What's new** lists
-  its **Fixed** bullets instead. Six bullets at most, then "…and N more".
-- **The upgrade line:** "Upgrade: pull the new images, no manual steps." when the note's
-  **What changes for an existing install** (or **Upgrading**) starts with "Nothing to do" or "No
-  manual steps", or when the note has no such section. Anything else there, and the post says
-  "Before you upgrade: read …" with the section's name.
+- **With an In short** (every note from 1.12.4 on): its sentence is the summary and its bullets
+  are the list, whole. Nothing else of the note is quoted. The list is headed "What's new" when
+  the note has a What's new section, else "What we fixed".
+- **Without one** (the older notes): the title after `# WatchLog X.Y.Z:` and the first sentence
+  under it; the first sentence of each bullet under **What's new**, or under **Fixed** when there
+  is no What's new. Bullets about our own work (a test of a page, CI's runs, a refactor, lint,
+  dependency updates) are left out. Six bullets at most, then "…and N more".
+- **The upgrade line,** either way: "Upgrade: pull the new images, no manual steps." when the
+  note's **What changes for an existing install** (or **Upgrading**) starts with "Nothing to do"
+  or "No manual steps", or when the note has no such section. Anything else there, and the post
+  says "Before you upgrade: read …" with the section's name.
 
 The whole post stays under 900 characters: long bullets are cut first, then the summary.
 
@@ -83,6 +119,8 @@ gh workflow run telegram-announce.yml -f tag=v1.12.4 -f dry_run=false  # send
 
 Or in the browser: **Actions → Telegram announcement → Run workflow**, the tag, and untick
 **Only print the post** to send.
+
+A note marked `Not announced` sends nothing here either; the run says so.
 
 Sending again posts a second message; it doesn't replace the first. Delete the old one in the
 channel if both are there. When a send fails, the log has Telegram's own reason (for example
