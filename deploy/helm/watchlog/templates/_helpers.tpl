@@ -43,11 +43,17 @@ capabilities:
   drop: [ALL]
 {{- end -}}
 
+{{/*
+The bundled PostgreSQL, for every process that connects to it: the password on its own,
+never inside a URL, so a postgresql.password with / # ? % @ or : works as written (ADR-284).
+*/}}
 {{- define "watchlog.databaseEnv" -}}
+- { name: WATCHLOG_DB_HOST, value: {{ printf "%s-postgresql" .Release.Name | quote }} }
+- { name: WATCHLOG_DB_PORT, value: "5432" }
+- { name: WATCHLOG_DB_USER, value: watchlog }
 - name: WATCHLOG_DB_PASSWORD
   valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-postgresql, key: password } }
-- name: DATABASE_URL
-  value: postgres://watchlog:$(WATCHLOG_DB_PASSWORD)@{{ .Release.Name }}-postgresql:5432/watchlog
+- { name: WATCHLOG_DB_NAME, value: watchlog }
 {{- end -}}
 
 {{/*

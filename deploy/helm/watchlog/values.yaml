@@ -19,7 +19,7 @@ publicUrl: ''
 admin:
   email: ''
   password: ''
-# Encrypts alert channel secrets (ADR-079): 32 bytes, base64 (`openssl rand -base64 32`).
+# Encrypts alert channel secrets (ADR-079): 32 bytes, as 64 hex characters (`openssl rand -hex 32`) or base64.
 # Generated on install, kept on upgrades and on uninstall (Secret <release>-secret-key).
 # Set it only to restore a backed-up key; back it up, or channel secrets are lost.
 secretKey: ''
@@ -151,7 +151,8 @@ ingress:
 
 postgresql:
   image: postgres:16-alpine
-  # Generated on install and kept on upgrades when empty.
+  # Generated on install and kept on upgrades when empty. Any characters work: the backend
+  # gets it on its own (WATCHLOG_DB_PASSWORD), never inside a URL (ADR-284).
   password: ''
   storage: 8Gi
   storageClass: ''
