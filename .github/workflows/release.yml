@@ -5,6 +5,8 @@
 # signs them with cosign (keyless, this workflow's OIDC identity), pushes both Helm charts to
 # GHCR as OCI artifacts (signed too), builds the server tarballs and packages (signed
 # SHA256SUMS), and creates the GitHub release with notes from scripts/release/changelog.sh.
+# Once the release exists, it is announced on the project's Telegram channel (the `telegram`
+# job, ADR-282), which can never fail the release.
 # Nothing is tagged, signed or released until CI has passed on the tagged commit (the `ci`
 # job, which waits while CI runs). Nothing here runs on branches or pull requests. Timings
 # and the design: ADR-250.
@@ -477,3 +479,36 @@ jobs:
             --jq ".actions_caches[] | select(.ref | endswith(\"refs/tags/$GITHUB_REF_NAME\")) | .id")
           for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null; done
           echo "deleted $(wc -w <<< "$ids") caches of $GITHUB_REF_NAME"
+
+  # The release on the project's Telegram channel (ADR-282): a short post written from the
+  # release's note by scripts/release/telegram-notify.mjs, once the GitHub release exists.
+  # Never for a dry run or any other tag with a "-", and only where the channel is configured
+  # (the variable TELEGRAM_CHAT_ID and the secret TELEGRAM_BOT_TOKEN). It can't fail the
+  # release: a post that doesn't go out is a warning on the run, and the "Telegram
+  # announcement" workflow sends it again (docs/dev/releasing.md).
+  telegram:
+    name: Telegram announcement
+    needs: [check, release]
+    if: ${{ needs.check.outputs.dryrun != 'true' && !contains(github.ref_name, '-') && vars.TELEGRAM_CHAT_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/release
+            docs/releases
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Post the release (a failure is a warning, never a failed release)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          TELEGRAM_STAR_BUTTON: ${{ vars.TELEGRAM_STAR_BUTTON }}
+        run: |
+          node scripts/release/telegram-notify.mjs "$GITHUB_REF_NAME" ||
+            echo "::warning title=Telegram announcement not sent::$GITHUB_REF_NAME was not announced on Telegram. Send it with the \"Telegram announcement\" workflow (tag $GITHUB_REF_NAME, dry_run off)."

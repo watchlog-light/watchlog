@@ -212,6 +212,8 @@ jobs:
       - run: pnpm check:license
       - name: Release index (docs/releases/index.json, ADR-261)
         run: node --test scripts/release/releases-index.test.mjs
+      - name: Telegram announcement of a release (ADR-282)
+        run: node --test scripts/release/telegram-notify.test.mjs
       - name: Helm charts lint and render
         run: |
           helm lint --strict deploy/helm/watchlog-agent \

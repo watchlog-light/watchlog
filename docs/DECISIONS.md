@@ -5569,3 +5569,41 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   ADR-280 stands.
 - Consequences: a batch of up to 20 alerts can take up to 10 s every 15 s in the alert-worker,
   in-process; messages keep their 2 s.
+
+## ADR-282: Each release is announced on Telegram, from its note, by the Release workflow
+
+- Date: 2026-12-13 · Status: accepted (owner's brief, 2026-12-13)
+- Context: the project has a Telegram channel, and a release was announced there by hand or
+  not at all. The text already exists: each release's note, `docs/releases/vX.Y.Z.md`. A
+  release created with the workflow's own token starts no other workflow, so a separate
+  workflow on `release: published` would never run.
+- Decision:
+  - **A `telegram` job in the Release workflow**, after the job that creates the GitHub
+    release, with `contents: read` only. It never runs for a dry run or a tag with a `-`, and
+    is skipped where `TELEGRAM_CHAT_ID` isn't set (a fork). It can't fail the release: a post
+    that doesn't go out is a warning annotation on a green run.
+  - **`scripts/release/telegram-notify.mjs vX.Y.Z [--dry-run]`**, plain Node with no
+    dependencies, writes the post from the note: the title and the first sentence under it as
+    the summary; the first sentence of each **What's new** bullet (the fixes only when the
+    release has no features), six at most, then "…and N more"; "Upgrade: pull the new images,
+    no manual steps." unless the note's upgrade section starts with anything other than
+    "Nothing to do" or "No manual steps", in which case the post points at that section.
+    HTML with `&`, `<` and `>` escaped, under 900 characters, link previews off, one row of
+    buttons: **View release**, and **⭐ Star on GitHub** unless `TELEGRAM_STAR_BUTTON` is
+    `false`.
+  - **The words stay the note's.** The script cuts; it doesn't rewrite. Only its own lines
+    ("is out", "What we fixed", the upgrade line) are in the team's voice.
+  - **Configuration is the repository's:** the secret `TELEGRAM_BOT_TOKEN`, the variables
+    `TELEGRAM_CHAT_ID` and `TELEGRAM_STAR_BUTTON`. None is in the repository; the script
+    prints neither the token nor the chat, and an error carries Telegram's description only,
+    never the request's address.
+  - **429:** it waits the seconds Telegram names and tries again, three times at most; a wait
+    over 60 s ends the attempt, since the post can be sent again.
+  - **The "Telegram announcement" workflow** (`workflow_dispatch`: `tag`, and `dry_run`, on by
+    default) previews or sends the post of any tag whose note is on `main`. The preview step
+    gets no token.
+- Consequences: a note's shape now decides a public post, so the release checklist
+  (`docs/dev/releasing.md`) has the author read the dry run before the tag. Sending again
+  posts a second message. `scripts/release/telegram-notify.test.mjs` runs in CI: it builds the
+  post of every note in `docs/releases/` and checks escaping, the six-bullet limit, the star
+  button, the 429 waits and that no error holds the token.

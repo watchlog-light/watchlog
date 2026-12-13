@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Previews or sends the Telegram announcement of a release that already has its note
+# (ADR-282). The Release workflow posts each release by itself; this is for looking at a post
+# before a tag (dry_run, the default: the exact text and buttons, printed to the log and the
+# run's summary, nothing sent) and for sending one again when the release's own post failed.
+# Run it from main: it reads docs/releases/<tag>.md and the script from the branch it runs on.
+# Sending twice posts twice; Telegram keeps both.
+name: Telegram announcement
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, e.g. v1.12.4
+        required: true
+      dry_run:
+        description: Only print the post; send nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-announce-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    name: ${{ inputs.dry_run && 'Preview' || 'Send' }} the post for ${{ inputs.tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/release
+            docs/releases
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # Without the token: a preview needs none.
+      - name: Preview (nothing is sent)
+        if: ${{ inputs.dry_run }}
+        env:
+          TELEGRAM_STAR_BUTTON: ${{ vars.TELEGRAM_STAR_BUTTON }}
+        run: |
+          node scripts/release/telegram-notify.mjs "$TAG" --dry-run > preview.txt
+          cat preview.txt
+          {
+            echo "### The post for $TAG (dry run, nothing sent)"
+            echo
+            echo '```html'
+            cat preview.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Send
+        if: ${{ !inputs.dry_run }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          TELEGRAM_STAR_BUTTON: ${{ vars.TELEGRAM_STAR_BUTTON }}
+        run: node scripts/release/telegram-notify.mjs "$TAG"

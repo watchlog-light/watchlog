@@ -24,7 +24,10 @@
   one- or two-sentence summary, up to three highlights for a feature release), written from that
   note in the release commit. `scripts/release/changelog.sh` refuses a tag without the entry;
   `node --test scripts/release/releases-index.test.mjs` checks the file. A tag whose release
-  never goes out moves to `unpublished`, with the reason.
+  never goes out moves to `unpublished`, with the reason. The Release workflow announces each
+  release on Telegram from its note (ADR-282). Before tagging, read the post:
+  `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. The checklist is
+  `docs/dev/releasing.md`.
 - Commits show only the owner as author: no Co-Authored-By, Claude-Session or 'Generated with Claude Code' lines.
 
 ## What belongs here
