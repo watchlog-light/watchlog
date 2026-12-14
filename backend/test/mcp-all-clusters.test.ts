@@ -162,4 +162,33 @@ describe('get_all_clusters', () => {
       }),
     ).toBe('1 of 2 clusters and fleets needs attention: a.');
   });
+
+  it('the status sentence names down uptime monitors after the clusters (ADR-290)', () => {
+    const row = (name: string, status: string) => ({ name, status }) as never;
+    const down = (name: string) => ({ name }) as never;
+    const counts = { all: 1, kubernetes: 1, server: 0 };
+    expect(
+      statusSentence({
+        counts,
+        clusters: [row('a', 'healthy')],
+        uptime: { monitors: 3, down: [down('checkout')] },
+      }),
+    ).toBe('The one cluster or fleet is healthy. 1 uptime monitor is down: checkout.');
+    expect(
+      statusSentence({
+        counts,
+        clusters: [row('a', 'critical')],
+        uptime: { monitors: 3, down: [down('checkout'), down('billing')] },
+      }),
+    ).toBe(
+      '1 of 1 clusters and fleets needs attention: a. 2 uptime monitors are down: checkout, billing.',
+    );
+    expect(
+      statusSentence({
+        counts,
+        clusters: [row('a', 'healthy')],
+        uptime: { monitors: 3, down: [] },
+      }),
+    ).toBe('The one cluster or fleet is healthy.');
+  });
 });
