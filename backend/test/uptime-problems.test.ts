@@ -244,3 +244,74 @@ describe('Down monitors on All clusters and Vitals (ADR-290)', () => {
     expect((await read('/overview/all')).json().uptime).toEqual({ monitors: 0, down: [] });
   });
 });
+
+describe('The Everything scope (1.15.0)', () => {
+  it("lists every cluster's problems and every down monitor's, each once, with its cluster", async () => {
+    const { read, prod, fleet, checkout, billing, landing } = await setup();
+    const res = await read('/problems/all?causes=0');
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json();
+    expect(body.clusters.map((c: { name: string }) => c.name)).toEqual([
+      'prod',
+      'servers',
+      'staging',
+    ]);
+    const items = monitorItems(body) as { monitorId: string; clusterId?: string }[];
+    expect(items.map((p) => p.monitorId).sort()).toEqual([checkout, billing, landing].sort());
+    const where = new Map(items.map((p) => [p.monitorId, p.clusterId]));
+    expect(where.get(checkout)).toBe(prod);
+    expect(where.get(billing)).toBe(fleet);
+    // Linked to nothing: in the list on its own, without a cluster.
+    expect(where.get(landing)).toBeUndefined();
+    expect(body.problems.critical).toBe(
+      body.problems.items.filter((p: { severity: string }) => p.severity === 'critical').length,
+    );
+    // The count the sidebar reads is the same list.
+    const count = (await read('/problems/all?causes=0')).json().problems.items.length;
+    expect(count).toBe(body.problems.items.length);
+  });
+
+  it('lists a monitor linked to two clusters once', async () => {
+    const { c, read, prod, checkout } = await setup();
+    // checkout is served from prod and now also checked from staging's agent.
+    const staging = (await read('/clusters'))
+      .json()
+      .clusters.find((x: { name: string }) => x.name === 'staging').id as string;
+    await c.db
+      .updateTable('uptime_monitors')
+      .set({ checker: 'agent', checker_cluster_id: staging, checker_host: 'node-1' })
+      .where('id', '=', checkout)
+      .execute();
+    const items = monitorItems((await read('/problems/all?causes=0')).json()) as {
+      monitorId: string;
+      clusterId?: string;
+    }[];
+    expect(items.filter((p) => p.monitorId === checkout)).toHaveLength(1);
+    expect(items.find((p) => p.monitorId === checkout)!.clusterId).toBe(prod);
+  });
+
+  it("gives a cluster's Alerts its own and its linked monitors', and Everything all of them", async () => {
+    const { read, prod, staging, fleet, checkout, billing, landing } = await setup();
+    const monitors = (url: string) =>
+      read(url).then((r) => {
+        expect(r.statusCode, r.body).toBe(200);
+        return r
+          .json()
+          .alerts.map((a: { labels: Record<string, string> }) => a.labels.monitor_id)
+          .filter(Boolean)
+          .sort();
+      });
+    expect(await monitors(`/alerts?clusterId=${prod}&scope=all`)).toEqual([checkout]);
+    expect(await monitors(`/alerts?clusterId=${fleet}&scope=all`)).toEqual([billing]);
+    expect(await monitors(`/alerts?clusterId=${staging}&scope=all`)).toEqual([]);
+    expect(await monitors('/alerts?scope=all')).toEqual([checkout, billing, landing].sort());
+    // Without scope=all, a cluster's Alerts are its own, as before.
+    expect(await monitors(`/alerts?clusterId=${prod}`)).toEqual([]);
+    // The counts follow the same alerts.
+    const firing = async (url: string) => (await read(url)).json().counts.firing as number;
+    expect(await firing(`/alerts?clusterId=${prod}&scope=all`)).toBe(
+      (await firing(`/alerts?clusterId=${prod}`)) + 1,
+    );
+    expect(await firing('/alerts')).toBe((await firing('/alerts?scope=all')) - 3);
+  });
+});
