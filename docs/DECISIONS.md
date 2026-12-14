@@ -6414,3 +6414,48 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
       - the owner keeps one private external check that alerts only them.
     - **DNS:** `status.watchlog.io` isn't touched. Once the page is live under a test path and
       the owner has looked at it, the exact Cloudflare change goes to the owner, who makes it.
+- Amended 2026-12-14, as built (slice 2: the pages, alerts, Served by and Why, Problems):
+  - **Alerts without a cluster.** A monitor belongs to the organisation, so its three rules
+    (`uptime.down`, `uptime.slow`, `uptime.cert_expiring`) are evaluated once per organisation
+    and their alerts have no `cluster_id` (the column became nullable; nothing else changes for
+    clusters' alerts). The API keeps its shape for them (ADR-126): `cluster` is
+    `{ id: "", name: "Uptime", kind: "uptime" }`, and `GET /alerts` lists them only with
+    `scope=all`, so a client that reads every alert as a cluster's never meets one. The
+    dashboard asks with `scope=all` in Cloud and the demo only. An Uptime alert also goes to its
+    monitor's own channels and resolves on the engine's second cycle without the condition, as
+    every state alert does.
+  - **One certificate, one alert:** `uptime.cert_expiring` is skipped when any of the
+    organisation's clusters or fleets already reports that certificate (ADR-225), not only the
+    monitor's checker's.
+  - **The Why is asked as `GET /causes` would be.** No new cause rules: a workload, container or
+    application as itself; a Kubernetes Service through the workload behind its ready
+    endpoints; a server's service or process group through its firing `server.*` alert (ADR-213),
+    and nothing when it has none. Asked again each minute while the monitor is down; an answer
+    of none never replaces a Why that was found. The pages word the Why's headline with the
+    panel's own words (`causes.headline.<code>`); the stored English is for the messages and for
+    a code a page doesn't know.
+  - **Suggestions on Kubernetes come from the agent's Service records.** The agent's Ingress
+    informer already kept each Ingress's hosts for the certificates; it now also keeps the names
+    of the Services its rules send to (default backend included; no paths, ports or Secret), and
+    each Service's status carries `hosts`, at most 20, sorted, without wildcards. An Ingress
+    change re-sends the Services it names, old and new. Without the Ingress RBAC (an old chart)
+    a Service has no hosts and nothing is suggested. Measured: 936 ns and 23 allocations a
+    Service record, 2,000 Services and 500 Ingresses.
+  - **Not built yet: suggestions from Traefik and nginx** (both sides), so on Server fleets
+    Served by is found by name only. They come before 1.15.0 ships (ADR-124); until then the
+    form's search covers every kind on both sides.
+  - **`GET /uptime/served-by?host=&q=`** answers both the suggestions and the search: at most 20
+    things, only from the organisation's own clusters and fleets. A `servedBy` that names
+    another organisation's thing, or one that doesn't exist, is a 400.
+  - **The list's head is the API's:** `GET /uptime/monitors` adds `summary` (30-day uptime
+    across monitors, the typical response, incidents this month, how many are down and since
+    when), so the page's figures and its sentence never disagree with each other.
+  - **Problems.** A firing, unsilenced `uptime.down` is a critical problem (`source: "alert"`,
+    `monitorId`) in the Problems of every cluster or fleet the monitor is linked to or checked
+    from; its cause is the Why's subject when the Why is about that cluster. `/overview/all`
+    (Pro and the demo, as before) adds `uptime { monitors, down }`; a down monitor counts as
+    critical in its clusters' pills and lists above Vitals' two views. `get_all_clusters` adds
+    `uptime` when there are monitors, and its status sentence names the first five down. All
+    additions, no renames (ADR-126, the MCP tools' names kept).
+  - **The sidebar:** Uptime is the organisation's, so it sits beside Vitals, above a cluster's
+    pages (the mock had it under a cluster), with the count of monitors down.
