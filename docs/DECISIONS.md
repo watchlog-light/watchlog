@@ -6286,3 +6286,45 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
       injectable clock), the prober cut off;
     - the plan gates, the status page leaking nothing, isolation (another organisation's monitors,
       a collector reporting a monitor that isn't its own), and Community's 404s.
+- Amended 2026-12-14, as built (slice 1):
+  - **The owner's answers** (2026-12-14): the code where proposed (product here behind
+    `WATCHLOG_EDITION=cloud`, the prober's production setup in the Cloud kit, agent checks
+    public); WatchLog's own status page stays external, with no private external check; no
+    custom domain in 1.15.0 (only `status.watchlog.io/<slug>`; nothing in the product, the
+    pricing or the site promises one); history Free 90 days, Pro 13 months; the downgrade as
+    above, told by email and in the page before the 14 days end; `abuse@watchlog.io` for
+    opt-outs; 20 monitors and 60 checks a minute a host across all organisations; the demo
+    behind its flag with agent checks only.
+  - **The firewall is an nftables table of its own, not `DOCKER-USER` rules:**
+    `inet watchlog_prober`, with an input hook and a forward hook, both ahead of Docker's
+    (`filter - 10`): the input hook drops everything from the prober's bridge (`wl-prober0`) to
+    the host, whichever of its addresses (public, every Docker gateway, loopback), which
+    `DOCKER-USER` can't see because that traffic never crosses FORWARD; the forward hook drops
+    the refused IPv4 ranges (the policy's list), all IPv6 and anything new into the bridge. A
+    table of its own is never flushed by Docker, ufw or iptables-restore, and a packet one table
+    drops stays dropped whatever another accepts. The rules name the bridge, so they hold
+    before the network exists. A systemd unit loads the file at boot before `docker.service`.
+    The network is external (`setup.sh` creates it: no IPv6, no traffic between containers),
+    and the prober resolves through public resolvers (`dns:`), since the host's may sit on an
+    address the firewall drops.
+  - **Checked without root, all the time:** `update.sh guard` (before every update with the
+    `uptime` profile, its lines in `deploy.log`) and `check.sh` (every 15 minutes) connect from
+    a throwaway container on the prober's network to the host's addresses, every Cloud container
+    on each of its networks, one container of every other network and the metadata address,
+    and stop the prober when anything answers. The prober runs only with the `uptime` profile,
+    after the firewall is in place.
+  - **The proof** is the Cloud kit's `deploy/test/prober-test.sh` (not the server kit's): a VM
+    with Cloud's database, VictoriaMetrics and backend, another project's network, Docker's
+    default bridge, a port published on every address, the host's sshd and a listener on 443,
+    and a stand-in metadata service routed through the host. It probes from the prober
+    container's own network namespace without the rules (what it would reach), with them, and
+    after a reboot.
+  - **An opt-out stops existing monitors too:** the work list leaves out hosts in
+    `uptime_blocked_hosts` at once, and the uptime jobs pause their monitors as `blocked`.
+  - **Per-target limits:** at save, 20 monitors a host across all organisations. "60 checks a
+    minute" can't be exceeded at save (20 monitors at the 1-minute floor make 20), so it is the
+    prober's per-host token bucket (60 a minute, bursts of 10, rechecks and trials included).
+    Rechecks run 30 s apart until `down_after` failures, not "one a minute".
+  - **Storage:** no daily table; days and percentages come from incidents and gaps. Samples
+    are scoped by the organisation's id as their `cluster_id`. The work route exists only in
+    Cloud (the demo has no prober); the results route takes the prober's token or a cluster's.
