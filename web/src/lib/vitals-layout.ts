@@ -51,6 +51,19 @@ export interface Thing {
   more: number;
 }
 
+/**
+ * A healthy thing drawn as a dot (1.14.1): one the backend names, the same ones every load; or,
+ * last, "N more healthy" for the rest of its category.
+ */
+export interface Dot extends Circle {
+  /** The cell's id with the thing's kind, namespace and name: unique on the map. */
+  key: string;
+  /** Null for "N more healthy". */
+  subject: Subject | null;
+  /** "N more healthy": how many it stands for; 0 for a thing. */
+  more: number;
+}
+
 export interface Category {
   key: RowKey;
   /** The board's row name: nodes, servers, applications, workloads, services, jobs, wifi, certificates. */
@@ -62,7 +75,7 @@ export interface Category {
   /** The count's badge. */
   badge: Circle;
   label: Label;
-  dots: Circle[];
+  dots: Dot[];
   things: Thing[];
   row: BoardRow;
 }
@@ -119,8 +132,13 @@ export const THING_R = 15;
 export const HEALTHY_R = 10;
 export const DOT_R = 3.5;
 export const BADGE_R = 9;
-/** The healthy dots a category shows at most; its badge has the real count. */
-export const MAX_DOTS = 12;
+/**
+ * The healthy dots a category shows at most (1.14.1): the six the backend names (HEALTHY_SHOWN)
+ * and "N more healthy"; its badge has the real count.
+ */
+export const MAX_DOTS = 7;
+/** A dot's hit area round its 7 px: clicks and the pointer land on it from a little away. */
+export const DOT_HIT = 8.5;
 /** The circles a category names at most, "N more" included. */
 export const MAX_NAMED = 12;
 const CATEGORY_D = 118;
@@ -228,6 +246,13 @@ function besideLabel(text: string, c: Circle, right: boolean): Label {
 }
 
 const statusRank: Record<Status, number> = { critical: 0, warning: 1, healthy: 2 };
+
+/** A thing's key on the map: its cell with its kind, namespace and name (names repeat across cells). */
+export const subjectKey = (s: Subject) =>
+  `${s.cluster.id}:${s.kind}:${s.namespace ?? ''}/${s.name}`;
+
+/** The dots round a category: on its side, away from its spokes, 30° apart so their hit areas don't touch. */
+const DOT_ANGLES = [45, 75, 105, 135, -135, -105, -75, -45];
 
 function layoutCell(c: AllClustersRow, text: LayoutText, opts: LayoutOptions) {
   const space = new Space();
@@ -368,27 +393,39 @@ function layoutCell(c: AllClustersRow, text: LayoutText, opts: LayoutOptions) {
     }
     void more;
 
-    // The healthy ones as dots round the category, away from its spokes and its line in.
-    const dots: Circle[] = [];
-    const want = Math.min(
-      MAX_DOTS,
-      opts.everything
-        ? Math.max(0, healthy - drawn.filter((d) => d.status === 'healthy').length)
-        : healthy,
-    );
-    for (const ring of [CATEGORY_R + 12, CATEGORY_R + 22, CATEGORY_R + 32]) {
-      for (let deg = 0; deg < 360 && dots.length < want; deg += 22.5) {
-        const rel = ((deg + 180) % 360) - 180; // −180…180 from outward
-        if (Math.abs(rel) < 38 || Math.abs(rel) > 150) continue;
+    // The healthy ones as dots round the category, away from its spokes and its line in: in
+    // Problems only each one the backend names (the same ones every load), then "N more healthy"
+    // for the rest; in Everything those are named circles, and the rest is "N more healthy".
+    const named0 = opts.everything ? [] : items.filter((i) => i.status === 'healthy');
+    const shownHealthy = opts.everything
+      ? drawn.filter((d) => d.status === 'healthy').length
+      : named0.length;
+    const rest = Math.max(0, healthy - shownHealthy);
+    const wanted: { subject: Subject | null; more: number }[] = [
+      ...named0.map((i) => ({ subject: i.subject, more: 0 })),
+      ...(rest ? [{ subject: null, more: rest }] : []),
+    ].slice(0, MAX_DOTS);
+    const dots: Dot[] = [];
+    for (const ring of [CATEGORY_R + 12, CATEGORY_R + 30, CATEGORY_R + 48]) {
+      for (const rel of DOT_ANGLES) {
+        if (dots.length >= wanted.length) break;
         const a = k.a + (rel * Math.PI) / 180;
-        const dot: Circle = {
+        const hit: Circle = {
           x: k.circle.x + Math.cos(a) * ring,
           y: k.circle.y + Math.sin(a) * ring,
-          r: DOT_R,
+          r: DOT_HIT,
         };
-        if (!space.free({ c: dot }, 2)) continue;
-        space.add({ c: dot });
-        dots.push(dot);
+        if (!space.free({ c: hit }, 0)) continue;
+        space.add({ c: hit });
+        const w = wanted[dots.length]!;
+        dots.push({
+          x: hit.x,
+          y: hit.y,
+          r: DOT_R,
+          key: w.subject ? subjectKey(w.subject) : `${c.id}:more:${k.row.key}`,
+          subject: w.subject,
+          more: w.more,
+        });
       }
     }
 
@@ -407,8 +444,14 @@ function layoutCell(c: AllClustersRow, text: LayoutText, opts: LayoutOptions) {
     };
   });
 
+  // The membrane holds every circle by 22 px and, since 1.14.1, every label by its breath and
+  // 6 px more: as it breathes it never crosses anything of its cell.
   const circles = space.shapes.filter((s): s is { c: Circle } => 'c' in s).map((s) => s.c);
-  const membrane = Math.max(...circles.map((c) => Math.hypot(c.x, c.y) + c.r)) + 22;
+  const boxes = space.shapes.filter((s): s is { b: Box } => 'b' in s);
+  const membrane = Math.max(
+    Math.max(...circles.map((c) => Math.hypot(c.x, c.y) + c.r)) + 22,
+    ...boxes.map((b) => reach(b) + MORPH + 6),
+  );
   const bound = Math.max(membrane, ...space.shapes.map(reach)) + 12;
   return { nucleus, title, sub, categories, membrane, bound };
 }
@@ -466,7 +509,7 @@ export function layoutVitals(
         circle: shiftCircle(k.circle, d),
         badge: shiftCircle(k.badge, d),
         label: shiftLabel(k.label, d),
-        dots: k.dots.map((p) => shiftCircle(p, d)),
+        dots: k.dots.map((p) => ({ ...p, x: p.x + d.x, y: p.y + d.y })),
         things: k.things.map((t) => ({
           ...t,
           circle: shiftCircle(t.circle, d),
@@ -577,87 +620,66 @@ export function mapHeight(bounds: Box, width: number, min = 560, max = 900): num
 }
 
 /**
- * The fit when something covers part of the view (the card, over the bottom-left corner):
- * the largest zoom, down to 40 % of the plain fit, at which no cell (its membrane as far as
- * it morphs), no circle and no label is under `cover`, centred or moved right or up. Lines
- * may pass under it.
+ * The fit when things cover parts of the view (the card over the bottom-left corner, the zoom
+ * buttons, the legend): the largest zoom, down to 40 % of the plain fit, at which no cell (its
+ * membrane as far as it breathes), no circle and no label is under any of `covers`, centred or
+ * moved to a side. Lines may pass under them.
  */
 export function fitAvoiding(
   l: VitalsLayout,
   w: number,
   h: number,
-  cover: Box | null,
+  covers: Box | Box[] | null,
   pad = 24,
   maxK = 1.25,
 ): { k: number; x: number; y: number } {
   const plain = fitTransform(l.bounds, w, h, pad, maxK);
-  if (!cover) return plain;
+  const list = covers ? (Array.isArray(covers) ? covers : [covers]) : [];
+  if (!list.length) return plain;
   const circles = [
     ...l.cells.map((c) => ({ x: c.center.x, y: c.center.y, r: c.membrane + MORPH })),
     ...allCircles(l),
   ];
   const boxes = allLabels(l).map((lb) => lb.box);
   const clear = (t: { k: number; x: number; y: number }) =>
-    circles.every(
-      (c) => !circleBoxOverlap({ x: c.x * t.k + t.x, y: c.y * t.k + t.y, r: c.r * t.k }, cover, 8),
-    ) &&
-    boxes.every(
-      (b) =>
-        !boxesOverlap(
-          { x: b.x * t.k + t.x, y: b.y * t.k + t.y, w: b.w * t.k, h: b.h * t.k },
-          cover,
-          8,
+    list.every(
+      (cover) =>
+        circles.every(
+          (c) =>
+            !circleBoxOverlap({ x: c.x * t.k + t.x, y: c.y * t.k + t.y, r: c.r * t.k }, cover, 8),
+        ) &&
+        boxes.every(
+          (b) =>
+            !boxesOverlap(
+              { x: b.x * t.k + t.x, y: b.y * t.k + t.y, w: b.w * t.k, h: b.h * t.k },
+              cover,
+              8,
+            ),
         ),
     );
   for (let f = 1; f >= 0.4; f -= 0.05) {
     const k = plain.k * f;
     const bw = l.bounds.w * k;
     const bh = l.bounds.h * k;
-    for (const x of [(w - bw) / 2, w - pad - bw])
-      for (const y of [(h - bh) / 2, pad]) {
+    for (const x of [(w - bw) / 2, w - pad - bw, pad])
+      for (const y of [(h - bh) / 2, pad, h - pad - bh]) {
         const t = { k, x: x - l.bounds.x * k, y: y - l.bounds.y * k };
         if (clear(t)) return t;
       }
   }
-  return fitTransform(l.bounds, w, Math.max(120, cover.y - 8), pad, maxK);
-}
-
-/**
- * The map's height with the card over its bottom-left corner (1.14.0): the screen's height
- * below the map's top (`fill`), so the map and its card fit the first screen; taller, a step at
- * a time up to `max`, only while the cells would have to shrink under 85 % of their size to
- * stay clear of the card.
- */
-export function mapHeightBeside(
-  l: VitalsLayout,
-  w: number,
-  fill: number,
-  card: { w: number; h: number },
-  min = 480,
-  max = 980,
-  pad = 24,
-  maxK = 1.25,
-): number {
-  const start = Math.round(Math.min(Math.max(min, fill), Math.max(max, min)));
-  const top = Math.max(start, max);
-  const want = 0.85 * Math.min(maxK, (w - 2 * pad) / l.bounds.w, (top - 2 * pad) / l.bounds.h);
-  for (let h = start; h < top; h += 5) {
-    const cover = { x: 16, y: h - 16 - card.h, w: card.w, h: card.h };
-    if (fitAvoiding(l, w, h, cover, pad, maxK).k >= want - 1e-9) return h;
-  }
-  return top;
+  const top = Math.min(...list.map((c) => c.y));
+  return fitTransform(l.bounds, w, Math.max(120, top - 8), pad, maxK);
 }
 
 // --- Step 2: the membrane's motion, where a cause starts and its line ----------------------
 
 /**
- * How far a membrane's morph moves it in or out: less than the 22 px it keeps from what it holds
- * and the 12 px to the cell's bound.
+ * How far a membrane breathes in or out: less than the 22 px it keeps from its circles, the
+ * MORPH + 6 px from its labels and the 12 px to the cell's bound.
  */
 export const MORPH = 8;
-const MORPH_POINTS = 8;
-/** A cubic's handle for a circle through MORPH_POINTS points: (4/3)·tan(π/2n). */
-const KAPPA = (4 / 3) * Math.tan(Math.PI / (2 * MORPH_POINTS));
+/** The points the breathing outline passes through (8 to 10 in the design). */
+const BREATH_POINTS = 9;
 
 function seedOf(id: string): number {
   let h = 2166136261;
@@ -665,20 +687,22 @@ function seedOf(id: string): number {
   return (h >>> 0) / 2 ** 32;
 }
 
-/** A smooth closed curve through MORPH_POINTS points round `c`, each `r + off(i)` from it. */
-function blob(c: Pt, r: number, off: (i: number) => number): string {
-  const pts = Array.from({ length: MORPH_POINTS }, (_, i) => {
-    const a = (i / MORPH_POINTS) * 2 * Math.PI;
+/** A smooth closed curve through n points round `c`, each `r + off(i)` from it. */
+function blob(c: Pt, r: number, off: (i: number) => number, n: number): string {
+  // A cubic's handle for a circle through n points: (4/3)·tan(π/2n).
+  const kappa = (4 / 3) * Math.tan(Math.PI / (2 * n));
+  const pts = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * 2 * Math.PI;
     const ri = r + off(i);
     return { a, r: ri, x: c.x + Math.cos(a) * ri, y: c.y + Math.sin(a) * ri };
   });
-  const f = (n: number) => n.toFixed(2);
+  const f = (v: number) => v.toFixed(1);
   let d = `M${f(pts[0]!.x)} ${f(pts[0]!.y)}`;
-  for (let i = 0; i < MORPH_POINTS; i++) {
+  for (let i = 0; i < n; i++) {
     const p = pts[i]!;
-    const q = pts[(i + 1) % MORPH_POINTS]!;
-    const h1 = KAPPA * p.r;
-    const h2 = KAPPA * q.r;
+    const q = pts[(i + 1) % n]!;
+    const h1 = kappa * p.r;
+    const h2 = kappa * q.r;
     d +=
       `C${f(p.x - Math.sin(p.a) * h1)} ${f(p.y + Math.cos(p.a) * h1)} ` +
       `${f(q.x + Math.sin(q.a) * h2)} ${f(q.y - Math.cos(q.a) * h2)} ${f(q.x)} ${f(q.y)}`;
@@ -687,17 +711,45 @@ function blob(c: Pt, r: number, off: (i: number) => number): string {
 }
 
 /**
- * A membrane's two shapes, which it morphs between: the same commands, so they interpolate,
- * each point at most MORPH from the circle, different for each cell (seeded by its id).
+ * How a cell breathes: calm when all is healthy, a little faster with a warning, faster and
+ * uneven with a critical problem.
  */
-export function membraneShapes(cell: Pick<Cell, 'id' | 'center' | 'membrane'>): [string, string] {
-  const s = seedOf(cell.id) * 2 * Math.PI;
-  const wave = (p1: number, p2: number) => (i: number) =>
-    MORPH * (0.6 * Math.sin(i * (Math.PI / 2) + p1) + 0.4 * Math.sin(i * ((3 * Math.PI) / 4) + p2));
-  return [
-    blob(cell.center, cell.membrane, wave(s, s * 1.7)),
-    blob(cell.center, cell.membrane, wave(s + 2.1, s * 1.7 + 3.4)),
-  ];
+export type Breath = 'calm' | 'uneasy' | 'restless';
+export const breathOf = (status: AllClustersRow['status']): Breath =>
+  status === 'critical' ? 'restless' : status === 'warning' ? 'uneasy' : 'calm';
+
+/**
+ * A membrane's outline at `t` seconds (1.14.1): a closed curve through BREATH_POINTS points round
+ * the cell, each drifting in and out on its own slow cycle of 8 to 14 s, with its own phase, so
+ * no two cells (nor two points) move in step; never more than MORPH from the membrane's circle.
+ * The same cell at the same t is always the same shape: at t = 0 it is the still one shown under
+ * prefers-reduced-motion.
+ */
+export function breather(
+  cell: Pick<Cell, 'id' | 'center' | 'membrane'>,
+  breath: Breath,
+): (t: number) => string {
+  const speed = breath === 'restless' ? 1.7 : breath === 'uneasy' ? 1.25 : 1;
+  const points = Array.from({ length: BREATH_POINTS }, (_, i) => ({
+    w: (2 * Math.PI * speed) / (8 + 6 * seedOf(`${cell.id}:period:${i}`)),
+    phase: 2 * Math.PI * seedOf(`${cell.id}:phase:${i}`),
+    // The uneven part of a restless cell: a quicker wave on top, out of step with the first.
+    w2: (2 * Math.PI * speed) / (2.6 + 2 * seedOf(`${cell.id}:jitter:${i}`)),
+  }));
+  const calm = breath === 'calm' ? 0.75 : 0.9;
+  return (t) =>
+    blob(
+      cell.center,
+      cell.membrane,
+      (i) => {
+        const p = points[i]!;
+        const main = Math.sin(p.w * t + p.phase);
+        return breath === 'restless'
+          ? MORPH * (0.72 * main + 0.28 * Math.sin(p.w2 * t + p.phase * 1.7))
+          : MORPH * calm * main;
+      },
+      BREATH_POINTS,
+    );
 }
 
 /** Everything drawn in a cell, and the root: what an overlay must keep off. */

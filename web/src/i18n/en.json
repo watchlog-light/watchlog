@@ -8408,7 +8408,8 @@
       "warning": "{n} warning",
       "healthy": "Healthy",
       "waiting": "Waiting for data",
-      "label": "{name}, {kind}: {state}. Open its overview"
+      "label": "{name}, {kind}: {state}. Open its overview",
+      "silent": "No data since {time}"
     },
     "category": {
       "label": "{name}: {n}, all healthy. Open the list",
@@ -8437,6 +8438,67 @@
       "ago": "{age} ago",
       "open": "Open the problem",
       "next": "Next problem"
+    },
+    "thingCard": {
+      "label": "The selected thing",
+      "where": "{kind} · {cluster}",
+      "back": "Back to \"Fix this first\"",
+      "open": "Open this {kind}",
+      "loading": "Loading its facts",
+      "kind": {
+        "node": "node",
+        "server": "server",
+        "workload": "workload",
+        "unit": "service",
+        "group": "process group",
+        "container": "container",
+        "application": "application",
+        "job": "job",
+        "certificate": "certificate",
+        "device": "access point"
+      },
+      "kindTitle": {
+        "node": "Node",
+        "server": "Server",
+        "workload": "Workload",
+        "unit": "Service",
+        "group": "Process group",
+        "container": "Container",
+        "application": "Application",
+        "job": "Job",
+        "certificate": "Certificate",
+        "device": "Access point"
+      }
+    },
+    "facts": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "up": "Up for",
+      "readyFor": "Ready for",
+      "reporting": "Reporting",
+      "ofCores": "{pct} of 1 core | {pct} of {n} cores",
+      "ofTotal": "{pct} of {total}",
+      "state": "State",
+      "since": "Since",
+      "stateSince": "{state} since {when}",
+      "replicas": "Replicas",
+      "replicasValue": "{ready} of {desired} ready",
+      "restarts": "Restarts in 24 h",
+      "usage": "CPU · memory",
+      "usageValue": "{cpu} cores · {memory}",
+      "processes": "Processes",
+      "membersValue": "{up} of {total} up",
+      "lastRun": "Last run",
+      "lastRunValue": "{at} · took {took}",
+      "nextRun": "Next run",
+      "runs24h": "Last 24 hours",
+      "runsLast": "Last run | Last {n} runs",
+      "runsValue": "no runs | {ok} of 1 run succeeded | {ok} of {n} runs succeeded",
+      "jobSummary": "Last run {at}, took {took} · next {next}",
+      "daysLeft": "Days left",
+      "daysValue": "expires today | 1 day | {n} days",
+      "issuer": "Issuer",
+      "clients": "Clients"
     },
     "show": {
       "label": "What the map names",
@@ -8488,6 +8550,21 @@
         "openLabel": "Open the alert: {title}",
         "andMore": "and 1 more alert | and {n} more alerts"
       }
+    },
+    "dot": {
+      "label": "{name}, {kind}, healthy. Show its details",
+      "more": "{n} more healthy | {n} more healthy",
+      "moreLabel": "{n} more healthy {name}. Show Everything here | {n} more healthy {name}. Show Everything here",
+      "moreList": "{n} more healthy {name}. Open the list | {n} more healthy {name}. Open the list"
+    },
+    "tip": {
+      "details": "Click for details",
+      "showAll": "Click to show them all",
+      "openList": "Click to open the list",
+      "openCluster": "Click to open its overview",
+      "fit": "Click to fit the map",
+      "loading": "Loading…",
+      "reporting": "{live} of {n} agent reporting | {live} of {n} agents reporting"
     }
   }
 }

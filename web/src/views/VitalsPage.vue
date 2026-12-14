@@ -24,15 +24,17 @@ import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
 import VitalsReplayBar from '@/components/vitals/VitalsReplayBar.vue';
 import VitalsReplayCard from '@/components/vitals/VitalsReplayCard.vue';
+import VitalsThingCard from '@/components/vitals/VitalsThingCard.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { useStoredChoice } from '@/composables/useStoredChoice';
 import { useVitalsReplay } from '@/composables/useVitalsReplay';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
+import type { Subject } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { vitalsReplay } from '@/lib/flags';
 import { causeStart } from '@/lib/vitals-cause';
-import { cellOrder } from '@/lib/vitals-layout';
+import { cellOrder, subjectKey } from '@/lib/vitals-layout';
 import {
   frameAt,
   indexReplay,
@@ -149,6 +151,14 @@ watch(
   { immediate: true },
 );
 const problem = computed(() => s.value?.problems.find((p) => p.id === selected.value) ?? null);
+/** A healthy thing clicked on the map (1.14.1): its "Healthy" card instead of the problem's. */
+const thing = ref<Subject | null>(null);
+const chosen = computed(() => (thing.value ? subjectKey(thing.value) : null));
+/** "Back to Fix this first": the first problem's card again. */
+function back() {
+  thing.value = null;
+  selected.value = s.value?.problems[0]?.id ?? null;
+}
 const isFirst = computed(() => !!problem.value && s.value?.problems[0]?.id === problem.value.id);
 
 /** Each cluster's GET /problems, for the card's words and chain: asked once a minute at most. */
@@ -183,6 +193,7 @@ const start = computed(() => (detail.value ? causeStart(detail.value) : null));
 function nextProblem() {
   const ids = s.value?.problems.map((p) => p.id) ?? [];
   if (!ids.length) return;
+  thing.value = null;
   selected.value = ids[(ids.indexOf(selected.value ?? '') + 1) % ids.length]!;
 }
 
@@ -263,7 +274,13 @@ function onSelect(id: string) {
   if (replaying.value) {
     replaySelected.value = id;
     follow.value = false;
-  } else selected.value = id;
+  } else {
+    thing.value = null;
+    selected.value = id;
+  }
+}
+function onPick(subject: Subject) {
+  if (!replaying.value) thing.value = subject;
 }
 function toNow() {
   replay.pause();
@@ -396,13 +413,16 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           <VitalsMap
             v-if="s.clusters.length"
             :data="replayed ?? s"
-            :selected="replayed ? replaySelected : selected"
-            :start="replayed ? null : start"
+            :selected="replayed ? replaySelected : thing ? null : selected"
+            :chosen="replayed ? null : chosen"
+            :start="replayed || thing ? null : start"
             :everything="everything"
             :example="locked"
             :frame="replayed ? frame : null"
             :order="replayed ? liveOrder : undefined"
             @select="onSelect"
+            @pick="onPick"
+            @everything="show = 'everything'"
           >
             <template v-if="replayed && frame" #card>
               <VitalsReplayCard
@@ -412,6 +432,9 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                 :time="clock"
                 @now="toNow"
               />
+            </template>
+            <template v-else-if="thing" #card>
+              <VitalsThingCard :subject="thing" @back="back" />
             </template>
             <template v-else-if="problem" #card>
               <VitalsCard

@@ -3,6 +3,7 @@
 import {
   Box,
   Check,
+  CircleCheck,
   Clock,
   Cog,
   Cpu,
@@ -35,23 +36,31 @@ import {
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { CHAIN_ICON } from '@/components/causes/causeIcons';
-import { subjectLink, type RowKey } from '@/lib/all-clusters-board';
+import { subjectLink, type RowKey, type Subject } from '@/lib/all-clusters-board';
 import { stepIcon } from '@/lib/cause-chain';
 import { isStart, startSubject, type CauseStart } from '@/lib/vitals-cause';
 import { cellStatusAt, REPLAY_PREFIX, type ReplayFrame } from '@/lib/vitals-replay';
+import { cachedFacts, factsSummary, loadFacts } from '@/lib/vitals-facts';
 import {
   becauseLine,
+  boxesOverlap,
+  breathOf,
+  breather,
+  DOT_HIT,
   fitAvoiding,
   layoutVitals,
   mapHeight,
-  mapHeightBeside,
-  membraneShapes,
+  MORPH,
   placeStart,
   rootLinkEnd,
+  subjectKey,
   type Box as LayoutBox,
   type Category,
   type Cell,
+  type Circle,
+  type Dot,
   type Thing,
+  type VitalsLayout,
 } from '@/lib/vitals-layout';
 
 // Vitals' map (1.14.0, the design cell-map): a root for everything the org runs, one cell per
@@ -60,10 +69,16 @@ import {
 // buttons zoom, dragging pans, and so do the keys (+, −, 0, the arrows) on the focused map.
 // Every circle is a link or a button with a name and its state. A problem's circle selects it:
 // its path from the nucleus is drawn solid, and the page's card shows it.
-// It moves (step 2): membranes morph slowly, healthy dots float, critical circles pulse, light
-// runs along the selected path and the dashed "because" line runs from the selected problem to
-// where its cause starts. Nothing moves under prefers-reduced-motion or in the example, and it
-// all pauses while the tab is hidden or the map is scrolled out of view.
+// It moves (step 2): membranes breathe, healthy dots float, critical circles pulse, light runs
+// along the selected path and the dashed "because" line runs from the selected problem to where
+// its cause starts. Nothing moves under prefers-reduced-motion or in the example, and it all
+// pauses while the tab is hidden or the map is scrolled out of view.
+// 1.14.1: the panel is the window's height under the page's header and the card, the zoom
+// buttons and the legend are pinned over it; the map opens fitted, or at a readable size on the
+// first problem's cell. Every circle and dot has a tooltip, and a click selects anything: a
+// healthy thing gets the page's "Healthy" card. Each dot is a healthy thing the backend names;
+// the last one, "N more healthy", opens Everything on its category. Each cell breathes, beats
+// once when fresh data comes in, and goes still and dim when its agents stop reporting.
 // The replay (step 3) gives it the day's data, laid out once, and a frame: each named thing's
 // state at the moment shown (a thing with no alert open then is quiet), each cell's words and
 // tone then. The count badges are today's, so they are not drawn then.
@@ -80,9 +95,17 @@ const props = defineProps<{
   frame?: ReplayFrame | null;
   /** The cells' order, by id: the replay keeps today's, so they stay where they were. */
   order?: string[];
+  /** The healthy thing selected (its subjectKey): the page's card shows it. */
+  chosen?: string | null;
 }>();
-const emit = defineEmits<{ select: [problemId: string] }>();
-const { t } = useI18n();
+const emit = defineEmits<{
+  select: [problemId: string];
+  /** A healthy thing clicked: the page's "Healthy" card. */
+  pick: [subject: Subject];
+  /** "N more healthy" in Problems only: the page turns Everything on (the map zooms on it). */
+  everything: [];
+}>();
+const { t, locale } = useI18n();
 
 const ROW_ICON: Record<RowKey, Component> = {
   hosts: Cpu,
@@ -116,8 +139,23 @@ const problemsShown = computed(() =>
     ? t('vitals.replay.problems', { n: props.frame.open }, props.frame.open)
     : problemsText.value,
 );
+/** No agent of it reports (or none ever did): its membrane stops breathing and dims. */
+const silent = (c: AllClustersRow) =>
+  c.status === 'waiting' || (c.reporting.total > 0 && c.reporting.live === 0);
+/** "14:05", or "12 Dec 14:05" before today. */
+function clockOf(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return new Intl.DateTimeFormat(locale.value, {
+    ...(today ? {} : { day: 'numeric', month: 'short' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
 function cellSub(c: AllClustersRow): string | null {
   if (c.status === 'waiting') return t('vitals.cell.waiting');
+  if (silent(c) && c.reporting.lastSeen)
+    return t('vitals.cell.silent', { time: clockOf(c.reporting.lastSeen) });
   const parts = [
     ...(c.problems.critical ? [t('vitals.cell.critical', { n: c.problems.critical })] : []),
     ...(c.problems.warning ? [t('vitals.cell.warning', { n: c.problems.warning })] : []),
@@ -170,11 +208,15 @@ const width = ref(1100);
 const CARD_OVER = 760;
 const cardOver = computed(() => width.value >= CARD_OVER);
 const cardEl = ref<HTMLDivElement | null>(null);
+const zoomEl = ref<HTMLDivElement | null>(null);
+const legendEl = ref<HTMLUListElement | null>(null);
 const card = ref({ w: 0, h: 0 });
+/** The zoom buttons' and the legend's sizes: the fit keeps the map clear of them. */
+const zoomSize = ref({ w: 0, h: 0 });
+const legendSize = ref({ w: 0, h: 0 });
 /**
- * The room kept for the card: the tallest card shown at this width. The map's height and its
- * fit follow it, not the card of the moment, so moving from one problem to the next never
- * moves the cells or the page under them.
+ * The room kept for the card: the tallest card shown at this width. The map's fit follows it, not
+ * the card of the moment, so moving from one problem to the next never moves the cells.
  */
 const room = ref({ w: 0, h: 0 });
 /**
@@ -186,6 +228,10 @@ const CARD_ROOM = 230;
 const CARD_ROOM_SHORT = 190;
 /** The card drops its chips under this screen height (its chips' class says the same). */
 const SHORT = 820;
+/** The panel's least height (1.14.1): under it the page scrolls. */
+const MIN_H = 420;
+/** Under this zoom names are too small to read: the map opens at it on the first problem. */
+const READ_K = 0.85;
 /** The screen's height below the map's top, measured on load and on a resize. */
 const fill = ref(0);
 function measureFill() {
@@ -196,20 +242,26 @@ function measureFill() {
   );
 }
 /**
- * With the card over it, the map fills the first screen, and grows only while the card would
- * cover a cell (mapHeightBeside); under the card's width, its height follows its shape.
+ * With the card over it, the panel is the window's height under the page's header (1.14.1), at
+ * least MIN_H: the map pans and zooms inside it. Under the card's width, its height follows its
+ * shape.
  */
 const height = computed(() =>
-  cardOver.value && room.value.h && fill.value && !props.example
-    ? mapHeightBeside(layout.value, width.value, fill.value, room.value)
+  cardOver.value && !props.example
+    ? Math.max(MIN_H, fill.value || 560)
     : mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
       (cardOver.value && room.value.h ? 80 : 0),
 );
-const tf = ref({ k: 1, x: 0, y: 0 });
+type Tf = { k: number; x: number; y: number };
+const tf = ref<Tf>({ k: 1, x: 0, y: 0 });
 const transform = computed(() => `translate(${tf.value.x},${tf.value.y}) scale(${tf.value.k})`);
 const behaviour = shallowRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-/** Moved by hand: a resize or a refresh no longer refits it. */
-let moved = false;
+/**
+ * How the map is placed: as it opens (fitted, or readable on the first problem), fitted by the
+ * fit button, or moved by hand or to show a selection. A resize or a refresh places it again
+ * only in the first two.
+ */
+let mode: 'home' | 'fit' | 'free' = 'home';
 // --- Motion ------------------------------------------------------------------------------------
 const reducedQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 /** prefers-reduced-motion: nothing moves, zooms included. */
@@ -227,12 +279,61 @@ watch(paused, (p) => {
   if (p) svg?.pauseAnimations?.();
   else svg?.unpauseAnimations?.();
 });
-/** Each membrane's two shapes, which it morphs between. */
-const shapes = computed(
-  () => new Map(layout.value.cells.map((c) => [c.id, membraneShapes(c)] as const)),
+/** Each cell's breathing outline, by the time; still when none of its agents reports. */
+const breathers = computed(
+  () =>
+    new Map(layout.value.cells.map((c) => [c.id, breather(c, breathOf(cellStatus(c)))] as const)),
 );
-/** The morph's period: a little different from one cell to the next. */
-const morphDur = (i: number) => `${26 + (i % 3) * 4}s`;
+const quiet = (c: Cell) => silent(clusterOf(c.id));
+/** The outline drawn: the breath at t = 0, the shape it keeps when it is still. */
+const outline = (c: Cell) => breathers.value.get(c.id)!(0);
+let raf = 0;
+let t0 = 0;
+/** One frame of breathing: only the membranes' outlines change, nothing is laid out again. */
+function breathe(now: number) {
+  raf = requestAnimationFrame(breathe);
+  const svg = svgEl.value;
+  if (!svg) return;
+  const t = (now - t0) / 1000;
+  for (const el of svg.querySelectorAll<SVGPathElement>('[data-membrane]')) {
+    const b = breathers.value.get(el.dataset.membrane ?? '');
+    if (b && el.dataset.still !== 'true') el.setAttribute('d', b(t));
+  }
+}
+function stopBreathing() {
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+}
+watch(
+  () => motion.value && !paused.value,
+  (on) => {
+    stopBreathing();
+    if (!on || typeof requestAnimationFrame === 'undefined') return;
+    if (!t0) t0 = performance.now();
+    raf = requestAnimationFrame(breathe);
+  },
+  { immediate: true },
+);
+/** Fresh data: each cell beats once when its newest agent's report moves on (and on load). */
+const beats = ref<Record<string, number>>({});
+const lastSeen = new Map<string, string>();
+watch(
+  () => props.data.clusters.map((c) => `${c.id}@${c.reporting.lastSeen ?? ''}`).join(','),
+  () => {
+    if (props.frame) return;
+    const next = { ...beats.value };
+    for (const c of props.data.clusters) {
+      const at = c.reporting.lastSeen;
+      if (!at || silent(c) || lastSeen.get(c.id) === at) continue;
+      lastSeen.set(c.id, at);
+      next[c.id] = (next[c.id] ?? 0) + 1;
+    }
+    beats.value = next;
+  },
+  { immediate: true },
+);
+/** The cells beat out of step: each a little after the one before. */
+const beatDelay = (i: number) => `${((i * 0.47) % 1.6).toFixed(2)}s`;
 /** Each healthy dot floats out of step with its neighbours. */
 const floatDelay = (i: number, j: number) => `-${((i * 0.83 + j * 0.37) % 4).toFixed(2)}s`;
 
@@ -247,7 +348,7 @@ const animated = (s: Svg): Svg =>
     .transition()
     .duration(duration());
 
-function apply(next: { k: number; x: number; y: number }, animate = false) {
+function apply(next: Tf, animate = false) {
   const z = behaviour.value;
   const t2 = zoomIdentity.translate(next.x, next.y).scale(next.k);
   if (!z || !svgEl.value) {
@@ -258,18 +359,138 @@ function apply(next: { k: number; x: number; y: number }, animate = false) {
   if (animate && duration()) animated(s).call(z.transform, t2);
   else s.call(z.transform, t2);
 }
-/** The zoom that shows the whole map, nothing under the card over its bottom-left corner. */
-function fitted() {
+/** What is pinned over the map, in the view's pixels: the card, the zoom buttons, the legend. */
+function covers(): LayoutBox[] {
+  const w = width.value;
+  const h = height.value;
+  const out: LayoutBox[] = [];
   const c = room.value;
-  const cover =
-    cardOver.value && c.h ? { x: 16, y: height.value - 16 - c.h, w: c.w, h: c.h } : null;
-  return fitAvoiding(layout.value, width.value, height.value, cover);
+  if (cardOver.value && c.h) out.push({ x: 16, y: h - 16 - c.h, w: c.w, h: c.h });
+  const z = zoomSize.value;
+  if (!props.example && z.w) out.push({ x: w - 12 - z.w, y: 12, w: z.w, h: z.h });
+  const g = legendSize.value;
+  if (g.w) out.push({ x: w - 16 - g.w, y: h - 12 - g.h, w: g.w, h: g.h });
+  return out;
 }
-function fit(animate = false) {
-  apply(fitted(), animate);
+/**
+ * The view's free areas, nothing pinned over them: above the card and left of the buttons, the
+ * band under the buttons above the card, and the column right of the card above the legend.
+ */
+function freeAreas(): LayoutBox[] {
+  const w = width.value;
+  const h = height.value;
+  const m = 12;
+  const c = room.value;
+  const cardTop = cardOver.value && c.h ? h - 16 - c.h : h;
+  const cardRight = cardOver.value && c.h ? 16 + c.w : 0;
+  const z = zoomSize.value;
+  const zoomLeft = !props.example && z.w ? w - 12 - z.w : w;
+  const zoomBottom = !props.example && z.w ? 12 + z.h : 0;
+  const g = legendSize.value;
+  const legendTop = g.w ? h - 12 - g.h : h;
+  const box = (x: number, y: number, x2: number, y2: number) => ({ x, y, w: x2 - x, h: y2 - y });
+  return [
+    box(m, m, zoomLeft - m, cardTop - m),
+    box(m, zoomBottom + m, w - m, Math.min(cardTop, legendTop) - m),
+    box(cardRight + m, zoomBottom + m, w - m, legendTop - m),
+  ].filter((b) => b.w > 40 && b.h > 40);
+}
+const largest = () =>
+  freeAreas().reduce<LayoutBox | null>((a, b) => (!a || b.w * b.h > a.w * a.h ? b : a), null) ?? {
+    x: 0,
+    y: 0,
+    w: width.value,
+    h: height.value,
+  };
+/** The zoom that shows the whole map, nothing under what is pinned over it. */
+function fitted(): Tf {
+  return fitAvoiding(layout.value, width.value, height.value, covers());
+}
+/** `p` at zoom k, in the middle of the largest free area. */
+function centreOn(p: { x: number; y: number }, k: number): Tf {
+  const a = largest();
+  return { k, x: a.x + a.w / 2 - p.x * k, y: a.y + a.h / 2 - p.y * k };
+}
+/** `t` moved as little as it takes for circle `c` to be in a free area, all of it in view. */
+function clearOf(t: Tf, c: Circle): Tf {
+  const x = c.x * t.k + t.x;
+  const y = c.y * t.k + t.y;
+  const r = c.r * t.k + 8;
+  let best: { d: number; dx: number; dy: number } | null = null;
+  for (const a of freeAreas()) {
+    if (a.w < 2 * r || a.h < 2 * r) continue;
+    const nx = Math.min(Math.max(x, a.x + r), a.x + a.w - r);
+    const ny = Math.min(Math.max(y, a.y + r), a.y + a.h - r);
+    const d = Math.hypot(nx - x, ny - y);
+    if (!best || d < best.d) best = { d, dx: nx - x, dy: ny - y };
+  }
+  return !best || best.d < 0.5 ? t : { ...t, x: t.x + best.dx, y: t.y + best.dy };
+}
+/** What a cell draws, its membrane aside: the box its circles and labels take. */
+function contentBox(cell: Cell): LayoutBox {
+  const boxes: LayoutBox[] = [
+    cell.title.box,
+    ...(cell.sub ? [cell.sub.box] : []),
+    ...cell.categories.flatMap((k) => [k.label.box, ...k.things.map((th) => th.label.box)]),
+    ...[
+      cell.nucleus,
+      ...cell.categories.flatMap((k) => [
+        k.circle,
+        k.badge,
+        ...k.dots,
+        ...k.things.map((th) => th.circle),
+      ]),
+    ].map((c) => ({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r })),
+  ];
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return {
+    x,
+    y,
+    w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
+    h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
+  };
+}
+/**
+ * A box of the map at zoom k where nothing pinned covers it: centred, or against a side; when it
+ * is larger than that, centred in the view.
+ */
+function placeBox(b: LayoutBox, k: number): Tf {
+  const w = width.value;
+  const h = height.value;
+  const pad = 16;
+  const bw = b.w * k;
+  const bh = b.h * k;
+  const cs = covers();
+  for (const x of [(w - bw) / 2, w - pad - bw, pad])
+    for (const y of [(h - bh) / 2, pad, h - pad - bh]) {
+      const s = { x, y, w: bw, h: bh };
+      const inside = x >= 0 && y >= 0 && x + bw <= w && y + bh <= h;
+      if (inside && cs.every((c) => !boxesOverlap(s, c, 8)))
+        return { k, x: x - b.x * k, y: y - b.y * k };
+    }
+  return { k, x: (w - bw) / 2 - b.x * k, y: (h - bh) / 2 - b.y * k };
+}
+/**
+ * As the map opens: fitted, unless that makes names unreadable; then at READ_K on what the
+ * selected problem's cell (the first problem's) draws, its circle clear of the card and buttons.
+ */
+function homeView(): Tf {
+  const f = fitted();
+  const target = targetCircle();
+  if (f.k >= READ_K - 1e-9 || props.example) return target ? clearOf(f, target) : f;
+  const cell = picked.value?.cell ?? layout.value.cells[0];
+  if (!cell) return f;
+  const t = placeBox(contentBox(cell), READ_K);
+  return target ? clearOf(t, target) : t;
+}
+/** Placed again after a resize or a refresh, unless moved by hand. */
+function settle(animate = false) {
+  if (mode === 'home') apply(homeView(), animate);
+  else if (mode === 'fit') apply(fitted(), animate);
 }
 function zoomBy(f: number) {
-  moved = true;
+  mode = 'free';
   const z = behaviour.value;
   if (!z || !svgEl.value) return;
   const s = select(svgEl.value);
@@ -277,13 +498,14 @@ function zoomBy(f: number) {
   else s.call(z.scaleBy, f);
 }
 function panBy(dx: number, dy: number) {
-  moved = true;
+  mode = 'free';
   const z = behaviour.value;
   if (z && svgEl.value) select(svgEl.value).call(z.translateBy, dx / tf.value.k, dy / tf.value.k);
 }
+/** The fit button, the root and 0: the whole map, however small. */
 function refit() {
-  moved = false;
-  fit(true);
+  mode = 'fit';
+  apply(fitted(), true);
 }
 function onKey(e: KeyboardEvent) {
   if (props.example) return;
@@ -304,26 +526,32 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
   run();
 }
-/** A point of the map brought to the middle of the view when it is outside it. */
-function reveal(px: number, py: number) {
-  const x = px * tf.value.k + tf.value.x;
-  const y = py * tf.value.k + tf.value.y;
-  const m = 48;
-  if (x >= m && x <= width.value - m && y >= m && y <= height.value - m) return;
-  moved = true;
-  apply(
-    { ...tf.value, x: tf.value.x + width.value / 2 - x, y: tf.value.y + height.value / 2 - y },
-    true,
-  );
-}
-/** A circle reached by Tab is brought into view when it is outside it. */
-function onFocusIn(e: FocusEvent) {
-  const el = (e.target as Element | null)?.closest?.('[data-x]');
-  if (el) reveal(Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y')));
+/** A circle brought clear of what is pinned over the map, if it isn't. */
+function reveal(c: Circle) {
+  const next = clearOf(tf.value, c);
+  if (next === tf.value) return;
+  mode = 'free';
+  apply(next, true);
 }
 
 let observer: ResizeObserver | null = null;
 let seen: IntersectionObserver | null = null;
+function measurePinned() {
+  const z = zoomEl.value;
+  const g = legendEl.value;
+  const zs = { w: z?.offsetWidth ?? 0, h: z?.offsetHeight ?? 0 };
+  const gs = { w: g?.offsetWidth ?? 0, h: g?.offsetHeight ?? 0 };
+  const changed =
+    zs.w !== zoomSize.value.w ||
+    zs.h !== zoomSize.value.h ||
+    gs.w !== legendSize.value.w ||
+    gs.h !== legendSize.value.h;
+  if (changed) {
+    zoomSize.value = zs;
+    legendSize.value = gs;
+  }
+  return changed;
+}
 onMounted(() => {
   reducedQuery?.addEventListener?.('change', onStill);
   document.addEventListener('visibilitychange', onVisibility);
@@ -333,19 +561,25 @@ onMounted(() => {
   }
   if (wrap.value) width.value = wrap.value.clientWidth || width.value;
   measureFill();
+  measurePinned();
   window.addEventListener('resize', measureFill);
   if (svgEl.value && !props.example) {
     const z = zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.15, 4])
       .on('zoom', (e) => {
         tf.value = { k: e.transform.k, x: e.transform.x, y: e.transform.y };
-        if (e.sourceEvent) moved = true;
+        if (e.sourceEvent) {
+          mode = 'free';
+          hideTip();
+        }
       });
     select(svgEl.value).call(z);
     behaviour.value = z;
   }
-  fit();
+  settle();
   observer = new ResizeObserver(() => {
+    // A banner above the page (the demo's) moves the map's top: the panel follows.
+    measureFill();
     const w = wrap.value?.clientWidth ?? 0;
     const cw = cardEl.value?.offsetWidth ?? 0;
     const ch = cardEl.value?.offsetHeight ?? 0;
@@ -357,12 +591,14 @@ onMounted(() => {
     const keep = wide || cw !== room.value.w ? tall : Math.max(room.value.h, tall);
     const grown = keep !== room.value.h || cw !== room.value.w;
     if (grown) room.value = { w: cw, h: keep };
-    if (wide || grown) {
+    const pinned = measurePinned();
+    if (wide || grown || pinned) {
       if (w) width.value = w;
-      if (!moved) void nextTick(() => fit());
+      void nextTick(() => settle());
     }
   });
   if (wrap.value) observer.observe(wrap.value);
+  observer.observe(document.body);
   watch(
     cardEl,
     (el, old) => {
@@ -378,18 +614,40 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', measureFill);
   seen?.disconnect();
   observer?.disconnect();
+  stopBreathing();
+  if (tipTimer) clearTimeout(tipTimer);
   if (svgEl.value) select(svgEl.value).on('.zoom', null);
 });
-// New data (the minute's refresh) keeps a map moved by hand where it is; so does a new height.
-watch(
-  () => layout.value.bounds,
-  () => {
-    if (!moved) fit();
-  },
-);
-watch(height, () => {
-  if (!moved) void nextTick(() => fit());
+/** "N more healthy" asked for Everything on its category: zoomed on it once it is drawn. */
+let focusAsked: { cell: string; key: RowKey } | null = null;
+let wasEverything = !!props.everything;
+// New data (the minute's refresh) keeps a map moved by hand where it is. Problems only and
+// Everything lay the map out again: the selected thing stays where it was on the screen, or the
+// category of "N more healthy" fills the view.
+watch(layout, (l, old) => {
+  const toggled = !!props.everything !== wasEverything;
+  wasEverything = !!props.everything;
+  if (toggled) {
+    const f = focusAsked;
+    focusAsked = null;
+    const box = f && props.everything ? categoryBox(l, f) : null;
+    if (box) {
+      mode = 'free';
+      apply(focusOn(box), true);
+      return;
+    }
+    const key = targetKey();
+    const a = key && old ? circleOf(old, key) : null;
+    const b = key ? circleOf(l, key) : null;
+    if (mode === 'free' && a && b) {
+      const k = tf.value.k;
+      apply(clearOf({ k, x: tf.value.x + (a.x - b.x) * k, y: tf.value.y + (a.y - b.y) * k }, b));
+      return;
+    }
+  }
+  settle();
 });
+watch(height, () => void nextTick(() => settle()));
 
 // --- Selection --------------------------------------------------------------------------------
 interface Picked {
@@ -411,13 +669,289 @@ const pickedCell = computed(() => {
   const p = props.data.problems.find((x) => x.id === props.selected);
   return p?.places[0]?.cluster.id ?? null;
 });
-// A problem selected by "Next problem" while the map was moved by hand comes into view.
+/** A named circle's key on the map. */
+const keyOf = (th: Thing) => (th.subject ? subjectKey(th.subject) : null);
+/** The thing or dot with this key, in a layout. */
+function circleOf(l: VitalsLayout, key: string): Circle | null {
+  for (const c of l.cells)
+    for (const k of c.categories) {
+      const th = k.things.find((x) => keyOf(x) === key || x.problemId === key);
+      if (th) return th.circle;
+      const d = k.dots.find((x) => x.key === key);
+      if (d) return d;
+    }
+  return null;
+}
+/** What is selected: the healthy thing chosen, else the problem. */
+const targetKey = () => props.chosen ?? props.selected ?? null;
+const targetCircle = () => {
+  const key = targetKey();
+  return key ? circleOf(layout.value, key) : null;
+};
+// A selection (a click, "Next problem", the way back) is never left under the card or the
+// buttons, nor out of view.
 watch(
-  () => picked.value?.thing.key,
-  () => {
-    if (moved && picked.value) reveal(picked.value.thing.circle.x, picked.value.thing.circle.y);
-  },
+  () => [targetKey(), props.everything] as const,
+  () =>
+    void nextTick(() => {
+      const c = targetCircle();
+      if (c) reveal(c);
+    }),
 );
+/** A category with its named circles, dots and labels: what "N more healthy" zooms on. */
+function categoryBox(l: VitalsLayout, f: { cell: string; key: RowKey }): LayoutBox | null {
+  const k = l.cells.find((c) => c.id === f.cell)?.categories.find((x) => x.key === f.key);
+  if (!k) return null;
+  const boxes: LayoutBox[] = [
+    k.label.box,
+    ...[k.circle, k.badge, ...k.dots, ...k.things.map((th) => th.circle)].map((c) => ({
+      x: c.x - c.r,
+      y: c.y - c.r,
+      w: 2 * c.r,
+      h: 2 * c.r,
+    })),
+    ...k.things.map((th) => th.label.box),
+  ];
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return {
+    x,
+    y,
+    w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
+    h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
+  };
+}
+/** A box of the map filling the largest free area, at no more than full size. */
+function focusOn(b: LayoutBox): Tf {
+  const a = largest();
+  const k = Math.max(0.5, Math.min(1.1, (a.w - 32) / b.w, (a.h - 32) / b.h));
+  return centreOn({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, k);
+}
+/** A circle reached by Tab comes clear of what is pinned over the map; its tooltip shows. */
+function onFocusIn(e: FocusEvent) {
+  const el = (e.target as Element | null)?.closest?.('[data-x]');
+  if (!el) return;
+  let keyboard = true;
+  try {
+    keyboard = el.matches(':focus-visible');
+  } catch {
+    // An engine without :focus-visible: as for the keyboard.
+  }
+  if (!keyboard) return;
+  reveal({ x: Number(el.getAttribute('data-x')), y: Number(el.getAttribute('data-y')), r: 8 });
+  const id = el.getAttribute('data-tip');
+  if (id && wrap.value) {
+    const r = wrap.value.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    showTip(id, { x: b.left + b.width / 2 - r.left, y: b.bottom - r.top });
+  }
+}
+function onFocusOut(e: FocusEvent) {
+  const to = (e.relatedTarget as Element | null)?.closest?.('[data-tip]');
+  if (!to) hideTip();
+}
+
+// --- Clicks: a problem selects itself, a healthy thing gets the "Healthy" card --------------------
+function selectThing(th: Thing) {
+  if (props.example) return;
+  if (th.problemId) emit('select', th.problemId);
+  else if (th.status === 'healthy' && th.subject) emit('pick', th.subject);
+}
+function pickDot(c: Cell, k: Category, d: Dot) {
+  if (props.example) return;
+  if (d.subject) emit('pick', d.subject);
+  else if (!props.everything) {
+    focusAsked = { cell: c.id, key: k.key };
+    emit('everything');
+  }
+}
+const isChosen = (key: string | null) => !!key && key === props.chosen;
+
+// --- The tooltip: what a circle or dot is, its state, one line of data ---------------------------
+interface TipView {
+  id: string;
+  at: { x: number; y: number };
+  name: string;
+  mono: boolean;
+  status: 'critical' | 'warning' | 'healthy' | 'quiet' | null;
+  what: string;
+  line: string | null;
+  hint: string;
+}
+const tip = ref<TipView | null>(null);
+const tipEl = ref<HTMLDivElement | null>(null);
+const tipSize = ref({ w: 236, h: 92 });
+let tipTimer: ReturnType<typeof setTimeout> | null = null;
+const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
+  plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
+const kindTitle = (kind: string) => t(`vitals.thingCard.kindTitle.${kind}`);
+const statusWord = (s: string) =>
+  s === 'quiet' ? t('vitals.replay.quiet') : t(`allClusters.status.${s}`);
+/** The tooltip's words for a data-tip id: what it is, from the layout. */
+function tipFor(id: string): Omit<TipView, 'id' | 'at'> | null {
+  const [what, a, b, c] = id.split('|');
+  const l = layout.value;
+  if (what === 'r')
+    return {
+      name: l.root.title.text,
+      mono: false,
+      status: null,
+      what: rootSubText.value,
+      line: null,
+      hint: t('vitals.tip.fit'),
+    };
+  const cell = l.cells[Number(a)];
+  if (!cell) return null;
+  if (what === 'n')
+    return {
+      name: cell.name,
+      mono: false,
+      status: null,
+      what: `${t(`vitals.kind.${cell.kind}`)} · ${subText(cell) ?? ''}`,
+      line: t(
+        'vitals.tip.reporting',
+        {
+          live: clusterOf(cell.id).reporting.live,
+          n: clusterOf(cell.id).reporting.total,
+        },
+        clusterOf(cell.id).reporting.total,
+      ),
+      hint: t('vitals.tip.openCluster'),
+    };
+  const k = cell.categories[Number(b)];
+  if (!k) return null;
+  const words = t(`allClusters.board.rows.${k.name}`);
+  if (what === 'k')
+    return {
+      name: words,
+      mono: false,
+      status: null,
+      what: cell.name,
+      line: categoryLabel(k),
+      hint: t('vitals.tip.openList'),
+    };
+  if (what === 'd') {
+    const d = k.dots[Number(c)];
+    if (!d) return null;
+    if (!d.subject)
+      return {
+        name: t('vitals.dot.more', { n: d.more }, d.more),
+        mono: false,
+        status: 'healthy',
+        what: `${words} · ${cell.name}`,
+        line: null,
+        hint: props.everything ? t('vitals.tip.openList') : t('vitals.tip.showAll'),
+      };
+    return healthyTip(d.subject);
+  }
+  const th = k.things[Number(c)];
+  if (!th) return null;
+  if (th.more)
+    return {
+      name: th.label.text,
+      mono: false,
+      status: null,
+      what: `${words} · ${cell.name}`,
+      line: null,
+      hint: t('vitals.tip.openList'),
+    };
+  if (!th.subject) return null;
+  if (th.status === 'healthy') return healthyTip(th.subject);
+  const shown = statusOf(th);
+  return {
+    name: th.subject.name,
+    mono: true,
+    status: shown === 'healthy' ? 'healthy' : shown,
+    what: `${kindTitle(th.subject.kind)} · ${statusWord(shown)}`,
+    line: th.problem,
+    hint: t('vitals.tip.details'),
+  };
+}
+function healthyTip(s: Subject): Omit<TipView, 'id' | 'at'> {
+  const f = cachedFacts(s);
+  return {
+    name: s.name,
+    mono: true,
+    status: 'healthy',
+    what: `${kindTitle(s.kind)} · ${statusWord('healthy')}`,
+    line: f ? factsSummary(f) || null : t('vitals.tip.loading'),
+    hint: t('vitals.tip.details'),
+  };
+}
+/** The healthy thing a tooltip is for, whose facts it shows once they come. */
+function subjectOfTip(id: string): Subject | null {
+  const [what, a, b, c] = id.split('|');
+  const k = layout.value.cells[Number(a)]?.categories[Number(b)];
+  if (what === 'd') return k?.dots[Number(c)]?.subject ?? null;
+  const th = what === 't' ? k?.things[Number(c)] : null;
+  return th?.status === 'healthy' ? th.subject : null;
+}
+function showTip(id: string, at: { x: number; y: number }) {
+  if (props.example) return;
+  if (tip.value?.id === id) {
+    tip.value = { ...tip.value, at };
+    return;
+  }
+  const words = tipFor(id);
+  if (!words) return;
+  tip.value = { id, at, ...words };
+  if (tipTimer) clearTimeout(tipTimer);
+  const s = subjectOfTip(id);
+  if (!s || cachedFacts(s)) return;
+  // A short wait first: a pointer sweeping across the dots asks for nothing.
+  tipTimer = setTimeout(() => {
+    void loadFacts(s, tr).then((f) => {
+      if (tip.value?.id === id) tip.value = { ...tip.value, line: factsSummary(f) || null };
+    });
+  }, 150);
+}
+function hideTip() {
+  if (tipTimer) clearTimeout(tipTimer);
+  tipTimer = null;
+  tip.value = null;
+}
+const pointerAt = (e: PointerEvent) => {
+  const r = wrap.value!.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
+const tipTarget = (e: Event) =>
+  (e.target as Element | null)?.closest?.('[data-tip]') as Element | null;
+function onPointerOver(e: PointerEvent) {
+  if (e.buttons) return;
+  const el = tipTarget(e);
+  if (el) showTip(el.getAttribute('data-tip')!, pointerAt(e));
+}
+function onPointerMove(e: PointerEvent) {
+  if (!tip.value) return;
+  if (e.buttons) return hideTip();
+  tip.value = { ...tip.value, at: pointerAt(e) };
+}
+function onPointerOut(e: PointerEvent) {
+  const from = tipTarget(e);
+  const to = (e.relatedTarget as Element | null)?.closest?.('[data-tip]');
+  if (from && from !== to) hideTip();
+}
+watch(
+  () => tip.value?.id,
+  () =>
+    void nextTick(() => {
+      const el = tipEl.value;
+      if (el && el.offsetWidth) tipSize.value = { w: el.offsetWidth, h: el.offsetHeight };
+    }),
+);
+/** Below and right of the pointer, or on the other side when the panel ends: always inside it. */
+const tipStyle = computed(() => {
+  const v = tip.value;
+  if (!v) return {};
+  const { w, h } = tipSize.value;
+  let left = v.at.x + 14;
+  let top = v.at.y + 18;
+  if (left + w > width.value - 8) left = v.at.x - 14 - w;
+  if (top + h > height.value - 8) top = v.at.y - 12 - h;
+  left = Math.max(8, Math.min(left, width.value - w - 8));
+  top = Math.max(8, Math.min(top, height.value - h - 8));
+  return { left: `${left}px`, top: `${top}px` };
+});
 
 // --- Where the cause starts -------------------------------------------------------------------
 /** The card over the map, in the map's units at its fitted zoom: a mark is never put under it. */
@@ -522,9 +1056,6 @@ function thingLabel(th: Thing): string {
     problem: th.problem ?? '',
   });
 }
-function selectThing(th: Thing) {
-  if (!props.example && th.problemId) emit('select', th.problemId);
-}
 const THING_ICON: Record<string, Component> = {
   critical: OctagonAlert,
   warning: TriangleAlert,
@@ -535,6 +1066,40 @@ const THING_TEXT: Record<string, string> = {
   warning: 'text-warning-text',
   quiet: 'text-ok-text',
 };
+/** A dot's name and state, or "N more healthy" and where a click takes you. */
+function dotLabel(k: Category, d: Dot): string {
+  if (d.subject)
+    return t('vitals.dot.label', {
+      name: d.subject.name,
+      kind: t(`vitals.thingCard.kind.${d.subject.kind}`),
+    });
+  const words = t(`allClusters.board.rows.${k.name}`);
+  return props.everything
+    ? t('vitals.dot.moreList', { n: d.more, name: words }, d.more)
+    : t('vitals.dot.moreLabel', { n: d.more, name: words }, d.more);
+}
+const TIP_ICON: Record<string, Component> = {
+  critical: OctagonAlert,
+  warning: TriangleAlert,
+  healthy: CircleCheck,
+  quiet: Check,
+};
+const TIP_TEXT: Record<string, string> = {
+  critical: 'text-critical-text',
+  warning: 'text-warning-text',
+  healthy: 'text-ok-text',
+  quiet: 'text-ok-text',
+};
+const RIPPLE: Record<string, string> = {
+  critical: 'stroke-critical/35',
+  warning: 'stroke-warning/35',
+  ok: 'stroke-ok/35',
+};
+/** The card lights up briefly when it changes to another thing (not as the page opens). */
+const flash = ref(0);
+watch(targetKey, (now, was) => {
+  if (now !== was && was !== undefined) flash.value++;
+});
 const badgeText = (n: number) => (n > 999 ? '999+' : String(n));
 const badgeSize = (n: number) => (n > 99 ? 8 : 10);
 
@@ -564,6 +1129,11 @@ defineExpose({ fit: refit });
       data-testid="vitals-svg"
       @keydown="onKey"
       @focusin="onFocusIn"
+      @focusout="onFocusOut"
+      @pointerover="onPointerOver"
+      @pointermove="onPointerMove"
+      @pointerout="onPointerOut"
+      @pointerdown="hideTip"
     >
       <g :transform="transform" data-testid="vitals-world">
         <!-- Lines under everything: the root to each nucleus, each nucleus to its categories, each
@@ -586,25 +1156,48 @@ defineExpose({ fit: refit });
           :data-cell="c.name"
           data-testid="vitals-cell"
         >
-          <!-- The membrane, morphing slowly between its two shapes. -->
+          <!-- The membrane, breathing (its outline is moved frame by frame, not by Vue); still
+               and dim when none of its agents reports. -->
           <path
-            :d="shapes.get(c.id)![0]"
-            :class="MEMBRANE[tone(cellStatus(c))]"
+            :d="outline(c)"
+            :class="[MEMBRANE[tone(cellStatus(c))], quiet(c) && 'opacity-50']"
             stroke-width="1"
             aria-hidden="true"
+            :data-membrane="c.id"
+            :data-still="quiet(c) || undefined"
             data-testid="vitals-membrane"
-          >
-            <animate
-              v-if="motion"
-              attributeName="d"
-              :values="`${shapes.get(c.id)![0]};${shapes.get(c.id)![1]};${shapes.get(c.id)![0]}`"
-              :dur="morphDur(ci)"
-              repeatCount="indefinite"
-              calcMode="spline"
-              keyTimes="0;0.5;1"
-              keySplines="0.42 0 0.58 1;0.42 0 0.58 1"
-            />
-          </path>
+          />
+          <!-- Its inner ring, drifting slowly the other way. -->
+          <circle
+            :cx="c.center.x"
+            :cy="c.center.y"
+            :r="c.membrane - MORPH - 3"
+            fill="none"
+            :class="['stroke-border-strong', motion && !quiet(c) && 'vt-drift']"
+            stroke-opacity="0.45"
+            stroke-width="1"
+            stroke-dasharray="2 7"
+            aria-hidden="true"
+            data-testid="vitals-inner-ring"
+          />
+          <!-- A heartbeat: fresh data came in; from the nucleus out to the membrane, once. -->
+          <circle
+            v-if="motion && beats[c.id] && !quiet(c)"
+            :key="`beat-${beats[c.id]}`"
+            :cx="c.center.x"
+            :cy="c.center.y"
+            :r="c.membrane - MORPH - 2"
+            fill="none"
+            :class="['vt-ripple', RIPPLE[tone(cellStatus(c))]]"
+            stroke-width="1.5"
+            vector-effect="non-scaling-stroke"
+            :style="{
+              animationDelay: beatDelay(ci),
+              '--vt-from': (c.nucleus.r / (c.membrane - MORPH - 2)).toFixed(3),
+            }"
+            aria-hidden="true"
+            data-testid="vitals-ripple"
+          />
           <g aria-hidden="true">
             <template v-for="k in c.categories" :key="k.key">
               <line
@@ -685,6 +1278,7 @@ defineExpose({ fit: refit });
               :aria-label="cellLabel(c)"
               :data-x="c.nucleus.x"
               :data-y="c.nucleus.y"
+              :data-tip="`n|${ci}`"
               data-testid="vitals-nucleus"
               @click="example ? $event.preventDefault() : navigate($event)"
             >
@@ -747,9 +1341,9 @@ defineExpose({ fit: refit });
             </a>
           </RouterLink>
 
-          <!-- The categories, each with its count and its healthy dots: a link to its list. -->
+          <!-- The categories, each with its count: a link to its list. -->
           <RouterLink
-            v-for="k in c.categories"
+            v-for="(k, ki) in c.categories"
             :key="k.key"
             v-slot="{ href, navigate }"
             custom
@@ -763,19 +1357,10 @@ defineExpose({ fit: refit });
               :data-x="k.circle.x"
               :data-y="k.circle.y"
               :data-category="k.key"
+              :data-tip="`k|${ci}|${ki}`"
               data-testid="vitals-category"
               @click="example ? $event.preventDefault() : navigate($event)"
             >
-              <circle
-                v-for="(d, i) in k.dots"
-                :key="i"
-                :cx="d.x"
-                :cy="d.y"
-                :r="d.r"
-                :class="['fill-ok', motion && 'vt-float']"
-                :style="motion ? { animationDelay: floatDelay(ci, i) } : undefined"
-                data-testid="vitals-dot"
-              />
               <circle
                 :cx="k.circle.x"
                 :cy="k.circle.y"
@@ -831,9 +1416,107 @@ defineExpose({ fit: refit });
             </a>
           </RouterLink>
 
-          <!-- The named circles: a problem selects itself; "N more" opens the list. -->
-          <template v-for="k in c.categories" :key="`things-${k.key}`">
-            <template v-for="th in k.things" :key="th.key">
+          <!-- The healthy dots: each a thing the backend names, which a click selects; the last,
+               "N more healthy", turns Everything on (in Everything it opens the list). -->
+          <template v-for="(k, ki) in c.categories" :key="`dots-${k.key}`">
+            <template v-for="(d, di) in k.dots" :key="d.key">
+              <RouterLink
+                v-if="!d.subject && everything"
+                v-slot="{ href, navigate }"
+                custom
+                :to="k.row.list"
+              >
+                <a
+                  :href="href"
+                  class="group cursor-pointer outline-none"
+                  :tabindex="example ? -1 : undefined"
+                  :aria-label="dotLabel(k, d)"
+                  :data-x="d.x"
+                  :data-y="d.y"
+                  :data-tip="`d|${ci}|${ki}|${di}`"
+                  data-testid="vitals-dot-more"
+                  @click="example ? $event.preventDefault() : navigate($event)"
+                >
+                  <circle :cx="d.x" :cy="d.y" :r="DOT_HIT" class="fill-transparent" />
+                  <circle
+                    :cx="d.x"
+                    :cy="d.y"
+                    :r="d.r + 4"
+                    fill="none"
+                    stroke-width="2"
+                    class="stroke-primary opacity-0 group-focus-visible:opacity-100"
+                  />
+                  <circle
+                    :cx="d.x"
+                    :cy="d.y"
+                    :r="d.r"
+                    class="fill-surface-1 stroke-ok"
+                    stroke-width="1.25"
+                  />
+                </a>
+              </RouterLink>
+              <g
+                v-else
+                role="button"
+                class="group cursor-pointer outline-none"
+                :tabindex="example ? -1 : 0"
+                :aria-label="dotLabel(k, d)"
+                :aria-pressed="d.subject ? isChosen(d.key) : undefined"
+                :data-x="d.x"
+                :data-y="d.y"
+                :data-tip="`d|${ci}|${ki}|${di}`"
+                :data-selected="isChosen(d.key) || undefined"
+                :data-testid="d.subject ? 'vitals-dot' : 'vitals-dot-more'"
+                @click="pickDot(c, k, d)"
+                @keydown.enter.prevent="pickDot(c, k, d)"
+                @keydown.space.prevent="pickDot(c, k, d)"
+              >
+                <circle :cx="d.x" :cy="d.y" :r="DOT_HIT" class="fill-transparent" />
+                <template v-if="isChosen(d.key)">
+                  <circle
+                    :cx="d.x"
+                    :cy="d.y"
+                    :r="d.r + 7"
+                    fill="none"
+                    class="stroke-text/15"
+                    stroke-width="5"
+                  />
+                  <circle
+                    :cx="d.x"
+                    :cy="d.y"
+                    :r="d.r + 4"
+                    fill="none"
+                    class="stroke-text"
+                    stroke-width="2"
+                    data-testid="vitals-ring"
+                  />
+                </template>
+                <circle
+                  :cx="d.x"
+                  :cy="d.y"
+                  :r="d.r + 4"
+                  fill="none"
+                  stroke-width="2"
+                  class="stroke-primary opacity-0 group-focus-visible:opacity-100"
+                />
+                <circle
+                  :cx="d.x"
+                  :cy="d.y"
+                  :r="d.r"
+                  :class="[
+                    d.subject ? 'fill-ok' : 'fill-surface-1 stroke-ok',
+                    motion && !isChosen(d.key) && 'vt-float',
+                  ]"
+                  :stroke-width="d.subject ? undefined : 1.25"
+                  :style="motion ? { animationDelay: floatDelay(ci, di) } : undefined"
+                />
+              </g>
+            </template>
+          </template>
+
+          <!-- The named circles: a click selects any of them; "N more" opens the list. -->
+          <template v-for="(k, ki) in c.categories" :key="`things-${k.key}`">
+            <template v-for="(th, ti) in k.things" :key="th.key">
               <RouterLink v-if="th.more" v-slot="{ href, navigate }" custom :to="k.row.list">
                 <a
                   :href="href"
@@ -842,6 +1525,7 @@ defineExpose({ fit: refit });
                   :aria-label="thingLabel(th)"
                   :data-x="th.circle.x"
                   :data-y="th.circle.y"
+                  :data-tip="`t|${ci}|${ki}|${ti}`"
                   data-testid="vitals-more"
                   @click="example ? $event.preventDefault() : navigate($event)"
                 >
@@ -879,48 +1563,69 @@ defineExpose({ fit: refit });
                   </text>
                 </a>
               </RouterLink>
-              <RouterLink
+              <g
                 v-else-if="th.status === 'healthy' && th.subject"
-                v-slot="{ href, navigate }"
-                custom
-                :to="subjectLink(th.subject)"
+                role="button"
+                class="group cursor-pointer outline-none"
+                :tabindex="example ? -1 : 0"
+                :aria-label="thingLabel(th)"
+                :aria-pressed="isChosen(keyOf(th))"
+                :data-x="th.circle.x"
+                :data-y="th.circle.y"
+                :data-tip="`t|${ci}|${ki}|${ti}`"
+                :data-selected="isChosen(keyOf(th)) || undefined"
+                data-testid="vitals-healthy"
+                @click="selectThing(th)"
+                @keydown.enter.prevent="selectThing(th)"
+                @keydown.space.prevent="selectThing(th)"
               >
-                <a
-                  :href="href"
-                  class="group outline-none"
-                  :tabindex="example ? -1 : undefined"
-                  :aria-label="thingLabel(th)"
-                  :data-x="th.circle.x"
-                  :data-y="th.circle.y"
-                  data-testid="vitals-healthy"
-                  @click="example ? $event.preventDefault() : navigate($event)"
-                >
+                <template v-if="isChosen(keyOf(th))">
+                  <circle
+                    :cx="th.circle.x"
+                    :cy="th.circle.y"
+                    :r="th.circle.r + 7"
+                    fill="none"
+                    class="stroke-text/15"
+                    stroke-width="5"
+                  />
                   <circle
                     :cx="th.circle.x"
                     :cy="th.circle.y"
                     :r="th.circle.r + 4"
                     fill="none"
+                    class="stroke-text"
                     stroke-width="2"
-                    class="stroke-primary opacity-0 group-focus-visible:opacity-100"
+                    data-testid="vitals-ring"
                   />
-                  <circle
-                    :cx="th.circle.x"
-                    :cy="th.circle.y"
-                    :r="th.circle.r"
-                    class="fill-ok/20 stroke-ok"
-                    stroke-width="1.25"
-                  />
-                  <text
-                    :x="th.label.at.x"
-                    :y="th.label.at.y"
-                    :text-anchor="th.label.anchor"
-                    :font-size="th.label.size"
-                    class="vt-halo fill-text-muted font-mono"
-                  >
-                    {{ th.label.text }}
-                  </text>
-                </a>
-              </RouterLink>
+                </template>
+                <circle
+                  :cx="th.circle.x"
+                  :cy="th.circle.y"
+                  :r="th.circle.r + 4"
+                  fill="none"
+                  stroke-width="2"
+                  class="stroke-primary opacity-0 group-focus-visible:opacity-100"
+                />
+                <circle
+                  :cx="th.circle.x"
+                  :cy="th.circle.y"
+                  :r="th.circle.r"
+                  class="fill-ok/20 stroke-ok"
+                  stroke-width="1.25"
+                />
+                <text
+                  :x="th.label.at.x"
+                  :y="th.label.at.y"
+                  :text-anchor="th.label.anchor"
+                  :font-size="th.label.size"
+                  :class="[
+                    'vt-halo font-mono',
+                    isChosen(keyOf(th)) ? 'fill-text font-semibold' : 'fill-text-muted',
+                  ]"
+                >
+                  {{ th.label.text }}
+                </text>
+              </g>
               <g
                 v-else
                 role="button"
@@ -932,11 +1637,22 @@ defineExpose({ fit: refit });
                 :data-y="th.circle.y"
                 :data-status="statusOf(th)"
                 :data-selected="th.problemId === selected || undefined"
+                :data-tip="`t|${ci}|${ki}|${ti}`"
                 data-testid="vitals-thing"
                 @click="selectThing(th)"
                 @keydown.enter.prevent="selectThing(th)"
                 @keydown.space.prevent="selectThing(th)"
               >
+                <circle
+                  v-if="th.problemId === selected"
+                  :cx="th.circle.x"
+                  :cy="th.circle.y"
+                  :r="th.circle.r + 9"
+                  fill="none"
+                  class="stroke-text/15"
+                  stroke-width="5"
+                  data-testid="vitals-ring"
+                />
                 <circle
                   v-if="motion && statusOf(th) === 'critical'"
                   :cx="th.circle.x"
@@ -1098,6 +1814,7 @@ defineExpose({ fit: refit });
           :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsShown })"
           :data-x="layout.root.circle.x"
           :data-y="layout.root.circle.y"
+          data-tip="r"
           data-testid="vitals-root"
           @click="refit"
           @keydown.enter.prevent="refit"
@@ -1145,16 +1862,17 @@ defineExpose({ fit: refit });
       </g>
     </svg>
 
-    <!-- Zoom: in, out, fit. -->
+    <!-- Zoom: in, out, fit; pinned to the panel, on a solid bar the fit keeps the map clear of. -->
     <div
       v-if="!example"
-      class="absolute top-3 right-3 flex gap-1.5"
+      ref="zoomEl"
+      class="absolute top-3 right-3 z-10 flex gap-1 rounded-[10px] border border-border bg-surface-2 p-1 shadow-md"
       data-layout-exempt="none"
       data-testid="vitals-zoom"
     >
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomIn')"
         :title="$t('vitals.controls.zoomIn')"
         data-testid="vitals-zoom-in"
@@ -1164,7 +1882,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomOut')"
         :title="$t('vitals.controls.zoomOut')"
         data-testid="vitals-zoom-out"
@@ -1174,7 +1892,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.fit')"
         :title="$t('vitals.controls.fit')"
         data-testid="vitals-fit"
@@ -1186,7 +1904,8 @@ defineExpose({ fit: refit });
 
     <!-- The legend. -->
     <ul
-      class="absolute right-4 bottom-3 flex gap-4 text-12 text-text-muted max-md:hidden"
+      ref="legendEl"
+      class="absolute right-4 bottom-3 z-10 flex gap-4 rounded-control bg-surface-1 px-2 py-1 text-12 text-text-muted max-md:hidden"
       data-testid="vitals-legend"
     >
       <li class="flex items-center gap-1.5">
@@ -1209,11 +1928,43 @@ defineExpose({ fit: refit });
       </li>
     </ul>
 
-    <!-- The card, the page's: over the bottom-left corner. -->
+    <!-- The tooltip: at the pointer (or the focused circle), inside the panel, never in the way. -->
+    <div
+      v-if="tip"
+      ref="tipEl"
+      role="tooltip"
+      class="pointer-events-none absolute z-20 flex w-max max-w-[260px] flex-col gap-1 rounded-[10px] border border-border bg-surface-2 px-3 py-2.5 shadow-lg"
+      :style="tipStyle"
+      data-testid="vitals-tip"
+    >
+      <span
+        :class="['truncate text-13 font-semibold text-text', tip.mono ? 'font-mono' : 'font-sans']"
+        data-testid="vitals-tip-name"
+        >{{ tip.name }}</span
+      >
+      <span class="flex min-w-0 items-center gap-1.5 text-12 text-text-muted">
+        <component
+          :is="TIP_ICON[tip.status]"
+          v-if="tip.status"
+          :class="['size-3.5 shrink-0', TIP_TEXT[tip.status]]"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ tip.what }}</span>
+      </span>
+      <span v-if="tip.line" class="text-12 text-text" data-testid="vitals-tip-line">{{
+        tip.line
+      }}</span>
+      <span class="mt-0.5 text-12 text-text-muted">{{ tip.hint }}</span>
+    </div>
+
+    <!-- The card, the page's: pinned over the bottom-left corner; it lights up briefly when it
+         changes to another thing. -->
     <div
       v-if="cardOver && $slots.card"
       ref="cardEl"
-      class="absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]"
+      :key="`card-${flash}`"
+      :class="['absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]', flash && 'vt-flash']"
+      :data-flash="flash || undefined"
       data-layout-exempt="none"
     >
       <slot name="card" />
@@ -1258,10 +2009,63 @@ defineExpose({ fit: refit });
 .vt-flow {
   animation: vt-flow 1.1s linear infinite;
 }
+/* The inner dashed ring turns slowly, the other way round from the light on the paths. */
+.vt-drift {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vt-drift 140s linear infinite;
+}
+/* A heartbeat: from the nucleus out to the membrane, fading, once (--vt-from: the nucleus's
+   share of its radius). */
+.vt-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: vt-ripple 0.9s ease-out both;
+}
 .vt-paused .vt-float,
 .vt-paused .vt-pulse,
-.vt-paused .vt-flow {
+.vt-paused .vt-flow,
+.vt-paused .vt-drift,
+.vt-paused .vt-ripple {
   animation-play-state: paused;
+}
+@keyframes vt-drift {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes vt-ripple {
+  from {
+    transform: scale(var(--vt-from, 0.15));
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+/* The card lights up as it changes to another thing. */
+.vt-flash::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--color-text-muted);
+  border-radius: 14px;
+  pointer-events: none;
+  opacity: 0;
+  animation: vt-flash 0.9s ease-out;
+}
+@keyframes vt-flash {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
 }
 @keyframes vt-float {
   50% {
@@ -1287,7 +2091,9 @@ defineExpose({ fit: refit });
 @media (prefers-reduced-motion: reduce) {
   .vt-float,
   .vt-pulse,
-  .vt-flow {
+  .vt-flow,
+  .vt-drift,
+  .vt-ripple {
     animation: none;
   }
 }
