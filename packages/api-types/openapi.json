@@ -20844,6 +20844,10 @@
                                         "workloadKind": {
                                           "type": "string"
                                         },
+                                        "workload": {
+                                          "type": "string",
+                                          "description": "A pod: the name of the workload that owns it, when known"
+                                        },
                                         "host": {
                                           "type": "string"
                                         },
@@ -21070,6 +21074,10 @@
                                   },
                                   "workloadKind": {
                                     "type": "string"
+                                  },
+                                  "workload": {
+                                    "type": "string",
+                                    "description": "A pod: the name of the workload that owns it, when known"
                                   },
                                   "host": {
                                     "type": "string"
@@ -22468,6 +22476,10 @@
                                         "workloadKind": {
                                           "type": "string"
                                         },
+                                        "workload": {
+                                          "type": "string",
+                                          "description": "A pod: the name of the workload that owns it, when known"
+                                        },
                                         "host": {
                                           "type": "string"
                                         },
@@ -22694,6 +22706,10 @@
                                   },
                                   "workloadKind": {
                                     "type": "string"
+                                  },
+                                  "workload": {
+                                    "type": "string",
+                                    "description": "A pod: the name of the workload that owns it, when known"
                                   },
                                   "host": {
                                     "type": "string"
@@ -26928,6 +26944,10 @@
                               {
                                 "type": "string",
                                 "enum": ["sent"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["state"]
                               }
                             ]
                           },
@@ -26940,6 +26960,10 @@
                               {
                                 "type": "string",
                                 "enum": ["bands"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["state"]
                               }
                             ]
                           },
@@ -27068,6 +27092,13 @@
                                       }
                                     }
                                   }
+                                },
+                                "ticks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "description": "A state strip's restarts: the steps (unix seconds) with one or more"
                                 }
                               }
                             }
@@ -32014,6 +32045,10 @@
                                       {
                                         "type": "string",
                                         "enum": ["sent"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["state"]
                                       }
                                     ]
                                   },
@@ -32026,6 +32061,10 @@
                                       {
                                         "type": "string",
                                         "enum": ["bands"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["state"]
                                       }
                                     ]
                                   },
@@ -32154,6 +32193,13 @@
                                               }
                                             }
                                           }
+                                        },
+                                        "ticks": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "integer"
+                                          },
+                                          "description": "A state strip's restarts: the steps (unix seconds) with one or more"
                                         }
                                       }
                                     }
@@ -53698,6 +53744,10 @@
                         "workloadKind": {
                           "type": "string"
                         },
+                        "workload": {
+                          "type": "string",
+                          "description": "A pod: the name of the workload that owns it, when known"
+                        },
                         "host": {
                           "type": "string"
                         },
@@ -53787,6 +53837,10 @@
                             },
                             "workloadKind": {
                               "type": "string"
+                            },
+                            "workload": {
+                              "type": "string",
+                              "description": "A pod: the name of the workload that owns it, when known"
                             },
                             "host": {
                               "type": "string"
@@ -54050,6 +54104,10 @@
                                     },
                                     "workloadKind": {
                                       "type": "string"
+                                    },
+                                    "workload": {
+                                      "type": "string",
+                                      "description": "A pod: the name of the workload that owns it, when known"
                                     },
                                     "host": {
                                       "type": "string"
@@ -54352,6 +54410,10 @@
                               },
                               "workloadKind": {
                                 "type": "string"
+                              },
+                              "workload": {
+                                "type": "string",
+                                "description": "A pod: the name of the workload that owns it, when known"
                               },
                               "host": {
                                 "type": "string"
@@ -55668,6 +55730,10 @@
                                       },
                                       "workloadKind": {
                                         "type": "string"
+                                      },
+                                      "workload": {
+                                        "type": "string",
+                                        "description": "A pod: the name of the workload that owns it, when known"
                                       },
                                       "host": {
                                         "type": "string"

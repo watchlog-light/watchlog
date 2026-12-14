@@ -100,7 +100,7 @@ export function throttlings(ev: Evidence): Throttling[] | null {
       const p = ev.pods.find((x) => x.namespace === ns && x.name === pod);
       if (!p || !container) continue;
       out.push({
-        object: podObject(ns, pod),
+        object: podObject(ns, pod, p.workload),
         container,
         share,
         since,

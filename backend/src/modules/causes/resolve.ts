@@ -52,11 +52,16 @@ interface OverviewProblem {
 const workloadKindOf = (k: string | undefined) =>
   WORKLOAD_KINDS.find((x) => x.toLowerCase() === (k ?? '').toLowerCase());
 
-export const podObject = (namespace: string, name: string): ObjectRef => ({
+export const podObject = (
+  namespace: string,
+  name: string,
+  workload?: string | null,
+): ObjectRef => ({
   kind: 'pod',
   ref: `${namespace}/${name}`,
   name,
   platform: 'kubernetes',
+  ...(workload ? { workload } : {}),
 });
 export const workloadObject = (namespace: string, kind: string, name: string): ObjectRef => ({
   kind: 'workload',
@@ -288,7 +293,7 @@ export async function resolveTarget(
   switch (subject.kind) {
     case 'pod': {
       const { namespace, name } = subject;
-      await reader
+      const read = await reader
         .get<{ pod: EvPod }>(
           `${base}/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
         )
@@ -296,7 +301,7 @@ export async function resolveTarget(
           if (notFound(err)) throw new NotFoundError('No pod with this name in this namespace');
           throw err;
         });
-      const object = podObject(namespace, name);
+      const object = podObject(namespace, name, read?.pod?.workload);
       const since = await problemSince(
         reader,
         cluster,

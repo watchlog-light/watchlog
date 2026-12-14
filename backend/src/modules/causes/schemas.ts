@@ -32,6 +32,9 @@ export const ObjectRefSchema = Type.Object(
     name: Type.String(),
     platform: Platform,
     workloadKind: Type.Optional(Type.String()),
+    workload: Type.Optional(
+      Type.String({ description: 'A pod: the name of the workload that owns it, when known' }),
+    ),
     host: Type.Optional(Type.String()),
     type: Type.Optional(Type.String({ description: 'An application: postgres, redis, rabbitmq…' })),
     product: Type.Optional(

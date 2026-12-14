@@ -7323,6 +7323,8 @@ export interface paths {
                       name: string;
                       platform: 'kubernetes' | 'server';
                       workloadKind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
                       host?: string;
                       /** @description An application: postgres, redis, rabbitmq… */
                       type?: string;
@@ -7374,6 +7376,8 @@ export interface paths {
                     name: string;
                     platform: 'kubernetes' | 'server';
                     workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
                     host?: string;
                     /** @description An application: postgres, redis, rabbitmq… */
                     type?: string;
@@ -7684,6 +7688,8 @@ export interface paths {
                       name: string;
                       platform: 'kubernetes' | 'server';
                       workloadKind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
                       host?: string;
                       /** @description An application: postgres, redis, rabbitmq… */
                       type?: string;
@@ -7735,6 +7741,8 @@ export interface paths {
                     name: string;
                     platform: 'kubernetes' | 'server';
                     workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
                     host?: string;
                     /** @description An application: postgres, redis, rabbitmq… */
                     type?: string;
@@ -9152,8 +9160,9 @@ export interface paths {
                   | 'health'
                   | 'samples'
                   | 'connections'
-                  | 'sent';
-                kind: 'line' | 'bands';
+                  | 'sent'
+                  | 'state';
+                kind: 'line' | 'bands' | 'state';
                 metric: string | null;
                 unit: string | null;
                 lines: {
@@ -9173,6 +9182,8 @@ export interface paths {
                     state: string;
                     tone: 'ok' | 'warning' | 'critical' | 'neutral';
                   }[];
+                  /** @description A state strip's restarts: the steps (unix seconds) with one or more */
+                  ticks?: number[];
                 }[];
                 more: number;
               }[];
@@ -10884,8 +10895,9 @@ export interface paths {
                     | 'health'
                     | 'samples'
                     | 'connections'
-                    | 'sent';
-                  kind: 'line' | 'bands';
+                    | 'sent'
+                    | 'state';
+                  kind: 'line' | 'bands' | 'state';
                   metric: string | null;
                   unit: string | null;
                   lines: {
@@ -10905,6 +10917,8 @@ export interface paths {
                       state: string;
                       tone: 'ok' | 'warning' | 'critical' | 'neutral';
                     }[];
+                    /** @description A state strip's restarts: the steps (unix seconds) with one or more */
+                    ticks?: number[];
                   }[];
                   more: number;
                 }[];
@@ -18060,6 +18074,8 @@ export interface paths {
                 name: string;
                 platform: 'kubernetes' | 'server';
                 workloadKind?: string;
+                /** @description A pod: the name of the workload that owns it, when known */
+                workload?: string;
                 host?: string;
                 /** @description An application: postgres, redis, rabbitmq… */
                 type?: string;
@@ -18084,6 +18100,8 @@ export interface paths {
                 name: string;
                 platform: 'kubernetes' | 'server';
                 workloadKind?: string;
+                /** @description A pod: the name of the workload that owns it, when known */
+                workload?: string;
                 host?: string;
                 /** @description An application: postgres, redis, rabbitmq… */
                 type?: string;
@@ -18143,6 +18161,8 @@ export interface paths {
                     name: string;
                     platform: 'kubernetes' | 'server';
                     workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
                     host?: string;
                     /** @description An application: postgres, redis, rabbitmq… */
                     type?: string;
@@ -18209,6 +18229,8 @@ export interface paths {
                   name: string;
                   platform: 'kubernetes' | 'server';
                   workloadKind?: string;
+                  /** @description A pod: the name of the workload that owns it, when known */
+                  workload?: string;
                   host?: string;
                   /** @description An application: postgres, redis, rabbitmq… */
                   type?: string;
@@ -18587,6 +18609,8 @@ export interface paths {
                     name: string;
                     platform: 'kubernetes' | 'server';
                     workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
                     host?: string;
                     /** @description An application: postgres, redis, rabbitmq… */
                     type?: string;

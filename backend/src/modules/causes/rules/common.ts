@@ -337,5 +337,5 @@ export const HELD_BY_NODES =
 /** Taints Kubernetes puts on a node for its condition: a cordon, not-ready, pressure… */
 export const conditionTaint = (t: string) => t.startsWith('node.kubernetes.io/');
 
-export const podRef = (p: EvPod) => podObject(p.namespace, p.name);
+export const podRef = (p: EvPod) => podObject(p.namespace, p.name, p.workload);
 export const containerRef = (c: EvContainer) => containerObject(c.host, c.name);

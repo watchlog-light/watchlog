@@ -4,7 +4,10 @@
 // their own metric with the warning and critical thresholds. State rules have no
 // threshold metric, so each has a defined chart:
 //
-//   crash loop / Docker restarting  restart count (step line) + CPU and memory
+//   crash loop / Docker restarting  state strip (running / failed, restart ticks) + CPU and
+//                                   memory (ADR-286)
+//   service failed / crash loop,    state strip of the unit or process group (ADR-286)
+//   process group crash loop / gone
 //   OOMKilled                       memory working set, the limit as the threshold line,
 //                                   OOM kills as markers
 //   node NotReady / pressure        node condition timeline + CPU and memory
@@ -43,7 +46,8 @@ export type PanelId =
   | 'health'
   | 'samples'
   | 'connections'
-  | 'sent';
+  | 'sent'
+  | 'state';
 export type Tone = 'ok' | 'warning' | 'critical' | 'neutral';
 
 export interface ChartLine {
@@ -66,10 +70,13 @@ export interface BandSegment {
 export interface BandRow {
   name: string;
   segments: BandSegment[];
+  /** A state strip's restarts (unix seconds, one per step with a restart). */
+  ticks?: number[];
 }
 export interface ChartPanel {
   id: PanelId;
-  kind: 'line' | 'bands';
+  /** `state`: one thin strip per object, running or failed, with its restarts (ADR-286). */
+  kind: 'line' | 'bands' | 'state';
   /** The catalog metric of a `metric` panel. */
   metric: string | null;
   unit: Unit | null;
@@ -301,6 +308,204 @@ async function cpuMemory(c: Ctx, t: ChartTarget): Promise<ChartPanel[]> {
   ]);
 }
 
+// ------------------------------------------------------------------ state strips (ADR-286)
+
+/**
+ * What a state strip says an object was doing at each step: four words, one colour each.
+ * An alert on a state (a failed service, a crash loop, a gone process group) has a 0/1 series
+ * that charts as a block; the strip shows the same as running and failed stretches instead.
+ */
+export type StripState = 'running' | 'failed' | 'starting' | 'stopped';
+const STRIP_TONE: Record<StripState, Tone> = {
+  running: 'ok',
+  failed: 'critical',
+  starting: 'warning',
+  stopped: 'neutral',
+};
+
+/** systemd's ActiveState (and SubState): "activating (auto-restart)" waits after a crash. */
+export function unitStripState(state: string, sub = ''): StripState {
+  if (state === 'active' || state === 'reloading') return 'running';
+  if (state === 'failed') return 'failed';
+  if (state === 'activating') return sub === 'auto-restart' ? 'failed' : 'starting';
+  if (state === 'deactivating') return 'starting';
+  return 'stopped';
+}
+
+/** Docker's container state. */
+export function containerStripState(state: string): StripState {
+  if (state === 'running') return 'running';
+  if (state === 'created') return 'starting';
+  if (state === 'paused') return 'stopped';
+  return 'failed';
+}
+
+/** A pod's phase, or its container's waiting reason, which says more when there is one. */
+export function podStripState(state: string): StripState {
+  if (state === 'Running') return 'running';
+  if (state === 'Succeeded') return 'stopped';
+  if (state === 'Pending' || state === 'ContainerCreating' || state === 'PodInitializing')
+    return 'starting';
+  return 'failed';
+}
+
+/** The steps with at least one restart (an increase per step of half or more: a whole one). */
+export function restartTicks(series: QuerySeries[]): number[] {
+  const at = new Set<number>();
+  for (const s of series) for (const [t, v] of s.points) if (v !== null && v >= 0.5) at.add(t);
+  return [...at].sort((a, b) => a - b);
+}
+
+/** A run of 0/1-like values as strip segments: above zero runs, zero is `zero`. */
+export function valueSegments(
+  points: [number, number | null][],
+  step: number,
+  zero: StripState = 'failed',
+): BandSegment[] {
+  const out: BandSegment[] = [];
+  for (const [t, v] of [...points].sort((a, b) => a[0] - b[0])) {
+    if (v === null) continue;
+    const state: StripState = v > 0 ? 'running' : zero;
+    const last = out.at(-1);
+    // A step without a value is a gap: no data, neither running nor failed.
+    if (last && last.state === state && t <= last.to) last.to = t + step;
+    else out.push({ from: t, to: t + step, state, tone: STRIP_TONE[state] });
+  }
+  return out;
+}
+
+const statePanel = (rows: BandRow[], more = 0): ChartPanel => ({
+  ...linePanel('state', null, { lines: [], more }),
+  kind: 'state',
+  rows,
+});
+
+/** One strip from "one series per state" metrics, the newest state winning at each step. */
+function stripRow(
+  c: Ctx,
+  name: string,
+  series: QuerySeries[],
+  state: (l: Record<string, string>) => StripState,
+  ticks: QuerySeries[],
+): BandRow {
+  const rows = bandRows(
+    series,
+    () => name,
+    state,
+    (_r, st) => STRIP_TONE[st as StripState],
+    c.step,
+  );
+  return { name, segments: rows[0]?.segments ?? [], ticks: restartTicks(ticks) };
+}
+
+/** A server's systemd unit: its ActiveState, and its restarts or failed exits per step. */
+async function unitStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+  const unit = t.labels.unit ?? '';
+  const scope: QueryScope = { ...(t.labels.node ? { host: t.labels.node } : {}), unit };
+  const sel = selector(scope);
+  const [states, restarts, exits] = await Promise.all([
+    c.range(
+      `max by (state, sub) (tlast_over_time(watchlog_service_state${sel}[${lastWindow(c)}]))`,
+    ),
+    c.range(`sum(increase(watchlog_service_restarts_total${sel}[${c.step}s]))`),
+    c.range(
+      `sum(increase(watchlog_service_exits_total${selector(scope, 'exit=~"error|signal"')}[${c.step}s]))`,
+    ),
+  ]);
+  const row = stripRow(c, unit, states, (l) => unitStripState(l.state ?? '', l.sub), restarts);
+  // A unit that fails without systemd restarting it: its failed exits are the ticks.
+  if (!row.ticks?.length) row.ticks = restartTicks(exits);
+  return statePanel([row]);
+}
+
+/** A server's process group: running while it has a process, and the processes it started. */
+async function processStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+  const l = t.labels;
+  const scope: QueryScope = {
+    ...(l.node ? { host: l.node } : {}),
+    ...(l.unit !== undefined ? { unit: l.unit } : {}),
+    ...(l.group ? { group: l.group } : {}),
+  };
+  const sel = selector(scope);
+  const [instances, exits, starts] = await Promise.all([
+    c.range(`max(watchlog_process_group_instances${sel})`),
+    c.range(
+      `sum(increase(watchlog_process_group_exits_total${selector(scope, 'exit=~"error|signal"')}[${c.step}s]))`,
+    ),
+    c.range(`sum(increase(watchlog_process_group_starts_total${sel}[${c.step}s]))`),
+  ]);
+  const ticks = restartTicks(exits);
+  return statePanel([
+    {
+      name: l.group ?? l.unit ?? '',
+      segments: valueSegments(instances[0]?.points ?? [], c.step),
+      ticks: ticks.length ? ticks : restartTicks(starts),
+    },
+  ]);
+}
+
+/** A Docker container: its state, and its restarts per step. */
+async function containerStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+  const scope = objectScope(t);
+  const sel = selector(scope);
+  const [states, restarts] = await Promise.all([
+    c.range(`max by (state) (tlast_over_time(watchlog_container_state${sel}[${lastWindow(c)}]))`),
+    c.range(`sum(increase(watchlog_container_restarts_total${sel}[${c.step}s]))`),
+  ]);
+  const name = t.labels.container ?? '';
+  return statePanel([
+    stripRow(c, name, states, (l) => containerStripState(l.state ?? ''), restarts),
+  ]);
+}
+
+/**
+ * The alert's pods (its `pods`, else its pod, else the workload's pods with the most restarts):
+ * each one's phase or waiting reason, and its restarts per step. Three queries for all of them.
+ */
+async function podStrips(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+  const l = t.labels;
+  const listed = Array.isArray(t.details.pods)
+    ? (t.details.pods as unknown[]).filter((p): p is string => typeof p === 'string')
+    : [];
+  let pods = listed.length ? listed : l.pod ? [l.pod] : [];
+  if (!pods.length) {
+    const found = await c.range(buildQuery('pod.restarts', objectScope(t), c.step).expr);
+    pods = [...found]
+      .sort((a, b) => peak(b) - peak(a))
+      .map((x) => x.labels.pod)
+      .filter((p): p is string => !!p);
+  }
+  const shown = pods.slice(0, MAX_SERIES);
+  if (!shown.length) return statePanel([]);
+  const sel = selector({ ...(l.namespace ? { namespace: l.namespace } : {}), pods: shown });
+  const w = lastWindow(c);
+  const [phases, waiting, restarts] = await Promise.all([
+    c.range(`max by (pod, phase) (tlast_over_time(watchlog_kube_pod_status_phase${sel}[${w}]))`),
+    c.range(
+      `max by (pod, reason) (tlast_over_time(watchlog_kube_pod_container_status_waiting_reason${sel}[${w}]))`,
+    ),
+    c.range(
+      `sum by (pod) (increase(watchlog_kube_pod_container_restarts_total${sel}[${c.step}s]))`,
+    ),
+  ]);
+  // A waiting reason (CrashLoopBackOff) says more than "Running": it wins where it has a sample.
+  const lift = waiting.map((s) => ({
+    labels: { pod: s.labels.pod ?? '', phase: s.labels.reason ?? '' },
+    points: s.points.map(([ts, v]) => [ts, v === null ? null : v + 1e9] as [number, number | null]),
+  }));
+  const of = (pod: string) => (x: QuerySeries) => x.labels.pod === pod;
+  const rows = shown.map((pod) =>
+    stripRow(
+      c,
+      pod,
+      [...phases.filter(of(pod)), ...lift.filter(of(pod))],
+      (x) => podStripState(x.phase ?? ''),
+      restarts.filter(of(pod)),
+    ),
+  );
+  return statePanel(rows, Math.max(0, pods.length - MAX_SERIES));
+}
+
 // ------------------------------------------------------------------ definitions
 
 type Definition = (
@@ -332,15 +537,13 @@ export function lastSeenOf(details: Record<string, unknown>): number | null {
   return Number.isNaN(t) ? null : Math.floor(t / 1000);
 }
 
-const restartsAndUsage: Definition = async (c, t) => {
-  const scope = objectScope(t);
-  const [restarts, usage] = await Promise.all([
-    k8s(t)
-      ? catalogPanel(c, 'restarts', 'pod.restarts', scope, { step: true })
-      : catalogPanel(c, 'restarts', 'container.restarts', scope, { step: true }),
+/** A crash loop: the state strip of each pod or the container, then CPU and memory. */
+const stripAndUsage: Definition = async (c, t) => {
+  const [strip, usage] = await Promise.all([
+    k8s(t) ? podStrips(c, t) : containerStrip(c, t),
     cpuMemory(c, t),
   ]);
-  return { panels: [restarts, ...usage], marks: [] };
+  return { panels: [strip, ...usage], marks: [] };
 };
 
 /**
@@ -381,7 +584,7 @@ async function egressChart(
 }
 
 export const RULE_CHARTS: Record<string, Definition> = {
-  'k8s.pod.crashloop': restartsAndUsage,
+  'k8s.pod.crashloop': stripAndUsage,
 
   'k8s.container.oomkilled': async (c, t) => {
     const container = typeof t.details.container === 'string' ? t.details.container : undefined;
@@ -508,10 +711,13 @@ export const RULE_CHARTS: Record<string, Definition> = {
   'egress.raw_ip': (c, t) => egressChart(c, t, 'connections'),
   'egress.large_upload_new': (c, t) => egressChart(c, t, 'sent'),
 
-  'docker.container.restarts': async (c, t) => {
-    const [metric, usage] = await Promise.all([metricPanel(c, t, { step: true }), cpuMemory(c, t)]);
-    return { panels: [metric, ...usage], marks: [] };
-  },
+  'docker.container.restarts': stripAndUsage,
+
+  // ADR-286: a unit or a process group that failed, crash-loops or is gone: the strip.
+  'server.unit.failed': async (c, t) => ({ panels: [await unitStrip(c, t)], marks: [] }),
+  'server.unit.crashloop': async (c, t) => ({ panels: [await unitStrip(c, t)], marks: [] }),
+  'server.process.crashloop': async (c, t) => ({ panels: [await processStrip(c, t)], marks: [] }),
+  'server.process.gone': async (c, t) => ({ panels: [await processStrip(c, t)], marks: [] }),
 };
 
 async function nodeConditions(c: Ctx, t: ChartTarget) {

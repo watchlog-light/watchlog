@@ -39,6 +39,11 @@ export interface ObjectRef {
   platform: Platform;
   /** Kubernetes workloads: Deployment, StatefulSet…; a change's object kind. */
   workloadKind?: string;
+  /**
+   * A pod: the name of the workload that owns it (`legacy-importer`), when known. The Problems
+   * list names the workload, not the pod with its hash (ADR-286).
+   */
+  workload?: string;
   /** Docker: the host the container or Compose service runs on. */
   host?: string;
   /** Applications: postgres, redis, rabbitmq… */

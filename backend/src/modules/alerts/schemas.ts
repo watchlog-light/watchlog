@@ -227,8 +227,10 @@ export const ChartPanelSchema = Type.Object({
     Type.Literal('samples'),
     Type.Literal('connections'),
     Type.Literal('sent'),
+    Type.Literal('state'),
   ]),
-  kind: Type.Union([Type.Literal('line'), Type.Literal('bands')]),
+  /** `state`: one thin strip per object, running or failed, with its restarts (ADR-286). */
+  kind: Type.Union([Type.Literal('line'), Type.Literal('bands'), Type.Literal('state')]),
   metric: NullableString,
   unit: NullableString,
   lines: Type.Array(
@@ -249,6 +251,11 @@ export const ChartPanelSchema = Type.Object({
       name: Type.String(),
       segments: Type.Array(
         Type.Object({ from: Type.Integer(), to: Type.Integer(), state: Type.String(), tone: Tone }),
+      ),
+      ticks: Type.Optional(
+        Type.Array(Type.Integer(), {
+          description: "A state strip's restarts: the steps (unix seconds) with one or more",
+        }),
       ),
     }),
   ),
