@@ -158,3 +158,62 @@ describe('the selected cluster', () => {
     w.unmount();
   });
 });
+
+// The scope (1.15.0, ADR-290): Everything (Vitals, and Uptime, Problems and Alerts with
+// ?scope=all) or one cluster. Shared pages say theirs in the URL; a cluster's page leaves
+// Everything for the selected cluster, which Everything never forgets.
+describe('the scope', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('enters Everything on Vitals and keeps it on the shared pages, in the URL', async () => {
+    const { router, store } = await setup(`/?cluster=${FLEET.id}`);
+    expect(store.everything).toBe(false);
+    await router.push('/vitals');
+    expect(store.everything).toBe(true);
+    expect(router.currentRoute.value.query.cluster).toBeUndefined();
+    for (const path of ['/uptime', '/problems', '/alerts', '/uptime/new']) {
+      await router.push(path);
+      expect(router.currentRoute.value.query, path).toEqual({ scope: 'all' });
+      expect(store.everything, path).toBe(true);
+    }
+    // The selected fleet is still there for the way back.
+    expect(store.selected?.id).toBe(FLEET.id);
+    await router.push('/servers');
+    expect(store.everything).toBe(false);
+    expect(router.currentRoute.value.query.cluster).toBe(FLEET.id);
+  });
+
+  it("puts a shared page in the cluster's scope inside a cluster, and follows its link", async () => {
+    const { router, store } = await setup(`/?cluster=${KIND.id}`);
+    await router.push('/problems');
+    expect(router.currentRoute.value.query).toEqual({ cluster: KIND.id });
+    await router.push('/uptime?scope=all');
+    expect(store.everything).toBe(true);
+    await router.push(`/alerts?cluster=${FLEET.id}`);
+    expect(store.everything).toBe(false);
+    expect(store.selected?.id).toBe(FLEET.id);
+    // A cluster that isn't there keeps the menu's scope.
+    await router.push('/alerts?cluster=01a191fb-0000-7000-8000-000000000000');
+    expect(router.currentRoute.value.query).toEqual({ cluster: FLEET.id });
+  });
+
+  it('is remembered per user, and is always Everything without a cluster', async () => {
+    const first = await setup('/vitals');
+    expect(first.store.everything).toBe(true);
+    first.store.reset();
+    await first.store.ensure();
+    expect(first.store.everything).toBe(true);
+
+    mockFetch({ 'GET /api/v1/clusters': { status: 200, body: { clusters: [] } } });
+    await createPlugins();
+    useAuthStore().user = USER;
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const store = useClustersStore();
+    installClusterGuard(router, () => store);
+    localStorage.clear();
+    await router.push('/problems');
+    expect(store.everything).toBe(true);
+    expect(router.currentRoute.value.query).toEqual({ scope: 'all' });
+  });
+});
