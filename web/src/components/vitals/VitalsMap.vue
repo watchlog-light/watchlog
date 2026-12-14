@@ -44,6 +44,7 @@ import {
   fitAvoiding,
   layoutVitals,
   mapHeight,
+  mapHeightBeside,
   membraneShapes,
   placeStart,
   rootLinkEnd,
@@ -163,10 +164,24 @@ const CARD_OVER = 760;
 const cardOver = computed(() => width.value >= CARD_OVER);
 const cardEl = ref<HTMLDivElement | null>(null);
 const card = ref({ w: 0, h: 0 });
-const height = computed(
-  () =>
-    mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
-    (cardOver.value && card.value.h ? 80 : 0),
+/** The screen's height below the map's top, measured on load and on a resize. */
+const fill = ref(0);
+function measureFill() {
+  const el = wrap.value;
+  if (!el) return;
+  fill.value = Math.round(
+    window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 24,
+  );
+}
+/**
+ * With the card over it, the map fills the first screen, and grows only while the card would
+ * cover a cell (mapHeightBeside); under the card's width, its height follows its shape.
+ */
+const height = computed(() =>
+  cardOver.value && card.value.h && fill.value && !props.example
+    ? mapHeightBeside(layout.value, width.value, fill.value, card.value)
+    : mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
+      (cardOver.value && card.value.h ? 80 : 0),
 );
 const tf = ref({ k: 1, x: 0, y: 0 });
 const transform = computed(() => `translate(${tf.value.x},${tf.value.y}) scale(${tf.value.k})`);
@@ -295,6 +310,8 @@ onMounted(() => {
     seen.observe(wrap.value);
   }
   if (wrap.value) width.value = wrap.value.clientWidth || width.value;
+  measureFill();
+  window.addEventListener('resize', measureFill);
   if (svgEl.value && !props.example) {
     const z = zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.15, 4])
@@ -330,17 +347,21 @@ onMounted(() => {
 onBeforeUnmount(() => {
   reducedQuery?.removeEventListener?.('change', onStill);
   document.removeEventListener('visibilitychange', onVisibility);
+  window.removeEventListener('resize', measureFill);
   seen?.disconnect();
   observer?.disconnect();
   if (svgEl.value) select(svgEl.value).on('.zoom', null);
 });
-// New data (the minute's refresh) keeps a map moved by hand where it is.
+// New data (the minute's refresh) keeps a map moved by hand where it is; so does a new height.
 watch(
   () => layout.value.bounds,
   () => {
     if (!moved) fit();
   },
 );
+watch(height, () => {
+  if (!moved) void nextTick(() => fit());
+});
 
 // --- Selection --------------------------------------------------------------------------------
 interface Picked {

@@ -578,8 +578,9 @@ export function mapHeight(bounds: Box, width: number, min = 560, max = 900): num
 
 /**
  * The fit when something covers part of the view (the card, over the bottom-left corner):
- * the largest zoom, down to 40 % of the plain fit, at which no circle and no label is under
- * `cover`, centred or moved right or up. Membranes and lines may pass under it.
+ * the largest zoom, down to 40 % of the plain fit, at which no cell (its membrane as far as
+ * it morphs), no circle and no label is under `cover`, centred or moved right or up. Lines
+ * may pass under it.
  */
 export function fitAvoiding(
   l: VitalsLayout,
@@ -591,7 +592,10 @@ export function fitAvoiding(
 ): { k: number; x: number; y: number } {
   const plain = fitTransform(l.bounds, w, h, pad, maxK);
   if (!cover) return plain;
-  const circles = allCircles(l);
+  const circles = [
+    ...l.cells.map((c) => ({ x: c.center.x, y: c.center.y, r: c.membrane + MORPH })),
+    ...allCircles(l),
+  ];
   const boxes = allLabels(l).map((lb) => lb.box);
   const clear = (t: { k: number; x: number; y: number }) =>
     circles.every(
@@ -616,6 +620,32 @@ export function fitAvoiding(
       }
   }
   return fitTransform(l.bounds, w, Math.max(120, cover.y - 8), pad, maxK);
+}
+
+/**
+ * The map's height with the card over its bottom-left corner (1.14.0): the screen's height
+ * below the map's top (`fill`), so the map and its card fit the first screen; taller, a step at
+ * a time up to `max`, only while the cells would have to shrink under 85 % of their size to
+ * stay clear of the card.
+ */
+export function mapHeightBeside(
+  l: VitalsLayout,
+  w: number,
+  fill: number,
+  card: { w: number; h: number },
+  min = 480,
+  max = 980,
+  pad = 24,
+  maxK = 1.25,
+): number {
+  const start = Math.round(Math.min(Math.max(min, fill), Math.max(max, min)));
+  const top = Math.max(start, max);
+  const want = 0.85 * Math.min(maxK, (w - 2 * pad) / l.bounds.w, (top - 2 * pad) / l.bounds.h);
+  for (let h = start; h < top; h += 20) {
+    const cover = { x: 16, y: h - 16 - card.h, w: card.w, h: card.h };
+    if (fitAvoiding(l, w, h, cover, pad, maxK).k >= want - 1e-9) return h;
+  }
+  return top;
 }
 
 // --- Step 2: the membrane's motion, where a cause starts and its line ----------------------
