@@ -7388,6 +7388,11 @@ export interface paths {
                   };
                   /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
                   causeChecked?: number;
+                  /**
+                   * Format: uuid
+                   * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                   */
+                  monitorId?: string;
                 }[];
                 critical: number;
                 warning: number;
@@ -7755,6 +7760,11 @@ export interface paths {
                   };
                   /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
                   causeChecked?: number;
+                  /**
+                   * Format: uuid
+                   * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                   */
+                  monitorId?: string;
                 }[];
                 critical: number;
                 warning: number;
@@ -19833,6 +19843,11 @@ export interface paths {
                     workload?: string;
                   };
                 }[];
+                /**
+                 * Format: uuid
+                 * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                 */
+                monitorId?: string;
                 id: string;
                 /** @description The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet */
                 alerts: {
@@ -20038,6 +20053,52 @@ export interface paths {
                   type: string;
                   sent: number;
                   failed: number;
+                }[];
+              };
+              /** @description Uptime (ADR-290): Cloud and the demo; elsewhere 0 and none */
+              uptime: {
+                /** @description Uptime monitors not paused */
+                monitors: number;
+                /** @description Down monitors (their uptime.down alert firing), the longest down first. Their alerts have no cluster, so they are not among the problem rows; they count in their clusters' pills */
+                down: {
+                  /** Format: uuid */
+                  monitorId: string;
+                  name: string;
+                  target: string;
+                  /** Format: date-time */
+                  since: string;
+                  /** Format: uuid */
+                  alertId: string;
+                  error: string | null;
+                  why: {
+                    state: 'likely' | 'possible';
+                    text: string;
+                  } | null;
+                  servedBy: {
+                    kind: string;
+                    name: string;
+                    clusterId: string;
+                    clusterName: string;
+                    clusterKind: string;
+                    namespace?: string;
+                    workloadKind?: string;
+                    host?: string;
+                    id?: string;
+                    gone: boolean;
+                  } | null;
+                  checkedFrom: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  } | null;
+                  /** @description Where its cluster Problems list it: linked there, or checked from there */
+                  clusters: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  }[];
                 }[];
               };
               housekeeping: {

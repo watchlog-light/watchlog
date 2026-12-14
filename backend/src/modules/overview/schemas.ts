@@ -85,6 +85,13 @@ export const ProblemItemSchema = Type.Object({
         "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time",
     }),
   ),
+  monitorId: Type.Optional(
+    Type.String({
+      format: 'uuid',
+      description:
+        'A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster',
+    }),
+  ),
 });
 
 /**

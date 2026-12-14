@@ -219,7 +219,16 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         cluster.kind === 'server'
           ? {
               ...base,
-              ...(await docker(cluster.scope, cluster.name, range, step, start, end, nowMs)),
+              ...(await docker(
+                cluster.scope,
+                cluster.name,
+                range,
+                step,
+                start,
+                end,
+                nowMs,
+                request.user!.org.id,
+              )),
             }
           : {
               ...base,
@@ -232,6 +241,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
                 end,
                 nowMs,
                 namespaces,
+                request.user!.org.id,
               )),
             };
       // The likely cause (ADR-155), else the state and the possible ones for the
@@ -284,7 +294,12 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         name: cluster.name,
         kind: cluster.kind === 'server' ? 'server' : 'kubernetes',
       };
-      const problems = await clusterProblems(db, instantOne(cluster.scope), ref, Date.now());
+      const problems = await clusterProblems(
+        db,
+        instantOne(cluster.scope),
+        { ...ref, orgId: request.user!.org.id },
+        Date.now(),
+      );
       if (causes && wantsCause(request) && request.query.causes !== '0')
         await addCauses(app, request, causes, ref, problems.items);
       return { cluster: ref, problems };
@@ -300,6 +315,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     end: number,
     nowMs: number,
     namespaces: string[] | undefined,
+    orgId: string,
   ) {
     const clusterId = cluster.clusterId;
     const scope: QueryScope = namespaces ? { namespaces } : {};
@@ -326,7 +342,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       kubernetesProblemInput(
         db,
         instantOne(cluster),
-        { id: clusterId, name: clusterName },
+        { id: clusterId, name: clusterName, orgId },
         nowMs,
         namespaces,
       ),
@@ -645,6 +661,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     start: number,
     end: number,
     nowMs: number,
+    orgId: string,
   ) {
     const clusterId = cluster.clusterId;
     const win = `${Math.max(60, 2 * step)}s`;
@@ -659,7 +676,12 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       instantR,
       rangeR,
     ] = await Promise.all([
-      serverProblemInput(db, instantOne(cluster), { id: clusterId, name: clusterName }, nowMs),
+      serverProblemInput(
+        db,
+        instantOne(cluster),
+        { id: clusterId, name: clusterName, orgId },
+        nowMs,
+      ),
       Promise.all([
         alertingStatus(db, nowMs),
         db

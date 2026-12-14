@@ -51,6 +51,19 @@ interface ApiAll {
   totals: { alerts: number; problems: number; critical: number; warning: number };
   applications: { total: number; down: number; degraded: number };
   whatChanged: { total: number; learning: Ref[] };
+  uptime?: {
+    monitors: number;
+    down: {
+      name: string;
+      target: string;
+      since: string;
+      alertId: string;
+      error: string | null;
+      why: { state: string; text: string } | null;
+      servedBy: { kind: string; name: string; clusterName: string } | null;
+      checkedFrom: Ref | null;
+    }[];
+  };
   housekeeping: {
     latestVersion: string;
     oldAgents: { cluster: Ref; count: number; versions: string[] }[];
@@ -63,7 +76,21 @@ interface ApiAll {
 const ref = (r: Ref) => ({ id: r.id, name: name(r.name), kind: r.kind });
 
 /** The page's status sentence, in words an assistant can repeat. */
-export function statusSentence(a: Pick<ApiAll, 'counts' | 'clusters'>): string {
+export function statusSentence(a: Pick<ApiAll, 'counts' | 'clusters' | 'uptime'>): string {
+  const down = a.uptime?.down ?? [];
+  // Down monitors (ADR-290) after the clusters: a site can be down with every cluster healthy.
+  const uptime = !down.length
+    ? ''
+    : down.length === 1
+      ? ` 1 uptime monitor is down: ${name(down[0]!.name)}.`
+      : ` ${down.length} uptime monitors are down: ${down
+          .slice(0, 5)
+          .map((m) => name(m.name))
+          .join(', ')}${down.length > 5 ? '…' : ''}.`;
+  return clustersSentence(a) + uptime;
+}
+
+function clustersSentence(a: Pick<ApiAll, 'counts' | 'clusters'>): string {
   const bad = a.clusters.filter((c) => c.status === 'critical' || c.status === 'warning');
   const n = a.counts.all;
   if (n === 0) return 'This organization has no Kubernetes cluster or Server fleet yet.';
@@ -80,7 +107,7 @@ export const getAllClustersTool = defineTool({
   name: 'get_all_clusters',
   title: 'All clusters and fleets',
   description: describe(
-    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it groups: a problem is one or more firing alerts with the same likely cause, or the same alert rule on the same cluster or fleet), `totals` (firing alerts, problems, critical and warning problems), `applications` (monitored applications: total, down, degraded), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
+    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it groups: a problem is one or more firing alerts with the same likely cause, or the same alert rule on the same cluster or fleet), `totals` (firing alerts, problems, critical and warning problems), `applications` (monitored applications: total, down, degraded), `uptime` (Uptime monitors not paused, and the down ones: name, address, since, what its check found, why when it is linked to what serves it, and where it is checked from), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
     `\`kind\`: all (default), kubernetes or server. \`range\`: 1h, 6h, 24h (default), 7d or 30d, for CPU and alerts. At most ${MCP_ALL_PROBLEMS} problems; \`truncated\` says when cut. For one problem's evidence use explain_problem or explain_alert with its place's cluster; for one cluster, get_problems. Part of WatchLog Pro: on Free the tool says so.`,
     'Example question: "Is anything wrong in any of our clusters?"',
   ),
@@ -144,6 +171,28 @@ export const getAllClustersTool = defineTool({
         // The page's counts (1.9.0): firing alerts, and the problems they group into.
         totals: a.totals,
         applications: a.applications,
+        // Uptime (ADR-290): its alerts have no cluster, so they are not among the problems.
+        ...(a.uptime?.monitors
+          ? {
+              uptime: {
+                monitors: a.uptime.monitors,
+                down: a.uptime.down.slice(0, MCP_ALL_PROBLEMS).map((m) => ({
+                  name: name(m.name),
+                  target: text(m.target, 300),
+                  since: m.since,
+                  alertId: m.alertId,
+                  ...(m.error ? { error: text(m.error, 300) } : {}),
+                  ...(m.why ? { why: text(m.why.text, 512), whyState: m.why.state } : {}),
+                  ...(m.servedBy
+                    ? {
+                        servedBy: `${name(m.servedBy.name)} (${m.servedBy.kind}) in ${name(m.servedBy.clusterName)}`,
+                      }
+                    : {}),
+                  checkedFrom: m.checkedFrom ? ref(m.checkedFrom) : 'WatchLog Cloud',
+                })),
+              },
+            }
+          : {}),
         problems: problems.map((p) => ({
           severity: p.severity,
           title: text(p.title, 300),

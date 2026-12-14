@@ -256,6 +256,52 @@ export const AllClustersSchema = Type.Object({
       Type.Object({ ...Channel.properties, sent: Type.Integer(), failed: Type.Integer() }),
     ),
   }),
+  uptime: Type.Object(
+    {
+      monitors: Type.Integer({ description: 'Uptime monitors not paused' }),
+      down: Type.Array(
+        Type.Object({
+          monitorId: Type.String({ format: 'uuid' }),
+          name: Type.String(),
+          target: Type.String(),
+          since: DateTime,
+          alertId: Type.String({ format: 'uuid' }),
+          error: S,
+          why: Type.Union([
+            Type.Object({
+              state: Type.Union([Type.Literal('likely'), Type.Literal('possible')]),
+              text: Type.String(),
+            }),
+            Type.Null(),
+          ]),
+          servedBy: Type.Union([
+            Type.Object({
+              kind: Type.String(),
+              name: Type.String(),
+              clusterId: Type.String(),
+              clusterName: Type.String(),
+              clusterKind: Type.String(),
+              namespace: Type.Optional(Type.String()),
+              workloadKind: Type.Optional(Type.String()),
+              host: Type.Optional(Type.String()),
+              id: Type.Optional(Type.String()),
+              gone: Type.Boolean(),
+            }),
+            Type.Null(),
+          ]),
+          checkedFrom: Type.Union([ClusterRef, Type.Null()]),
+          clusters: Type.Array(ClusterRef, {
+            description: 'Where its cluster Problems list it: linked there, or checked from there',
+          }),
+        }),
+        {
+          description:
+            "Down monitors (their uptime.down alert firing), the longest down first. Their alerts have no cluster, so they are not among the problem rows; they count in their clusters' pills",
+        },
+      ),
+    },
+    { description: 'Uptime (ADR-290): Cloud and the demo; elsewhere 0 and none' },
+  ),
   housekeeping: Type.Object({
     latestVersion: Type.String(),
     oldAgents: Type.Array(

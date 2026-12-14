@@ -15,6 +15,7 @@ import { hostBoots } from '../docker/host-restart.js';
 import type { ObjectRow } from '../kubernetes/views.js';
 import { buildQuery, type QueryScope } from '../query/catalog.js';
 import { kubernetesProblems, podWorkloads, serverProblems } from './cluster-problems.js';
+import { uptimeProblems } from '../uptime/problems.js';
 import { firingAlerts, type Problem, type Problems } from './problems.js';
 
 /** One instant query; the caller decides what a storage error gives. */
@@ -54,16 +55,18 @@ export function kubernetesObjects(
 export async function kubernetesProblemInput(
   db: Database,
   instant: Instant,
-  cluster: { id: string; name: string },
+  cluster: { id: string; name: string; orgId?: string },
   nowMs: number,
   namespaces?: string[],
 ) {
   const scope: QueryScope = namespaces ? { namespaces } : {};
-  const [alerts, nodes, pods, pvc] = await Promise.all([
+  const [alerts, nodes, pods, pvc, uptime] = await Promise.all([
     firingAlerts(db, cluster.id),
     kubernetesObjects(db, cluster.id, ['Node']),
     kubernetesObjects(db, cluster.id, ['Pod'], namespaces),
     instant(buildQuery('pvc.utilization', scope, 15).expr),
+    // A namespace-scoped reader sees the cluster's own problems only.
+    cluster.orgId && !namespaces ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
   ]);
   const podWorkload = podWorkloads(pods);
   const problems = kubernetesProblems({
@@ -84,6 +87,7 @@ export async function kubernetesProblemInput(
     clusterName: cluster.name,
     now: nowMs,
     podWorkload,
+    uptime,
   });
   return { alerts, nodes, pods, podWorkload, problems };
 }
@@ -95,10 +99,10 @@ export async function kubernetesProblemInput(
 export async function serverProblemInput(
   db: Database,
   instant: Instant,
-  cluster: { id: string; name: string },
+  cluster: { id: string; name: string; orgId?: string },
   nowMs: number,
 ) {
-  const [agents, alerts, containers, boots] = await Promise.all([
+  const [agents, alerts, containers, boots, uptime] = await Promise.all([
     agentRows(db, cluster.id),
     firingAlerts(db, cluster.id),
     db
@@ -109,6 +113,7 @@ export async function serverProblemInput(
       .where('deleted_at', 'is', null)
       .execute(),
     hostBoots(instant, nowMs / 1000),
+    cluster.orgId ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
   ]);
   const liveHosts = new Set(
     agents
@@ -122,6 +127,7 @@ export async function serverProblemInput(
     boots,
     clusterName: cluster.name,
     now: nowMs,
+    uptime,
   });
   return { agents, alerts, containers, liveHosts, boots, problems };
 }
@@ -130,7 +136,7 @@ export async function serverProblemInput(
 export async function clusterProblems(
   db: Database,
   instant: Instant,
-  cluster: ClusterRef,
+  cluster: ClusterRef & { orgId?: string },
   nowMs: number,
   namespaces?: string[],
 ): Promise<Problems> {
@@ -155,7 +161,8 @@ export async function addCauses(
   const jobs = items.flatMap((p, i) => {
     // An agent that stopped reporting is where it starts: no cause line (ADR-159).
     if (p.ruleKey === NOT_REPORTING) return [];
-    const subject = problemSubject(p, cluster.kind);
+    // A down monitor: its linked thing here, or nothing (its alert has no cluster).
+    const subject = p.monitorId ? p.causeSubject : problemSubject(p, cluster.kind);
     return subject ? [{ i, job: { cluster, subject } }] : [];
   });
   const found = await causes.summaries(

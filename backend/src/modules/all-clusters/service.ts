@@ -32,6 +32,7 @@ import {
   subjectOf,
 } from '../anomaly/keys.js';
 import type { ListJob } from '../causes/likely.js';
+import { downMonitors, type DownMonitor } from '../uptime/problems.js';
 import { problemSubject } from '../causes/likely.js';
 import {
   alertSubject,
@@ -212,6 +213,12 @@ export interface Summary {
     total: number;
     channels: { id: string; name: string; type: string; sent: number; failed: number }[];
   };
+  /**
+   * Uptime (ADR-290): the monitors not paused, and the down ones. A down monitor also counts
+   * in the pills of the clusters it belongs to (linked or checked from there), whose Problems
+   * list it; the problem rows and totals are the clusters' alerts only.
+   */
+  uptime: { monitors: number; down: DownMonitor[] };
   housekeeping: {
     latestVersion: string;
     oldAgents: { cluster: ClusterRef; count: number; versions: string[] }[];
@@ -613,14 +620,24 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   const integrations = new Map(integrationRows.map((i) => [i.id, i]));
   const ctx = { integrations };
   const problemRows: ProblemRow[] = groups.map((g) => rowOf(g, ctx)).sort(byWorstNewest);
-  // Each cluster's pills count the problems with a member there.
+  // Each cluster's pills count the problems with a member there, and its down monitors.
   const perCluster = new Map<string, { critical: number; warning: number }>();
-  for (const p of problemRows)
-    for (const pl of p.places) {
-      const n = perCluster.get(pl.cluster.id) ?? { critical: 0, warning: 0 };
-      n[p.severity]++;
-      perCluster.set(pl.cluster.id, n);
-    }
+  const count = (clusterId: string, severity: 'critical' | 'warning') => {
+    const n = perCluster.get(clusterId) ?? { critical: 0, warning: 0 };
+    n[severity]++;
+    perCluster.set(clusterId, n);
+  };
+  for (const p of problemRows) for (const pl of p.places) count(pl.cluster.id, p.severity);
+  const [down, monitors] = await Promise.all([
+    downMonitors(db, orgId, refs),
+    db
+      .selectFrom('uptime_monitors')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('org_id', '=', orgId)
+      .where('paused_at', 'is', null)
+      .executeTakeFirst(),
+  ]);
+  for (const m of down) for (const c of m.clusters) count(c.id, 'critical');
   // What each problem's alerts are about, per cluster: the worst row first (rows are sorted).
   const hitsOf = new Map<string, Map<string, { subject: Subject; row: ProblemRow }>>();
   const alertById = new Map<string, Alert>(alertRows.map((a) => [a.id, a]));
@@ -979,6 +996,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     },
     clusters: clusterRows,
     problems: problemRows,
+    uptime: { monitors: Number(monitors?.n ?? 0), down },
     lastResolved: last
       ? {
           title: resolvedTitle(last, refs.get(last.cluster_id!)!, nowMs),
@@ -1049,6 +1067,8 @@ export function filterKind(s: Summary, kind: Kind): Summary {
     },
     problems,
     ...countsOf(clusters, problems),
+    // Down monitors of this kind's clusters; those of none show under All only.
+    uptime: { ...s.uptime, down: s.uptime.down.filter((m) => m.clusters.some(has)) },
     lastResolved: s.lastResolved && has(s.lastResolved.cluster) ? s.lastResolved : null,
     certificatesExpiring: {
       count: clusters.reduce((n, c) => n + c.certificates.expiring, 0),

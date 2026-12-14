@@ -8,6 +8,7 @@ import type { Database } from '../../db/index.js';
 import type { AttentionItem } from '../kubernetes/views.js';
 import { alertText } from '../alerts/text.js';
 import type { LikelyCause, PossibleCause } from '../causes/likely.js';
+import type { Subject } from '../causes/subject.js';
 import type { ObjectRef, Sentence, Step } from '../causes/types.js';
 
 export type ProblemType = 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
@@ -58,6 +59,13 @@ export interface Problem {
   causeAbout?: ObjectRef;
   /** How many checks applied (not `not_applicable`), when the cause was worked out. */
   causeChecked?: number;
+  /** A down monitor's item (ADR-290): the monitor its page opens. */
+  monitorId?: string;
+  /**
+   * For the route only: what to work the cause out for instead of the alert (a down monitor's
+   * linked thing); null for none. Not in the response schema.
+   */
+  causeSubject?: Subject | null;
 }
 
 export interface Problems {
