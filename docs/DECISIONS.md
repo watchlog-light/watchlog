@@ -6441,9 +6441,44 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     change re-sends the Services it names, old and new. Without the Ingress RBAC (an old chart)
     a Service has no hosts and nothing is suggested. Measured: 936 ns and 23 allocations a
     Service record, 2,000 Services and 500 Ingresses.
-  - **Not built yet: suggestions from Traefik and nginx** (both sides), so on Server fleets
-    Served by is found by name only. They come before 1.15.0 ships (ADR-124); until then the
-    form's search covers every kind on both sides.
+  - **Suggestions on Server fleets come from nginx's server names and Traefik's router labels**,
+    read where the agent already reads them, not from the logs this ADR first named: a log line
+    carries a host only once someone visits it, the configuration and the labels say it at once.
+    - nginx: the server agent uses the configuration its nginx log reader already reads (ADR-251:
+      read-only, never a key or password file, no extra file opened). Each http server block's
+      exact names (no wildcards, regular expressions, variables, `_` or `localhost`) follow its
+      `proxy_pass` (and `fastcgi_pass` and the like), directly or through an `upstream`'s servers
+      not marked `down`. A target on the same server names what listens there: loopback or the
+      server's own addresses by TCP port (a container publishing the port wins over Docker's
+      proxy, then the services' and process groups' listeners of ADR-208), a container's address,
+      a unix socket (the process scan reads `/proc/1/net/unix` once a minute, only while nginx
+      passes to sockets, and only those paths), and, from an nginx in a container, another
+      container by its name or Compose service (a service two containers share names neither).
+      A block none of whose targets is found there is served by the nginx itself (its service,
+      process group or container); an nginx in a container treats loopback and sockets as its own.
+    - Traefik on Docker: only the labels `traefik.http.routers.<r>.rule`, only their `Host()` and
+      `HostHeader()` values (not negated ones, not `HostRegexp` or `HostSNI`), name that container;
+      read once per container ID, as its labels can't change. No other label's value is read
+      (middlewares carry basic-auth hashes), nor env values, Secrets or ConfigMap data. Traefik's
+      metrics still never carry hosts (ADR-139).
+    - The carrier is the server's inventory snapshot (ADR-224), which already goes out when it
+      changed and every 10 minutes: `routes`, at most 200, each `{host, kind, name, source}`
+      (kind `unit`, `process` or `container`; source `nginx` or `traefik`), sorted, absent until
+      the nginx reader and the process scan have looked (so a restart doesn't empty the list) and
+      `[]` when nothing is routed. An older backend ignores the field. The backend replaces a
+      server's rows in the new tenant table `served_routes` (org_id, Row-Level Security) with
+      each snapshot that has them. Rejected: `hosts` on each DockerContainer's status plus
+      another record for services and process groups, two carriers and two replacement rules for
+      one list.
+    - `GET /uptime/served-by?host=` adds the organisation's own fleets' matches after the
+      Ingresses', one per thing (its first source), at most 5 from each side ("matched from
+      nginx", "matched from Traefik").
+    - On Kubernetes the agent reads Ingress objects only: Traefik counts there when it is the
+      Ingress controller; its IngressRoute CRDs are not read.
+    - Measured (Apple M3 Pro): 217 µs, 161 KB and 69 allocations for a server's whole list with
+      200 server blocks, 50 upstreams, 100 listeners and 100 Traefik containers (500 routes before
+      the cap), once a minute with the snapshot; 1.3 µs and 11 allocations for one container's 30
+      labels, once per container.
   - **`GET /uptime/served-by?host=&q=`** answers both the suggestions and the search: at most 20
     things, only from the organisation's own clusters and fleets. A `servedBy` that names
     another organisation's thing, or one that doesn't exist, is a 400.
