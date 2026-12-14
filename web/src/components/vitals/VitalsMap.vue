@@ -164,6 +164,14 @@ const CARD_OVER = 760;
 const cardOver = computed(() => width.value >= CARD_OVER);
 const cardEl = ref<HTMLDivElement | null>(null);
 const card = ref({ w: 0, h: 0 });
+/**
+ * The room kept for the card: the tallest card shown at this width. The map's height and its
+ * fit follow it, not the card of the moment, so moving from one problem to the next never
+ * moves the cells or the page under them.
+ */
+const room = ref({ w: 0, h: 0 });
+/** The least room kept: the card with a two-line sentence and its chips. */
+const CARD_ROOM = 280;
 /** The screen's height below the map's top, measured on load and on a resize. */
 const fill = ref(0);
 function measureFill() {
@@ -178,10 +186,10 @@ function measureFill() {
  * cover a cell (mapHeightBeside); under the card's width, its height follows its shape.
  */
 const height = computed(() =>
-  cardOver.value && card.value.h && fill.value && !props.example
-    ? mapHeightBeside(layout.value, width.value, fill.value, card.value)
+  cardOver.value && room.value.h && fill.value && !props.example
+    ? mapHeightBeside(layout.value, width.value, fill.value, room.value)
     : mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
-      (cardOver.value && card.value.h ? 80 : 0),
+      (cardOver.value && room.value.h ? 80 : 0),
 );
 const tf = ref({ k: 1, x: 0, y: 0 });
 const transform = computed(() => `translate(${tf.value.x},${tf.value.y}) scale(${tf.value.k})`);
@@ -238,7 +246,7 @@ function apply(next: { k: number; x: number; y: number }, animate = false) {
 }
 /** The zoom that shows the whole map, nothing under the card over its bottom-left corner. */
 function fitted() {
-  const c = card.value;
+  const c = room.value;
   const cover =
     cardOver.value && c.h ? { x: 16, y: height.value - 16 - c.h, w: c.w, h: c.h } : null;
   return fitAvoiding(layout.value, width.value, height.value, cover);
@@ -327,9 +335,14 @@ onMounted(() => {
     const w = wrap.value?.clientWidth ?? 0;
     const cw = cardEl.value?.offsetWidth ?? 0;
     const ch = cardEl.value?.offsetHeight ?? 0;
-    const sized = cw !== card.value.w || ch !== card.value.h;
-    if (sized) card.value = { w: cw, h: ch };
-    if ((w && Math.abs(w - width.value) > 1) || sized) {
+    const wide = !!w && Math.abs(w - width.value) > 1;
+    if (cw !== card.value.w || ch !== card.value.h) card.value = { w: cw, h: ch };
+    // A new width starts over; otherwise the room only grows with a taller card.
+    const tall = ch ? Math.max(ch, CARD_ROOM) : 0;
+    const keep = wide || cw !== room.value.w ? tall : Math.max(room.value.h, tall);
+    const grown = keep !== room.value.h || cw !== room.value.w;
+    if (grown) room.value = { w: cw, h: keep };
+    if (wide || grown) {
       if (w) width.value = w;
       if (!moved) void nextTick(() => fit());
     }
@@ -394,7 +407,7 @@ watch(
 // --- Where the cause starts -------------------------------------------------------------------
 /** The card over the map, in the map's units at its fitted zoom: a mark is never put under it. */
 const cardInMap = computed<LayoutBox | null>(() => {
-  const c = card.value;
+  const c = room.value;
   if (!cardOver.value || !c.h) return null;
   const f = fitted();
   return {
