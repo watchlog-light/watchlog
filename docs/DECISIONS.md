@@ -5807,3 +5807,52 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: no new fields. `none_gone` is a new headline code, in the shared templates that
   the web, notifications and MCP render from. One data migration, which needs no manual step
   (ADR-107).
+
+## ADR-288: Vitals, a living map of everything you run; its replay built but not shipped
+
+- Date: 2026-12-14 · Status: accepted (owner's decisions on Vitals, 2026-12-14); renames the
+  page of ADR-247, which stays as the list
+- Context: One WatchLog holds many clusters and fleets, and the page that shows them all was a
+  list of tiles. The owner asked for one picture of everything you run, where the problem to fix
+  first and where its cause starts can be seen at a glance, without losing the list. A replay
+  of the last 24 hours on the same map was built too; the owner watched it and found it not
+  ready: pressing Play re-laid the page out (the cells moved and shrank, the card and the bar
+  changed height), the card switched to another thing about every second, and on the demo's
+  data, with 13 to 17 problems open all day, it told no story.
+- Decision:
+  - **The name.** The page is **Vitals**: the sidebar, the title, the address `/vitals` (the old
+    `/all` redirects) and the docs. "All clusters and fleets" stays as its one-line description.
+    The docs keep their file, `docs/site/all-clusters.md`, so the site's build keeps its path.
+  - **Map and List.** The map is the default; under 900 px the page opens as the list, and the
+    choice is kept in the browser. The list is the page as it was. When the map can't be drawn,
+    the page shows the list.
+  - **The map.** A root for everything you run, a cell per cluster or fleet, a circle per kind
+    of thing with its count, the things with a problem named by their workload (12 per circle,
+    then "N more"); **Everything** adds up to six healthy things per kind. The first problem is
+    selected, in the list's order. Its card, over the bottom-left corner, says the probable cause
+    as the alert page does: the cause's headline with its key words underlined and the chain as
+    two chips, or for possible causes the headline ("Nothing proves one cause…") and the causes
+    under it, up to two. A dashed **because** line runs to where a likely cause starts. Only
+    d3-zoom, d3-selection and d3-hierarchy are added; colours are tokens, with no blue.
+  - **Its size.** With the card over it, the map is as tall as the screen below its top, and
+    taller, up to 980 px, only while the cells would otherwise shrink under 85 % of their size
+    to stay clear of the card. No cell (its membrane as far as it morphs), circle or label is
+    ever under the card. Under 760 px the card goes under the map.
+  - **Motion.** The membranes morph, healthy dots float, critical problems pulse and light runs
+    along the selected path, at 60 fps. All of it pauses while the tab is hidden or the map is
+    out of view, and none of it runs under `prefers-reduced-motion`.
+  - **Access.** Every circle is a link or a button with a name, reachable with Tab; the map's
+    keys zoom and pan. The map's circles scale with the zoom, so the map is exempt from the
+    44 px touch-target check, as the service map is (the list names them all); its controls and
+    the card are not.
+  - **The replay is built, not shipped.** `GET /overview/all/replay` (Pro) answers the last 24
+    hours of problems, and the web has its bar and card, behind the build flag
+    `VITE_VITALS_REPLAY=1`, which is off: 1.14.0 shows no bar, no Play button and never calls the
+    route. The route is not in the public API (`openapi.public.json`), and API tokens get 403,
+    so its answer can change with the redesign: the story of one problem (pick a problem, watch
+    where it started and what it reached), on a layout that doesn't move.
+  - **One of a count reads as one** in the shared cause words ("1 request a second", "the only
+    node"). When the count isn't `n`, it goes in the values as `count`, which vue-i18n reads
+    before `n`, so every caller gets the right form.
+- Consequences: no schema change and no migration (ADR-107). One new route, for sessions only.
+  The notifications' words are unchanged.

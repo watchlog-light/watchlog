@@ -39,9 +39,13 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   many more there are and opens the list.
 - **The first problem is selected** when the page opens, the same one the list calls "Fix this
   first": its path from the cell's middle is drawn in its colour, and its card is open at the
-  bottom left. The card has the probable cause's sentence, with the cause's own words underlined,
-  the chain as two chips ("orders because …"), **Open the problem** and **Next problem**, which
-  selects the next one in the same order. Select another problem by its circle.
+  bottom left. The card says the probable cause as the alert page does: its sentence, with the
+  cause's own words underlined, and the chain as two chips ("orders because …"). When WatchLog
+  only has possible causes, the sentence says so and the card lists them under it (up to two),
+  each with what it is about. Then **Open the problem** and **Next problem**, which selects the
+  next one in the same order. Select another problem by its circle.
+- **The map fills the screen** below its header, and grows only as far as it needs so that the
+  card never covers a cell. On a screen narrower than 760 px the card sits under the map.
 - **Because:** when WatchLog has a probable cause for the selected problem and it starts somewhere
   else, a dashed line labelled **because** runs from the problem to **where it starts**: the same
   object as the second chip and the Probable cause panel's last step. A pod is shown as its
