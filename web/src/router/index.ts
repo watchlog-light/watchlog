@@ -68,57 +68,62 @@ export interface NavItem {
    */
   feature?: string;
   /**
-   * The sidebar's group (0.13.0, ADR-230): the top (no label), "Running here",
-   * "Investigate", and the end after a divider.
+   * The sidebar's group (1.15.0): the top (no label, always shown), then three
+   * groups that open and close (Infrastructure, Checks, Investigate), and the end after a
+   * divider.
    */
   group: NavGroup;
 }
 
-export type NavGroup = 'top' | 'running' | 'investigate' | 'end';
-export const NAV_GROUPS: NavGroup[] = ['top', 'running', 'investigate', 'end'];
+export type NavGroup = 'top' | 'infrastructure' | 'checks' | 'investigate' | 'end';
+export const NAV_GROUPS: NavGroup[] = ['top', 'infrastructure', 'checks', 'investigate', 'end'];
+/** The groups that open and close (1.15.0). */
+export const FOLDING_GROUPS = ['infrastructure', 'checks', 'investigate'] as const;
+export type FoldingGroup = (typeof FOLDING_GROUPS)[number];
 
 export const NAV_ITEMS: NavItem[] = [
   { name: 'overview', path: '/', titleKey: 'nav.overview', icon: LayoutDashboard, group: 'top' },
+  // The top (1.15.0): Problems and Alerts stay in sight; Vitals and Uptime, the organisation's
+  // pages, are the sidebar's own (they are no cluster's page).
+  {
+    name: 'problems',
+    path: '/problems',
+    titleKey: 'nav.problemsPage',
+    icon: Route,
+    group: 'top',
+  },
+  { name: 'alerts', path: '/alerts', titleKey: 'nav.alerts', icon: Bell, group: 'top' },
+  // Infrastructure: what runs there. Server fleets (ADR-207): Servers and Workloads replace
+  // 0.8's Hosts and Containers; services next to the workloads (SPEC §4.12).
   {
     name: 'nodes',
     path: '/nodes',
     titleKey: 'nav.nodes',
     icon: Server,
     kind: 'kubernetes',
-    group: 'top',
+    group: 'infrastructure',
   },
-  // Server fleets (ADR-207): Servers and Workloads replace 0.8's Hosts and Containers.
   {
     name: 'servers',
     path: '/servers',
     titleKey: 'nav.servers',
     icon: Server,
     kind: 'server',
-    group: 'top',
+    group: 'infrastructure',
   },
-  { name: 'workloads', path: '/workloads', titleKey: 'nav.workloads', icon: Boxes, group: 'top' },
-  // Running here (0.13.0): services next to the workloads (SPEC §4.12), and the certificates
-  // and scheduled jobs found with nothing to set up (ADR-224), each on its own page.
+  {
+    name: 'workloads',
+    path: '/workloads',
+    titleKey: 'nav.workloads',
+    icon: Boxes,
+    group: 'infrastructure',
+  },
   {
     name: 'applications',
     path: '/applications',
     titleKey: 'nav.applications',
     icon: Database,
-    group: 'running',
-  },
-  {
-    name: 'certificates',
-    path: '/certificates',
-    titleKey: 'nav.certificates',
-    icon: ShieldCheck,
-    group: 'running',
-  },
-  {
-    name: 'scheduled-jobs',
-    path: '/scheduled-jobs',
-    titleKey: 'nav.scheduledJobs',
-    icon: CalendarClock,
-    group: 'running',
+    group: 'infrastructure',
   },
   // Network devices (ADR-233): the item is the core's, the pages ee/'s (a teaser without it).
   {
@@ -127,40 +132,46 @@ export const NAV_ITEMS: NavItem[] = [
     titleKey: 'nav.network',
     icon: RouterIcon,
     feature: 'network',
-    group: 'running',
+    group: 'infrastructure',
   },
+  // Checks: the certificates and scheduled jobs found with nothing to set up (ADR-224), and
   // Your metrics (1.0.0, ADR-236): what the user's own apps and exporters report.
+  {
+    name: 'certificates',
+    path: '/certificates',
+    titleKey: 'nav.certificates',
+    icon: ShieldCheck,
+    group: 'checks',
+  },
+  {
+    name: 'scheduled-jobs',
+    path: '/scheduled-jobs',
+    titleKey: 'nav.scheduledJobs',
+    icon: CalendarClock,
+    group: 'checks',
+  },
   {
     name: 'your-metrics',
     path: '/your-metrics',
     titleKey: 'nav.yourMetrics',
     icon: ChartSpline,
-    group: 'running',
+    group: 'checks',
   },
-  // Investigate (1.12.0, ADR-278): Problems first, every open problem with its cause, then
-  // Alerts (moved here from the end group, as the design puts them together).
-  {
-    name: 'problems',
-    path: '/problems',
-    titleKey: 'nav.problemsPage',
-    icon: Route,
-    group: 'investigate',
-  },
-  { name: 'alerts', path: '/alerts', titleKey: 'nav.alerts', icon: Bell, group: 'investigate' },
-  {
-    name: 'events',
-    path: '/events',
-    titleKey: 'nav.events',
-    icon: ScrollText,
-    group: 'investigate',
-  },
-  // What changed (ADR-199): Pro; Cloud Free and Community see a placeholder (ADR-195).
+  // Investigate. What changed (ADR-199): Pro; Cloud Free and Community see a placeholder
+  // (ADR-195).
   {
     name: 'what-changed',
     path: '/what-changed',
     titleKey: 'nav.whatChanged',
     icon: Radar,
     pro: true,
+    group: 'investigate',
+  },
+  {
+    name: 'events',
+    path: '/events',
+    titleKey: 'nav.events',
+    icon: ScrollText,
     group: 'investigate',
   },
   {
@@ -191,7 +202,7 @@ export const EE_NAV_ITEMS: NavItem[] = eeNav().map((n) => {
 });
 
 /** The sidebar's pages that are in both scopes: Everything's and each cluster's (1.15.0). */
-const SHARED = new Set(['problems', 'alerts']);
+export const SHARED = new Set(['problems', 'alerts']);
 
 /** The navigation for the selected cluster's kind. */
 export const navFor = (kind: ClusterKind | null | undefined) =>

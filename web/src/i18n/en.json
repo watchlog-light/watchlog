@@ -36,16 +36,30 @@
     "learning": "Learning: day {day} of {days}",
     "learningShort": "day {day}/{days}",
     "allClusters": "Vitals",
+    "everything": "Everything",
     "uptime": "Uptime",
     "uptimeDown": "1 monitor down | {n} monitors down",
+    "alertsFiring": "1 alert firing | {n} alerts firing",
     "clustersHeading": "Clusters and fleets",
     "addCluster": "Add a cluster or servers",
+    "env": {
+      "kubernetes": "Kubernetes, {hosts}",
+      "critical": "1 critical problem | {n} critical problems",
+      "warning": "1 warning | {n} warnings",
+      "healthy": "Healthy"
+    },
+    "start": {
+      "title": "See why, not only when",
+      "body": "Install the agent on the server or cluster behind your addresses."
+    },
     "certificates": "Certificates",
     "scheduledJobs": "Scheduled jobs",
     "groups": {
-      "running": "Running here",
+      "infrastructure": "Infrastructure",
+      "checks": "Checks",
       "investigate": "Investigate"
     },
+    "groupCount": "1 needs a look | {n} need a look",
     "badge": {
       "certsExpiring": "1 certificate expiring | {n} certificates expiring",
       "certsAttention": "1 certificate needs a look | {n} certificates need a look",

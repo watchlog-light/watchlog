@@ -1,27 +1,27 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { Layers, LayoutGrid } from '@lucide/vue';
+import { Layers } from '@lucide/vue';
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
-import { countLine, needsAttention, showsProLabel, toneOf } from '@/lib/all-clusters';
-import { usePlanStore } from '@/stores/plan';
+import { useRouter } from 'vue-router';
+import { countLine, needsAttention, toneOf } from '@/lib/all-clusters';
 import { useAllClustersStore } from '@/stores/allClusters';
 import ComboBox from '@/components/ui/ComboBox.vue';
 import { KIND_LOGO } from '@/components/ui/kindLogos';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
+import { EverythingIcon } from './navIcons';
 
-// The selected cluster or Server fleet, with each one's kind logo. Choosing one is the only way
-// the selection changes (besides a link's ?cluster=); it opens its Overview. "All clusters and
-// fleets" comes first (ADR-226, the design's Switcher board) with a one-line summary for Pro
-// ("3 need attention · 30 nodes and servers"), then Kubernetes and Server fleets as groups,
-// each with its status dot when the summary is known.
+// The menu's scope (1.15.0): Everything, the organisation's clusters, fleets and monitors, or
+// one cluster or Server fleet, each with its kind logo. Choosing one is the only way the
+// selection changes (besides a link's ?cluster= or ?scope=all). Everything comes first, with a
+// one-line summary for Pro ("3 need attention · 30 nodes and servers") and opens Vitals (Uptime
+// for an organisation with no cluster); then Kubernetes and Server fleets as groups, each with
+// its status dot when the summary is known, opening its Overview.
 defineProps<{ collapsed: boolean }>();
 const { t } = useI18n();
 const tr = (k: string, v?: Record<string, unknown>) => t(k, v ?? {});
 const router = useRouter();
-const route = useRoute();
 const clusters = useClustersStore();
 const all = useAllClustersStore();
 const auth = useAuthStore();
@@ -33,8 +33,8 @@ const DOT = {
   muted: 'bg-text-subtle',
 };
 
-const onAll = computed(() => route.name === 'all-clusters');
-const current = computed(() => (onAll.value ? null : clusters.selected));
+const everything = computed(() => clusters.everything);
+const current = computed(() => (everything.value ? null : clusters.selected));
 const allNote = computed(() => {
   const s = all.summary;
   if (s) {
@@ -47,7 +47,6 @@ const allNote = computed(() => {
     });
   }
   if (all.access === 'free') return t('allClusters.switcher.free');
-  if (!auth.proOnServer) return t('allClusters.switcher.community');
   return undefined;
 });
 const options = computed(() => {
@@ -55,17 +54,9 @@ const options = computed(() => {
   return [
     {
       value: ALL,
-      label: t('nav.allClusters'),
+      label: t('nav.everything'),
       description: allNote.value,
-      icon: LayoutGrid,
-      ...(showsProLabel({
-        isCloud: auth.isCloud,
-        demo: auth.demoMode,
-        proFeatures: usePlanStore().info?.proFeatures,
-        access: all.access,
-      })
-        ? { badge: t('nav.pro') }
-        : {}),
+      icon: EverythingIcon,
     },
     ...clusters.list.map((c) => {
       const r = rows.get(c.id);
@@ -83,17 +74,24 @@ const options = computed(() => {
   ];
 });
 const icon = computed(() =>
-  onAll.value ? LayoutGrid : current.value ? KIND_LOGO[current.value.kind] : Layers,
+  everything.value ? EverythingIcon : current.value ? KIND_LOGO[current.value.kind] : Layers,
+);
+const name = computed(() =>
+  everything.value ? t('nav.everything') : (current.value?.name ?? t('clusterSwitcher.none')),
 );
 function choose(id: string | null) {
   if (id === ALL) {
-    if (!onAll.value) void router.push({ name: 'all-clusters' });
+    if (everything.value) return;
+    clusters.selectEverything();
+    void router.push(
+      clusters.list.length === 0 && auth.uptime
+        ? { name: 'uptime', query: { scope: 'all' } }
+        : { name: 'all-clusters' },
+    );
     return;
   }
-  if (!id || (id === current.value?.id && !onAll.value) || !clusters.select(id)) {
-    if (id && onAll.value) void router.push({ name: 'overview', query: { cluster: id } });
-    return;
-  }
+  if (!id || (id === current.value?.id && !everything.value)) return;
+  if (!clusters.select(id)) return;
   void router.push({ name: 'overview', query: { cluster: id } });
 }
 
@@ -108,22 +106,21 @@ onMounted(() => {
 <template>
   <div
     v-if="collapsed"
+    data-testid="cluster-switcher-rail"
     class="flex h-10 items-center justify-center rounded-control border border-border bg-surface-2 text-text-muted"
-    :title="onAll ? $t('nav.allClusters') : (current?.name ?? $t('clusterSwitcher.none'))"
+    :title="name"
   >
     <component :is="icon" class="size-4" aria-hidden="true" />
-    <span class="sr-only">{{
-      onAll ? $t('nav.allClusters') : (current?.name ?? $t('clusterSwitcher.none'))
-    }}</span>
+    <span class="sr-only">{{ name }}</span>
   </div>
   <ComboBox
     v-else
-    :model-value="onAll ? ALL : (current?.id ?? null)"
+    :model-value="everything ? ALL : (current?.id ?? null)"
     :options="options"
     :label="$t('clusterSwitcher.label')"
     :placeholder="$t('clusterSwitcher.none')"
     :icon="icon"
-    :disabled="clusters.list.length === 0"
+    :disabled="!clusters.loaded"
     testid="cluster-switcher"
     @update:model-value="choose"
   />
