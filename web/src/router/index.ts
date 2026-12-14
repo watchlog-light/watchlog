@@ -40,8 +40,12 @@ declare module 'vue-router' {
     gate?: Restriction;
     /** A full page outside the app shell that picks no cluster (the onboarding wizard). */
     bare?: boolean;
-    /** The org's page, about every cluster and fleet: no `?cluster=` (ADR-226). */
+    /** The org's page, about every cluster and fleet: no `?cluster=` (ADR-226). Opening it
+     *  puts the menu in the Everything scope. */
     org?: boolean;
+    /** A page of both scopes (ADR-290, 1.15.0): Everything with `?scope=all`, one cluster or
+     *  fleet with `?cluster=`. Without either it keeps the scope the menu is in. */
+    shared?: boolean;
     /** Uptime's (ADR-290): only where it runs; elsewhere home, or sign-in. */
     uptime?: boolean;
   }
@@ -186,6 +190,9 @@ export const EE_NAV_ITEMS: NavItem[] = eeNav().map((n) => {
   };
 });
 
+/** The sidebar's pages that are in both scopes: Everything's and each cluster's (1.15.0). */
+const SHARED = new Set(['problems', 'alerts']);
+
 /** The navigation for the selected cluster's kind. */
 export const navFor = (kind: ClusterKind | null | undefined) =>
   [...NAV_ITEMS, ...EE_NAV_ITEMS].filter((i) => !i.kind || i.kind === (kind ?? 'kubernetes'));
@@ -327,6 +334,7 @@ export const routes: RouteRecordRaw[] = [
           titleKey: item.titleKey,
           ...(RANGED.has(item.name) ? { charts: true } : {}),
           ...(item.kind ? { kind: item.kind } : {}),
+          ...(SHARED.has(item.name) ? { shared: true } : {}),
         },
       })),
       // Vitals (1.14.0), all clusters and fleets (ADR-226): Pro; Cloud Free and Community see
@@ -344,25 +352,25 @@ export const routes: RouteRecordRaw[] = [
         name: 'uptime',
         path: 'uptime',
         component: () => import('@/views/UptimePage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
+        meta: { titleKey: 'nav.uptime', shared: true, uptime: true },
       },
       {
         name: 'uptime-new',
         path: 'uptime/new',
         component: () => import('@/views/UptimeEditPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
+        meta: { titleKey: 'nav.uptime', shared: true, uptime: true },
       },
       {
         name: 'uptime-monitor',
         path: 'uptime/:id',
         component: () => import('@/views/UptimeMonitorPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
+        meta: { titleKey: 'nav.uptime', shared: true, uptime: true },
       },
       {
         name: 'uptime-edit',
         path: 'uptime/:id/edit',
         component: () => import('@/views/UptimeEditPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
+        meta: { titleKey: 'nav.uptime', shared: true, uptime: true },
       },
       {
         name: 'node',
@@ -492,7 +500,7 @@ export const routes: RouteRecordRaw[] = [
         name: 'alert',
         path: 'alerts/:id',
         component: () => import('@/views/AlertDetailPage.vue'),
-        meta: { titleKey: 'nav.alerts', charts: true },
+        meta: { titleKey: 'nav.alerts', charts: true, shared: true },
       },
       {
         name: 'cluster-settings',
@@ -577,8 +585,13 @@ export function installAuthGuard(router: Router, auth: () => AuthState): void {
 export interface ClusterState {
   readonly selectedId: string | null;
   readonly selected: { kind: string } | null;
+  /** The menu is in the Everything scope (1.15.0): every cluster, fleet and monitor. */
+  readonly everything?: boolean;
   ensure(): Promise<unknown>;
+  /** Selects a cluster or fleet, which leaves the Everything scope. */
   select(id: string): boolean;
+  /** Enters the Everything scope; the selected cluster stays for when the user goes back. */
+  selectEverything?(): void;
 }
 
 /**
@@ -586,6 +599,11 @@ export interface ClusterState {
  * `?cluster=` selects that cluster; a URL without it gets the current one; a page of
  * the other kind (Nodes for a Docker fleet, Hosts for a Kubernetes cluster) goes to
  * Overview.
+ *
+ * The scope (1.15.0): Vitals puts the menu in Everything; a cluster's own page puts it in that
+ * cluster. A shared page (Uptime, Problems, Alerts) is in the scope its URL names, `?scope=all`
+ * or `?cluster=`, and without either in the scope the menu is in, which goes into the URL. An
+ * organisation with no cluster or fleet is always in Everything.
  */
 export function installClusterGuard(router: Router, clusters: () => ClusterState): void {
   router.beforeEach(async (to) => {
@@ -597,9 +615,31 @@ export function installClusterGuard(router: Router, clusters: () => ClusterState
       return true; // The pages show their own load errors.
     }
     const asked = typeof to.query.cluster === 'string' ? to.query.cluster : null;
+    if (to.meta.org) {
+      c.selectEverything?.();
+      return true;
+    }
+    if (to.meta.shared) {
+      if (asked && c.select(asked)) return true;
+      if (!asked && to.query.scope === 'all') {
+        c.selectEverything?.();
+        return true;
+      }
+      // Neither, or a cluster that isn't there: the menu's scope, written into the URL.
+      const rest = { ...to.query };
+      delete rest.cluster;
+      delete rest.scope;
+      if (c.everything || !c.selectedId) {
+        c.selectEverything?.();
+        return { ...to, query: { ...rest, scope: 'all' }, replace: true };
+      }
+      return { ...to, query: { ...rest, cluster: c.selectedId }, replace: true };
+    }
     if (asked && asked !== c.selectedId) c.select(asked);
     const id = c.selectedId;
-    if (!id || to.meta.org) return true;
+    if (!id) return true;
+    // A cluster's own page: the menu leaves Everything for the selected cluster.
+    if (c.everything) c.select(id);
     if (to.meta.kind && c.selected && to.meta.kind !== c.selected.kind)
       return { name: 'overview', query: { cluster: id }, replace: true };
     if (to.query.cluster !== id)
