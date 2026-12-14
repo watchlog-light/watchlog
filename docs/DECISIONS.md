@@ -5696,3 +5696,77 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   note used the old line.
 - Consequences: same behaviour, invisible. `docs/dev/releasing.md`, the public CLAUDE.md and
   the release workflow's comment say so.
+
+## ADR-286: A compact cause panel with a state strip, one row per cause on Problems, no blue
+
+- Date: 2026-12-14 · Status: accepted (owner's brief and designs, 2026-12-13); amends ADR-278's
+  colours, its unmarked cause phrase and its Problems rows
+- Context: On the live pages the cause chain was two large circles with an empty gap between
+  them, texts were cut off ("11 restarts in the last..."), a failed service's 0/1 chart was a
+  red block that said nothing, the same problem showed twice on Problems, and the blue cause
+  colour matched nothing else in the product or on the site.
+- Decision:
+  - **Colour.** Probable cause has no colour of its own. Four tokens: `--cause-root` (the text
+    colour), `--on-cause-root`, `--cause-soft` and `--cause-faint` (faint tints of it). They
+    are used for the "Where it starts" circle, the chain's chips, row icons, times and marks.
+    Brand green is for "WatchLog knows why", the likely-causes bar and count, the Likely cause
+    icon, Pro badges and links. Green still means healthy in status marks, so the root circle
+    is never green. No `info` blue is left in the panel, Problems or Needs attention.
+  - **The key phrase.** The headline underlines its key phrase in green; the text itself is
+    not coloured. Each headline code has a phrase in `causes.key.<code>` (web i18n). The
+    templates stay unchanged, as notifications use them (ADR-157). A test renders every
+    phrase inside its headline, plural forms included. The cause sentences still come only
+    from fixed templates.
+  - **The panel.** The chain is compact: 76 px circles and a short connector. It stays centred
+    until slice 2 puts the log beside it. The connector is two flat halves, not the design's
+    gradient (ADR-278: no gradients). "What we checked" is one row: the title, the toggle, the
+    status icons, and "Your AI gets the same evidence: explain_…". Its count sentence remains
+    for screen readers and the toggle's title. The footer sentence stays (ADR-278).
+  - **The state strip.** `GET /alerts/:id/chart` gets a panel of kind `state` for
+    `k8s.pod.crashloop`, `docker.container.restarts`, `server.unit.failed`,
+    `server.unit.crashloop`, `server.process.crashloop` and `server.process.gone`:
+    - one row per object (at most 10, then `more`), with running, failed, starting and stopped
+      stretches (`segments`) and a tick per restart (`ticks`);
+    - the states, from the agent's state series:
+      - systemd: `ActiveState` and `SubState`, with activating + auto-restart counted as failed;
+      - containers and pods: their state, a waiting reason counted as failed;
+      - process groups: instances above zero;
+    - the web draws a thin track, the cause's moments as marks with a few words (one mark per
+      kind, none on top of another), the axis in HH:MM, and one summary line: "Running 46m ·
+      Failed 14m, 5 restarts". The states are also listed for screen readers.
+    - the window: while the alert fires, the last hour, or the range picked; a resolved alert
+      keeps the window around its episode. Crash loops keep CPU and memory under the strip.
+      The rule drawer's preview shows its latest alert's chart, so it shows the strip too.
+  - **A server's own card** (a service's or process group's page, ADR-213) follows the panel:
+    the Likely cause icon is green, the state line is neutral, and its headline underlines its
+    key phrase (`servers.cause.key.<code>`). Its checks sit in one row. Release markers, on
+    its exits timeline and on its charts, use the text colour.
+  - **Charts on a number** in the panel are shorter. Their y axis fits the threshold instead of
+    starting at zero when that would flatten the line (data near zero still starts at zero).
+    Ticks closer than two decimals get the decimals they need ("0.0005", not "0.00").
+  - **Under the panel:** "What changed around it" and "Timeline" sit side by side, each with a
+    normal heading. The timeline stays without a card (ADR-278). The timeline shows short
+    times, with the full date in a tooltip.
+  - **Problems:**
+    - **The row.** One compact row per problem, and the whole row is a link: to its newest
+      alert, or to its object's page when it has no alert. The row has a small neutral icon,
+      the sentence, and two chips ("legacy-importer because exits with code 1"). Under them:
+      the alert's name and the cluster. The age is on the right. Nothing is cut off. Leads
+      and "No clear cause" rows are lighter, on one line on wide screens. Each group shows its
+      first three rows and "Show N more".
+    - **Workload names.** Pods are named by their workload in the sentence and the chips. The
+      full pod name stays on the alert page and in a tooltip. The backend sends `workload` on
+      pod objects and on a lead's `where`. Old answers without it fall back to the pod name.
+    - **Merging.** Problems with the same cause on the same subject merge into one row: "2
+      alerts, one cause". Same cause means:
+      - likely: the same rule, the same first object (a pod by its workload), and the same
+        root step and object;
+      - possible: the same subject, unless it is an alert, and the same leads;
+      - no clear cause: never.
+    - **The merged row** stands for its newest problem. That alert's page says "Same cause:
+      also firing …" with links to the others. The headline's counts stay per problem.
+    - **The headline** ("11 things are broken. WatchLog knows why for 6.") is one line, smaller.
+  - Not built: the design's "Newest first" sort, as no rule asks for one.
+- Consequences: no new data. The chart answer, `/problems` and `/causes` gain optional fields
+  only; old clients ignore them. The site's /features/probable-cause/ page and its screenshots
+  lose the blue in the same release.

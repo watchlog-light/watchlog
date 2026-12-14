@@ -43,15 +43,17 @@ restart, is not a crash: the node or host is the cause.
 
 ## How the answer looks
 
-The sentence comes first, large: it is the answer. Under it, the evidence chain is a row of
-circles joined by lines, the symptom first and where it starts last. Each circle holds an icon
+The sentence comes first, large: it is the answer, with its key phrase underlined ("fails since
+_its last change_"). Under it, the evidence chain is a row of circles joined by short lines, the
+symptom first and where it starts last. Each circle holds an icon
 for the kind of thing it is (a failing connection, a workload or container, a node or host, a
 change, a memory or CPU limit, a release, an application, a DNS lookup), and under it its name,
 the fact, the time and a link to open it. The word on each line says how one leads to the next:
 _calls_, _because_, _consumed by_, _looks up_, _after_.
 
 - **Likely:** the symptom in the alert's colour, the steps between dashed, and where it starts
-  solid blue, marked "Where it starts". A failing connection's line is dashed red with a small ✕.
+  a solid circle in the text's colour, marked "Where it starts". A failing connection's line is
+  dashed red with a small ✕. Green is kept for what is healthy, so where it starts is never green.
 - **Possible:** the symptom and the possible causes side by side as equals, each a dashed amber
   circle. None is drawn as the answer.
 - **No clear cause:** the symptom and one grey circle with how many checks ran. On a pod or
@@ -60,13 +62,25 @@ _calls_, _because_, _consumed by_, _looks up_, _after_.
 
 Beside a likely cause, a weaker one is listed under the chain as **Also possible**.
 
-**What we checked** is always in view: a strip of small round icons, one per check (explains it:
-blue; a lead: amber; fine: green; couldn't run or doesn't apply: grey). **Show what each found**
-opens the full list. On a phone the chain runs down the page instead of across.
+**What we checked** is always in view, on one line: small round icons, one per check (explains
+it: a filled circle; a lead: amber; fine: green; couldn't run or doesn't apply: grey), and the MCP
+call that gives your AI the same evidence. **Show what each found** opens the full list. On a
+phone the chain runs down the page instead of across.
 
 On the alert page the alert's chart sits in the same card, under the chain, with the cause's
 moments marked on it. **Ask your AI** in the card's header shows the MCP call that gives the same
 answer (`explain_alert` or `explain_problem`).
+
+For an alert on a state (a failed service, a crash loop, a process group that is gone, a
+container that keeps restarting), a thin **state strip** takes the chart's place: the last hour,
+or the range you pick, with running and failed stretches, a tick at each restart, the cause's
+moment marked ("new release · 23:15"), and one line such as "Running 46m · Failed 14m, 5
+restarts". A crash loop keeps its CPU and memory charts under it. An alert on a number keeps its
+chart, shorter, with an axis that fits the data and the threshold.
+
+Under the card, **What changed around it** and the **Timeline** sit side by side. When other
+alerts fire with the same cause on the same subject, a line under the title names them: "Same
+cause: also firing …".
 
 ## The rules
 
@@ -98,7 +112,8 @@ off, the answer says so, and those rules can't run.
   [the Problems page](#the-problems-page) below).
 - **Alert detail:** the card at the top: the sentence, the chain, the alert's chart under it and
   what was checked.
-- **Overview, Needs attention:** under each problem, the small chain and the sentence.
+- **Overview, Needs attention:** under each problem, the small chain and the sentence, pods
+  named by their workload.
 - **Pods, workloads, Docker containers and Compose services:** the card on their pages when they
   have a problem.
 - **Server fleets:** on a service's or process group's page, "Why is it restarting?" in the same
@@ -126,14 +141,20 @@ three parts shows the split, with a legend. Then three groups, each hidden when 
 
 | Group              | What is in it                                                            |
 | ------------------ | ------------------------------------------------------------------------ |
-| **Knows why**      | One cause, with a complete chain of evidence                             |
-| **Leads to check** | Possible causes, as strong as each other                                 |
+| **Knows why**      | One cause each, with the evidence beside it                              |
+| **Leads to check** | A possible cause, not confirmed                                          |
 | **No clear cause** | What was checked, to start from; also a cause not worked out in time yet |
 
-Each row shows the cause as a small chain of circles, the cause's sentence, the alert or problem
-with its object and cluster, and how long it has been open. A click opens the alert, or the
-object's page when no alert covers it. With nothing broken the page says so, calmly. The page
-refreshes every 30 seconds.
+Each problem is one row: a small icon, the cause's sentence, the cause as two chips
+("legacy-importer _because_ exits with code 1"), the alert and the cluster, and how long it has
+been open. Pods are named by their workload; the full pod name is in the chip's tooltip and on the
+alert page. Problems with the same cause on the same subject are one row, "2 alerts, one cause".
+Leads and problems with no clear cause get lighter, shorter rows. Each group shows its first
+three rows, then **Show N more**.
+
+The whole row is a link: to the alert (the newest one, for a merged row), or to the object's page
+(pod, workload, container, service) when no alert covers it, which shows the same panel. With
+nothing broken the page says so, calmly. The page refreshes every 30 seconds.
 
 ## Has this happened before? (Pro)
 
