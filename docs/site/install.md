@@ -52,7 +52,7 @@ One WatchLog holds as many Kubernetes clusters and Server fleets as you run, sid
 - **Kubernetes:** run the `helm install` command it shows in the new cluster. It installs only the agents (chart `watchlog-agent`), with a token for that cluster.
 - **Servers:** run the command it shows on each server of the new fleet: one command, a deb or rpm, or `docker run`. A fleet holds any number of servers. See [Linux servers](servers.md).
 
-The cluster switcher at the top of the sidebar moves between them. In Pro, [All clusters and fleets](all-clusters.md) shows every one of them on one page.
+The cluster switcher at the top of the sidebar moves between them. In Pro, [Vitals](all-clusters.md) shows all of them on one page.
 
 ## With Docker Compose
 
@@ -126,7 +126,7 @@ Each integration has its own page: [Redis](integrations/redis.md),
 
 ## Enterprise
 
-Add a licence key to turn on the Pro features (What changed, All clusters and fleets) on a
+Add a licence key to turn on the Pro features (What changed, Vitals) on a
 self-hosted install: paste it in **Settings → License**, or set `WATCHLOG_LICENSE`. It is
 checked offline and works air-gapped. With Docker Compose also set
 `COMPOSE_PROFILES=enterprise` in `.env` for What changed's worker; with Helm,
@@ -198,7 +198,7 @@ WatchLog tells you when an agent is older than itself, and shows the command tha
 a banner on the **Nodes** page of a Kubernetes cluster ("3 of 12 nodes run an older agent") or
 the **Servers** page of a fleet, a chip on each server's page, an **Agents** section in each
 cluster's and fleet's **Settings**, and an item in Pro's
-[All clusters and fleets](all-clusters.md). For Kubernetes the command is `helm upgrade` of
+[Vitals](all-clusters.md). For Kubernetes the command is `helm upgrade` of
 the chart the cluster runs (`watchlog` or `watchlog-agent`), with its release and namespace
 when the chart reports them, keeping your values. For servers, see
 [Linux servers](servers.md#update-the-agents).

@@ -1,13 +1,13 @@
 ---
-title: All clusters and fleets
-description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. The one problem to fix first, every cluster and fleet as tiles, problems grouped by cause instead of a list of alerts, and What changed across all of them.
+title: Vitals
+description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
 ---
 
-# All clusters and fleets
+# Vitals
 
-One WatchLog holds as many Kubernetes clusters and Server fleets as you run. **All clusters and
-fleets** shows every one of them on one page: what to fix first, then everything you run as
-tiles, with the problems on top.
+One WatchLog holds as many Kubernetes clusters and Server fleets as you run. **Vitals** shows all
+clusters and fleets on one page: as a map of everything you run, with the problem to fix first
+selected, or as a list of tiles.
 
 **It is part of Pro** in [WatchLog Cloud](cloud.md), with [What changed](what-changed.md), and
 on a self-hosted install with an [Enterprise licence](license.md). It is the first page of the
@@ -15,11 +15,47 @@ live demo. Cloud Free and the self-hosted Community edition see the page drawn w
 under an upgrade card; the cluster switcher keeps working on every plan.
 
 Open it from the first item in the sidebar, or from the top of the cluster switcher. When your
-organization has two or more clusters and fleets, Pro opens on this page after you sign in.
+organization has two or more clusters and fleets, Pro opens on this page after you sign in. Its
+address is `/vitals`; the old `/all` still leads there. (Until 1.14.0 it was called All clusters
+and fleets. **Overview** is the page of one cluster or fleet.)
 
-![All clusters and fleets: Fix this first, Across everything, the clusters as tiles, Then these and What changed](../images/all-clusters.png)
+**Map** and **List**, at the top right, switch between the two views. WatchLog remembers your
+choice in this browser. On a screen narrower than 900 px the page opens as the list.
 
-## What it shows
+## The map
+
+- **Everything you run** at the top: how many clusters and fleets, and how many problems are
+  open. It links to one **cell** per cluster or fleet.
+- **A cell** has the cluster or fleet in its middle, with its kind and its critical and warning
+  counts. Around it, a circle for each kind of thing in it, with how many there are:
+  - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**, and
+    **Wi-Fi** when Pro monitors access points there.
+  - Server fleets: **Servers**, **Applications**, **Services** (systemd services, process groups
+    and containers), **Jobs** and **Certificates**.
+- **Healthy things** are small green dots, at most 12 per circle; the circle's number is the
+  real count.
+- **Things with a problem** come out of their circle by name: red for critical, amber for a
+  warning. Workloads are named without their pod hash. Past 12 in one circle, the last says how
+  many more there are and opens the list.
+- **The first problem is selected** when the page opens, the same one the list calls "Fix this
+  first": its path from the cell's middle is drawn in its colour, and its card is open at the
+  bottom left. The card has the probable cause's sentence, with the cause's own words underlined,
+  the chain as two chips ("orders because …"), and **Open the problem**. Select another problem by
+  its circle.
+- **Moving around:** the wheel or the **+** and **−** buttons zoom, dragging moves the map, and
+  the third button fits it again. With the map focused, **+**, **−**, **0** and the arrow keys do
+  the same. Every circle can be reached with Tab: a problem selects itself; the middle of a cell
+  opens its Overview, a kind's circle opens its list.
+
+Under the map, **Then these** lists the next problems and **What changed** what left its usual
+range, as in the list. The map is drawn from the same answer as the list; if it can't be drawn,
+the page shows the list.
+
+## The list
+
+The list is the page as it was before 1.14.0.
+
+![Vitals as a list: Fix this first, Across everything, the clusters as tiles, Then these and What changed](../images/all-clusters.png)
 
 From the top, for the last hour, 6 hours or 24 hours:
 

@@ -30,8 +30,8 @@ problem, or a job that is failing, missed or slow. A collapsed sidebar shows a d
 - **Search** (⌘K) finds both by name, each with a status line: "expires in 9 days · Ingress
   shop/api", "Failing · every hour at :40".
 - **Each server's page** shows its own certificates' and jobs' counts and problems.
-- **All clusters and fleets** (Pro) gives each cluster and fleet a Certificates and a Jobs row
-  of tiles, the expiring and failing ones first ([All clusters](all-clusters.md)).
+- **Vitals** (Pro) gives each cluster and fleet a Certificates and a Jobs row
+  of tiles, the expiring and failing ones first ([Vitals](all-clusters.md)).
 
 The pages used to be tabs of Applications (`/applications/certificates`,
 `/applications/scheduled-jobs`); those links still work and open the new pages

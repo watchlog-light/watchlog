@@ -21,10 +21,10 @@ Nothing about your install is sent anywhere.
 
 The features a key lists:
 
-| Feature   | What it turns on                                                                                                     |
-| --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `pro`     | Everything WatchLog Cloud Pro has: [What changed](what-changed.md), All clusters and fleets, their API and MCP tools |
-| `network` | [Network devices](network.md): switches, routers and the map (Wi-Fi, NAS, NVRs and UPSes next)                       |
+| Feature   | What it turns on                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `pro`     | Everything WatchLog Cloud Pro has: [What changed](what-changed.md), Vitals (all clusters and fleets), their API and MCP tools |
+| `network` | [Network devices](network.md): switches, routers and the map (Wi-Fi, NAS, NVRs and UPSes next)                                |
 
 ## Adding the key
 
@@ -66,7 +66,7 @@ Or keep the key in your own Secret: `--set license.existingSecret=watchlog-licen
 
 - **What changed** starts learning when the key is added (never from older history), and lists
   what left its usual range after 7 days of data, as in [What changed](what-changed.md).
-- **All clusters and fleets** opens instead of its upgrade page.
+- **Vitals** opens instead of its upgrade page.
 - The **MCP tools** `get_what_changed` and `get_all_clusters`, and their API routes, appear.
 - The account menu's About line says **WatchLog Enterprise, licensed to** your company (for
   Owners; other members see WatchLog Enterprise). `GET /api/v1/health` answers
