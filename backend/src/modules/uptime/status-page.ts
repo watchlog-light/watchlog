@@ -152,6 +152,8 @@ const SettingsS = Type.Object({
   page: Type.Union([PageS, Type.Null()]),
   /** The page's public address; null without a status host (or a page). */
   url: Type.Union([Type.String(), Type.Null()]),
+  /** The status host's origin, before the slug; null when this install has none. */
+  base: Type.Union([Type.String(), Type.Null()]),
   /** Whether this plan may remove the WatchLog line. */
   canRemoveWatchlogLine: Type.Boolean(),
 });
@@ -208,6 +210,7 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
           }
         : null,
       url: row && opts.statusUrl ? `${opts.statusUrl}/${row.slug}` : null,
+      base: opts.statusUrl ?? null,
       canRemoveWatchlogLine: removable,
     };
   }
