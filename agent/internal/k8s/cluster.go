@@ -66,6 +66,9 @@ func (c *Cluster) WatchIngresses() error {
 	if err := inf.SetTransform(Transform); err != nil {
 		return err
 	}
+	if err := inf.AddIndexers(cache.Indexers{byService: ingressServices}); err != nil {
+		return err
+	}
 	c.informers["Ingress"] = inf
 	return nil
 }

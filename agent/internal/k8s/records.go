@@ -288,6 +288,14 @@ func toRecord(obj any, owners Owners) (Record, bool) {
 			workloads, ready = b.ServiceBackends(o.Namespace, o.Name)
 		}
 		r.Status = map[string]any{"workloads": workloads, "ready_endpoints": ready}
+		// The Ingress hosts that route to it (ADR-290), when there are any.
+		if h, ok := owners.(interface {
+			ServiceHosts(namespace, name string) []string
+		}); ok {
+			if hosts := h.ServiceHosts(o.Namespace, o.Name); len(hosts) > 0 {
+				r.Status.(map[string]any)["hosts"] = hosts
+			}
+		}
 		return r, true
 	case *corev1.Namespace:
 		r := meta("Namespace", o.ObjectMeta)

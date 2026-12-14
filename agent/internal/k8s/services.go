@@ -5,11 +5,13 @@ package k8s
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/tools/cache"
 
@@ -29,6 +31,81 @@ func sliceService(obj any) ([]string, error) {
 		return nil, nil
 	}
 	return []string{es.Namespace + "/" + name}, nil
+}
+
+// ingressServices indexes Ingresses by "<namespace>/<service>": each Service a host of it
+// routes to.
+func ingressServices(obj any) ([]string, error) {
+	in, ok := obj.(*networkingv1.Ingress)
+	if !ok {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	for _, r := range in.Spec.Rules {
+		for _, s := range ruleServices(in, r) {
+			seen[in.Namespace+"/"+s] = true
+		}
+	}
+	keys := make([]string, 0, len(seen))
+	for k := range seen {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys, nil
+}
+
+// ruleServices are the Services a rule's paths route to; the Ingress's default backend when
+// the rule has none.
+func ruleServices(in *networkingv1.Ingress, r networkingv1.IngressRule) []string {
+	var out []string
+	if r.HTTP != nil {
+		for _, p := range r.HTTP.Paths {
+			if p.Backend.Service != nil && p.Backend.Service.Name != "" {
+				out = append(out, p.Backend.Service.Name)
+			}
+		}
+	}
+	if len(out) == 0 && in.Spec.DefaultBackend != nil && in.Spec.DefaultBackend.Service != nil {
+		out = append(out, in.Spec.DefaultBackend.Service.Name)
+	}
+	return out
+}
+
+// MaxServiceHosts caps the Ingress hosts sent with one Service.
+const MaxServiceHosts = 20
+
+// ServiceHosts are the Ingress hosts that route to a Service (lower case, sorted, at most
+// MaxServiceHosts): what Uptime suggests a monitor of that address is served by (ADR-290).
+// None without the Ingress informer (the chart's RBAC before 0.10).
+func (c *Cluster) ServiceHosts(namespace, name string) []string {
+	inf, ok := c.informers["Ingress"]
+	if !ok {
+		return nil
+	}
+	ingresses, _ := inf.GetIndexer().ByIndex(byService, namespace+"/"+name)
+	seen := map[string]bool{}
+	for _, obj := range ingresses {
+		in := obj.(*networkingv1.Ingress)
+		for _, r := range in.Spec.Rules {
+			if r.Host == "" || strings.HasPrefix(r.Host, "*") {
+				continue
+			}
+			for _, s := range ruleServices(in, r) {
+				if s == name {
+					seen[strings.ToLower(r.Host)] = true
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for h := range seen {
+		out = append(out, h)
+	}
+	sort.Strings(out)
+	if len(out) > MaxServiceHosts {
+		out = out[:MaxServiceHosts]
+	}
+	return out
 }
 
 // ServiceBackends are the workloads behind a Service's ready endpoints and how many

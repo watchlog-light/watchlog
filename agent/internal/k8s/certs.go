@@ -22,16 +22,34 @@ func CanWatchIngresses(ctx context.Context, cs kubernetes.Interface) bool {
 	return err == nil
 }
 
-// trimIngress keeps an Ingress's class, hosts and TLS hosts, and the addresses it is
-// reached on; never the Secret a TLS section names, nor paths or backends.
+// trimIngress keeps an Ingress's class, hosts and TLS hosts, the addresses it is reached on,
+// and the names of the Services each host routes to (Uptime's "Served by", ADR-290); never
+// the Secret a TLS section names, nor paths, ports or other backends.
 func trimIngress(o *networkingv1.Ingress) *networkingv1.Ingress {
 	in := &networkingv1.Ingress{ObjectMeta: trimMeta(o.ObjectMeta),
 		Spec: networkingv1.IngressSpec{IngressClassName: o.Spec.IngressClassName}}
 	for _, t := range o.Spec.TLS {
 		in.Spec.TLS = append(in.Spec.TLS, networkingv1.IngressTLS{Hosts: t.Hosts})
 	}
+	if b := o.Spec.DefaultBackend; b != nil && b.Service != nil {
+		in.Spec.DefaultBackend = &networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{Name: b.Service.Name}}
+	}
 	for _, r := range o.Spec.Rules {
-		in.Spec.Rules = append(in.Spec.Rules, networkingv1.IngressRule{Host: r.Host})
+		rule := networkingv1.IngressRule{Host: r.Host}
+		if r.HTTP != nil {
+			seen := map[string]bool{}
+			http := &networkingv1.HTTPIngressRuleValue{}
+			for _, p := range r.HTTP.Paths {
+				if p.Backend.Service == nil || seen[p.Backend.Service.Name] {
+					continue
+				}
+				seen[p.Backend.Service.Name] = true
+				http.Paths = append(http.Paths, networkingv1.HTTPIngressPath{
+					Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{Name: p.Backend.Service.Name}}})
+			}
+			rule.HTTP = http
+		}
+		in.Spec.Rules = append(in.Spec.Rules, rule)
 	}
 	for _, l := range o.Status.LoadBalancer.Ingress {
 		in.Status.LoadBalancer.Ingress = append(in.Status.LoadBalancer.Ingress, networkingv1.IngressLoadBalancerIngress{IP: l.IP, Hostname: l.Hostname})
