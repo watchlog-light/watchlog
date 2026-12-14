@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Check, Cloud, Globe, LoaderCircle, Server, Trash2, X } from '@lucide/vue';
 import type { AlertChannelList, ServerList } from '@watchlog/api-types';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { api, ApiError } from '@/api/client';
@@ -14,6 +14,7 @@ import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import SkeletonDetailHeader from '@/components/ui/SkeletonDetailHeader.vue';
 import { useLoader } from '@/composables/useLoader';
+import { problemText, useUptimeTrial } from '@/composables/useUptimeTrial';
 import {
   canSave,
   DOWN_AFTER,
@@ -27,7 +28,6 @@ import {
   type MonitorKind,
   type MonitorList,
   type ServedBy,
-  type TrialResult,
 } from '@/lib/uptime';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
@@ -135,59 +135,7 @@ const body = computed<MonitorBody>(() => ({
 const host = computed(() => hostOf(kind.value, target.value));
 
 // The try: a while after the last keystroke, once; its answer is polled for at most 25 s.
-const trial = ref<{
-  state: 'idle' | 'trying' | 'done' | 'error';
-  result?: TrialResult;
-  error?: string;
-}>({
-  state: 'idle',
-});
-let trialTimer: ReturnType<typeof setTimeout> | undefined;
-let trialSeq = 0;
-onBeforeUnmount(() => {
-  clearTimeout(trialTimer);
-  trialSeq++;
-});
-watch(
-  () =>
-    JSON.stringify([body.value.kind, body.value.target, body.value.keyword, body.value.checker]),
-  () => {
-    clearTimeout(trialTimer);
-    const seq = ++trialSeq;
-    if (!auth.canManage || !canSave(body.value)) {
-      trial.value = { state: 'idle' };
-      return;
-    }
-    trialTimer = setTimeout(() => void runTrial(seq), 900);
-  },
-);
-async function runTrial(seq: number) {
-  trial.value = { state: 'trying' };
-  try {
-    // A try is the check alone: no name, channels or down-after.
-    const b = body.value;
-    const tried = { kind: b.kind, target: b.target, intervalS: b.intervalS, checker: b.checker };
-    const { id } = await api<{ id: string }>('/uptime/trials', {
-      method: 'POST',
-      body: b.keyword !== undefined ? { ...tried, keyword: b.keyword } : tried,
-    });
-    for (let i = 0; i < 25 && seq === trialSeq; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      if (seq !== trialSeq) return;
-      const r = await api<{ done: boolean; result: TrialResult | null }>(`/uptime/trials/${id}`);
-      if (r.done && r.result) {
-        trial.value = { state: 'done', result: r.result };
-        return;
-      }
-    }
-    if (seq === trialSeq) trial.value = { state: 'idle' };
-  } catch (err) {
-    if (seq !== trialSeq) return;
-    // Too many tries in a minute: the next keystroke tries again.
-    if (err instanceof ApiError && err.status === 429) trial.value = { state: 'idle' };
-    else trial.value = { state: 'error', error: problemText(err) };
-  }
-}
+const { trial, certDays } = useUptimeTrial(body, () => auth.canManage);
 const timings = computed(() => {
   const r = trial.value.result;
   if (!r?.ok) return [];
@@ -198,15 +146,6 @@ const timings = computed(() => {
     { k: 'firstByte', v: r.first_byte_ms },
   ].filter((x) => x.v != null);
 });
-const certDays = computed(() => {
-  const n = trial.value.result?.cert?.notAfter;
-  return n ? Math.floor((n - Date.now()) / 86_400_000) : null;
-});
-
-function problemText(err: unknown): string {
-  if (err instanceof ApiError) return err.problem?.detail ?? err.problem?.title ?? err.message;
-  return String(err);
-}
 
 const saving = ref(false);
 const saveError = ref('');

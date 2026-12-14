@@ -30,6 +30,7 @@ import { useNamespaceFilter, withQuery } from '@/composables/useNamespaceFilter'
 import { RANGE_SECONDS } from '@/lib/time';
 import { useUiStore } from '@/stores/ui';
 import { useAuthStore } from '@/stores/auth';
+import { useUptimeStore } from '@/stores/uptime';
 import { useRouter } from 'vue-router';
 import FirstWeekCard from '@/components/onboarding/FirstWeekCard.vue';
 import PlanStrip from '@/components/plan/PlanStrip.vue';
@@ -51,12 +52,25 @@ const compact = useCompact();
 let clock: ReturnType<typeof setInterval> | undefined;
 
 // null: no cluster or fleet exists yet. A Kubernetes cluster first, else a Docker fleet.
+const uptime = useUptimeStore();
+/** Going to Uptime or the wizard: no empty page in between. */
+const leaving = ref(false);
 const page = useLoader(async () => {
   // The selected cluster or fleet (the switcher's; it never changes by itself).
   const cluster: Cluster | null = await clusters.ensure();
   if (!cluster) {
+    // An org that watches addresses and has no cluster yet is complete: Uptime (ADR-290).
+    const watching = auth.uptime ? await uptime.ensure().catch(() => null) : null;
+    if (watching?.monitors.length) {
+      leaving.value = true;
+      void router.replace({ name: 'uptime', query: { scope: 'all' } });
+      return null;
+    }
     // Cloud: an org with no cluster yet starts in the wizard (ADR-176).
-    if (auth.isCloud && auth.canManage) void router.replace({ name: 'onboarding' });
+    if (auth.isCloud && auth.canManage) {
+      leaving.value = true;
+      void router.replace({ name: 'onboarding' });
+    }
     return null;
   }
   const range = Math.max(300, RANGE_SECONDS[ui.timeRange]);
@@ -160,7 +174,7 @@ onBeforeUnmount(() => clearInterval(clock));
     </div>
 
     <EmptyState
-      v-else-if="page.loaded.value && !page.data.value"
+      v-else-if="page.loaded.value && !page.data.value && !leaving"
       :icon="LayoutDashboard"
       :title="$t('empty.overview.title')"
       :description="$t('empty.overview.description')"

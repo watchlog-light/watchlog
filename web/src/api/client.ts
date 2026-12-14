@@ -93,6 +93,8 @@ export const ProblemType = {
   demoReadOnly: 'urn:watchlog:problem:demo-read-only',
   /** The live demo is over capacity: retried by itself (ADR-206). */
   demoBusy: 'urn:watchlog:problem:demo-busy',
+  /** Cloud: the action needs a verified email address first (an uptime monitor, ADR-290). */
+  emailUnverified: 'urn:watchlog:problem:email-unverified',
 } as const;
 
 /** Retry-After as seconds: a number, or an HTTP date from now; undefined when absent. */

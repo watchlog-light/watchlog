@@ -1,10 +1,20 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import logoUrl from '@watchlog/design-tokens/assets/logo.svg';
-import { ArrowLeft, ArrowRight, Check, ExternalLink, Mail } from '@lucide/vue';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Globe,
+  LoaderCircle,
+  Mail,
+  X,
+} from '@lucide/vue';
 import type {
   AlertChannelList,
   CreateClusterResponse,
+  CreatedAlertChannel,
   IssueTokenResponse,
 } from '@watchlog/api-types';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -14,6 +24,9 @@ import { api, ApiError, hasProblemType, ProblemType } from '@/api/client';
 import { funnel } from '@/api/cloud';
 import { useProOffer } from '@/composables/useProOffer';
 import AddChannelForm from '@/components/channels/AddChannelForm.vue';
+import ResendVerification from '@/components/cloud/ResendVerification.vue';
+import VerifyCode from '@/components/cloud/VerifyCode.vue';
+import FirstMonitorWatched from '@/components/onboarding/FirstMonitorWatched.vue';
 import TelegramCard from '@/components/channels/TelegramCard.vue';
 import TypeCard from '@/components/channels/TypeCard.vue';
 import LiveChecklist from '@/components/onboarding/LiveChecklist.vue';
@@ -23,8 +36,11 @@ import TextField from '@/components/ui/TextField.vue';
 import { KIND_LOGO } from '@/components/ui/kindLogos';
 import { useCopy } from '@/composables/useCopy';
 import { useOnboardingStatus } from '@/composables/useOnboardingStatus';
+import { problemText, useUptimeTrial } from '@/composables/useUptimeTrial';
+import { ms, type Monitor, type MonitorBody } from '@/lib/uptime';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
+import { useUptimeStore } from '@/stores/uptime';
 
 // The Cloud wizard (ADR-176, SPEC §10.2; Choose.dc.html and Install.dc.html): Kubernetes
 // or Docker and a name; then one command with the token in it, the live checklist ticking
@@ -32,7 +48,14 @@ import { useClustersStore } from '@/stores/clusters';
 // metrics, an optional alert channel, and troubleshooting after 2 minutes without an
 // agent. The cluster's id is in the URL (?id=); the token is shown once, so a reload
 // offers a new command instead.
+// Where Uptime runs (ADR-290, designs 8 and 9), "A website or API" comes first and is chosen:
+// an address, tried as it is typed, and "Start checking" makes the first monitor with the
+// plan's defaults (HTTPS, the plan's shortest interval, from WatchLog Cloud, email alerts to the
+// account's address). An unverified address asks for the emailed code in place, keeping what
+// was typed. Then the "is being watched" page (?monitor=). `?kind=kubernetes|server` opens with
+// that choice (the agent's way in from Uptime and the sidebar).
 type Kind = 'kubernetes' | 'server';
+type Choice = 'website' | Kind;
 type Method = 'helm' | 'kubectl' | 'script' | 'deb' | 'rpm' | 'dockerRun' | 'compose';
 const TROUBLE_AFTER_MS = 2 * 60 * 1000;
 
@@ -44,7 +67,16 @@ const clusters = useClustersStore();
 const route = useRoute();
 const router = useRouter();
 
-const kind = ref<Kind>('kubernetes');
+const asked: Kind | null =
+  route.query.kind === 'kubernetes' || route.query.kind === 'server' ? route.query.kind : null;
+const choices = computed<Choice[]>(() =>
+  auth.uptime ? ['website', 'kubernetes', 'server'] : ['kubernetes', 'server'],
+);
+const choice = ref<Choice>(asked ?? (auth.uptime ? 'website' : 'kubernetes'));
+const kind = ref<Kind>(asked ?? 'kubernetes');
+watch(choice, (c) => {
+  if (c !== 'website') kind.value = c;
+});
 const slug = computed(() =>
   (auth.user?.org.slug ?? '')
     .toLowerCase()
@@ -70,7 +102,13 @@ const created = ref<{
   kind: Kind;
   install: CreateClusterResponse['install'];
 } | null>(null);
-const step = computed<'choose' | 'install'>(() => (clusterId.value ? 'install' : 'choose'));
+/** The first monitor, once made (?monitor=): the "is being watched" page. */
+const monitorId = computed(() =>
+  auth.uptime && typeof route.query.monitor === 'string' ? route.query.monitor : null,
+);
+const step = computed<'choose' | 'install' | 'watched'>(() =>
+  clusterId.value ? 'install' : monitorId.value ? 'watched' : 'choose',
+);
 /** The empty cluster being changed after "back" from the install step. */
 const changing = ref<{ id: string; name: string; kind: Kind } | null>(null);
 const startedAt = ref(Date.now());
@@ -229,6 +267,7 @@ watch(step, (s) => {
   }
   changing.value = { id: last.id, name: last.name, kind: last.kind };
   nameEdited.value = true;
+  choice.value = last.kind;
   kind.value = last.kind;
   name.value = last.name;
   createError.value = undefined;
@@ -311,11 +350,124 @@ async function channelAdded() {
   await loadChannels();
 }
 
-const steps = computed(() => [
-  { id: 'what', state: step.value === 'choose' ? 'current' : 'done' },
-  { id: 'install', state: step.value === 'install' ? (ready.value ? 'done' : 'current') : 'next' },
-  { id: 'alerts', state: ready.value ? 'current' : 'next' },
-]);
+const steps = computed(() =>
+  step.value === 'watched'
+    ? [
+        { id: 'what', state: 'done' },
+        { id: 'install', state: 'done' },
+        { id: 'alerts', state: 'current' },
+      ]
+    : [
+        { id: 'what', state: step.value === 'choose' ? 'current' : 'done' },
+        {
+          id: 'install',
+          state: step.value === 'install' ? (ready.value ? 'done' : 'current') : 'next',
+        },
+        { id: 'alerts', state: ready.value ? 'current' : 'next' },
+      ],
+);
+
+// ------------------------------------------------------------------ a website or API
+const uptime = useUptimeStore();
+const address = ref('');
+const target = computed(() => {
+  const v = address.value.trim();
+  return !v || /^https?:\/\//i.test(v) ? v : `https://${v}`;
+});
+/** The plan's shortest interval (5 min on Free), from the monitors' list. */
+const intervalS = ref(300);
+watch(
+  [choice, () => auth.uptime],
+  async ([c, on]) => {
+    if (c !== 'website' || !on) return;
+    try {
+      const l = await uptime.ensure();
+      intervalS.value = l.limits ? Math.max(60, l.limits.minIntervalS) : 60;
+    } catch {
+      // The defaults stand; "Start checking" says what the server refuses.
+    }
+  },
+  { immediate: true },
+);
+const firstBody = computed<MonitorBody>(() => ({
+  kind: 'http',
+  target: target.value,
+  intervalS: intervalS.value,
+  downAfter: 2,
+  checker: { kind: 'cloud' },
+}));
+const { trial, certDays } = useUptimeTrial(
+  firstBody,
+  () => auth.canManage && choice.value === 'website' && step.value === 'choose',
+);
+const needsCode = ref(false);
+const starting = ref(false);
+const startError = ref<string>();
+
+/** The account's own email channel: one already to its address, else a new one. */
+async function emailChannel(): Promise<string | null> {
+  const email = auth.account?.email ?? auth.user?.email;
+  if (!email) return null;
+  try {
+    const list = (await api<AlertChannelList>('/alert-channels')).channels;
+    const mine = list.find(
+      (c) =>
+        c.type === 'email' &&
+        c.config.recipients?.some((r) => r.toLowerCase() === email.toLowerCase()),
+    );
+    if (mine) return mine.id;
+    const made = await api<CreatedAlertChannel>('/alert-channels', {
+      method: 'POST',
+      body: {
+        type: 'email',
+        name: t('channels.types.email'),
+        settings: { recipients: [email] },
+        useForAllRules: list.length === 0,
+      },
+    });
+    return made.channel.id;
+  } catch {
+    // The monitor still starts; its page and Settings › Alerts add a channel.
+    return null;
+  }
+}
+
+async function startChecking() {
+  startError.value = undefined;
+  if (!target.value || !URL.canParse(target.value)) {
+    startError.value = t('onboarding.website.invalid');
+    return;
+  }
+  // The try needs no verified address; the monitor does (checks run from our servers).
+  if (auth.isCloud && auth.account && !auth.account.emailVerified) {
+    needsCode.value = true;
+    return;
+  }
+  starting.value = true;
+  try {
+    const channelId = await emailChannel();
+    const m = await api<Monitor>('/uptime/monitors', {
+      method: 'POST',
+      body: { ...firstBody.value, channelIds: channelId ? [channelId] : [] },
+    });
+    needsCode.value = false;
+    uptime.reset();
+    await router.replace({ name: 'onboarding', query: { monitor: m.id } });
+  } catch (err) {
+    if (hasProblemType(err, ProblemType.emailUnverified)) needsCode.value = true;
+    else startError.value = (await offer.limitMessageFresh(err)) ?? problemText(err);
+  } finally {
+    starting.value = false;
+  }
+}
+async function codeConfirmed() {
+  needsCode.value = false;
+  await startChecking();
+}
+function submit() {
+  if (choice.value === 'website') void startChecking();
+  else void create();
+}
 </script>
 
 <template>
@@ -370,7 +522,10 @@ const steps = computed(() => [
     <!-- 1. What do you want to monitor? -->
     <main
       v-if="step === 'choose'"
-      class="mx-auto flex w-full max-w-[920px] flex-1 flex-col gap-8 px-4 py-10 md:px-6 md:py-14"
+      :class="[
+        'mx-auto flex w-full flex-1 flex-col gap-8 px-4 py-10 md:px-6 md:py-14',
+        choices.length > 2 ? 'max-w-[1120px]' : 'max-w-[920px]',
+      ]"
       data-testid="wizard-choose"
     >
       <div class="flex flex-col gap-2">
@@ -379,29 +534,39 @@ const steps = computed(() => [
       </div>
       <fieldset>
         <legend class="sr-only">{{ $t('onboarding.choose.legend') }}</legend>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div
+          :class="[
+            'grid grid-cols-1 gap-4',
+            choices.length > 2 ? 'md:grid-cols-2 lg:grid-cols-3' : 'md:grid-cols-2',
+          ]"
+        >
           <label
-            v-for="k in ['kubernetes', 'server'] as const"
+            v-for="k in choices"
             :key="k"
             :data-testid="`kind-${k}`"
             :class="[
               'flex min-h-44 cursor-pointer flex-col gap-3 rounded-card border-2 bg-surface-1 p-5 transition-colors md:p-6',
               'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary',
-              kind === k
+              choice === k
                 ? 'border-primary ring-4 ring-primary-soft'
                 : 'border-border hover:border-border-strong',
             ]"
           >
-            <input v-model="kind" type="radio" name="kind" :value="k" class="sr-only" />
+            <input v-model="choice" type="radio" name="kind" :value="k" class="sr-only" />
             <span class="flex w-full items-center justify-between gap-3">
               <span class="flex items-center gap-2.5 text-20 font-semibold">
-                <component :is="KIND_LOGO[k]" class="size-6 shrink-0" aria-hidden="true" />
+                <Globe
+                  v-if="k === 'website'"
+                  class="size-6 shrink-0 text-ok-text"
+                  aria-hidden="true"
+                />
+                <component :is="KIND_LOGO[k]" v-else class="size-6 shrink-0" aria-hidden="true" />
                 {{ $t(`onboarding.choose.${k}.title`) }}
               </span>
               <span
                 :class="[
                   'size-5 shrink-0 rounded-full',
-                  kind === k ? 'border-[6px] border-primary' : 'border-2 border-border-strong',
+                  choice === k ? 'border-[6px] border-primary' : 'border-2 border-border-strong',
                 ]"
                 aria-hidden="true"
               />
@@ -409,6 +574,11 @@ const steps = computed(() => [
             <span class="text-14 leading-relaxed text-text-muted">{{
               $t(`onboarding.choose.${k}.body`)
             }}</span>
+            <span
+              v-if="k === 'website'"
+              class="self-start rounded-control bg-ok/15 px-2 py-0.5 text-12 font-semibold text-ok-text"
+              >{{ $t('onboarding.choose.website.ready') }}</span
+            >
             <span class="font-mono text-13 text-text-muted">{{
               $t(`onboarding.choose.${k}.how`)
             }}</span>
@@ -422,8 +592,102 @@ const steps = computed(() => [
       >
         {{ $t('onboarding.choose.change.note', { name: changing.name }) }}
       </p>
-      <form class="flex flex-col gap-8" novalidate @submit.prevent="create">
-        <div class="max-w-[420px]">
+      <form class="flex flex-col gap-8" novalidate @submit.prevent="submit">
+        <template v-if="choice === 'website'">
+          <div
+            class="grid grid-cols-1 gap-6 rounded-card border border-border bg-surface-1 p-5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:p-6"
+            data-testid="website-address"
+          >
+            <TextField
+              v-model="address"
+              :label="$t('onboarding.website.label')"
+              :placeholder="$t('uptime.form.placeholder.http')"
+              :hint="
+                $t(
+                  'onboarding.website.hint',
+                  { n: Math.round(intervalS / 60) },
+                  Math.round(intervalS / 60),
+                )
+              "
+              :error="startError"
+              autocomplete="url"
+              :maxlength="2048"
+              technical
+              data-testid="website-input"
+            />
+            <div
+              class="flex min-w-0 flex-col gap-2 text-14"
+              aria-live="polite"
+              data-testid="website-trial"
+              :data-state="trial.state"
+            >
+              <p v-if="trial.state === 'idle'" class="text-text-muted md:pt-7">
+                {{ $t('uptime.form.trial.idle') }}
+              </p>
+              <p
+                v-else-if="trial.state === 'trying'"
+                class="flex items-center gap-2 text-text-muted md:pt-7"
+              >
+                <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+                {{ $t('uptime.form.trial.trying') }}
+              </p>
+              <p v-else-if="trial.state === 'error'" class="text-critical-text md:pt-7">
+                {{ $t('uptime.form.trial.error', { error: trial.error }) }}
+              </p>
+              <template v-else-if="trial.result?.ok">
+                <p class="flex items-center gap-2 font-semibold text-text">
+                  <Check class="size-4 text-ok-text" aria-hidden="true" />
+                  {{ $t('uptime.form.trial.title') }}
+                </p>
+                <p class="flex items-baseline gap-2">
+                  <b v-if="trial.result.status" class="font-mono text-24 text-text"
+                    >{{ trial.result.status }}{{ ' ' }}</b
+                  >
+                  <span class="font-mono text-13 text-text-muted">{{
+                    $t('uptime.form.trial.in', { ms: ms(trial.result.total_ms) })
+                  }}</span>
+                </p>
+                <p
+                  v-if="certDays !== null"
+                  class="flex flex-wrap justify-between gap-x-4 border-t border-border pt-2"
+                  data-testid="website-cert"
+                >
+                  <span class="text-text-muted">{{ $t('uptime.form.trial.certificate') }}</span>
+                  <span class="font-mono text-13 text-text">{{
+                    certDays >= 0
+                      ? $t('onboarding.website.certValid', { n: certDays }, certDays)
+                      : $t('onboarding.website.certExpired')
+                  }}</span>
+                </p>
+              </template>
+              <template v-else>
+                <p class="flex items-center gap-2 font-semibold text-critical-text">
+                  <X class="size-4" aria-hidden="true" />
+                  {{ $t('uptime.form.trial.failedTitle') }}
+                </p>
+                <p class="text-13 wrap-anywhere text-text-muted">
+                  {{ trial.result?.error ?? trial.result?.error_kind }}
+                </p>
+              </template>
+            </div>
+          </div>
+          <section
+            v-if="needsCode"
+            class="flex flex-col gap-3 rounded-card border border-border bg-surface-1 p-5 md:p-6"
+            data-testid="website-verify"
+            aria-labelledby="verify-title"
+          >
+            <h2 id="verify-title" class="text-16 font-semibold">
+              {{ $t('onboarding.website.verifyTitle') }}
+            </h2>
+            <p class="text-14 text-text-muted">
+              {{ $t('onboarding.website.verifyBody', { email: auth.account?.email ?? '' }) }}
+            </p>
+            <VerifyCode compact @verified="codeConfirmed" />
+            <ResendVerification compact />
+          </section>
+        </template>
+        <div v-else class="max-w-[420px]">
           <TextField
             v-model="name"
             :label="$t(`onboarding.choose.name.${kind}`)"
@@ -451,6 +715,16 @@ const steps = computed(() => [
             <span class="sr-only">{{ $t('onboarding.sample.newTab') }}</span>
           </a>
           <BaseButton
+            v-if="choice === 'website'"
+            type="submit"
+            :loading="starting"
+            class="max-sm:w-full"
+            data-testid="website-start"
+          >
+            {{ $t('onboarding.website.start') }}
+          </BaseButton>
+          <BaseButton
+            v-else
             type="submit"
             :loading="creating"
             class="max-sm:w-full"
@@ -461,6 +735,9 @@ const steps = computed(() => [
         </div>
       </form>
     </main>
+
+    <!-- A website or API: the first monitor is being watched. -->
+    <FirstMonitorWatched v-else-if="step === 'watched'" :monitor-id="monitorId!" />
 
     <!-- 2. Install, the live checklist, 3. alerts -->
     <main
@@ -737,6 +1014,16 @@ const steps = computed(() => [
             <span class="sr-only">{{ $t('onboarding.sample.newTab') }}</span>
           </span>
         </a>
+        <RouterLink
+          v-if="auth.uptime && !ready"
+          :to="{ name: 'uptime-new', query: { scope: 'all' } }"
+          class="flex min-h-11 items-center gap-2 rounded-card border border-border bg-surface-1 px-5 py-3 text-14 text-text transition-colors hover:bg-surface-2"
+          data-testid="watch-website"
+        >
+          <Globe class="size-4 shrink-0 text-ok-text" aria-hidden="true" />
+          <span class="min-w-0 flex-1">{{ $t('onboarding.install.meanwhile') }}</span>
+          <ArrowRight class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+        </RouterLink>
       </aside>
     </main>
   </div>

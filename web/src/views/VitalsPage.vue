@@ -468,12 +468,19 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               />
             </template>
           </VitalsMap>
-          <!-- Nothing connected yet (a new organization): nothing to draw, a way to add one. -->
+          <!-- Nothing connected yet (a new organization): nothing to draw, a way to add one.
+               An organization that watches addresses only (ADR-290) is told why to add one. -->
           <div v-else class="flex flex-col items-start gap-3 px-5 py-10" data-testid="vitals-empty">
-            <h4 class="text-16 font-semibold text-text">{{ $t('vitals.empty.title') }}</h4>
-            <p class="max-w-[560px] text-14 text-text-muted">{{ $t('vitals.empty.body') }}</p>
+            <h4 class="text-16 font-semibold text-text">
+              {{ s.uptime?.monitors ? $t('vitals.empty.watchingTitle') : $t('vitals.empty.title') }}
+            </h4>
+            <p class="max-w-[560px] text-14 text-text-muted">
+              {{ s.uptime?.monitors ? $t('vitals.empty.watchingBody') : $t('vitals.empty.body') }}
+            </p>
             <RouterLink
-              :to="auth.isCloud ? '/onboarding' : '/settings'"
+              :to="
+                auth.isCloud ? { path: '/onboarding', query: { kind: 'kubernetes' } } : '/settings'
+              "
               class="inline-flex min-h-11 items-center gap-2 rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
               data-testid="vitals-empty-add"
             >

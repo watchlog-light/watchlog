@@ -4955,23 +4955,29 @@
     "steps": {
       "label": "Setup steps",
       "what": "What",
-      "install": "Install",
+      "install": "Set up",
       "alerts": "Alerts",
       "done": "done"
     },
     "choose": {
       "title": "What do you want to monitor?",
-      "intro": "You can add more later.",
+      "intro": "Start with one. You can add the others later.",
       "legend": "What to monitor",
+      "website": {
+        "title": "A website or API",
+        "body": "Know the moment it stops answering. Nothing to install: type an address and WatchLog starts checking it.",
+        "ready": "Ready in a minute",
+        "how": "https · tcp port · ping"
+      },
       "kubernetes": {
         "title": "Kubernetes cluster",
-        "body": "Nodes, workloads, pods, events and the service map. One Helm chart installs a DaemonSet and a cluster agent.",
+        "body": "Nodes, workloads, pods, events and the service map. One Helm chart installs the agent.",
         "how": "helm · kubectl manifest"
       },
       "server": {
-        "title": "Server(s)",
-        "body": "Hosts, Compose projects and containers, with the same service map and alerts. One container per host.",
-        "how": "docker run · Compose snippet"
+        "title": "Servers",
+        "body": "Linux servers and Docker hosts: services, containers, the same service map and alerts. One command per server.",
+        "how": "one command · deb · rpm · docker"
       },
       "name": {
         "kubernetes": "Name this cluster",
@@ -5022,7 +5028,8 @@
       "reissue": "Get a new command",
       "openDashboard": "Open dashboard",
       "waiting": "Waiting for the agent…",
-      "skip": "Go to the dashboard now"
+      "skip": "Go to the dashboard now",
+      "meanwhile": "Meanwhile, watch a website or API: no install"
     },
     "check": {
       "title": "Live connection",
@@ -5168,6 +5175,43 @@
           "body": "When something breaks, it shows up with its likely cause."
         }
       }
+    },
+    "website": {
+      "label": "Address to check",
+      "hint": "Checked every minute from WatchLog Cloud. Its certificate is watched too. You can change all of this later. | Checked every {n} minutes from WatchLog Cloud. Its certificate is watched too. You can change all of this later.",
+      "invalid": "Type an address such as https://shop.example.com.",
+      "certValid": "valid, {n} day left | valid, {n} days left",
+      "certExpired": "expired",
+      "verifyTitle": "Confirm your email address to start",
+      "verifyBody": "We sent a six-digit code to {email}. Type it here and the checks start; the address stays as you typed it.",
+      "start": "Start checking"
+    },
+    "watched": {
+      "title": "{host} is being watched",
+      "introEmail": "You'll get an email the moment it stops answering. Add Telegram or Slack if you prefer.",
+      "intro": "Choose where alerts go, and you'll hear the moment it stops answering.",
+      "loading": "Opening your monitor…",
+      "error": "Your monitor couldn't be read.",
+      "fromCloud": "from WatchLog Cloud",
+      "bars": "The last 24 hours",
+      "agent": {
+        "title": "Know why, not only when",
+        "body": "Install the agent on the server or cluster behind this address. When it goes down, the alert names what broke.",
+        "action": "Install the agent"
+      },
+      "more": {
+        "title": "Add more addresses",
+        "body": "Your API, a database port, an admin panel.",
+        "left": "No more on your plan. | 1 more on your plan. | {n} more on your plan.",
+        "action": "Add a monitor"
+      },
+      "alerts": {
+        "title": "Choose where alerts go",
+        "emailOn": "Email is on. Add Telegram, Slack or a webhook.",
+        "none": "Email, Telegram, Slack or a webhook.",
+        "action": "Set up alerts"
+      },
+      "dashboard": "Go to the dashboard"
     }
   },
   "egress": {
@@ -8387,7 +8431,9 @@
   "vitals": {
     "empty": {
       "title": "Nothing is connected yet",
-      "body": "Connect a Kubernetes cluster or a fleet of Linux servers, and Vitals draws everything it runs here, with what needs you first."
+      "body": "Connect a Kubernetes cluster or a fleet of Linux servers, and Vitals draws everything it runs here, with what needs you first.",
+      "watchingTitle": "See why, not only when",
+      "watchingBody": "Install the agent on the server or cluster behind your addresses: Vitals draws everything it runs, with what needs you first, and an address that goes down names what broke."
     },
     "view": {
       "label": "View",
