@@ -178,6 +178,16 @@ describe('Vitals', () => {
     expect(card.get('[data-testid="vitals-card-chips"]').text()).toContain('because');
   });
 
+  it('an organization with nothing connected: no map, and a way to add a cluster', async () => {
+    const empty = healthyOrg();
+    empty.clusters = [];
+    const { w } = await open({ [all]: { status: 200, body: empty } });
+    expect(w.find('[data-testid="vitals-map"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vitals-show"]').exists()).toBe(false);
+    expect(w.get('[data-testid="vitals-empty"]').text()).toContain('Nothing is connected yet');
+    expect(w.get('[data-testid="vitals-empty-add"]').text()).toBe('Add a cluster or servers');
+  });
+
   it("a possible cause: the alert page's headline, then the cause in its own words", async () => {
     // The demo once read "traefik/traefik: has no server up: Traefik answers 1 requests a
     // second itself with 503": a step's fact behind its object's name, and no singular.
