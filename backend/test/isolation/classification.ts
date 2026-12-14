@@ -242,8 +242,9 @@ export const ROUTES: Record<string, RouteClass> = {
   // all-clusters.test.ts asserts another org's clusters and problems never show, Free's 403
   // and Community's 404.
   'GET /api/v1/overview/all': org,
-  // Vitals' replay (1.14.0): the same gate and no ids either; all-clusters-replay.test.ts
-  // asserts another org's episodes never show, Free's 403 and Community's 404.
+  // Vitals' replay (built in 1.14.0, not shipped: ADR-288; sessions only): the same gate and no
+  // ids either; all-clusters-replay.test.ts asserts another org's episodes never show, Free's
+  // 403 and Community's 404.
   'GET /api/v1/overview/all/replay': org,
   // The learning week (ADR-216): the learning state alone, and a member's own "email me when
   // it's ready". B with A's clusters gets 404 for both (Free: 403), nothing of A's is added

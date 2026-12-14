@@ -3,7 +3,8 @@
 // link or a button with a name, List as the page was and remembered per user, List under 900 px,
 // the old address, and the editions' gating. Step 2: the "because" line to where the cause
 // starts, "Next problem", Problems only or Everything, the card when nothing is wrong, and the
-// motion: on, paused while the tab is hidden, none under prefers-reduced-motion. Step 3: the
+// motion: on, paused while the tab is hidden, none under prefers-reduced-motion. Step 3, built
+// but off unless the build turns it on (ADR-288): off, no bar and no replay asked for; on, the
 // replay bar, the map and its card at a moment of the last 24 hours, Play, back to now, and the
 // bar when the day can't be loaded or holds nothing.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -14,7 +15,7 @@ import type {
   OverviewProblem,
   ReplayEpisode,
 } from '@watchlog/api-types';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CloudConfig } from '@/api/cloud';
 import { allClustersPath } from '@/lib/all-clusters';
 import { EXAMPLE } from '@/lib/all-clusters-example';
@@ -453,7 +454,24 @@ const thing = (w: VueWrapper, name: string) =>
     .findAll('[data-testid="vitals-thing"]')
     .find((x) => x.text().trim() === name || x.attributes('aria-label')?.startsWith(`${name},`));
 
-describe('Vitals: the replay', () => {
+describe('Vitals: the replay, off', () => {
+  it('by default: no bar, no Play, and the replay is never asked for', async () => {
+    const { w, calls } = await open(withDay(DAY));
+    expect(w.find('[data-testid="vitals-card"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vitals-replay"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vitals-replay-play"]').exists()).toBe(false);
+    expect(calls.some((c) => c.path.includes('/replay'))).toBe(false);
+  });
+});
+
+describe('Vitals: the replay, on (VITE_VITALS_REPLAY=1)', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_VITALS_REPLAY', '1');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('a bar under the map: the day with its marks, a slider at now, the live map', async () => {
     const { w, calls } = await open(withDay(DAY));
     expect(calls.some((c) => c.path === '/api/v1/overview/all/replay')).toBe(true);
