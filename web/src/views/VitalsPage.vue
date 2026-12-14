@@ -1,29 +1,48 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import type { AllClusters } from '@watchlog/api-types';
-import { computed, onMounted, watch } from 'vue';
+import { List, Map as MapIcon } from '@lucide/vue';
+import type { AllClusters, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
+import {
+  computed,
+  onErrorCaptured,
+  onMounted,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { api } from '@/api/client';
 import AllClustersBoard from '@/components/all-clusters/AllClustersBoard.vue';
 import AllClustersUpgrade from '@/components/all-clusters/AllClustersUpgrade.vue';
 import LicenseEnded from '@/components/license/LicenseEnded.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
+import VitalsCard from '@/components/vitals/VitalsCard.vue';
+import VitalsMap from '@/components/vitals/VitalsMap.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
+import { useStoredChoice } from '@/composables/useStoredChoice';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { useAllClustersStore } from '@/stores/allClusters';
+import { useAuthStore } from '@/stores/auth';
 
-// All clusters and fleets (ADR-226; 1.9.0, the design AllClusters): every Kubernetes cluster
-// and Server fleet of the org on one page, and what needs you first. The range (1h, 6h, 24h)
-// is in the URL. Cloud Free and Community see the same board with example data, blurred,
-// under the upgrade card (ADR-201's pattern).
+// Vitals (1.14.0; until then "All clusters and fleets", ADR-226): every Kubernetes cluster and
+// Server fleet of the org on one page. Map draws them as cells, the first problem selected and
+// its card open ("Fix this first", the same ranking as before), then "Then these" and "What
+// changed". List is the page as it was, unchanged. The choice is remembered for each user in
+// this browser (a link may ask with ?view=map or ?view=list); under 900 px wide the page opens as
+// List, and if the map fails it falls back to List. The range (1h, 6h, 24h) is the List's, in the URL. Cloud Free and Community see the
+// same page with example data, blurred, under the upgrade card (ADR-201's pattern).
 const REFRESH_MS = 60_000;
 /** The ranges the page offers (1.9.0). */
 const PAGE_RANGES = RANGES.filter((r) => r.seconds <= DEFAULT_RANGE);
+/** Under this width the page opens as List. */
+const MAP_MIN_WIDTH = 900;
 const route = useRoute();
 const router = useRouter();
 const store = useAllClustersStore();
+const auth = useAuthStore();
 
 const range = computed(() => {
   const n = Number(route.query.range);
@@ -52,6 +71,87 @@ const offered = computed(() =>
 function setRange(seconds: number) {
   void router.replace({ query: { ...route.query, range: String(seconds) } });
 }
+
+// --- Map or List --------------------------------------------------------------------------
+const VIEWS = ['map', 'list'] as const;
+type View = (typeof VIEWS)[number];
+const stored = useStoredChoice<View>(
+  `watchlog.vitals.view.${(auth.user as { id?: string } | null)?.id ?? ''}`,
+  VIEWS,
+  'map',
+);
+const narrow = (globalThis.innerWidth ?? MAP_MIN_WIDTH) < MAP_MIN_WIDTH;
+/** A link may ask for one: ?view=map or ?view=list. */
+const asked = VIEWS.find((v) => v === route.query.view);
+const view = ref<View>(asked ?? (narrow ? 'list' : stored.value));
+/** The map failed to draw: List for the rest of the visit. */
+const failed = ref(false);
+const shown = computed<View>(() => (failed.value ? 'list' : view.value));
+function choose(v: View) {
+  view.value = v;
+  stored.value = v;
+  failed.value = false;
+  if (route.query.view) void router.replace({ query: { ...route.query, view: undefined } });
+}
+/** The error came from the map or something it draws (it may fail before it has an element). */
+function fromMap(i: ComponentPublicInstance | null): boolean {
+  for (let c = i; c; c = c.$parent) if (c.$.type === VitalsMap) return true;
+  return false;
+}
+onErrorCaptured((err, instance) => {
+  if (!fromMap(instance)) return true;
+  if (!failed.value) console.error('Vitals: the map failed, showing the list', err);
+  failed.value = true;
+  return false;
+});
+
+// --- The selected problem and its card --------------------------------------------------------
+const selected = ref<string | null>(null);
+watch(
+  () => s.value?.problems.map((p) => p.id).join(','),
+  () => {
+    const ids = s.value?.problems.map((p) => p.id) ?? [];
+    if (!selected.value || !ids.includes(selected.value)) selected.value = ids[0] ?? null;
+  },
+  { immediate: true },
+);
+const problem = computed(() => s.value?.problems.find((p) => p.id === selected.value) ?? null);
+const isFirst = computed(() => !!problem.value && s.value?.problems[0]?.id === problem.value.id);
+
+/** Each cluster's GET /problems, for the card's words and chain: asked once a minute at most. */
+const details = ref<Record<string, { at: number; items: OverviewProblem[] }>>({});
+watch(
+  problem,
+  async (p) => {
+    if (!p || locked.value) return;
+    const place = p.places[0]!;
+    const id = place.cluster.id;
+    const have = details.value[id];
+    if (have && Date.now() - have.at < REFRESH_MS) return;
+    try {
+      const res = await api<ClusterProblems>(`/problems?cluster=${encodeURIComponent(id)}`);
+      details.value = { ...details.value, [id]: { at: Date.now(), items: res.problems.items } };
+    } catch {
+      // The card keeps the likely cause's line, or the title.
+    }
+  },
+  { immediate: true },
+);
+const detail = computed<OverviewProblem | null>(() => {
+  const p = problem.value;
+  if (!p) return null;
+  const place = p.places[0]!;
+  return details.value[place.cluster.id]?.items.find((i) => i.id === place.problemId) ?? null;
+});
+
+const board = ref<InstanceType<typeof AllClustersBoard> | null>(null);
+const age = computed(() => (problem.value ? (board.value?.age(problem.value.since) ?? '') : ''));
+function openSelected() {
+  if (problem.value && !locked.value) board.value?.openProblem(problem.value);
+}
+
+const hosts = computed(() => (s.value ? s.value.hosts.nodes + s.value.hosts.servers : 0));
+const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
 </script>
 
 <template>
@@ -64,26 +164,51 @@ function setRange(seconds: number) {
         </h2>
         <p class="text-14 text-text-muted">{{ $t('allClusters.subtitle') }}</p>
       </div>
-      <div
-        role="group"
-        :aria-label="$t('allClusters.timeRange')"
-        class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
-        data-testid="ac-range"
-      >
-        <button
-          v-for="r in offered"
-          :key="r.seconds"
-          type="button"
-          :aria-pressed="range === r.seconds"
-          :disabled="locked"
-          :class="[
-            'min-h-9 min-w-11 rounded-[6px] px-3',
-            range === r.seconds ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
-          ]"
-          @click="setRange(r.seconds)"
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          v-if="shown === 'list'"
+          role="group"
+          :aria-label="$t('allClusters.timeRange')"
+          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          data-testid="ac-range"
         >
-          {{ r.label }}
-        </button>
+          <button
+            v-for="r in offered"
+            :key="r.seconds"
+            type="button"
+            :aria-pressed="range === r.seconds"
+            :disabled="locked"
+            :class="[
+              'min-h-9 min-w-11 rounded-[6px] px-3',
+              range === r.seconds ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
+            ]"
+            @click="setRange(r.seconds)"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+        <div
+          role="group"
+          :aria-label="$t('vitals.view.label')"
+          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          data-testid="vitals-view"
+        >
+          <button
+            v-for="v in VIEWS"
+            :key="v"
+            type="button"
+            :aria-pressed="shown === v"
+            :class="[
+              SEG,
+              shown === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
+            ]"
+            :data-testid="`vitals-view-${v}`"
+            @click="choose(v)"
+          >
+            <component :is="v === 'map' ? MapIcon : List" class="size-3.5" aria-hidden="true" />
+            {{ $t(`vitals.view.${v}`) }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -116,7 +241,50 @@ function setRange(seconds: number) {
       :class="locked ? 'pointer-events-none blur-[5px] select-none opacity-55' : ''"
       data-testid="ac-content"
     >
-      <AllClustersBoard :data="s" :range="range" :example="locked" />
+      <!-- Map: the cells, the card, then "Then these" and "What changed". -->
+      <div v-if="shown === 'map'" class="flex flex-col gap-6" data-testid="vitals-map-view">
+        <section
+          class="flex min-w-0 flex-col rounded-[14px] border border-border bg-surface-1"
+          data-vitals-map
+          data-testid="vitals-panel"
+        >
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-4">
+            <h3 class="text-16 font-semibold text-text">{{ $t('vitals.root.title') }}</h3>
+            <p class="text-13 text-text-muted" data-testid="vitals-counts">
+              {{
+                [
+                  $t('vitals.root.places', { n: s.clusters.length }, s.clusters.length),
+                  $t('vitals.counts.hosts', { n: hosts }, hosts),
+                ].join(' · ')
+              }}
+              ·
+              <span class="text-text">{{
+                $t('vitals.root.problems', { n: s.totals.problems }, s.totals.problems)
+              }}</span>
+            </p>
+          </div>
+          <VitalsMap
+            :data="s"
+            :selected="selected"
+            :example="locked"
+            @select="(id: string) => (selected = id)"
+          >
+            <template v-if="problem" #card>
+              <VitalsCard
+                :problem="problem"
+                :first="isFirst"
+                :detail="detail"
+                :age="age"
+                @open="openSelected"
+              />
+            </template>
+          </VitalsMap>
+        </section>
+        <AllClustersBoard ref="board" :data="s" :range="range" :example="locked" part="follow" />
+      </div>
+
+      <!-- List: the page as it was. -->
+      <AllClustersBoard v-else :data="s" :range="range" :example="locked" />
     </div>
 
     <!-- Cloud Free and Community: the card over the example. -->

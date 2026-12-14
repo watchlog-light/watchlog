@@ -1,0 +1,121 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script setup lang="ts">
+import type { AllClustersProblem, OverviewProblem } from '@watchlog/api-types';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import AcStatusIcon from '@/components/all-clusters/AcStatusIcon.vue';
+import { stepIcon } from '@/lib/cause-chain';
+import { headlineParts, problemCause, say } from '@/lib/causes';
+import { causeChips, leadSentence, problemGroup, rowSentence } from '@/lib/problems';
+
+// Vitals' card (1.14.0): the selected problem, "Fix this first" when it is the first one (the
+// same ranking as before), its cause's sentence with the cause's own words underlined in green,
+// the chain as two chips, and "Open the problem". The sentence and the chips come from the
+// problem's cluster's GET /problems answer (`detail`), the same words as the Problems page;
+// until it comes, the likely cause's line or the problem's title.
+const props = defineProps<{
+  problem: AllClustersProblem;
+  /** It is the first problem: "Fix this first". */
+  first: boolean;
+  /** The same problem from its cluster's GET /problems, with its cause's chain. */
+  detail: OverviewProblem | null;
+  /** "2 min", "3 h". */
+  age: string;
+}>();
+const emit = defineEmits<{ open: [] }>();
+const { t, te } = useI18n();
+const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
+  plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
+
+const cluster = computed(() => props.problem.places[0]!.cluster);
+const name = computed(() => props.problem.subject?.name ?? null);
+
+/** The sentence, as the Problems page words it, and the part to underline. */
+const sentence = computed<{ text: string; parts: [string, string, string] | null }>(() => {
+  const d = props.detail;
+  if (d) {
+    const group = problemGroup(d);
+    const line =
+      group === 'possible'
+        ? (leadSentence(d) ?? rowSentence(d))
+        : group === 'likely'
+          ? rowSentence(d)
+          : null;
+    if (line) {
+      const parts =
+        group === 'likely' && d.causeHeadline
+          ? headlineParts(tr, (k) => te(k), { headline: d.causeHeadline }, line)
+          : null;
+      return { text: say(tr, line), parts };
+    }
+    return { text: d.title, parts: null };
+  }
+  const c = problemCause(props.problem as unknown as OverviewProblem);
+  return {
+    text: c?.state === 'likely' && c.line[0] ? say(tr, c.line[0]) : props.problem.title,
+    parts: null,
+  };
+});
+const chips = computed(() => (props.detail ? causeChips(props.detail, stepIcon) : null));
+</script>
+
+<template>
+  <section
+    class="flex w-full max-w-[440px] flex-col gap-3 rounded-[12px] border border-border bg-surface-1 p-4.5 shadow-lg max-sm:p-4"
+    :aria-label="$t('vitals.card.label')"
+    data-testid="vitals-card"
+  >
+    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-13">
+      <span
+        class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 text-text"
+        data-testid="vitals-card-chip"
+      >
+        <AcStatusIcon :status="problem.severity" />
+        <span class="font-semibold">{{
+          first ? $t('vitals.card.first') : $t(`allClusters.status.${problem.severity}`)
+        }}</span>
+      </span>
+      <span v-if="name" class="font-mono text-text">{{ name }}</span>
+      <span class="text-text-muted">{{ cluster.name }} · {{ $t('vitals.card.ago', { age }) }}</span>
+    </div>
+    <p
+      class="text-16 leading-snug font-semibold break-words text-text"
+      data-testid="vitals-card-sentence"
+    >
+      <template v-if="sentence.parts"
+        >{{ sentence.parts[0]
+        }}<span
+          class="underline decoration-primary decoration-[3px] underline-offset-[6px]"
+          data-testid="vitals-card-key"
+          >{{ sentence.parts[1] }}</span
+        >{{ sentence.parts[2] }}</template
+      >
+      <template v-else>{{ sentence.text }}</template>
+    </p>
+    <div v-if="chips" class="flex flex-col items-start gap-1.5" data-testid="vitals-card-chips">
+      <span class="flex flex-wrap items-center gap-2">
+        <span
+          class="rounded-md border border-critical/50 bg-surface-2 px-2 py-0.5 font-mono text-13 wrap-anywhere text-text"
+          :title="chips.symptomTitle"
+          >{{ chips.symptom }}</span
+        >
+        <span class="text-13 text-text-muted">{{ $t('causes.chip.because') }}</span>
+      </span>
+      <span
+        class="rounded-md bg-cause-soft px-2 py-0.5 font-mono text-13 wrap-anywhere text-text"
+        >{{ say(tr, chips.root) }}</span
+      >
+    </div>
+    <div class="flex flex-wrap gap-2.5 pt-1">
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
+        data-testid="vitals-card-open"
+        @click="emit('open')"
+      >
+        {{ $t('vitals.card.open') }}
+      </button>
+      <slot name="actions" />
+    </div>
+  </section>
+</template>

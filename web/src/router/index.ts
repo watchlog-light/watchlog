@@ -327,13 +327,15 @@ export const routes: RouteRecordRaw[] = [
           ...(item.kind ? { kind: item.kind } : {}),
         },
       })),
-      // All clusters and fleets (ADR-226): Pro; Cloud Free and Community see the upgrade card.
+      // Vitals (1.14.0), all clusters and fleets (ADR-226): Pro; Cloud Free and Community see
+      // the upgrade card. Its old address, /all, still leads there.
       {
         name: 'all-clusters',
-        path: 'all',
-        component: () => import('@/views/AllClustersPage.vue'),
+        path: 'vitals',
+        component: () => import('@/views/VitalsPage.vue'),
         meta: { titleKey: 'nav.allClusters', org: true },
       },
+      { path: 'all', redirect: (to) => ({ name: 'all-clusters', query: to.query, hash: to.hash }) },
       {
         name: 'node',
         path: 'nodes/:name',

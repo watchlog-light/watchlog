@@ -35,7 +35,7 @@
     "servers": "Servers",
     "learning": "Learning: day {day} of {days}",
     "learningShort": "day {day}/{days}",
-    "allClusters": "All clusters and fleets",
+    "allClusters": "Vitals",
     "clustersHeading": "Clusters and fleets",
     "addCluster": "Add a cluster or servers",
     "certificates": "Certificates",
@@ -7088,7 +7088,7 @@
     }
   },
   "allClusters": {
-    "title": "All clusters and fleets",
+    "title": "Vitals",
     "timeRange": "Time range",
     "show": "Show",
     "filter": {
@@ -7242,7 +7242,7 @@
       "example": "Behind this card: example data, not yours.",
       "checkoutError": "Checkout could not start. Try again, or open Settings › Plan & billing."
     },
-    "subtitle": "Everything you run, and what needs you first.",
+    "subtitle": "All clusters and fleets",
     "board": {
       "age": {
         "s": "{n} s",
@@ -8377,6 +8377,59 @@
     },
     "views": {
       "label": "Every view"
+    }
+  },
+  "vitals": {
+    "view": {
+      "label": "View",
+      "map": "Map",
+      "list": "List"
+    },
+    "root": {
+      "title": "Everything you run",
+      "places": "no clusters or fleets | 1 cluster or fleet | {n} clusters and fleets",
+      "problems": "no open problems | 1 open problem | {n} open problems",
+      "label": "Everything you run: {places}, {problems}. Fit the map"
+    },
+    "counts": {
+      "hosts": "no nodes or servers | 1 node or server | {n} nodes and servers"
+    },
+    "kind": {
+      "kubernetes": "Kubernetes cluster",
+      "server": "Server fleet"
+    },
+    "cell": {
+      "critical": "{n} critical",
+      "warning": "{n} warning",
+      "healthy": "Healthy",
+      "waiting": "Waiting for data",
+      "label": "{name}, {kind}: {state}. Open its overview"
+    },
+    "category": {
+      "label": "{name}: {n}, all healthy. Open the list",
+      "labelProblems": "{name}: {n}, 1 with a problem. Open the list | {name}: {n}, {m} with a problem. Open the list"
+    },
+    "thing": {
+      "label": "{name}, {status}: {problem}. Show its cause",
+      "more": "{n} more",
+      "moreLabel": "{n} more with a problem. Open the list"
+    },
+    "controls": {
+      "map": "Map of everything you run. Plus and minus zoom, the arrow keys move it, 0 fits it.",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit the map"
+    },
+    "legend": {
+      "critical": "critical",
+      "warning": "warning",
+      "healthy": "healthy"
+    },
+    "card": {
+      "label": "The selected problem",
+      "first": "Fix this first",
+      "ago": "{age} ago",
+      "open": "Open the problem"
     }
   }
 }

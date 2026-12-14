@@ -47,7 +47,14 @@ import { rangeText, valueText } from '@/lib/what-changed';
 // a glance, then the clusters and fleets with one tile per thing. Every badge is a neutral pill
 // whose icon alone carries the colour. Drawn from the page's data, or from the example under
 // the upgrade card (`example`: nothing is asked of the server and nothing opens).
-const props = defineProps<{ data: AllClusters; range: number; example?: boolean }>();
+const props = defineProps<{
+  data: AllClusters;
+  range: number;
+  example?: boolean;
+  /** Vitals' map (1.14.0) draws the rest: only "Then these" and "What changed". */
+  part?: 'all' | 'follow';
+}>();
+const whole = computed(() => props.part !== 'follow');
 const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>) => t(key, values ?? {});
 
@@ -101,7 +108,7 @@ watch(
   async ([ids, range]) => {
     chart.value = null;
     chartAlert.value = null;
-    if (!ids || props.example) return;
+    if (!ids || props.example || !whole.value) return;
     for (const a of first.value!.alerts.slice(0, 3)) {
       try {
         const c = await api<AlertChart>(`/alerts/${a.id}/chart?range=${range}`);
@@ -144,6 +151,7 @@ const drawerOpen = computed({
 function openProblem(p: AllClustersProblem) {
   if (!props.example) open.value = p;
 }
+defineExpose({ openProblem, headline, age });
 
 function change(r: AllClusters['whatChanged']['rows'][number]) {
   const v = changeView(r, tr);
@@ -181,7 +189,7 @@ function placeTip(e: Event, id: string) {
 <template>
   <div class="flex flex-col gap-6" data-testid="ac-board">
     <!-- 1. What needs you first, and everything at a glance. -->
-    <div class="grid gap-5 min-[1100px]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+    <div v-if="whole" class="grid gap-5 min-[1100px]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <section
         v-if="first"
         class="flex min-w-0 flex-col gap-5 rounded-[14px] border border-border bg-surface-1 p-7 max-sm:p-4"
@@ -386,7 +394,7 @@ function placeTip(e: Event, id: string) {
     </div>
 
     <!-- All healthy: a compact card per cluster or fleet. -->
-    <div v-if="!first" class="grid gap-4 min-[1100px]:grid-cols-2">
+    <div v-if="whole && !first" class="grid gap-4 min-[1100px]:grid-cols-2">
       <section
         v-for="c in data.clusters"
         :key="c.id"
@@ -434,7 +442,7 @@ function placeTip(e: Event, id: string) {
     </div>
 
     <!-- 2. Your clusters and fleets. -->
-    <section v-if="first" class="flex flex-col gap-4" data-testid="ac-clusters">
+    <section v-if="whole && first" class="flex flex-col gap-4" data-testid="ac-clusters">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 class="text-20 font-semibold text-text">
           {{ $t('allClusters.board.clusters.title') }}
