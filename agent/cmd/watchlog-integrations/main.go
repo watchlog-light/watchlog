@@ -37,6 +37,8 @@ import (
 
 	// The core's own module: scrapes the endpoints of a user's own metrics (1.0.0, ADR-236).
 	_ "github.com/watchlog-light/watchlog/agent/internal/integrations/ownmetrics"
+	// Uptime checks from the user's own network, when they choose it (ADR-290).
+	_ "github.com/watchlog-light/watchlog/agent/internal/integrations/uptime"
 )
 
 // Buffer limits: smaller than the agent's, the collector's data is less critical

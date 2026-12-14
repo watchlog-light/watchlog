@@ -16,7 +16,7 @@ GOPROXY_ARG := $(if $(GOPROXY),--build-arg GOPROXY='$(GOPROXY)')
 # The integrations collector with ee/collector (ADR-232), when ee/ is there.
 EE_CONTEXT := $(if $(wildcard ee/collector/go.mod),--build-context ee=ee)
 
-.PHONY: agent agent-linux agent-test agent-lint bpf images image-agent image-cluster-agent image-integrations image-backend image-web clean
+.PHONY: agent agent-linux agent-test agent-lint bpf images image-agent image-cluster-agent image-integrations image-prober image-backend image-web clean
 
 ## agent: build a static agent binary for this machine into bin/
 agent:
@@ -40,8 +40,8 @@ agent-lint:
 bpf:
 	agent/internal/ebpf/generate.sh
 
-## images: build (never push) the agent, cluster-agent, integrations, backend and web images
-images: image-agent image-cluster-agent image-integrations image-backend image-web
+## images: build (never push) the agent, cluster-agent, integrations, prober, backend and web images
+images: image-agent image-cluster-agent image-integrations image-prober image-backend image-web
 
 image-agent:
 	docker build $(GOPROXY_ARG) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --target agent -t $(IMAGE_PREFIX)/agent:$(IMAGE_TAG) agent
@@ -51,6 +51,10 @@ image-cluster-agent:
 
 image-integrations:
 	docker build $(GOPROXY_ARG) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --target integrations $(EE_CONTEXT) -t $(IMAGE_PREFIX)/integrations:$(IMAGE_TAG) agent
+
+# WatchLog Cloud's uptime prober (ADR-290).
+image-prober:
+	docker build $(GOPROXY_ARG) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --target prober -t $(IMAGE_PREFIX)/prober:$(IMAGE_TAG) agent
 
 image-backend:
 	docker build -f backend/Dockerfile --build-arg RUNTIME_IMAGE=$(BACKEND_RUNTIME_IMAGE) --build-arg VERSION=$(VERSION) -t $(IMAGE_PREFIX)/backend:$(IMAGE_TAG) .

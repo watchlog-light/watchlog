@@ -2,9 +2,9 @@
 # Build context: agent/
 # Runtime images are `scratch` (ADR-020): static binary, CA certificates and a
 # nonroot passwd entry only, so no base image needs to be pulled at runtime.
-# Three images from one build (ADR-048, ADR-131): `--target cluster-agent` for the
-# cluster-agent, `--target integrations` for the integrations collector; the default
-# (last) target is the node/Docker agent.
+# Four images from one build (ADR-048, ADR-131, ADR-290): `--target cluster-agent` for the
+# cluster-agent, `--target integrations` for the integrations collector, `--target prober` for
+# WatchLog Cloud's uptime prober; the default (last) target is the node/Docker agent.
 
 # Enterprise packages (ee/collector, ADR-232): the release passes `--build-context ee=ee`, and
 # the integrations collector is built with them and the `ee` tag. Without it this empty stage
@@ -32,7 +32,7 @@ ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 ARG COMMIT=unknown
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    for cmd in watchlog-agent watchlog-cluster-agent watchlog-integrations; do \
+    for cmd in watchlog-agent watchlog-cluster-agent watchlog-integrations watchlog-prober; do \
       tags=; work=off; \
       if [ "$cmd" = watchlog-integrations ] && [ -f /go.work ]; then tags=ee; work=/go.work; fi; \
       GOWORK=$work CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags "$tags" \
@@ -65,6 +65,17 @@ COPY --from=build /out/watchlog-integrations /usr/local/bin/watchlog-integration
 COPY --from=build --chown=65532:65532 /out/integrations /var/lib/watchlog-integrations
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/watchlog-integrations"]
+
+# WatchLog Cloud's uptime prober (ADR-290): no state, no listener, no writable path. The Cloud
+# kit runs it read-only on its own network with every capability dropped (ping uses an
+# unprivileged ICMP socket, which needs net.ipv4.ping_group_range, not a capability).
+FROM scratch AS prober
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/passwd /etc/passwd
+COPY --from=build /out/group /etc/group
+COPY --from=build /out/watchlog-prober /usr/local/bin/watchlog-prober
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/watchlog-prober"]
 
 FROM scratch AS agent
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
