@@ -20,9 +20,11 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
   demoMcpToken?: string;
   /** Whether email is set up: "Forgot your password?" emails a link, else shows the command (ADR-140). */
   smtpConfigured?: () => Promise<boolean>;
+  /** Whether Uptime runs here (ADR-290): its pages and onboarding choice are offered. */
+  uptime?: boolean;
 }> = async (
   app,
-  { systemDb, setup, afterSetup, demoMode = false, demoMcpToken, smtpConfigured },
+  { systemDb, setup, afterSetup, demoMode = false, demoMcpToken, smtpConfigured, uptime = false },
 ) => {
   app.get(
     '/setup',
@@ -46,6 +48,10 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
               description:
                 "The demo's longest query range in seconds (longer ones answer 400); null elsewhere",
             }),
+            uptime: Type.Boolean({
+              description:
+                'Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist',
+            }),
           }),
         },
       },
@@ -56,6 +62,7 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
       demoMcpToken: demoMode ? (demoMcpToken ?? null) : null,
       smtp: !demoMode && !!(await smtpConfigured?.().catch(() => false)),
       demoMaxRangeS: demoMode ? DEMO_MAX_RANGE_S : null,
+      uptime,
     }),
   );
 

@@ -610,6 +610,8 @@ export interface paths {
               smtp: boolean;
               /** @description The demo's longest query range in seconds (longer ones answer 400); null elsewhere */
               demoMaxRangeS: number | null;
+              /** @description Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist */
+              uptime: boolean;
             };
           };
         };

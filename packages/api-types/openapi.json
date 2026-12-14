@@ -1539,7 +1539,14 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["required", "demoMode", "demoMcpToken", "smtp", "demoMaxRangeS"],
+                  "required": [
+                    "required",
+                    "demoMode",
+                    "demoMcpToken",
+                    "smtp",
+                    "demoMaxRangeS",
+                    "uptime"
+                  ],
                   "properties": {
                     "required": {
                       "type": "boolean"
@@ -1573,6 +1580,10 @@
                         }
                       ],
                       "description": "The demo's longest query range in seconds (longer ones answer 400); null elsewhere"
+                    },
+                    "uptime": {
+                      "type": "boolean",
+                      "description": "Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist"
                     }
                   }
                 }

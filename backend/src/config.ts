@@ -186,6 +186,12 @@ export const INTERNAL_TOKEN_MIN_LENGTH = 32;
 
 export interface UptimeConfig {
   /**
+   * WATCHLOG_UPTIME=on, Cloud only: Uptime is offered (its pages, its onboarding choice, its
+   * routes, jobs and rules). Off by default, so Cloud offers none of it until the prober is in
+   * place (ADR-290). The demo has it through its demo flag; Community never.
+   */
+  enabled: boolean;
+  /**
    * WATCHLOG_PROBER_TOKEN (and _PREVIOUS during a rotation), Cloud only: the bearer the Cloud
    * prober sends to its two ingest routes, compared as a hash in constant time. Unset: no
    * prober can connect, and Cloud checks wait.
@@ -624,6 +630,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
     },
     demoMode: demoMode === 'true',
     uptime: {
+      enabled: env.WATCHLOG_UPTIME === 'on',
       ...(env.WATCHLOG_PROBER_TOKEN ? { proberToken: env.WATCHLOG_PROBER_TOKEN } : {}),
       ...(env.WATCHLOG_PROBER_TOKEN_PREVIOUS
         ? { previousProberToken: env.WATCHLOG_PROBER_TOKEN_PREVIOUS }
@@ -702,3 +709,10 @@ function boundedInt(
   }
   return n;
 }
+
+/**
+ * Whether Uptime runs here (ADR-290): the demo, through its demo flag; WatchLog Cloud once
+ * WATCHLOG_UPTIME=on; never Community or a licensed self-hosted install.
+ */
+export const uptimeOn = (c: Pick<Config, 'edition' | 'demoMode' | 'uptime'>): boolean =>
+  c.demoMode || (c.edition === 'cloud' && c.uptime.enabled);

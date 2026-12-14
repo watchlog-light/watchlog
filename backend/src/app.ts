@@ -11,7 +11,7 @@ import { registerMcpRoutes } from './modules/mcp/routes.js';
 import { publicSpec } from './openapi/public.js';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify';
-import type { Config } from './config.js';
+import { uptimeOn, type Config } from './config.js';
 import type { Database } from './db/index.js';
 import { registerProblemHandlers } from './lib/problem.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -428,10 +428,9 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     app.addHook('onReady', async () => own.start());
     app.addHook('onClose', () => own.stop());
   }
-  // Uptime (ADR-290): WatchLog Cloud, and the demo with checks from its own agents only.
-  // Community has none: no routes (404), no collector section, no prober token.
-  const uptimeOn = config.edition === 'cloud' || config.demoMode;
-  const uptime = uptimeOn
+  // Uptime (ADR-290): WatchLog Cloud once switched on, and the demo with checks from its own
+  // agents only. Elsewhere none: no routes (404), no collector section, no prober token.
+  const uptime = uptimeOn(config)
     ? new UptimeEngine({
         systemDb,
         victoria: victoria ?? undefined,
@@ -502,6 +501,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         setup: deps.setup,
         systemDb,
         demoMode: config.demoMode,
+        uptime: uptimeOn(config),
         demoMcpToken: config.demoMode ? deps.seed?.demoMcp?.token : undefined,
         smtpConfigured: async () => !!(await settings.alerting()).smtp,
         // Across orgs, right after the first one is made: the owner's connection.

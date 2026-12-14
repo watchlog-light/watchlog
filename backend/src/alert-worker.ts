@@ -4,7 +4,7 @@ import { pino } from 'pino';
 import { buildApp } from './app.js';
 import { eeHost, loadEeModules } from './ee.js';
 import { useNetworkEvidence } from './modules/causes/gather.js';
-import { loadConfig, type Config } from './config.js';
+import { loadConfig, uptimeOn, type Config } from './config.js';
 import { setEgressLearningDays } from './modules/egress/learning.js';
 import { createDb, describeDbError, waitForDatabase } from './db/index.js';
 import { checkSecretKey, usePreviousSecretKey } from './lib/secrets.js';
@@ -237,7 +237,7 @@ const causesService = new CausesService();
 // The cause of an alert that sends no message: no one waits on it, so a longer budget (ADR-281).
 const keepWorkOut = workerCauses(reads, causesService, KEEP_BUDGET_MS);
 // A linked uptime monitor's Why (ADR-290): asked as a firing alert's likely cause is.
-if (cloud || config.demoMode) useUptimeWhy(workerCauses(reads, causesService));
+if (uptimeOn(config)) useUptimeWhy(workerCauses(reads, causesService));
 const channelDeps = {
   db: systemDb,
   secretKey: config.secretKey,
@@ -277,7 +277,7 @@ const worker = new AlertWorker({
   prepareOrg: async (orgId) => {
     await ensureDefaultRules(db, orgId);
     // Uptime's three rules (ADR-290), where Uptime runs.
-    if (cloud || config.demoMode) await ensureDefaultRules(db, orgId, UPTIME_RULES);
+    if (uptimeOn(config)) await ensureDefaultRules(db, orgId, UPTIME_RULES);
     // Community without a licence key never reads an entitlement or writes the anomaly rule;
     // with one, the rule follows the licence (on while it works, off when it ends).
     if (cloud || config.demoMode || (await license.configured())) {
@@ -332,7 +332,7 @@ const worker = new AlertWorker({
     ...egressTasks,
     ...cloudTasks,
     // Uptime (ADR-290): Cloud and the demo. Hourly summaries, retention by plan, downgrades.
-    ...(cloud || config.demoMode
+    ...(uptimeOn(config)
       ? [
           {
             name: 'uptime',
