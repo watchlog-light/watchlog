@@ -1,0 +1,389 @@
+{
+  "about": "Address classes for addresses users give WatchLog Cloud (ADR-181, ADR-290). The backend (lib/egress.ts) and the uptime engine (agent/internal/uptime) both test against this file; null is a public address.",
+  "cases": [
+    {
+      "address": "0.0.0.0",
+      "class": "unspecified"
+    },
+    {
+      "address": "0.255.255.255",
+      "class": "unspecified"
+    },
+    {
+      "address": "1.0.0.0",
+      "class": null
+    },
+    {
+      "address": "9.255.255.255",
+      "class": null
+    },
+    {
+      "address": "10.0.0.0",
+      "class": "private"
+    },
+    {
+      "address": "10.255.255.255",
+      "class": "private"
+    },
+    {
+      "address": "11.0.0.0",
+      "class": null
+    },
+    {
+      "address": "100.63.255.255",
+      "class": null
+    },
+    {
+      "address": "100.64.0.0",
+      "class": "shared (CGNAT)"
+    },
+    {
+      "address": "100.127.255.255",
+      "class": "shared (CGNAT)"
+    },
+    {
+      "address": "100.128.0.0",
+      "class": null
+    },
+    {
+      "address": "100.100.100.200",
+      "class": "metadata"
+    },
+    {
+      "address": "126.255.255.255",
+      "class": null
+    },
+    {
+      "address": "127.0.0.1",
+      "class": "loopback"
+    },
+    {
+      "address": "127.255.255.255",
+      "class": "loopback"
+    },
+    {
+      "address": "128.0.0.0",
+      "class": null
+    },
+    {
+      "address": "169.253.255.255",
+      "class": null
+    },
+    {
+      "address": "169.254.0.1",
+      "class": "link-local"
+    },
+    {
+      "address": "169.254.169.254",
+      "class": "metadata"
+    },
+    {
+      "address": "169.254.255.255",
+      "class": "link-local"
+    },
+    {
+      "address": "169.255.0.0",
+      "class": null
+    },
+    {
+      "address": "172.15.255.255",
+      "class": null
+    },
+    {
+      "address": "172.16.0.0",
+      "class": "private"
+    },
+    {
+      "address": "172.31.255.255",
+      "class": "private"
+    },
+    {
+      "address": "172.32.0.0",
+      "class": null
+    },
+    {
+      "address": "192.0.0.1",
+      "class": "reserved"
+    },
+    {
+      "address": "192.0.0.192",
+      "class": "metadata"
+    },
+    {
+      "address": "192.0.0.255",
+      "class": "reserved"
+    },
+    {
+      "address": "192.0.1.0",
+      "class": null
+    },
+    {
+      "address": "192.0.2.1",
+      "class": "documentation"
+    },
+    {
+      "address": "192.0.3.0",
+      "class": null
+    },
+    {
+      "address": "192.88.99.1",
+      "class": "reserved"
+    },
+    {
+      "address": "192.88.100.0",
+      "class": null
+    },
+    {
+      "address": "192.167.255.255",
+      "class": null
+    },
+    {
+      "address": "192.168.0.1",
+      "class": "private"
+    },
+    {
+      "address": "192.168.255.255",
+      "class": "private"
+    },
+    {
+      "address": "192.169.0.0",
+      "class": null
+    },
+    {
+      "address": "198.17.255.255",
+      "class": null
+    },
+    {
+      "address": "198.18.0.0",
+      "class": "reserved"
+    },
+    {
+      "address": "198.19.255.255",
+      "class": "reserved"
+    },
+    {
+      "address": "198.20.0.0",
+      "class": null
+    },
+    {
+      "address": "198.51.100.7",
+      "class": "documentation"
+    },
+    {
+      "address": "198.51.101.0",
+      "class": null
+    },
+    {
+      "address": "203.0.113.10",
+      "class": "documentation"
+    },
+    {
+      "address": "203.0.114.0",
+      "class": null
+    },
+    {
+      "address": "223.255.255.255",
+      "class": null
+    },
+    {
+      "address": "224.0.0.1",
+      "class": "multicast"
+    },
+    {
+      "address": "239.255.255.255",
+      "class": "multicast"
+    },
+    {
+      "address": "240.0.0.1",
+      "class": "reserved"
+    },
+    {
+      "address": "255.255.255.255",
+      "class": "reserved"
+    },
+    {
+      "address": "1.1.1.1",
+      "class": null
+    },
+    {
+      "address": "8.8.8.8",
+      "class": null
+    },
+    {
+      "address": "9.9.9.9",
+      "class": null
+    },
+    {
+      "address": "93.184.215.14",
+      "class": null
+    },
+    {
+      "address": "144.76.0.1",
+      "class": null
+    },
+    {
+      "address": "::",
+      "class": "unspecified"
+    },
+    {
+      "address": "::1",
+      "class": "loopback"
+    },
+    {
+      "address": "::2",
+      "class": "reserved"
+    },
+    {
+      "address": "::ffff:10.0.0.1",
+      "class": "private"
+    },
+    {
+      "address": "::ffff:8.8.8.8",
+      "class": null
+    },
+    {
+      "address": "::ffff:169.254.169.254",
+      "class": "metadata"
+    },
+    {
+      "address": "::ffff:0:127.0.0.1",
+      "class": "loopback"
+    },
+    {
+      "address": "::ffff:0:8.8.8.8",
+      "class": null
+    },
+    {
+      "address": "::10.0.0.1",
+      "class": "reserved"
+    },
+    {
+      "address": "::8.8.8.8",
+      "class": "reserved"
+    },
+    {
+      "address": "64:ff9b::10.0.0.1",
+      "class": "private"
+    },
+    {
+      "address": "64:ff9b::8.8.8.8",
+      "class": null
+    },
+    {
+      "address": "64:ff9b:1::1",
+      "class": "reserved"
+    },
+    {
+      "address": "2002:a00:1::",
+      "class": "private"
+    },
+    {
+      "address": "2002:808:808::1",
+      "class": null
+    },
+    {
+      "address": "2002:c0a8:101::1",
+      "class": "private"
+    },
+    {
+      "address": "fd00:ec2::254",
+      "class": "metadata"
+    },
+    {
+      "address": "fc00::1",
+      "class": "private"
+    },
+    {
+      "address": "fdff:ffff::1",
+      "class": "private"
+    },
+    {
+      "address": "fe80::1",
+      "class": "link-local"
+    },
+    {
+      "address": "febf::1",
+      "class": "link-local"
+    },
+    {
+      "address": "fec0::1",
+      "class": "private"
+    },
+    {
+      "address": "ff02::1",
+      "class": "multicast"
+    },
+    {
+      "address": "ff0e::1",
+      "class": "multicast"
+    },
+    {
+      "address": "2001:db8::1",
+      "class": "documentation"
+    },
+    {
+      "address": "3fff::1",
+      "class": "documentation"
+    },
+    {
+      "address": "3fff:1000::1",
+      "class": null
+    },
+    {
+      "address": "100::1",
+      "class": "reserved"
+    },
+    {
+      "address": "100:0:0:1::1",
+      "class": "reserved"
+    },
+    {
+      "address": "2001::1",
+      "class": "reserved"
+    },
+    {
+      "address": "2001:1ff::1",
+      "class": "reserved"
+    },
+    {
+      "address": "2001:200::1",
+      "class": null
+    },
+    {
+      "address": "2001:4860:4860::8888",
+      "class": null
+    },
+    {
+      "address": "2606:4700:4700::1111",
+      "class": null
+    },
+    {
+      "address": "2a01:4f8::1",
+      "class": null
+    },
+    {
+      "address": "4000::1",
+      "class": "reserved"
+    },
+    {
+      "address": "::ffff:7f00:1",
+      "class": "loopback"
+    },
+    {
+      "address": "[::1]",
+      "class": "loopback"
+    },
+    {
+      "address": "fe80::1%eth0",
+      "class": "link-local"
+    },
+    {
+      "address": "::ffff:192.168.1.1",
+      "class": "private"
+    },
+    {
+      "address": "2002:7f00:1::",
+      "class": "loopback"
+    }
+  ]
+}
