@@ -3,7 +3,10 @@
 // the pages, searched for the add page's picker, and suggested from what the agents already
 // know of the address's host:
 //   - an Ingress's host: the cluster-agent sends, with each Service, the Ingress hosts that
-//     route to it, and the workloads behind it ("matched from its Ingress").
+//     route to it, and the workloads behind it ("matched from its Ingress");
+//   - on a Server fleet, nginx's server names and Traefik's router rules: each server's agent
+//     sends the hosts they route and the service, process group or container behind each
+//     ("matched from nginx", "matched from Traefik").
 // The thing must be the organisation's: its cluster under RLS, and the object in it.
 import { sql } from 'kysely';
 import { Type, type Static } from 'typebox';
@@ -337,9 +340,13 @@ export async function findThings(
     .slice(0, THINGS_MAX);
 }
 
+/** Suggestions from each side at most. */
+const SUGGESTIONS_MAX = 5;
+
 /**
  * What already serves `host`, as the agents report it: the Services an Ingress routes that
- * host to (the workload behind it when the agent names one). Empty when nothing matches.
+ * host to (the workload behind it when the agent names one), then what a fleet's nginx or
+ * Traefik routes it to on a server. Only the organisation's own; empty when nothing matches.
  */
 export async function suggestionsFor(
   db: Database,
@@ -363,10 +370,10 @@ export async function suggestionsFor(
     .where('o.kind', '=', 'Service')
     .where('o.deleted_at', 'is', null)
     .where(sql<boolean>`o.status_summary->'hosts' ? ${name}`)
-    .limit(5)
+    .limit(SUGGESTIONS_MAX)
     .execute();
   const source: ServedBySource = 'ingress';
-  return rows.map((r) => {
+  const ingress = rows.map((r) => {
     const cluster = { id: r.cluster_id, name: r.cluster_name, kind: r.cluster_kind };
     const workloads = (r.status_summary as { workloads?: { kind?: unknown; name?: unknown }[] })
       .workloads;
@@ -385,4 +392,55 @@ export async function suggestionsFor(
       : { kind: 'service', clusterId: r.cluster_id, namespace: r.namespace, name: r.name, source };
     return out(s, cluster, false);
   });
+  return [...ingress, ...(await fleetSuggestions(db, orgId, name))];
+}
+
+/**
+ * The fleets' routes for `host` (ADR-290): what its nginx or Traefik routes it to on a server,
+ * from the server agents' inventory. One thing once, by its first source.
+ */
+async function fleetSuggestions(db: Database, orgId: string, host: string): Promise<ServedByOut[]> {
+  const rows = await db
+    .selectFrom('served_routes as r')
+    .innerJoin('clusters as c', 'c.id', 'r.cluster_id')
+    .select([
+      'r.cluster_id',
+      'r.node',
+      'r.kind',
+      'r.name',
+      'r.source',
+      'c.name as cluster_name',
+      'c.kind as cluster_kind',
+    ])
+    .where('r.org_id', '=', orgId)
+    .where('c.org_id', '=', orgId)
+    .where('c.kind', '=', 'server')
+    .where('r.host', '=', host)
+    .where('r.kind', 'in', ['unit', 'process', 'container'])
+    .where('r.source', 'in', ['nginx', 'traefik'])
+    .orderBy('c.name')
+    .orderBy('r.node')
+    .orderBy('r.kind')
+    .orderBy('r.name')
+    .orderBy('r.source')
+    .limit(4 * SUGGESTIONS_MAX)
+    .execute();
+  const seen = new Set<string>();
+  const found: ServedByOut[] = [];
+  for (const r of rows) {
+    const key = `${r.cluster_id}\0${r.node}\0${r.kind}\0${r.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const cluster = { id: r.cluster_id, name: r.cluster_name, kind: r.cluster_kind };
+    const s: ServedBy = {
+      kind: r.kind as 'unit' | 'process' | 'container',
+      clusterId: r.cluster_id,
+      host: r.node,
+      name: r.name,
+      source: r.source as ServedBySource,
+    };
+    found.push(out(s, cluster, false));
+    if (found.length === SUGGESTIONS_MAX) break;
+  }
+  return found;
 }

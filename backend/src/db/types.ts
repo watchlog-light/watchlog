@@ -875,6 +875,17 @@ export interface LicenseNotices {
   sent_at: Generated<Timestamp>;
 }
 
+export interface ServedRoutes {
+  cluster_id: string;
+  host: string;
+  kind: string;
+  name: string;
+  node: string;
+  org_id: Generated<string>;
+  source: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface ServerSettings {
   key: string;
   secret: string | null;
@@ -1292,6 +1303,7 @@ export interface DB {
   secret_key_check: SecretKeyCheck;
   seed_services: SeedServices;
   license_notices: LicenseNotices;
+  served_routes: ServedRoutes;
   server_settings: ServerSettings;
   recovery_codes: RecoveryCodes;
   sessions: Sessions;

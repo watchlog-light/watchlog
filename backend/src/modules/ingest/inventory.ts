@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A server's or a cluster's certificates and scheduled jobs (0.10.0, ADR-222 to ADR-224): one
-// snapshot from its agent on the objects endpoint, `source: "inventory"`, when it changed and
-// every 10 minutes. The agent works out each job's state; the backend keeps what it saw:
+// A server's or a cluster's certificates and scheduled jobs (0.10.0, ADR-222 to ADR-224), and
+// a server's routes for Uptime's Served by (1.15.0, ADR-290): one snapshot from its agent on
+// the objects endpoint, `source: "inventory"`, when it changed and every 10 minutes. The agent works out each job's state; the backend keeps what it saw:
 // every certificate under an identity (renewals), each job's runs and their hourly counts.
 import { Type, type Static } from 'typebox';
 import { sql } from 'kysely';
@@ -118,6 +118,23 @@ export const InventoryBody = Type.Object({
       { maxItems: 32 },
     ),
   ),
+  // Uptime's Served by on a server (1.15.0, ADR-290): each host its nginx (server names) and
+  // Traefik (containers' router rules) route, and what serves it there.
+  routes: Nullable(
+    Type.Array(
+      Type.Object({
+        host: Type.String({ minLength: 1, maxLength: 253, pattern: '^[a-z0-9._-]+$' }),
+        kind: Type.Union([
+          Type.Literal('unit'),
+          Type.Literal('process'),
+          Type.Literal('container'),
+        ]),
+        name: Type.String({ minLength: 1, maxLength: 253 }),
+        source: Type.Union([Type.Literal('nginx'), Type.Literal('traefik')]),
+      }),
+      { maxItems: 200 },
+    ),
+  ),
 });
 export type Inventory = Static<typeof InventoryBody>;
 
@@ -185,6 +202,35 @@ export async function storeInventory(
             })),
           )
           .onConflict((oc) => oc.columns(['cluster_id', 'node', 'name']).doNothing())
+          .execute();
+      }
+    }
+    // Served by's routes (ADR-290): replaced with each snapshot that has them.
+    if (body.routes) {
+      await trx
+        .deleteFrom('served_routes')
+        .where('cluster_id', '=', clusterId)
+        .where('node', '=', node)
+        .execute();
+      const routes = body.routes.filter((r) => r.host !== '' && r.name !== '');
+      if (routes.length) {
+        await trx
+          .insertInto('served_routes')
+          .values(
+            routes.map((r) => ({
+              org_id: orgId,
+              cluster_id: clusterId,
+              node,
+              host: r.host,
+              kind: r.kind,
+              name: r.name,
+              source: r.source,
+              updated_at: now,
+            })),
+          )
+          .onConflict((oc) =>
+            oc.columns(['cluster_id', 'node', 'host', 'kind', 'name', 'source']).doNothing(),
+          )
           .execute();
       }
     }
