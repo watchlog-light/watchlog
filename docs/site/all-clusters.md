@@ -34,8 +34,10 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
     **Wi-Fi** when Pro monitors access points there.
   - Server fleets: **Servers**, **Applications**, **Services** (systemd services, process groups
     and containers), **Jobs** and **Certificates**.
-- **Healthy things** are small green dots, at most 12 per circle; the circle's number is the
-  real count.
+- **Healthy things** are small green dots: each one is a healthy thing WatchLog names, up to six
+  per circle and the same ones every time. When a circle has more, its last dot is hollow and
+  stands for the rest ("38 more healthy"): it switches the map to **Everything**, zoomed on that
+  circle. In Everything that dot opens the list. The circle's number is the real count.
 - **Things with a problem** come out of their circle by name: red for critical, amber for a
   warning. Workloads are named without their pod hash. Past 12 in one circle, the last says how
   many more there are and opens the list.
@@ -48,10 +50,32 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   next one in the same order. Select another problem by its circle. On a screen less than 820 px
   high the card leaves out the chips, shows one possible cause and keeps it to two lines; the
   alert page has all of it.
-- **The map fills the screen** below the page's title, and grows only as far as it needs so that
-  the card never covers a cell: from 1280×800 up, the whole map and its card fit without
-  scrolling. It keeps its size and place while you move from one problem to the next. On a
-  screen narrower than 760 px the card sits under the map.
+- **The map fits your window:** its panel is as tall as the window below the page's title (at
+  least 420 px), so the page doesn't scroll, and the map pans and zooms inside it. The card, the
+  zoom buttons and the legend stay pinned to the panel, in view at any zoom. The map opens
+  fitted, clear of all three; when that would make the names too small to read, it opens at a
+  readable size on the first problem's cell instead, and the fit button still shows everything.
+  A selected circle is never left under the card or the buttons: the map moves it into view. It
+  keeps its place while you move from one problem to the next. On a screen narrower than 760 px
+  the card sits under the map.
+- **Point at anything:** a circle or a green dot (or Tab to it) shows a small tooltip with its
+  name, its kind and state, one line about it (a problem's description, or for a healthy thing
+  two of its facts) and **Click for details**.
+- **Click anything:** a problem's circle selects it. A healthy thing (a green circle in
+  Everything, or a dot) gets a ring and the **Healthy** card: its kind and cluster, its name, two
+  or three facts, **Open this …** and **Back to "Fix this first"**. The facts come from the thing's
+  own page, asked when you point at it or click it and kept for a minute:
+  - a node or server: CPU, memory, and how long it has been up;
+  - a workload, service, process group or container: its replicas or state, restarts in the last
+    24 hours, CPU and memory;
+  - an application: whether its members are up, and the first two numbers its page shows;
+  - a job: its last run and how long it took, its next run, and how many runs succeeded in the
+    last 24 hours;
+  - a certificate: days left and its issuer;
+  - an access point: its state and clients.
+
+  A thing with none of these shows its state, and since when when known.
+
 - **Because:** when WatchLog has a probable cause for the selected problem and it starts somewhere
   else, a dashed line labelled **because** runs from the problem to **where it starts**: the same
   object as the second chip and the Probable cause panel's last step. A pod is shown as its
@@ -67,13 +91,17 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   button for Everything.
 - **Nothing connected yet:** an organization with no cluster or fleet sees **Nothing is
   connected yet** and **Add a cluster or servers**.
-- **It moves**, slowly: the cells' edges change shape, healthy dots float, critical problems
-  pulse, light runs along the selected problem's path and the because line runs towards where
-  it starts. It stops while the tab is hidden or the map is scrolled out of view, and nothing
-  moves when your system asks for reduced motion.
+- **It's alive**, slowly: each cell's edge breathes, calm when all is well and faster and less
+  even with a critical problem, and its inner ring drifts the other way. When fresh data comes in
+  from a cell's agents, a soft ripple runs from its middle to its edge. When none of its agents
+  has reported for a few minutes, the cell goes still and dims, and its line says **No data since
+  14:05**: motion means live, stillness means not reporting. Healthy dots float, critical problems
+  pulse, light runs along the selected problem's path and the because line runs towards where it
+  starts. It stops while the tab is hidden or the map is scrolled out of view; when your system
+  asks for reduced motion, the edges keep a still shape and nothing moves.
 - **Moving around:** the wheel or the **+** and **−** buttons zoom, dragging moves the map, and
   the third button fits it again. With the map focused, **+**, **−**, **0** and the arrow keys do
-  the same. Every circle can be reached with Tab: a problem selects itself; the middle of a cell
+  the same. Every circle and dot can be reached with Tab: Enter selects it; the middle of a cell
   opens its Overview, a kind's circle opens its list.
 
 Under the map, **Then these** lists the next problems and **What changed** what left its usual

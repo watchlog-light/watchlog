@@ -5874,3 +5874,45 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     under those tool names.
 - Consequences: no schema change and no migration (ADR-107). One new route, for sessions only.
   The notifications' words are unchanged.
+
+## ADR-289: Vitals fits the window, says what anything is, and shows which cells are live
+
+- Date: 2026-12-14 · Status: accepted (owner's brief for 1.14.1, 2026-12-14); amends ADR-288's
+  "Its size", "The map" (the healthy dots) and "Motion"
+- Context: On the live demo, in a window about 1288×684 and whenever Everything was on or the
+  map was zoomed, the map was taller than the window: the card sat below the fold, so clicking a
+  circle seemed to do nothing, hovering showed nothing, and the zoom buttons covered labels. The
+  green dots stood for nothing in particular, and the motion said nothing about the data.
+- Decision:
+  - **The panel is the window's height** under the page's header, at least 420 px; the map pans
+    and zooms inside it and no longer grows (ADR-288's height rule up to 980 px is gone). The
+    card, the zoom buttons (now on a solid bar) and the legend are pinned to the panel, and the
+    fit keeps every cell, circle and label clear of all three. The map opens fitted; when that
+    puts the cells under 85 % of their size, it opens at 85 % on what the first problem's cell
+    draws. A selected circle under the card or the buttons, or out of view, is moved into the free
+    area by the shortest pan.
+  - **A tooltip** on every circle and dot, on hover and on keyboard focus: name, kind and state,
+    one line of data, "Click for details". It never takes the pointer and stays inside the panel.
+  - **A click selects anything.** A healthy thing gets a ring and the "Healthy" card (the design
+    hover-click): its kind and cluster, its name, two or three facts and "Open this …", "Back to
+    'Fix this first'". The facts come only from the endpoints the thing's own page already calls
+    (node, server, workload, service or process group, container, application, job,
+    certificate, access point), asked on hover or click, at most two requests a thing, kept for a
+    minute; a kind without such data shows its state and since when. Nothing more is asked at
+    load. The card lights up briefly when it changes.
+  - **Each dot is a thing:** in Problems only, the healthy things the backend names (six per
+    kind, sorted by name, so the same ones every load), then one hollow "N more healthy" dot that
+    turns Everything on, zoomed on that kind. In Everything it opens the list. A dot's hit area is
+    8.5 px round its 3.5 px, 30° apart, touching no other circle.
+  - **The membrane is alive:** its outline is a closed curve through nine points, each drifting up
+    to 8 px on its own 8–14 s cycle (faster and uneven with a critical problem), drawn frame by
+    frame without laying anything out; its inner dashed ring drifts the other way. It now holds
+    every label of its cell as well as its circles, by its breath and 6 px more, so it never
+    crosses one. When fresh data arrives (the cluster row's new `reporting.lastSeen`, the time its
+    newest agent last reported), one ripple runs from the nucleus to the membrane. When none of
+    its agents reports, the cell is still and dim and says "No data since 14:05". Under
+    `prefers-reduced-motion` the outline is a still organic shape with no ripple.
+  - **Links to a fleet's job or certificate** carry its server (`?node=`), which those pages ask
+    with; without it they answered 404.
+- Consequences: `GET /overview/all` gains `clusters[].reporting.lastSeen` (optional, additive); no
+  migration (ADR-107). The MCP tool is unchanged.
