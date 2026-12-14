@@ -8,7 +8,7 @@ import { problemChain } from '@/lib/cause-chain';
 import { say } from '@/lib/causes';
 import { formatWhen } from '@/lib/format';
 import { problemLink, type Overview } from '@/lib/overview';
-import { problemSentence } from '@/lib/problems';
+import { rowSentence } from '@/lib/problems';
 import { since } from '@/lib/time';
 import OverviewCard from './OverviewCard.vue';
 
@@ -26,7 +26,7 @@ const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
 function causeOf(p: Overview['problems']['items'][number]) {
   if (!p.causeState) return null;
   const chain = problemChain(p, (iso) => formatWhen(iso));
-  const l = problemSentence(p);
+  const l = rowSentence(p);
   return chain.nodes.length > 1 || l
     ? { state: p.causeState, chain, text: l ? say(tr, l) : '' }
     : null;

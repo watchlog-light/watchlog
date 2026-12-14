@@ -23,7 +23,7 @@ import { useDelayedFlag } from '@/composables/useDelayedFlag';
 import { breakGaps } from '@/lib/chart-gaps';
 import { rangeWindow } from '@/lib/time';
 import { yScale } from '@/lib/chart-scale';
-import { formatValue, type Unit } from '@/lib/units';
+import { formatTick, formatValue, type Unit } from '@/lib/units';
 import { useUiStore } from '@/stores/ui';
 
 use([
@@ -101,6 +101,10 @@ const props = defineProps<{
   areas?: ChartArea[];
   /** Inside another card: no border or background of its own, and a taller plot. */
   plain?: boolean;
+  /** A shorter plot (an alert's chart in the cause panel, 1.13). */
+  short?: boolean;
+  /** Thresholds widen the y axis instead of starting it at 0 (lib/chart-scale.ts, ADR-286). */
+  fitLimits?: boolean;
   /** Stacked areas (parts of a whole); dashed and dotted series stay lines on top. */
   stacked?: boolean;
   /**
@@ -173,6 +177,7 @@ function yAxisScale() {
       ...(props.thresholds ?? []).map((t) => t.value),
     ],
     stacked: props.stacked,
+    fitLimits: props.fitLimits,
   });
 }
 
@@ -298,6 +303,7 @@ function render() {
   const palette = Array.from({ length: 8 }, (_, i) => token(`--chart-${i + 1}`));
   const muted = token('--text-muted');
   const border = token('--border');
+  const scale = yAxisScale();
   chart.value.setOption(
     {
       color: palette,
@@ -357,11 +363,11 @@ function render() {
       yAxis: {
         type: 'value',
         // Threshold lines above the data stay on the chart; a level scales to its data.
-        ...yAxisScale(),
+        ...scale,
         axisLabel: {
           color: muted,
           fontSize: 11,
-          formatter: (v: number) => formatValue(v, props.unit),
+          formatter: (v: number) => formatTick(v, props.unit, scale.interval),
         },
         splitLine: { lineStyle: { color: border } },
       },
@@ -487,7 +493,7 @@ watch(resolved, () => void nextTick(render));
     </ul>
     <div
       class="relative mt-2"
-      :class="allZero && compactZero ? 'h-6' : plain ? 'min-h-64 flex-1' : 'h-48'"
+      :class="allZero && compactZero ? 'h-6' : short ? 'h-44' : plain ? 'min-h-64 flex-1' : 'h-48'"
       :aria-busy="loading ? 'true' : undefined"
     >
       <div

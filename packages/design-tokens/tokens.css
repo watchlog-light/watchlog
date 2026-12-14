@@ -41,6 +41,14 @@
   --link: #22c55e;
   --primary-border: rgba(34, 197, 94, 0.4);
 
+  /* Probable cause (ADR-286): neutral, never a status colour. Where it starts is a circle
+     filled with the text colour; chips, row icons, times and markers sit on the soft tint;
+     the faint one is a check that didn't run. Green stays for the "knows why" parts. */
+  --cause-root: #e8eaed;
+  --on-cause-root: #0e0f11;
+  --cause-soft: rgba(255, 255, 255, 0.09);
+  --cause-faint: rgba(255, 255, 255, 0.05);
+
   /* Menus, popovers, the selected segment. */
   --shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-lg: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
@@ -160,6 +168,11 @@
   --info-text: #1d4ed8;
   --link: #15803d;
   --primary-border: rgba(21, 128, 61, 0.35);
+
+  --cause-root: #111418;
+  --on-cause-root: #ffffff;
+  --cause-soft: rgba(17, 20, 24, 0.07);
+  --cause-faint: rgba(17, 20, 24, 0.04);
 
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   --shadow-lg: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);

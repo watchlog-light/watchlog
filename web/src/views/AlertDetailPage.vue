@@ -11,7 +11,7 @@ import {
   UserRound,
 } from '@lucide/vue';
 import type { AlertChart as AlertChartData, AlertDetail, Causes } from '@watchlog/api-types';
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { api, ApiError } from '@/api/client';
@@ -40,7 +40,11 @@ import {
   stateTone,
 } from '@/lib/alerts';
 import { isAnomalyAlert } from '@/lib/anomaly';
-import { causeMarkers } from '@/lib/causes';
+import { stepIcon, stripMarks } from '@/lib/cause-chain';
+import { causeMarkers, likelyOf, possibleOf, say, stepLine } from '@/lib/causes';
+import { sameCauseAlerts, type ProblemsItem } from '@/lib/problems';
+import { CHAIN_ICON } from '@/components/causes/causeIcons';
+import { useProblemsStore } from '@/stores/problems';
 import { formatDateTime, formatWhen } from '@/lib/format';
 import { RANGE_SECONDS, since } from '@/lib/time';
 import type { Tone } from '@/lib/kube';
@@ -51,7 +55,8 @@ import { useUiStore } from '@/stores/ui';
 // One alert (SPEC §4.7): what is wrong in plain words and a link to the object, a chart
 // of the object around the alert (the rule's chart, rule-charts.ts), a timeline of its
 // transitions, the messages sent and the times alerting was not running, and earlier
-// episodes of the same rule and scope.
+// episodes of the same rule and scope. 1.13 (ADR-286): wider, "Same cause: also firing" under
+// the header when other alerts share its cause, and What changed beside the timeline.
 const route = useRoute();
 const ui = useUiStore();
 const canManage = useAuthStore().canManage;
@@ -77,8 +82,10 @@ const NOTE_TONE: Record<string, Tone> = {
 
 interface Step {
   at: string;
-  icon: typeof CircleDot;
+  icon: Component;
   text: string;
+  /** A moment of the probable cause (a release, a kill), in its own words. */
+  cause?: string;
   note?: AlertDetail['notifications'][number];
   gap?: AlertDetail['gaps'][number];
   /** Quiet alerts: who did what (opened from a message, marked expected, silenced). */
@@ -104,18 +111,52 @@ const steps = computed<Step[]>(() => {
   for (const act of (d as { activity?: Activity[] }).activity ?? []) {
     out.push({ at: act.at, icon: UserRound, text: 'activity', activity: act });
   }
+  // The cause's moments (a new release, a kill), where they fall among the alert's own.
+  const c = cause.value;
+  const top = c ? (likelyOf(c) ?? possibleOf(c)[0]) : null;
+  for (const s of top?.chain ?? [])
+    if (s.at)
+      out.push({
+        at: s.at,
+        icon: CHAIN_ICON[stepIcon(s)],
+        text: 'cause',
+        cause: say(tr, stepLine(s)),
+      });
   return out.sort((x, y) => x.at.localeCompare(y.at));
 });
-/** "Oct 31, 2026, 21:42 · 18m ago": the app's date format plus relative time. */
+/** "Oct 31, 2026, 21:42 · 18m ago": the full date of a timeline step, in its title. */
 const when = (iso: string) =>
   `${formatDateTime(iso)} · ${t('alerts.detail.ago', { d: since(iso) })}`;
 
-// The probable cause (ADR-148): its moments (a change, a kill) as lines on the chart.
+// The probable cause (ADR-148): its moments (a change, a kill) as lines on the chart, and in a
+// few words on a state strip ("new release · 23:15").
 const cause = shallowRef<Causes | null>(null);
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
 const causeMarks = computed(() =>
   cause.value ? causeMarkers(cause.value, tr, (iso) => formatWhen(iso)) : [],
+);
+const causeStripMarks = computed(() =>
+  cause.value ? stripMarks(cause.value, tr, (iso) => formatWhen(iso)) : [],
+);
+
+// "Same cause: also firing …": the cluster's problems, merged as the Problems page merges them.
+const problems = useProblemsStore();
+const sameCause = shallowRef<ProblemsItem[]>([]);
+async function loadSameCause(clusterId: string) {
+  try {
+    const res = await problems.load(clusterId);
+    sameCause.value = sameCauseAlerts(res.problems.items, id.value);
+  } catch {
+    sameCause.value = [];
+  }
+}
+watch(
+  () => page.data.value?.alert.cluster.id,
+  (c) => {
+    if (c) void loadSameCause(c);
+  },
+  { immediate: true },
 );
 
 function silenced() {
@@ -165,7 +206,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-4xl flex-col gap-6">
+  <div class="mx-auto flex max-w-[70rem] flex-col gap-6">
     <RouterLink
       :to="{ name: 'alerts' }"
       class="inline-flex items-center gap-1.5 text-13 text-text-muted hover:text-text max-lg:min-h-11"
@@ -277,6 +318,25 @@ onMounted(() => {
         @cancel="silencing = false"
       />
 
+      <!-- Other alerts firing with the same cause on the same subject (ADR-286). -->
+      <p
+        v-if="sameCause.length && page.data.value.alert.state !== 'resolved'"
+        class="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-13 text-text-muted"
+        data-testid="alert-same-cause"
+      >
+        <span>{{ $t('alerts.detail.sameCause') }}</span>
+        <template v-for="(o, i) in sameCause.slice(0, 3)" :key="o.id">
+          <RouterLink
+            :to="{ name: 'alert', params: { id: o.alertId! } }"
+            class="text-link hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+            >{{ o.title }}</RouterLink
+          ><span v-if="i < Math.min(3, sameCause.length) - 1" aria-hidden="true">,</span>
+        </template>
+        <span v-if="sameCause.length > 3">{{
+          $t('alerts.detail.sameCauseMore', { n: sameCause.length - 3 })
+        }}</span>
+      </p>
+
       <!-- Held back under the alert that tells the same story (ADR-229). -->
       <p
         v-if="page.data.value.alert.heldBy && page.data.value.alert.state !== 'resolved'"
@@ -314,6 +374,7 @@ onMounted(() => {
             plain
             :chart="chart.data.value ?? null"
             :extra-markers="causeMarks"
+            :strip-marks="causeStripMarks"
             :severity="page.data.value.alert.severity"
             :loading="chart.loading.value"
             :error="!!chart.error.value"
@@ -322,130 +383,141 @@ onMounted(() => {
         </template>
       </CausePanel>
 
-      <WhatChangedAlertCard
-        v-if="!isAnomalyAlert(page.data.value.alert)"
-        :key="`wc-${page.data.value.alert.id}`"
-        :alert="page.data.value.alert"
-      />
-
       <EgressAlertCard
         v-if="isEgressAlert(page.data.value.alert)"
         :key="page.data.value.alert.id"
         :alert="page.data.value.alert"
       />
 
-      <!-- The timeline and "Ask your AI", quieter (1.12.0): no card, one line each step. -->
-      <section class="flex flex-col gap-2.5 px-2 max-md:px-0" data-testid="alert-timeline-section">
-        <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <h3 class="text-13 font-semibold text-text">{{ $t('alerts.detail.timeline') }}</h3>
-          <p
-            class="ml-auto min-w-0 text-13 break-words text-text-muted max-md:ml-0"
-            data-testid="ask-ai"
-          >
-            {{ $t('causes.panel.tool') }}
-            <code class="font-mono break-all text-text"
-              >explain_alert(id: "{{ page.data.value.alert.id }}")</code
+      <!-- What changed around it and the timeline side by side (1.13); the timeline quieter
+           (1.12.0, ADR-278): no card, one short line each step, the full date in its title. -->
+      <div class="flex flex-wrap items-start gap-x-6 gap-y-5" data-testid="alert-under-panel">
+        <WhatChangedAlertCard
+          v-if="!isAnomalyAlert(page.data.value.alert)"
+          :key="`wc-${page.data.value.alert.id}`"
+          class="min-w-0 flex-[1.3_1_26rem]"
+          :alert="page.data.value.alert"
+        />
+        <section
+          class="flex min-w-0 flex-[1_1_21rem] flex-col gap-2.5 px-2 pt-1 max-md:px-0"
+          data-testid="alert-timeline-section"
+        >
+          <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <h3 class="text-14 font-semibold text-text">{{ $t('alerts.detail.timeline') }}</h3>
+            <p
+              v-if="isAnomalyAlert(page.data.value.alert)"
+              class="ml-auto min-w-0 text-13 break-words text-text-muted max-md:ml-0"
+              data-testid="ask-ai"
             >
-          </p>
-        </div>
-        <ol class="flex flex-col gap-1.5" data-testid="alert-timeline">
-          <!-- Phones: the time next to the icon, what happened below it. -->
-          <li
-            v-for="(s, i) in steps"
-            :key="i"
-            class="flex items-start gap-3 text-13 text-text-muted max-md:flex-wrap max-md:gap-y-0.5"
-          >
-            <component
-              :is="s.icon"
-              class="mt-0.5 size-3.5 shrink-0 text-text-subtle"
-              aria-hidden="true"
-            />
-            <span
-              class="w-56 shrink-0 font-mono text-12 text-text-muted tabular max-md:w-auto max-md:flex-1"
-              :title="formatDateTime(s.at)"
-            >
-              {{ when(s.at) }}
-            </span>
-            <span
-              v-if="s.gap"
-              class="text-text max-md:basis-full max-md:pl-7"
-              data-testid="timeline-gap"
-            >
-              {{
-                s.gap.to
-                  ? $t('alerts.detail.gap', {
-                      from: formatWhen(s.gap.from),
-                      to: formatWhen(s.gap.to),
-                    })
-                  : $t('alerts.detail.gapOpen', { from: formatWhen(s.gap.from) })
-              }}
-            </span>
-            <span
-              v-else-if="s.activity"
-              class="text-text max-md:basis-full max-md:pl-7"
-              data-testid="timeline-activity"
-            >
-              {{
-                $t(`alerts.quiet.activity.${s.activity.kind}`, {
-                  who: s.activity.user?.name ?? $t('alerts.quiet.activity.someone'),
-                })
-              }}
-            </span>
-            <span v-else-if="!s.note" class="text-text max-md:basis-full max-md:pl-7">
-              {{ $t(`alerts.detail.steps.${s.text}`) }}
-              <template v-if="s.text === 'resolved' && resolvedBy">
-                · <span data-testid="resolved-by">{{ resolvedBy }}</span></template
+              {{ $t('causes.panel.tool') }}
+              <code class="font-mono break-all text-text"
+                >explain_alert(id: "{{ page.data.value.alert.id }}")</code
               >
-              <template v-if="s.text === 'resolved' && page.data.value.alert.resolvedAt">
-                ·
+            </p>
+          </div>
+          <ol class="flex flex-col gap-1.5" data-testid="alert-timeline">
+            <!-- Phones: the time next to the icon, what happened below it. -->
+            <li
+              v-for="(s, i) in steps"
+              :key="i"
+              class="flex items-start gap-3 text-13 text-text-muted"
+              :data-step="s.text"
+            >
+              <component
+                :is="s.icon"
+                :class="['mt-0.5 size-3.5 shrink-0', s.cause ? 'text-text' : 'text-text-subtle']"
+                aria-hidden="true"
+              />
+              <span
+                :class="[
+                  'shrink-0 font-mono text-12 tabular',
+                  s.cause ? 'text-text' : 'text-text-muted',
+                ]"
+                :title="when(s.at)"
+              >
+                <time :datetime="s.at">{{ formatWhen(s.at) }}</time>
+              </span>
+              <span
+                v-if="s.cause"
+                class="min-w-0 break-words text-text"
+                data-testid="timeline-cause"
+              >
+                {{ s.cause }}
+              </span>
+              <span v-else-if="s.gap" class="min-w-0 text-text" data-testid="timeline-gap">
                 {{
-                  $t('alerts.detail.after', {
-                    d: duration(
-                      page.data.value.alert.firedAt ?? page.data.value.alert.startedAt,
-                      page.data.value.alert.resolvedAt,
-                    ),
+                  s.gap.to
+                    ? $t('alerts.detail.gap', {
+                        from: formatWhen(s.gap.from),
+                        to: formatWhen(s.gap.to),
+                      })
+                    : $t('alerts.detail.gapOpen', { from: formatWhen(s.gap.from) })
+                }}
+              </span>
+              <span
+                v-else-if="s.activity"
+                class="min-w-0 text-text"
+                data-testid="timeline-activity"
+              >
+                {{
+                  $t(`alerts.quiet.activity.${s.activity.kind}`, {
+                    who: s.activity.user?.name ?? $t('alerts.quiet.activity.someone'),
                   })
                 }}
-              </template>
-            </span>
-            <span
-              v-else
-              class="flex min-w-0 flex-wrap items-center gap-2 text-text max-md:basis-full max-md:pl-7"
-            >
-              {{
-                $t('alerts.detail.message', {
-                  kind: $t(`alerts.kinds.${s.note.kind}`),
-                  channel: s.note.channel?.name ?? $t('alerts.detail.deletedChannel'),
-                })
-              }}
-              <span
-                v-if="s.note.withCause"
-                class="text-12 text-text-muted"
-                data-testid="note-cause"
-                >{{
-                  $t(
-                    s.note.kind === 'resolved'
-                      ? 'alerts.detail.withWasCause'
-                      : 'alerts.detail.withCause',
-                  )
-                }}</span
-              >
-              <TonePill
-                :tone="NOTE_TONE[s.note.status] ?? 'neutral'"
-                :label="$t(`alerts.delivery.${s.note.status}`)"
-              />
-              <span v-if="s.note.error" class="text-12 text-text-muted">{{ s.note.error }}</span>
-            </span>
-          </li>
-        </ol>
-        <p
-          v-if="page.data.value.notifications.length === 0"
-          class="mt-3 text-13 text-text-muted"
-          data-testid="no-messages"
-        >
-          {{ $t('alerts.detail.noMessages') }}
-        </p>
-      </section>
+              </span>
+              <span v-else-if="!s.note" class="min-w-0 text-text">
+                {{ $t(`alerts.detail.steps.${s.text}`) }}
+                <template v-if="s.text === 'resolved' && resolvedBy">
+                  · <span data-testid="resolved-by">{{ resolvedBy }}</span></template
+                >
+                <template v-if="s.text === 'resolved' && page.data.value.alert.resolvedAt">
+                  ·
+                  {{
+                    $t('alerts.detail.after', {
+                      d: duration(
+                        page.data.value.alert.firedAt ?? page.data.value.alert.startedAt,
+                        page.data.value.alert.resolvedAt,
+                      ),
+                    })
+                  }}
+                </template>
+              </span>
+              <span v-else class="flex min-w-0 flex-wrap items-center gap-2 text-text">
+                {{
+                  $t('alerts.detail.message', {
+                    kind: $t(`alerts.kinds.${s.note.kind}`),
+                    channel: s.note.channel?.name ?? $t('alerts.detail.deletedChannel'),
+                  })
+                }}
+                <span
+                  v-if="s.note.withCause"
+                  class="text-12 text-text-muted"
+                  data-testid="note-cause"
+                  >{{
+                    $t(
+                      s.note.kind === 'resolved'
+                        ? 'alerts.detail.withWasCause'
+                        : 'alerts.detail.withCause',
+                    )
+                  }}</span
+                >
+                <TonePill
+                  :tone="NOTE_TONE[s.note.status] ?? 'neutral'"
+                  :label="$t(`alerts.delivery.${s.note.status}`)"
+                />
+                <span v-if="s.note.error" class="text-12 text-text-muted">{{ s.note.error }}</span>
+              </span>
+            </li>
+          </ol>
+          <p
+            v-if="page.data.value.notifications.length === 0"
+            class="mt-3 text-13 text-text-muted"
+            data-testid="no-messages"
+          >
+            {{ $t('alerts.detail.noMessages') }}
+          </p>
+        </section>
+      </div>
 
       <section
         v-if="page.data.value.related?.length"

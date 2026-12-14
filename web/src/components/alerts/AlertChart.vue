@@ -4,6 +4,7 @@ import { Info } from '@lucide/vue';
 import type { AlertChart, AlertChartPanel } from '@watchlog/api-types';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import StateStrip from '@/components/alerts/StateStrip.vue';
 import StateTimeline from '@/components/alerts/StateTimeline.vue';
 import TimeSeriesChart, { type ChartMarker } from '@/components/charts/TimeSeriesChart.vue';
 import SkeletonChart from '@/components/ui/SkeletonChart.vue';
@@ -18,7 +19,9 @@ import { formatValue, type Unit } from '@/lib/units';
 
 // The chart of an alert (alert detail page) or of a rule's latest alert (rule editor
 // preview): one panel per series group the rule defines (rule-charts.ts), with the
-// thresholds the alert had, its markers, the firing period and earlier episodes.
+// thresholds the alert had, its markers, the firing period and earlier episodes. An alert on a
+// state starts with its state strip (1.13, ADR-286); its line charts are shorter and their y
+// axis fits the data and the thresholds rather than starting at 0.
 const props = defineProps<{
   chart: AlertChart | null;
   severity: string;
@@ -28,6 +31,8 @@ const props = defineProps<{
   extraMarkers?: ChartMarker[];
   /** Inside the cause panel's card (1.12.0): no border or background of its own. */
   plain?: boolean;
+  /** The cause's moments in a few words, on a state strip ("new release · 23:15"). */
+  stripMarks?: { ts: number; label: string }[];
 }>();
 const frame = computed(() => (props.plain ? '' : 'rounded-card border border-border bg-surface-1'));
 defineEmits<{ retry: [] }>();
@@ -38,8 +43,11 @@ const span = computed<[number, number]>(() =>
 );
 const own = computed(() => (props.chart ? chartMarkers(props.chart, props.severity, t) : []));
 const markers = computed(() => [...own.value, ...(props.extraMarkers ?? [])]);
+// The markers' words, for the charts that draw them: a state strip alone shows the cause's
+// moments on itself (ADR-286), and the alert's own markers are lines on a chart.
+const drawsMarkers = computed(() => !!props.chart?.panels.some((p) => p.kind !== 'state'));
 const legend = computed(() =>
-  props.chart
+  props.chart && drawsMarkers.value
     ? [
         ...markerLegend(props.chart, own.value, t),
         ...(props.extraMarkers ?? [])
@@ -126,6 +134,8 @@ const changed = computed(() => {
         :window="span"
         :thresholds="panelThresholds(p, t)"
         :plain="plain"
+        :short="plain"
+        fit-limits
         :areas="areas"
         :markers="markers"
         :loading="loading"
@@ -136,6 +146,16 @@ const changed = computed(() => {
         :data-testid="`alert-chart-${p.id}`"
         @retry="$emit('retry')"
       />
+      <section
+        v-else-if="p.kind === 'state'"
+        :class="[frame, plain ? '' : 'p-4']"
+        :data-testid="`alert-chart-${p.id}`"
+      >
+        <StateStrip v-if="p.rows.length" :panel="p" :window="chart!.window" :marks="stripMarks" />
+        <p v-else class="py-6 text-center text-13 text-text-subtle">
+          {{ $t('alerts.chart.empty') }}
+        </p>
+      </section>
       <section
         v-else
         :class="['flex flex-col gap-3', frame, plain ? '' : 'p-4']"

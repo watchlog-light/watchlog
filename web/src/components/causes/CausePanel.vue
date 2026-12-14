@@ -26,6 +26,7 @@ import {
   causeLine,
   causesText,
   headlineLine,
+  headlineParts,
   likelyOf,
   logsLink,
   mcpTool,
@@ -40,13 +41,14 @@ import CauseChain from './CauseChain.vue';
 import CauseCheckStrip from './CauseCheckStrip.vue';
 import { CHAIN_ICON } from './causeIcons';
 
-// The probable-cause panel (ADR-146 to ADR-148; laid out again in 1.12.0, ADR-278): GET /causes
-// for one subject. The sentence is the headline, large and bold; the evidence chain is a row
-// of circles joined by lines (symptom first, where it starts last; possible causes side by
-// side; with no clear cause, the checks); the `chart` slot (the alert's chart) sits under the
-// chain; "What we checked" is always in view as a strip of status icons, with the full list a
-// click away; the footer names the MCP tool that gives the same answer. Every sentence is a
-// code with facts, worded through en.json (ADR-147). `compact` is the service-map edge
+// The probable-cause panel (ADR-146 to ADR-148; laid out again in 1.12.0, ADR-278, and 1.13,
+// ADR-286): GET /causes for one subject. The sentence is the headline, large and bold, the
+// cause's own words in it underlined in green; the evidence chain is a compact row of circles
+// joined by short lines (symptom first, where it starts last; possible causes side by side;
+// with no clear cause, the checks); the `chart` slot (the alert's chart or state strip) sits
+// under the chain, past a rule; "What we checked" is one row of status icons, with the full
+// list a click away and the MCP tool that gives the same answer at its end. Every sentence is
+// a code with facts, worded through en.json (ADR-147). `compact` is the service-map edge
 // panel's form: the sentence and a short list of the steps. `quiet` hides the panel on an
 // object with nothing to explain (a healthy pod).
 const props = defineProps<{
@@ -61,7 +63,7 @@ const props = defineProps<{
   severity?: 'critical' | 'warning';
 }>();
 const emit = defineEmits<{ answer: [a: Causes | null] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
 
@@ -77,6 +79,20 @@ const state = computed(() => (a.value ? panelState(a.value) : null));
 const top = computed(() => (a.value ? likelyOf(a.value) : null));
 const time = (iso: string) => formatWhen(iso);
 const chain = computed(() => (a.value ? answerChain(a.value, time) : { nodes: [], links: [] }));
+/** The headline, and its cause's own words to underline when the sentence has them. */
+const headline = computed(() => (a.value ? say(tr, headlineLine(a.value)) : ''));
+const parts = computed(() =>
+  a.value && (state.value === 'likely' || state.value === 'was')
+    ? headlineParts(tr, (k) => te(k), a.value)
+    : null,
+);
+/** The title's icon: green for a likely cause, amber for leads, neutral otherwise. */
+const ICON_TONE = {
+  likely: 'text-link',
+  was: 'text-link',
+  possible: 'text-warning-text',
+  none: 'text-text-muted',
+};
 /** Beside a likely cause, the weaker ones: "Also possible", one quiet line each. */
 const also = computed(() =>
   top.value && a.value
@@ -179,7 +195,11 @@ const BUTTON =
         compact ? 'px-3.5 pt-3.5' : 'px-4 pt-4 @xl:px-8 @xl:pt-7',
       ]"
     >
-      <Route class="size-4.5 shrink-0 text-info-text" aria-hidden="true" />
+      <Route
+        :class="['size-4.5 shrink-0', ICON_TONE[state ?? 'likely']]"
+        aria-hidden="true"
+        data-testid="cause-icon"
+      />
       <h2 :id="`cause-title-${subject}`" class="text-14 font-semibold text-text">
         {{ $t(`causes.panel.title.${state ?? 'likely'}`) }}
       </h2>
@@ -305,7 +325,15 @@ const BUTTON =
           ]"
           data-testid="cause-headline"
         >
-          {{ say(tr, headlineLine(a)) }}
+          <template v-if="parts"
+            >{{ parts[0]
+            }}<span
+              class="underline decoration-primary decoration-[3px] underline-offset-[7px]"
+              data-testid="cause-key"
+              >{{ parts[1] }}</span
+            >{{ parts[2] }}</template
+          >
+          <template v-else>{{ headline }}</template>
         </p>
 
         <!-- Compact: the likely cause's steps as a short list. -->
@@ -320,7 +348,7 @@ const BUTTON =
             :key="i"
             :class="[
               'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-13 leading-snug',
-              i === top.chain.length - 1 ? 'text-info-text' : 'text-text',
+              i === top.chain.length - 1 ? 'font-medium text-text' : 'text-text',
             ]"
             data-testid="cause-step"
           >
@@ -383,7 +411,13 @@ const BUTTON =
           </ul>
         </div>
 
-        <slot v-if="!compact" name="chart" />
+        <div
+          v-if="!compact && $slots.chart"
+          class="border-t border-border pt-5"
+          data-testid="cause-chart"
+        >
+          <slot name="chart" />
+        </div>
 
         <p
           v-if="a.resolvedAt"
@@ -409,6 +443,7 @@ const BUTTON =
           :checks="checks"
           :open="state === 'none'"
           :resolved="state === 'was'"
+          :tool="mcpTool(subject)"
         />
       </div>
 
@@ -418,7 +453,7 @@ const BUTTON =
         data-testid="cause-footer"
       >
         <span>{{ $t('causes.panel.footer') }}</span>
-        <span class="ml-auto"
+        <span v-if="!checks.length" class="ml-auto"
           >{{ $t('causes.panel.tool') }}
           <code class="font-mono text-text">{{ mcpTool(subject) }}</code></span
         >

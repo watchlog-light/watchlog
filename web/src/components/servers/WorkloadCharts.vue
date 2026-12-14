@@ -77,7 +77,8 @@ const markers = computed<ChartMarker[]>(() =>
   props.releases.map((ts) => ({
     ts,
     label: t('servers.workload.charts.release'),
-    colorToken: '--info',
+    // Neutral, as the cause panel's markers (ADR-286): a release is often the likely cause.
+    colorToken: '--text',
   })),
 );
 

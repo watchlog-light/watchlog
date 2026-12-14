@@ -316,3 +316,36 @@ export function problemChain(p: ProblemCause, format: (iso: string) => string): 
   }
   return { nodes: [symptom], links: [] };
 }
+
+const STRIP_MARK = new Set<ChainIcon>(['release', 'change', 'memory', 'restart', 'image', 'scale']);
+
+/**
+ * The cause's moments on a state strip (ADR-286): each step of the likely cause (else the
+ * first lead) that happened at a moment, in a few words: "new release · 23:15". Where it
+ * starts comes first; a second moment of the same kind (two restarts) is left out.
+ */
+export function stripMarks(
+  a: Causes,
+  t: (key: string, values?: Record<string, unknown>) => string,
+  format: (iso: string) => string,
+): { ts: number; label: string }[] {
+  const top = likelyOf(a) ?? possibleOf(a)[0];
+  if (!top) return [];
+  const seen = new Set<string>();
+  return [...top.chain]
+    .reverse()
+    .filter((s): s is CauseStep & { at: string } => !!s.at)
+    .flatMap((s) => {
+      const icon = stepIcon(s);
+      const kind = STRIP_MARK.has(icon) ? icon : 'default';
+      if (seen.has(kind)) return [];
+      seen.add(kind);
+      const what = t(`causes.panel.strip.mark.${kind}`);
+      return [
+        {
+          ts: Math.floor(Date.parse(s.at) / 1000),
+          label: t('causes.panel.strip.markAt', { what, at: format(s.at) }),
+        },
+      ];
+    });
+}

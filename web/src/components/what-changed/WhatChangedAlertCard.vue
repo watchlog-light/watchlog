@@ -83,9 +83,9 @@ onMounted(() => {
     class="flex min-h-11 items-center gap-3 rounded-card border border-border bg-surface-1 px-4.5 py-3 text-13 text-text-muted hover:border-border-strong hover:text-text max-md:px-4"
     data-testid="wc-card-locked"
   >
-    <Lock class="size-4 shrink-0 text-info-text" aria-hidden="true" />
+    <Lock class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
     <span class="min-w-0 flex-1">{{ $t('whatChanged.card.locked') }}</span>
-    <span class="font-semibold text-info-text">{{ $t('whatChanged.pro') }}</span>
+    <span class="font-semibold text-link">{{ $t('whatChanged.pro') }}</span>
   </RouterLink>
 
   <!-- The learning week: one line with the ready date. -->
@@ -115,14 +115,15 @@ onMounted(() => {
     aria-labelledby="wc-card-title"
     data-testid="wc-card"
   >
-    <div
-      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-12 tracking-widest uppercase"
-    >
-      <h3 id="wc-card-title" class="font-medium text-text">{{ $t('whatChanged.card.title') }}</h3>
+    <!-- A heading like the Timeline's beside it (1.13, ADR-286). -->
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h3 id="wc-card-title" class="text-14 font-semibold text-text">
+        {{ $t('whatChanged.card.title') }}
+      </h3>
       <RouterLink
         v-if="a"
         :to="link"
-        class="inline-flex min-h-6 items-center gap-1 text-text-subtle hover:text-text max-lg:min-h-11"
+        class="inline-flex min-h-6 items-center gap-1 text-13 text-text-muted hover:text-text max-lg:min-h-11"
         data-testid="wc-card-link"
       >
         {{ $t('whatChanged.card.open', { n: a.total }, a.total) }}

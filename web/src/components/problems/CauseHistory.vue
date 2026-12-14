@@ -69,7 +69,7 @@ const PLACEHOLDER = [0, 1, 2];
       </h2>
       <span
         v-if="view.state === 'community' || locked"
-        class="rounded-full border border-info/50 px-2 py-px text-12 font-medium text-info-text"
+        class="rounded-full bg-primary-soft px-2 py-px text-12 font-medium text-link"
         >{{ $t('nav.pro') }}</span
       >
       <span class="text-13 text-text-muted">{{
@@ -97,7 +97,7 @@ const PLACEHOLDER = [0, 1, 2];
           data-testid="cause-history-row"
         >
           <span
-            class="flex size-10 items-center justify-center rounded-full bg-info text-bg"
+            class="flex size-10 items-center justify-center rounded-full bg-cause-soft text-text"
             aria-hidden="true"
           >
             <component :is="CHAIN_ICON[ruleIcon(c.rule)]" class="size-4.5" :stroke-width="1.8" />
@@ -128,7 +128,7 @@ const PLACEHOLDER = [0, 1, 2];
             <span
               v-for="(x, i) in timelineDots(c.times, now, days)"
               :key="i"
-              class="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-info"
+              class="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text"
               :style="{ left: `${x * 100}%` }"
             />
           </div>
@@ -148,7 +148,7 @@ const PLACEHOLDER = [0, 1, 2];
           :key="i"
           class="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 px-4 py-4 md:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,22rem)] md:px-8"
         >
-          <span class="size-10 rounded-full bg-info/50" />
+          <span class="size-10 rounded-full bg-cause-soft" />
           <span class="flex flex-col gap-2">
             <span class="h-3 w-3/5 rounded-full bg-surface-3" />
             <span class="h-2.5 w-2/5 rounded-full bg-surface-3" />
@@ -158,7 +158,7 @@ const PLACEHOLDER = [0, 1, 2];
             <span
               v-for="x in [12 + i * 9, 44 - i * 5, 71 + i * 4]"
               :key="x"
-              class="absolute top-1/2 size-2.5 -translate-y-1/2 rounded-full bg-info/60"
+              class="absolute top-1/2 size-2.5 -translate-y-1/2 rounded-full bg-text-muted"
               :style="{ left: `${x}%` }"
             />
           </span>

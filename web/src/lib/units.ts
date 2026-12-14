@@ -69,6 +69,18 @@ export function formatDuration(seconds: number): string {
   return h && h < 24 ? `${d} d ${h} h` : `${h === 24 ? d + 1 : d} d`;
 }
 
+/**
+ * An axis tick: the value as formatValue writes it, with more decimals when the ticks are
+ * closer than its two (a crash-looping pod's CPU at 0.0005 cores reads "0.0005", not "0.00").
+ */
+export function formatTick(v: number, unit: Unit, interval: number): string {
+  if ((unit === 'cores' || unit === 'load') && interval > 0 && interval < 0.01 && v !== 0) {
+    const decimals = Math.min(6, Math.ceil(-Math.log10(interval)));
+    return Number(v.toFixed(decimals)).toString();
+  }
+  return formatValue(v, unit);
+}
+
 export function formatValue(v: number | null | undefined, unit: Unit): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';
   switch (unit) {

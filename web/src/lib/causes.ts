@@ -59,6 +59,31 @@ export function headlineLine(a: Pick<Causes, 'headline'>): Line {
   return line(`causes.headline.${a.headline.code}`, a.headline.facts);
 }
 
+/**
+ * The headline in three parts, the cause's own words in the middle (ADR-286): `causes.key.<code>`
+ * worded with the headline's values and found in the sentence, which the panel underlines. Null
+ * when the code has no such words or a translation doesn't contain them: the sentence stays
+ * whole. The headlines themselves are unchanged (the notifications send them too, ADR-157).
+ */
+export function headlineParts(
+  t: Translate,
+  has: (key: string) => boolean,
+  a: Pick<Causes, 'headline'>,
+  line: Line = headlineLine(a),
+): [string, string, string] | null {
+  const key = `causes.key.${a.headline.code}`;
+  if (!has(key)) return null;
+  const phrase = line.plural === undefined ? t(key, line.values) : t(key, line.values, line.plural);
+  return splitPhrase(say(t, line), phrase);
+}
+
+/** A sentence cut around its key phrase: before, the phrase, after; null when it isn't there. */
+export function splitPhrase(text: string, phrase: string): [string, string, string] | null {
+  const at = phrase ? text.indexOf(phrase) : -1;
+  if (at < 0) return null;
+  return [text.slice(0, at), phrase, text.slice(at + phrase.length)];
+}
+
 /** A cause in one line (the rules' own codes). */
 export function causeLine(c: Pick<Cause, 'code' | 'facts'>): Line {
   return line(`causes.cause.${c.code}`, c.facts);
@@ -308,7 +333,8 @@ export function causeMarkers(
         what: say(t, stepLine(s)).replace(/\.$/, ''),
         at: format(s.at),
       }),
-      colorToken: '--info',
+      // Neutral (ADR-286): a cause's moment is evidence, not a status.
+      colorToken: '--text',
     }));
 }
 

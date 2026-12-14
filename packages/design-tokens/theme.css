@@ -32,6 +32,11 @@
   --color-info-text: var(--info-text);
   --color-link: var(--link);
   --color-primary-border: var(--primary-border);
+  /* Probable cause (ADR-286). */
+  --color-cause-root: var(--cause-root);
+  --color-on-cause-root: var(--on-cause-root);
+  --color-cause-soft: var(--cause-soft);
+  --color-cause-faint: var(--cause-faint);
   /* The application page (1.6, ADR-252): bg-page-panel, text-page-muted … */
   --color-page-bg: var(--page-bg);
   --color-page-panel: var(--page-panel);

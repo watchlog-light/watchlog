@@ -56,16 +56,16 @@ export const CHAIN_ICON: Record<ChainIcon, Component> = {
 };
 
 /**
- * A check's small round status icon: explains it (info, the cause's own icon), a lead
- * (warning), fine (ok), couldn't run or doesn't apply (neutral).
+ * A check's small round status icon: explains it (neutral, the cause's own icon: ADR-286),
+ * a lead (warning), fine (ok), couldn't run or doesn't apply (faint).
  */
 export const CHECK_STATUS: Record<
   CauseCheck['result'],
   { icon: Component; circle: string; icon_: string }
 > = {
-  explains: { icon: Route, circle: 'border border-info/60 bg-info/15', icon_: 'text-info-text' },
+  explains: { icon: Route, circle: 'bg-cause-soft', icon_: 'text-text' },
   possible: { icon: TriangleAlert, circle: 'bg-warning/15', icon_: 'text-warning-text' },
   ok: { icon: Check, circle: 'bg-ok/10', icon_: 'text-ok-text' },
-  not_run: { icon: CircleHelp, circle: 'bg-surface-3', icon_: 'text-text-muted' },
-  not_applicable: { icon: Minus, circle: 'bg-surface-3', icon_: 'text-text-subtle' },
+  not_run: { icon: CircleHelp, circle: 'bg-cause-faint', icon_: 'text-text-muted' },
+  not_applicable: { icon: Minus, circle: 'bg-cause-faint', icon_: 'text-text-subtle' },
 };

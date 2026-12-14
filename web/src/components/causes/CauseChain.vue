@@ -10,10 +10,11 @@ import CauseObjectLogo from './CauseObjectLogo.vue';
 import { CHAIN_ICON } from './causeIcons';
 
 // A probable cause as circles joined by lines (1.12.0, ADR-278), symptom first, where it
-// starts last, with the connector words on the lines. `lg` is the panel's: a row from md up,
-// a vertical list below it (nothing scrolls sideways at 320 px). `sm` is a Problems row's and
-// Needs attention's: always a row of small circles, without links. One ordered list, with a
-// step label for screen readers on each circle.
+// starts last, with the connector words on the lines. `lg` is the panel's: a compact row of
+// 76 px circles and short lines from @2xl up (1.13, ADR-286), a vertical list below it
+// (nothing scrolls sideways at 320 px). `sm` is Needs attention's: always a row of small
+// circles, without links. One ordered list, with a step label for screen readers on each
+// circle. Where it starts is neutral, filled with the text colour: never a status colour.
 const props = withDefaults(
   defineProps<{
     chain: Chain;
@@ -36,14 +37,14 @@ const likely = computed(() => props.chain.nodes.some((n) => n.root));
 const CIRCLE: Record<ChainNode['tone'], string> = {
   symptom: '',
   middle: 'border-2 border-dashed border-border-strong',
-  root: 'bg-info',
+  root: 'bg-cause-root',
   possible: 'border-2 border-dashed border-warning/70',
   checks: 'border border-border-strong bg-surface-2',
 };
 const ICON: Record<ChainNode['tone'], string> = {
   symptom: '',
   middle: 'text-text-muted',
-  root: 'text-bg',
+  root: 'text-on-cause-root',
   possible: 'text-warning-text',
   checks: 'text-text-muted',
 };
@@ -60,7 +61,7 @@ const icon = (n: ChainNode) =>
       : 'text-critical-text'
     : ICON[n.tone];
 
-/** The line's look: dashed critical, into info, dashed warning, plain. */
+/** The line's look: dashed critical, into where it starts, dashed warning, plain. */
 const LINE: Record<ChainLink['kind'], string> = {
   failing: 'border-dashed border-critical/80',
   possible: 'border-dashed border-warning/70',
@@ -79,15 +80,6 @@ function label(n: ChainNode, i: number): string {
   if (n.tone === 'checks') return t('causes.panel.checks');
   return t('causes.chain.symptom');
 }
-/**
- * How wide the row may grow: a circle's column and at most 18rem of line each, so a short
- * chain doesn't stretch its lines across a wide card.
- */
-const rowMax = computed(() => {
-  const drawn = props.chain.links.filter((l) => l.kind !== 'none').length;
-  const gaps = props.chain.links.length - drawn;
-  return `${props.chain.nodes.length * 13 + drawn * 18 + gaps}rem`;
-});
 const link = (n: ChainNode) =>
   lg.value && n.object ? objectLink(n.object, props.clusterId) : undefined;
 </script>
@@ -97,11 +89,12 @@ const link = (n: ChainNode) =>
     <ol
       :class="[
         'flex',
-        lg ? 'flex-col @2xl:flex-row @2xl:items-start @2xl:px-2 @2xl:pt-7' : 'flex-row items-start',
+        lg
+          ? 'flex-col @2xl:mx-auto @2xl:w-fit @2xl:max-w-full @2xl:flex-row @2xl:items-start @2xl:pt-1'
+          : 'flex-row items-start',
         muted ? 'opacity-70' : '',
       ]"
       :aria-label="$t('causes.panel.chain')"
-      :style="lg ? { maxWidth: rowMax } : undefined"
       :data-size="size"
       data-testid="cause-chain"
     >
@@ -114,7 +107,7 @@ const link = (n: ChainNode) =>
             : 'flex items-start',
           i < chain.links.length && chain.links[i]!.kind !== 'none'
             ? lg
-              ? '@2xl:min-w-0 @2xl:flex-1'
+              ? '@2xl:min-w-0'
               : 'min-w-0 flex-1'
             : lg
               ? '@2xl:mr-4 @2xl:min-w-0 @2xl:shrink @2xl:last:mr-0'
@@ -127,7 +120,7 @@ const link = (n: ChainNode) =>
         <div
           :class="
             lg
-              ? 'contents @2xl:flex @2xl:w-44 @2xl:min-w-0 @2xl:shrink @4xl:w-52 @2xl:flex-col @2xl:items-center @2xl:gap-1.5 @2xl:text-center'
+              ? 'contents @2xl:flex @2xl:w-40 @2xl:min-w-0 @2xl:shrink @4xl:w-44 @2xl:flex-col @2xl:items-center @2xl:gap-1 @2xl:text-center'
               : [
                   'flex shrink-0 flex-col items-center gap-1 text-center',
                   chain.nodes.length > 2 ? 'w-20 @sm:w-28 @md:w-32' : 'w-28 @md:w-36',
@@ -143,7 +136,7 @@ const link = (n: ChainNode) =>
             <span
               :class="[
                 'flex shrink-0 items-center justify-center rounded-full',
-                lg ? 'size-14 @2xl:size-28' : 'size-11 @sm:size-13',
+                lg ? 'size-14 @2xl:size-19' : 'size-11 @sm:size-13',
                 circle(n),
               ]"
               data-testid="cause-circle"
@@ -151,7 +144,7 @@ const link = (n: ChainNode) =>
             >
               <component
                 :is="CHAIN_ICON[n.icon]"
-                :class="[lg ? 'size-6 @2xl:size-10' : 'size-4.5 @sm:size-5', icon(n)]"
+                :class="[lg ? 'size-6 @2xl:size-7.5' : 'size-4.5 @sm:size-5', icon(n)]"
                 :stroke-width="1.8"
               />
             </span>
@@ -168,7 +161,7 @@ const link = (n: ChainNode) =>
           <div
             :class="
               lg
-                ? 'flex min-w-0 flex-col gap-1 pb-3 @2xl:mt-3 @2xl:items-center @2xl:pb-0'
+                ? 'flex min-w-0 flex-col gap-1 pb-3 @2xl:mt-2.5 @2xl:items-center @2xl:pb-0'
                 : 'flex w-full min-w-0 flex-col items-center gap-0.5 wrap-anywhere'
             "
           >
@@ -177,7 +170,7 @@ const link = (n: ChainNode) =>
               :class="[
                 'min-w-0 font-semibold break-words text-text',
                 n.nameSans ? '' : 'font-mono',
-                lg ? 'text-14' : 'max-w-full text-12',
+                lg ? 'text-13' : 'max-w-full text-12',
               ]"
               data-testid="cause-name"
             >
@@ -205,16 +198,12 @@ const link = (n: ChainNode) =>
             >
             <span
               v-if="n.time"
-              :class="[
-                'font-mono tabular',
-                lg ? 'text-12 text-text-muted' : 'text-12',
-                !lg && n.root ? 'text-info-text' : 'text-text-muted',
-              ]"
+              :class="['font-mono text-12 tabular', n.root ? 'text-text' : 'text-text-muted']"
               >{{ text(n.time) }}</span
             >
             <span
               v-if="n.root && lg"
-              class="inline-flex w-fit items-center rounded-full bg-info/15 px-2.5 py-0.5 text-12 font-semibold text-info-text"
+              class="inline-flex w-fit items-center rounded-full bg-cause-soft px-2.5 py-0.5 text-12 font-semibold text-text"
               data-testid="cause-root"
               >{{ $t('causes.panel.root') }}</span
             >
@@ -233,7 +222,7 @@ const link = (n: ChainNode) =>
           v-if="i < chain.links.length && chain.links[i]!.kind !== 'none'"
           :class="
             lg
-              ? 'contents @2xl:relative @2xl:mt-[55px] @2xl:block @2xl:h-0.5 @2xl:min-w-12 @2xl:flex-1'
+              ? 'contents @2xl:relative @2xl:mt-[37px] @2xl:block @2xl:h-0.5 @2xl:w-18 @2xl:flex-none'
               : 'relative mx-1 mt-[21px] h-0.5 min-w-4 flex-1 @sm:mt-[25px]'
           "
           data-testid="cause-line"
@@ -258,7 +247,7 @@ const link = (n: ChainNode) =>
               ]"
             >
               <span class="flex-1 bg-border-strong" />
-              <span class="flex-1 bg-info" />
+              <span class="flex-1 bg-cause-root" />
             </span>
             <span
               v-else
@@ -280,9 +269,14 @@ const link = (n: ChainNode) =>
               <X :class="[lg ? 'size-3.5' : 'size-3', 'text-critical-text']" />
             </span>
           </span>
+          <!-- Above the line, on one line ("consumed by" is wider than the short line), and higher
+               over a failing one, clear of its ✕. -->
           <span
             v-if="lg && chain.links[i]!.word"
-            class="self-center py-2 font-mono text-11 font-medium tracking-wider text-text-muted uppercase @2xl:absolute @2xl:inset-x-0 @2xl:-top-6.5 @2xl:py-0 @2xl:text-center"
+            :class="[
+              'self-center py-2 font-mono text-11 font-medium tracking-wider text-text-muted uppercase @2xl:absolute @2xl:left-1/2 @2xl:-translate-x-1/2 @2xl:py-0 @2xl:whitespace-nowrap',
+              chain.links[i]!.kind === 'failing' ? '@2xl:-top-8' : '@2xl:-top-5.5',
+            ]"
             data-testid="cause-hop"
             >{{ $t(chain.links[i]!.word!) }}</span
           >

@@ -28,7 +28,7 @@ const summary = computed(() =>
 );
 
 const CHECK_ICON: Record<CauseCheck['result'], { icon: typeof Check; class: string }> = {
-  explains: { icon: CircleCheck, class: 'text-info-text' },
+  explains: { icon: CircleCheck, class: 'text-text' },
   ok: { icon: Check, class: 'text-ok-text' },
   possible: { icon: CircleAlert, class: 'text-warning-text' },
   not_run: { icon: CircleHelp, class: 'text-text-muted' },

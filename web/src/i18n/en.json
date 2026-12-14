@@ -1189,7 +1189,9 @@
       "heldBy": "Held back: it tells the same story as another alert that is open, so it sends no message of its own. It speaks if it outlasts that one:",
       "heldByLink": "open that alert",
       "related": "Held back under this alert",
-      "relatedHint": "They tell the same story, so they send no message while this one is open."
+      "relatedHint": "They tell the same story, so they send no message while this one is open.",
+      "sameCause": "Same cause: also firing",
+      "sameCauseMore": "and {n} more"
     },
     "kinds": {
       "firing": "Firing",
@@ -1395,7 +1397,8 @@
         "health": "Health checks",
         "samples": "Samples received per minute",
         "connections": "Connections per minute to the destination",
-        "sent": "Bytes sent per minute to the destination"
+        "sent": "Bytes sent per minute to the destination",
+        "state": "State"
       },
       "threshold": {
         "warning": "Warning {value}",
@@ -2322,11 +2325,11 @@
     "group": {
       "likely": {
         "title": "Knows why",
-        "description": "one cause, with a complete chain of evidence"
+        "description": "one cause each, with the evidence beside it"
       },
       "possible": {
         "title": "Leads to check",
-        "description": "causes as strong as each other"
+        "description": "a possible cause, not confirmed"
       },
       "none": {
         "title": "No clear cause",
@@ -2353,7 +2356,18 @@
       "lockedLead": "Pro keeps every problem with its cause for {days} days, so you can tell a one-off from a pattern.",
       "upgrade": "Upgrade to Pro",
       "compare": "Compare plans"
-    }
+    },
+    "row": {
+      "merged": "{n} alerts, one cause",
+      "mergedLabel": "Also firing with the same cause: {list}",
+      "possibly": "possibly {name}",
+      "possiblyMore": "possibly {name}, and 1 more | possibly {name}, and {n} more",
+      "moreLeads": "1 more lead | {n} more leads",
+      "checked": "{n} check, none explains it | {n} checks, none explains it",
+      "fullName": "Full name: {name}"
+    },
+    "showMore": "Show {n} more",
+    "showFewer": "Show fewer"
   },
   "heat": {
     "cell": "{name} · CPU {cpu} cores, {pct} of its {req} request",
@@ -4180,7 +4194,32 @@
       "showChecks": "Show what each found",
       "hideChecks": "Hide what each found",
       "openLogs": "Open its logs",
-      "askToggle": "Show how to ask your AI about this"
+      "askToggle": "Show how to ask your AI about this",
+      "strip": {
+        "title": "{name}, last {d}",
+        "titleHour": "{name}, last hour",
+        "titleSince": "{name}, {from}–{to}",
+        "running": "Running {d}",
+        "failed": "Failed {d}",
+        "starting": "Starting {d}",
+        "stopped": "Stopped {d}",
+        "restarts": "1 restart | {n} restarts",
+        "failedRestarts": "Failed {d}, {restarts}",
+        "label": "{name}: {summary}",
+        "now": "now",
+        "noData": "No data in this window",
+        "mark": {
+          "release": "new release",
+          "change": "change",
+          "memory": "OOM kill",
+          "restart": "restart",
+          "image": "image change",
+          "scale": "scaled",
+          "default": "cause"
+        },
+        "markAt": "{what} · {at}",
+        "legend": "Running, failed and restarts of {name}"
+      }
     },
     "chain": {
       "checks": "{n} check | {n} checks",
@@ -4211,6 +4250,159 @@
       "root": " — where it starts",
       "possible": "Possible: {name}: {cause}",
       "footer": "From WatchLog: fixed rules over collected data. The same facts give the same answer."
+    },
+    "chip": {
+      "because": "because",
+      "self": {
+        "memory": "out of memory at {limit}",
+        "memory_nolimit": "out of memory",
+        "restart": "exits with code {exitCode}",
+        "restart_nocode": "keeps restarting",
+        "release": "its last change",
+        "change": "a change to it",
+        "image": "its image can't be pulled",
+        "node": "the node or host under it",
+        "cpu": "CPU-throttled at its limit",
+        "job": "its run failed",
+        "certificate": "a bad certificate",
+        "network": "the network under it",
+        "dns": "a name that doesn't exist",
+        "scale": "scaled {from} → {to}",
+        "connection": "its calls fail",
+        "slow": "its calls are slow"
+      },
+      "other": {
+        "memory": "{root} is OOM-killed at {limit}",
+        "memory_nolimit": "{root} is OOM-killed",
+        "restart": "{root} exits with code {exitCode}",
+        "restart_nocode": "{root} keeps restarting",
+        "release": "{root}'s last change",
+        "change": "a change to {root}",
+        "image": "{root} can't pull its image",
+        "node": "{root} under it",
+        "cpu": "{root} is CPU-throttled",
+        "job": "{root}'s run failed",
+        "certificate": "{root}'s certificate",
+        "network": "{root}",
+        "dns": "{root}'s lookups fail",
+        "scale": "{root} scaled {from} → {to}",
+        "connection": "{root} fails",
+        "slow": "{root} is slow",
+        "default": "{root}"
+      },
+      "step": {
+        "holds_lock": "{root} holds the lock",
+        "sends_collscan": "{root} sends the scans",
+        "holds_connections": "{root} holds the connections",
+        "consumer_ended": "{root} ended",
+        "group_member_ended": "{root} ended"
+      },
+      "rule": {
+        "oom_limit": "out of memory",
+        "crash_exit": "it keeps exiting",
+        "bad_change": "its last change",
+        "image_pull": "its image can't be pulled",
+        "unschedulable": "no node can take it",
+        "job_failed": "its run failed",
+        "change_before_egress": "a recent change",
+        "node_or_host": "the node or host under it",
+        "cpu_throttled": "its CPU limit",
+        "dependency_down": "{root} is down",
+        "connection_refused": "nothing accepts its connections",
+        "dns_nxdomain": "a name that doesn't exist",
+        "application_finding": "{root}",
+        "server_oom": "out of memory",
+        "certificate_bad": "a bad certificate",
+        "network_port_down": "a switch port went down",
+        "network_device_rebooted": "a switch rebooted",
+        "network_uplink_errors": "an uplink dropping packets",
+        "other": "{root}"
+      }
+    },
+    "key": {
+      "oom_limit": "its {limit} memory limit",
+      "oom_limit_restarts": "its {limit} memory limit",
+      "oom_limit_last": "its {limit} memory limit",
+      "server_oom": "no memory limit of its own",
+      "crash_exit": "exiting with code {exitCode}",
+      "crash_exit_every": "exits with code {exitCode}",
+      "crash_exit_once": "exited with code {exitCode}",
+      "bad_change_crash": "its last change",
+      "bad_change_oom": "its last change",
+      "bad_change": "its last change",
+      "image_pull": "can't pull its image {image}",
+      "image_pull_change": "can't pull {image}",
+      "unschedulable_cpu": "no node has that much free",
+      "unschedulable_memory": "no node has that much free",
+      "unschedulable_resource": "no node has enough {resource} free",
+      "unschedulable_selector": "no node matches its node selector or affinity",
+      "unschedulable_taint": "taints it doesn't tolerate",
+      "unschedulable_cordoned": "cordoned",
+      "job_failed_exit": "exited with code {exitCode}",
+      "network_port_down": "the switch port of {host} went down",
+      "network_device_rebooted": "rebooted",
+      "network_uplink_errors": "dropping packets",
+      "change_before_egress_image": "changed to image {image}",
+      "change_before_egress_rollout": "rolled out revision {to}",
+      "change_before_egress_recreate": "re-created from {image}",
+      "change_before_egress_compose": "was brought up",
+      "node_or_host_held_cordoned": "is cordoned and takes no new pods",
+      "node_or_host_held_not_ready": "isn't Ready",
+      "node_or_host_held_pressure": "is under {condition}",
+      "node_or_host_not_ready": "isn't Ready ({status})",
+      "node_or_host_evicted": "ran low on {resource}",
+      "node_or_host_evicted_node": "ran low on {resource}",
+      "node_or_host_oom_no_limit": "node {node} runs out of memory",
+      "node_or_host_oom_pressure": "node {node} is short of memory",
+      "node_or_host_pressure": "under {condition}",
+      "node_or_host_node_restarted": "node {node} restarted",
+      "node_or_host_host_restarted": "host {host} restarted",
+      "node_or_host_docker_restarted": "Docker on host {host} restarted",
+      "node_or_host_never": "has never reported",
+      "node_or_host_oom_host": "host {host} runs out of memory",
+      "node_or_host_oom_host_full": "host {host} is nearly out of memory",
+      "node_or_host_host_disk": "whose disk is {pct}% full",
+      "node_or_host_host_memory": "whose memory is {pct}% used",
+      "cpu_throttled": "its {cpuLimit} CPU limit",
+      "cpu_throttled_share": "its CPU limit",
+      "dependency_down": "{target} is down",
+      "dependency_down_scaled": "{target} was scaled to 0",
+      "dependency_down_oom": "{target} is down",
+      "dependency_down_crash": "{target} is down",
+      "dependency_down_change": "{target} is down since its last change",
+      "dependency_down_pull": "{target} is down",
+      "dependency_down_stopped": "{target} was stopped",
+      "dependency_down_node": "{target} is down",
+      "dependency_down_host": "{target} is down",
+      "certificate_expired": "its certificate for {cert} expired",
+      "certificate_mismatch": "doesn't cover {asked}",
+      "scheduled_job_failed": "whose last run failed",
+      "scheduled_job_failed_exit": "whose last run failed",
+      "connection_refused": "nothing accepts connections on that port",
+      "connection_refused_noport": "nothing accepts them",
+      "dns_nxdomain": "a name it looks up doesn't exist",
+      "dns_nxdomain_change": "since its last change",
+      "bad_change_slow": "{target}'s last change",
+      "bad_change_errors": "{target}'s last change",
+      "cpu_throttled_dependency": "{target} is CPU-throttled",
+      "cpu_throttled_dependency_share": "{target} is CPU-throttled",
+      "app_consumer_oom": "its consumer {consumer} is OOM-killed",
+      "app_consumer_crash": "its consumer {consumer} keeps exiting",
+      "app_consumer_ended": "its consumer {consumer} ended",
+      "app_consumer_change": "its last change",
+      "app_group_oom": "its member {member} is OOM-killed",
+      "app_group_crash": "its member {member} keeps exiting",
+      "app_group_ended": "its member {member} ended",
+      "app_group_change": "its last change",
+      "app_pg_held": "{holder} holds one of them | {holder} holds {n} of them",
+      "app_lock_held": "{holder} holds it",
+      "app_lock_held_any": "{holder} holds it",
+      "app_collscan": "{holder} sends them",
+      "app_no_server": "{backend} has no server up",
+      "unschedulable_other": "can't be scheduled",
+      "job_failed": "run {job} failed",
+      "node_or_host_silent": "has sent nothing for {minutes} min",
+      "app_finding_caller": "WatchLog sees a problem on {app}"
     }
   },
   "logs": {
@@ -6498,6 +6690,15 @@
         "dependency": "{name}'s connections to {to} fail.",
         "cpu_limit": "{name} is throttled {share}% of the time at its CPUQuota.",
         "none": "Nothing WatchLog checked explains it yet."
+      },
+      "key": {
+        "release": "its executable changed at {at}",
+        "release_nocode": "its executable changed at {at}",
+        "memory_limit": "OOM-killed at its {limit} memory limit",
+        "memory_near": "uses {usage} of its {limit} memory limit",
+        "oom": "the server ran low on memory",
+        "dependency": "connections to {to} fail",
+        "cpu_limit": "throttled {share}% of the time at its CPUQuota"
       },
       "check": {
         "changes_explains": "The change came first: release at {at}",

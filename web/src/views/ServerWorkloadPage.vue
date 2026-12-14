@@ -18,6 +18,7 @@ import SkeletonDetailHeader from '@/components/ui/SkeletonDetailHeader.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { checksNode, type Chain, type ChainIcon } from '@/lib/cause-chain';
+import { splitPhrase } from '@/lib/causes';
 import { formatCores } from '@/lib/resources';
 import { portsText, timelineBars, workloadLink } from '@/lib/servers';
 import { formatBytes, formatValue } from '@/lib/units';
@@ -27,7 +28,7 @@ import { useFleetStore } from '@/stores/fleet';
 // against limits, the last hour of exits and restarts from the kernel with the releases
 // marked, what it runs in or holds, and its connections. Aggregates only, never PIDs.
 const REFRESH_MS = 30_000;
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const server = computed(() => String(route.params.server));
 const id = computed(() => String(route.params.workload));
@@ -152,35 +153,47 @@ const factVals = (f: Record<string, string | number | null>) => ({
   limit: typeof f.limit === 'number' ? formatBytes(f.limit) : '–',
   to: f.to ?? '–',
 });
-const causeHeadline = computed(() => {
+// The headline as a key and its values, so its cause's own words can be underlined (ADR-286):
+// servers.cause.key.<code> is that phrase, in the same words as the sentence.
+const causeSay = computed<{ key: string; values: Record<string, unknown> } | null>(() => {
   const c = cause.value;
   const x = w.value;
-  if (!c || !x) return '';
+  if (!c || !x) return null;
   const code = typeof c.symptom.exitCode === 'number' ? c.symptom.exitCode : null;
   const base = { name: x.name, ...factVals(c.facts) };
+  const pick = (key: string, values: Record<string, unknown> = base) => ({
+    key: `servers.cause.headline.${key}`,
+    values,
+  });
   switch (c.code) {
     case 'release':
-      return t(
-        code !== null ? 'servers.cause.headline.release' : 'servers.cause.headline.release_nocode',
-        {
-          ...base,
-          code,
-          minutes: c.facts.minutesAfter ?? 0,
-        },
-      );
+      return pick(code !== null ? 'release' : 'release_nocode', {
+        ...base,
+        code,
+        minutes: c.facts.minutesAfter ?? 0,
+      });
     case 'memory_limit':
       return Number(c.facts.oomKills ?? 0) > 0
-        ? t('servers.cause.headline.memory_limit', { ...base, n: c.facts.oomKills })
-        : t('servers.cause.headline.memory_near', base);
+        ? pick('memory_limit', { ...base, n: c.facts.oomKills })
+        : pick('memory_near');
     case 'oom':
-      return t('servers.cause.headline.oom', base);
+      return pick('oom');
     case 'dependency':
-      return t('servers.cause.headline.dependency', base);
+      return pick('dependency');
     case 'cpu_limit':
-      return t('servers.cause.headline.cpu_limit', base);
+      return pick('cpu_limit');
     default:
-      return t('servers.cause.headline.none', base);
+      return pick('none');
   }
+});
+const causeHeadline = computed(() =>
+  causeSay.value ? t(causeSay.value.key, causeSay.value.values) : '',
+);
+const causeParts = computed(() => {
+  const s = causeSay.value;
+  if (!s) return null;
+  const key = s.key.replace('.headline.', '.key.');
+  return te(key) ? splitPhrase(causeHeadline.value, t(key, s.values)) : null;
 });
 const causeChecks = computed(() =>
   (cause.value?.checks ?? []).map((c) => {
@@ -357,7 +370,18 @@ onMounted(() => {
       data-testid="cause-card"
     >
       <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Route class="size-4.5 shrink-0 text-info-text" aria-hidden="true" />
+        <Route
+          :class="[
+            'size-4.5 shrink-0',
+            !cause.code
+              ? 'text-text-muted'
+              : cause.state === 'likely'
+                ? 'text-link'
+                : 'text-warning-text',
+          ]"
+          aria-hidden="true"
+          data-testid="cause-icon"
+        />
         <h3 class="text-14 font-semibold text-text">
           {{
             $t('servers.cause.title', {
@@ -368,7 +392,7 @@ onMounted(() => {
         </h3>
         <span
           v-if="cause.code"
-          :class="['text-12', cause.state === 'likely' ? 'text-info-text' : 'text-warning-text']"
+          :class="['text-12', cause.state === 'likely' ? 'text-text-muted' : 'text-warning-text']"
           data-testid="cause-state"
           >{{
             $t(`servers.cause.${cause.state === 'likely' ? 'likely' : 'possible'}`, {
@@ -397,27 +421,39 @@ onMounted(() => {
         class="max-w-[55rem] text-24 leading-[1.18] font-bold tracking-tight text-pretty text-text md:text-32"
         data-testid="cause-headline"
       >
-        {{ causeHeadline }}
+        <template v-if="causeParts"
+          >{{ causeParts[0]
+          }}<span
+            class="underline decoration-primary decoration-[3px] underline-offset-[7px]"
+            data-testid="cause-key"
+            >{{ causeParts[1] }}</span
+          >{{ causeParts[2] }}</template
+        >
+        <template v-else>{{ causeHeadline }}</template>
       </p>
       <CauseChain
         :chain="causeChain"
         :cluster-id="fleetStore.fleet?.id ?? ''"
         :severity="w.problem!.kind === 'unhealthy' ? 'warning' : 'critical'"
       />
-      <section class="flex flex-col gap-3 border-t border-border pt-5" data-testid="cause-checks">
+      <!-- One row, as the panel's (ADR-286): the title, then each check's round mark and line. -->
+      <section
+        class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-5"
+        data-testid="cause-checks"
+      >
         <h4 class="text-14 font-semibold text-text">{{ $t('causes.panel.checks') }}</h4>
-        <ul class="flex flex-wrap gap-x-4 gap-y-3.5" data-testid="cause-strip">
+        <ul class="flex flex-wrap items-center gap-x-5 gap-y-2.5" data-testid="cause-strip">
           <li
             v-for="c in causeChecks"
             :key="c.key"
-            class="flex w-40 items-start gap-2.5 text-12 leading-snug max-md:w-full"
+            class="flex items-center gap-2.5 text-13 leading-tight"
             :class="c.explains ? 'text-text' : 'text-text-muted'"
             :data-result="c.result"
             data-testid="cause-strip-item"
           >
             <span
               :class="[
-                'flex size-7 shrink-0 items-center justify-center rounded-full',
+                'flex size-7.5 shrink-0 items-center justify-center rounded-full',
                 CHECK_STATUS[c.result].circle,
               ]"
               aria-hidden="true"
@@ -428,7 +464,7 @@ onMounted(() => {
                 :stroke-width="1.8"
               />
             </span>
-            <span class="pt-1"
+            <span class="break-words"
               ><span class="sr-only">{{ $t(`causes.panel.checkResult.${c.result}`) }}: </span
               >{{ $t(c.key, c.vals) }}</span
             >
@@ -500,7 +536,7 @@ onMounted(() => {
           <div
             v-for="r in d.timeline.releases"
             :key="r"
-            class="absolute inset-y-0 border-l border-dashed border-info"
+            class="absolute inset-y-0 border-l border-dashed border-text-muted"
             :style="{ left: at(r) }"
             data-testid="release-marker"
           />
@@ -512,7 +548,7 @@ onMounted(() => {
           <span
             v-for="r in d.timeline.releases.slice(-1)"
             :key="r"
-            class="text-info-text max-md:order-last max-md:w-full"
+            class="text-text max-md:order-last max-md:w-full"
           >
             {{ clock(r) }} {{ $t('servers.workload.timeline.release') }}
           </span>

@@ -24,6 +24,9 @@ export function formatWhen(iso: string, now = Date.now(), locale = 'en'): string
   }).format(d);
 }
 
+/** A moment's hour and minute ("23:15"), whatever its day: an axis's times. */
+export const hourMinute = (iso: string, locale = 'en') => formatWhen(iso, Date.parse(iso), locale);
+
 /** "just now", "3 min ago", "2 h ago", "4 d ago": how long ago, short. */
 export function agoShort(unixSeconds: number, now = Date.now()): string {
   const s = Math.max(0, now / 1000 - unixSeconds);

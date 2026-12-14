@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { CircleCheck } from '@lucide/vue';
-import { computed, onMounted, watch } from 'vue';
+import { ChevronDown, CircleCheck } from '@lucide/vue';
+import { computed, onMounted, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import CauseHistory from '@/components/problems/CauseHistory.vue';
 import ProblemRow from '@/components/problems/ProblemRow.vue';
@@ -11,15 +11,24 @@ import Skeleton from '@/components/ui/Skeleton.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { say } from '@/lib/causes';
-import { groupProblems, PROBLEM_GROUPS, problemsHeadline, type ProblemGroup } from '@/lib/problems';
+import {
+  groupProblems,
+  mergeProblems,
+  PROBLEM_GROUPS,
+  problemsHeadline,
+  type ProblemGroup,
+} from '@/lib/problems';
 import { useClustersStore } from '@/stores/clusters';
 import { useProblemsStore } from '@/stores/problems';
 
 // Problems (1.12.0, ADR-278): every open problem of the selected cluster or Server fleet with
 // its probable cause, from GET /problems (the overview's Needs attention list, the one MCP's
-// get_problems reads). The headline counts them and says for how many WatchLog knows why, a
-// thin three-part bar shows the split, then three groups (knows why, leads to check, no clear
-// cause), each hidden when empty. Under them, "Has this happened before?" (Pro, ADR-279).
+// get_problems reads). The headline counts them and says for how many WatchLog knows why (in
+// green, one line, 1.13), a thin three-part bar shows the split, then three groups (knows why,
+// leads to check, no clear cause), each its own card and hidden when empty. One row per cause
+// (ADR-286): problems with the same cause on the same subject are one row. Leads and no clear
+// cause show their first three, then "Show N more". Under them, "Has this happened before?"
+// (Pro, ADR-279).
 const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
@@ -55,20 +64,36 @@ const counts = computed(
 );
 const headline = computed(() => problemsHeadline(counts.value).map((l) => say(tr, l)));
 const shown = computed(() => PROBLEM_GROUPS.filter((g) => counts.value[g] > 0));
+/** Each group's rows: one per cause. */
+const rows = computed(
+  () =>
+    Object.fromEntries(PROBLEM_GROUPS.map((g) => [g, mergeProblems(groups.value[g])])) as Record<
+      ProblemGroup,
+      ReturnType<typeof mergeProblems<(typeof items.value)[number]>>
+    >,
+);
+/** Leads and no clear cause: the first three, the rest a click away. */
+const FIRST = 3;
+const open = reactive<Record<ProblemGroup, boolean>>({
+  likely: true,
+  possible: false,
+  none: false,
+});
+const visible = (g: ProblemGroup) => (open[g] ? rows.value[g] : rows.value[g].slice(0, FIRST));
 
 const DOT: Record<ProblemGroup, string> = {
-  likely: 'bg-info',
+  likely: 'bg-primary',
   possible: 'bg-warning',
   none: 'bg-text-subtle',
 };
 const COUNT_TEXT: Record<ProblemGroup, string> = {
-  likely: 'text-info-text',
+  likely: 'text-link',
   possible: 'text-warning-text',
   none: 'text-text',
 };
-// The bar's parts: solid for a likely cause, dashed for leads, neutral for no clear cause.
+// The bar's parts: solid green for a likely cause, dashed for leads, neutral for no clear cause.
 const BAR: Record<ProblemGroup, string> = {
-  likely: 'h-1.5 rounded-full bg-info',
+  likely: 'h-1.5 rounded-full bg-primary',
   possible: 'h-0 border-t-[6px] border-dashed border-warning',
   none: 'h-1.5 rounded-full bg-border-strong',
 };
@@ -120,11 +145,11 @@ const BAR: Record<ProblemGroup, string> = {
           data-testid="problems-summary"
         >
           <h2
-            class="text-24 leading-[1.15] font-bold tracking-tight text-pretty md:text-32"
+            class="text-20 leading-[1.2] font-bold tracking-tight text-pretty md:text-26"
             data-testid="problems-headline"
           >
-            <span class="block text-text">{{ headline[0] }}</span>
-            <span class="block text-info-text">{{ headline[1] }}</span>
+            <span class="text-text">{{ `${headline[0]} ` }}</span
+            ><span class="text-link">{{ headline[1] }}</span>
           </h2>
           <div class="flex w-full flex-col gap-2 lg:max-w-md lg:pb-1.5">
             <div class="flex items-center gap-1" aria-hidden="true" data-testid="problems-bar">
@@ -148,18 +173,16 @@ const BAR: Record<ProblemGroup, string> = {
           </div>
         </div>
 
-        <section
-          class="rounded-card border border-border bg-surface-1 py-2"
-          :aria-label="$t('problems.listLabel')"
-        >
+        <div class="flex flex-col gap-4" :aria-label="$t('problems.listLabel')" role="group">
           <section
             v-for="g in shown"
             :key="g"
+            class="rounded-card border border-border bg-surface-1 px-2 pb-2 md:px-4"
             :aria-labelledby="`problems-${g}`"
             :data-group="g"
             data-testid="problems-group"
           >
-            <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pt-5 pb-3 md:px-8">
+            <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2 pt-4 pb-3">
               <span
                 :class="['size-2 shrink-0 self-center rounded-full', DOT[g]]"
                 aria-hidden="true"
@@ -172,17 +195,35 @@ const BAR: Record<ProblemGroup, string> = {
                 $t(`problems.group.${g}.description`)
               }}</span>
             </header>
-            <ul class="divide-y divide-border border-t border-border md:mx-4">
+            <ul class="divide-y divide-border border-t border-border">
               <ProblemRow
-                v-for="p in groups[g]"
-                :key="p.id"
-                :problem="p"
-                :cluster-id="answer.cluster.id"
+                v-for="r in visible(g)"
+                :key="r.problem.id"
+                :problem="r.problem"
+                :others="r.others"
                 :cluster-name="answer.cluster.name"
               />
             </ul>
+            <button
+              v-if="rows[g].length > FIRST"
+              type="button"
+              class="mx-2 mb-1 inline-flex min-h-9 items-center gap-1 text-13 text-text-muted hover:text-text max-lg:min-h-11"
+              :aria-expanded="open[g] ? 'true' : 'false'"
+              data-testid="problems-more"
+              @click="open[g] = !open[g]"
+            >
+              {{
+                open[g]
+                  ? $t('problems.showFewer')
+                  : $t('problems.showMore', { n: rows[g].length - FIRST })
+              }}
+              <ChevronDown
+                :class="['size-3.5 transition-transform', open[g] ? 'rotate-180' : '']"
+                aria-hidden="true"
+              />
+            </button>
           </section>
-        </section>
+        </div>
       </template>
 
       <CauseHistory :cluster-id="answer.cluster.id" />

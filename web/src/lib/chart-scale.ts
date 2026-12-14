@@ -14,6 +14,12 @@ export interface ScaleInput {
   limits?: number[];
   /** Stacked areas: parts of a whole, from 0. */
   stacked?: boolean;
+  /**
+   * Limits widen the range instead of forcing 0 (an alert's chart, 1.13, ADR-286): a line near
+   * its threshold stays a line that moves, with the threshold in view. Data that reaches down
+   * near 0 still starts at 0.
+   */
+  fitLimits?: boolean;
 }
 
 export interface Scale {
@@ -72,14 +78,15 @@ function fromZero(unit: Unit, top: number): Scale {
 export function yScale(i: ScaleInput): Scale {
   const values = i.values.filter((v) => Number.isFinite(v));
   const limits = (i.limits ?? []).filter((v) => Number.isFinite(v));
-  const lo = values.length ? Math.min(...values) : 0;
-  const hi = values.length ? Math.max(...values) : 0;
+  const fit = !!i.fitLimits && limits.length > 0;
+  const lo = values.length ? Math.min(...values, ...(fit ? limits : [])) : 0;
+  const hi = values.length ? Math.max(...values, ...(fit ? limits : [])) : 0;
   const top = Math.max(hi, ...limits.map((v) => v * 1.05));
   if (
     !values.length ||
     i.stacked ||
-    i.unit === 'ratio' ||
-    limits.length > 0 ||
+    (i.unit === 'ratio' && !fit) ||
+    (limits.length > 0 && !fit) ||
     lo <= 0 ||
     lo < NEAR_ZERO * hi
   )

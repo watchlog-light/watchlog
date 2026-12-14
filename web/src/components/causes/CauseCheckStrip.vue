@@ -8,15 +8,19 @@ import { checkShort, checksSummary, say } from '@/lib/causes';
 import CauseChecks from './CauseChecks.vue';
 import { CHECK_STATUS } from './causeIcons';
 
-// "What we checked", always in view (1.12.0, ADR-278): a strip of small round status icons,
-// one per check with a short label (explains it: info; a lead: warning; fine: ok; couldn't
-// run or doesn't apply: neutral), and "Show what each found", which opens the full list.
+// "What we checked", always in view (1.12.0, ADR-278; one row since 1.13, ADR-286): the title
+// and "Show what each found" (it opens the full list), then one small round status icon per
+// check with its short label beside it (explains it: neutral; a lead: warning; fine: ok;
+// couldn't run or doesn't apply: faint), and at the end the MCP tool that gets the same
+// evidence.
 const props = defineProps<{
   checks: CauseCheck[];
   /** Open at first: when no cause is clear, what was checked is the answer. */
   open?: boolean;
   /** A resolved alert's likely cause: "explained it". */
   resolved?: boolean;
+  /** The MCP tool that gives the same answer (explain_alert, explain_problem). */
+  tool?: string;
 }>();
 const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
@@ -37,17 +41,18 @@ const summary = computed(() =>
     data-testid="cause-checks"
     :data-open="shown ? 'true' : 'false'"
   >
-    <div class="flex flex-wrap items-center gap-x-10 gap-y-4">
-      <div class="flex min-w-48 flex-[1_1_12rem] flex-col gap-0.5">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div class="flex min-w-44 flex-[0_1_14rem] flex-col gap-0.5">
         <h3 :id="`${listId}-title`" class="text-14 font-semibold text-text">
           {{ $t('causes.panel.checks') }}
         </h3>
-        <p class="text-13 text-text-muted" data-testid="cause-checks-summary">{{ summary }}</p>
+        <p class="sr-only" data-testid="cause-checks-summary">{{ summary }}</p>
         <button
           type="button"
-          class="mt-1 inline-flex w-fit items-center gap-1 text-13 font-medium text-link hover:underline max-lg:min-h-11"
+          class="inline-flex w-fit items-center gap-1 text-13 font-medium text-link hover:underline max-lg:min-h-11"
           :aria-expanded="shown ? 'true' : 'false'"
           :aria-controls="listId"
+          :title="summary"
           data-testid="cause-checks-toggle"
           @click="shown = !shown"
         >
@@ -58,31 +63,31 @@ const summary = computed(() =>
           />
         </button>
       </div>
-      <ul class="flex flex-[3_1_30rem] flex-wrap gap-x-1.5 gap-y-3.5" data-testid="cause-strip">
+      <ul class="flex flex-wrap items-center gap-x-5 gap-y-2.5" data-testid="cause-strip">
         <li
           v-for="(c, i) in checks"
           :key="i"
-          class="flex w-21 flex-col items-center gap-1.5 text-center"
+          class="flex items-center gap-2.5"
           :data-result="c.result"
           data-testid="cause-strip-item"
         >
           <span
             :class="[
-              'flex size-9.5 items-center justify-center rounded-full',
+              'flex size-7.5 shrink-0 items-center justify-center rounded-full',
               CHECK_STATUS[c.result].circle,
             ]"
             aria-hidden="true"
           >
             <component
               :is="CHECK_STATUS[c.result].icon"
-              :class="['size-4', CHECK_STATUS[c.result].icon_]"
+              :class="['size-3.5', CHECK_STATUS[c.result].icon_]"
               :stroke-width="1.8"
             />
           </span>
           <span
             :class="[
-              'text-12 leading-tight break-words',
-              c.result === 'explains' ? 'text-text' : 'text-text-muted',
+              'text-13 leading-tight break-words',
+              c.result === 'not_applicable' ? 'text-text-muted' : 'text-text',
             ]"
           >
             <span class="sr-only">{{ $t(`causes.panel.checkResult.${c.result}`) }}: </span
@@ -90,6 +95,9 @@ const summary = computed(() =>
           >
         </li>
       </ul>
+      <span v-if="tool" class="text-12 text-text-muted @3xl:ml-auto" data-testid="cause-tool"
+        >{{ $t('causes.panel.tool') }} <code class="font-mono text-text">{{ tool }}</code></span
+      >
     </div>
     <div v-show="shown" :id="listId">
       <CauseChecks :checks="checks" :resolved="resolved" list-only />
