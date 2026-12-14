@@ -7,9 +7,11 @@ import {
   onErrorCaptured,
   onMounted,
   ref,
+  shallowRef,
   watch,
   type ComponentPublicInstance,
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import AllClustersBoard from '@/components/all-clusters/AllClustersBoard.vue';
@@ -20,12 +22,24 @@ import Skeleton from '@/components/ui/Skeleton.vue';
 import VitalsAllClear from '@/components/vitals/VitalsAllClear.vue';
 import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
+import VitalsReplayBar from '@/components/vitals/VitalsReplayBar.vue';
+import VitalsReplayCard from '@/components/vitals/VitalsReplayCard.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { useStoredChoice } from '@/composables/useStoredChoice';
+import { useVitalsReplay } from '@/composables/useVitalsReplay';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { causeStart } from '@/lib/vitals-cause';
+import { cellOrder } from '@/lib/vitals-layout';
+import {
+  frameAt,
+  indexReplay,
+  newestOpen,
+  replayData,
+  replayTime,
+  type ReplayFrame,
+} from '@/lib/vitals-replay';
 import { useAllClustersStore } from '@/stores/allClusters';
 import { useAuthStore } from '@/stores/auth';
 
@@ -39,6 +53,8 @@ import { useAuthStore } from '@/stores/auth';
 // Everything", remembered like Map or List); "Next problem" walks the ranking. With no problem
 // at all, the card says so. Cloud Free and Community see the same page with example data,
 // blurred, under the upgrade card (ADR-201's pattern).
+// Under the map, the replay (step 3): the last 24 hours from the alerts' history. Dragging its
+// handle, or Play, shows the map as it was then, with its own card; at now it is live again.
 const REFRESH_MS = 60_000;
 /** The ranges the page offers (1.9.0). */
 const PAGE_RANGES = RANGES.filter((r) => r.seconds <= DEFAULT_RANGE);
@@ -48,6 +64,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useAllClustersStore();
 const auth = useAuthStore();
+const { t, locale } = useI18n();
 
 const range = computed(() => {
   const n = Number(route.query.range);
@@ -55,8 +72,13 @@ const range = computed(() => {
 });
 
 const page = useLoader(async () => store.fetch(range.value, 'all'));
-// Paused while the tab is hidden, spread by ±20 % (ADR-206); only with the page's own data.
-const poll = usePolling(() => (store.access === 'pro' ? page.load() : undefined), REFRESH_MS);
+// Paused while the tab is hidden, spread by ±20 % (ADR-206); only with the page's own data. The
+// replay's day is asked again with it, unless a moment of it is on the map.
+const poll = usePolling(() => {
+  if (store.access !== 'pro') return undefined;
+  if (shown.value === 'map' && replay.at.value === null) void replay.load();
+  return page.load();
+}, REFRESH_MS);
 watch(range, () => void page.load());
 onMounted(() => {
   poll.start();
@@ -90,6 +112,7 @@ const view = ref<View>(asked ?? (narrow ? 'list' : stored.value));
 const failed = ref(false);
 const shown = computed<View>(() => (failed.value ? 'list' : view.value));
 function choose(v: View) {
+  if (v === 'list') toNow();
   view.value = v;
   stored.value = v;
   failed.value = false;
@@ -176,7 +199,78 @@ const things = computed(
       0,
     ) ?? 0,
 );
-const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
+
+// --- The replay -------------------------------------------------------------------------------
+const still = ref(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+const replay = useVitalsReplay(still);
+watch(
+  () => store.access === 'pro' && shown.value === 'map',
+  (want) => {
+    if (want && !replay.data.value) void replay.load();
+  },
+  { immediate: true },
+);
+/** The day, kept to today's clusters and fleets. */
+const index = computed(() =>
+  replay.data.value && s.value && !locked.value
+    ? indexReplay(
+        replay.data.value,
+        s.value.clusters.map((c) => c.id),
+      )
+    : null,
+);
+const replaying = computed(() => replay.at.value !== null && !!index.value);
+/** What the map shows at the moment: replaced only when that changes, so the map redraws then. */
+const frame = shallowRef<ReplayFrame | null>(null);
+watch([() => replay.at.value, index], ([at, ix], [, before]) => {
+  if (at === null || !ix) {
+    frame.value = null;
+    return;
+  }
+  const f = frameAt(ix, at);
+  if (!frame.value || ix !== before || f.sig !== frame.value.sig) frame.value = f;
+});
+/** The day's data for the map: laid out once for the whole day. */
+const replayed = computed(() =>
+  replaying.value && s.value && index.value
+    ? replayData(s.value, index.value, everything.value)
+    : null,
+);
+/** Today's cells in today's order: the replay keeps them where they are. */
+const liveOrder = computed(() => [...(s.value?.clusters ?? [])].sort(cellOrder).map((c) => c.id));
+/** The thing whose alerts the replay's card shows; it follows the newest problem until one is picked. */
+const replaySelected = ref<string | null>(null);
+const follow = ref(true);
+watch(replaying, (on) => {
+  if (!on) return;
+  follow.value = true;
+  const ix = index.value!;
+  replaySelected.value =
+    newestOpen(ix, replay.at.value!) ?? ix.spans.findLast((x) => x.ids.length)?.ids[0] ?? null;
+});
+watch(frame, (f) => {
+  if (!f || !follow.value || !index.value) return;
+  const id = newestOpen(index.value, f.at);
+  if (id) replaySelected.value = id;
+});
+const replayThing = computed(() =>
+  replaySelected.value ? (index.value?.things.get(replaySelected.value) ?? null) : null,
+);
+function onSelect(id: string) {
+  if (replaying.value) {
+    replaySelected.value = id;
+    follow.value = false;
+  } else selected.value = id;
+}
+function toNow() {
+  replay.pause();
+  replay.seek(null);
+}
+/** "14:05", or "Yesterday 14:05". */
+const clock = (ms: number) =>
+  replayTime(ms, Date.now(), locale.value, (time) => t('vitals.replay.yesterday', { time }));
+
+const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:min-h-11';
 </script>
 
 <template>
@@ -283,7 +377,10 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
                 ].join(' · ')
               }}
               ·
-              <span class="text-text">{{
+              <span v-if="frame" class="text-text" data-testid="vitals-counts-then">{{
+                $t('vitals.replay.problems', { n: frame.open }, frame.open)
+              }}</span>
+              <span v-else class="text-text">{{
                 $t('vitals.root.problems', { n: s.totals.problems }, s.totals.problems)
               }}</span>
             </p>
@@ -310,14 +407,25 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
             </div>
           </div>
           <VitalsMap
-            :data="s"
-            :selected="selected"
-            :start="start"
+            :data="replayed ?? s"
+            :selected="replayed ? replaySelected : selected"
+            :start="replayed ? null : start"
             :everything="everything"
             :example="locked"
-            @select="(id: string) => (selected = id)"
+            :frame="replayed ? frame : null"
+            :order="replayed ? liveOrder : undefined"
+            @select="onSelect"
           >
-            <template v-if="problem" #card>
+            <template v-if="replayed && frame" #card>
+              <VitalsReplayCard
+                :at="replay.at.value ?? frame.at"
+                :thing="replayThing"
+                :open="frame.open"
+                :time="clock"
+                @now="toNow"
+              />
+            </template>
+            <template v-else-if="problem" #card>
               <VitalsCard
                 :problem="problem"
                 :first="isFirst"
@@ -346,6 +454,20 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
               />
             </template>
           </VitalsMap>
+          <VitalsReplayBar
+            v-if="!locked"
+            :index="index"
+            :at="replaying ? replay.at.value : null"
+            :playing="replay.playing.value"
+            :loading="replay.loading.value"
+            :error="replay.error.value"
+            :open="frame?.open ?? 0"
+            :time="clock"
+            @seek="replay.seek"
+            @play="replay.play"
+            @pause="replay.pause"
+            @retry="replay.load"
+          />
         </section>
         <AllClustersBoard ref="board" :data="s" :range="range" :example="locked" part="follow" />
       </div>

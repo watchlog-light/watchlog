@@ -107,6 +107,8 @@ export interface LayoutText {
 export interface LayoutOptions {
   /** Everything: healthy things the backend names are drawn by name too (else as dots). */
   everything?: boolean;
+  /** The cells' order, by id (the replay keeps today's); else the worst first. */
+  order?: string[];
 }
 
 // Sizes, in the map's units (pixels at zoom 1).
@@ -435,7 +437,10 @@ export function layoutVitals(
   text: LayoutText,
   opts: LayoutOptions = {},
 ): VitalsLayout {
-  const clusters = [...data.clusters].sort(cellOrder);
+  const at = (id: string) => opts.order?.indexOf(id) ?? -1;
+  const clusters = [...data.clusters].sort((a, b) =>
+    opts.order ? at(a.id) - at(b.id) || cellOrder(a, b) : cellOrder(a, b),
+  );
   const local = clusters.map((c) => ({ c, l: layoutCell(c, text, opts) }));
   // Pack the cells as circles that hold all of each one, with a gap between them.
   const discs = local.map(({ l }) => ({ r: l.bound + CELL_GAP / 2, x: 0, y: 0 }));

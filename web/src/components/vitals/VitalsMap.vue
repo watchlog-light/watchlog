@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import {
   Box,
+  Check,
   Clock,
   Cog,
   Cpu,
@@ -37,6 +38,7 @@ import { CHAIN_ICON } from '@/components/causes/causeIcons';
 import { subjectLink, type RowKey } from '@/lib/all-clusters-board';
 import { stepIcon } from '@/lib/cause-chain';
 import { isStart, startSubject, type CauseStart } from '@/lib/vitals-cause';
+import { cellStatusAt, REPLAY_PREFIX, type ReplayFrame } from '@/lib/vitals-replay';
 import {
   becauseLine,
   fitAvoiding,
@@ -61,6 +63,9 @@ import {
 // runs along the selected path and the dashed "because" line runs from the selected problem to
 // where its cause starts. Nothing moves under prefers-reduced-motion or in the example, and it
 // all pauses while the tab is hidden or the map is scrolled out of view.
+// The replay (step 3) gives it the day's data, laid out once, and a frame: each named thing's
+// state at the moment shown (a thing with no alert open then is quiet), each cell's words and
+// tone then. The count badges are today's, so they are not drawn then.
 const props = defineProps<{
   data: AllClusters;
   /** The selected problem's id (the card's). */
@@ -70,6 +75,10 @@ const props = defineProps<{
   everything?: boolean;
   /** The example under the upgrade card: drawn, never moved or opened. */
   example?: boolean;
+  /** The replay's moment: what each named thing and cell was then. */
+  frame?: ReplayFrame | null;
+  /** The cells' order, by id: the replay keeps today's, so they stay where they were. */
+  order?: string[];
 }>();
 const emit = defineEmits<{ select: [problemId: string] }>();
 const { t } = useI18n();
@@ -95,6 +104,12 @@ const placesText = computed(() =>
 const problemsText = computed(() =>
   t('vitals.root.problems', { n: props.data.totals.problems }, props.data.totals.problems),
 );
+/** The problems open now, or at the replay's moment (the layout keeps room for the day's). */
+const problemsShown = computed(() =>
+  props.frame
+    ? t('vitals.replay.problems', { n: props.frame.open }, props.frame.open)
+    : problemsText.value,
+);
 function cellSub(c: AllClustersRow): string | null {
   if (c.status === 'waiting') return t('vitals.cell.waiting');
   const parts = [
@@ -114,10 +129,30 @@ const layout = computed(() =>
       category: (name) => t(`allClusters.board.rows.${name}`),
       more: (n) => t('vitals.thing.more', { n }),
     },
-    { everything: props.everything },
+    { everything: props.everything, order: props.order },
   ),
 );
 const clusterOf = (id: string) => props.data.clusters.find((c) => c.id === id)!;
+
+// --- The replay's moment ------------------------------------------------------------------------
+type Shown = Thing['status'] | 'quiet';
+/** A named thing's state as shown: in the replay, its alerts' at that moment. */
+const statusOf = (th: Thing): Shown =>
+  !props.frame || !th.problemId?.startsWith(REPLAY_PREFIX)
+    ? th.status
+    : (props.frame.status[th.problemId] ?? 'quiet');
+/** A cell's state as shown. */
+const cellStatus = (c: Cell): AllClustersRow['status'] =>
+  props.frame ? cellStatusAt(c, props.frame.cells[c.id]) : c.status;
+/** The words under a nucleus as shown. */
+function subText(c: Cell): string | null {
+  if (!props.frame) return c.sub?.text ?? null;
+  const problems = props.frame.cells[c.id] ?? { critical: 0, warning: 0 };
+  return cellSub({ ...clusterOf(c.id), status: cellStatus(c), problems });
+}
+const rootSubText = computed(() =>
+  props.frame ? `${placesText.value} · ${problemsShown.value}` : layout.value.root.sub.text,
+);
 
 // --- Size, zoom and pan ---------------------------------------------------------------------
 const wrap = ref<HTMLDivElement | null>(null);
@@ -381,7 +416,8 @@ const cause = computed(() => {
   return { cell: cell.id, line, named: null, mark, icon, link, category: k, name: st.name };
 });
 
-const stroke = (s: string) => (s === 'critical' ? 'stroke-critical' : 'stroke-warning');
+const stroke = (s: string) =>
+  s === 'critical' ? 'stroke-critical' : s === 'quiet' ? 'stroke-ok' : 'stroke-warning';
 const tone = (s: string) =>
   s === 'critical' ? 'critical' : s === 'warning' || s === 'waiting' ? 'warning' : 'ok';
 const NUCLEUS_STROKE: Record<string, string> = {
@@ -393,6 +429,7 @@ const LINK: Record<string, string> = {
   critical: 'stroke-critical/45',
   warning: 'stroke-warning/45',
   healthy: 'stroke-ok/40',
+  quiet: 'stroke-ok/30',
 };
 const MORE_STROKE: Record<string, string> = {
   critical: 'stroke-critical/60',
@@ -409,16 +446,27 @@ const MEMBRANE: Record<string, string> = {
 
 function cellLabel(c: Cell): string {
   const kind = t(`vitals.kind.${c.kind}`);
-  return t('vitals.cell.label', { name: c.name, kind, state: cellSub(clusterOf(c.id)) ?? '' });
+  return t('vitals.cell.label', { name: c.name, kind, state: subText(c) ?? '' });
 }
 function categoryLabel(k: Category): string {
   const words = t(`allClusters.board.rows.${k.name}`);
-  return k.problems
-    ? t('vitals.category.labelProblems', { name: words, n: k.total, m: k.problems }, k.problems)
+  const problems = props.frame
+    ? k.things.filter((th) => statusOf(th) === 'critical' || statusOf(th) === 'warning').length
+    : k.problems;
+  return problems
+    ? t('vitals.category.labelProblems', { name: words, n: k.total, m: problems }, problems)
     : t('vitals.category.label', { name: words, n: k.total });
 }
 function thingLabel(th: Thing): string {
   if (th.more) return t('vitals.thing.moreLabel', { n: th.more });
+  if (props.frame && th.problemId?.startsWith(REPLAY_PREFIX)) {
+    const shown = statusOf(th);
+    return t('vitals.replay.thingLabel', {
+      name: th.subject?.name ?? '',
+      status: shown === 'quiet' ? t('vitals.replay.quiet') : t(`allClusters.status.${shown}`),
+      problem: th.problem ?? '',
+    });
+  }
   return t('vitals.thing.label', {
     name: th.subject?.name ?? '',
     status: t(`allClusters.status.${th.status}`),
@@ -428,6 +476,16 @@ function thingLabel(th: Thing): string {
 function selectThing(th: Thing) {
   if (!props.example && th.problemId) emit('select', th.problemId);
 }
+const THING_ICON: Record<string, Component> = {
+  critical: OctagonAlert,
+  warning: TriangleAlert,
+  quiet: Check,
+};
+const THING_TEXT: Record<string, string> = {
+  critical: 'text-critical-text',
+  warning: 'text-warning-text',
+  quiet: 'text-ok-text',
+};
 const badgeText = (n: number) => (n > 999 ? '999+' : String(n));
 const badgeSize = (n: number) => (n > 99 ? 8 : 10);
 
@@ -435,9 +493,13 @@ defineExpose({ fit: refit });
 </script>
 
 <template>
+  <!-- The circles scale with the zoom (pinch on touch screens), so they are exempt from the
+       44 px touch-target check, as the service map's; List names them all. The controls and
+       the card are not. -->
   <div
     ref="wrap"
     :class="['relative w-full overflow-hidden', paused && 'vt-paused']"
+    data-layout-exempt="touch-target"
     :style="{ height: `${height}px` }"
     :data-motion="motion ? (paused ? 'paused' : 'on') : 'off'"
     data-testid="vitals-map"
@@ -478,7 +540,7 @@ defineExpose({ fit: refit });
           <!-- The membrane, morphing slowly between its two shapes. -->
           <path
             :d="shapes.get(c.id)![0]"
-            :class="MEMBRANE[tone(c.status)]"
+            :class="MEMBRANE[tone(cellStatus(c))]"
             stroke-width="1"
             aria-hidden="true"
             data-testid="vitals-membrane"
@@ -511,7 +573,7 @@ defineExpose({ fit: refit });
                 :y1="k.circle.y"
                 :x2="th.circle.x"
                 :y2="th.circle.y"
-                :class="LINK[th.status]"
+                :class="LINK[statusOf(th)]"
                 stroke-width="1"
               />
             </template>
@@ -521,7 +583,7 @@ defineExpose({ fit: refit });
             <polyline
               :points="`${c.nucleus.x},${c.nucleus.y} ${picked.category.circle.x},${picked.category.circle.y} ${picked.thing.circle.x},${picked.thing.circle.y}`"
               fill="none"
-              :class="stroke(picked.thing.status)"
+              :class="stroke(statusOf(picked.thing))"
               stroke-width="2.5"
               stroke-linejoin="round"
             />
@@ -593,7 +655,7 @@ defineExpose({ fit: refit });
                   'fill-surface-2',
                   pickedCell === c.id && !picked
                     ? 'stroke-critical'
-                    : NUCLEUS_STROKE[tone(c.status)],
+                    : NUCLEUS_STROKE[tone(cellStatus(c))],
                 ]"
                 stroke-width="1.5"
               />
@@ -623,14 +685,15 @@ defineExpose({ fit: refit });
                 :font-size="c.sub.size"
                 :class="[
                   'vt-halo font-sans',
-                  c.status === 'critical'
+                  cellStatus(c) === 'critical'
                     ? 'fill-critical-text'
-                    : c.status === 'warning'
+                    : cellStatus(c) === 'warning'
                       ? 'fill-warning-text'
                       : 'fill-text-muted',
                 ]"
+                data-testid="vitals-cell-sub"
               >
-                {{ c.sub.text }}
+                {{ subText(c) }}
               </text>
             </a>
           </RouterLink>
@@ -689,6 +752,7 @@ defineExpose({ fit: refit });
                 aria-hidden="true"
               />
               <circle
+                v-if="!frame"
                 :cx="k.badge.x"
                 :cy="k.badge.y"
                 :r="k.badge.r"
@@ -696,6 +760,7 @@ defineExpose({ fit: refit });
                 stroke-width="1"
               />
               <text
+                v-if="!frame"
                 :x="k.badge.x"
                 :y="k.badge.y + 3.5"
                 text-anchor="middle"
@@ -816,7 +881,7 @@ defineExpose({ fit: refit });
                 :aria-pressed="th.problemId === selected"
                 :data-x="th.circle.x"
                 :data-y="th.circle.y"
-                :data-status="th.status"
+                :data-status="statusOf(th)"
                 :data-selected="th.problemId === selected || undefined"
                 data-testid="vitals-thing"
                 @click="selectThing(th)"
@@ -824,7 +889,7 @@ defineExpose({ fit: refit });
                 @keydown.space.prevent="selectThing(th)"
               >
                 <circle
-                  v-if="motion && th.status === 'critical'"
+                  v-if="motion && statusOf(th) === 'critical'"
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r"
@@ -840,25 +905,29 @@ defineExpose({ fit: refit });
                   class="stroke-primary opacity-0 group-focus-visible:opacity-100"
                 />
                 <circle
+                  v-if="statusOf(th) !== 'quiet'"
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r + 3"
-                  :class="th.status === 'critical' ? 'fill-critical/20' : 'fill-warning/15'"
+                  :class="statusOf(th) === 'critical' ? 'fill-critical/20' : 'fill-warning/15'"
                 />
                 <circle
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r"
-                  :class="['fill-surface-1', stroke(th.status)]"
+                  :class="[
+                    statusOf(th) === 'quiet' ? 'fill-ok/10' : 'fill-surface-1',
+                    stroke(statusOf(th)),
+                  ]"
                   :stroke-width="th.problemId === selected ? 2.5 : 1.5"
                 />
                 <component
-                  :is="th.status === 'critical' ? OctagonAlert : TriangleAlert"
+                  :is="THING_ICON[statusOf(th)]"
                   :x="th.circle.x - 8"
                   :y="th.circle.y - 8"
                   :size="16"
                   :stroke-width="1.8"
-                  :class="th.status === 'critical' ? 'text-critical-text' : 'text-warning-text'"
+                  :class="THING_TEXT[statusOf(th)]"
                   aria-hidden="true"
                 />
                 <text
@@ -977,7 +1046,7 @@ defineExpose({ fit: refit });
           role="button"
           class="group cursor-pointer outline-none"
           :tabindex="example ? -1 : 0"
-          :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsText })"
+          :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsShown })"
           :data-x="layout.root.circle.x"
           :data-y="layout.root.circle.y"
           data-testid="vitals-root"
@@ -1021,17 +1090,22 @@ defineExpose({ fit: refit });
             :font-size="layout.root.sub.size"
             class="vt-halo fill-text-muted font-sans"
           >
-            {{ layout.root.sub.text }}
+            {{ rootSubText }}
           </text>
         </g>
       </g>
     </svg>
 
     <!-- Zoom: in, out, fit. -->
-    <div v-if="!example" class="absolute top-3 right-3 flex gap-1.5" data-testid="vitals-zoom">
+    <div
+      v-if="!example"
+      class="absolute top-3 right-3 flex gap-1.5"
+      data-layout-exempt="none"
+      data-testid="vitals-zoom"
+    >
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2"
+        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomIn')"
         :title="$t('vitals.controls.zoomIn')"
         data-testid="vitals-zoom-in"
@@ -1041,7 +1115,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2"
+        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomOut')"
         :title="$t('vitals.controls.zoomOut')"
         data-testid="vitals-zoom-out"
@@ -1051,7 +1125,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2"
+        class="grid size-10 place-items-center rounded-control border border-border bg-surface-1 text-text hover:bg-surface-2 max-lg:size-11"
         :aria-label="$t('vitals.controls.fit')"
         :title="$t('vitals.controls.fit')"
         data-testid="vitals-fit"
@@ -1081,6 +1155,9 @@ defineExpose({ fit: refit });
           $t('vitals.legend.healthy')
         }}
       </li>
+      <li v-if="frame" class="flex items-center gap-1.5" data-testid="vitals-legend-quiet">
+        <Check class="size-3.5 text-ok-text" aria-hidden="true" />{{ $t('vitals.legend.quiet') }}
+      </li>
     </ul>
 
     <!-- The card, the page's: over the bottom-left corner. -->
@@ -1088,6 +1165,7 @@ defineExpose({ fit: refit });
       v-if="cardOver && $slots.card"
       ref="cardEl"
       class="absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]"
+      data-layout-exempt="none"
     >
       <slot name="card" />
     </div>

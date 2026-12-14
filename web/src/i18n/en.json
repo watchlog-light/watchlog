@@ -8423,7 +8423,8 @@
     "legend": {
       "critical": "critical",
       "warning": "warning",
-      "healthy": "healthy"
+      "healthy": "healthy",
+      "quiet": "no alert then"
     },
     "card": {
       "label": "The selected problem",
@@ -8449,6 +8450,39 @@
       "text": "Nothing is watched in {places} yet. | The one thing watched in {places} is healthy. | All {n} things watched in {places} are healthy.",
       "everything": "Show everything",
       "refresh": "The map checks again every minute."
+    },
+    "replay": {
+      "play": "Play the last 24 hours",
+      "pause": "Pause",
+      "now": "Back to now",
+      "nowShort": "Now",
+      "hoursAgo": "{n} h ago",
+      "handle": "The moment the map shows, in the last 24 hours",
+      "valueNow": "Now: the live map",
+      "value": "{time}: no problem open | {time}: 1 problem open | {time}: {n} problems open",
+      "at": "{time}: no problem open | {time}: 1 problem open | {time}: {n} problems open",
+      "summary": "No alert in the last 24 hours. | 1 alert in the last 24 hours: drag the handle or play it to see the map as it was. | {n} alerts in the last 24 hours: drag the handle or play it to see the map as it was.",
+      "loading": "Loading the last 24 hours…",
+      "error": "The last 24 hours could not be loaded.",
+      "empty": "No alert fired in the last 24 hours: there is nothing to replay.",
+      "truncated": "Only the newest 1,000 alerts of the 24 hours are in the replay.",
+      "note": "The replay shows what alerts recorded. A problem found without an alert (a pod's state, a disk filling) has no past here, and the counts are today's, so they are hidden.",
+      "problems": "no problem then | 1 problem then | {n} problems then",
+      "quiet": "no alert open",
+      "thingLabel": "{name}, {status} then: {problem}. Show its alerts",
+      "yesterday": "Yesterday {time}",
+      "card": {
+        "label": "The map at the moment shown",
+        "quiet": "No alert was open then.",
+        "none": "Nothing had a problem then. | 1 problem was open then: select its circle to see its alerts. | {n} problems were open then: select a circle to see its alerts.",
+        "span": "{from} to {to}",
+        "still": "{from}, still open",
+        "alert": "Open the alert",
+        "more": "Also in the last 24 hours",
+        "openShort": "Open",
+        "openLabel": "Open the alert: {title}",
+        "andMore": "and 1 more alert | and {n} more alerts"
+      }
     }
   }
 }
