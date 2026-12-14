@@ -8,6 +8,10 @@
 // its own network, which the host's firewall lets reach the internet and nothing of the
 // server (docs/security.md).
 //
+// Two commands run once instead and never talk to the backend (commands.go):
+// "watchlog-prober check TARGET" runs one check under these rules, and
+// "watchlog-prober selftest" shows, with no network, that the rules refuse internal targets.
+//
 // Environment:
 //
 //	WATCHLOG_PROBER_URL              the ingest address, like https://ingest.watchlog.io
@@ -36,6 +40,9 @@ func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
 		fmt.Println("watchlog-prober", version.Version, version.Commit)
 		return
+	}
+	if code, ok := runCommand(os.Args[1:], os.Getenv, os.Stdout); ok {
+		os.Exit(code)
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := loadConfig(os.LookupEnv, os.ReadFile)

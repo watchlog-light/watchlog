@@ -78,6 +78,33 @@ func intEnv(getenv func(string) string, name string, def, lo, hi int) (int, erro
 	return n, nil
 }
 
+// loadRules reads what the checks themselves need: WatchLog's own addresses
+// (WATCHLOG_PROBER_DENY) and the public resolvers (WATCHLOG_PROBER_RESOLVERS).
+func loadRules(getenv func(string) string) (deny []netip.Prefix, resolvers []string, err error) {
+	for _, raw := range splitList(getenv("WATCHLOG_PROBER_DENY")) {
+		p, perr := netip.ParsePrefix(raw)
+		if perr != nil {
+			a, aerr := netip.ParseAddr(raw)
+			if aerr != nil {
+				return nil, nil, fmt.Errorf("WATCHLOG_PROBER_DENY: %q is not an address or a CIDR", raw)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		deny = append(deny, p.Masked())
+	}
+	resolvers = splitList(defaultResolvers)
+	if v := getenv("WATCHLOG_PROBER_RESOLVERS"); strings.TrimSpace(v) != "" {
+		resolvers = splitList(v)
+	}
+	for _, r := range resolvers {
+		ap, perr := netip.ParseAddrPort(r)
+		if perr != nil || uptime.Classify(ap.Addr()) != "" {
+			return nil, nil, fmt.Errorf("WATCHLOG_PROBER_RESOLVERS: %q is not a public ip:port", r)
+		}
+	}
+	return deny, resolvers, nil
+}
+
 // loadConfig reads the prober's environment (os.LookupEnv). Nothing here is a secret but the
 // token, which may come from a file (WATCHLOG_PROBER_TOKEN_FILE) and is never logged.
 func loadConfig(lookup func(string) (string, bool), readFile func(string) ([]byte, error)) (config, error) {
@@ -104,33 +131,15 @@ func loadConfig(lookup func(string) (string, bool), readFile func(string) ([]byt
 	if len(c.token) < 32 || strings.ContainsAny(c.token, " \t\n") {
 		return c, errors.New("WATCHLOG_PROBER_TOKEN (or _FILE) is required: at least 32 characters, no spaces")
 	}
-	for _, raw := range splitList(getenv("WATCHLOG_PROBER_DENY")) {
-		p, err := netip.ParsePrefix(raw)
-		if err != nil {
-			a, aerr := netip.ParseAddr(raw)
-			if aerr != nil {
-				return c, fmt.Errorf("WATCHLOG_PROBER_DENY: %q is not an address or a CIDR", raw)
-			}
-			p = netip.PrefixFrom(a, a.BitLen())
-		}
-		c.deny = append(c.deny, p.Masked())
-	}
-	c.resolvers = splitList(defaultResolvers)
-	if v := getenv("WATCHLOG_PROBER_RESOLVERS"); strings.TrimSpace(v) != "" {
-		c.resolvers = splitList(v)
-	}
-	for _, r := range c.resolvers {
-		ap, err := netip.ParseAddrPort(r)
-		if err != nil || uptime.Classify(ap.Addr()) != "" {
-			return c, fmt.Errorf("WATCHLOG_PROBER_RESOLVERS: %q is not a public ip:port", r)
-		}
+	var err error
+	if c.deny, c.resolvers, err = loadRules(getenv); err != nil {
+		return c, err
 	}
 	c.references = splitList(defaultReferences)
 	// Set and empty: no reference checks (tests); the network is then taken as working.
 	if v, ok := lookup("WATCHLOG_PROBER_REFERENCES"); ok {
 		c.references = splitList(v)
 	}
-	var err error
 	if c.parallel, err = intEnv(getenv, "WATCHLOG_PROBER_PARALLEL", defaultParallel, 1, 1024); err != nil {
 		return c, err
 	}
