@@ -19502,6 +19502,8 @@ export interface paths {
                 reporting: {
                   live: number;
                   total: number;
+                  /** @description When its newest agent last reported; null when none ever did. Vitals draws a heartbeat when it moves on (1.14.1) */
+                  lastSeen?: string | null;
                 };
                 sources: {
                   services: number;

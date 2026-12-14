@@ -14814,7 +14814,14 @@
                             "required": ["live", "total"],
                             "properties": {
                               "live": { "type": "integer" },
-                              "total": { "type": "integer" }
+                              "total": { "type": "integer" },
+                              "lastSeen": {
+                                "anyOf": [
+                                  { "type": "string", "format": "date-time" },
+                                  { "type": "null" }
+                                ],
+                                "description": "When its newest agent last reported; null when none ever did. Vitals draws a heartbeat when it moves on (1.14.1)"
+                              }
                             }
                           },
                           "sources": {

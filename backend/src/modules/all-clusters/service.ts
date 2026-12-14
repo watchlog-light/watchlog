@@ -153,7 +153,7 @@ export interface ClusterRow extends ClusterRef {
   /** Nodes (Kubernetes) or servers (fleets) whose agent reported within 7 days. */
   hosts: number;
   /** Their agents now reporting, of `hosts`. */
-  reporting: { live: number; total: number };
+  reporting: { live: number; total: number; lastSeen: string | null };
   /**
    * Servers only: how many of each source run there (systemd services, process groups,
    * containers), and the applications WatchLog monitors there (integration types).
@@ -826,7 +826,13 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       status: statusOf(p, c.first_seen_at !== null || hosts.length > 0),
       version: r.kind === 'kubernetes' ? (nodeVersions.get(c.id) ?? c.k8s_version ?? null) : null,
       hosts: hosts.length,
-      reporting: { live: hosts.filter(live).length, total: hosts.length },
+      reporting: {
+        live: hosts.filter(live).length,
+        total: hosts.length,
+        lastSeen: hosts.length
+          ? new Date(Math.max(...hosts.map((h) => h.last_seen_at.getTime()))).toISOString()
+          : null,
+      },
       sources:
         r.kind === 'server'
           ? {

@@ -124,7 +124,16 @@ const ClusterRow = Type.Object({
     description: "Kubernetes: the nodes' kubelet version (major.minor); null for fleets",
   }),
   hosts: Type.Integer({ description: 'Nodes or servers whose agent reported within 7 days' }),
-  reporting: Type.Object({ live: Type.Integer(), total: Type.Integer() }),
+  reporting: Type.Object({
+    live: Type.Integer(),
+    total: Type.Integer(),
+    lastSeen: Type.Optional(
+      Type.Union([Type.String({ format: 'date-time' }), Type.Null()], {
+        description:
+          'When its newest agent last reported; null when none ever did. Vitals draws a heartbeat when it moves on (1.14.1)',
+      }),
+    ),
+  }),
   sources: Type.Union([
     Type.Object({
       services: Type.Integer(),
