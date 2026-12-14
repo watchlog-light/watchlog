@@ -8381,6 +8381,10 @@
     }
   },
   "vitals": {
+    "empty": {
+      "title": "Nothing is connected yet",
+      "body": "Connect a Kubernetes cluster or a fleet of Linux servers, and Vitals draws everything it runs here, with what needs you first."
+    },
     "view": {
       "label": "View",
       "map": "Map",

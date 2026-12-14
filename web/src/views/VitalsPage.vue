@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ArrowRight, List, Map as MapIcon } from '@lucide/vue';
+import { ArrowRight, List, Map as MapIcon, Plus } from '@lucide/vue';
 import type { AllClusters, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
 import {
   computed,
@@ -389,6 +389,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               }}</span>
             </p>
             <div
+              v-if="s.clusters.length"
               role="group"
               :aria-label="$t('vitals.show.label')"
               class="ml-auto flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
@@ -411,6 +412,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
             </div>
           </div>
           <VitalsMap
+            v-if="s.clusters.length"
             :data="replayed ?? s"
             :selected="replayed ? replaySelected : selected"
             :start="replayed ? null : start"
@@ -458,6 +460,18 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               />
             </template>
           </VitalsMap>
+          <!-- Nothing connected yet (a new organization): nothing to draw, a way to add one. -->
+          <div v-else class="flex flex-col items-start gap-3 px-5 py-10" data-testid="vitals-empty">
+            <h4 class="text-16 font-semibold text-text">{{ $t('vitals.empty.title') }}</h4>
+            <p class="max-w-[560px] text-14 text-text-muted">{{ $t('vitals.empty.body') }}</p>
+            <RouterLink
+              :to="auth.isCloud ? '/onboarding' : '/settings'"
+              class="inline-flex min-h-11 items-center gap-2 rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
+              data-testid="vitals-empty-add"
+            >
+              <Plus class="size-4" aria-hidden="true" />{{ $t('nav.addCluster') }}
+            </RouterLink>
+          </div>
           <VitalsReplayBar
             v-if="REPLAY && !locked"
             :index="index"
