@@ -250,6 +250,7 @@ export const EXAMPLE: AllClusters = {
     total: 4,
     learning: [],
   },
+  uptime: { monitors: 0, down: [] },
   alertsSent: {
     total: 9,
     channels: [

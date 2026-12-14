@@ -19,6 +19,7 @@ import AllClustersUpgrade from '@/components/all-clusters/AllClustersUpgrade.vue
 import LicenseEnded from '@/components/license/LicenseEnded.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
+import UptimeDownCard from '@/components/uptime/UptimeDownCard.vue';
 import VitalsAllClear from '@/components/vitals/VitalsAllClear.vue';
 import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
@@ -403,6 +404,8 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
       :class="locked ? 'pointer-events-none blur-[5px] select-none opacity-55' : ''"
       data-testid="ac-content"
     >
+      <!-- Down Uptime monitors (ADR-290), above either view. -->
+      <UptimeDownCard v-if="!locked && s.uptime?.down.length" :down="s.uptime.down" class="mb-6" />
       <!-- Map: the cells, the card, then "Then these" and "What changed". -->
       <div v-if="shown === 'map'" class="flex flex-col gap-6" data-testid="vitals-map-view">
         <section

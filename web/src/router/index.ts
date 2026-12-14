@@ -336,6 +336,32 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleKey: 'nav.allClusters', org: true },
       },
       { path: 'all', redirect: (to) => ({ name: 'all-clusters', query: to.query, hash: to.hash }) },
+      // Uptime (ADR-290): the organisation's monitors, beside Vitals. Cloud and the demo only;
+      // the sidebar offers it nowhere else.
+      {
+        name: 'uptime',
+        path: 'uptime',
+        component: () => import('@/views/UptimePage.vue'),
+        meta: { titleKey: 'nav.uptime', org: true },
+      },
+      {
+        name: 'uptime-new',
+        path: 'uptime/new',
+        component: () => import('@/views/UptimeEditPage.vue'),
+        meta: { titleKey: 'nav.uptime', org: true },
+      },
+      {
+        name: 'uptime-monitor',
+        path: 'uptime/:id',
+        component: () => import('@/views/UptimeMonitorPage.vue'),
+        meta: { titleKey: 'nav.uptime', org: true },
+      },
+      {
+        name: 'uptime-edit',
+        path: 'uptime/:id/edit',
+        component: () => import('@/views/UptimeEditPage.vue'),
+        meta: { titleKey: 'nav.uptime', org: true },
+      },
       {
         name: 'node',
         path: 'nodes/:name',

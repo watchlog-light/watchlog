@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import logoUrl from '@watchlog/design-tokens/assets/logo.svg';
-import { LayoutGrid, PanelLeftClose, PanelLeftOpen, Plus, X } from '@lucide/vue';
+import { Globe, LayoutGrid, PanelLeftClose, PanelLeftOpen, Plus, X } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +20,7 @@ import { dayOf, LEARNING_DAYS } from '@/lib/what-changed-learning';
 import { useEgressStore } from '@/stores/egress';
 import { usePlanStore } from '@/stores/plan';
 import { useUiStore } from '@/stores/ui';
+import { useUptimeStore } from '@/stores/uptime';
 import { useWhatChangedLearningStore } from '@/stores/whatChangedLearning';
 import AccountMenu from './AccountMenu.vue';
 import ClusterSwitcher from './ClusterSwitcher.vue';
@@ -178,6 +179,13 @@ const envs = computed(() => {
 });
 const addTarget = computed(() => (auth.isCloud ? '/onboarding' : '/settings'));
 
+// Uptime (ADR-290): an organisation's page beside Vitals, on Cloud and the demo. Its count is
+// the down monitors as the Uptime pages or Vitals last read them; the sidebar never asks.
+const uptime = useUptimeStore();
+const uptimeOn = computed(() => auth.isCloud || auth.demoMode);
+const onUptime = computed(() => String(route.name ?? '').startsWith('uptime'));
+const uptimeDown = computed(() => uptime.down ?? all.summary?.uptime?.down.length ?? 0);
+
 /** Exact match for Overview; path prefix for sections with nested pages (e.g. Settings). */
 function isCurrent(item: NavItem): boolean {
   if (item.path === '/') return route.path === '/';
@@ -199,6 +207,7 @@ async function signOut() {
   egress.reset();
   learning.reset();
   all.reset();
+  uptime.reset();
   await router.replace({ name: 'login' });
 }
 </script>
@@ -283,6 +292,34 @@ async function signOut() {
                 data-testid="nav-all-pro"
                 class="ml-auto inline-flex h-5 shrink-0 items-center rounded-full border border-pro/50 px-2 text-12 font-semibold text-pro-text"
                 >{{ $t('nav.pro') }}</span
+              >
+            </a>
+          </RouterLink>
+        </li>
+        <li v-if="uptimeOn">
+          <RouterLink v-slot="{ href, navigate }" :to="{ name: 'uptime' }" custom>
+            <a
+              :href="href"
+              :title="collapsed ? $t('nav.uptime') : undefined"
+              :aria-current="onUptime ? 'page' : undefined"
+              data-testid="nav-uptime"
+              :class="[
+                'relative flex items-center gap-3 rounded-control px-2.5 text-14 transition-colors',
+                drawer ? 'h-11' : 'h-9',
+                onUptime
+                  ? 'bg-surface-2 font-medium text-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+                  : 'text-text-muted hover:bg-surface-2 hover:text-text',
+              ]"
+              @click="navigate"
+            >
+              <Globe class="size-4.5 shrink-0" aria-hidden="true" />
+              <span :class="collapsed ? 'sr-only' : 'truncate'">{{ $t('nav.uptime') }}</span>
+              <span
+                v-if="!collapsed && uptimeDown"
+                data-testid="nav-uptime-down"
+                :title="$t('nav.uptimeDown', { n: uptimeDown }, uptimeDown)"
+                class="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-critical/15 px-1.5 font-mono text-12 text-critical-text"
+                >{{ uptimeDown }}</span
               >
             </a>
           </RouterLink>

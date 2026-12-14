@@ -36,6 +36,8 @@
     "learning": "Learning: day {day} of {days}",
     "learningShort": "day {day}/{days}",
     "allClusters": "Vitals",
+    "uptime": "Uptime",
+    "uptimeDown": "1 monitor down | {n} monitors down",
     "clustersHeading": "Clusters and fleets",
     "addCluster": "Add a cluster or servers",
     "certificates": "Certificates",
@@ -276,7 +278,8 @@
     "neverSeen": "waiting for the first agent",
     "kind": {
       "server": "Server fleet",
-      "kubernetes": "Kubernetes cluster"
+      "kubernetes": "Kubernetes cluster",
+      "uptime": "Uptime monitors"
     },
     "status": {
       "pending": "Waiting for agent",
@@ -1287,7 +1290,8 @@
       "unit": "systemd service",
       "group": "Process group",
       "namespace": "Namespace",
-      "server": "Server fleet"
+      "server": "Server fleet",
+      "monitor": "Monitor"
     },
     "pods": "no pods | {n} pod | {n} pods",
     "heldMark": "Held back",
@@ -8565,6 +8569,228 @@
       "fit": "Click to fit the map",
       "loading": "Loading…",
       "reporting": "{live} of {n} agent reporting | {live} of {n} agents reporting"
+    }
+  },
+  "uptime": {
+    "title": "Uptime",
+    "add": "Add monitor",
+    "error": "Uptime monitors could not be loaded.",
+    "headline": {
+      "none": "No monitors yet.",
+      "allUp": "The one monitor is up. | All {n} are up.",
+      "someUp": "{up} of {n} are up.",
+      "oneDown": "{name} is down",
+      "manyDown": "{n} are down",
+      "knowsWhy": ", and WatchLog knows why.",
+      "end": "."
+    },
+    "figures": {
+      "uptime30d": "uptime, last 30 days",
+      "typical": "typical response",
+      "incidents": "incidents this month",
+      "downNow": "down right now",
+      "noneDown": "none down"
+    },
+    "columns": {
+      "monitor": "Monitor",
+      "check": "Check · from",
+      "ago": "24 hours ago",
+      "now": "now",
+      "days30": "30 days",
+      "response": "Response",
+      "state": "Now"
+    },
+    "state": {
+      "up": "Up",
+      "slow": "Slow",
+      "down": "Down {d}",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "not_checked": "Not checked"
+    },
+    "kind": {
+      "https": "HTTPS",
+      "httpPlain": "HTTP",
+      "tcp": "TCP port",
+      "ping": "Ping",
+      "keyword": "Keyword"
+    },
+    "every": "every {n} min",
+    "checker": {
+      "cloud": "WatchLog Cloud",
+      "onHost": "agent on {host}",
+      "inCluster": "agent in {cluster}"
+    },
+    "why": {
+      "label": "Why:",
+      "open": "Open the cause"
+    },
+    "footer": "Monitors checked from your own agent reach addresses inside your network. No agent yet? Checks from WatchLog Cloud work right away.",
+    "empty": {
+      "title": "Know the moment a site goes down",
+      "description": "Add an address: WatchLog checks it from the internet or from your own agent, and when it goes down, says why."
+    },
+    "cloudCut": {
+      "network": "WatchLog Cloud's checks are paused: the checker lost its own network. No monitor is called down meanwhile.",
+      "silent": "WatchLog Cloud's checker hasn't reported for {d}. No monitor is called down meanwhile."
+    },
+    "downgrade": "1 monitor pauses on {date}: your plan allows fewer. | {n} monitors pause on {date}: your plan allows fewer.",
+    "paused": {
+      "person": "Paused",
+      "plan": "Paused by the plan",
+      "blocked": "Paused: this address may not be checked"
+    },
+    "duration": {
+      "s": "{n} s",
+      "min": "{n} min",
+      "h": "{h} h {m} min",
+      "d": "{n} d"
+    },
+    "detail": {
+      "back": "All monitors",
+      "notFound": "Monitor not found",
+      "title": {
+        "down": "{name} is down",
+        "up": "{name} is up",
+        "slow": "{name} is slower than usual",
+        "waiting": "{name}: waiting for its first checks",
+        "paused": "{name} is paused",
+        "not_checked": "{name} isn't being checked now"
+      },
+      "for": "for {d}",
+      "from": "from {checker}",
+      "pause": "Pause",
+      "resume": "Resume",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Its checks, incidents and certificate go with it. Its alerts resolve.",
+      "whyTitle": "Why it's down",
+      "whyFrom": "from the agent in {cluster}",
+      "whyKept": "Why, as it was found",
+      "response": "Response time, last hour",
+      "typical": "typical {low}–{high}",
+      "usualBand": "usual range",
+      "noAnswer": "no answer",
+      "noChecks": "No checks in this hour yet.",
+      "chartError": "Response times could not be loaded.",
+      "days90": "Last 90 days",
+      "daysAgo": "90 days ago",
+      "today": "today",
+      "incidents": "Incidents, each with why",
+      "noIncidents": "No incidents in the last 90 days.",
+      "ongoing": "ongoing",
+      "slowIncident": "Slower than usual.",
+      "noWhy": "No cause found: link what serves it, and WatchLog explains the next one.",
+      "check": {
+        "title": "This check",
+        "type": "Type",
+        "every": "Every",
+        "from": "From",
+        "expects": "Expects",
+        "status": "status {min}–{max}",
+        "keyword": "“{keyword}” on the page",
+        "answers": "an answer",
+        "downAfter": "Down after",
+        "failed": "{n} failed checks",
+        "timeout": "Timeout",
+        "seconds": "{n} s",
+        "certificate": "Certificate",
+        "valid": "valid, 1 day left | valid, {n} days left",
+        "expired": "expired",
+        "alertsTo": "Alerts to",
+        "rulesOnly": "the Uptime rules' channels",
+        "servedBy": "Served by",
+        "none": "—",
+        "gone": "(not found any more)",
+        "note": "“Served by” links this address to what serves it, so a failure here opens with its cause."
+      }
+    },
+    "form": {
+      "addTitle": "Add a monitor",
+      "editTitle": "Edit {name}",
+      "what": "What to check",
+      "kinds": {
+        "http": "Website (HTTPS)",
+        "tcp": "TCP port",
+        "ping": "Ping",
+        "keyword": "Keyword on a page"
+      },
+      "address": "Address",
+      "addressHint": {
+        "http": "Its certificate is watched too, with no extra setup.",
+        "tcp": "A host and its port, such as db.example.com:5432.",
+        "ping": "A host name or an IP address.",
+        "keyword": "The page at this address must contain the keyword."
+      },
+      "placeholder": {
+        "http": "https://shop.example.com",
+        "tcp": "db.example.com:5432",
+        "ping": "203.0.113.10",
+        "keyword": "https://shop.example.com/health"
+      },
+      "keyword": "Keyword",
+      "name": "Name",
+      "nameHint": "Optional: the address's host when left empty.",
+      "from": "Check it from",
+      "cloud": "WatchLog Cloud",
+      "cloudHint": "For public addresses. Works right away.",
+      "agent": "Your own agent",
+      "agentHint": "For addresses inside your network. Pick a server or node.",
+      "agentNone": "No cluster or fleet yet: add one to check from inside your network.",
+      "cluster": "Cluster or fleet",
+      "server": "Server",
+      "pickServer": "Pick a server",
+      "howOften": "How often",
+      "interval": "{n} min",
+      "downAfter": "Call it down after",
+      "failed": "{n} failed checks",
+      "servedBy": "Served by",
+      "optional": "(optional)",
+      "servedByHint": "When this address goes down, WatchLog shows why that thing is failing.",
+      "search": "Search workloads, services, containers, applications…",
+      "suggested": "Suggested",
+      "found": "Found",
+      "nothingFound": "Nothing with that name.",
+      "matched": {
+        "ingress": "matched from its Ingress",
+        "traefik": "matched from Traefik",
+        "nginx": "matched from nginx"
+      },
+      "remove": "Remove",
+      "alertsTo": "Send alerts to",
+      "alertsHint": "Besides the channels of the Uptime alert rules.",
+      "noChannels": "No alert channels yet: add one under Alerts.",
+      "save": "Start checking",
+      "saveEdit": "Save",
+      "cancel": "Cancel",
+      "saved": "Monitor saved.",
+      "plan": "{used} of {max} monitors used",
+      "proInterval": "1-min checks are Pro",
+      "trial": {
+        "title": "Tried it just now",
+        "failedTitle": "It didn't answer",
+        "trying": "Trying…",
+        "idle": "Type an address to try it.",
+        "in": "in {ms}",
+        "dns": "DNS",
+        "connect": "Connect",
+        "tls": "TLS",
+        "firstByte": "First byte",
+        "certificate": "Certificate",
+        "keywordFound": "Keyword found",
+        "keywordMissing": "Keyword not found",
+        "hint": "The address is tried as you type, so you know the check works before you save it.",
+        "error": "It could not be tried: {error}"
+      }
+    },
+    "thing": {
+      "workload": "Workload",
+      "service": "Service",
+      "unit": "Service",
+      "process": "Process group",
+      "container": "Container",
+      "application": "Application"
     }
   }
 }

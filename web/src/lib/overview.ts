@@ -104,8 +104,9 @@ export function eventObjectLink(
   return undefined;
 }
 
-/** Where a problem leads: its alert, else its object. */
+/** Where a problem leads: a down Uptime monitor's page (ADR-290), its alert, else its object. */
 export function problemLink(p: OverviewProblem): RouteLocationRaw {
+  if (p.monitorId) return { name: 'uptime-monitor', params: { id: p.monitorId } };
   if (p.alertId) return { name: 'alert', params: { id: p.alertId } };
   const o = p.object;
   if (o?.kind === 'Pod' && o.namespace)

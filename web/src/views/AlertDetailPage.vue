@@ -39,6 +39,7 @@ import {
   severityTone,
   stateTone,
 } from '@/lib/alerts';
+import type { Monitor, UptimeWhy } from '@/lib/uptime';
 import { isAnomalyAlert } from '@/lib/anomaly';
 import { stepIcon, stripMarks } from '@/lib/cause-chain';
 import { causeMarkers, causeUsage, likelyOf, possibleOf, say, stepLine } from '@/lib/causes';
@@ -67,6 +68,32 @@ const page = useLoader(() => api<AlertDetail>(`/alerts/${id.value}`));
 const chart = useLoader(() =>
   api<AlertChartData>(`/alerts/${id.value}/chart?range=${RANGE_SECONDS[ui.timeRange]}`),
 );
+/**
+ * What the cause panel asks about: the alert itself. An Uptime alert has no cluster (ADR-290):
+ * it asks about the thing its monitor is linked to (the monitor's Why), and has no panel
+ * without one.
+ */
+const monitorWhy = shallowRef<UptimeWhy | null>(null);
+watch(
+  () => page.data.value?.alert,
+  async (a) => {
+    monitorWhy.value = null;
+    const monitorId = a && !a.cluster.id ? a.labels.monitor_id : undefined;
+    if (!monitorId) return;
+    try {
+      monitorWhy.value = (await api<Monitor>(`/uptime/monitors/${monitorId}`)).why;
+    } catch {
+      // No panel: the alert's own sentence says what failed.
+    }
+  },
+);
+const causeTarget = computed(() => {
+  const a = page.data.value?.alert;
+  if (!a) return null;
+  if (a.cluster.id) return { clusterId: a.cluster.id, subject: `alert:${a.id}` };
+  const w = monitorWhy.value;
+  return w ? { clusterId: w.clusterId, subject: w.subject } : null;
+});
 const notFound = computed(
   () => page.error.value instanceof ApiError && page.error.value.status === 404,
 );
@@ -362,14 +389,14 @@ onMounted(() => {
       <!-- The cause panel, with the alert's chart in the same card, under the chain, the
            chain's moments marked on it (1.12.0, ADR-278). -->
       <CausePanel
-        v-if="!isAnomalyAlert(page.data.value.alert)"
-        :cluster-id="page.data.value.alert.cluster.id"
-        :subject="`alert:${page.data.value.alert.id}`"
+        v-if="!isAnomalyAlert(page.data.value.alert) && causeTarget"
+        :cluster-id="causeTarget.clusterId"
+        :subject="causeTarget.subject"
         :name="alertTargetName(page.data.value.alert) || undefined"
         :severity="page.data.value.alert.severity === 'warning' ? 'warning' : 'critical'"
         @answer="(a) => (cause = a)"
       >
-        <template #chart>
+        <template v-if="page.data.value.alert.cluster.id" #chart>
           <AlertChart
             plain
             :chart="chart.data.value ?? null"
@@ -393,8 +420,9 @@ onMounted(() => {
       <!-- What changed around it and the timeline side by side (1.13); the timeline quieter
            (1.12.0, ADR-278): no card, one short line each step, the full date in its title. -->
       <div class="flex flex-wrap items-start gap-x-6 gap-y-5" data-testid="alert-under-panel">
+        <!-- An Uptime alert has no cluster to compare (ADR-290). -->
         <WhatChangedAlertCard
-          v-if="!isAnomalyAlert(page.data.value.alert)"
+          v-if="!isAnomalyAlert(page.data.value.alert) && page.data.value.alert.cluster.id"
           :key="`wc-${page.data.value.alert.id}`"
           class="min-w-0 flex-[1.3_1_26rem]"
           :alert="page.data.value.alert"

@@ -44,6 +44,9 @@ const REFRESH_MS = 30_000;
 const route = useRoute();
 const router = useRouter();
 const canManage = useAuthStore().canManage;
+// Uptime's alerts (ADR-290) have no cluster: where Uptime runs, `scope=all` lists them too.
+const auth = useAuthStore();
+const orgWide = computed(() => auth.isCloud || auth.demoMode);
 
 const view = computed<View>(() =>
   VIEWS.includes(route.query.view as View) ? (route.query.view as View) : 'firing',
@@ -53,7 +56,9 @@ const ruleFilter = computed(() =>
 );
 
 const firing = useLoader(async () => {
-  const q = ruleFilter.value ? `?ruleId=${encodeURIComponent(ruleFilter.value)}` : '';
+  const params = new URLSearchParams(orgWide.value ? { scope: 'all' } : {});
+  if (ruleFilter.value) params.set('ruleId', ruleFilter.value);
+  const q = params.size ? `?${params}` : '';
   const [list, cl, sil] = await Promise.all([
     api<AlertList>(`/alerts${q}`),
     api<ClusterList>('/clusters'),
@@ -73,7 +78,7 @@ const silenceCount = ref<number | null>(null);
 const historyItems = ref<Alert[]>([]);
 const nextCursor = ref<string | null>(null);
 const history = useLoader(async () => {
-  const res = await api<AlertList>('/alerts?view=history');
+  const res = await api<AlertList>(`/alerts?view=history${orgWide.value ? '&scope=all' : ''}`);
   historyItems.value = res.alerts;
   nextCursor.value = res.nextCursor;
   return res;
@@ -84,7 +89,7 @@ async function loadMore() {
   loadingMore.value = true;
   try {
     const res = await api<AlertList>(
-      `/alerts?view=history&cursor=${encodeURIComponent(nextCursor.value)}`,
+      `/alerts?view=history${orgWide.value ? '&scope=all' : ''}&cursor=${encodeURIComponent(nextCursor.value)}`,
     );
     historyItems.value = [...historyItems.value, ...res.alerts];
     nextCursor.value = res.nextCursor;
