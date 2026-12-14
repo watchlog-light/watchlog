@@ -192,7 +192,6 @@ function openSelected() {
   if (problem.value && !locked.value) board.value?.openProblem(problem.value);
 }
 
-const hosts = computed(() => (s.value ? s.value.hosts.nodes + s.value.hosts.servers : 0));
 /** Everything the clusters and fleets count, for the card when nothing has a problem. */
 const things = computed(
   () =>
@@ -311,6 +310,29 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           </button>
         </div>
         <div
+          v-if="shown === 'map' && s?.clusters.length"
+          role="group"
+          :aria-label="$t('vitals.show.label')"
+          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          data-testid="vitals-show"
+        >
+          <button
+            v-for="v in SHOWS"
+            :key="v"
+            type="button"
+            :aria-pressed="show === v"
+            :disabled="locked"
+            :class="[
+              SEG,
+              show === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
+            ]"
+            :data-testid="`vitals-show-${v}`"
+            @click="show = v"
+          >
+            {{ $t(`vitals.show.${v}`) }}
+          </button>
+        </div>
+        <div
           role="group"
           :aria-label="$t('vitals.view.label')"
           class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
@@ -371,46 +393,6 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           data-vitals-map
           data-testid="vitals-panel"
         >
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-4">
-            <h3 class="text-16 font-semibold text-text">{{ $t('vitals.root.title') }}</h3>
-            <p class="text-13 text-text-muted" data-testid="vitals-counts">
-              {{
-                [
-                  $t('vitals.root.places', { n: s.clusters.length }, s.clusters.length),
-                  $t('vitals.counts.hosts', { n: hosts }, hosts),
-                ].join(' · ')
-              }}
-              ·
-              <span v-if="frame" class="text-text" data-testid="vitals-counts-then">{{
-                $t('vitals.replay.problems', { n: frame.open }, frame.open)
-              }}</span>
-              <span v-else class="text-text">{{
-                $t('vitals.root.problems', { n: s.totals.problems }, s.totals.problems)
-              }}</span>
-            </p>
-            <div
-              v-if="s.clusters.length"
-              role="group"
-              :aria-label="$t('vitals.show.label')"
-              class="ml-auto flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
-              data-testid="vitals-show"
-            >
-              <button
-                v-for="v in SHOWS"
-                :key="v"
-                type="button"
-                :aria-pressed="show === v"
-                :class="[
-                  SEG,
-                  show === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
-                ]"
-                :data-testid="`vitals-show-${v}`"
-                @click="show = v"
-              >
-                {{ $t(`vitals.show.${v}`) }}
-              </button>
-            </div>
-          </div>
           <VitalsMap
             v-if="s.clusters.length"
             :data="replayed ?? s"

@@ -85,7 +85,8 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
     :aria-label="$t('vitals.card.label')"
     data-testid="vitals-card"
   >
-    <!-- One line: the chip, the object, its cluster and how long ago; the names give way first. -->
+    <!-- One line: the chip, the object, its cluster and how long ago. The cluster's name takes the
+         room the object's leaves, so the object's name is cut only when it alone doesn't fit. -->
     <div class="flex min-w-0 items-center gap-2 text-13 whitespace-nowrap">
       <span
         class="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 text-text"
@@ -97,7 +98,7 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
         }}</span>
       </span>
       <span v-if="name" class="min-w-0 truncate font-mono text-text" :title="name">{{ name }}</span>
-      <span class="min-w-0 shrink-[20] truncate text-text-muted" :title="cluster.name">{{
+      <span class="max-w-max min-w-0 grow basis-0 truncate text-text-muted" :title="cluster.name">{{
         cluster.name
       }}</span>
       <span class="-ml-1 shrink-0 text-text-muted">· {{ $t('vitals.card.ago', { age }) }}</span>
@@ -121,15 +122,26 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
       class="flex flex-col gap-1 text-13 leading-snug text-text-muted"
       data-testid="vitals-card-possible"
     >
-      <li v-for="(c, i) in possible" :key="i" class="break-words">
+      <li
+        v-for="(c, i) in possible"
+        :key="i"
+        :class="[
+          'break-words [@media(max-height:819px)]:line-clamp-2',
+          i > 0 && '[@media(max-height:819px)]:hidden',
+        ]"
+        :title="c.name ? `${c.name} · ${c.fact}` : c.fact"
+      >
         <span v-if="c.name" class="font-mono text-text">{{ c.name }} · </span>{{ c.fact }}
       </li>
     </ul>
-    <!-- The chain's two chips and the buttons share a row when they fit. -->
+    <!-- The chain's two chips and the buttons share a row when they fit. Under 820 px of screen
+         height the chips give way (the sentence says the same), a second possible cause above too,
+         and a possible cause keeps two lines (its whole fact in its title), so the map and the
+         card fit. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span
         v-if="chips"
-        class="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+        class="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 [@media(max-height:819px)]:hidden"
         data-testid="vitals-card-chips"
       >
         <span

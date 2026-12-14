@@ -102,6 +102,11 @@ const categoryIcon = (k: Category, kind: AllClustersRow['kind']) =>
 const placesText = computed(() =>
   t('vitals.root.places', { n: props.data.clusters.length }, props.data.clusters.length),
 );
+/** "3 nodes and servers": the page's header row said it before 1.14.0; the root says it now. */
+const hostsText = computed(() => {
+  const n = (props.data.hosts?.nodes ?? 0) + (props.data.hosts?.servers ?? 0);
+  return t('vitals.counts.hosts', { n }, n);
+});
 const problemsText = computed(() =>
   t('vitals.root.problems', { n: props.data.totals.problems }, props.data.totals.problems),
 );
@@ -125,7 +130,7 @@ const layout = computed(() =>
     props.data,
     {
       rootTitle: t('vitals.root.title'),
-      rootSub: `${placesText.value} · ${problemsText.value}`,
+      rootSub: `${placesText.value} · ${hostsText.value} · ${problemsText.value}`,
       cellSub,
       category: (name) => t(`allClusters.board.rows.${name}`),
       more: (n) => t('vitals.thing.more', { n }),
@@ -152,7 +157,9 @@ function subText(c: Cell): string | null {
   return cellSub({ ...clusterOf(c.id), status: cellStatus(c), problems });
 }
 const rootSubText = computed(() =>
-  props.frame ? `${placesText.value} · ${problemsShown.value}` : layout.value.root.sub.text,
+  props.frame
+    ? `${placesText.value} · ${hostsText.value} · ${problemsShown.value}`
+    : layout.value.root.sub.text,
 );
 
 // --- Size, zoom and pan ---------------------------------------------------------------------
@@ -170,8 +177,15 @@ const card = ref({ w: 0, h: 0 });
  * moves the cells or the page under them.
  */
 const room = ref({ w: 0, h: 0 });
-/** The least room kept: the card with a two-line sentence and its chips. */
-const CARD_ROOM = 280;
+/**
+ * The least room kept: the card with a three-line sentence and its chips on two rows; on a
+ * screen under SHORT px high, where the card has no chips and one possible cause, the card with
+ * a two-line sentence and a two-line cause. A taller card makes it grow once.
+ */
+const CARD_ROOM = 230;
+const CARD_ROOM_SHORT = 190;
+/** The card drops its chips under this screen height (its chips' class says the same). */
+const SHORT = 820;
 /** The screen's height below the map's top, measured on load and on a resize. */
 const fill = ref(0);
 function measureFill() {
@@ -338,7 +352,8 @@ onMounted(() => {
     const wide = !!w && Math.abs(w - width.value) > 1;
     if (cw !== card.value.w || ch !== card.value.h) card.value = { w: cw, h: ch };
     // A new width starts over; otherwise the room only grows with a taller card.
-    const tall = ch ? Math.max(ch, CARD_ROOM) : 0;
+    const least = window.innerHeight < SHORT ? CARD_ROOM_SHORT : CARD_ROOM;
+    const tall = ch ? Math.max(ch, least) : 0;
     const keep = wide || cw !== room.value.w ? tall : Math.max(room.value.h, tall);
     const grown = keep !== room.value.h || cw !== room.value.w;
     if (grown) room.value = { w: cw, h: keep };

@@ -641,7 +641,7 @@ export function mapHeightBeside(
   const start = Math.round(Math.min(Math.max(min, fill), Math.max(max, min)));
   const top = Math.max(start, max);
   const want = 0.85 * Math.min(maxK, (w - 2 * pad) / l.bounds.w, (top - 2 * pad) / l.bounds.h);
-  for (let h = start; h < top; h += 20) {
+  for (let h = start; h < top; h += 5) {
     const cover = { x: 16, y: h - 16 - card.h, w: card.w, h: card.h };
     if (fitAvoiding(l, w, h, cover, pad, maxK).k >= want - 1e-9) return h;
   }
