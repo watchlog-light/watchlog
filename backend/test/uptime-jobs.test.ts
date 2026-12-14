@@ -10,6 +10,7 @@ import { newId } from '../src/lib/ids.js';
 import { VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   applyRetention,
+  pauseBlocked,
   rollupHours,
   runDowngrades,
   type UptimeJobDeps,
@@ -253,6 +254,54 @@ describe('Uptime jobs (ADR-290)', () => {
     expect((await call('GET', '/uptime/monitors')).json().downgrade).toBeNull();
     // Nothing was deleted.
     expect(monitors).toHaveLength(7);
+  });
+
+  it("a host whose owner asked us to stop: out of the prober's work at once, then paused", async () => {
+    const { c, call, add, deps } = await cloud();
+    const kept = await add('kept.example.org');
+    const stopped = await add('https://Stop.Example.org/health');
+    const work = async () =>
+      (
+        await c.app.inject({
+          method: 'GET',
+          url: '/ingest/v1/uptime/work',
+          headers: { authorization: `Bearer ${PROBER_TOKEN}` },
+        })
+      ).json() as { monitors: { id: string }[] };
+    expect((await work()).monitors.map((m) => m.id).sort()).toEqual([kept, stopped].sort());
+    await c.db
+      .insertInto('uptime_blocked_hosts')
+      .values({
+        host: 'stop.example.org',
+        reason: 'abuse@ request',
+        created_by: 'staff@watchlog.io',
+      })
+      .execute();
+    // The prober's next poll no longer has it, before any job ran.
+    expect((await work()).monitors.map((m) => m.id)).toEqual([kept]);
+    expect(await pauseBlocked(deps, Date.now())).toBe(1);
+    const row = await c.db
+      .selectFrom('uptime_monitors')
+      .select(['paused_at', 'pause_reason'])
+      .where('id', '=', stopped)
+      .executeTakeFirstOrThrow();
+    expect(row.pause_reason).toBe('blocked');
+    expect(row.paused_at).not.toBeNull();
+    const gaps = await c.db
+      .selectFrom('uptime_gaps')
+      .select(['reason', 'ended_at'])
+      .where('monitor_id', '=', stopped)
+      .execute();
+    expect(gaps).toEqual([{ reason: 'paused', ended_at: null }]);
+    // Nobody resumes it, and a second run changes nothing.
+    expect((await call('POST', `/uptime/monitors/${stopped}/resume`)).statusCode).toBe(409);
+    expect(await pauseBlocked(deps, Date.now())).toBe(0);
+    const keptRow = await c.db
+      .selectFrom('uptime_monitors')
+      .select('paused_at')
+      .where('id', '=', kept)
+      .executeTakeFirstOrThrow();
+    expect(keptRow.paused_at).toBeNull();
   });
 
   it('an org that comes back under the limits loses its pending downgrade', async () => {
