@@ -1211,6 +1211,18 @@ describe('Uptime (ADR-290)', () => {
       expect(b.statusCode, url).toBe(200);
       expect(leaks(b.body), url).toEqual([]);
     }
+    // A's fleet routes A's shop (nginx and Traefik): A is suggested its own, B only its own.
+    const a = (await as(A, 'GET', '/served-by?host=shop.zzalpha.example.org')).json();
+    expect(a.suggestions).toMatchObject([
+      { kind: 'container', name: 'zzalpha-web', source: 'traefik' },
+      { kind: 'unit', name: 'zzalpha-orders.service', source: 'nginx' },
+    ]);
+    const b = await as(B, 'GET', '/served-by?host=shop.zzbeta.example.org');
+    expect(b.json().suggestions).toMatchObject([
+      { kind: 'container', name: 'zzbeta-web' },
+      { kind: 'unit', name: 'zzbeta-orders.service' },
+    ]);
+    expect(leaks(b.body)).toEqual([]);
   });
 });
 

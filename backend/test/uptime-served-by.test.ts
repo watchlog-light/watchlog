@@ -3,7 +3,8 @@
 // workload, a Service) and on Server fleets (a service, a process group, a container), or an
 // application. The link is checked when it is saved (the org's cluster, the right platform, a
 // thing that is there), named for the pages, and marked gone when the thing goes. The picker
-// suggests what an Ingress already routes the address's host to, and finds things by name.
+// suggests what an Ingress, or a fleet's nginx or Traefik, already routes the address's host
+// to, and finds things by name.
 // The list's head sums up every monitor not paused.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
@@ -59,9 +60,11 @@ async function setup() {
     .where('id', '=', me.id)
     .execute();
   await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'staff' });
+  let fleetToken = '';
   const cluster = async (name: string, kind: 'kubernetes' | 'server') => {
     const r = await call('POST', '/clusters', { name, kind });
     expect(r.statusCode, r.body).toBe(201);
+    if (kind === 'server') fleetToken = r.json().token.value as string;
     return r.json().cluster.id as string;
   };
   const k8s = await cluster('prod', 'kubernetes');
@@ -124,7 +127,18 @@ async function setup() {
       target: JSON.stringify({ host: 'db.internal', port: 5432 }),
     })
     .execute();
-  return { c, call, orgId, k8s, fleet, appId };
+  return { c, call, orgId, k8s, fleet, fleetToken, appId };
+}
+
+/** A server agent's inventory snapshot with its routes (ADR-290). */
+async function sendRoutes(c: TestContext, token: string, node: string, routes: object[] | null) {
+  const r = await c.app.inject({
+    method: 'POST',
+    url: '/ingest/v1/objects',
+    headers: { authorization: `Bearer ${token}`, 'x-watchlog-agent': node },
+    payload: { source: 'inventory', node, ...(routes ? { routes } : {}) },
+  });
+  expect(r.statusCode, r.body).toBe(204);
 }
 
 const http = (target: string, extra: object = {}) => ({
@@ -319,6 +333,142 @@ describe('Served by (ADR-290)', () => {
     // One letter, or a pattern's wildcards, find nothing.
     expect((await call('GET', '/uptime/served-by?q=c')).json().things).toEqual([]);
     expect((await call('GET', '/uptime/served-by?q=%25%25')).json().things).toEqual([]);
+  });
+});
+
+describe('Served by suggestions on Server fleets (ADR-290)', () => {
+  it("suggests what a fleet's nginx and Traefik route the host to, beside the Ingresses", async () => {
+    const { c, call, k8s, fleet, fleetToken } = await setup();
+    await sendRoutes(c, fleetToken, 'web-1', [
+      { host: 'shop.acme.example', kind: 'unit', name: 'shop.service', source: 'nginx' },
+      { host: 'api.acme.example', kind: 'process', name: 'gunicorn app:app', source: 'nginx' },
+      { host: 'billing.acme.example', kind: 'container', name: 'billing-api', source: 'traefik' },
+      // The same container by both: one suggestion, its first source.
+      { host: 'billing.acme.example', kind: 'container', name: 'billing-api', source: 'nginx' },
+    ]);
+    const suggested = async (host: string) =>
+      (await call('GET', `/uptime/served-by?host=${host}`)).json().suggestions;
+    // The Ingress's first, then the fleet's nginx.
+    expect(await suggested('shop.acme.example')).toEqual([
+      expect.objectContaining({ kind: 'workload', clusterId: k8s, source: 'ingress' }),
+      {
+        kind: 'unit',
+        clusterId: fleet,
+        clusterName: 'servers',
+        clusterKind: 'server',
+        name: 'shop.service',
+        host: 'web-1',
+        source: 'nginx',
+        gone: false,
+      },
+    ]);
+    expect(await suggested('API.acme.example.')).toMatchObject([
+      { kind: 'process', name: 'gunicorn app:app', host: 'web-1', source: 'nginx' },
+    ]);
+    expect(await suggested('billing.acme.example')).toMatchObject([
+      { kind: 'container', name: 'billing-api', host: 'web-1', source: 'nginx' },
+    ]);
+
+    // A suggestion links as it is.
+    const made = await call('POST', '/uptime/monitors', {
+      ...http('billing.acme.example'),
+      servedBy: {
+        kind: 'container',
+        clusterId: fleet,
+        host: 'web-1',
+        name: 'billing-api',
+        source: 'traefik',
+      },
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    expect(made.json().servedBy).toMatchObject({ kind: 'container', source: 'traefik' });
+
+    // Each snapshot with routes replaces the server's; one without them leaves them.
+    await sendRoutes(c, fleetToken, 'web-1', null);
+    expect(await suggested('api.acme.example')).toHaveLength(1);
+    await sendRoutes(c, fleetToken, 'web-1', [
+      { host: 'api.acme.example', kind: 'unit', name: 'api.service', source: 'nginx' },
+    ]);
+    expect(await suggested('api.acme.example')).toMatchObject([
+      { kind: 'unit', name: 'api.service' },
+    ]);
+    expect(await suggested('billing.acme.example')).toEqual([]);
+    await sendRoutes(c, fleetToken, 'web-1', []);
+    expect(await suggested('api.acme.example')).toEqual([]);
+  });
+
+  it("refuses routes that aren't a host and a server's thing", async () => {
+    const { c, fleetToken } = await setup();
+    for (const routes of [
+      [{ host: '*.acme.example', kind: 'unit', name: 'nginx.service', source: 'nginx' }],
+      [{ host: 'shop.acme.example', kind: 'workload', name: 'web', source: 'nginx' }],
+      [{ host: 'shop.acme.example', kind: 'unit', name: 'nginx.service', source: 'ingress' }],
+      [{ host: 'shop.acme.example', kind: 'unit', name: '', source: 'nginx' }],
+      Array.from({ length: 201 }, (_, i) => ({
+        host: `h${i}.acme.example`,
+        kind: 'unit',
+        name: 'nginx.service',
+        source: 'nginx',
+      })),
+    ]) {
+      const r = await c.app.inject({
+        method: 'POST',
+        url: '/ingest/v1/objects',
+        headers: { authorization: `Bearer ${fleetToken}`, 'x-watchlog-agent': 'web-1' },
+        payload: { source: 'inventory', node: 'web-1', routes },
+      });
+      expect(r.statusCode, JSON.stringify(routes[0])).toBe(400);
+    }
+    const n = await c.db
+      .selectFrom('served_routes')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .executeTakeFirstOrThrow();
+    expect(Number(n.n)).toBe(0);
+  });
+
+  it("never suggests another organisation's routes", async () => {
+    const { c, call, fleetToken } = await setup();
+    await sendRoutes(c, fleetToken, 'web-1', [
+      { host: 'shop.acme.example', kind: 'unit', name: 'shop.service', source: 'nginx' },
+    ]);
+    // Another organisation, its own fleet routing the same host.
+    const other = await c.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { email: `other-${Date.now()}@globex.example`, password: 'a long enough password' },
+    });
+    expect(other.statusCode, other.body).toBe(201);
+    const cookie = other.cookies.find((x) => x.name === 'wl_session')!.value;
+    const as = (method: string, url: string, payload?: object) =>
+      c.app.inject({
+        method: method as 'GET',
+        url: `/api/v1${url}`,
+        cookies: { wl_session: cookie },
+        ...(payload ? { payload } : {}),
+      });
+    const otherOrg = (await as('GET', '/me')).json().user.org.id as string;
+    await c.app.entitlements!.put(otherOrg, { plan: 'pro', source: 'staff' });
+    const f = await as('POST', '/clusters', { name: 'globex-servers', kind: 'server' });
+    expect(f.statusCode, f.body).toBe(201);
+    await sendRoutes(c, f.json().token.value as string, 'globex-web', [
+      { host: 'shop.acme.example', kind: 'container', name: 'globex-shop', source: 'traefik' },
+      { host: 'globex.example', kind: 'container', name: 'globex-shop', source: 'traefik' },
+    ]);
+
+    const mine = (await call('GET', '/uptime/served-by?host=shop.acme.example')).json();
+    expect(JSON.stringify(mine)).not.toMatch(/globex/);
+    expect(mine.suggestions.map((s: { name: string }) => s.name)).toEqual([
+      'shop/checkout-api',
+      'shop.service',
+    ]);
+    expect((await call('GET', '/uptime/served-by?host=globex.example')).json().suggestions).toEqual(
+      [],
+    );
+    const theirs = (await as('GET', '/uptime/served-by?host=shop.acme.example')).json();
+    expect(theirs.suggestions).toMatchObject([
+      { kind: 'container', name: 'globex-shop', host: 'globex-web', source: 'traefik' },
+    ]);
+    expect(JSON.stringify(theirs)).not.toMatch(/shop\.service|checkout/);
   });
 });
 

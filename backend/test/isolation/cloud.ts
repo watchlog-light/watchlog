@@ -561,6 +561,31 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     },
     host,
   );
+  // Uptime's Served by (ADR-290): what the host's Traefik and nginx route its shop to.
+  await ingest(
+    app,
+    docker.token,
+    'objects',
+    {
+      source: 'inventory',
+      node: host,
+      routes: [
+        {
+          host: `shop.${label}.example.org`,
+          kind: 'container',
+          name: container,
+          source: 'traefik',
+        },
+        {
+          host: `shop.${label}.example.org`,
+          kind: 'unit',
+          name: `${label}-orders.service`,
+          source: 'nginx',
+        },
+      ],
+    },
+    host,
+  );
   // The fleet's own events (0.9.2): a process group's failed exit and a service's failure.
   await ingest(
     app,
