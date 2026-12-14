@@ -18,6 +18,8 @@ const SYSTEM_DB: Record<string, string> = {
   'alert-worker.ts':
     'wiring: the worker lists orgs (alerts, the egress inventory) and runs the outbox and token jobs',
   'modules/alerts/worker.ts': 'lists the orgs and prunes history across them',
+  'modules/alerts/engine.ts':
+    "hands an organisation's own rules (Uptime, ADR-290) the owner's connection for the installation's tables",
   'anomaly-worker.ts':
     'wiring: the anomaly-worker lists the orgs with What changed and their learning rows (ADR-197)',
   'modules/anomaly/gate.ts':
@@ -85,6 +87,8 @@ const SYSTEM_DB: Record<string, string> = {
     'Uptime: the per-target count across orgs and the shared prober gaps, for routes.ts',
   'modules/uptime/jobs.ts':
     "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
+  'modules/uptime/alerts.ts':
+    "Uptime's alerts: whether the Cloud prober is cut off (its gaps are the installation's, no org's rows)",
 };
 
 const AUTHORISED_SCOPE: Record<string, string> = {
