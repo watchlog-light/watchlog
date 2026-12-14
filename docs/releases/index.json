@@ -39,6 +39,20 @@
   ],
   "releases": [
     {
+      "version": "1.14.0",
+      "date": "2026-12-14",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Vitals, a living map of everything you run",
+      "summary": "All clusters and fleets is now Vitals: a living map with a cell for each cluster and fleet, the problem to fix first selected with its probable cause, and a line to where that cause starts. The list of tiles stays one click away.",
+      "highlights": [
+        "**Vitals:** every cluster and fleet as one living map",
+        "**What to fix first,** its probable cause, and a line to where it starts",
+        "**Map or List:** the list of tiles stays, and opens on narrow screens"
+      ],
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.13.0",
       "date": "2026-12-14",
       "kind": "feature",
