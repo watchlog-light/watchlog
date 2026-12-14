@@ -3,11 +3,12 @@
 // An on/off switch with its label (a checkbox underneath, so keyboard and screen
 // readers treat it as one).
 const model = defineModel<boolean>({ required: true });
+defineProps<{ disabled?: boolean }>();
 </script>
 
 <template>
-  <label class="sw">
-    <input v-model="model" type="checkbox" />
+  <label class="sw" :class="{ off: disabled }">
+    <input v-model="model" type="checkbox" :disabled="disabled" />
     <slot />
   </label>
 </template>
@@ -50,6 +51,13 @@ const model = defineModel<boolean>({ required: true });
 .sw input:checked::after {
   left: 15px;
   background: var(--on-primary);
+}
+.sw.off {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.sw.off input {
+  cursor: not-allowed;
 }
 .sw input:focus-visible {
   outline: 2px solid var(--primary);

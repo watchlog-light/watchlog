@@ -9,6 +9,7 @@ import {
   Minus,
   Pause,
   Plus,
+  Radio,
   Route,
   Server,
   TriangleAlert,
@@ -144,14 +145,23 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
         </template>
         <template v-else>{{ $t('uptime.title') }}</template>
       </h1>
-      <BaseButton
-        v-if="auth.canManage && all.length"
-        variant="secondary"
-        data-testid="uptime-add"
-        @click="$router.push({ name: 'uptime-new' })"
-      >
-        <Plus class="size-4" aria-hidden="true" />{{ $t('uptime.add') }}
-      </BaseButton>
+      <div class="flex flex-wrap gap-2">
+        <RouterLink
+          :to="{ name: 'uptime-status-page' }"
+          class="inline-flex h-9 items-center gap-2 rounded-control border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
+          data-testid="uptime-status-page-link"
+        >
+          <Radio class="size-4" aria-hidden="true" />{{ $t('uptime.statusPageLink') }}
+        </RouterLink>
+        <BaseButton
+          v-if="auth.canManage && all.length"
+          variant="secondary"
+          data-testid="uptime-add"
+          @click="$router.push({ name: 'uptime-new' })"
+        >
+          <Plus class="size-4" aria-hidden="true" />{{ $t('uptime.add') }}
+        </BaseButton>
+      </div>
     </header>
 
     <ErrorState

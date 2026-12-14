@@ -385,3 +385,58 @@ export function whyLine(
   if (line.key && !has(line.key)) return w.text;
   return say(t, line);
 }
+
+/** The public status page's settings (ADR-290, slice 3): GET /uptime/status-page. */
+export interface StatusPageMonitor {
+  id: string;
+  publicName: string;
+}
+export interface StatusPage {
+  slug: string;
+  name: string;
+  enabled: boolean;
+  noindex: boolean;
+  watchlogLine: boolean;
+  logo: { dataUrl: string; updatedAt: number } | null;
+  monitors: StatusPageMonitor[];
+  takenDown: boolean;
+}
+export interface StatusPageSettings {
+  page: StatusPage | null;
+  url: string | null;
+  base: string | null;
+  canRemoveWatchlogLine: boolean;
+}
+export type StatusPageBody = Omit<StatusPage, 'logo' | 'takenDown'>;
+
+/** The slug's rule, as the API checks it (reserved words are the API's to refuse). */
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/** A slug suggested from a name: lowercase letters, digits and single hyphens. */
+export function slugFrom(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+}
+
+/** Moves the item at `from` by `by` places (−1 up, +1 down), within the list. */
+export function moved<T>(list: readonly T[], from: number, by: -1 | 1): T[] {
+  const to = from + by;
+  if (to < 0 || to >= list.length) return [...list];
+  const out = [...list];
+  [out[from], out[to]] = [out[to]!, out[from]!];
+  return out;
+}
+
+/** Why the form can't be saved yet, as an i18n key, or null. */
+export function statusPageProblem(b: StatusPageBody): string | null {
+  if (!b.name.trim()) return 'uptime.statusPage.problem.name';
+  if (!SLUG_RE.test(b.slug)) return 'uptime.statusPage.problem.slug';
+  if (b.monitors.some((m) => !m.publicName.trim())) return 'uptime.statusPage.problem.publicName';
+  return null;
+}

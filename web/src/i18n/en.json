@@ -8870,6 +8870,48 @@
       "here": "Served from {name}",
       "all": "All monitors",
       "none": "No address is served from {name} yet. Link one to something here with Served by, on its page, and it shows here first."
+    },
+    "statusPageLink": "Status page",
+    "statusPage": {
+      "title": "Status page",
+      "intro": "A public page your users can check: the monitors you choose, under the names you give them, with their uptime over 90 days and past outages. It never shows addresses, errors, causes or anything about your clusters and servers.",
+      "back": "All monitors",
+      "error": "Couldn't load the status page.",
+      "takenDown": "WatchLog took this page down after a report, so it answers “not found”. Write to abuse{'@'}watchlog.io to talk about it.",
+      "noHost": "This installation has no status host, so the page has no public address yet.",
+      "enabled": "Public",
+      "enabledHint": "When it is off, the address answers “not found”.",
+      "name": "Name",
+      "nameHint": "Shown as “{name} status”.",
+      "address": "Address",
+      "addressHint": "3 to 40 lowercase letters, digits and hyphens.",
+      "monitors": "Monitors on the page",
+      "monitorsHint": "Tick the ones to show and give each a public name: the page shows that name, its state and its 90 days, never its address.",
+      "noMonitors": "Add a monitor first: the page shows monitors.",
+      "show": "Show {name}",
+      "publicName": "Public name of {name}",
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "noindex": "Keep out of search engines",
+      "watchlogLine": "Show “Status page by WatchLog · Get your own, free”",
+      "watchlogLinePro": "On Pro you can remove this line.",
+      "save": "Save",
+      "saved": "Status page saved",
+      "open": "Open the page",
+      "preview": "Preview",
+      "logo": "Logo",
+      "logoHint": "PNG or JPEG, at most 256 KB. WatchLog scales it to fit 256 × 96 pixels and saves it as a new PNG; the file you send is not kept. No SVG.",
+      "logoFirst": "Save the page first, then add its logo.",
+      "logoUpload": "Upload a logo",
+      "logoRemove": "Remove the logo",
+      "logoSaved": "Logo saved",
+      "logoTooBig": "The file is over 256 KB.",
+      "logoAlt": "The page’s logo",
+      "problem": {
+        "name": "Give the page a name.",
+        "slug": "The address is 3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.",
+        "publicName": "Give every shown monitor a public name."
+      }
     }
   }
 }

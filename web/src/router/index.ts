@@ -372,6 +372,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleKey: 'nav.uptime', shared: true, uptime: true },
       },
       {
+        name: 'uptime-status-page',
+        path: 'uptime/status-page',
+        component: () => import('@/views/UptimeStatusPage.vue'),
+        meta: { titleKey: 'uptime.statusPage.title', shared: true, uptime: true },
+      },
+      {
         name: 'uptime-monitor',
         path: 'uptime/:id',
         component: () => import('@/views/UptimeMonitorPage.vue'),
