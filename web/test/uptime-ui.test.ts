@@ -421,6 +421,60 @@ describe('Served by', () => {
       '/api/v1/uptime/served-by?host=www.example.com',
     ]);
   });
+
+  it("says a Server fleet's suggestion was matched from nginx or Traefik", async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    const fleet = (
+      kind: ServedBy['kind'],
+      name: string,
+      source: 'nginx' | 'traefik',
+    ): ServedBy => ({
+      kind,
+      clusterId: '01a19300-0000-7000-8000-0000000000f1',
+      clusterName: 'servers',
+      clusterKind: 'server',
+      host: 'web-1',
+      name,
+      source,
+      gone: false,
+    });
+    mockFetch({
+      'GET /api/v1/uptime/served-by?host=shop.example.com': {
+        status: 200,
+        body: {
+          suggestions: [
+            fleet('unit', 'shop.service', 'nginx'),
+            fleet('container', 'billing-api', 'traefik'),
+          ],
+          things: [],
+        },
+      },
+    });
+    const { router, i18n, pinia } = await createPlugins('/uptime/new');
+    const wrapper = mount(ServedByField, {
+      props: {
+        modelValue: null,
+        host: 'shop.example.com',
+        autoPick: true,
+        'onUpdate:modelValue': (v: ServedBy | null) => wrapper.setProps({ modelValue: v }),
+      },
+      global: { plugins: [router, i18n, pinia] },
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+    const chosen = () => wrapper.get('[data-testid="served-by-chosen"]').text();
+    expect(chosen()).toContain('servers › web-1 › shop.service');
+    expect(chosen()).toContain('matched from nginx');
+    await wrapper.get('[data-testid="served-by-remove"]').trigger('click');
+    const offered = wrapper.findAll('[data-testid="served-by-suggestion"]');
+    expect(offered.map((b) => b.text())).toEqual([
+      'servers › web-1 › shop.service',
+      'servers › web-1 › billing-api',
+    ]);
+    await offered[1]!.trigger('click');
+    expect(chosen()).toContain('matched from Traefik');
+  });
 });
 
 const DOWN_ALERT: Alert = {
