@@ -6,6 +6,7 @@
 // panel, Needs attention and the notifications say it the same way.
 import type { CausesAnswer } from './engine.js';
 import type { EvAlert, Reader } from './evidence.js';
+import { notFound } from './gather.js';
 import type { ClusterRef, Target } from './resolve.js';
 import type { Cause, Check, ObjectRef, Sentence, Step } from './types.js';
 
@@ -53,9 +54,17 @@ export async function serverAnswer(
   at: { node: string; id: string },
   now: number,
 ): Promise<CausesAnswer> {
-  const d = await reader.get<WorkloadAnswer>(
-    `/clusters/${cluster.id}/servers/${encodeURIComponent(at.node)}/workloads/${encodeURIComponent(at.id)}`,
-  );
+  let d: WorkloadAnswer;
+  try {
+    d = await reader.get<WorkloadAnswer>(
+      `/clusters/${cluster.id}/servers/${encodeURIComponent(at.node)}/workloads/${encodeURIComponent(at.id)}`,
+    );
+  } catch (err) {
+    // No longer in the server's inventory (removed, or the server stopped reporting it): no
+    // clear cause, and the one check says why, as for a pod or container that is gone (ADR-287).
+    if (notFound(err)) return goneAnswer(cluster, target, at, now);
+    throw err;
+  }
   const w = d.workload;
   const c = d.cause;
   const name = w.name;
@@ -297,6 +306,36 @@ export async function serverAnswer(
     headline,
     causes,
     checks,
+    flowsOff: null,
+  };
+}
+
+/** A service or process group the server no longer reports: nothing to check, said so. */
+function goneAnswer(
+  cluster: ClusterRef,
+  target: Target,
+  at: { node: string; id: string },
+  now: number,
+): CausesAnswer {
+  const name = at.id.slice(at.id.indexOf(':') + 1);
+  const end = target.resolvedAt ? Date.parse(target.resolvedAt) : now;
+  const symptomAt = target.symptomAt;
+  const anchor = symptomAt ? Math.min(Date.parse(symptomAt), end) : end;
+  return {
+    subject: target.self,
+    object: { kind: 'host', ref: at.node, name, platform: 'server', host: at.node },
+    cluster,
+    state: 'none',
+    checkedAt: new Date(now).toISOString(),
+    symptomSince: symptomAt,
+    resolvedAt: target.resolvedAt,
+    window: {
+      from: new Date(anchor - 60 * 60_000).toISOString(),
+      to: new Date(Math.max(end, anchor)).toISOString(),
+    },
+    headline: { code: 'none_gone', facts: { name, host: at.node } },
+    causes: [],
+    checks: [{ topic: 'self', result: 'not_run', code: 'self_gone', facts: { name } }],
     flowsOff: null,
   };
 }

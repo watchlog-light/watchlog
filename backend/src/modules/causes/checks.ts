@@ -438,8 +438,10 @@ export function checksOf(
     checks: [
       ...edgeCheck(ev),
       ...applicationCheck(ev),
-      // A node's or host's own state is its node or host check.
-      ...(['application', 'node', 'host'].includes(ev.focus.kind) ? [] : [selfCheck(ev, name)]),
+      // A node's or host's own state is its node or host check; one that is gone says so (ADR-287).
+      ...(ev.gone || !['application', 'node', 'host'].includes(ev.focus.kind)
+        ? [selfCheck(ev, name)]
+        : []),
       ...(events ? [events] : []),
       changesCheck(ev, name),
       ...nodeChecks(ev, name),

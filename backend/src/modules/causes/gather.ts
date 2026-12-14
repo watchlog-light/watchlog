@@ -422,10 +422,21 @@ async function gatherFocus(reader: Reader, input: GatherInput): Promise<Evidence
       return ev;
     }
     case 'application': {
-      const d = await reader.get<{
-        application: Omit<EvApplication, 'reasons'>;
-        reasons: EvApplication['reasons'];
-      }>(`/applications/${focus.id}`);
+      const d = await reader
+        .get<{
+          application: Omit<EvApplication, 'reasons'>;
+          reasons: EvApplication['reasons'];
+        }>(`/applications/${focus.id}`)
+        .catch((err: unknown) => {
+          if (notFound(err)) return null;
+          throw err;
+        });
+      // A monitored service that was removed (an old alert): nothing to check (ADR-287).
+      if (!d) {
+        ev.gone = true;
+        ev.changes = await markers();
+        return ev;
+      }
       ev.application = { ...d.application, reasons: d.reasons };
       const t = d.application.target as { kind?: string; namespace?: string };
       ev.changes = await markers(t.kind === 'workload' ? t.namespace : undefined);
