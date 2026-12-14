@@ -26,8 +26,8 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
 
 ![Vitals as a map: everything you run at the top, a cell for each cluster and fleet with its problems named, and the card of the problem to fix first](../images/vitals-map.png)
 
-- **Everything you run** at the top: how many clusters and fleets, and how many problems are
-  open. It links to one **cell** per cluster or fleet.
+- **Everything you run** at the top: how many clusters and fleets, nodes and servers, and how
+  many problems are open. It links to one **cell** per cluster or fleet.
 - **A cell** has the cluster or fleet in its middle, with its kind and its critical and warning
   counts. Around it, a circle for each kind of thing in it, with how many there are:
   - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**, and
@@ -45,10 +45,13 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   cause's own words underlined, and the chain as two chips ("orders because …"). When WatchLog
   only has possible causes, the sentence says so and the card lists them under it (up to two),
   each with what it is about. Then **Open the problem** and **Next problem**, which selects the
-  next one in the same order. Select another problem by its circle.
-- **The map fills the screen** below its header, and grows only as far as it needs so that the
-  card never covers a cell. It keeps its size and place while you move from one problem to the
-  next. On a screen narrower than 760 px the card sits under the map.
+  next one in the same order. Select another problem by its circle. On a screen less than 820 px
+  high the card leaves out the chips, shows one possible cause and keeps it to two lines; the
+  alert page has all of it.
+- **The map fills the screen** below the page's title, and grows only as far as it needs so that
+  the card never covers a cell: from 1280×800 up, the whole map and its card fit without
+  scrolling. It keeps its size and place while you move from one problem to the next. On a
+  screen narrower than 760 px the card sits under the map.
 - **Because:** when WatchLog has a probable cause for the selected problem and it starts somewhere
   else, a dashed line labelled **because** runs from the problem to **where it starts**: the same
   object as the second chip and the Probable cause panel's last step. A pod is shown as its
@@ -56,9 +59,9 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   own white circle, "where it starts", which opens its page. There is no line when the cause
   starts at the problem itself, when there is only a possible cause, or when the cause is
   something the map has no circle for, such as a connection.
-- **Problems only** or **Everything**, at the top right of the map: Everything also names the
-  healthy things the list shows as tiles (up to six for each kind), as green circles. WatchLog
-  remembers your choice in this browser.
+- **Problems only** or **Everything**, at the top right of the page next to **Map** and **List**
+  (on the map only): Everything also names the healthy things the list shows as tiles (up to six
+  for each kind), as green circles. WatchLog remembers your choice in this browser.
 - **Nothing wrong:** when nothing has a problem, the cells show their circles, counts and green
   dots, and the card says **Nothing needs you now**, with how many things are watched and a
   button for Everything.

@@ -5838,9 +5838,19 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     taller, up to 980 px, only while the cells would otherwise shrink under 85 % of their size
     to stay clear of the card. No cell (its membrane as far as it morphs), circle or label is
     ever under the card. The height and the fit keep room for the tallest card shown at that
-    width, at least 280 px, so moving from one problem to the next moves nothing. Under 760 px
-    the card goes under the map. With nothing connected, the page says so and links to adding a
-    cluster or servers instead of drawing an empty map.
+    width, at least 230 px (190 px on a screen under 820 px high), so moving from one problem to
+    the next moves nothing. Under 760 px the card goes under the map. With nothing connected, the
+    page says so and links to adding a cluster or servers instead of drawing an empty map.
+  - **The first screen holds the map and its card** from 1280×800 up, with the cells at that
+    size: the owner's review asked for the whole card and every cell without scrolling at
+    1440×900 and 1280×800, the demo's banner included, by a shorter card and never smaller
+    cells. The card alone couldn't (the map started 274 px down), so the map's header row went:
+    **Problems only / Everything** sits beside **Map / List** (on the map only) and the row's
+    counts are on the map's root ("2 clusters and fleets · 3 nodes and servers · 16 open
+    problems"). The card is shorter (its meta line on one line, tighter padding, its chips on one
+    row when they fit), and on a screen under 820 px high it leaves out the chips (the sentence
+    says the same), shows one possible cause and keeps it to two lines. At 1280×720 the page
+    scrolls a little; the owner accepted it.
   - **Motion.** The membranes morph, healthy dots float, critical problems pulse and light runs
     along the selected path, at 60 fps. All of it pauses while the tab is hidden or the map is
     out of view, and none of it runs under `prefers-reduced-motion`.
@@ -5857,5 +5867,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **One of a count reads as one** in the shared cause words ("1 request a second", "the only
     node"). When the count isn't `n`, it goes in the values as `count`, which vue-i18n reads
     before `n`, so every caller gets the right form.
+  - **The API and the MCP tools keep their names.** The page is Vitals; `GET /overview/all`, its
+    operation and the `get_all_clusters` tool stay as they are, and so do their messages and
+    descriptions in 1.14.0. A later release may change only that wording (messages, summaries,
+    descriptions), never a tool's name or a route: the connector is listed in Claude's directory
+    under those tool names.
 - Consequences: no schema change and no migration (ADR-107). One new route, for sessions only.
   The notifications' words are unchanged.
