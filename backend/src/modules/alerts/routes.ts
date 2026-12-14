@@ -24,6 +24,7 @@ import { DeliveryError, UnreachableError, type HttpClient } from './channels.js'
 import { egressMessage } from '../../lib/egress.js';
 import { sendTest, type DeliveryDeps } from './delivery.js';
 import { defaultRuleOf, ensureDefaultRules, insertThresholdRule } from './rules.js';
+import { ORG_SCOPE } from './engine.js';
 import {
   AlertChartSchema,
   AlertDetailSchema,
@@ -139,12 +140,13 @@ interface AlertRow {
   flapping: boolean;
   held: boolean;
   rule_id: string;
-  cluster_id: string;
+  /** Null for an organisation's own alert (Uptime, ADR-290). */
+  cluster_id: string | null;
   rule_key: string | null;
   rule_metric: string | null;
   rule_name: string;
-  cluster_name: string;
-  cluster_kind: string;
+  cluster_name: string | null;
+  cluster_kind: string | null;
   quiet_since: Date | null;
   resolved_by: string | null;
   resolved_reason: string | null;
@@ -198,7 +200,7 @@ function toAlert(
     metric: r.rule_metric,
     labels: r.labels as Record<string, string>,
     details: details as Record<string, unknown>,
-    cluster: { name: r.cluster_name },
+    cluster: { name: r.cluster_name ?? ORG_SCOPE.name },
     now,
   });
   return {
@@ -208,7 +210,10 @@ function toAlert(
     state: r.state as 'pending' | 'firing' | 'resolved',
     severity: r.severity as 'warning' | 'critical',
     rule: { id: r.rule_id, key: r.rule_key, name: r.rule_name },
-    cluster: { id: r.cluster_id, name: r.cluster_name, kind: r.cluster_kind },
+    cluster:
+      r.cluster_id === null
+        ? { id: '', name: ORG_SCOPE.name, kind: ORG_SCOPE.kind }
+        : { id: r.cluster_id, name: r.cluster_name!, kind: r.cluster_kind! },
     labels: r.labels as Record<string, string>,
     summary: typeof details.summary === 'string' ? details.summary : null,
     pods: Array.isArray(details.pods) ? (details.pods as string[]) : [],
@@ -385,13 +390,16 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
   }
 
   function alertsQuery(orgId: string) {
-    return db
-      .selectFrom('alert_states as s')
-      .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
-      .innerJoin('clusters as c', 'c.id', 's.cluster_id')
-      .leftJoin('users as u', 'u.id', 's.resolved_by')
-      .select(alertColumns)
-      .where('s.org_id', '=', orgId);
+    return (
+      db
+        .selectFrom('alert_states as s')
+        .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
+        // An uptime monitor's alert has no cluster (ADR-290).
+        .leftJoin('clusters as c', 'c.id', 's.cluster_id')
+        .leftJoin('users as u', 'u.id', 's.resolved_by')
+        .select(alertColumns)
+        .where('s.org_id', '=', orgId)
+    );
   }
 
   // ---------------------------------------------------------------- status
@@ -430,6 +438,11 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           clusterId: Type.Optional(Type.String({ format: 'uuid' })),
           ruleId: Type.Optional(Type.String({ format: 'uuid' })),
           severity: Type.Optional(Severity),
+          /**
+           * `all`: also the organisation's own alerts, Uptime's (ADR-290), whose cluster id is
+           * empty. Without it, only the clusters' alerts, as before.
+           */
+          scope: Type.Optional(Type.Union([Type.Literal('clusters'), Type.Literal('all')])),
           /** Only alerts held back while their cluster or node is not reporting (ADR-094). */
           held: Type.Optional(Type.Boolean()),
           cursor: Type.Optional(Type.String({ maxLength: 200 })),
@@ -440,9 +453,10 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
     },
     async (request, reply) => {
       const orgId = request.user!.org.id;
-      const { view = 'firing', clusterId, ruleId, severity, cursor } = request.query;
+      const { view = 'firing', clusterId, ruleId, severity, cursor, scope } = request.query;
       let q = alertsQuery(orgId);
       if (clusterId) q = q.where('s.cluster_id', '=', clusterId);
+      else if (scope !== 'all') q = q.where('s.cluster_id', 'is not', null);
       if (ruleId) q = q.where('s.rule_id', '=', ruleId);
       if (severity) q = q.where('s.severity', '=', severity);
 
@@ -724,7 +738,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           .execute(),
         alertsQuery(orgId)
           .where('s.rule_id', '=', row.rule_id)
-          .where('s.cluster_id', '=', row.cluster_id)
+          .where('s.cluster_id', row.cluster_id === null ? 'is' : '=', row.cluster_id)
           .where('s.fingerprint', '=', row.fingerprint)
           .where('s.id', '<>', row.id)
           .orderBy('s.started_at', 'desc')
@@ -733,7 +747,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         alertingGaps(db, row.started_at, row.resolved_at ?? new Date()),
         // Alerts held back under this one (ADR-229): the same story, told once.
         alertsQuery(orgId)
-          .where('s.cluster_id', '=', row.cluster_id)
+          .where('s.cluster_id', row.cluster_id === null ? 'is' : '=', row.cluster_id)
           .where('s.state', '<>', 'resolved')
           .where(sql<string>`s.details->>'heldBy'`, '=', row.id)
           .orderBy('s.started_at', 'asc')
@@ -766,11 +780,17 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         (await deliveriesOf([row.id], hideErrors(request))).get(row.id),
         messages.get(row.id),
       );
+      // An uptime monitor's alert has no cluster: its Why is in its details (ADR-290).
+      const clusterId = alert.cluster.id;
       const [likelyCause] =
-        causes && wantsCause(request)
+        causes && wantsCause(request) && clusterId !== null
           ? await causes.likely(causeReader(app, request), orgId, [
               {
-                cluster: { ...alert.cluster, kind: alert.cluster.kind as 'kubernetes' | 'server' },
+                cluster: {
+                  ...alert.cluster,
+                  id: clusterId,
+                  kind: alert.cluster.kind as 'kubernetes' | 'server',
+                },
                 subject: { kind: 'alert', id: alert.id },
               },
             ])

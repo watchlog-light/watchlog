@@ -23,10 +23,11 @@ export interface ActiveSilence {
 export function silenceTarget(
   labels: Record<string, string>,
   ruleId: string,
-  clusterId: string,
+  /** Null for an organisation's own alerts (Uptime, ADR-290): no cluster matcher holds them. */
+  clusterId: string | null,
   severity: Severity,
 ): Record<string, string> {
-  return { ...labels, rule: ruleId, cluster: clusterId, severity };
+  return { ...labels, rule: ruleId, cluster: clusterId ?? '', severity };
 }
 
 export function isSilenced(

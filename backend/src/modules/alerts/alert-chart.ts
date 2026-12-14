@@ -147,7 +147,8 @@ export async function alertChart(
   const inWindow = (ts: number) => ts >= window.from && ts <= window.to;
 
   const [chart, notes, silences, episodes, gaps] = await Promise.all([
-    victoria
+    // An organisation's own alert (Uptime, ADR-290) has no cluster and no rule chart.
+    victoria && row.cluster_id
       ? ruleChart(
           { victoria, clusterId: row.cluster_id, ...window },
           {
@@ -205,7 +206,7 @@ export async function alertChart(
   const target: Record<string, string> = {
     ...labels,
     rule: row.rule_id,
-    cluster: row.cluster_id,
+    cluster: row.cluster_id ?? '',
     severity: row.severity,
   };
   for (const s of silences) {

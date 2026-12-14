@@ -8334,6 +8334,7 @@ export interface paths {
           clusterId?: string;
           ruleId?: string;
           severity?: 'warning' | 'critical';
+          scope?: 'clusters' | 'all';
           held?: boolean;
           cursor?: string;
           limit?: number;

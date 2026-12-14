@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Turns the transitions of one rule and cluster in one cycle into outbox rows: one
 // message per channel and transition kind, listing at most MAX_ITEMS alerts
-// (ADR-074, ADR-075). Rendering for each channel happens when it is sent.
+// (ADR-074, ADR-075). Rendering for each channel happens when it is sent. An alert can name
+// channels of its own (`details.channelIds`: an uptime monitor's, ADR-290); they get its
+// messages besides the rule's.
 import { createHash } from 'node:crypto';
 import { newId } from '../../lib/ids.js';
 import type { NotifyCause } from './likely-cause.js';
@@ -44,7 +46,8 @@ export interface MessagePayload {
   kind: NotifyKind | 'test';
   severity: Severity;
   rule: { id: string; key: string | null; name: string; metric?: string | null };
-  cluster: { id: string; name: string; kind: string };
+  /** An organisation's own alert (Uptime, ADR-290): id null, name "Uptime", kind "uptime". */
+  cluster: { id: string | null; name: string; kind: string };
   items: MessageItem[];
   /** All alerts of this message; items holds the first MAX_ITEMS. */
   total: number;
@@ -69,7 +72,7 @@ export interface OutboxRow {
   org_id: string;
   channel_id: string;
   rule_id: string;
-  cluster_id: string;
+  cluster_id: string | null;
   kind: NotifyKind;
   payload: MessagePayload;
   dedupe_key: string;
@@ -89,15 +92,33 @@ export function buildOutboxRows(
     reminder?: string | null;
     renotify_seconds?: number;
   },
-  cluster: { id: string; name: string; kind: string },
+  cluster: { id: string | null; name: string; kind: string },
   transitions: Transition[],
   now: number,
+  /** The org's channels: an alert's own channels that are gone get nothing. */
+  knownChannels?: Set<string>,
 ): OutboxRow[] {
-  if (rule.channel_ids.length === 0) return [];
+  const channelsOf = (t: Transition): string[] => {
+    const own = t.episode.details.channelIds;
+    if (!Array.isArray(own) || own.length === 0) return rule.channel_ids;
+    const extra = own.filter(
+      (c): c is string => typeof c === 'string' && (!knownChannels || knownChannels.has(c)),
+    );
+    return [...new Set([...rule.channel_ids, ...extra])];
+  };
+  // Per kind, then per channel: the alerts each channel gets.
+  const lists: { kind: NotifyKind; channelId: string; list: Transition[] }[] = [];
   const byKind = new Map<NotifyKind, Transition[]>();
   for (const t of transitions) byKind.set(t.notify, [...(byKind.get(t.notify) ?? []), t]);
+  for (const [kind, all] of byKind) {
+    const byChannel = new Map<string, Transition[]>();
+    for (const t of all) {
+      for (const c of channelsOf(t)) byChannel.set(c, [...(byChannel.get(c) ?? []), t]);
+    }
+    for (const [channelId, list] of byChannel) lists.push({ kind, channelId, list });
+  }
   const rows: OutboxRow[] = [];
-  for (const [kind, list] of byKind) {
+  for (const { kind, channelId, list } of lists) {
     // Critical first, then oldest first: the items worth reading come before "and N more".
     list.sort(
       (a, b) =>
@@ -138,19 +159,17 @@ export function buildOutboxRows(
       .sort()
       .join(',');
     const dedupe = `${kind}:${createHash('sha256').update(key).digest('hex').slice(0, 40)}`;
-    for (const channelId of rule.channel_ids) {
-      rows.push({
-        id: newId(),
-        org_id: orgId,
-        channel_id: channelId,
-        rule_id: rule.id,
-        cluster_id: cluster.id,
-        kind,
-        payload,
-        dedupe_key: dedupe,
-        alertIds: list.map((t) => t.alertId),
-      });
-    }
+    rows.push({
+      id: newId(),
+      org_id: orgId,
+      channel_id: channelId,
+      rule_id: rule.id,
+      cluster_id: cluster.id,
+      kind,
+      payload,
+      dedupe_key: dedupe,
+      alertIds: list.map((t) => t.alertId),
+    });
   }
   return rows;
 }

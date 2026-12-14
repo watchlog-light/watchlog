@@ -195,6 +195,41 @@ export function alertText(a: AlertTextInput): AlertText {
         ),
       };
     }
+    // Uptime (ADR-290): the monitor's name; the Why first when its thing has a cause, then the
+    // check's own error and where it is checked from.
+    case 'uptime.down': {
+      const why = (d.why as { text?: unknown } | undefined)?.text;
+      return {
+        title: `${l.monitor} is down`,
+        why: join(
+          str(why) && `why: ${str(why)}`,
+          str(d.summary),
+          str(d.checker) && `checked from ${str(d.checker)}`,
+        ),
+      };
+    }
+    case 'uptime.slow':
+      return {
+        title: `${l.monitor} is slower than usual`,
+        why: join(str(d.target), str(d.checker) && `checked from ${str(d.checker)}`),
+      };
+    case 'uptime.cert_expiring': {
+      const left = num(d.value) ?? 0;
+      const days = Math.round(Math.abs(left) / 86_400);
+      const when = str(d.notAfter) ? new Date(str(d.notAfter)!).toUTCString().slice(5, 16) : null;
+      return {
+        title:
+          left < 0
+            ? `The certificate of ${l.monitor} expired${days >= 1 ? ` ${plural(days, '1 day', '{n} days')} ago` : ''}`
+            : `The certificate of ${l.monitor} expires in ${plural(days, '1 day', '{n} days')}`,
+        why: join(
+          when && `${left < 0 ? 'expired' : 'expires'} ${when}`,
+          str(l.certificate),
+          str(d.issuer) && `issued by ${str(d.issuer)}`,
+          'renew it, or check the job that renews it',
+        ),
+      };
+    }
     // Certificates and scheduled jobs (0.10, ADR-225): what, where, since when, what to do.
     case 'cert.expiring': {
       const left = num(d.value) ?? 0;

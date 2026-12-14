@@ -29,6 +29,11 @@ export const AlertSchema = Type.Object({
   state: Type.Union([Type.Literal('pending'), Type.Literal('firing'), Type.Literal('resolved')]),
   severity: Severity,
   rule: Type.Object({ id: Id, key: NullableString, name: Type.String() }),
+  /**
+   * Where it fired. An uptime monitor's alert (ADR-290) belongs to the organisation, not to a
+   * cluster: its id is empty, its name "Uptime", its kind "uptime" (GET /alerts lists those only
+   * with `scope=all`).
+   */
   cluster: Type.Object({ id: Id, name: Type.String(), kind: Type.String() }),
   labels: Labels,
   summary: NullableString,

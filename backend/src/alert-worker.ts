@@ -40,6 +40,7 @@ import { watchedQueries } from './modules/own-metrics/watched.js';
 import { setExtraQueries } from './modules/anomaly/keys.js';
 import { AlertWorker } from './modules/alerts/worker.js';
 import { runUptimeJobs, UPTIME_JOBS_EVERY_MS } from './modules/uptime/jobs.js';
+import { UPTIME_RULES, useUptimeWhy } from './modules/uptime/alerts.js';
 import { runApiTokenJobs, TOKEN_JOBS_EVERY_MS } from './modules/api-tokens/jobs.js';
 import { EntitlementsService } from './modules/entitlements/service.js';
 import { metricsClient } from './modules/entitlements/metrics.js';
@@ -235,6 +236,8 @@ const egressTasks: WorkerTask[] = egress
 const causesService = new CausesService();
 // The cause of an alert that sends no message: no one waits on it, so a longer budget (ADR-281).
 const keepWorkOut = workerCauses(reads, causesService, KEEP_BUDGET_MS);
+// A linked uptime monitor's Why (ADR-290): asked as a firing alert's likely cause is.
+if (cloud || config.demoMode) useUptimeWhy(workerCauses(reads, causesService));
 const channelDeps = {
   db: systemDb,
   secretKey: config.secretKey,
@@ -273,6 +276,8 @@ const worker = new AlertWorker({
   evaluators: lookupEvaluator,
   prepareOrg: async (orgId) => {
     await ensureDefaultRules(db, orgId);
+    // Uptime's three rules (ADR-290), where Uptime runs.
+    if (cloud || config.demoMode) await ensureDefaultRules(db, orgId, UPTIME_RULES);
     // Community without a licence key never reads an entitlement or writes the anomaly rule;
     // with one, the rule follows the licence (on while it works, off when it ends).
     if (cloud || config.demoMode || (await license.configured())) {

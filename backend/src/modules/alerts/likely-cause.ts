@@ -319,13 +319,16 @@ export async function attachCauses(
     const wanted: Wanted = new Map();
     for (const r of carrying.filter((x) => WORKS_OUT.has(x.kind))) {
       const p = payloadOf(r);
+      // An organisation's own alert (Uptime, ADR-290) carries its Why in its details instead.
+      const cluster = p.cluster.id === null ? null : { ...p.cluster, id: p.cluster.id };
+      if (!cluster) continue;
       for (const it of p.items) {
         const s = byId.get(it.alertId);
         if (!s || s.cause_at !== null || s.state !== 'firing') continue;
         const w = wanted.get(s.org_id) ?? { orgId: s.org_id, jobs: [] };
         if (!w.jobs.some((j) => j.subject.kind === 'alert' && j.subject.id === it.alertId)) {
           w.jobs.push({
-            cluster: { ...p.cluster, kind: p.cluster.kind as 'kubernetes' | 'server' },
+            cluster: { ...cluster, kind: cluster.kind as 'kubernetes' | 'server' },
             subject: { kind: 'alert', id: it.alertId },
           });
         }

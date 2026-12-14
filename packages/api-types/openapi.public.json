@@ -343,6 +343,17 @@
             "name": "severity",
             "required": false
           },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "enum": ["clusters"] },
+                { "type": "string", "enum": ["all"] }
+              ]
+            },
+            "in": "query",
+            "name": "scope",
+            "required": false
+          },
           { "schema": { "type": "boolean" }, "in": "query", "name": "held", "required": false },
           {
             "schema": { "type": "string", "maxLength": 200 },

@@ -13,6 +13,8 @@ import { ProblemSchema } from '../auth/schemas.js';
 import { sendPlanLimit } from '../entitlements/limits.js';
 import { UPTIME_TARGET_LIMITS, uptimePlan, type CloudPlan } from '../entitlements/plans.js';
 import type { EntitlementsService } from '../entitlements/service.js';
+import { ensureDefaultRules } from '../alerts/rules.js';
+import { UPTIME_RULES } from './alerts.js';
 import { UPTIME_SERIES, workItem, type UptimeEngine } from './engine.js';
 import { strip, uptimeOver } from './history.js';
 import { pendingDowngrade } from './jobs.js';
@@ -554,6 +556,8 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const m = await input(orgId, reply, request.body, null);
       if (!m) return reply;
       const id = await insertMonitor(db, orgId, user.id, m);
+      // Its alerts' rules, at once (the alert worker adds them on its next cycle too).
+      await ensureDefaultRules(db, orgId, UPTIME_RULES);
       engine.changed([m.checkerClusterId]);
       const rows = await loadRows(db, orgId, id);
       return reply.code(201).send((await shown(orgId, rows))[0]!);

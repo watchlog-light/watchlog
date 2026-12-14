@@ -9,6 +9,7 @@ import { METRIC_RULES } from './metric-rules.js';
 import { CERT_JOB_RULES } from './certs-jobs-rules.js';
 import { EGRESS_RULES } from '../egress/rules.js';
 import { ANOMALY_RULE } from '../anomaly/alerts.js';
+import { UPTIME_RULES } from '../uptime/alerts.js';
 import { thresholdEvaluator, type ThresholdScope } from './threshold.js';
 import { addModuleRules } from './module-rules.js';
 import { OWN_RULE_TYPE, ownEvaluator } from '../own-metrics/alerts.js';
@@ -24,9 +25,10 @@ export const DEFAULT_RULES: DefaultRule[] = [
 ];
 /**
  * Every default rule by key, with the ones only some orgs get: the anomaly rule, added only
- * to orgs with What changed by its own upkeep (ADR-200).
+ * to orgs with What changed by its own upkeep (ADR-200), and Uptime's, added where Uptime runs
+ * (Cloud and the demo, ADR-290).
  */
-const BY_KEY = new Map([...DEFAULT_RULES, ANOMALY_RULE].map((r) => [r.key, r]));
+const BY_KEY = new Map([...DEFAULT_RULES, ANOMALY_RULE, ...UPTIME_RULES].map((r) => [r.key, r]));
 
 /** Default rules from Enterprise modules (ADR-233, module-rules.ts), by key too. */
 export function registerModuleRules(rules: DefaultRule[]): void {

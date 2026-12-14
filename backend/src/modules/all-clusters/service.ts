@@ -981,8 +981,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     problems: problemRows,
     lastResolved: last
       ? {
-          title: resolvedTitle(last, refs.get(last.cluster_id)!, nowMs),
-          cluster: refs.get(last.cluster_id)!,
+          title: resolvedTitle(last, refs.get(last.cluster_id!)!, nowMs),
+          cluster: refs.get(last.cluster_id!)!,
           resolvedAt: last.resolved_at!.toISOString(),
           durationSeconds: Math.max(
             0,
@@ -1120,9 +1120,10 @@ async function firingAlertsOf(db: Database, clusterIds: string[]): Promise<Alert
     .where('alert_states.state', '=', 'firing')
     .where('alert_states.held', '=', false)
     .execute();
+  // Read by `cluster_id in clusterIds`: never an organisation's own (cluster-less) alert.
   return rows.map((r) => ({
     id: r.id,
-    clusterId: r.cluster_id,
+    clusterId: r.cluster_id!,
     ruleId: r.rule_id,
     ruleKey: r.rule_key,
     defaultKey: r.default_key,
@@ -1143,7 +1144,6 @@ export function resolvedTitle(
     name: string;
     labels: unknown;
     details: unknown;
-    cluster_id: string;
   },
   cluster: ClusterRef,
   nowMs: number,

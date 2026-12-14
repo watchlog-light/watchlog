@@ -100,7 +100,7 @@ export interface AlertRules {
 export interface AlertStates {
   cause: Json | null;
   cause_at: Timestamp | null;
-  cluster_id: string;
+  cluster_id: string | null;
   created_at: Generated<Timestamp>;
   details: Generated<Json>;
   false_cycles: Generated<number>;

@@ -139,7 +139,9 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
       .where('r.rule_key', '=', ANOMALY_RULE_KEY)
       .executeTakeFirst();
     const periodId = (alert?.details as { period?: unknown } | undefined)?.period;
-    const cluster = alert ? await clusterForOrg(db, orgId, alert.cluster_id) : undefined;
+    const cluster = alert?.cluster_id
+      ? await clusterForOrg(db, orgId, alert.cluster_id)
+      : undefined;
     const period =
       alert && cluster && typeof periodId === 'string'
         ? await db
