@@ -157,6 +157,27 @@ describe('Vitals', () => {
     expect(w.find('[data-testid="ac-range"]').exists()).toBe(false);
   });
 
+  it("the map's counts are on its root, and Problems only / Everything beside Map and List", async () => {
+    const { w } = await open();
+    const hosts = DATA.hosts.nodes + DATA.hosts.servers;
+    expect(w.get('[data-testid="vitals-root"]').text()).toContain(
+      `${DATA.clusters.length} clusters and fleets · ${hosts} nodes and servers · ${DATA.totals.problems} open problems`,
+    );
+    // No header row over the map: the panel starts with the map.
+    expect(w.find('[data-testid="vitals-counts"]').exists()).toBe(false);
+    const header = w.get('[data-testid="vitals-view"]').element.parentElement!;
+    expect(header.querySelector('[data-testid="vitals-show"]')).not.toBeNull();
+    expect(
+      w.get('[data-testid="vitals-panel"]').element.firstElementChild?.getAttribute('data-testid'),
+    ).toBe('vitals-map');
+    // List: Map and List, the range, no Problems only / Everything.
+    await w.get('[data-testid="vitals-view-list"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="vitals-show"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vitals-view"]').exists()).toBe(true);
+    expect(w.find('[data-testid="ac-range"]').exists()).toBe(true);
+  });
+
   it('the first problem is selected: its circle pressed, its path drawn, its card open', async () => {
     const { w, calls } = await open();
     const pressed = w.findAll('[data-testid="vitals-thing"][aria-pressed="true"]');
@@ -566,7 +587,10 @@ describe('Vitals: the replay, on (VITE_VITALS_REPLAY=1)', () => {
     expect(w.findAll('[data-testid="vitals-thing"]')).toHaveLength(2);
     expect(w.findAll('[data-testid="vitals-count"]')).toHaveLength(0);
     expect(w.find('[data-testid="vitals-legend-quiet"]').exists()).toBe(true);
-    expect(w.get('[data-testid="vitals-counts-then"]').text()).toBe('1 problem then');
+    // The root's line counts the problems open then.
+    expect(w.get('[data-testid="vitals-root"]').text()).toContain(
+      '6 clusters and fleets · 30 nodes and servers · 1 problem then',
+    );
     // The card: the newest problem open then, its alert once, then its other alert of the day.
     expect(w.find('[data-testid="vitals-card"]').exists()).toBe(false);
     const card = w.get('[data-testid="vitals-replay-card"]');
