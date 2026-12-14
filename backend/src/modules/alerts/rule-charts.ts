@@ -308,6 +308,76 @@ async function cpuMemory(c: Ctx, t: ChartTarget): Promise<ChartPanel[]> {
   ]);
 }
 
+/** A panel's limit line: the lowest value its limit series take (the tightest limit). */
+function withLimit(panel: ChartPanel, limits: QuerySeries[]): ChartPanel {
+  const values = limits.flatMap((s) => s.points.map(([, v]) => v)).filter((v) => v !== null);
+  if (values.length) panel.thresholds = [{ kind: 'limit', value: Math.min(...values) }];
+  return panel;
+}
+
+/**
+ * Beside a state strip (ADR-287): the object's CPU and memory, each with its limit line, from
+ * the pod's containers, the Docker container, the systemd unit, or the process group (its
+ * unit's limits, when it runs in one). The web shows one of them only when the likely cause is
+ * about it (memory at its limit, CPU throttling); otherwise the strip stands alone.
+ */
+async function usageWithLimits(c: Ctx, t: ChartTarget): Promise<ChartPanel[]> {
+  const l = t.labels;
+  const host: QueryScope = l.node ? { host: l.node } : {};
+  type Keys = { cpu: MetricKey; mem: MetricKey; cpuLimit?: MetricKey; memLimit?: MetricKey };
+  let keys: Keys;
+  let scope: QueryScope;
+  let limitScope: QueryScope;
+  if (k8s(t)) {
+    const container = typeof t.details.container === 'string' ? t.details.container : undefined;
+    scope = limitScope = { ...objectScope(t), ...(container ? { container } : {}) };
+    keys = {
+      cpu: 'pod.container.cpu.usage',
+      mem: 'pod.container.memory.working_set',
+      cpuLimit: 'pod.container.cpu.limit',
+      memLimit: 'pod.container.memory.limit',
+    };
+  } else if (t.ruleKey?.startsWith('server.unit.')) {
+    scope = limitScope = { ...host, unit: l.unit ?? '' };
+    keys = {
+      cpu: 'unit.cpu.usage',
+      mem: 'unit.memory.working_set',
+      cpuLimit: 'unit.cpu.limit',
+      memLimit: 'unit.memory.limit',
+    };
+  } else if (t.ruleKey?.startsWith('server.process.')) {
+    scope = {
+      ...host,
+      ...(l.unit !== undefined ? { unit: l.unit } : {}),
+      ...(l.group ? { group: l.group } : {}),
+    };
+    limitScope = { ...host, unit: l.unit ?? '' };
+    keys = {
+      cpu: 'process.cpu.usage',
+      mem: 'process.memory.rss',
+      // A process group has no limits of its own; inside a unit, the unit's apply.
+      ...(l.unit ? { cpuLimit: 'unit.cpu.limit', memLimit: 'unit.memory.limit' } : {}),
+    } as Keys;
+  } else {
+    scope = limitScope = objectScope(t);
+    keys = {
+      cpu: 'container.cpu.usage',
+      mem: 'container.memory.working_set',
+      cpuLimit: 'container.cpu.limit',
+      memLimit: 'container.memory.limit',
+    };
+  }
+  const limit = (key?: MetricKey) =>
+    key ? c.range(buildQuery(key, limitScope, c.step).expr) : Promise.resolve([]);
+  const [cpu, cpuLimit, memory, memLimit] = await Promise.all([
+    catalogPanel(c, 'cpu', keys.cpu, scope),
+    limit(keys.cpuLimit),
+    catalogPanel(c, 'memory', keys.mem, scope),
+    limit(keys.memLimit),
+  ]);
+  return [withLimit(cpu, cpuLimit), withLimit(memory, memLimit)];
+}
+
 // ------------------------------------------------------------------ state strips (ADR-286)
 
 /**
@@ -537,14 +607,19 @@ export function lastSeenOf(details: Record<string, unknown>): number | null {
   return Number.isNaN(t) ? null : Math.floor(t / 1000);
 }
 
-/** A crash loop: the state strip of each pod or the container, then CPU and memory. */
-const stripAndUsage: Definition = async (c, t) => {
-  const [strip, usage] = await Promise.all([
-    k8s(t) ? podStrips(c, t) : containerStrip(c, t),
-    cpuMemory(c, t),
-  ]);
-  return { panels: [strip, ...usage], marks: [] };
-};
+/**
+ * An alert on a state (ADR-286, ADR-287): the state strip of its pods, container, unit or
+ * process group, then CPU and memory with their limits for the web to show when the likely
+ * cause is about one of them.
+ */
+const stripAndUsage =
+  (strip: (c: Ctx, t: ChartTarget) => Promise<ChartPanel>): Definition =>
+  async (c, t) => {
+    const [panel, usage] = await Promise.all([strip(c, t), usageWithLimits(c, t)]);
+    return { panels: [panel, ...usage], marks: [] };
+  };
+const podOrContainerStrip = (c: Ctx, t: ChartTarget) =>
+  k8s(t) ? podStrips(c, t) : containerStrip(c, t);
 
 /**
  * An egress alert's chart: the source's connections (or bytes sent) to its destination and port,
@@ -584,7 +659,7 @@ async function egressChart(
 }
 
 export const RULE_CHARTS: Record<string, Definition> = {
-  'k8s.pod.crashloop': stripAndUsage,
+  'k8s.pod.crashloop': stripAndUsage(podOrContainerStrip),
 
   'k8s.container.oomkilled': async (c, t) => {
     const container = typeof t.details.container === 'string' ? t.details.container : undefined;
@@ -711,13 +786,13 @@ export const RULE_CHARTS: Record<string, Definition> = {
   'egress.raw_ip': (c, t) => egressChart(c, t, 'connections'),
   'egress.large_upload_new': (c, t) => egressChart(c, t, 'sent'),
 
-  'docker.container.restarts': stripAndUsage,
+  'docker.container.restarts': stripAndUsage(podOrContainerStrip),
 
   // ADR-286: a unit or a process group that failed, crash-loops or is gone: the strip.
-  'server.unit.failed': async (c, t) => ({ panels: [await unitStrip(c, t)], marks: [] }),
-  'server.unit.crashloop': async (c, t) => ({ panels: [await unitStrip(c, t)], marks: [] }),
-  'server.process.crashloop': async (c, t) => ({ panels: [await processStrip(c, t)], marks: [] }),
-  'server.process.gone': async (c, t) => ({ panels: [await processStrip(c, t)], marks: [] }),
+  'server.unit.failed': stripAndUsage(unitStrip),
+  'server.unit.crashloop': stripAndUsage(unitStrip),
+  'server.process.crashloop': stripAndUsage(processStrip),
+  'server.process.gone': stripAndUsage(processStrip),
 };
 
 async function nodeConditions(c: Ctx, t: ChartTarget) {
