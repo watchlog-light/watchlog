@@ -300,6 +300,22 @@ describe('causeSummary: the Needs-attention line (ADR-156)', () => {
       code: 'cpu_throttled',
       name: 'hot-ddfb68779-r8wnw',
     });
+    // A pod with its workload known: the Problems list names the workload (ADR-286).
+    const withWorkload = causeSummary({
+      ...a,
+      state: 'possible',
+      causes: a.causes.map((c) => ({
+        ...c,
+        strength: 'possible' as const,
+        chain: c.chain.map((st) =>
+          st.object.kind === 'pod' ? { ...st, object: { ...st.object, workload: 'hot' } } : st,
+        ),
+      })),
+    });
+    expect(withWorkload.possible[0]!.where).toMatchObject({
+      name: 'hot-ddfb68779-r8wnw',
+      workload: 'hot',
+    });
   });
 
   it('CausesService.summaries: the same bounds as likely, with the state', async () => {

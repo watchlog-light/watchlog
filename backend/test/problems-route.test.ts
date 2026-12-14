@@ -347,6 +347,8 @@ describe('the Problems page’s cause fields', () => {
       facts: last.facts,
       name: last.object.name,
       kind: last.object.kind,
+      // A pod names the workload that owns it, for the row's words (ADR-286).
+      ...(last.object.workload ? { workload: last.object.workload } : {}),
     });
     expect(p.possibleCauses![0]!.where!.kind).toBe(full.causes[0].chain.at(-1).object.kind);
   });

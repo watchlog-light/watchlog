@@ -188,11 +188,9 @@ describe('POST /alert-rules/preview', () => {
     const dayAgo = (Date.now() - 86_400_000) / 1000;
     expect(res.chart.markers[0].kind).toBe('started');
     expect(Math.abs(res.chart.markers[0].ts - dayAgo)).toBeLessThan(60);
-    expect(res.chart.panels.map((p: { id: string }) => p.id)).toEqual([
-      'restarts',
-      'cpu',
-      'memory',
-    ]);
+    // A crash loop is a state: its strip, then CPU and memory (ADR-286).
+    expect(res.chart.panels.map((p: { id: string }) => p.id)).toEqual(['state', 'cpu', 'memory']);
+    expect(res.chart.panels[0].kind).toBe('state');
   });
 });
 

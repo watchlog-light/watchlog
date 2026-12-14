@@ -46,6 +46,29 @@ describe('the window around an alert', () => {
     });
     expect(chartWindow(open, 0, at(12), 600)).toEqual({ from: s(at(9, 30)), to: s(at(12)) });
   });
+  it('a firing alert on a state shows the last hour or the picked range, not since it started', () => {
+    // invoices.service failed weeks ago: the strip is what it does now (ADR-286).
+    const old = { startedAt: at(10) - 20 * 86_400_000, resolvedAt: null };
+    expect(chartWindow(old, 0, at(12), undefined, undefined, true)).toEqual({
+      from: s(at(11)),
+      to: s(at(12)),
+    });
+    expect(chartWindow(old, 0, at(12), 6 * 3600, undefined, true)).toEqual({
+      from: s(at(6)),
+      to: s(at(12)),
+    });
+    // The demo's cap still holds.
+    expect(chartWindow(old, 0, at(12), 7 * 86_400, 86_400, true)).toEqual({
+      from: s(at(12)) - 86_400,
+      to: s(at(12)),
+    });
+    // Resolved: the window around its episode, as for any alert.
+    const done = { startedAt: at(10), resolvedAt: at(11) };
+    expect(chartWindow(done, 0, at(12), 3600, undefined, true)).toEqual({
+      from: s(at(9, 30)),
+      to: s(at(11)),
+    });
+  });
 });
 
 describe('state timelines and gaps', () => {
@@ -374,7 +397,9 @@ describe('GET /alerts/:id/chart', () => {
       .execute();
 
     const c = await chart(id);
-    expect(c.window).toEqual({ from: sec(-70), to: expect.any(Number) });
+    // Firing, on a state: the last hour, not since 2× the rule's duration before it started.
+    expect(c.window.to - c.window.from).toBe(3600);
+    expect(c.window.to).toBeGreaterThanOrEqual(sec(0));
     expect(c.panels.map((p: Panel) => p.id)).toEqual(['state', 'cpu', 'memory']);
     const strip = panel(c, 'state');
     // Only the alert's pods, never api-3; one strip each, in the alert's order.
