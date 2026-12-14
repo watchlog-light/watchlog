@@ -1,6 +1,6 @@
 ---
 title: Vitals
-description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first and a line to where its cause starts, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
+description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first, a line to where its cause starts and a replay of the last 24 hours, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
 ---
 
 # Vitals
@@ -63,6 +63,31 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   the third button fits it again. With the map focused, **+**, **−**, **0** and the arrow keys do
   the same. Every circle can be reached with Tab: a problem selects itself; the middle of a cell
   opens its Overview, a kind's circle opens its list.
+
+## The last 24 hours
+
+Under the map, a bar replays the last 24 hours from the alerts' history:
+
+- **The line** runs from 24 hours ago on the left to now on the right. Its bars are the day's
+  pulse: in each 10 minutes, how many things had a problem, the critical ones in red at the
+  foot and the warnings in amber above them.
+- **Drag the handle**, or click the line, to see the map as it was then. With the handle
+  focused, the arrow keys move it by 5 minutes, Shift with an arrow or Page Up and Page Down by
+  an hour, Home to 24 hours ago and End to now.
+- **Play the last 24 hours** runs the day in about 16 seconds and stops at now. When your system
+  asks for reduced motion, it steps an hour at a time instead. **Pause** holds it.
+- **At a moment**, the map names every thing that had a problem during the day, each in the same
+  place all day: red or amber when it had an alert open then, a green tick when it had none. The
+  cells keep today's order and the counts under each cell are those of that moment. The card
+  shows the selected thing's alert open then, with when it fired and resolved and **Open the
+  alert**, then its other alerts nearest that moment. While it plays, the card follows the newest
+  problem until you select a thing yourself.
+- **Back to now**, or the handle at the right end, shows the live map again.
+
+The replay shows what alerts recorded, and nothing else. A problem found without an alert (a
+pod's state, a disk filling up) has no past here, and the circles' counts are today's, so the
+replay doesn't show them. A silenced alert, or one held back, is left out, as on the live map.
+At most the 1,000 newest alerts of the day are replayed; the bar says so when there were more.
 
 Under the map, **Then these** lists the next problems and **What changed** what left its usual
 range, as in the list. The map is drawn from the same answer as the list; if it can't be drawn,
@@ -148,6 +173,11 @@ curl -H "Authorization: Bearer $WATCHLOG_TOKEN" \
 `kubernetes` or `server`) narrows the answer. On Cloud Free it answers 403 `pro-feature`; a
 self-hosted Community install answers 404, and one whose licence ended 403 `license-ended`. See
 the [API](api.md).
+
+The replay is one call too: `GET /api/v1/overview/all/replay` answers the last 24 hours as
+`episodes`, each alert with its `subjects` (as `tiles` name them), `severity`, `title`, `from`
+and `to` (null while it is still open), the newest first, with `truncated` past 1,000. It takes
+the same `kind` and the same plans.
 
 `problems` are grouped as above, each with its `alerts`, its `subject` and `where` to look;
 `totals` has the alerts and problems counted; each cluster has its `tiles`. The fields the page
