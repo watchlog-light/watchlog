@@ -37,6 +37,8 @@
   --color-on-cause-root: var(--on-cause-root);
   --color-cause-soft: var(--cause-soft);
   --color-cause-faint: var(--cause-faint);
+  --color-pro: var(--pro);
+  --color-pro-text: var(--pro-text);
   /* The application page (1.6, ADR-252): bg-page-panel, text-page-muted … */
   --color-page-bg: var(--page-bg);
   --color-page-panel: var(--page-panel);

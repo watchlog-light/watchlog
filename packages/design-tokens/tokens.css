@@ -49,6 +49,11 @@
   --cause-soft: rgba(255, 255, 255, 0.09);
   --cause-faint: rgba(255, 255, 255, 0.05);
 
+  /* Pro (ADR-287): the brand's green, in every Pro badge and the Pro gate; the badge's text
+     reads as a link does. Never the info blue. */
+  --pro: #22c55e;
+  --pro-text: #22c55e;
+
   /* Menus, popovers, the selected segment. */
   --shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-lg: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
@@ -173,6 +178,9 @@
   --on-cause-root: #ffffff;
   --cause-soft: rgba(17, 20, 24, 0.07);
   --cause-faint: rgba(17, 20, 24, 0.04);
+
+  --pro: #15803d;
+  --pro-text: #15803d;
 
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   --shadow-lg: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
