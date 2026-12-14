@@ -30,6 +30,7 @@ import { useStoredChoice } from '@/composables/useStoredChoice';
 import { useVitalsReplay } from '@/composables/useVitalsReplay';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import { EXAMPLE } from '@/lib/all-clusters-example';
+import { vitalsReplay } from '@/lib/flags';
 import { causeStart } from '@/lib/vitals-cause';
 import { cellOrder } from '@/lib/vitals-layout';
 import {
@@ -55,6 +56,7 @@ import { useAuthStore } from '@/stores/auth';
 // blurred, under the upgrade card (ADR-201's pattern).
 // Under the map, the replay (step 3): the last 24 hours from the alerts' history. Dragging its
 // handle, or Play, shows the map as it was then, with its own card; at now it is live again.
+// Built, not shipped (ADR-288): off unless the build turns it on (lib/flags.ts).
 const REFRESH_MS = 60_000;
 /** The ranges the page offers (1.9.0). */
 const PAGE_RANGES = RANGES.filter((r) => r.seconds <= DEFAULT_RANGE);
@@ -76,7 +78,7 @@ const page = useLoader(async () => store.fetch(range.value, 'all'));
 // replay's day is asked again with it, unless a moment of it is on the map.
 const poll = usePolling(() => {
   if (store.access !== 'pro') return undefined;
-  if (shown.value === 'map' && replay.at.value === null) void replay.load();
+  if (REPLAY && shown.value === 'map' && replay.at.value === null) void replay.load();
   return page.load();
 }, REFRESH_MS);
 watch(range, () => void page.load());
@@ -201,10 +203,12 @@ const things = computed(
 );
 
 // --- The replay -------------------------------------------------------------------------------
+/** The replay is on in this build. */
+const REPLAY = vitalsReplay();
 const still = ref(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 const replay = useVitalsReplay(still);
 watch(
-  () => store.access === 'pro' && shown.value === 'map',
+  () => REPLAY && store.access === 'pro' && shown.value === 'map',
   (want) => {
     if (want && !replay.data.value) void replay.load();
   },
@@ -455,7 +459,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
             </template>
           </VitalsMap>
           <VitalsReplayBar
-            v-if="!locked"
+            v-if="REPLAY && !locked"
             :index="index"
             :at="replaying ? replay.at.value : null"
             :playing="replay.playing.value"
