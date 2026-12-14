@@ -47,7 +47,8 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   each with what it is about. Then **Open the problem** and **Next problem**, which selects the
   next one in the same order. Select another problem by its circle.
 - **The map fills the screen** below its header, and grows only as far as it needs so that the
-  card never covers a cell. On a screen narrower than 760 px the card sits under the map.
+  card never covers a cell. It keeps its size and place while you move from one problem to the
+  next. On a screen narrower than 760 px the card sits under the map.
 - **Because:** when WatchLog has a probable cause for the selected problem and it starts somewhere
   else, a dashed line labelled **because** runs from the problem to **where it starts**: the same
   object as the second chip and the Probable cause panel's last step. A pod is shown as its
@@ -61,6 +62,8 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
 - **Nothing wrong:** when nothing has a problem, the cells show their circles, counts and green
   dots, and the card says **Nothing needs you now**, with how many things are watched and a
   button for Everything.
+- **Nothing connected yet:** an organization with no cluster or fleet sees **Nothing is
+  connected yet** and **Add a cluster or servers**.
 - **It moves**, slowly: the cells' edges change shape, healthy dots float, critical problems
   pulse, light runs along the selected problem's path and the because line runs towards where
   it starts. It stops while the tab is hidden or the map is scrolled out of view, and nothing

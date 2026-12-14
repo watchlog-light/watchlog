@@ -5837,7 +5837,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Its size.** With the card over it, the map is as tall as the screen below its top, and
     taller, up to 980 px, only while the cells would otherwise shrink under 85 % of their size
     to stay clear of the card. No cell (its membrane as far as it morphs), circle or label is
-    ever under the card. Under 760 px the card goes under the map.
+    ever under the card. The height and the fit keep room for the tallest card shown at that
+    width, at least 280 px, so moving from one problem to the next moves nothing. Under 760 px
+    the card goes under the map. With nothing connected, the page says so and links to adding a
+    cluster or servers instead of drawing an empty map.
   - **Motion.** The membranes morph, healthy dots float, critical problems pulse and light runs
     along the selected path, at 60 fps. All of it pauses while the tab is hidden or the map is
     out of view, and none of it runs under `prefers-reduced-motion`.
