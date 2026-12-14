@@ -162,7 +162,7 @@ onMounted(() => {
             >{{ $t('whatChanged.upgrade.hero.label') }}</span
           >
           <span
-            class="rounded-full border border-info/45 px-3 py-1 font-mono text-12 tracking-widest text-info-text uppercase"
+            class="rounded-full border border-pro/45 px-3 py-1 font-mono text-12 tracking-widest text-pro-text uppercase"
             data-testid="wc-up-badge"
             >{{
               free
@@ -354,7 +354,7 @@ onMounted(() => {
               class="min-w-0 flex-[1_1_18rem] text-14 break-words text-text group-hover:underline md:text-16"
               >{{ a.title }}</span
             >
-            <span class="inline-flex items-center gap-2 text-14 text-info-text">
+            <span class="inline-flex items-center gap-2 text-14 text-pro-text">
               <Lock class="size-3.5" aria-hidden="true" />
               {{
                 free

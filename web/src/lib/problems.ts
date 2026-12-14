@@ -59,6 +59,20 @@ export type RecurringCause = NonNullable<CauseHistoryAnswer['causes']>[number];
 /** A recurring cause's short sentence: the rule's one line ("OOM-killed at its memory limit"). */
 export const recurringLine = (c: Pick<RecurringCause, 'code' | 'facts'>): Line => causeLine(c);
 
+/**
+ * A recurring cause in the Problems rows' words (ADR-287): the sentence its newest occurrence
+ * had, with a pod named by its workload. The row's `name` is the workload when the cause was
+ * about one of its pods; the headline still holds the pod's name.
+ */
+export function historySentence(c: Pick<RecurringCause, 'headline' | 'name'>): Line {
+  const pod = c.headline.facts.name;
+  const names =
+    typeof pod === 'string' && pod !== c.name && c.name
+      ? new Map([[pod, c.name]])
+      : new Map<string, string>();
+  return withWorkloads(headlineLine({ headline: c.headline } as never), names);
+}
+
 const RULE_ICON: Record<string, ChainIcon> = {
   dependency_down: 'connection',
   bad_change: 'release',

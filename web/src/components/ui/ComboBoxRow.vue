@@ -53,7 +53,7 @@ const description = computed(() =>
       >
       <span
         v-if="option.badge"
-        class="inline-flex h-4.5 shrink-0 items-center rounded-full border border-info/50 px-1.5 text-12 font-semibold text-info-text"
+        class="inline-flex h-4.5 shrink-0 items-center rounded-full border border-pro/50 px-1.5 text-12 font-semibold text-pro-text"
         >{{ option.badge }}</span
       >
       <span

@@ -371,7 +371,7 @@ async function remove() {
                 <span class="font-mono">{{ r.metric }}</span> · {{ r.condition }}
                 <span
                   v-if="r.is === 'unusual'"
-                  class="ml-1 inline-flex h-4.5 items-center rounded-full border border-info/50 px-1.5 text-12 font-semibold text-info-text"
+                  class="ml-1 inline-flex h-4.5 items-center rounded-full border border-pro/50 px-1.5 text-12 font-semibold text-pro-text"
                   >{{ $t('nav.pro') }}</span
                 >
               </span>

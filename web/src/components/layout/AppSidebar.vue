@@ -281,7 +281,7 @@ async function signOut() {
               <span
                 v-if="!collapsed && allPro"
                 data-testid="nav-all-pro"
-                class="ml-auto inline-flex h-5 shrink-0 items-center rounded-full border border-info/50 px-2 text-12 font-semibold text-info-text"
+                class="ml-auto inline-flex h-5 shrink-0 items-center rounded-full border border-pro/50 px-2 text-12 font-semibold text-pro-text"
                 >{{ $t('nav.pro') }}</span
               >
             </a>
@@ -446,7 +446,7 @@ async function signOut() {
                 <span
                   v-if="pro(item) && !collapsed"
                   data-testid="nav-pro"
-                  class="ml-auto inline-flex h-5 shrink-0 items-center rounded-full border border-info/50 px-2 text-12 font-semibold text-info-text"
+                  class="ml-auto inline-flex h-5 shrink-0 items-center rounded-full border border-pro/50 px-2 text-12 font-semibold text-pro-text"
                   >{{ $t('nav.pro') }}</span
                 >
               </a>

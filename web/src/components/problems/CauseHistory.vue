@@ -8,7 +8,7 @@ import { api, ApiError } from '@/api/client';
 import { CHAIN_ICON } from '@/components/causes/causeIcons';
 import { say } from '@/lib/causes';
 import { formatWhen } from '@/lib/format';
-import { recurringLine, ruleIcon, timelineDots, type CauseHistory } from '@/lib/problems';
+import { historySentence, ruleIcon, timelineDots, type CauseHistory } from '@/lib/problems';
 
 // "Has this happened before?" (1.12.0, ADR-279): which likely causes came back in the last
 // 30 days, resolved ones included. Pro (Cloud Pro, the demo, a licence with `pro`) gets the
@@ -69,7 +69,7 @@ const PLACEHOLDER = [0, 1, 2];
       </h2>
       <span
         v-if="view.state === 'community' || locked"
-        class="rounded-full bg-primary-soft px-2 py-px text-12 font-medium text-link"
+        class="rounded-full bg-pro/12 px-2 py-px text-12 font-medium text-pro-text"
         >{{ $t('nav.pro') }}</span
       >
       <span class="text-13 text-text-muted">{{
@@ -103,10 +103,12 @@ const PLACEHOLDER = [0, 1, 2];
             <component :is="CHAIN_ICON[ruleIcon(c.rule)]" class="size-4.5" :stroke-width="1.8" />
           </span>
           <div class="flex min-w-0 flex-col gap-0.5">
-            <p class="text-14 break-words text-text">
-              <span class="font-mono font-semibold">{{ c.name }}</span>
-              <span class="text-text-muted"> · </span>
-              <span>{{ say(tr, recurringLine(c)) }}</span>
+            <!-- In the Problems rows' words (ADR-287): its sentence, a pod by its workload. -->
+            <p
+              class="text-14 leading-snug font-medium break-words text-text"
+              data-testid="cause-history-sentence"
+            >
+              {{ say(tr, historySentence(c)) }}
             </p>
             <p class="text-12 text-text-muted" data-testid="cause-history-count">
               {{

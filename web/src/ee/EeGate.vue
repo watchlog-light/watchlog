@@ -35,7 +35,7 @@ const teasers: Record<string, Component> = { network: NetworkTeaser };
     class="mx-auto mt-10 flex max-w-xl flex-col items-start gap-3 rounded-2xl border border-border bg-surface-1 px-6 py-6 max-md:px-4"
     data-testid="ee-teaser"
   >
-    <span class="flex size-10 items-center justify-center rounded-full bg-info/15 text-info-text">
+    <span class="flex size-10 items-center justify-center rounded-full bg-pro/15 text-pro-text">
       <Lock class="size-5" aria-hidden="true" />
     </span>
     <h2 class="text-20 font-semibold text-text">{{ $t('ee.teaser.title') }}</h2>

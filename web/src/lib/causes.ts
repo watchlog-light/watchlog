@@ -77,6 +77,24 @@ export function headlineParts(
   return splitPhrase(say(t, line), phrase);
 }
 
+/**
+ * The one usage chart an alert on a state shows under its strip (ADR-287): memory when the
+ * likely cause is the object's own memory at its limit, CPU when it is CPU throttling at its
+ * limit; null for every other cause (a node, a host, a dependency, a consumer), which shows the
+ * strip alone. Keyed by the headline's code, as the panel shows it.
+ */
+const USAGE_OF: Record<string, 'cpu' | 'memory'> = {
+  oom_limit: 'memory',
+  oom_limit_restarts: 'memory',
+  oom_limit_last: 'memory',
+  bad_change_oom: 'memory',
+  cpu_throttled: 'cpu',
+  cpu_throttled_share: 'cpu',
+};
+export function causeUsage(code: string | null | undefined): 'cpu' | 'memory' | null {
+  return (code && USAGE_OF[code]) || null;
+}
+
 /** A sentence cut around its key phrase: before, the phrase, after; null when it isn't there. */
 export function splitPhrase(text: string, phrase: string): [string, string, string] | null {
   const at = phrase ? text.indexOf(phrase) : -1;

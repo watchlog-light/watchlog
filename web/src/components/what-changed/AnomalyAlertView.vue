@@ -372,8 +372,8 @@ onMounted(() => void page.load());
   color: var(--text);
 }
 .an-pill-pro {
-  border: 1px solid color-mix(in srgb, var(--info) 50%, transparent);
-  color: var(--info-text);
+  border: 1px solid color-mix(in srgb, var(--pro) 50%, transparent);
+  color: var(--pro-text);
 }
 .an-band {
   fill: color-mix(in srgb, var(--text-muted) 13%, transparent);

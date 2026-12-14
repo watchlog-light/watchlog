@@ -76,7 +76,7 @@ onMounted(() => {
     data-testid="ac-upgrade"
   >
     <span
-      class="inline-flex h-5 w-fit items-center rounded-full border border-info/50 px-2 text-12 font-semibold text-info-text"
+      class="inline-flex h-5 w-fit items-center rounded-full border border-pro/50 px-2 text-12 font-semibold text-pro-text"
       >{{ $t('allClusters.upgrade.label') }}</span
     >
     <h2 id="ac-up-title" class="text-24 leading-tight font-semibold text-text max-sm:text-20">

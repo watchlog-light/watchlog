@@ -41,7 +41,7 @@ import {
 } from '@/lib/alerts';
 import { isAnomalyAlert } from '@/lib/anomaly';
 import { stepIcon, stripMarks } from '@/lib/cause-chain';
-import { causeMarkers, likelyOf, possibleOf, say, stepLine } from '@/lib/causes';
+import { causeMarkers, causeUsage, likelyOf, possibleOf, say, stepLine } from '@/lib/causes';
 import { sameCauseAlerts, type ProblemsItem } from '@/lib/problems';
 import { CHAIN_ICON } from '@/components/causes/causeIcons';
 import { useProblemsStore } from '@/stores/problems';
@@ -375,6 +375,7 @@ onMounted(() => {
             :chart="chart.data.value ?? null"
             :extra-markers="causeMarks"
             :strip-marks="causeStripMarks"
+            :usage="causeUsage(cause?.headline.code)"
             :severity="page.data.value.alert.severity"
             :loading="chart.loading.value"
             :error="!!chart.error.value"

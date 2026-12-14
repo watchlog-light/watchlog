@@ -33,7 +33,18 @@ const props = defineProps<{
   plain?: boolean;
   /** The cause's moments in a few words, on a state strip ("new release · 23:15"). */
   stripMarks?: { ts: number; label: string }[];
+  /**
+   * Under a state strip, the one usage chart the likely cause is about (ADR-287): `memory` or
+   * `cpu`, with its limit line; none, the strip alone.
+   */
+  usage?: 'cpu' | 'memory' | null;
 }>();
+/** The panels drawn: a state strip keeps only the usage chart its cause is about. */
+const panels = computed(() => {
+  const all = props.chart?.panels ?? [];
+  if (!all.some((p) => p.kind === 'state')) return all;
+  return all.filter((p) => p.kind === 'state' || (!!props.usage && p.id === props.usage));
+});
 const frame = computed(() => (props.plain ? '' : 'rounded-card border border-border bg-surface-1'));
 defineEmits<{ retry: [] }>();
 const { t, te } = useI18n();
@@ -45,7 +56,7 @@ const own = computed(() => (props.chart ? chartMarkers(props.chart, props.severi
 const markers = computed(() => [...own.value, ...(props.extraMarkers ?? [])]);
 // The markers' words, for the charts that draw them: a state strip alone shows the cause's
 // moments on itself (ADR-286), and the alert's own markers are lines on a chart.
-const drawsMarkers = computed(() => !!props.chart?.panels.some((p) => p.kind !== 'state'));
+const drawsMarkers = computed(() => panels.value.some((p) => p.kind !== 'state'));
 const legend = computed(() =>
   props.chart && drawsMarkers.value
     ? [
@@ -125,7 +136,7 @@ const changed = computed(() => {
       {{ $t('alerts.chart.none') }}
     </p>
 
-    <template v-for="p in chart?.panels ?? []" :key="p.id">
+    <template v-for="p in panels" :key="p.id">
       <TimeSeriesChart
         v-if="p.kind === 'line'"
         :title="title(p)"
