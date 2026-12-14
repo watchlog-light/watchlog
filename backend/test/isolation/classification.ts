@@ -156,6 +156,7 @@ export const ROUTES: Record<string, RouteClass> = {
   'POST /api/v1/uptime/monitors/:id/resume': cloud,
   'GET /api/v1/uptime/monitors/:id/checks': cloud,
   'GET /api/v1/uptime/monitors/:id/incidents': cloud,
+  'GET /api/v1/uptime/served-by': cloud,
   'POST /api/v1/uptime/trials': cloud,
   'GET /api/v1/uptime/trials/:id': cloud,
   // Plan & billing's actions (ADR-178), through the billing service; the org is the

@@ -1179,6 +1179,39 @@ describe('Uptime (ADR-290)', () => {
       .executeTakeFirstOrThrow();
     expect(Number(count.n)).toBe(0);
   });
+
+  it("a monitor can't be linked to another org's thing, and the picker finds none of A's", async () => {
+    const link = await as(B, 'PATCH', `/monitors/${B.monitorId}`, {
+      kind: 'http',
+      target: 'https://shop.zzbeta.example.org/',
+      intervalS: 300,
+      checker: { kind: 'cloud' },
+      servedBy: {
+        kind: 'workload',
+        clusterId: A.k8s.id,
+        namespace: 'default',
+        workloadKind: 'Deployment',
+        name: 'zzalpha-api',
+      },
+    });
+    expect(link.statusCode, link.body).toBe(400);
+    expect(leaks(link.body, A.k8s.id)).toEqual([]);
+    const row = await w.owner
+      .selectFrom('uptime_monitors')
+      .select('served_by')
+      .where('id', '=', B.monitorId)
+      .executeTakeFirstOrThrow();
+    expect(row.served_by).toBeNull();
+    for (const url of [
+      '/served-by?q=zzalpha',
+      '/served-by?host=shop.zzalpha.example.org',
+      '/served-by?q=zz',
+    ]) {
+      const b = await as(B, 'GET', url);
+      expect(b.statusCode, url).toBe(200);
+      expect(leaks(b.body), url).toEqual([]);
+    }
+  });
 });
 
 // ------------------------------------------------------------------------------- the database

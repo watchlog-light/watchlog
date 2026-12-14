@@ -110,6 +110,8 @@ const AUTHORISED_SCOPE: Record<string, string> = {
     "Uptime's checks are written under their monitor's own org id, from the owner's rows (ADR-290)",
   'modules/uptime/routes.ts': "the org's own uptime series, after its monitors are read under RLS",
   'modules/uptime/jobs.ts': "the worker's hourly summaries, each org's own uptime series",
+  'modules/uptime/served-by.ts':
+    "the picker's search in the org's own server fleets, read under RLS",
 };
 
 function sources(dir: string): string[] {
