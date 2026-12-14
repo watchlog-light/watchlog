@@ -39,6 +39,20 @@
   ],
   "releases": [
     {
+      "version": "1.13.0",
+      "date": "2026-12-14",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "Probable cause and Problems, easier to read",
+      "summary": "The alert page shows the cause, its chain and a running/failed strip in one compact panel, and Problems lists one row per problem with alerts of the same cause merged. Green says WatchLog knows why; red and amber mark only problems.",
+      "highlights": [
+        "**A compact cause panel** with a state strip for crash loops and failed services",
+        "**Problems:** one row per problem, workloads named without the pod hash",
+        "**One colour language:** no blue in Probable cause, Problems or the Pro badges"
+      ],
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.12.5",
       "date": "2026-12-13",
       "kind": "fix",
