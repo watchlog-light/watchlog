@@ -167,6 +167,27 @@ test(`${edition}: the map at 1440 px`, async ({ page }) => {
   await page.getByTestId('vitals-fit').click();
   const problems = await layoutProblems(page);
   expect(problems, report('/vitals?view=map', 1440, problems)).toEqual([]);
+
+  // The replay (step 3): from the backend's alert history. With a day of alerts, Home on the
+  // handle shows the map 24 hours ago with its own card, End is now again; with none, it says so.
+  const bar = page.getByTestId('vitals-replay');
+  await expect(bar).toBeVisible();
+  await expect(page.getByTestId('vitals-replay-state')).not.toHaveText(/Loading/);
+  const handle = page.getByTestId('vitals-replay-handle');
+  if (await page.getByTestId('vitals-replay-play').isEnabled()) {
+    await handle.focus();
+    await handle.press('Home');
+    await expect(bar).toHaveAttribute('data-replaying', 'true');
+    await expect(page.getByTestId('vitals-replay-card')).toBeVisible();
+    await expect(page.getByTestId('vitals-count')).toHaveCount(0);
+    await handle.press('End');
+    await expect(bar).not.toHaveAttribute('data-replaying', 'true');
+    await expect(handle).toHaveAttribute('aria-valuetext', 'Now: the live map');
+  } else {
+    await expect(page.getByTestId('vitals-replay-state')).toHaveText(
+      'No alert fired in the last 24 hours: there is nothing to replay.',
+    );
+  }
 });
 
 test(`${edition}: where signing in lands`, async ({ page }) => {

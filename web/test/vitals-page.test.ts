@@ -3,9 +3,17 @@
 // link or a button with a name, List as the page was and remembered per user, List under 900 px,
 // the old address, and the editions' gating. Step 2: the "because" line to where the cause
 // starts, "Next problem", Problems only or Everything, the card when nothing is wrong, and the
-// motion: on, paused while the tab is hidden, none under prefers-reduced-motion.
+// motion: on, paused while the tab is hidden, none under prefers-reduced-motion. Step 3: the
+// replay bar, the map and its card at a moment of the last 24 hours, Play, back to now, and the
+// bar when the day can't be loaded or holds nothing.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { AllClusters, Causes, OverviewProblem } from '@watchlog/api-types';
+import type {
+  AllClusters,
+  AllClustersReplay,
+  Causes,
+  OverviewProblem,
+  ReplayEpisode,
+} from '@watchlog/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudConfig } from '@/api/cloud';
 import { allClustersPath } from '@/lib/all-clusters';
@@ -389,5 +397,203 @@ describe('Vitals', () => {
     // Still all there, only still.
     expect(w.find('[data-testid="vitals-because-line"]').exists()).toBe(true);
     expect(w.find('[data-testid="vitals-path"]').exists()).toBe(true);
+  });
+});
+
+// --- The replay (step 3) ------------------------------------------------------------------------
+const H = 3_600_000;
+const REPLAY_TO = Math.floor(Date.now() / 60_000) * 60_000;
+const REPLAY_FROM = REPLAY_TO - 24 * H;
+const PROD = DATA.clusters[0]!;
+const prodRef = { id: PROD.id, name: PROD.name, kind: PROD.kind };
+const subj = (name: string): ReplayEpisode['subjects'][number] => ({
+  kind: 'workload',
+  name,
+  namespace: 'shop',
+  id: null,
+  type: 'Deployment',
+  cluster: prodRef,
+});
+const episode = (
+  id: string,
+  name: string,
+  fromH: number,
+  toH: number | null,
+  severity: 'critical' | 'warning',
+): ReplayEpisode => ({
+  alertId: id,
+  cluster: prodRef,
+  subjects: [subj(name)],
+  severity,
+  title: `${name} restarts again and again`,
+  from: new Date(REPLAY_FROM + fromH * H).toISOString(),
+  to: toH === null ? null : new Date(REPLAY_FROM + toH * H).toISOString(),
+});
+const DAY: AllClustersReplay = {
+  from: new Date(REPLAY_FROM).toISOString(),
+  to: new Date(REPLAY_TO).toISOString(),
+  episodes: [
+    episode('a3', 'billing', 20, null, 'warning'),
+    episode('a2', 'payments', 4, 6, 'critical'),
+    episode('a1', 'payments', 1, 2, 'warning'),
+  ],
+  truncated: false,
+};
+const replayRoute = 'GET /api/v1/overview/all/replay';
+const withDay = (day: AllClustersReplay | { status: number; body?: unknown }): Routes => ({
+  [all]: { status: 200, body: DATA },
+  [problemsOf(FIRST.places[0]!.cluster.id)]: {
+    status: 200,
+    body: { problems: { items: [DETAIL] } },
+  },
+  [replayRoute]: 'status' in day ? day : { status: 200, body: day },
+});
+const thing = (w: VueWrapper, name: string) =>
+  w
+    .findAll('[data-testid="vitals-thing"]')
+    .find((x) => x.text().trim() === name || x.attributes('aria-label')?.startsWith(`${name},`));
+
+describe('Vitals: the replay', () => {
+  it('a bar under the map: the day with its marks, a slider at now, the live map', async () => {
+    const { w, calls } = await open(withDay(DAY));
+    expect(calls.some((c) => c.path === '/api/v1/overview/all/replay')).toBe(true);
+    const bar = w.get('[data-testid="vitals-replay"]');
+    expect(bar.get('[data-testid="vitals-replay-state"]').text()).toBe(
+      '3 alerts in the last 24 hours: drag the handle or play it to see the map as it was.',
+    );
+    // The pulse: a bar for each 10 minutes with a problem, its critical ones and warning ones.
+    const pulse = bar.findAll('[data-testid="vitals-replay-pulse"]');
+    expect(pulse).toHaveLength(6 + 12 + 24);
+    expect(pulse.filter((b) => b.attributes('data-critical') === '1')).toHaveLength(12);
+    expect(pulse.filter((b) => b.attributes('data-warning') === '1')).toHaveLength(6 + 24);
+    const handle = bar.get('[data-testid="vitals-replay-handle"]');
+    expect(handle.attributes('role')).toBe('slider');
+    expect(handle.attributes('aria-valuenow')).toBe('1440');
+    expect(handle.attributes('aria-valuetext')).toBe('Now: the live map');
+    expect(bar.get('[data-testid="vitals-replay-play"]').attributes('disabled')).toBeUndefined();
+    // Live: today's card, today's badges.
+    expect(w.find('[data-testid="vitals-card"]').exists()).toBe(true);
+    expect(w.findAll('[data-testid="vitals-count"]').length).toBeGreaterThan(0);
+  });
+
+  it('a moment: the day named on the map, each at its state then, its own card, back to now', async () => {
+    const { w } = await open(withDay(DAY));
+    const handle = w.get('[data-testid="vitals-replay-handle"]');
+    // Home: 24 hours ago; then on to 04:30 into the day, with the keys.
+    await handle.trigger('keydown', { key: 'Home' });
+    for (let i = 0; i < 4; i++) await handle.trigger('keydown', { key: 'PageUp' });
+    for (let i = 0; i < 6; i++) await handle.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(handle.attributes('aria-valuenow')).toBe(String(4 * 60 + 30));
+    expect(w.get('[data-testid="vitals-replay"]').attributes('data-replaying')).toBe('true');
+    // Both things of the day are named; payments was critical then, billing quiet.
+    expect(thing(w, 'payments')!.attributes('data-status')).toBe('critical');
+    expect(thing(w, 'billing')!.attributes('data-status')).toBe('quiet');
+    expect(thing(w, 'billing')!.attributes('aria-label')).toBe(
+      'billing, no alert open then: billing restarts again and again. Show its alerts',
+    );
+    // Today's problems with no alert of the day are not drawn, nor today's counts.
+    expect(w.findAll('[data-testid="vitals-thing"]')).toHaveLength(2);
+    expect(w.findAll('[data-testid="vitals-count"]')).toHaveLength(0);
+    expect(w.find('[data-testid="vitals-legend-quiet"]').exists()).toBe(true);
+    expect(w.get('[data-testid="vitals-counts-then"]').text()).toBe('1 problem then');
+    // The card: the newest problem open then, its alert once, then its other alert of the day.
+    expect(w.find('[data-testid="vitals-card"]').exists()).toBe(false);
+    const card = w.get('[data-testid="vitals-replay-card"]');
+    expect(card.text()).toContain('payments');
+    expect(card.get('[data-testid="vitals-replay-card-sentence"]').text()).toBe(
+      'payments restarts again and again',
+    );
+    expect(card.get('[data-testid="vitals-replay-card-open"]').attributes('href')).toBe(
+      '/alerts/a2',
+    );
+    expect(
+      card.findAll('[data-testid="vitals-replay-alert"]').map((a) => a.attributes('href')),
+    ).toEqual(['/alerts/a1']);
+    expect(w.get('[data-testid="vitals-replay-note"]').text()).toContain('has no past here');
+    // Another thing: its alerts.
+    await thing(w, 'billing')!.trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="vitals-replay-card-sentence"]').text()).toBe(
+      'No alert was open then.',
+    );
+    // Back to now: the live map and its card.
+    await w.get('[data-testid="vitals-replay-card-now"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="vitals-replay-card"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vitals-card"]').exists()).toBe(true);
+    expect(handle.attributes('aria-valuetext')).toBe('Now: the live map');
+  });
+
+  it('Play runs the day to now and the live map; under reduced motion, an hour at a time', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('prefers-reduced-motion'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { w } = await open(withDay(DAY));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await w.get('[data-testid="vitals-replay-play"]').trigger('click');
+      const handle = w.get('[data-testid="vitals-replay-handle"]');
+      expect(handle.attributes('aria-valuenow')).toBe('0');
+      expect(w.get('[data-testid="vitals-replay-play"]').text()).toBe('Pause');
+      vi.advanceTimersByTime(700 * 5);
+      await flushPromises();
+      expect(handle.attributes('aria-valuenow')).toBe(String(5 * 60));
+      expect(thing(w, 'payments')!.attributes('data-status')).toBe('critical');
+      // Pause holds it there.
+      await w.get('[data-testid="vitals-replay-play"]').trigger('click');
+      vi.advanceTimersByTime(700 * 5);
+      await flushPromises();
+      expect(handle.attributes('aria-valuenow')).toBe(String(5 * 60));
+      // On to the end: now, live.
+      await w.get('[data-testid="vitals-replay-play"]').trigger('click');
+      vi.advanceTimersByTime(700 * 24);
+      await flushPromises();
+      expect(handle.attributes('aria-valuetext')).toBe('Now: the live map');
+      expect(w.get('[data-testid="vitals-replay-play"]').text()).toBe('Play the last 24 hours');
+      expect(w.find('[data-testid="vitals-card"]').exists()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the day can't be loaded: the bar says so with Retry, the map stays live", async () => {
+    const routes = withDay({ status: 500, body: { type: 'about:blank', title: 'x', status: 500 } });
+    routes[replayRoute] = [
+      { status: 500, body: { type: 'about:blank', title: 'x', status: 500 } },
+      { status: 200, body: DAY },
+    ];
+    const { w } = await open(routes);
+    expect(w.get('[data-testid="vitals-replay-state"]').text()).toBe(
+      'The last 24 hours could not be loaded.',
+    );
+    expect(w.get('[data-testid="vitals-replay-play"]').attributes('disabled')).toBeDefined();
+    expect(w.find('[data-testid="vitals-card"]').exists()).toBe(true);
+    await w.get('[data-testid="vitals-replay-retry"]').trigger('click');
+    await flushPromises();
+    expect(w.findAll('[data-testid="vitals-replay-pulse"]').length).toBeGreaterThan(0);
+  });
+
+  it('a quiet day: the bar says there is nothing to replay', async () => {
+    const { w } = await open(withDay({ ...DAY, episodes: [] }));
+    expect(w.get('[data-testid="vitals-replay-state"]').text()).toBe(
+      'No alert fired in the last 24 hours: there is nothing to replay.',
+    );
+    expect(w.get('[data-testid="vitals-replay-play"]').attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid="vitals-replay-handle"]').attributes('aria-disabled')).toBe('true');
+  });
+
+  it('Cloud Free: the example, no replay bar and no replay asked for', async () => {
+    const forbidden = {
+      status: 403,
+      body: { type: 'urn:watchlog:problem:pro-feature', title: 'Forbidden', status: 403 },
+    };
+    const { w, calls } = await open({ [all]: forbidden }, 'free');
+    expect(w.find('[data-testid="vitals-map"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vitals-replay"]').exists()).toBe(false);
+    expect(calls.some((c) => c.path.includes('/replay'))).toBe(false);
   });
 });
