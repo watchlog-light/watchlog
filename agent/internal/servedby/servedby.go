@@ -5,9 +5,10 @@
 // on Kubernetes.
 //   - nginx: each http server block's exact server names, followed through its proxy_pass
 //     (directly or through an upstream). A target on this server (loopback, the server's own
-//     addresses, a container's address, a unix socket) names what listens there: a systemd
-//     service, a process group or a container. Any other target, or none, names the nginx
-//     itself.
+//     addresses, a container's address or name, a unix socket) names what listens there: a
+//     systemd service, a process group or a container. A block none of whose targets is
+//     found there (they are elsewhere, nothing known listens, or it has none) names the
+//     nginx itself.
 //   - Traefik on Docker: a container's router rules (labels traefik.http.routers.<r>.rule),
 //     their Host() values only, name that container. No other label is read: some carry
 //     basic-auth hashes.
@@ -277,33 +278,22 @@ func Nginx(site NginxSite, l *Local) []Route {
 	return out
 }
 
-// targets are what a server block's passes reach: what listens there on this server, or the
-// nginx itself for a target elsewhere, one nothing known listens on, or no target at all.
+// targets are what a server block's passes reach on this server; the nginx itself when none
+// does (every target elsewhere or with nothing known listening, or no target at all).
 func targets(out []Thing, passes []string, ups map[string][]string, site NginxSite, l *Local) []Thing {
-	add := func(t Thing) {
-		if !slices.Contains(out, t) {
-			out = append(out, t)
-		}
-	}
-	if len(passes) == 0 {
-		add(site.Self)
-		return out
-	}
 	for _, p := range passes {
 		addrs, ok := ups[p]
 		if !ok {
 			addrs = []string{p}
 		}
-		if len(addrs) == 0 {
-			add(site.Self)
-		}
 		for _, a := range addrs {
-			if t, ok := l.resolve(a, site.InContainer); ok {
-				add(t)
-			} else {
-				add(site.Self)
+			if t, ok := l.resolve(a, site.InContainer); ok && !slices.Contains(out, t) {
+				out = append(out, t)
 			}
 		}
+	}
+	if len(out) == 0 {
+		out = append(out, site.Self)
 	}
 	return out
 }
