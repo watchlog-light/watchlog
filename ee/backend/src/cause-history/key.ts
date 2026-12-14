@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-WatchLog-Enterprise
 // Which occurrences are "the same cause" (Has this happened before?, Pro): the same rule
-// explaining the same object. Pod names change from one occurrence to the next, but the
-// headline's `name` is the workload, container or service, and `target` what it calls. The
+// explaining the same object. Pod names change from one occurrence to the next, so a pod is
+// keyed by its workload (from the alert's labels); a container or service by its own name, and
+// `target` is what it calls. The
 // writer stores the key with each resolved alert; the route keys the firing ones the same way.
 
 /** A likely cause as alert_states.cause.likely holds it (causes/likely.ts LikelyCause). */
@@ -61,14 +62,17 @@ export function readLikely(v: unknown): LikelyShape | null {
 /**
  * The cause's key and the name it is shown by: `<rule>|<name>|<target>`, where name is the
  * headline's `name` (else the alert's object from its labels) and target the headline's
- * `target` ('' when it has none).
+ * `target` ('' when it has none). A pod is named by its workload (ADR-287): its name changes
+ * with every rollout, so two pods of one workload are one cause, shown without the hash.
  */
 export function causeKey(
   likely: Pick<LikelyShape, 'rule' | 'headline'>,
   labels: Record<string, unknown> = {},
 ): { key: string; name: string } {
   const facts = likely.headline.facts;
-  const name =
+  const named =
     text(facts.name) || NAME_LABELS.map((k) => text(labels[k])).find((n) => n !== '') || '';
+  const workload = text(labels.workload);
+  const name = workload && named === text(labels.pod) ? workload : named;
   return { key: `${likely.rule}|${name}|${text(facts.target)}`, name };
 }
