@@ -103,7 +103,8 @@ describe('oom_limit', () => {
       facts: { name: 'hog', limitBytes: MiB48, n: 7 },
     });
     expect(m.chain[0]).toMatchObject({
-      object: { kind: 'pod', name: 'hog-76cf876d44-dn2jz' },
+      // The pod names its workload, for the Problems list (ADR-286).
+      object: { kind: 'pod', name: 'hog-76cf876d44-dn2jz', workload: 'hog' },
       code: 'oom_killed_restarts',
       facts: { container: 'hog', limitBytes: MiB48, n: 7 },
       next: 'because',

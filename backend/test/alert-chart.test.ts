@@ -5,7 +5,16 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { chartWindow } from '../src/modules/alerts/alert-chart.js';
-import { RULE_CHARTS, bandRows, densify } from '../src/modules/alerts/rule-charts.js';
+import {
+  RULE_CHARTS,
+  bandRows,
+  containerStripState,
+  densify,
+  podStripState,
+  restartTicks,
+  unitStripState,
+  valueSegments,
+} from '../src/modules/alerts/rule-charts.js';
 import { DEFAULT_RULES } from '../src/modules/alerts/rules.js';
 import {
   TEST_VM_URL,
@@ -93,6 +102,59 @@ describe('state timelines and gaps', () => {
       [180, null],
       [240, 2],
     ]);
+  });
+  it('a state strip says running, failed, starting or stopped (ADR-286)', () => {
+    expect(unitStripState('active', 'running')).toBe('running');
+    expect(unitStripState('failed', 'failed')).toBe('failed');
+    // After a crash, systemd waits in "activating (auto-restart)": still down.
+    expect(unitStripState('activating', 'auto-restart')).toBe('failed');
+    expect(unitStripState('activating', 'start')).toBe('starting');
+    expect(unitStripState('inactive', 'dead')).toBe('stopped');
+    expect(containerStripState('running')).toBe('running');
+    expect(containerStripState('restarting')).toBe('failed');
+    expect(containerStripState('exited')).toBe('failed');
+    expect(containerStripState('paused')).toBe('stopped');
+    expect(podStripState('Running')).toBe('running');
+    expect(podStripState('CrashLoopBackOff')).toBe('failed');
+    expect(podStripState('ContainerCreating')).toBe('starting');
+    expect(podStripState('Succeeded')).toBe('stopped');
+  });
+  it('a 0/1 series becomes running and failed stretches, gaps kept', () => {
+    expect(
+      valueSegments(
+        [
+          [0, 1],
+          [60, 2],
+          [120, 0],
+          [180, null],
+          [240, 0],
+          [300, 1],
+        ],
+        60,
+      ),
+    ).toEqual([
+      { from: 0, to: 120, state: 'running', tone: 'ok' },
+      { from: 120, to: 180, state: 'failed', tone: 'critical' },
+      { from: 240, to: 300, state: 'failed', tone: 'critical' },
+      { from: 300, to: 360, state: 'running', tone: 'ok' },
+    ]);
+  });
+  it('a restart is a step whose increase is a whole one (extrapolation noise is not)', () => {
+    expect(
+      restartTicks([
+        {
+          labels: {},
+          points: [
+            [0, 0],
+            [60, 1.02],
+            [120, 0.3],
+            [180, 2],
+            [240, null],
+          ],
+        },
+        { labels: {}, points: [[60, 1]] },
+      ]),
+    ).toEqual([60, 180]);
   });
   it('has a chart for every default rule', () => {
     for (const d of DEFAULT_RULES) {
@@ -186,9 +248,14 @@ async function chart(id: string, range?: number) {
 }
 type Panel = {
   id: string;
+  kind: string;
   lines: { name: string; step?: boolean; points: [number, number | null][] }[];
   thresholds: unknown[];
-  rows: { name: string; segments: { state: string; tone: string }[] }[];
+  rows: {
+    name: string;
+    segments: { from: number; to: number; state: string; tone: string }[];
+    ticks?: number[];
+  }[];
   more: number;
   unit: string | null;
 };
@@ -233,9 +300,19 @@ const POD = { namespace: 'wl', workload: 'api', workload_kind: 'Deployment', nod
 const podLabels = (pod: string) => ({ ...POD, pod });
 
 describe('GET /alerts/:id/chart', () => {
-  it('crash loop: restarts as steps plus CPU and memory of the affected pods, with every marker', async () => {
+  it('crash loop: a state strip per affected pod plus CPU and memory, with every marker', async () => {
     const pods = ['api-1', 'api-2', 'api-3'];
     await write(kube, [
+      ...gen(
+        'watchlog_kube_pod_status_phase',
+        { ...podLabels('api-1'), phase: 'Running' },
+        () => 1,
+      ),
+      ...gen(
+        'watchlog_kube_pod_container_status_waiting_reason',
+        { ...podLabels('api-1'), container: 'main', reason: 'CrashLoopBackOff' },
+        (m) => (m >= -30 && m < -20 ? 1 : null),
+      ),
       ...pods.flatMap((p, i) => [
         ...gen(
           'watchlog_kube_pod_container_restarts_total',
@@ -298,11 +375,21 @@ describe('GET /alerts/:id/chart', () => {
 
     const c = await chart(id);
     expect(c.window).toEqual({ from: sec(-70), to: expect.any(Number) });
-    expect(c.panels.map((p: Panel) => p.id)).toEqual(['restarts', 'cpu', 'memory']);
-    const restarts = panel(c, 'restarts');
-    // Only the alert's pods, never api-3; one line per pod, drawn as steps.
-    expect(restarts.lines.map((l) => l.name).sort()).toEqual(['wl · api-1', 'wl · api-2']);
-    expect(restarts.lines.every((l) => l.step)).toBe(true);
+    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state', 'cpu', 'memory']);
+    const strip = panel(c, 'state');
+    // Only the alert's pods, never api-3; one strip each, in the alert's order.
+    expect(strip.kind).toBe('state');
+    expect(strip.rows.map((r) => r.name)).toEqual(['api-1', 'api-2']);
+    // Running, then CrashLoopBackOff for ten minutes, then running again.
+    expect(states(strip, 'api-1')).toEqual(['running:ok', 'failed:critical', 'running:ok']);
+    const failed = strip.rows[0]!.segments[1]!;
+    expect(failed.from).toBeGreaterThanOrEqual(sec(-30) - 15);
+    expect(failed.from).toBeLessThanOrEqual(sec(-30) + 15);
+    // A restart every 5 minutes from -35: a tick each.
+    const ticks = strip.rows[0]!.ticks!;
+    expect(ticks.length).toBeGreaterThanOrEqual(6);
+    expect(ticks.length).toBeLessThanOrEqual(8);
+    expect(ticks.every((t) => t >= sec(-36))).toBe(true);
     expect(panel(c, 'memory').unit).toBe('bytes');
     expect(c.markers.map((m: { kind: string }) => m.kind)).toEqual([
       'started',
@@ -334,11 +421,11 @@ describe('GET /alerts/:id/chart', () => {
       ),
     );
     const id = await alertOf('k8s.pod.crashloop', kube, { labels: POD, started: -10 });
-    const restarts = panel(await chart(id), 'restarts');
-    expect(restarts.lines).toHaveLength(10);
-    expect(restarts.more).toBe(2);
-    // The busiest first.
-    expect(restarts.lines[0]!.name).toBe('wl · api-11');
+    const strip = panel(await chart(id), 'state');
+    expect(strip.rows).toHaveLength(10);
+    expect(strip.more).toBe(2);
+    // The workload's pods with the most restarts first.
+    expect(strip.rows[0]!.name).toBe('api-11');
   });
 
   it('OOMKilled: memory with the limit as the threshold line, OOM kills as markers', async () => {
@@ -480,9 +567,15 @@ describe('GET /alerts/:id/chart', () => {
     expect(panel(c, 'cpu').lines.map((l) => l.name)).toEqual(['db-01 · postgres']);
   });
 
-  it('Docker restarting: the restart count as steps with its threshold, plus CPU and memory', async () => {
+  it('Docker restarting: a state strip with its restarts, plus CPU and memory', async () => {
     const c0 = { host: 'db-01', container: 'web' };
     await write(docker, [
+      ...gen('watchlog_container_state', { ...c0, state: 'running' }, (m) =>
+        m < -10 || m >= -4 ? 1 : null,
+      ),
+      ...gen('watchlog_container_state', { ...c0, state: 'restarting' }, (m) =>
+        m >= -10 && m < -4 ? 1 : null,
+      ),
       ...gen('watchlog_container_restarts_total', c0, (m) => Math.max(0, Math.floor(m + 10))),
       ...gen('watchlog_container_cpu_seconds_total', c0, (m) => m + 70),
       ...gen('watchlog_container_memory_working_set_bytes', c0, () => 2 ** 26),
@@ -492,12 +585,58 @@ describe('GET /alerts/:id/chart', () => {
       started: -5,
     });
     const c = await chart(id);
-    expect(c.panels.map((p: Panel) => p.id)).toEqual(['metric', 'cpu', 'memory']);
-    expect(panel(c, 'metric')).toMatchObject({
-      unit: 'count',
-      thresholds: [{ kind: 'warning', value: 3 }],
+    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state', 'cpu', 'memory']);
+    const strip = panel(c, 'state');
+    expect(strip.rows.map((r) => r.name)).toEqual(['web']);
+    expect(states(strip, 'web')).toEqual(['running:ok', 'failed:critical', 'running:ok']);
+    // A restart a minute from -10.
+    expect(strip.rows[0]!.ticks!.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('a failed service: the strip of its unit only, with its restarts (ADR-286)', async () => {
+    const u = { host: 'web-01', unit: 'invoices.service' };
+    await write(docker, [
+      ...gen('watchlog_service_state', { ...u, state: 'active', sub: 'running' }, (m) =>
+        m < -20 ? 1 : null,
+      ),
+      ...gen('watchlog_service_state', { ...u, state: 'failed', sub: 'failed' }, (m) =>
+        m >= -20 ? 1 : null,
+      ),
+      ...gen(
+        'watchlog_service_state',
+        { host: 'web-01', unit: 'other.service', state: 'failed', sub: 'failed' },
+        () => 1,
+      ),
+      // Three restarts before systemd gave up.
+      ...gen('watchlog_service_restarts_total', u, (m) =>
+        m < -23 ? 0 : m < -22 ? 1 : m < -21 ? 2 : 3,
+      ),
+    ]);
+    const id = await alertOf('server.unit.failed', docker, {
+      labels: { node: 'web-01', unit: 'invoices.service' },
+      started: -20,
     });
-    expect(panel(c, 'metric').lines[0]!.step).toBe(true);
+    const c = await chart(id);
+    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state']);
+    const strip = panel(c, 'state');
+    expect(strip.rows.map((r) => r.name)).toEqual(['invoices.service']);
+    expect(states(strip, 'invoices.service')).toEqual(['running:ok', 'failed:critical']);
+    expect(strip.rows[0]!.ticks).toHaveLength(3);
+  });
+
+  it('a process group with no process left: running, then failed', async () => {
+    const g = { host: 'web-01', unit: 'php8.2-fpm.service', group: 'pool www' };
+    await write(
+      docker,
+      gen('watchlog_process_group_instances', g, (m) => (m < -15 ? 2 : 0)),
+    );
+    const id = await alertOf('server.process.gone', docker, {
+      labels: { node: 'web-01', unit: 'php8.2-fpm.service', group: 'pool www' },
+      started: -15,
+    });
+    const strip = panel(await chart(id), 'state');
+    expect(strip.rows.map((r) => r.name)).toEqual(['pool www']);
+    expect(states(strip, 'pool www')).toEqual(['running:ok', 'failed:critical']);
   });
 
   it('agent not reporting: samples per minute with the silent gap and the last data', async () => {
