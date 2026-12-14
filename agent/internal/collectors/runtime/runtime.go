@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/docker"
 	"github.com/watchlog-light/watchlog/agent/internal/metrics"
 	"github.com/watchlog-light/watchlog/agent/internal/redact"
+	"github.com/watchlog-light/watchlog/agent/internal/servedby"
 )
 
 // Refresh intervals keep Docker API calls (and the inspect responses that carry
@@ -71,6 +73,8 @@ type Collector struct {
 	inventory Inventory
 	// identities is replaced (never mutated) on each collection.
 	identities map[string]Identity
+	// traefik: each container's Traefik hosts, read once by ID (labels can't change).
+	traefik map[string][]string
 	// pending holds containers changed by die/oom/health_status events, for Delta.
 	pending map[string]bool
 	changed chan struct{}
@@ -101,6 +105,10 @@ type Identity struct {
 	ComposeProject string
 	ComposeService string
 	IPs            []string
+	// Published are the host ports it publishes; Traefik the hosts its Traefik HTTP routers'
+	// rules name (Uptime's Served by, ADR-290). Never another label's value.
+	Published []uint16
+	Traefik   []string
 }
 
 // Identities are the containers seen at the last collection, by full ID.
@@ -240,9 +248,20 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	sort.Slice(inv.Containers, func(i, j int) bool { return inv.Containers[i].Name < inv.Containers[j].Name })
 	c.inventory = inv
 	ids := make(map[string]Identity, len(list))
+	traefik := make(map[string][]string, len(list))
 	for _, s := range list {
+		hosts, ok := c.traefik[s.ID]
+		if !ok {
+			hosts = servedby.TraefikHosts(s.Labels)
+		}
+		traefik[s.ID] = hosts
 		id := Identity{Name: s.Name(), ComposeProject: s.Labels["com.docker.compose.project"],
-			ComposeService: s.Labels["com.docker.compose.service"]}
+			ComposeService: s.Labels["com.docker.compose.service"], Traefik: hosts}
+		for _, p := range s.Ports {
+			if p.PublicPort != 0 && p.Type == "tcp" && !slices.Contains(id.Published, p.PublicPort) {
+				id.Published = append(id.Published, p.PublicPort)
+			}
+		}
 		for _, n := range s.NetworkSettings.Networks {
 			for _, ip := range []string{n.IPAddress, n.GlobalIPv6Address} {
 				if ip != "" {
@@ -252,7 +271,7 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		}
 		ids[s.ID] = id
 	}
-	c.identities = ids
+	c.identities, c.traefik = ids, traefik
 	return out, errors.Join(errs...)
 }
 

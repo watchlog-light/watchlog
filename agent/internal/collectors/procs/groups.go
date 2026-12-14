@@ -52,6 +52,9 @@ type Collector struct {
 	Events serverevents.Sink
 	// SysFS is /sys as the agent sees it, for an OOM kill's limit (its cgroup's memory.max).
 	SysFS string
+	// SocketPaths, when set, are the unix socket paths whose listener is wanted (nginx's
+	// targets, ADR-290); /proc/1/net/unix is read only while there are some, once a minute.
+	SocketPaths func() []string
 	// Self is the agent's own pid: it and its children are never grouped.
 	Self  int
 	Limit int
@@ -78,6 +81,37 @@ type Collector struct {
 	pidOwners map[int]Workload
 	// addrs are the addresses each listener is bound to (certificates are read there).
 	addrs map[Listener][]string
+	// unixOwners: the workload listening on each wanted unix socket path; unixInodes and
+	// unixAt the last read of /proc/1/net/unix.
+	unixOwners map[string]Workload
+	unixInodes map[uint64]string
+	unixAt     time.Time
+}
+
+// UnixOwners are the workloads listening on the wanted unix sockets at the last scrape, by
+// path (SocketPaths).
+func (c *Collector) UnixOwners() map[string]Workload {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.unixOwners
+}
+
+// wantedUnix returns the listening unix sockets asked for, by inode, re-read once a minute.
+func (c *Collector) wantedUnix() map[uint64]string {
+	if c.SocketPaths == nil {
+		return nil
+	}
+	if now := c.now(); c.unixInodes == nil || now.Sub(c.unixAt) >= time.Minute {
+		want := map[string]bool{}
+		for _, p := range c.SocketPaths() {
+			want[p] = true
+		}
+		c.unixInodes, c.unixAt = map[uint64]string{}, now
+		if len(want) > 0 {
+			c.unixInodes = c.Reader.unixListening(want)
+		}
+	}
+	return c.unixInodes
 }
 
 // ListenAddrs are the addresses a listener of the last scrape is bound to.
@@ -358,6 +392,12 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 // network works out the listening ports and the cgroup owners from this scrape.
 func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, cgroupGroups map[string]map[string]bool) []metrics.Sample {
 	inodes := c.Reader.listening()
+	unixInodes := c.wantedUnix()
+	var unixOwners map[string]Workload
+	unixPIDs := map[string]int{}
+	if len(unixInodes) > 0 {
+		unixOwners = map[string]Workload{}
+	}
 	byWorkload := map[Workload]map[Listener]bool{}
 	addrs := map[Listener][]string{}
 	owners := map[string]Workload{}
@@ -381,6 +421,11 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 				if b.Addr != "" && !slices.Contains(addrs[l], b.Addr) {
 					addrs[l] = append(addrs[l], b.Addr)
 				}
+			} else if p, ok := unixInodes[ino]; ok {
+				// Workers inherit the socket: the lowest pid (the master, as a rule) names it.
+				if prev, taken := unixPIDs[p]; !taken || n.p.PID < prev {
+					unixOwners[p], unixPIDs[p] = w, n.p.PID
+				}
 			}
 		}
 		if _, done := owners[n.p.Cgroup]; done {
@@ -397,7 +442,7 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 	}
 	listeners := sortedListeners(byWorkload)
 	c.mu.Lock()
-	c.listeners, c.owners, c.pidOwners, c.addrs = listeners, owners, pidOwners, addrs
+	c.listeners, c.owners, c.pidOwners, c.addrs, c.unixOwners = listeners, owners, pidOwners, addrs, unixOwners
 	c.scraped = true
 	c.mu.Unlock()
 	var out []metrics.Sample

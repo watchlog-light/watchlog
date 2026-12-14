@@ -28,6 +28,9 @@ type Snapshot struct {
 	// Interfaces are the host's network cards (ADR-233): matched to the switches' MAC and
 	// ARP tables by the network module, so a server or node shows its switch port.
 	Interfaces any `json:"interfaces,omitempty"`
+	// Routes are what serves each host the server's nginx and Traefik route (Uptime's Served
+	// by, ADR-290): absent until the agent has looked, an empty list when nothing is routed.
+	Routes any `json:"routes,omitempty"`
 }
 
 // Shipper sends Build's snapshot.

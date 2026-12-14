@@ -510,6 +510,27 @@ func b2f(b bool) float64 {
 	return 0
 }
 
+// Site is one Nginx's configuration as last read, with whose Nginx it is.
+type Site struct {
+	Owner  Owner
+	Config *conf.Config
+}
+
+// Sites are the configurations read at the last look (servers: Kubernetes' come from
+// ConfigMaps and are never read), sorted by owner; looked is false before the first look.
+// The configurations are shared: read them, never change them.
+func (c *Collector) Sites() (sites []Site, looked bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, in := range c.instances {
+		if in.cfg != nil {
+			sites = append(sites, Site{Owner: in.owner, Config: in.cfg})
+		}
+	}
+	sort.Slice(sites, func(i, j int) bool { return sites[i].Owner.key() < sites[j].Owner.key() })
+	return sites, !c.lastFind.IsZero()
+}
+
 // find looks for Nginx masters and sets up each instance's streams.
 func (c *Collector) find(now time.Time) {
 	var masters []Master
