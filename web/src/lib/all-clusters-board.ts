@@ -120,13 +120,22 @@ export function subjectLink(s: Subject): RouteLocationRaw {
       return s.namespace
         ? { name: 'docker-container', params: { host: s.namespace, name: s.name }, query: q }
         : { name: 'containers', query: q };
+    // A fleet's job or certificate carries its server, which its page asks with (?node=).
     case 'job':
       return s.id
-        ? { name: 'scheduled-job', params: { jobId: s.id }, query: q }
+        ? {
+            name: 'scheduled-job',
+            params: { jobId: s.id },
+            query: { ...q, ...(s.namespace ? { node: s.namespace } : {}) },
+          }
         : { name: 'scheduled-jobs', query: q };
     case 'certificate':
       return s.id
-        ? { name: 'certificate', params: { certId: s.id }, query: q }
+        ? {
+            name: 'certificate',
+            params: { certId: s.id },
+            query: { ...q, ...(s.namespace ? { node: s.namespace } : {}) },
+          }
         : { name: 'certificates', query: q };
     case 'device':
       return { name: 'network', query: q };
