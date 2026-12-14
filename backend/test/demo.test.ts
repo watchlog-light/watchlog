@@ -623,6 +623,8 @@ describe('ingest stays token-only', () => {
         '/ingest/v1/own-metrics/probe',
         '/ingest/v1/own-metrics/scrape',
         '/ingest/v1/process-rules',
+        // Uptime (ADR-290): the demo's collectors send their checks; it has no prober.
+        ...(demoMode ? ['/ingest/v1/uptime/results'] : []),
         '/ingest/v1/write',
       ]);
       const admin = (await createUserSession(ctx.db, { role: 'owner' })).cookie;

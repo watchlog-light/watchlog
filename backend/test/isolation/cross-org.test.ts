@@ -1111,6 +1111,76 @@ describe('ingest', () => {
   });
 });
 
+// ------------------------------------------------------------------------------- uptime
+
+describe('Uptime (ADR-290)', () => {
+  const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
+    w.app.inject({
+      method: method as 'GET',
+      url: `/api/v1/uptime${url}`,
+      cookies: { wl_session: await o.session() },
+      ...(payload ? { payload } : {}),
+    });
+
+  it("B gets 404 for every route with A's monitor, and its list holds none of A's", async () => {
+    const id = A.monitorId;
+    const body = {
+      kind: 'http',
+      target: 'https://shop.zzbeta.example.org/',
+      intervalS: 300,
+      checker: { kind: 'cloud' },
+    };
+    for (const [method, url, payload] of [
+      ['GET', `/monitors/${id}`],
+      ['GET', `/monitors/${id}/checks`],
+      ['GET', `/monitors/${id}/incidents`],
+      ['PATCH', `/monitors/${id}`, body],
+      ['POST', `/monitors/${id}/pause`],
+      ['POST', `/monitors/${id}/resume`],
+      ['DELETE', `/monitors/${id}`],
+    ] as [string, string, object?][]) {
+      const b = await as(B, method, url, payload);
+      expect(b.statusCode, `${method} ${url}`).toBe(404);
+      expect(leaks(b.body, id)).toEqual([]);
+    }
+    const list = await as(B, 'GET', '/monitors');
+    expect(list.statusCode).toBe(200);
+    expect(leaks(list.body)).toEqual([]);
+    expect(list.body).toContain('zzbeta-storefront');
+    // A's monitor is untouched, and A reads its own, with its incident.
+    const a = await as(A, 'GET', `/monitors/${id}`);
+    expect(a.statusCode).toBe(200);
+    expect(a.json()).toMatchObject({ name: 'zzalpha-storefront', paused: null });
+    const incidents = await as(A, 'GET', `/monitors/${id}/incidents`);
+    expect(incidents.body).toContain('zzalpha-error');
+    expect(leaks(incidents.body, '', B)).toEqual([]);
+  });
+
+  it("a monitor can't be checked from another org's cluster", async () => {
+    // B's Owner has a verified address, so the answer is about the cluster.
+    await w.owner
+      .updateTable('users')
+      .set({ email_verified_at: new Date() })
+      .where('id', '=', B.ownerId)
+      .execute();
+    const b = await as(B, 'POST', '/monitors', {
+      kind: 'http',
+      target: 'http://api.internal:8080/health',
+      intervalS: 300,
+      checker: { kind: 'agent', clusterId: A.k8s.id, host: '' },
+    });
+    expect(b.statusCode, b.body).toBe(400);
+    expect(b.json().detail).toMatch(/not one of yours/);
+    expect(leaks(b.body, A.k8s.id)).toEqual([]);
+    const count = await w.owner
+      .selectFrom('uptime_monitors')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('checker_cluster_id', '=', A.k8s.id)
+      .executeTakeFirstOrThrow();
+    expect(Number(count.n)).toBe(0);
+  });
+});
+
 // ------------------------------------------------------------------------------- the database
 
 describe('Row-Level Security (the second layer)', () => {

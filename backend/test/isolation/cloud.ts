@@ -219,6 +219,8 @@ export interface SeededOrg {
   /** The org's certificate and scheduled job on its Kubernetes cluster (0.10). */
   certId: string;
   jobId: string;
+  /** Uptime (ADR-290): a Cloud monitor with one past incident. */
+  monitorId: string;
 }
 
 export const ISOLATION_PUBLIC_URL = 'https://cloud.isolation.test';
@@ -932,9 +934,40 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
   });
   const inviteId = (invite.invite?.id ?? invite.id) as string;
 
+  // Uptime (ADR-290): a Cloud monitor of the org's shop, down once an hour ago.
+  const monitorId = newId();
+  await owner
+    .insertInto('uptime_monitors')
+    .values({
+      id: monitorId,
+      org_id: orgId,
+      name: `${label}-storefront`,
+      kind: 'http',
+      target: `https://shop.${label}.example.org/`,
+      host: `shop.${label}.example.org`,
+      interval_s: 300,
+      checker: 'cloud',
+      state: 'up',
+    })
+    .execute();
+  await owner
+    .insertInto('uptime_incidents')
+    .values({
+      id: newId(),
+      org_id: orgId,
+      monitor_id: monitorId,
+      kind: 'down',
+      started_at: new Date(now - 3_600_000),
+      ended_at: new Date(now - 3_000_000),
+      error_kind: 'status',
+      error: `${label}-error 503`,
+    })
+    .execute();
+
   const markers = [
     label,
     orgId,
+    monitorId,
     k8s.id,
     docker.id,
     ruleId(rule.id),
@@ -984,6 +1017,7 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     markers,
     certId,
     jobId,
+    monitorId,
   };
 }
 

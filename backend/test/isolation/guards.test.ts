@@ -77,6 +77,14 @@ const SYSTEM_DB: Record<string, string> = {
   'ee.ts':
     'Enterprise modules (ADR-233): their ingest and loops across orgs, each query scoped by org',
   'ee-contract.d.ts': 'the type of what ee.ts hands a module (ADR-233)',
+  'modules/uptime/engine.ts':
+    "Uptime's checkers (ADR-290): the prober's work spans every org, each result is filed under its monitor's org",
+  'modules/uptime/routes.ts':
+    'Uptime: the per-target limits count monitors of one host across orgs (numbers only), and the prober gaps every Cloud monitor shares',
+  'modules/uptime/service.ts':
+    'Uptime: the per-target count across orgs and the shared prober gaps, for routes.ts',
+  'modules/uptime/jobs.ts':
+    "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
 };
 
 const AUTHORISED_SCOPE: Record<string, string> = {
@@ -94,6 +102,10 @@ const AUTHORISED_SCOPE: Record<string, string> = {
     'own metrics are written for the cluster of the token that sent them (ADR-236)',
   'modules/own-metrics/probes.ts': 'the listening ports of a fleet clusterForOrg checked',
   'modules/own-metrics/alerts.ts': "the alert worker's rules on own metrics, read under withOrg",
+  'modules/uptime/engine.ts':
+    "Uptime's checks are written under their monitor's own org id, from the owner's rows (ADR-290)",
+  'modules/uptime/routes.ts': "the org's own uptime series, after its monitors are read under RLS",
+  'modules/uptime/jobs.ts': "the worker's hourly summaries, each org's own uptime series",
 };
 
 function sources(dir: string): string[] {
