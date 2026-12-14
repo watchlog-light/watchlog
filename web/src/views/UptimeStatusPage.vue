@@ -284,6 +284,7 @@ const iconButton =
           <div class="flex flex-col gap-1">
             <ToggleSwitch
               v-model="form.enabled"
+              class="self-start"
               :disabled="readOnly"
               data-testid="status-page-enabled"
             >
@@ -408,6 +409,7 @@ const iconButton =
           <div class="flex flex-col gap-3">
             <ToggleSwitch
               v-model="form.noindex"
+              class="self-start"
               :disabled="readOnly"
               data-testid="status-page-noindex"
             >
@@ -416,6 +418,7 @@ const iconButton =
             <div class="flex flex-col gap-1">
               <ToggleSwitch
                 v-model="form.watchlogLine"
+                class="self-start"
                 :disabled="readOnly || !settings.canRemoveWatchlogLine"
                 data-testid="status-page-line"
               >
