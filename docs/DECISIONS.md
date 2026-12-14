@@ -5916,3 +5916,373 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     with; without it they answered 404.
 - Consequences: `GET /overview/all` gains `clusters[].reporting.lastSeen` (optional, additive); no
   migration (ADR-107). The MCP tool is unchanged.
+
+## ADR-290: Uptime monitors and a public status page, in WatchLog Cloud only
+
+- Date: 2026-12-14 · Status: accepted (the owner's brief for 1.15.0, 2026-12-14; approved with
+  answers the same day). Re-scopes SPEC §2.5's synthetic-monitoring line for WatchLog Cloud;
+  amends ADR-222's "a probe from outside" alternative (it still holds for the certificates the
+  agents read); adds a second fetcher of users' addresses to ADR-181. ADR-180's
+  `status.watchlog.io` is unchanged: WatchLog's own status page stays on the external service.
+- Context: People who used the old product began with uptime checks right after signing up. A
+  check needs no agent, so a new account sees value in a minute. With the agent installed,
+  WatchLog can also say why an address is down, which no uptime-only tool can. SPEC §2.5 lists
+  "synthetic monitoring, uptime checks from multiple regions, RUM" as non-goals, and the roadmap's
+  "still out of scope" lists synthetic and multi-region checks. The owner's brief lifts the line
+  for two things: checks from WatchLog Cloud (one region) and from the user's own agents, and one
+  public status page per organisation. The approved mock-ups are seven pages: the list, a monitor,
+  adding a monitor, the public page, and three site pages. Their names, numbers and logo are
+  samples.
+- Decision:
+  - **What stays a non-goal:** checks from several regions, scripted browser journeys and
+    multi-step API tests, RUM, DNS and domain-expiry monitors, written incident updates and
+    subscriptions on the status page. SPEC §2.5 says so in place of today's line.
+  - **Editions and where the code lives.**
+    - Cloud only. Community and licensed self-hosted installs answer 404 on every Uptime and
+      status route (the Community route test pins them) and show no Uptime in the sidebar.
+    - The live demo is a Community install. It gets Uptime through its demo flag, as What changed
+      did (ADR-203), with agent checks only.
+    - The product parts go in this repository behind `WATCHLOG_EDITION=cloud`, where ADR-173 puts
+      every Cloud-only product path (signup, entitlements, the egress policy):
+      - `backend/src/modules/uptime/`: API, storage, states, the alert source, status pages;
+      - the web's `views/uptime/` and `components/uptime/`;
+      - `agent/internal/uptime/`: one check engine in Go, used by both checkers;
+      - `agent/cmd/watchlog-prober`: the Cloud checker, image `ghcr.io/watchlog-light/prober`,
+        in no self-hosted chart or Compose file.
+    - The production side goes in the private Cloud repository's server kit, like the rest of
+      Cloud's operations: the prober's service, network and firewall rules, its token, and the
+      status host's vhost.
+  - **Monitors.** Four kinds:
+    - HTTP or HTTPS: GET, an expected status range (default 200–399);
+    - keyword: an HTTP(S) check that also needs a word on the page, case-insensitive, in the
+      first 1 MB;
+    - TCP port: a connect;
+    - ping: up to three ICMP echoes, 1 s apart; one reply is up.
+
+    Settings: a name, an interval (1, 5 or 15 minutes, no shorter than the plan allows), a
+    timeout (10 s by default, 1–30 s), "down after" 2, 3 or 5 failed checks, the checker, an
+    optional "Served by", the alert channels and a pause. No custom headers, bodies or credentials
+    in this release.
+
+  - **The checker is chosen per monitor:**
+    - WatchLog Cloud, for public addresses;
+    - the user's own agent: one cluster's or server's integrations collector, for addresses inside
+      their network.
+
+    Agent checks run in the integrations collector (ADR-131, ADR-209, ADR-212): one per
+    Kubernetes cluster, the host's collector on Docker, the server's collector on Linux servers.
+    It already connects to targets the backend names. It gets its monitors in
+    `GET /ingest/v1/integrations/config`, a new optional `uptime` list that older collectors
+    ignore, and posts results to `POST /ingest/v1/uptime/results` with its cluster's token. The
+    backend takes a result only for a monitor assigned to that cluster and server.
+    - The add page offers only collectors on 1.15 or later.
+    - A Docker host without a collector is shown its `docker run` line, as applications are.
+    - Ping needs unprivileged ICMP sockets: the chart sets the safe sysctl
+      `net.ipv4.ping_group_range` on the collector's pod; Docker and systemd allow them by default
+      (slice 1 measures it). Where they aren't allowed, the add page says so and offers TCP.
+    - The agent still never reads Secrets or env values.
+    - Agent checks have the same response limits as Cloud checks. They have no address or port
+      deny-list: it is the user's own network, by their choice.
+
+  - **States:**
+    - up, slow, down;
+    - paused, by a person;
+    - waiting: no result yet;
+    - not checked: the checker isn't reporting.
+
+    A failed check is repeated 30 s later, not at the next interval. The monitor is down after N
+    failures in a row (the first and N−1 rechecks); one success brings it back up. What fails a
+    check:
+    - no answer within the timeout, a refused or reset connection, a name that doesn't resolve;
+    - a failed TLS handshake or an invalid certificate (expired, wrong name, untrusted chain, as a
+      browser would see it);
+    - a status outside the range, a missing keyword, no echo reply;
+    - a redirect the rules below refuse.
+
+    An incident runs from the first failure of the confirmed run to the next success. It keeps the
+    check's error and, when there is one, the "Why".
+
+  - **When the checker itself is cut off, nothing is called down.**
+    - The prober runs reference checks every 30 s: TCP connects to three public addresses run by
+      three different companies, and one DNS lookup. When two of the three fail, its results from
+      that window are marked unreliable, and the backend counts none of them as failures. No
+      monitor goes down and no alert fires. Uptime says "Checks from WatchLog Cloud are paused
+      since 14:02: our checker lost its own network. Nothing is called down meanwhile."
+    - No results from the prober for 2 minutes has the same effect.
+    - When an agent's collector stops reporting, its monitors are "not checked", never down. The
+      existing "agent not reporting" alert covers it.
+  - **Response time against its usual range.**
+    - Every check records its total time and phases: DNS, connect, TLS, first byte.
+    - The usual range is the middle half (p25–p75) of the last 7 days of successful checks, from
+      hourly summaries. It is the same idea as What changed (ADR-273), worked out per monitor on
+      both plans by the backend, not by the anomaly-worker.
+    - Slow, a state of its own: 3 checks in a row above max(2 × p75, p75 + 500 ms), once the range
+      has 24 hours of data. It ends after 3 checks back inside. The numbers are starting values,
+      kept in one config and checked on the demo.
+    - Charts stop the line where there was no answer and don't force the y axis to zero.
+  - **Storage and retention.**
+    - Each check goes to VictoriaMetrics in the organisation's tier, labelled by monitor id: 3 days
+      on Free, 30 on Pro (ADR-177). Series are read only after the monitor is found under RLS.
+    - PostgreSQL, `org_id` and RLS on every table:
+      - `uptime_monitors`: the definition and the current state;
+      - `uptime_hours`: checks, failures, slow checks, seconds down and the response percentiles
+        per hour, 14 days on both plans, for the usual range and the 24-hour strip;
+      - `uptime_days`: the same per day, for the 30- and 90-day figures and strips;
+      - `uptime_incidents`;
+      - `uptime_certificates`;
+      - `uptime_blocked_hosts`: staff only, no tenant rows;
+      - `status_pages`.
+    - Days and incidents are kept 90 days on Free and 13 months on Pro.
+    - PostgreSQL is written when a state changes and once an hour per monitor, never per check. A
+      write per event filled the WAL in ADR-180's load test.
+    - Uptime is down seconds over checked seconds. Paused and not-checked time count as neither.
+  - **The certificate of every HTTPS monitor is watched, with no setup.**
+    - It is read from the check's own handshake, with the agent's certificate code (ADR-222):
+      names, issuer, dates, fingerprint, chain.
+    - It is kept per monitor in `uptime_certificates`, because a Cloud monitor has no cluster for
+      `certificates` (keyed by cluster) to hang it on.
+    - It gets the same thresholds, words and renewal detection as `cert.expiring` (ADR-225).
+    - When the checking cluster already reports the same fingerprint as a certificate of its own,
+      that alert stands and the monitor's is skipped, so one certificate is one alert.
+  - **Alerts go through the existing engine.** Three default rules, editable and mutable:
+    - `uptime.down`: critical, no hold, since the rechecks already confirm it;
+    - `uptime.slow`: warning, held 10 minutes;
+    - `uptime.cert_expiring`: as `cert.expiring`.
+
+    They are state rules evaluated from PostgreSQL (ADR-072), one alert per monitor. Holds,
+    grouping, reminders by severity and one stream per alert are unchanged (ADR-094, 263, 265,
+    268). A monitor's channels are chosen on the monitor from the organisation's channels.
+
+    A monitor belongs to the organisation, not to a cluster. So `alert_states.cluster_id` and
+    `notifications.cluster_id` may be NULL for these rules (the migration drops NOT NULL; the open
+    alert's unique index becomes NULLS NOT DISTINCT). Pages that show a cluster's name show
+    "Uptime" there instead. Rejected: a hidden "uptime cluster" per organisation; it would appear
+    in every cluster list, in Free's one-cluster limit, on the bill and in every per-cluster sweep.
+
+  - **Served by, and Why.**
+    - A monitor can be linked to one thing:
+      - a Kubernetes workload or Service;
+      - a server's service, process group or container;
+      - an application on either side.
+    - The link is suggested where an agent already knows the host:
+      - an Ingress's host: the cluster-agent already lists Ingresses for certificates, and will
+        also keep each rule's backend Service name, with no new permission;
+      - the hosts a Traefik router serves, from Traefik's log;
+      - nginx's `$server_name`, from its log (ADR-251).
+    - The add page says where the suggestion came from ("matched from its Ingress"). The person
+      can set or clear it; no match, no suggestion.
+    - When a linked monitor is down and Probable cause has a likely or possible cause for that
+      thing, its short form is the "Why", with its log line once log evidence exists. It shows on
+      the list row, on the monitor page, in the alert's message and in the incident; the incident
+      keeps it, as ADR-280 keeps alerts' causes.
+    - No link or no cause: the check's own error only ("timeout after 10 s", "HTTP 503",
+      "certificate expired 2 days ago").
+    - No new cause rules.
+  - **Where it lives in the product.**
+    - Uptime is an organisation-level page beside Vitals in the sidebar (`meta.org`), not under a
+      cluster. The mock-up shows it in a cluster's sidebar; this follows the brief.
+    - Routes: `/uptime`, `/uptime/new`, `/uptime/:id`, `/uptime/:id/edit` and
+      `/uptime/status-page`.
+    - Agent-checked monitors name the cluster or fleet, and the node or server, that checks them.
+    - A down monitor is a problem in the organisation-wide lists: Vitals and All clusters, which
+      read `/overview/all`. When it is linked to a thing in a cluster, or checked from one, it is
+      also a problem in that cluster's Problems, with its Why.
+  - **Security of the Cloud checker** (`docs/security.md` and `docs/site/security.md` describe it;
+    the brief makes it the release gate):
+    - **What may be checked:**
+      - http and https only; no user info in the URL; at most 2,048 characters;
+      - names as punycode; single-label names, `localhost` and `.local`, `.internal` and
+        `.home.arpa` names refused at save.
+    - **Addresses:**
+      - The classes of the egress policy (ADR-181): loopback, private, link-local, CGNAT,
+        multicast, unspecified, documentation, benchmarking, reserved and the cloud metadata
+        addresses. That covers IPv4 and IPv6, and the IPv6 forms that carry an IPv4: mapped, NAT64
+        and 6to4.
+      - Also refused: WatchLog's own addresses (the Cloud server's and the demo's, from its
+        configuration).
+      - Every address a name resolves to must pass, so one blocked answer refuses the check.
+      - The Go engine has the same table as `lib/egress.ts`. One shared file of cases (address →
+        class) runs in both test suites, so the two can't drift.
+    - **Pinning:** the prober resolves the name, checks each address, then connects to that exact
+      address. The dial takes the IP; TLS gets the name for SNI and verification; HTTP's Host
+      header is the name. There is no second lookup anywhere: no proxy, no system resolver after
+      the check. The prober uses public resolvers, not the host's.
+    - **Redirects:** at most 3. Each `Location` is checked like the first address (scheme, port,
+      name, every address) and pinned the same way. A redirect to a refused address isn't
+      followed: the check fails with "redirected to an internal address".
+    - **Ports refused for Cloud checks,** on TCP monitors and in URLs (an `http://host:25/` request
+      is the classic way to make an HTTP client talk to a mail server):
+      - 0: not a port;
+      - 7, 9, 13, 17, 19 (echo, discard, daytime, quote, chargen): reflection services, nothing to
+        monitor;
+      - 23 and 2323 (telnet): the first ports botnets scan, so a connect from us reads as an
+        attack in abuse reports;
+      - 25 (SMTP): connecting without sending mail puts our address on mail blocklists, and
+        hosting providers block it outbound anyway. 465 and 587 stay open for mail servers;
+      - 111 (rpcbind), 135 (Windows RPC), 137–139 (NetBIOS) and 445 (SMB): worm-scan signatures,
+        reported as attacks, and never meant to be public.
+    - **Responses:**
+      - A monitor without a keyword reads no body: it stops after the headers.
+      - A keyword monitor reads at most 1 MB, decompressed size included, then stops.
+      - Headers are capped at 64 KB, and cookies are never kept.
+      - Kept: the status, the timings, the certificate's facts, whether the keyword matched, and
+        an error class with one line. Bodies are never stored or logged.
+    - **User-Agent:** `WatchLog-Uptime/<version> (+https://watchlog.io/uptime-checks/)`. That page
+      says:
+      - what the checks are, how often they run and where they come from;
+      - how a site's owner asks us to stop: an email to `abuse@watchlog.io`. Staff then add the
+        host to `uptime_blocked_hosts`, its monitors stop, and their owners see "The owner of
+        this address asked WatchLog not to check it".
+    - **Limits** (starting numbers, in the plans config):
+      - per organisation: monitors and the shortest interval from the plan, and one recheck per
+        monitor a minute;
+      - "try it" (the add page's live trial): 10 a minute per organisation, under the same rules,
+        storing nothing;
+      - per target across all organisations, at save: at most 20 monitors and 60 checks a minute
+        for one host name or address;
+      - at run time: a token bucket per destination address in the prober (60 a minute, bursts of
+        10). A check over it is skipped and counted as not checked, never as down.
+      - A verified email (`email_verified_at`; GitHub and Google sign-ups count) before the first
+        monitor; without one, 403 `email-unverified` with the way to verify.
+    - **The prober runs alone, enforced on the production server:**
+      - Its own container from its own image: Go, `FROM scratch`, a non-root user, a read-only
+        root filesystem, `cap_drop: [ALL]`, `no-new-privileges`, no volumes, no Docker socket,
+        and memory, CPU and process limits.
+      - It sits on its own Docker network with no other container. It joins none of Cloud's
+        networks (services, data, internal).
+      - It reaches the backend only the way an agent does, through the public ingest host, with
+        its own token: a long random value from the env file, compared as a hash. The token opens
+        only two routes:
+        - `GET /ingest/v1/uptime/work`: the schedule and the trials, long-polled. It carries ids,
+          kinds, targets, intervals, timeouts and expectations; nothing else of any organisation;
+        - `POST /ingest/v1/uptime/results`.
+
+        So the prober needs no path into the host at all.
+
+      - Rules in the host's `DOCKER-USER` chain (iptables and ip6tables) are installed by the
+        server kit's setup, with the owner's sudo like the vhosts. From the prober's subnet they
+        drop traffic to private, loopback, link-local, CGNAT, multicast, metadata and reserved
+        ranges, to the host's own addresses and to every other Docker network. A bug in the check
+        code still can't reach PostgreSQL, Redis, VictoriaMetrics, the backend's ports, the
+        internal API, the demo or the host's SSH.
+      - Proven, not assumed:
+        - the server kit's VM test (as ADR-180's) connects from inside the prober container to
+          each of those, plus 169.254.169.254, a private address and the Docker gateway, expects
+          every attempt to fail and a public test address to answer;
+        - the same read-only script runs once on the production server after the deploy, and its
+          output goes in the deploy log.
+  - **The public status page.**
+    - **One per organisation.** It has:
+      - a name and a logo (PNG or JPEG, at most 256 KB, checked by its bytes, served with
+        `nosniff`; no SVG);
+      - a slug (3–40 lowercase letters, digits and hyphens; reserved words refused);
+      - the monitors it shows, with their public names and order;
+      - "keep out of search engines" (`X-Robots-Tag: noindex` and the meta tag);
+      - "Status page by WatchLog · Get your own, free", always on Free; Pro can remove it;
+      - an on/off switch.
+    - **Served at `https://status.watchlog.io/<slug>`.**
+      - The vhost forwards only the status routes, as `ingest.watchlog.io` forwards only
+        `/ingest/`.
+      - The HTML is rendered on the server, with its own small CSS from the tokens and one small
+        script: times in the visitor's zone, and a refresh every 60 s.
+      - No app bundle, no cookies, no session.
+      - The same data is at `/<slug>/status.json`.
+    - **What it shows**, all from the checks:
+      - the overall state;
+      - each shown monitor's public name, state (Operational, Slow, Down), uptime over 90 days and
+        90-day strip;
+      - past outages: start, end, length.
+
+      A day's bar is red if the monitor was down that day, amber if it was only slow for 15
+      minutes or more, green otherwise, and grey before the monitor existed.
+
+    - **What it never shows:** addresses, kinds, intervals, errors, causes, cluster, server or
+      workload names, logs, the organisation's id or people, written updates, a subscribe button.
+    - **Nothing to leak, by construction:**
+      - The page is built from one public snapshot. A single function assembles it from an
+        allow-list of fields, checked by a schema with `additionalProperties: false`.
+      - The status routes can read only that snapshot, for that page's organisation.
+      - The tests seed an organisation whose monitors carry addresses, cluster and workload
+        names, causes, log lines and errors, and find none of those strings in the HTML or the
+        JSON. Another organisation's monitors never appear, and an unknown or switched-off slug
+        is a plain 404.
+    - **Fast and cacheable:**
+      - the snapshot is rebuilt at most every 30 s;
+      - `Cache-Control: public, max-age=30, stale-while-revalidate=60`;
+      - nginx caches it for 30 s and allows 10 requests a second per address (bursts of 30); the
+        backend limits too; Cloudflare is in front.
+      - A page whose data is over 5 minutes old says "This page may be out of date (last updated
+        14:02)". The script compares the snapshot's time with now, so a stale copy served by a
+        cache while the server is down never claims all is well.
+    - **No custom domain in 1.15.0.** It comes in a later release, once the owner has set up
+      Cloudflare for SaaS. Until then nothing in the product, the pricing or the site promises
+      one.
+    - **WatchLog's own status page stays on the external service** (ADR-180): a page served by the
+      server it reports on goes down with it.
+  - **Plans**, in one config (`entitlements/plans.ts`, beside `applicationsLimit`; the owner's
+    starting numbers):
+
+    |                              | Free                      | Pro                        |
+    | ---------------------------- | ------------------------- | -------------------------- |
+    | Monitors                     | 5                         | 50                         |
+    | Shortest interval            | 5 minutes                 | 1 minute                   |
+    | Status pages                 | 1, with the WatchLog line | 1, the line can be removed |
+    | History (days and incidents) | 90 days                   | 13 months                  |
+    - Enterprise is as Pro, and staff can raise it.
+    - No charge per monitor; the pricing page and the plan comparison say so.
+    - `GET /plan` gains `limits.monitors` and `usage.monitors`.
+    - Over the limit: `409 plan-limit` with `limit: "monitors"`, or `limit: "interval"` for an
+      interval the plan doesn't allow.
+    - A downgrade follows ADR-177: after 14 days, the monitors beyond Free's 5 are paused (newest
+      first), and shorter intervals become 5 minutes. Before the 14 days end, the Owners get an
+      email and Uptime shows a notice, both naming the monitors that will pause and the day.
+      Nothing is deleted before its retention runs out.
+
+  - **API, additive** (Viewers read, Admins and Owners write; in the isolation suite and the API
+    tokens' scope walk; no MCP tool in this release). Under `/api/v1/uptime/`:
+    - `monitors` (list and add), `monitors/:id` (read, change, delete), `monitors/:id/pause` and
+      `/resume`;
+    - `monitors/:id/checks` (the response series), `monitors/:id/incidents`;
+    - `summary` (the list's four figures), `suggestions?host=` (Served by);
+    - `trials` and `trials/:id` (the live trial);
+    - `status-page` and `status-page/logo`.
+
+    Ingest: the prober's two routes and the collectors' results. Public:
+    `status.watchlog.io/<slug>`, `/<slug>/status.json` and `/<slug>/logo`.
+
+  - **Both sides (ADR-124, ADR-207).**
+    - Agent checks run from Kubernetes clusters and from Server fleets.
+    - Served by takes Kubernetes workloads and Services, and servers' services, process groups
+      and containers.
+    - Suggestions come from Ingresses on Kubernetes, and from Traefik and nginx on both sides.
+  - **Slices**, each reported with tests and screenshots, all on the branch `uptime`:
+    1. Backend, the prober with every security rule, agent checks, storage and retention, the API,
+       the plan limits.
+    2. The product's pages (list, monitor, add and edit), alerts, Served by and Why, Problems.
+    3. The public status page.
+    4. The site, the docs and the demo.
+
+    1.15.0 ships with `## In short`, after the owner's go.
+- Alternatives:
+  - A Node.js prober reusing `lib/egress.ts` as it is: rejected. Ping needs ICMP, which Node
+    doesn't have, and the agent needs the same checks in Go anyway. One engine means one set of
+    rules and limits, tested once.
+  - The prober on the backend's networks with a private listener: rejected. Any listener it can
+    reach is a way in; through the public ingest host it needs none.
+  - Each check as a PostgreSQL row: rejected. At Pro's 50 monitors a minute that is about 72,000
+    rows a day per organisation, all WAL.
+  - Status pages in the dashboard's app: rejected. The page would carry the app's bundle and
+    session; a separate server-rendered page has nothing behind it to reach.
+- Consequences:
+  - SPEC §2.5, §3.2 (plans), §4 (a new Uptime section) and §14 (security) change in slice 1.
+  - Every page is translated, uses tokens only (green and neutral; red and amber for problems;
+    no blue), is accessible, and is checked at 360–1440 px.
+  - Migrations only add, apart from the two dropped NOT NULLs, so an upgrade needs no step
+    (ADR-107).
+  - Tests cover:
+    - every address class, the IPv6 forms, a name with mixed answers;
+    - redirects to refused addresses and past 3, rebinding against a real socket;
+    - the port list, the per-organisation and per-target limits, the recheck before down (an
+      injectable clock), the prober cut off;
+    - the plan gates, the status page leaking nothing, isolation (another organisation's monitors,
+      a collector reporting a monitor that isn't its own), and Community's 404s.
