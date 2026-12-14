@@ -17,6 +17,11 @@ export function registerCollectorSection(name: string, build: Build): void {
   sections.set(name, build);
 }
 
+/** Removes one section: an app without the feature (Uptime outside Cloud and the demo). */
+export function dropCollectorSection(name: string): void {
+  sections.delete(name);
+}
+
 /** Tests only. */
 export function clearCollectorSections(): void {
   sections.clear();

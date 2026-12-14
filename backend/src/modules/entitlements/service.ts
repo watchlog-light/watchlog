@@ -149,10 +149,22 @@ export class EntitlementsService {
       .select('org_id')
       .where('id', '=', clusterId)
       .executeTakeFirst();
-    if (!row) return null;
+    if (row) {
+      if (this.clusterOrgs.size >= MAX_ENTRIES) this.clusterOrgs.clear();
+      this.clusterOrgs.set(clusterId, row.org_id);
+      return row.org_id;
+    }
+    // Uptime's series (ADR-290) belong to the org, not to a cluster: they are written under
+    // the org's own id in `cluster_id`, so the org's tier is found here too.
+    const org = await this.systemDb
+      .selectFrom('orgs')
+      .select('id')
+      .where('id', '=', clusterId)
+      .executeTakeFirst();
+    if (!org) return null;
     if (this.clusterOrgs.size >= MAX_ENTRIES) this.clusterOrgs.clear();
-    this.clusterOrgs.set(clusterId, row.org_id);
-    return row.org_id;
+    this.clusterOrgs.set(clusterId, org.id);
+    return org.id;
   }
 
   /** The tiers to write to and read from for an org (ADR-177). */

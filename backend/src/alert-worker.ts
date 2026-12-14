@@ -39,6 +39,7 @@ import { OwnUsual } from './modules/own-metrics/usual.js';
 import { watchedQueries } from './modules/own-metrics/watched.js';
 import { setExtraQueries } from './modules/anomaly/keys.js';
 import { AlertWorker } from './modules/alerts/worker.js';
+import { runUptimeJobs, UPTIME_JOBS_EVERY_MS } from './modules/uptime/jobs.js';
 import { runApiTokenJobs, TOKEN_JOBS_EVERY_MS } from './modules/api-tokens/jobs.js';
 import { EntitlementsService } from './modules/entitlements/service.js';
 import { metricsClient } from './modules/entitlements/metrics.js';
@@ -325,6 +326,26 @@ const worker = new AlertWorker({
       : []),
     ...egressTasks,
     ...cloudTasks,
+    // Uptime (ADR-290): Cloud and the demo. Hourly summaries, retention by plan, downgrades.
+    ...(cloud || config.demoMode
+      ? [
+          {
+            name: 'uptime',
+            everyMs: UPTIME_JOBS_EVERY_MS,
+            run: (now: number) =>
+              runUptimeJobs(
+                {
+                  systemDb,
+                  victoria: victoria ?? undefined,
+                  entitlements,
+                  settings: () => settings.alerting(),
+                  log,
+                },
+                now,
+              ),
+          },
+        ]
+      : []),
     // Self-hosted with a licence key (ADR-232): the units it counts, and the one reminder.
     ...(cloud
       ? []

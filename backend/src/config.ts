@@ -85,6 +85,8 @@ export interface Config {
   proxy: { http?: string; https?: string; no?: string };
   /** Read-only public demo (ADR-122): passwordless viewer sessions, every change refused. */
   demoMode: boolean;
+  /** Uptime monitors (ADR-290): WatchLog Cloud, and the demo with agent checks only. */
+  uptime: UptimeConfig;
   /**
    * The Enterprise licence (ADR-232), self-hosted only: WATCHLOG_LICENSE (the key) or
    * WATCHLOG_LICENSE_FILE (a path, read on each check). Either wins over a key pasted in
@@ -181,6 +183,21 @@ export interface InternalApiConfig {
 
 /** The internal token's minimum length (a 32-byte random value, base64 or hex, is longer). */
 export const INTERNAL_TOKEN_MIN_LENGTH = 32;
+
+export interface UptimeConfig {
+  /**
+   * WATCHLOG_PROBER_TOKEN (and _PREVIOUS during a rotation), Cloud only: the bearer the Cloud
+   * prober sends to its two ingest routes, compared as a hash in constant time. Unset: no
+   * prober can connect, and Cloud checks wait.
+   */
+  proberToken?: string;
+  previousProberToken?: string;
+  /**
+   * WATCHLOG_UPTIME_DENY: WatchLog's own addresses and ranges (the Cloud server's, the
+   * demo's), comma-separated IPs or CIDRs, refused as monitor targets like private ones.
+   */
+  deny: string[];
+}
 
 export interface OAuthClient {
   clientId: string;
@@ -475,6 +492,29 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       );
     }
   }
+  // Uptime's Cloud prober (ADR-290): Cloud only, a long random value like the internal token.
+  for (const name of ['WATCHLOG_PROBER_TOKEN', 'WATCHLOG_PROBER_TOKEN_PREVIOUS'] as const) {
+    const v = env[name];
+    if (v === undefined) continue;
+    if (edition !== 'cloud') throw new Error(`${name} is only read with WATCHLOG_EDITION=cloud`);
+    if (v.length < INTERNAL_TOKEN_MIN_LENGTH || /\s/.test(v)) {
+      throw new Error(
+        `Invalid ${name}: at least ${INTERNAL_TOKEN_MIN_LENGTH} characters, no spaces (e.g. openssl rand -hex 32)`,
+      );
+    }
+  }
+  if (env.WATCHLOG_PROBER_TOKEN_PREVIOUS && !env.WATCHLOG_PROBER_TOKEN) {
+    throw new Error('WATCHLOG_PROBER_TOKEN_PREVIOUS needs WATCHLOG_PROBER_TOKEN');
+  }
+  const uptimeDeny = (env.WATCHLOG_UPTIME_DENY ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  try {
+    parseTrustedProxies(uptimeDeny);
+  } catch (err) {
+    throw new Error(`Invalid WATCHLOG_UPTIME_DENY: ${(err as Error).message}`, { cause: err });
+  }
   if (env.WATCHLOG_INTERNAL_TOKEN_PREVIOUS && !env.WATCHLOG_INTERNAL_TOKEN) {
     throw new Error('WATCHLOG_INTERNAL_TOKEN_PREVIOUS needs WATCHLOG_INTERNAL_TOKEN');
   }
@@ -583,6 +623,13 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       no: env.NO_PROXY ?? env.no_proxy,
     },
     demoMode: demoMode === 'true',
+    uptime: {
+      ...(env.WATCHLOG_PROBER_TOKEN ? { proberToken: env.WATCHLOG_PROBER_TOKEN } : {}),
+      ...(env.WATCHLOG_PROBER_TOKEN_PREVIOUS
+        ? { previousProberToken: env.WATCHLOG_PROBER_TOKEN_PREVIOUS }
+        : {}),
+      deny: uptimeDeny,
+    },
     license:
       edition === 'cloud'
         ? {}

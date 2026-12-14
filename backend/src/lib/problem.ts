@@ -44,6 +44,13 @@ export const ProblemType = {
    * the detail says when, and the data is kept for a new key.
    */
   licenseEnded: 'urn:watchlog:problem:license-ended',
+  /** Cloud: an action that needs a verified email address first (Uptime monitors, ADR-290). */
+  emailUnverified: 'urn:watchlog:problem:email-unverified',
+  /**
+   * Cloud: an uptime target WatchLog Cloud won't check: an internal address, a blocked port,
+   * a host whose owner asked us to stop, or one already checked too often (ADR-290).
+   */
+  uptimeTarget: 'urn:watchlog:problem:uptime-target',
 } as const;
 export type ProblemType = (typeof ProblemType)[keyof typeof ProblemType];
 

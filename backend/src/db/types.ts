@@ -933,6 +933,107 @@ export interface TelegramVerifications {
   update_offset: Generated<Int8>;
 }
 
+export interface UptimeBlockedHosts {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  host: string;
+  reason: Generated<string>;
+}
+
+export interface UptimeCertificates {
+  chain: string;
+  current: Generated<boolean>;
+  fingerprint: string;
+  first_seen: Generated<Timestamp>;
+  issuer: Generated<string>;
+  issuer_org: Generated<string>;
+  last_seen: Generated<Timestamp>;
+  monitor_id: string;
+  name_mismatch: Generated<boolean>;
+  names: string[];
+  not_after: Timestamp;
+  not_before: Timestamp;
+  org_id: string;
+  subject: Generated<string>;
+}
+
+export interface UptimeDowngrades {
+  applied_at: Timestamp | null;
+  due_at: Timestamp;
+  monitors: string[];
+  notified_at: Timestamp | null;
+  org_id: string;
+}
+
+export interface UptimeGaps {
+  ended_at: Timestamp | null;
+  id: string;
+  monitor_id: string;
+  org_id: string;
+  reason: string;
+  started_at: Timestamp;
+}
+
+export interface UptimeHours {
+  checks: number;
+  failures: number;
+  hour: Timestamp;
+  monitor_id: string;
+  org_id: string;
+  p25_ms: number | null;
+  p50_ms: number | null;
+  p75_ms: number | null;
+  p90_ms: number | null;
+}
+
+export interface UptimeIncidents {
+  ended_at: Timestamp | null;
+  error: string | null;
+  error_kind: string | null;
+  id: string;
+  kind: string;
+  monitor_id: string;
+  org_id: string;
+  started_at: Timestamp;
+  why: Json | null;
+}
+
+export interface UptimeMonitors {
+  channel_ids: Generated<string[]>;
+  checker: string;
+  checker_cluster_id: string | null;
+  checker_host: Generated<string>;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  down_after: Generated<number>;
+  expect_max: Generated<number>;
+  expect_min: Generated<number>;
+  host: string;
+  id: string;
+  interval_s: number;
+  keyword: string | null;
+  kind: string;
+  name: string;
+  org_id: Generated<string>;
+  pause_reason: string | null;
+  paused_at: Timestamp | null;
+  served_by: Json | null;
+  state: Generated<string>;
+  state_error: string | null;
+  state_error_kind: string | null;
+  state_since: Generated<Timestamp>;
+  target: string;
+  timeout_s: Generated<number>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface UptimeProberGaps {
+  ended_at: Timestamp | null;
+  id: string;
+  reason: string;
+  started_at: Timestamp;
+}
+
 export interface Users {
   created_at: Generated<Timestamp>;
   disabled_at: Timestamp | null;
@@ -1199,6 +1300,14 @@ export interface DB {
   support_session_views: SupportSessionViews;
   support_sessions: SupportSessions;
   telegram_verifications: TelegramVerifications;
+  uptime_blocked_hosts: UptimeBlockedHosts;
+  uptime_certificates: UptimeCertificates;
+  uptime_downgrades: UptimeDowngrades;
+  uptime_gaps: UptimeGaps;
+  uptime_hours: UptimeHours;
+  uptime_incidents: UptimeIncidents;
+  uptime_monitors: UptimeMonitors;
+  uptime_prober_gaps: UptimeProberGaps;
   usage_hourly: UsageHourly;
   user_identities: UserIdentities;
   users: Users;
