@@ -7300,6 +7300,8 @@ export interface paths {
                       name: string;
                       /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
                       kind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
                     };
                   }[];
                   /** @description Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time */
@@ -7665,6 +7667,8 @@ export interface paths {
                       name: string;
                       /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
                       kind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
                     };
                   }[];
                   /** @description Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time */
@@ -19822,6 +19826,8 @@ export interface paths {
                     name: string;
                     /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
                     kind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
                   };
                 }[];
                 id: string;

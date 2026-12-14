@@ -805,6 +805,20 @@ async function metricPanel(
 }
 
 /** The chart of one alert's object over [from, to]. */
+/**
+ * The rules whose chart starts with a state strip (ADR-286): while one fires, its window is the
+ * last hour, or the picker's range, so the strip shows what the object does now rather than
+ * since a start that can be weeks ago.
+ */
+export const STATE_STRIP_RULES: ReadonlySet<string> = new Set([
+  'k8s.pod.crashloop',
+  'docker.container.restarts',
+  'server.unit.failed',
+  'server.unit.crashloop',
+  'server.process.crashloop',
+  'server.process.gone',
+]);
+
 export async function ruleChart(r: ChartRange, t: ChartTarget): Promise<ChartResult> {
   const step = chooseStep(r.to - r.from);
   const c: Ctx = {

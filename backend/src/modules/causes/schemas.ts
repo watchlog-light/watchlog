@@ -209,6 +209,11 @@ export const PossibleCauseSchema = Type.Object(
                 "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster",
             }),
           ),
+          workload: Type.Optional(
+            Type.String({
+              description: 'A pod: the name of the workload that owns it, when known',
+            }),
+          ),
         },
         {
           description:

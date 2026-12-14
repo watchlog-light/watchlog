@@ -50,8 +50,17 @@ export interface PossibleCause {
   code: string;
   facts: Facts;
   since: string | null;
-  /** Where it starts: the chain's last step (its sentence, the object it is about and its kind). */
-  where?: { code: string; facts: Facts; name: string; kind?: ObjectRef['kind'] };
+  /**
+   * Where it starts: the chain's last step (its sentence, the object it is about and its kind;
+   * a pod's workload, when known, ADR-286).
+   */
+  where?: {
+    code: string;
+    facts: Facts;
+    name: string;
+    kind?: ObjectRef['kind'];
+    workload?: string;
+  };
 }
 
 /** At most this many possible causes go on a problem (the line joins them with " · "). */
@@ -98,6 +107,7 @@ export function causeSummary(a: CausesAnswer): CauseSummary {
                     facts: last.facts,
                     name: last.object.name,
                     kind: last.object.kind,
+                    ...(last.object.workload ? { workload: last.object.workload } : {}),
                   },
                 }
               : {}),

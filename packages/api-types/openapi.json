@@ -20746,6 +20746,10 @@
                                         "kind": {
                                           "type": "string",
                                           "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
+                                        },
+                                        "workload": {
+                                          "type": "string",
+                                          "description": "A pod: the name of the workload that owns it, when known"
                                         }
                                       },
                                       "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
@@ -22378,6 +22382,10 @@
                                         "kind": {
                                           "type": "string",
                                           "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
+                                        },
+                                        "workload": {
+                                          "type": "string",
+                                          "description": "A pod: the name of the workload that owns it, when known"
                                         }
                                       },
                                       "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"
@@ -59396,6 +59404,10 @@
                                     "kind": {
                                       "type": "string",
                                       "description": "That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster"
+                                    },
+                                    "workload": {
+                                      "type": "string",
+                                      "description": "A pod: the name of the workload that owns it, when known"
                                     }
                                   },
                                   "description": "Where it starts: the last step of the cause's chain, which the dashboard's line shows"

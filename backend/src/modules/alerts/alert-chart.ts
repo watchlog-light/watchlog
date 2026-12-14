@@ -10,7 +10,7 @@ import { metricUnit } from '../query/catalog.js';
 import type { Condition } from './defaults.js';
 import type { RuleSnapshot } from './engine.js';
 import { alertingGaps } from './periods.js';
-import { ruleChart, type ChartPanel } from './rule-charts.js';
+import { ruleChart, STATE_STRIP_RULES, type ChartPanel } from './rule-charts.js';
 import { defaultRuleOf } from './rules.js';
 import { SILENCE_FIELDS, type SilenceMatchers } from './silences.js';
 
@@ -18,6 +18,8 @@ import { SILENCE_FIELDS, type SilenceMatchers } from './silences.js';
 const MIN_LEAD_S = 1800;
 /** A wider range from the picker is honoured up to 30 days. */
 const MAX_RANGE_S = 30 * 86_400;
+/** A firing alert on a state, with no range picked: the last hour (ADR-286). */
+const RECENT_S = 3600;
 
 export interface ChartWindow {
   from: number;
@@ -27,7 +29,8 @@ export interface ChartWindow {
 /**
  * From 2× the rule's duration (at least 30 min) before the condition started until it
  * resolved, or now. A longer range from the time-range picker widens it, ending at the
- * same point.
+ * same point. A firing alert on a state (`recent`, ADR-286) shows the last hour, or the
+ * picker's range, ending now.
  */
 export function chartWindow(
   a: { startedAt: number; resolvedAt: number | null },
@@ -36,10 +39,15 @@ export function chartWindow(
   rangeSeconds?: number,
   /** The longest window, whatever the alert's length (24 h in the demo, ADR-122). */
   maxSpanSeconds?: number,
+  recent = false,
 ): ChartWindow {
   const to = Math.floor((a.resolvedAt ?? now) / 1000);
-  let from = Math.floor(a.startedAt / 1000) - Math.max(2 * forSeconds, MIN_LEAD_S);
   const range = Math.min(rangeSeconds ?? 0, MAX_RANGE_S);
+  if (recent && a.resolvedAt === null) {
+    const span = Math.min(range || RECENT_S, maxSpanSeconds ?? MAX_RANGE_S);
+    return { from: to - span, to };
+  }
+  let from = Math.floor(a.startedAt / 1000) - Math.max(2 * forSeconds, MIN_LEAD_S);
   if (range > to - from) from = to - range;
   if (maxSpanSeconds !== undefined && to - from > maxSpanSeconds) from = to - maxSpanSeconds;
   return { from, to };
@@ -130,6 +138,7 @@ export async function alertChart(
     now,
     opts.rangeSeconds,
     opts.maxSpanSeconds,
+    STATE_STRIP_RULES.has(row.rule_key ?? ''),
   );
   const clip = (w: { from: number; to: number }) => ({
     from: Math.max(window.from, w.from),
