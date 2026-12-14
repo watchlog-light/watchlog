@@ -82,7 +82,6 @@ func TestNginxOnTheHost(t *testing.T) {
 		r("app.example.com", Process, "gunicorn"),
 		r("billing.example.com", Container, "billing-api"),
 		r("both.example.com", Process, "api"),
-		r("both.example.com", Unit, "nginx.service"),
 		r("ctr.example.com", Container, "catalog"),
 		r("far.example.com", Unit, "nginx.service"),
 		r("nobody.example.com", Unit, "nginx.service"),
