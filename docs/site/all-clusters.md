@@ -1,6 +1,6 @@
 ---
 title: Vitals
-description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
+description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first and a line to where its cause starts, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
 ---
 
 # Vitals
@@ -40,8 +40,25 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
 - **The first problem is selected** when the page opens, the same one the list calls "Fix this
   first": its path from the cell's middle is drawn in its colour, and its card is open at the
   bottom left. The card has the probable cause's sentence, with the cause's own words underlined,
-  the chain as two chips ("orders because …"), and **Open the problem**. Select another problem by
-  its circle.
+  the chain as two chips ("orders because …"), **Open the problem** and **Next problem**, which
+  selects the next one in the same order. Select another problem by its circle.
+- **Because:** when WatchLog has a probable cause for the selected problem and it starts somewhere
+  else, a dashed line labelled **because** runs from the problem to **where it starts**: the same
+  object as the second chip and the Probable cause panel's last step. A pod is shown as its
+  workload, and a change as what it changed. When that thing isn't named on the map, it gets its
+  own white circle, "where it starts", which opens its page. There is no line when the cause
+  starts at the problem itself, when there is only a possible cause, or when the cause is
+  something the map has no circle for, such as a connection.
+- **Problems only** or **Everything**, at the top right of the map: Everything also names the
+  healthy things the list shows as tiles (up to six for each kind), as green circles. WatchLog
+  remembers your choice in this browser.
+- **Nothing wrong:** when nothing has a problem, the cells show their circles, counts and green
+  dots, and the card says **Nothing needs you now**, with how many things are watched and a
+  button for Everything.
+- **It moves**, slowly: the cells' edges change shape, healthy dots float, critical problems
+  pulse, light runs along the selected problem's path and the because line runs towards where
+  it starts. It stops while the tab is hidden or the map is scrolled out of view, and nothing
+  moves when your system asks for reduced motion.
 - **Moving around:** the wheel or the **+** and **−** buttons zoom, dragging moves the map, and
   the third button fits it again. With the map focused, **+**, **−**, **0** and the arrow keys do
   the same. Every circle can be reached with Tab: a problem selects itself; the middle of a cell
