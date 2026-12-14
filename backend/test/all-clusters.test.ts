@@ -559,8 +559,17 @@ describe('Pro: every cluster and fleet', () => {
       'eu-edge:healthy',
     ]);
     const byName = Object.fromEntries(a.clusters.map((r: { name: string }) => [r.name, r]));
-    expect(byName['acme-prod'].reporting).toEqual({ live: 3, total: 3 });
-    expect(byName['office-tools'].reporting).toEqual({ live: 1, total: 2 });
+    // lastSeen (1.14.1): when the newest agent last reported; Vitals beats when it moves on.
+    expect(byName['acme-prod'].reporting).toEqual({
+      live: 3,
+      total: 3,
+      lastSeen: new Date(NOW).toISOString(),
+    });
+    expect(byName['office-tools'].reporting).toEqual({
+      live: 1,
+      total: 2,
+      lastSeen: new Date(NOW).toISOString(),
+    });
     expect(byName['acme-prod'].cpu.now).toBeCloseTo(0.64, 2);
     expect(byName['acme-prod'].cpu.points.length).toBeGreaterThan(2);
     expect(byName['acme-prod'].memory).toBeCloseTo(0.71, 2);

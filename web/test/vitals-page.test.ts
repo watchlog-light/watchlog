@@ -6,7 +6,8 @@
 // motion: on, paused while the tab is hidden, none under prefers-reduced-motion. Step 3, built
 // but off unless the build turns it on (ADR-288): off, no bar and no replay asked for; on, the
 // replay bar, the map and its card at a moment of the last 24 hours, Play, back to now, and the
-// bar when the day can't be loaded or holds nothing.
+// bar when the day can't be loaded or holds nothing. 1.14.1's hover, clicks, dots, panel and
+// heartbeat: vitals-select.test.ts.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type {
   AllClusters,
@@ -432,12 +433,18 @@ describe('Vitals', () => {
     );
   });
 
-  it('moves: membranes morph, dots float, critical circles pulse, light runs on the path', async () => {
+  it('moves: membranes breathe, dots float, critical circles pulse, light runs on the path', async () => {
     const { w } = await open();
     const map = w.get('[data-testid="vitals-map"]');
     expect(map.attributes('data-motion')).toBe('on');
-    expect(w.findAll('[data-testid="vitals-membrane"] animate')).toHaveLength(DATA.clusters.length);
-    expect(w.findAll('.vt-float').length).toBe(w.findAll('[data-testid="vitals-dot"]').length);
+    // Each membrane's outline is moved frame by frame (1.14.1), its inner ring drifts.
+    expect(w.findAll('[data-testid="vitals-membrane"][data-membrane]')).toHaveLength(
+      DATA.clusters.length,
+    );
+    expect(w.findAll('.vt-drift')).toHaveLength(DATA.clusters.length);
+    expect(w.findAll('.vt-float').length).toBe(
+      w.findAll('[data-testid="vitals-dot"], [data-testid="vitals-dot-more"]').length,
+    );
     expect(w.findAll('[data-testid="vitals-pulse"]').length).toBe(
       w.findAll('[data-testid="vitals-thing"][data-status="critical"]').length,
     );

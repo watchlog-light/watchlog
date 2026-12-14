@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Vitals' map layout (1.14.0): cells never overlap, and no label covers a circle or another
 // label or leaves the map, with 1 cell, 12 cells and 300 workloads in one cell. Step 2: a
-// membrane's morph stays between what it holds and its cell's bound, and the "where it starts"
-// mark and the "because" word cover nothing.
+// membrane's breath stays between what it holds and its cell's bound, and the "where it starts"
+// mark and the "because" word cover nothing. 1.14.1: each dot is a healthy thing the backend
+// names, the last "N more healthy"; the fit keeps clear of the card, the buttons and the legend.
 import type { AllClustersRow } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,12 +16,14 @@ import {
   fitAvoiding,
   fitTransform,
   layoutVitals,
+  breather,
+  breathOf,
+  DOT_HIT,
   mapHeight,
-  mapHeightBeside,
   MAX_DOTS,
   MAX_NAMED,
-  membraneShapes,
   MORPH,
+  subjectKey,
   placeStart,
   type Box,
   type Label,
@@ -192,7 +195,13 @@ describe('the Vitals map layout', () => {
       'api-service-2',
     ]);
     expect(wl.things[0]!.status).toBe('critical');
+    // The six healthy ones the backend names, then "21 more healthy".
     expect(wl.dots).toHaveLength(MAX_DOTS);
+    expect(wl.dots.slice(0, 6).map((d) => d.subject?.name)).toEqual(
+      Array.from({ length: 6 }, (_, i) => `api-service-ok-${i}`),
+    );
+    expect(wl.dots.slice(0, 6).every((d) => d.more === 0)).toBe(true);
+    expect(wl.dots[6]).toMatchObject({ subject: null, more: 30 - 3 - 6 });
     // The root sits above everything drawn.
     const tops = [
       ...allCircles(l)
@@ -310,11 +319,7 @@ describe('the Vitals map layout', () => {
     }
   });
 
-  it('fills the screen, and the card never covers a cell at 1280–1920 px', () => {
-    // The page around the map: the sidebar, the page's padding and the panel's border; the
-    // app's bars, the title and the panel's header above it (1.14.0, without the replay's bar).
-    const mapWidth = (screen: number) => screen - 240 - 50 - 2;
-    const fillOf = (screen: number) => screen - 274 - 24;
+  it('fitted, no cell, circle or label is under the card, the zoom buttons or the legend', () => {
     for (const n of [1, 2, 3, 6, 12])
       for (const everything of [false, true]) {
         const clusters = Array.from({ length: n }, (_, i) =>
@@ -324,40 +329,83 @@ describe('the Vitals map layout', () => {
             everything || i < 3 ? { workloads: 3, apps: 1, jobs: 2 } : {},
           ),
         );
-        const l = layoutVitals({ clusters }, TEXT);
-        for (const sw of [1280, 1366, 1440, 1600, 1920])
-          for (const sh of [800, 900, 1080])
-            for (const card of [
-              { w: 440, h: 275 },
-              { w: 440, h: 330 },
-            ]) {
-              const w = mapWidth(sw);
-              const fill = fillOf(sh);
-              const h = mapHeightBeside(l, w, fill, card);
-              const at = `${n} cells${everything ? ', everything' : ''} on ${sw}×${sh}`;
-              expect(h, at).toBeGreaterThanOrEqual(fill);
-              expect(h, at).toBeLessThanOrEqual(Math.max(980, fill));
-              const cover = { x: 16, y: h - 16 - card.h, w: card.w, h: card.h };
-              const t = fitAvoiding(l, w, h, cover);
-              for (const c of l.cells)
-                expect(
-                  circleBoxOverlap(
-                    {
-                      x: c.center.x * t.k + t.x,
-                      y: c.center.y * t.k + t.y,
-                      r: (c.membrane + MORPH) * t.k,
-                    },
-                    cover,
-                  ),
-                  `${at}: ${c.name} under the card`,
-                ).toBe(false);
-              for (const c of allCircles(l))
-                expect(
-                  circleBoxOverlap({ x: c.x * t.k + t.x, y: c.y * t.k + t.y, r: c.r * t.k }, cover),
-                  `${at}: a circle under the card`,
-                ).toBe(false);
-            }
+        const l = layoutVitals({ clusters }, TEXT, { everything });
+        // The panels of 1288×684, 1280×640, 1440×900 and 1920×1080 (the sidebar, the header).
+        for (const [w, h] of [
+          [1000, 464],
+          [992, 422],
+          [1152, 680],
+          [1632, 860],
+        ] as const) {
+          const covers = [
+            { x: 16, y: h - 16 - 190, w: 440, h: 190 },
+            { x: w - 12 - 138, y: 12, w: 138, h: 50 },
+            { x: w - 16 - 227, y: h - 12 - 26, w: 227, h: 26 },
+          ];
+          const t = fitAvoiding(l, w, h, covers);
+          const at = `${n} cells${everything ? ', everything' : ''} in ${w}×${h}`;
+          for (const cover of covers) {
+            for (const c of l.cells)
+              expect(
+                circleBoxOverlap(
+                  {
+                    x: c.center.x * t.k + t.x,
+                    y: c.center.y * t.k + t.y,
+                    r: (c.membrane + MORPH) * t.k,
+                  },
+                  cover,
+                ),
+                `${at}: ${c.name} under ${JSON.stringify(cover)}`,
+              ).toBe(false);
+            for (const lb of allLabels(l))
+              expect(
+                boxesOverlap(
+                  {
+                    x: lb.box.x * t.k + t.x,
+                    y: lb.box.y * t.k + t.y,
+                    w: lb.box.w * t.k,
+                    h: lb.box.h * t.k,
+                  },
+                  cover,
+                ),
+                `${at}: "${lb.text}" under ${JSON.stringify(cover)}`,
+              ).toBe(false);
+          }
+        }
       }
+  });
+
+  it('each dot is a healthy thing the backend names, the same every time; the last "N more"', () => {
+    const clusters = [
+      cluster(1, 'server', { workloads: 3, apps: 1, jobs: 1 }, { workloads: 37 }),
+      cluster(2, 'kubernetes', { hosts: 1, workloads: 3 }, { workloads: 46, wifi: 3 }),
+    ];
+    const l = layoutVitals({ clusters }, TEXT);
+    expect(
+      layoutVitals({ clusters }, TEXT).cells.map((c) => c.categories.map((k) => k.dots)),
+    ).toEqual(l.cells.map((c) => c.categories.map((k) => k.dots)));
+    for (const c of l.cells)
+      for (const k of c.categories) {
+        const healthy = k.row.row.items.filter((i) => i.status === 'healthy');
+        const named = k.dots.filter((d) => d.subject);
+        expect(named.map((d) => d.key)).toEqual(healthy.map((i) => subjectKey(i.subject)));
+        const rest = k.healthy - healthy.length;
+        const more = k.dots.filter((d) => !d.subject);
+        expect(more.map((d) => d.more)).toEqual(rest > 0 ? [rest] : []);
+        if (more.length) expect(k.dots.at(-1)!.subject).toBeNull();
+        // Their hit areas touch no other circle of the map.
+        for (const d of k.dots)
+          for (const o of allCircles(l).filter((x) => x !== d))
+            expect(circlesOverlap({ ...d, r: DOT_HIT }, o)).toBe(false);
+      }
+    // Keys are unique on the map, across cells too.
+    const keys = l.cells.flatMap((c) => c.categories.flatMap((k) => k.dots.map((d) => d.key)));
+    expect(new Set(keys).size).toBe(keys.length);
+    // In Everything the named ones are circles: the only dot left is "N more healthy".
+    const e = layoutVitals({ clusters }, TEXT, { everything: true });
+    for (const c of e.cells)
+      for (const k of c.categories)
+        expect(k.dots.every((d) => !d.subject && d.more > 0)).toBe(true);
   });
 });
 
@@ -415,29 +463,69 @@ describe('the Vitals map in motion', () => {
     TEXT,
   );
 
-  it('a membrane morphs between two shapes that stay off what it holds and inside its cell', () => {
+  it('a membrane breathes off every circle and label it holds, inside its cell', () => {
     for (const l of [demo, twelve, big])
       for (const c of l.cells) {
-        const [a, b] = membraneShapes(c);
-        expect(a).not.toBe(b);
-        const pa = pathPoints(a);
-        const pb = pathPoints(b);
-        // The same commands, so the browser can move one into the other.
-        expect(pa.commands).toBe(pb.commands);
-        expect(pa.commands).toBe(`M${'C'.repeat(8)}Z`);
-        // Everything it holds is 22 px in; the cell's bound 12 px out.
-        const inner = c.membrane - 22;
-        for (const p of [...pa.ends, ...pa.mids, ...pb.ends, ...pb.mids]) {
-          const d = Math.hypot(p.x - c.center.x, p.y - c.center.y);
-          expect(d).toBeGreaterThan(inner + 4);
-          expect(d).toBeLessThan(c.bound);
-          expect(Math.abs(d - c.membrane)).toBeLessThanOrEqual(MORPH + 1);
+        // What the cell holds, and how far its farthest circle or label corner reaches.
+        const circles = [
+          c.nucleus,
+          ...c.categories.flatMap((k) => [
+            k.circle,
+            k.badge,
+            ...k.dots,
+            ...k.things.map((t) => t.circle),
+          ]),
+        ];
+        const boxes = [
+          c.title.box,
+          ...(c.sub ? [c.sub.box] : []),
+          ...c.categories.flatMap((k) => [k.label.box, ...k.things.map((t) => t.label.box)]),
+        ];
+        const reach = Math.max(
+          ...circles.map((o) => Math.hypot(o.x - c.center.x, o.y - c.center.y) + o.r),
+          ...boxes.flatMap((b) =>
+            [
+              [b.x, b.y],
+              [b.x + b.w, b.y],
+              [b.x, b.y + b.h],
+              [b.x + b.w, b.y + b.h],
+            ].map(([x, y]) => Math.hypot(x! - c.center.x, y! - c.center.y)),
+          ),
+        );
+        for (const breath of ['calm', 'uneasy', 'restless'] as const) {
+          const at = breather(c, breath);
+          const shapes = [0, 1.3, 4.1, 7.7, 11.9, 29].map(at);
+          expect(new Set(shapes).size).toBe(shapes.length);
+          for (const d of shapes) {
+            const p = pathPoints(d);
+            expect(p.commands).toBe(`M${'C'.repeat(9)}Z`);
+            for (const q of [...p.ends, ...p.mids]) {
+              const r = Math.hypot(q.x - c.center.x, q.y - c.center.y);
+              expect(r).toBeGreaterThan(reach + 4);
+              expect(r).toBeLessThan(c.bound);
+              expect(Math.abs(r - c.membrane)).toBeLessThanOrEqual(MORPH + 1);
+            }
+          }
         }
       }
-    // Each cell its own shape.
-    expect(membraneShapes(twelve.cells[0]!)[0]).not.toBe(
-      membraneShapes({ ...twelve.cells[0]!, id: 'another' })[0],
-    );
+    // Each cell its own shape, and the same one at the same moment.
+    const c0 = twelve.cells[0]!;
+    expect(breather(c0, 'calm')(3)).toBe(breather(c0, 'calm')(3));
+    expect(breather(c0, 'calm')(3)).not.toBe(breather({ ...c0, id: 'another' }, 'calm')(3));
+    // A critical cell breathes faster than a healthy one.
+    const motionOf = (breath: 'calm' | 'restless') => {
+      const at = breather(c0, breath);
+      let sum = 0;
+      for (let t = 0; t < 30; t += 0.25) {
+        const a = pathPoints(at(t)).ends;
+        const b = pathPoints(at(t + 0.25)).ends;
+        sum += a.reduce((n, p, i) => n + Math.hypot(p.x - b[i]!.x, p.y - b[i]!.y), 0);
+      }
+      return sum;
+    };
+    expect(motionOf('restless')).toBeGreaterThan(1.5 * motionOf('calm'));
+    expect(breathOf('critical')).toBe('restless');
+    expect(breathOf('healthy')).toBe('calm');
   });
 
   it('"where it starts" goes in its category\'s cell and covers nothing, nor the card', () => {
