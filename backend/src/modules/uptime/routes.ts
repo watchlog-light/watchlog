@@ -28,6 +28,14 @@ import {
   type MonitorInput,
 } from './service.js';
 import {
+  ServedByBodyS,
+  ServedByOutS,
+  checkServedBy,
+  describeServedBy,
+  findThings,
+  suggestionsFor,
+} from './served-by.js';
+import {
   KINDS,
   TargetError,
   checkCloudTarget,
@@ -35,6 +43,7 @@ import {
   type CloudRules,
   type MonitorKind,
 } from './target.js';
+import { shownWhy, storedWhy, type ServedBy, type UptimeWhy } from './why.js';
 
 /** Collectors from this version on run agent checks. */
 export const AGENT_CHECKS_FROM = '1.15.0';
@@ -70,10 +79,46 @@ const MonitorBodyS = Type.Object(
     keyword: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
     checker: CheckerS,
     channelIds: Type.Optional(Type.Array(Type.String({ format: 'uuid' }), { maxItems: 20 })),
+    /** The thing that serves it (ADR-290): its Why when it is down. Null clears it. */
+    servedBy: Type.Optional(Type.Union([ServedByBodyS, Type.Null()])),
   },
   { additionalProperties: false },
 );
 type MonitorBody = Static<typeof MonitorBodyS>;
+
+const FactsS = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Null()]));
+/**
+ * Why a linked monitor is down (ADR-290): Probable cause's likely or possible cause for its
+ * thing. `text` is in English with times in UTC (the messages'); the pages word `headline`
+ * (causes.headline.<code>) and the chain's steps (causes.step.<code>) themselves.
+ */
+const WhyS = Type.Object({
+  state: Type.Union([Type.Literal('likely'), Type.Literal('possible')]),
+  text: Type.String(),
+  headline: Type.Object({ code: Type.String(), facts: FactsS }),
+  /** GET /causes?cluster=<clusterId>&subject=<subject>: the whole answer. */
+  subject: Type.String(),
+  clusterId: Type.String(),
+  chain: Type.Array(
+    Type.Object({ code: Type.String(), facts: FactsS, name: Type.String(), kind: Type.String() }),
+  ),
+  at: Type.Number(),
+});
+const whyOut = (raw: unknown) => {
+  const w = shownWhy(storedWhy(raw));
+  return w
+    ? {
+        state: w.state as 'likely' | 'possible',
+        text: w.text,
+        headline: w.headline!,
+        subject: w.subject,
+        clusterId: w.clusterId,
+        chain: w.chain,
+        at: w.at,
+      }
+    : null;
+};
+export type { UptimeWhy };
 
 const BarS = lits(['none', 'unchecked', 'up', 'slow', 'down'] as const);
 const N = Type.Union([Type.Number(), Type.Null()]);
@@ -135,6 +180,10 @@ const MonitorS = Type.Object({
     Type.Null(),
   ]),
   createdAt: Type.Number(),
+  /** The thing it is linked to, named; null when none. */
+  servedBy: Type.Union([ServedByOutS, Type.Null()]),
+  /** While it is down and linked: why (its thing's cause); null otherwise. */
+  why: Type.Union([WhyS, Type.Null()]),
 });
 type MonitorOut = Static<typeof MonitorS>;
 
@@ -223,9 +272,27 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
     return out;
   }
 
-  async function shown(orgId: string, rows: Row[]): Promise<MonitorOut[]> {
+  async function shown(
+    orgId: string,
+    rows: Row[],
+    figures?: { downMs: number; checkedMs: number }[],
+  ): Promise<MonitorOut[]> {
     const t = now();
     const from30 = t - 30 * 86_400_000;
+    const ids = rows.map((r) => r.id);
+    const [served, openDown] = await Promise.all([
+      describeServedBy(db, orgId, rows),
+      ids.length
+        ? db
+            .selectFrom('uptime_incidents')
+            .select(['monitor_id', 'why'])
+            .where('monitor_id', 'in', ids)
+            .where('kind', '=', 'down')
+            .where('ended_at', 'is', null)
+            .execute()
+        : Promise.resolve([]),
+    ]);
+    const whyOf = new Map(openDown.map((i) => [i.monitor_id, i.why]));
     const [hist, last, certs, gapsOpen] = await Promise.all([
       histories(db, systemDb, rows, from30, t),
       lastChecks(
@@ -272,6 +339,8 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
           (r.checker === 'cloud' && !prober.ok) ||
           (r.checker === 'agent' && (notChecked.has(r.id) || !r.checker_cluster_id));
         const state = paused ? 'paused' : cutOff ? 'not_checked' : (r.state as MonitorOut['state']);
+        const u30 = uptimeOver(h, from30, t);
+        if (!paused) figures?.push({ downMs: u30.downMs, checkedMs: u30.checkedMs });
         return {
           id: r.id,
           name: r.name,
@@ -308,7 +377,7 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
               ? { kind: r.state_error_kind, text: r.state_error }
               : null,
           lastCheck: last.get(r.id) ?? null,
-          uptime30d: uptimeOver(h, from30, t).uptime,
+          uptime30d: u30.uptime,
           last24h: strip(h, t - 86_400_000, t, 48, 1),
           usual: await engine.usualOf(r),
           certificate: c
@@ -322,9 +391,52 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
               }
             : null,
           createdAt: r.created_at.getTime(),
+          servedBy: served.get(r.id) ?? null,
+          why: state === 'down' ? whyOut(whyOf.get(r.id)) : null,
         };
       }),
     );
+  }
+
+  async function summaryOf(
+    orgId: string,
+    monitors: MonitorOut[],
+    figures: { downMs: number; checkedMs: number }[],
+  ) {
+    const checked = figures.reduce((a, f) => a + f.checkedMs, 0);
+    const down = figures.reduce((a, f) => a + f.downMs, 0);
+    const p50s = monitors
+      .filter((m) => m.state !== 'paused')
+      .map((m) => m.usual?.p50)
+      .filter((v): v is number => typeof v === 'number')
+      .sort((a, b) => a - b);
+    const mid = p50s.length >> 1;
+    const typicalMs = p50s.length
+      ? p50s.length % 2
+        ? p50s[mid]!
+        : Math.round((p50s[mid - 1]! + p50s[mid]!) / 2)
+      : null;
+    const d = new Date(now());
+    const month = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    const ids = monitors.map((m) => m.id);
+    const incidents = ids.length
+      ? await db
+          .selectFrom('uptime_incidents')
+          .select((eb) => eb.fn.countAll<string>().as('n'))
+          .where('org_id', '=', orgId)
+          .where('monitor_id', 'in', ids)
+          .where('kind', '=', 'down')
+          .where('started_at', '>=', month)
+          .executeTakeFirst()
+      : undefined;
+    const downs = monitors.filter((m) => m.state === 'down');
+    return {
+      uptime30d: checked > 0 ? Math.max(0, 1 - down / checked) : null,
+      typicalMs,
+      incidentsThisMonth: Number(incidents?.n ?? 0),
+      downNow: downs.length,
+      downSince: downs.length ? Math.min(...downs.map((m) => m.stateSince)) : null,
+    };
   }
 
   /** Checks what a writer sent and turns it into a monitor; replies and returns null on a refusal. */
@@ -426,6 +538,16 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       }
       checkerClusterId = cluster.id;
     }
+    let servedBy: ServedBy | null | undefined;
+    if (body.servedBy === null) servedBy = null;
+    else if (body.servedBy) {
+      const checked = await checkServedBy(db, orgId, body.servedBy);
+      if ('error' in checked) {
+        sendProblem(reply, 400, checked.error);
+        return null;
+      }
+      servedBy = checked.value;
+    }
     const channelIds = [...new Set(body.channelIds ?? [])];
     if (channelIds.length) {
       const found = await db
@@ -454,6 +576,7 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       checkerClusterId,
       checkerHost,
       channelIds,
+      servedBy,
     };
   }
 
@@ -481,6 +604,18 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
               Type.Object({ dueAt: Type.Number(), monitorIds: Type.Array(Type.String()) }),
               Type.Null(),
             ]),
+            /** The list's head: every monitor not paused, together. */
+            summary: Type.Object({
+              /** Time down over time checked, all of them, the last 30 days; null before any. */
+              uptime30d: N,
+              /** The median of their usual response times (ms); null before a usual. */
+              typicalMs: N,
+              /** Down periods that began this month (UTC). */
+              incidentsThisMonth: Type.Number(),
+              downNow: Type.Number(),
+              /** When the longest of those went down. */
+              downSince: N,
+            }),
           }),
           401: ProblemSchema,
           403: ProblemSchema,
@@ -491,11 +626,14 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const orgId = request.user!.org.id;
       const plan = await planOf(orgId);
       const p = plan ? uptimePlan(plan) : null;
+      const figures: { downMs: number; checkedMs: number }[] = [];
+      const monitors = await shown(orgId, await loadRows(db, orgId), figures);
       return {
-        monitors: await shown(orgId, await loadRows(db, orgId)),
+        monitors,
         limits: p ? { monitors: p.monitors, minIntervalS: p.minIntervalS } : null,
         cloudChecks: engine.proberStatus(),
         downgrade: await pendingDowngrade(db, orgId),
+        summary: await summaryOf(orgId, monitors, figures),
       };
     },
   );
@@ -618,6 +756,9 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
           checker_cluster_id: m.checkerClusterId,
           checker_host: m.checkerHost,
           channel_ids: m.channelIds,
+          ...(m.servedBy !== undefined
+            ? { served_by: m.servedBy ? JSON.stringify(m.servedBy) : null }
+            : {}),
           ...(fresh
             ? {
                 state: 'waiting',
@@ -857,6 +998,8 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
                 startedAt: Type.Number(),
                 endedAt: N,
                 error: Type.Union([Type.Object({ kind: Type.String(), text: S }), Type.Null()]),
+                /** A down incident of a linked monitor: why, as it was found (kept). */
+                why: Type.Union([WhyS, Type.Null()]),
               }),
             ),
             last90d: Type.Array(BarS),
@@ -876,7 +1019,7 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const days = request.query.days ?? 90;
       const rows = await db
         .selectFrom('uptime_incidents')
-        .select(['id', 'kind', 'started_at', 'ended_at', 'error_kind', 'error'])
+        .select(['id', 'kind', 'started_at', 'ended_at', 'error_kind', 'error', 'why'])
         .where('monitor_id', '=', row.id)
         .where('started_at', '>=', new Date(t - days * 86_400_000))
         .orderBy('started_at', 'desc')
@@ -891,10 +1034,45 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
           startedAt: i.started_at.getTime(),
           endedAt: i.ended_at?.getTime() ?? null,
           error: i.error_kind ? { kind: i.error_kind, text: i.error } : null,
+          why: i.kind === 'down' ? whyOut(i.why) : null,
         })),
         last90d: strip(h, from90, t, 90, 15 * 60_000),
         uptime90d: uptimeOver(h, from90, t).uptime,
       };
+    },
+  );
+
+  app.get(
+    '/uptime/served-by',
+    {
+      preHandler: read,
+      schema: {
+        summary: 'What could serve a monitor: suggestions for an address, things by name',
+        description:
+          "`host`: what the agents already know serves that host (an Ingress's Service, the workload behind it). `q`: workloads, Services, containers, a server's services and process groups, and applications whose name contains it.",
+        tags: TAGS,
+        querystring: Type.Object({
+          host: Type.Optional(Type.String({ maxLength: 253 })),
+          q: Type.Optional(Type.String({ maxLength: 100 })),
+        }),
+        response: {
+          200: Type.Object({
+            suggestions: Type.Array(ServedByOutS),
+            things: Type.Array(ServedByOutS),
+          }),
+          401: ProblemSchema,
+          403: ProblemSchema,
+        },
+      },
+    },
+    async (request) => {
+      const orgId = request.user!.org.id;
+      const { host, q } = request.query;
+      const [suggestions, things] = await Promise.all([
+        host ? suggestionsFor(db, orgId, host) : Promise.resolve([]),
+        q ? findThings(db, victoria, orgId, q) : Promise.resolve([]),
+      ]);
+      return { suggestions, things };
     },
   );
 
@@ -905,7 +1083,7 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       schema: {
         summary: 'Try an address once, as a monitor would check it, without saving anything',
         tags: TAGS,
-        body: Type.Omit(MonitorBodyS, ['name', 'channelIds', 'downAfter']),
+        body: Type.Omit(MonitorBodyS, ['name', 'channelIds', 'downAfter', 'servedBy']),
         response: {
           202: Type.Object({ id: Type.String() }),
           400: ProblemSchema,

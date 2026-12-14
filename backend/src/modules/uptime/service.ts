@@ -8,6 +8,7 @@ import type { CloudPlan } from '../entitlements/plans.js';
 import { UPTIME_TARGET_LIMITS, uptimePlan } from '../entitlements/plans.js';
 import { spansOf, type MonitorHistory, type Span } from './history.js';
 import type { MonitorKind } from './target.js';
+import type { ServedBy } from './why.js';
 
 export const INTERVALS = [60, 300, 900] as const;
 export const DOWN_AFTER = [2, 3, 5] as const;
@@ -27,6 +28,8 @@ export interface MonitorInput {
   checkerClusterId: string | null;
   checkerHost: string;
   channelIds: string[];
+  /** The thing it is linked to; undefined (a change) keeps the one it has. */
+  servedBy?: ServedBy | null;
 }
 
 export type LimitRefusal =
@@ -124,6 +127,7 @@ export async function insertMonitor(
       checker_cluster_id: m.checkerClusterId,
       checker_host: m.checkerHost,
       channel_ids: m.channelIds,
+      served_by: m.servedBy ? JSON.stringify(m.servedBy) : null,
       created_by: userId,
     })
     .execute();
