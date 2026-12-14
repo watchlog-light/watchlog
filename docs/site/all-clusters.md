@@ -24,6 +24,8 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
 
 ## The map
 
+![Vitals as a map: everything you run at the top, a cell for each cluster and fleet with its problems named, and the card of the problem to fix first](../images/vitals-map.png)
+
 - **Everything you run** at the top: how many clusters and fleets, and how many problems are
   open. It links to one **cell** per cluster or fleet.
 - **A cell** has the cluster or fleet in its middle, with its kind and its critical and warning
