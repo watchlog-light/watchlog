@@ -41,6 +41,10 @@ stays stopped, or a pod with one exit that runs again, is "No clear cause": the 
 problem itself. A restart caused by a node's or a host's reboot, or by the Docker daemon's
 restart, is not a crash: the node or host is the cause.
 
+An old alert whose object is gone (a pod, container, service, process group or monitored
+application that is no longer in the inventory) is also "No clear cause": "app-1 no longer
+reports invoices.service, so WatchLog couldn't check what happened to it."
+
 ## How the answer looks
 
 The sentence comes first, large: it is the answer, with its key phrase underlined ("fails since
@@ -75,8 +79,11 @@ For an alert on a state (a failed service, a crash loop, a process group that is
 container that keeps restarting), a thin **state strip** takes the chart's place: the last hour,
 or the range you pick, with running and failed stretches, a tick at each restart, the cause's
 moment marked ("new release · 23:15"), and one line such as "Running 46m · Failed 14m, 5
-restarts". A crash loop keeps its CPU and memory charts under it. An alert on a number keeps its
-chart, shorter, with an axis that fits the data and the threshold.
+restarts". The strip stands alone, unless the cause is about a resource: when the object is
+out of memory at its limit, its memory chart sits under the strip with the limit line; when its
+CPU is throttled, its CPU chart does. The same holds for pods, containers, systemd services and
+process groups. An alert on a number keeps its chart, shorter, with an axis that fits the data
+and the threshold.
 
 Under the card, **What changed around it** and the **Timeline** sit side by side. When other
 alerts fire with the same cause on the same subject, a line under the title names them: "Same
@@ -159,12 +166,14 @@ nothing broken the page says so, calmly. The page refreshes every 30 seconds.
 ## Has this happened before? (Pro)
 
 Under the problems, Pro lists which causes came back in the last 30 days, resolved ones included:
-one row per cause, with its sentence, "N times in the last 30 days · last at …", and a 30-day line
-with a dot for each time. It tells a one-off from a pattern.
+one row per cause, with its sentence ("payments is OOM-killed when it reaches its 256 MiB memory
+limit"), "N times in the last 30 days · last at …", and a 30-day line with a dot for each time. It
+tells a one-off from a pattern.
 
 WatchLog keeps one row for each alert that resolved with a likely cause, for 30 days, whatever the
 alert history's retention is. Every firing alert's cause counts, whether or not its rule sends a
-message. Two rows are the same cause when the rule, the object it names and its target match.
+message. Two rows are the same cause when the rule, the object it names and its target match. A
+pod is named by its workload, so a crash that comes back in a new pod counts as the same cause.
 
 On Cloud Free the section shows only how many causes came back, over blurred example rows, with
 **Upgrade to Pro**; the causes themselves never leave the server. A self-hosted install without a

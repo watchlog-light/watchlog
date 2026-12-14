@@ -5770,3 +5770,40 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: no new data. The chart answer, `/problems` and `/causes` gain optional fields
   only; old clients ignore them. The site's /features/probable-cause/ page and its screenshots
   lose the blue in the same release.
+
+## ADR-287: One usage chart under a state strip, a Pro colour, causes by workload, gone objects
+
+- Date: 2026-12-14 · Status: accepted (owner's decisions on slice 1, 2026-12-14); amends
+  ADR-286's crash-loop charts and ADR-157's cause history key
+- Context: After ADR-286, every crash loop showed CPU and memory under its state strip, even
+  when the cause had nothing to do with them. Pro badges were still blue in some places. "Has
+  this happened before?" named pods with their hash, so the same crash in a new pod counted as
+  a new cause. A server alert whose service had left the inventory made `/causes` answer 500.
+- Decision:
+  - **The usage chart.** Under a state strip, the panel shows a resource's chart only when the
+    cause is about that resource, and then only that one chart, with its limit line: memory for
+    out of memory at the limit (`oom_limit*`, `bad_change_oom`), CPU for throttling
+    (`cpu_throttled*`). Every other crash loop or failed service shows the strip alone. The rule
+    is the same for pods, containers, systemd services and process groups. `GET /alerts/:id/chart`
+    sends the strip and both usage panels, each with the object's limit as a `limit` threshold
+    (the container's, the unit's `CPUQuota` and `MemoryMax`, or for a process group its unit's).
+    The web picks from the panel's current headline, so the chart matches the sentence above it.
+    The rule drawer's preview has no cause, so it shows the strip alone.
+  - **The Pro colour.** Two tokens, `--pro` and `--pro-text`, equal to brand green and the link
+    green in each theme (contrast ≥ 4.5 on the page and the card). Every Pro badge uses them:
+    the sidebar, the plan page, What changed's upgrade card, the Pro gate, the option chips and
+    Has this happened before. A test fails if a Pro badge uses `info`. Other blue (metric bars,
+    What changed's numbers) is left for a later decision.
+  - **Causes by workload.** The cause history names a pod by its workload, from the alert's
+    `workload` label, so its key no longer changes with each new pod. A migration re-keys the
+    rows already kept. Each row reads as the cause's sentence with workload names.
+  - **Gone objects.** An alert whose object is no longer in the inventory gets no clear cause,
+    never an error. On a server: the headline `none_gone` ("app-1 no longer reports
+    invoices.service, so WatchLog couldn't check what happened to it.") and one check, `self_gone`.
+    A gone pod, container, application, node or host keeps the usual answer for its kind. Its
+    checks now always include `self_gone`, even for kinds that have no self check. The alert
+    page, Problems, `explain_alert` and `explain_problem` all read these answers. Asked by name,
+    a gone object is still a 404.
+- Consequences: no new fields. `none_gone` is a new headline code, in the shared templates that
+  the web, notifications and MCP render from. One data migration, which needs no manual step
+  (ADR-107).
