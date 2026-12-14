@@ -572,6 +572,7 @@ describe('public status pages (ADR-290, slice 3)', () => {
     expect(ok.statusCode, ok.body).toBe(200);
     expect(ok.json().page.slug).toBe('acme-shop');
     expect(ok.json().url).toBe(`${STATUS_URL}/acme-shop`);
+    expect(ok.json().base).toBe(STATUS_URL);
     // Names are plain text on one line.
     const named = await o.call('PUT', '/uptime/status-page', {
       slug: 'acme-shop',
