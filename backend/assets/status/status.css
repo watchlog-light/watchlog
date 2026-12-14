@@ -1,0 +1,327 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * The public status page's own rules (ADR-290, slice 3). The backend serves them after the
+ * design tokens (packages/design-tokens/tokens.css, dark by default, light when the visitor's
+ * system asks for it): colours come only from the tokens' variables. No web fonts, no inline
+ * styles (the page's Content-Security-Policy allows neither).
+ */
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+a {
+  color: inherit;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.wrap {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.logo {
+  height: 48px;
+  width: auto;
+  max-width: 128px;
+  object-fit: contain;
+  border-radius: 10px;
+  flex: none;
+}
+.letter {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
+  flex: none;
+}
+.head h1 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.updated {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.stale {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 14px 18px;
+  font-weight: 600;
+}
+.stale[hidden] {
+  display: none;
+}
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 24px 26px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.hero-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+.hero-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.hero h2 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.hero p {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+.hero-operational .hero-icon {
+  background: var(--primary-soft);
+  color: var(--ok-text);
+}
+.hero-down {
+  border-color: var(--critical);
+}
+.hero-down .hero-icon {
+  color: var(--critical-text);
+  background: var(--surface-3);
+}
+.hero-slow {
+  border-color: var(--warning);
+}
+.hero-slow .hero-icon {
+  color: var(--warning-text);
+}
+.panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+}
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.panel h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.panel-head span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.svc {
+  list-style: none;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.svc:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.svc-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.svc-name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.svc-uptime {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.svc-state {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.state-operational {
+  color: var(--ok-text);
+}
+.state-slow {
+  color: var(--warning-text);
+}
+.state-down {
+  color: var(--critical-text);
+}
+.state-unknown {
+  color: var(--text-muted);
+}
+.bars {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  list-style: none;
+}
+.bars li {
+  flex: 1 1 0;
+  min-width: 1px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.bars .up {
+  background: var(--ok);
+}
+.bars .slow {
+  background: var(--warning);
+}
+.bars .down {
+  background: var(--critical);
+}
+.bars .none,
+.bars .unchecked {
+  background: var(--surface-3);
+}
+.empty {
+  padding-top: 14px;
+  color: var(--text-muted);
+}
+.outages li {
+  list-style: none;
+  display: flex;
+  gap: 18px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.outages li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.outages .date {
+  flex: none;
+  width: 56px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.foot a {
+  color: var(--text-muted);
+}
+.foot a:hover,
+.foot a:focus-visible {
+  color: var(--text);
+}
+.foot strong {
+  color: var(--text);
+}
+a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+/* The snapshot is old: the claims it makes are greyed out (status.js sets the class). */
+.is-stale .hero,
+.is-stale .svc-state,
+.is-stale .bars {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+@media (max-width: 560px) {
+  .wrap {
+    padding: 20px 14px 32px;
+    gap: 16px;
+  }
+  .hero {
+    padding: 18px;
+    gap: 14px;
+  }
+  .hero h2 {
+    font-size: 20px;
+  }
+  .hero-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .bars {
+    gap: 1px;
+    height: 24px;
+  }
+  .outages li {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

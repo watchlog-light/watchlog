@@ -61,6 +61,8 @@ export const CLOUD_ONLY_PATHS = [
   // Uptime (ADR-290): Cloud, and the demo (a Community install with its demo flag) only.
   '/api/v1/uptime/monitors',
   '/api/v1/uptime/trials',
+  '/api/v1/uptime/status-page',
+  '/api/v1/uptime/status-page/logo',
   '/ingest/v1/uptime/work',
   '/ingest/v1/uptime/results',
 ] as const;

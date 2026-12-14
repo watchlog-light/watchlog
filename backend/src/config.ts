@@ -203,6 +203,17 @@ export interface UptimeConfig {
    * demo's), comma-separated IPs or CIDRs, refused as monitor targets like private ones.
    */
   deny: string[];
+  /**
+   * WATCHLOG_STATUS_URL, Cloud only: the status host's origin (e.g. https://status.watchlog.io).
+   * The public status pages answer only on this host, recognised by the request's Host header
+   * (the proxy passes it on), and this host answers nothing else. Unset: no public pages.
+   */
+  statusUrl?: string;
+  /**
+   * WATCHLOG_STATUS_ROOT_ORG, Cloud only: the organisation whose status page is also at the
+   * status host's root (WatchLog's own). Only it may use a reserved word as its slug.
+   */
+  statusRootOrg?: string;
 }
 
 export interface OAuthClient {
@@ -521,6 +532,19 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
   } catch (err) {
     throw new Error(`Invalid WATCHLOG_UPTIME_DENY: ${(err as Error).message}`, { cause: err });
   }
+  const statusUrl = parseStatusUrl(env.WATCHLOG_STATUS_URL, env.WATCHLOG_PUBLIC_URL);
+  const statusRootOrg = env.WATCHLOG_STATUS_ROOT_ORG?.trim() || undefined;
+  if (
+    statusRootOrg &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(statusRootOrg)
+  ) {
+    throw new Error('Invalid WATCHLOG_STATUS_ROOT_ORG: an organisation id (a UUID)');
+  }
+  if ((statusUrl || statusRootOrg) && edition !== 'cloud') {
+    throw new Error(
+      'WATCHLOG_STATUS_URL and WATCHLOG_STATUS_ROOT_ORG are only read with WATCHLOG_EDITION=cloud',
+    );
+  }
   if (env.WATCHLOG_INTERNAL_TOKEN_PREVIOUS && !env.WATCHLOG_INTERNAL_TOKEN) {
     throw new Error('WATCHLOG_INTERNAL_TOKEN_PREVIOUS needs WATCHLOG_INTERNAL_TOKEN');
   }
@@ -636,6 +660,8 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
         ? { previousProberToken: env.WATCHLOG_PROBER_TOKEN_PREVIOUS }
         : {}),
       deny: uptimeDeny,
+      ...(statusUrl ? { statusUrl } : {}),
+      ...(statusRootOrg ? { statusRootOrg: statusRootOrg.toLowerCase() } : {}),
     },
     license:
       edition === 'cloud'
@@ -708,6 +734,46 @@ function boundedInt(
     throw new Error(`Invalid ${name}: ${raw} (expected an integer from ${min} to ${max})`);
   }
   return n;
+}
+
+/**
+ * WATCHLOG_STATUS_URL: an http(s) origin with no path, query or credentials, on a host of its
+ * own (never the dashboard's), so the status pages share no cookie or origin with the app.
+ */
+function parseStatusUrl(
+  raw: string | undefined,
+  publicUrl: string | undefined,
+): string | undefined {
+  const v = raw?.trim();
+  if (!v) return undefined;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new Error(`Invalid WATCHLOG_STATUS_URL: ${v} (e.g. https://status.watchlog.io)`);
+  }
+  if (
+    !['http:', 'https:'].includes(u.protocol) ||
+    u.username ||
+    u.password ||
+    (u.pathname !== '/' && u.pathname !== '') ||
+    u.search ||
+    u.hash
+  ) {
+    throw new Error(
+      `Invalid WATCHLOG_STATUS_URL: ${v} (an origin only, e.g. https://status.watchlog.io)`,
+    );
+  }
+  if (publicUrl) {
+    try {
+      if (new URL(publicUrl).host === u.host) {
+        throw new Error("WATCHLOG_STATUS_URL needs a host of its own, not the dashboard's");
+      }
+    } catch (err) {
+      if ((err as Error).message.startsWith('WATCHLOG_STATUS_URL')) throw err;
+    }
+  }
+  return u.origin;
 }
 
 /**

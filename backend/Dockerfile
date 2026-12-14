@@ -30,6 +30,8 @@ COPY backend backend
 COPY tsconfig.base.json ee* ee/
 # The server install script (ADR-209), served at /install.sh.
 COPY deploy/linux/install.sh backend/assets/install.sh
+# The design tokens the public status pages' stylesheet starts with (ADR-290).
+COPY packages/design-tokens/tokens.css backend/assets/status/tokens.css
 RUN pnpm --filter @watchlog/backend build \
  && mkdir -p /out/ee \
  && cp -r backend/dist /out/dist \

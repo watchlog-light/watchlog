@@ -1222,6 +1222,29 @@ export interface SupportSessions {
   token_hash: Buffer | null;
 }
 
+export interface StatusPageMonitors {
+  monitor_id: string;
+  org_id: Generated<string>;
+  position: number;
+  public_name: string;
+}
+
+export interface StatusPages {
+  created_at: Generated<Timestamp>;
+  enabled: Generated<boolean>;
+  logo: Buffer | null;
+  logo_updated_at: Timestamp | null;
+  name: string;
+  noindex: Generated<boolean>;
+  org_id: Generated<string>;
+  slug: string;
+  taken_down_at: Timestamp | null;
+  taken_down_by: string | null;
+  taken_down_reason: string | null;
+  updated_at: Generated<Timestamp>;
+  watchlog_line: Generated<boolean>;
+}
+
 export interface SupportSessionViews {
   count: Generated<number>;
   first_at: Generated<Timestamp>;
@@ -1309,6 +1332,8 @@ export interface DB {
   sessions: Sessions;
   signup_invites: SignupInvites;
   silences: Silences;
+  status_page_monitors: StatusPageMonitors;
+  status_pages: StatusPages;
   support_session_views: SupportSessionViews;
   support_sessions: SupportSessions;
   telegram_verifications: TelegramVerifications;

@@ -77,6 +77,13 @@ import { SCRAPE_INTERVAL_S, Targets } from './modules/own-metrics/targets.js';
 import { dropCollectorSection, registerCollectorSection } from './modules/integrations/sections.js';
 import { UPTIME_SWEEP_EVERY_MS, UptimeEngine } from './modules/uptime/engine.js';
 import { uptimeRoutes } from './modules/uptime/routes.js';
+import { statusPageRoutes } from './modules/uptime/status-page.js';
+import {
+  registerStatusHostGuard,
+  statusHostOf,
+  statusPublicRoutes,
+} from './modules/uptime/status-public.js';
+import { StatusSnapshots } from './modules/uptime/status-snapshot.js';
 import { ownAddresses, type CloudRules } from './modules/uptime/target.js';
 import { serverRoutes } from './modules/servers/routes.js';
 import { certsJobsRoutes } from './modules/certs-jobs/routes.js';
@@ -224,6 +231,13 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   if (deps.onRoute) app.addHook('onRoute', deps.onRoute);
   // First: each request's org scope, which authentication binds (ADR-174).
   registerOrgScope(app);
+  // The public status pages' host (ADR-290): only its own routes, and never a credential read
+  // there. Before authentication, so a cookie or token sent to it is dropped first.
+  const statusHost =
+    config.edition === 'cloud' && uptimeOn(config) && config.uptime.statusUrl
+      ? statusHostOf(config.uptime.statusUrl)
+      : null;
+  if (statusHost) registerStatusHostGuard(app, statusHost);
   registerCommunityOnlyGuard(app, config.edition);
   const systemDb = deps.systemDb ?? deps.db;
   app.decorate('systemDb', systemDb);
@@ -633,11 +647,21 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
           cloudRules: uptimeRules,
           ...(deps.now ? { now: deps.now } : {}),
         };
+        // The status page's settings (ADR-290, slice 3), beside the monitors.
+        const statusOpts = {
+          db: deps.db,
+          planOf: async (orgId: string) =>
+            entitlements ? (await entitlements.get(orgId)).plan : null,
+          ...(config.uptime.statusUrl ? { statusUrl: config.uptime.statusUrl } : {}),
+          ...(config.uptime.statusRootOrg ? { rootOrg: config.uptime.statusRootOrg } : {}),
+        };
         // Cloud only (marked for the isolation suite), and the demo's read-only Uptime.
         if (config.edition === 'cloud') {
           await registerCloudOnly(api, config.edition, uptimeRoutes, uptimeOpts);
+          await registerCloudOnly(api, config.edition, statusPageRoutes, statusOpts);
         } else {
           await api.register(uptimeRoutes, uptimeOpts);
+          await api.register(statusPageRoutes, statusOpts);
         }
       }
       // Cloud only (ADR-173): Community never registers these, so they answer 404.
@@ -707,6 +731,26 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
             },
           }
         : {}),
+    });
+  }
+  // The public status pages (ADR-290, slice 3): Cloud with Uptime and a status host only, and
+  // only on that host (status-public.ts).
+  if (statusHost && uptime) {
+    const snapshots = new StatusSnapshots({
+      db: deps.db,
+      systemDb,
+      engine: uptime,
+      planOf: async (orgId) => (entitlements ? (await entitlements.get(orgId)).plan : null),
+      ...(deps.now ? { now: deps.now } : {}),
+    });
+    await registerCloudOnly(app, config.edition, statusPublicRoutes, {
+      systemDb,
+      snapshots,
+      host: statusHost,
+      ...(config.uptime.statusRootOrg ? { rootOrg: config.uptime.statusRootOrg } : {}),
+      signupUrl: config.publicUrl
+        ? `${config.publicUrl.replace(/\/+$/, '')}/signup`
+        : 'https://watchlog.io/',
     });
   }
   // Every edition: the server install script with this install's address (ADR-209).
