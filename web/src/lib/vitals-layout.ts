@@ -612,3 +612,244 @@ export function fitAvoiding(
   }
   return fitTransform(l.bounds, w, Math.max(120, cover.y - 8), pad, maxK);
 }
+
+// --- Step 2: the membrane's motion, where a cause starts and its line ----------------------
+
+/**
+ * How far a membrane's morph moves it in or out: less than the 22 px it keeps from what it holds
+ * and the 12 px to the cell's bound.
+ */
+export const MORPH = 8;
+const MORPH_POINTS = 8;
+/** A cubic's handle for a circle through MORPH_POINTS points: (4/3)·tan(π/2n). */
+const KAPPA = (4 / 3) * Math.tan(Math.PI / (2 * MORPH_POINTS));
+
+function seedOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return (h >>> 0) / 2 ** 32;
+}
+
+/** A smooth closed curve through MORPH_POINTS points round `c`, each `r + off(i)` from it. */
+function blob(c: Pt, r: number, off: (i: number) => number): string {
+  const pts = Array.from({ length: MORPH_POINTS }, (_, i) => {
+    const a = (i / MORPH_POINTS) * 2 * Math.PI;
+    const ri = r + off(i);
+    return { a, r: ri, x: c.x + Math.cos(a) * ri, y: c.y + Math.sin(a) * ri };
+  });
+  const f = (n: number) => n.toFixed(2);
+  let d = `M${f(pts[0]!.x)} ${f(pts[0]!.y)}`;
+  for (let i = 0; i < MORPH_POINTS; i++) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % MORPH_POINTS]!;
+    const h1 = KAPPA * p.r;
+    const h2 = KAPPA * q.r;
+    d +=
+      `C${f(p.x - Math.sin(p.a) * h1)} ${f(p.y + Math.cos(p.a) * h1)} ` +
+      `${f(q.x + Math.sin(q.a) * h2)} ${f(q.y - Math.cos(q.a) * h2)} ${f(q.x)} ${f(q.y)}`;
+  }
+  return `${d}Z`;
+}
+
+/**
+ * A membrane's two shapes, which it morphs between: the same commands, so they interpolate,
+ * each point at most MORPH from the circle, different for each cell (seeded by its id).
+ */
+export function membraneShapes(cell: Pick<Cell, 'id' | 'center' | 'membrane'>): [string, string] {
+  const s = seedOf(cell.id) * 2 * Math.PI;
+  const wave = (p1: number, p2: number) => (i: number) =>
+    MORPH * (0.6 * Math.sin(i * (Math.PI / 2) + p1) + 0.4 * Math.sin(i * ((3 * Math.PI) / 4) + p2));
+  return [
+    blob(cell.center, cell.membrane, wave(s, s * 1.7)),
+    blob(cell.center, cell.membrane, wave(s + 2.1, s * 1.7 + 3.4)),
+  ];
+}
+
+/** Everything drawn in a cell, and the root: what an overlay must keep off. */
+function cellSpace(l: VitalsLayout, cell: Cell, avoid: Box[] = []): Space {
+  const space = new Space();
+  for (const b of avoid) space.add({ b });
+  const shapes: Shape[] = [
+    { c: l.root.circle },
+    { b: l.root.title.box },
+    { b: l.root.sub.box },
+    { c: cell.nucleus },
+    { b: cell.title.box },
+    ...(cell.sub ? [{ b: cell.sub.box }] : []),
+    ...cell.categories.flatMap((k): Shape[] => [
+      { c: k.circle },
+      { c: k.badge },
+      { b: k.label.box },
+      ...k.dots.map((d) => ({ c: d })),
+      ...k.things.flatMap((t): Shape[] => [{ c: t.circle }, { b: t.label.box }]),
+    ]),
+  ];
+  for (const s of shapes) space.add(s);
+  return space;
+}
+
+/** "Where it starts" when the map doesn't draw it by name: its circle, name and caption. */
+export interface StartMark {
+  circle: Circle;
+  name: Label;
+  caption: Label;
+}
+
+/**
+ * A place for the thing where a cause starts, in its category's cell: the free spot nearest
+ * its category, inside the membrane, its name and caption beside it inside the cell's bound,
+ * nothing covered (nor `avoid`: the card over the map). Null when there is none: the map then
+ * draws no line.
+ */
+export function placeStart(
+  l: VitalsLayout,
+  cell: Cell,
+  k: Category,
+  name: string,
+  caption: string,
+  avoid: Box[] = [],
+): StartMark | null {
+  const space = cellSpace(l, cell, avoid);
+  const c0 = cell.center;
+  const inBound = (b: Box) =>
+    [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x, b.y + b.h],
+      [b.x + b.w, b.y + b.h],
+    ].every(([x, y]) => Math.hypot(x! - c0.x, y! - c0.y) <= cell.bound);
+  const spots: { circle: Circle; cost: number }[] = [];
+  for (let d = CATEGORY_D + 40; d + THING_R <= cell.membrane - 6; d += 12) {
+    const n = Math.floor((2 * Math.PI * d) / (2 * THING_R + 8));
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * 2 * Math.PI;
+      const circle: Circle = { x: c0.x + Math.cos(a) * d, y: c0.y + Math.sin(a) * d, r: THING_R };
+      spots.push({ circle, cost: Math.hypot(circle.x - k.circle.x, circle.y - k.circle.y) });
+    }
+  }
+  spots.sort((a, b) => a.cost - b.cost);
+  for (const { circle } of spots) {
+    if (!space.free({ c: circle })) continue;
+    const right = circle.x >= c0.x - 1;
+    const x = right ? circle.x + circle.r + LABEL_GAP : circle.x - circle.r - LABEL_GAP;
+    const anchor = right ? 'start' : 'end';
+    // Two lines that meet without overlapping: the name's box ends where the caption's begins.
+    const nameL = makeLabel(name, 'mono', 12, anchor, x, circle.y - 3);
+    const captionL = makeLabel(caption, 'sans', 12, anchor, x, circle.y + 15);
+    if (!inBound(nameL.box) || !inBound(captionL.box)) continue;
+    if (!space.free({ b: nameL.box }) || !space.free({ b: captionL.box })) continue;
+    return { circle, name: nameL, caption: captionL };
+  }
+  return null;
+}
+
+/** The dashed "because" line from a problem to where its cause starts, and its word. */
+export interface BecauseLine {
+  /** An SVG path: a curve bowed away from the nucleus. */
+  d: string;
+  label: Label;
+}
+
+/** A point on the quadratic a → c → b at t. */
+const quad = (a: Pt, c: Pt, b: Pt, t: number): Pt => ({
+  x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t ** 2 * b.x,
+  y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t ** 2 * b.y,
+});
+
+/**
+ * The line from `from` (the problem) to `to` (where its cause starts) in a cell: a curve from
+ * edge to edge, bowed away from the nucleus unless another bow (or almost none) has room for its
+ * word or crosses fewer circles and labels; its word (an uppercase micro-label) on it or just
+ * beside it where it covers nothing, else at its middle. Null when they are the same circle.
+ */
+export function becauseLine(
+  l: VitalsLayout,
+  cell: Cell,
+  from: Circle,
+  to: Circle,
+  word: string,
+  mark: StartMark | null = null,
+  avoid: Box[] = [],
+): BecauseLine | null {
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  if (dist < from.r + to.r) return null;
+  const space = cellSpace(l, cell, avoid);
+  if (mark) {
+    space.add({ c: mark.circle });
+    space.add({ b: mark.name.box });
+    space.add({ b: mark.caption.box });
+  }
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const nx = -(to.y - from.y) / dist;
+  const ny = (to.x - from.x) / dist;
+  const away = (p: Pt) => Math.hypot(p.x - cell.nucleus.x, p.y - cell.nucleus.y);
+  // Bowed away from the nucleus by default; the other side, more or less, or straight when
+  // that crosses fewer circles and labels.
+  const side =
+    away({ x: mid.x + nx, y: mid.y + ny }) >= away({ x: mid.x - nx, y: mid.y - ny }) ? 1 : -1;
+  const bows = [0.3, -0.3, 0.18, -0.18, 0.45, -0.45, 0.08, -0.08].map(
+    (f) => side * Math.sign(f) * Math.min(160, Math.abs(f) * dist),
+  );
+  const crossed = (c: Pt) => {
+    let n = 0;
+    for (let i = 1; i < 48; i++) {
+      const p = quad(from, c, to, i / 48);
+      if (Math.hypot(p.x - from.x, p.y - from.y) < from.r + 6) continue;
+      if (Math.hypot(p.x - to.x, p.y - to.y) < to.r + 6) continue;
+      if (!space.free({ c: { ...p, r: 1.5 } }, 1)) n++;
+    }
+    return n;
+  };
+  const edge = (p: Circle, toward: Pt): Pt => {
+    const dx = toward.x - p.x;
+    const dy = toward.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    return { x: p.x + (dx / d) * (p.r + 3), y: p.y + (dy / d) * (p.r + 3) };
+  };
+  const text = word.toUpperCase();
+  // 11 px with 0.08 em between letters, and 4 px of background each side.
+  const w = Math.ceil(text.length * 11 * (EM.sans + 0.08)) + 8;
+  const labelAt = (p: Pt): Label => ({
+    text,
+    font: 'sans',
+    size: 11,
+    anchor: 'middle',
+    at: { x: p.x, y: p.y + 4 },
+    box: { x: p.x - w / 2, y: p.y - 8, w, h: 16 },
+  });
+  /** The word on the line, nearest its middle first, else just above, below or beside it. */
+  const wordFor = (a: Pt, c: Pt, b: Pt): Label | null => {
+    const offs = [
+      [0, 0],
+      [0, -14],
+      [0, 14],
+      [0, -26],
+      [0, 26],
+      [-(w / 2 + 8), 0],
+      [w / 2 + 8, 0],
+    ] as const;
+    for (const [dx, dy] of offs)
+      for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82, 0.1, 0.9]) {
+        const p = quad(a, c, b, t);
+        const lb = labelAt({ x: p.x + dx, y: p.y + dy });
+        if (space.free({ b: lb.box })) return lb;
+      }
+    return null;
+  };
+  // Each bow, in the order preferred: the first whose word is clear, crossing least.
+  let pick: { a: Pt; c: Pt; b: Pt; label: Label | null; score: number } | null = null;
+  for (const bow of bows) {
+    const c = { x: mid.x + nx * bow, y: mid.y + ny * bow };
+    const a = edge(from, c);
+    const b = edge(to, c);
+    const label = wordFor(a, c, b);
+    const score = crossed(c) + (label ? 0 : 1000);
+    if (!pick || score < pick.score) pick = { a, c, b, label, score };
+    if (!score) break;
+  }
+  const { a, c, b } = pick!;
+  const f = (n: number) => n.toFixed(2);
+  const d = `M${f(a.x)} ${f(a.y)}Q${f(c.x)} ${f(c.y)} ${f(b.x)} ${f(b.y)}`;
+  const label = pick!.label ?? labelAt(quad(a, c, b, 0.5));
+  return { d, label };
+}

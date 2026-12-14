@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { List, Map as MapIcon } from '@lucide/vue';
+import { ArrowRight, List, Map as MapIcon } from '@lucide/vue';
 import type { AllClusters, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
 import {
   computed,
@@ -17,6 +17,7 @@ import AllClustersUpgrade from '@/components/all-clusters/AllClustersUpgrade.vue
 import LicenseEnded from '@/components/license/LicenseEnded.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
+import VitalsAllClear from '@/components/vitals/VitalsAllClear.vue';
 import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
 import { useLoader } from '@/composables/useLoader';
@@ -24,6 +25,7 @@ import { usePolling } from '@/composables/usePolling';
 import { useStoredChoice } from '@/composables/useStoredChoice';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import { EXAMPLE } from '@/lib/all-clusters-example';
+import { causeStart } from '@/lib/vitals-cause';
 import { useAllClustersStore } from '@/stores/allClusters';
 import { useAuthStore } from '@/stores/auth';
 
@@ -32,8 +34,11 @@ import { useAuthStore } from '@/stores/auth';
 // its card open ("Fix this first", the same ranking as before), then "Then these" and "What
 // changed". List is the page as it was, unchanged. The choice is remembered for each user in
 // this browser (a link may ask with ?view=map or ?view=list); under 900 px wide the page opens as
-// List, and if the map fails it falls back to List. The range (1h, 6h, 24h) is the List's, in the URL. Cloud Free and Community see the
-// same page with example data, blurred, under the upgrade card (ADR-201's pattern).
+// List, and if the map fails it falls back to List. The range (1h, 6h, 24h) is the List's, in the
+// URL. The map names problems only, or everything the backend names ("Problems only /
+// Everything", remembered like Map or List); "Next problem" walks the ranking. With no problem
+// at all, the card says so. Cloud Free and Community see the same page with example data,
+// blurred, under the upgrade card (ADR-201's pattern).
 const REFRESH_MS = 60_000;
 /** The ranges the page offers (1.9.0). */
 const PAGE_RANGES = RANGES.filter((r) => r.seconds <= DEFAULT_RANGE);
@@ -75,11 +80,8 @@ function setRange(seconds: number) {
 // --- Map or List --------------------------------------------------------------------------
 const VIEWS = ['map', 'list'] as const;
 type View = (typeof VIEWS)[number];
-const stored = useStoredChoice<View>(
-  `watchlog.vitals.view.${(auth.user as { id?: string } | null)?.id ?? ''}`,
-  VIEWS,
-  'map',
-);
+const userId = (auth.user as { id?: string } | null)?.id ?? '';
+const stored = useStoredChoice<View>(`watchlog.vitals.view.${userId}`, VIEWS, 'map');
 const narrow = (globalThis.innerWidth ?? MAP_MIN_WIDTH) < MAP_MIN_WIDTH;
 /** A link may ask for one: ?view=map or ?view=list. */
 const asked = VIEWS.find((v) => v === route.query.view);
@@ -104,6 +106,12 @@ onErrorCaptured((err, instance) => {
   failed.value = true;
   return false;
 });
+
+// --- Problems only or everything ---------------------------------------------------------------
+const SHOWS = ['problems', 'everything'] as const;
+type Show = (typeof SHOWS)[number];
+const show = useStoredChoice<Show>(`watchlog.vitals.show.${userId}`, SHOWS, 'problems');
+const everything = computed(() => show.value === 'everything');
 
 // --- The selected problem and its card --------------------------------------------------------
 const selected = ref<string | null>(null);
@@ -144,6 +152,15 @@ const detail = computed<OverviewProblem | null>(() => {
   return details.value[place.cluster.id]?.items.find((i) => i.id === place.problemId) ?? null;
 });
 
+/** Where its cause starts, for the map's "because" line. */
+const start = computed(() => (detail.value ? causeStart(detail.value) : null));
+/** "Next problem": the next in the ranking, round to the first after the last. */
+function nextProblem() {
+  const ids = s.value?.problems.map((p) => p.id) ?? [];
+  if (!ids.length) return;
+  selected.value = ids[(ids.indexOf(selected.value ?? '') + 1) % ids.length]!;
+}
+
 const board = ref<InstanceType<typeof AllClustersBoard> | null>(null);
 const age = computed(() => (problem.value ? (board.value?.age(problem.value.since) ?? '') : ''));
 function openSelected() {
@@ -151,6 +168,14 @@ function openSelected() {
 }
 
 const hosts = computed(() => (s.value ? s.value.hosts.nodes + s.value.hosts.servers : 0));
+/** Everything the clusters and fleets count, for the card when nothing has a problem. */
+const things = computed(
+  () =>
+    s.value?.clusters.reduce(
+      (n, c) => n + Object.values(c.tiles).reduce((m, tile) => m + (tile?.total ?? 0), 0),
+      0,
+    ) ?? 0,
+);
 const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
 </script>
 
@@ -262,10 +287,33 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
                 $t('vitals.root.problems', { n: s.totals.problems }, s.totals.problems)
               }}</span>
             </p>
+            <div
+              role="group"
+              :aria-label="$t('vitals.show.label')"
+              class="ml-auto flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+              data-testid="vitals-show"
+            >
+              <button
+                v-for="v in SHOWS"
+                :key="v"
+                type="button"
+                :aria-pressed="show === v"
+                :class="[
+                  SEG,
+                  show === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
+                ]"
+                :data-testid="`vitals-show-${v}`"
+                @click="show = v"
+              >
+                {{ $t(`vitals.show.${v}`) }}
+              </button>
+            </div>
           </div>
           <VitalsMap
             :data="s"
             :selected="selected"
+            :start="start"
+            :everything="everything"
             :example="locked"
             @select="(id: string) => (selected = id)"
           >
@@ -276,6 +324,25 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3';
                 :detail="detail"
                 :age="age"
                 @open="openSelected"
+              >
+                <template v-if="s.problems.length > 1" #actions>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-control border border-border px-4 text-14 text-text hover:bg-surface-2"
+                    data-testid="vitals-card-next"
+                    @click="nextProblem"
+                  >
+                    <ArrowRight class="size-4" aria-hidden="true" />{{ $t('vitals.card.next') }}
+                  </button>
+                </template>
+              </VitalsCard>
+            </template>
+            <template v-else-if="!s.problems.length" #card>
+              <VitalsAllClear
+                :things="things"
+                :places="$t('vitals.root.places', { n: s.clusters.length }, s.clusters.length)"
+                :everything="everything"
+                @everything="show = 'everything'"
               />
             </template>
           </VitalsMap>

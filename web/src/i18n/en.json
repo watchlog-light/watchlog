@@ -8429,7 +8429,26 @@
       "label": "The selected problem",
       "first": "Fix this first",
       "ago": "{age} ago",
-      "open": "Open the problem"
+      "open": "Open the problem",
+      "next": "Next problem"
+    },
+    "show": {
+      "label": "What the map names",
+      "problems": "Problems only",
+      "everything": "Everything"
+    },
+    "cause": {
+      "because": "because",
+      "start": "where it starts",
+      "startLabel": "{name}: where the selected problem's cause starts. Open it"
+    },
+    "healthy": {
+      "label": "Nothing needs you now",
+      "chip": "All healthy",
+      "title": "Nothing needs you now",
+      "text": "Nothing is watched in {places} yet. | The one thing watched in {places} is healthy. | All {n} things watched in {places} are healthy.",
+      "everything": "Show everything",
+      "refresh": "The map checks again every minute."
     }
   }
 }

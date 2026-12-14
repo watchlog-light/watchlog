@@ -33,12 +33,19 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
+import { CHAIN_ICON } from '@/components/causes/causeIcons';
 import { subjectLink, type RowKey } from '@/lib/all-clusters-board';
+import { stepIcon } from '@/lib/cause-chain';
+import { isStart, startSubject, type CauseStart } from '@/lib/vitals-cause';
 import {
+  becauseLine,
   fitAvoiding,
   layoutVitals,
-  rootLinkEnd,
   mapHeight,
+  membraneShapes,
+  placeStart,
+  rootLinkEnd,
+  type Box as LayoutBox,
   type Category,
   type Cell,
   type Thing,
@@ -50,10 +57,16 @@ import {
 // buttons zoom, dragging pans, and so do the keys (+, −, 0, the arrows) on the focused map.
 // Every circle is a link or a button with a name and its state. A problem's circle selects it:
 // its path from the nucleus is drawn solid, and the page's card shows it.
+// It moves (step 2): membranes morph slowly, healthy dots float, critical circles pulse, light
+// runs along the selected path and the dashed "because" line runs from the selected problem to
+// where its cause starts. Nothing moves under prefers-reduced-motion or in the example, and it
+// all pauses while the tab is hidden or the map is scrolled out of view.
 const props = defineProps<{
   data: AllClusters;
   /** The selected problem's id (the card's). */
   selected: string | null;
+  /** Where the selected problem's probable cause starts, as the map draws it. */
+  start?: CauseStart | null;
   everything?: boolean;
   /** The example under the upgrade card: drawn, never moved or opened. */
   example?: boolean;
@@ -125,8 +138,33 @@ const transform = computed(() => `translate(${tf.value.x},${tf.value.y}) scale($
 const behaviour = shallowRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 /** Moved by hand: a resize or a refresh no longer refits it. */
 let moved = false;
-const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const duration = () => (reduced() ? 0 : 250);
+// --- Motion ------------------------------------------------------------------------------------
+const reducedQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+/** prefers-reduced-motion: nothing moves, zooms included. */
+const still = ref(reducedQuery?.matches ?? false);
+const motion = computed(() => !still.value && !props.example);
+const hidden = ref(globalThis.document?.visibilityState === 'hidden');
+const offscreen = ref(false);
+/** Hidden tab or scrolled away: every animation holds where it is. */
+const paused = computed(() => hidden.value || offscreen.value);
+const onStill = (e: MediaQueryListEvent) => (still.value = e.matches);
+const onVisibility = () => (hidden.value = document.visibilityState === 'hidden');
+watch(paused, (p) => {
+  const svg = svgEl.value as
+    (SVGSVGElement & Partial<Record<'pauseAnimations' | 'unpauseAnimations', () => void>>) | null;
+  if (p) svg?.pauseAnimations?.();
+  else svg?.unpauseAnimations?.();
+});
+/** Each membrane's two shapes, which it morphs between. */
+const shapes = computed(
+  () => new Map(layout.value.cells.map((c) => [c.id, membraneShapes(c)] as const)),
+);
+/** The morph's period: a little different from one cell to the next. */
+const morphDur = (i: number) => `${26 + (i % 3) * 4}s`;
+/** Each healthy dot floats out of step with its neighbours. */
+const floatDelay = (i: number, j: number) => `-${((i * 0.83 + j * 0.37) % 4).toFixed(2)}s`;
+
+const duration = () => (still.value ? 0 : 250);
 type Svg = Selection<SVGSVGElement, unknown, null, undefined>;
 /**
  * The selection as an animated one. d3-zoom loads d3-transition, which adds `transition()` to
@@ -194,12 +232,10 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
   run();
 }
-/** A circle reached by Tab is brought into view when it is outside it. */
-function onFocusIn(e: FocusEvent) {
-  const el = (e.target as Element | null)?.closest?.('[data-x]');
-  if (!el) return;
-  const x = Number(el.getAttribute('data-x')) * tf.value.k + tf.value.x;
-  const y = Number(el.getAttribute('data-y')) * tf.value.k + tf.value.y;
+/** A point of the map brought to the middle of the view when it is outside it. */
+function reveal(px: number, py: number) {
+  const x = px * tf.value.k + tf.value.x;
+  const y = py * tf.value.k + tf.value.y;
   const m = 48;
   if (x >= m && x <= width.value - m && y >= m && y <= height.value - m) return;
   moved = true;
@@ -208,9 +244,21 @@ function onFocusIn(e: FocusEvent) {
     true,
   );
 }
+/** A circle reached by Tab is brought into view when it is outside it. */
+function onFocusIn(e: FocusEvent) {
+  const el = (e.target as Element | null)?.closest?.('[data-x]');
+  if (el) reveal(Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y')));
+}
 
 let observer: ResizeObserver | null = null;
+let seen: IntersectionObserver | null = null;
 onMounted(() => {
+  reducedQuery?.addEventListener?.('change', onStill);
+  document.addEventListener('visibilitychange', onVisibility);
+  if (wrap.value && typeof IntersectionObserver !== 'undefined') {
+    seen = new IntersectionObserver(([e]) => (offscreen.value = !e?.isIntersecting));
+    seen.observe(wrap.value);
+  }
   if (wrap.value) width.value = wrap.value.clientWidth || width.value;
   if (svgEl.value && !props.example) {
     const z = zoom<SVGSVGElement, unknown>()
@@ -245,6 +293,9 @@ onMounted(() => {
   );
 });
 onBeforeUnmount(() => {
+  reducedQuery?.removeEventListener?.('change', onStill);
+  document.removeEventListener('visibilitychange', onVisibility);
+  seen?.disconnect();
   observer?.disconnect();
   if (svgEl.value) select(svgEl.value).on('.zoom', null);
 });
@@ -276,6 +327,60 @@ const pickedCell = computed(() => {
   const p = props.data.problems.find((x) => x.id === props.selected);
   return p?.places[0]?.cluster.id ?? null;
 });
+// A problem selected by "Next problem" while the map was moved by hand comes into view.
+watch(
+  () => picked.value?.thing.key,
+  () => {
+    if (moved && picked.value) reveal(picked.value.thing.circle.x, picked.value.thing.circle.y);
+  },
+);
+
+// --- Where the cause starts -------------------------------------------------------------------
+/** The card over the map, in the map's units at its fitted zoom: a mark is never put under it. */
+const cardInMap = computed<LayoutBox | null>(() => {
+  const c = card.value;
+  if (!cardOver.value || !c.h) return null;
+  const f = fitted();
+  return {
+    x: (16 - f.x) / f.k,
+    y: (height.value - 16 - c.h - f.y) / f.k,
+    w: c.w / f.k,
+    h: c.h / f.k,
+  };
+});
+/**
+ * The "because" line from the selected problem to where its cause starts: a thing the map
+ * names, or a mark put in its category's cell. None when the cause starts at the problem
+ * itself, or when the map has nothing to point at.
+ */
+const cause = computed(() => {
+  const p = picked.value;
+  const st = props.start;
+  if (!p || !st || !p.thing.subject || isStart(p.thing.subject, st)) return null;
+  const cell = p.cell;
+  const because = t('vitals.cause.because');
+  const icon = CHAIN_ICON[stepIcon(st.step)];
+  const named = cell.categories
+    .flatMap((k) => k.things)
+    .find((th) => th.subject && isStart(th.subject, st));
+  if (named) {
+    const line = becauseLine(layout.value, cell, p.thing.circle, named.circle, because);
+    return line ? { cell: cell.id, line, named, mark: null, icon, link: null } : null;
+  }
+  const k = st.markable ? cell.categories.find((x) => x.key === st.row) : null;
+  if (!k) return null;
+  const avoid = cardInMap.value ? [cardInMap.value] : [];
+  const mark = placeStart(layout.value, cell, k, st.name, t('vitals.cause.start'), avoid);
+  if (!mark) return null;
+  const line = becauseLine(layout.value, cell, p.thing.circle, mark.circle, because, mark, avoid);
+  if (!line) return null;
+  const cluster = clusterOf(cell.id);
+  const link = subjectLink(
+    startSubject(st, { id: cluster.id, name: cluster.name, kind: cluster.kind }),
+  );
+  return { cell: cell.id, line, named: null, mark, icon, link, category: k, name: st.name };
+});
+
 const stroke = (s: string) => (s === 'critical' ? 'stroke-critical' : 'stroke-warning');
 const tone = (s: string) =>
   s === 'critical' ? 'critical' : s === 'warning' || s === 'waiting' ? 'warning' : 'ok';
@@ -294,10 +399,12 @@ const MORE_STROKE: Record<string, string> = {
   warning: 'stroke-warning/60',
   healthy: 'stroke-ok/60',
 };
+// Opaque (vt-cell-*: the tone mixed into the map's surface), so the root's lines to cells
+// further away pass under the cells on their way instead of across them.
 const MEMBRANE: Record<string, string> = {
-  critical: 'fill-critical/[0.05] stroke-critical/25',
-  warning: 'fill-warning/[0.05] stroke-warning/25',
-  ok: 'fill-ok/[0.04] stroke-ok/20',
+  critical: 'vt-cell-critical stroke-critical/25',
+  warning: 'vt-cell-warning stroke-warning/25',
+  ok: 'vt-cell-ok stroke-ok/20',
 };
 
 function cellLabel(c: Cell): string {
@@ -330,8 +437,9 @@ defineExpose({ fit: refit });
 <template>
   <div
     ref="wrap"
-    class="relative w-full overflow-hidden"
+    :class="['relative w-full overflow-hidden', paused && 'vt-paused']"
     :style="{ height: `${height}px` }"
+    :data-motion="motion ? (paused ? 'paused' : 'on') : 'off'"
     data-testid="vitals-map"
   >
     <svg
@@ -361,16 +469,31 @@ defineExpose({ fit: refit });
             stroke-width="1"
           />
         </g>
-        <g v-for="c in layout.cells" :key="c.id" :data-cell="c.name" data-testid="vitals-cell">
-          <circle
-            :cx="c.center.x"
-            :cy="c.center.y"
-            :r="c.membrane"
+        <g
+          v-for="(c, ci) in layout.cells"
+          :key="c.id"
+          :data-cell="c.name"
+          data-testid="vitals-cell"
+        >
+          <!-- The membrane, morphing slowly between its two shapes. -->
+          <path
+            :d="shapes.get(c.id)![0]"
             :class="MEMBRANE[tone(c.status)]"
             stroke-width="1"
             aria-hidden="true"
             data-testid="vitals-membrane"
-          />
+          >
+            <animate
+              v-if="motion"
+              attributeName="d"
+              :values="`${shapes.get(c.id)![0]};${shapes.get(c.id)![1]};${shapes.get(c.id)![0]}`"
+              :dur="morphDur(ci)"
+              repeatCount="indefinite"
+              calcMode="spline"
+              keyTimes="0;0.5;1"
+              keySplines="0.42 0 0.58 1;0.42 0 0.58 1"
+            />
+          </path>
           <g aria-hidden="true">
             <template v-for="k in c.categories" :key="k.key">
               <line
@@ -393,7 +516,7 @@ defineExpose({ fit: refit });
               />
             </template>
           </g>
-          <!-- The selected problem's path, solid. -->
+          <!-- The selected problem's path, solid, light running along it to the problem. -->
           <g v-if="picked && picked.cell.id === c.id" aria-hidden="true" data-testid="vitals-path">
             <polyline
               :points="`${c.nucleus.x},${c.nucleus.y} ${picked.category.circle.x},${picked.category.circle.y} ${picked.thing.circle.x},${picked.thing.circle.y}`"
@@ -401,6 +524,40 @@ defineExpose({ fit: refit });
               :class="stroke(picked.thing.status)"
               stroke-width="2.5"
               stroke-linejoin="round"
+            />
+            <polyline
+              v-if="motion"
+              :points="`${c.nucleus.x},${c.nucleus.y} ${picked.category.circle.x},${picked.category.circle.y} ${picked.thing.circle.x},${picked.thing.circle.y}`"
+              fill="none"
+              class="vt-flow stroke-on-critical"
+              stroke-opacity="0.9"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-dasharray="2 16"
+              data-testid="vitals-light"
+            />
+          </g>
+          <!-- Because: from the selected problem to where its cause starts, dashed and moving. -->
+          <g v-if="cause && cause.cell === c.id" aria-hidden="true" data-testid="vitals-because">
+            <line
+              v-if="cause.mark"
+              :x1="cause.category.circle.x"
+              :y1="cause.category.circle.y"
+              :x2="cause.mark.circle.x"
+              :y2="cause.mark.circle.y"
+              class="stroke-cause-root/50"
+              stroke-width="1.5"
+              stroke-dasharray="3 5"
+            />
+            <path
+              :d="cause.line.d"
+              fill="none"
+              :class="['stroke-cause-root', motion && 'vt-flow']"
+              stroke-width="1.5"
+              stroke-dasharray="4 5"
+              stroke-linecap="round"
+              data-testid="vitals-because-line"
             />
           </g>
 
@@ -503,7 +660,8 @@ defineExpose({ fit: refit });
                 :cx="d.x"
                 :cy="d.y"
                 :r="d.r"
-                class="fill-ok"
+                :class="['fill-ok', motion && 'vt-float']"
+                :style="motion ? { animationDelay: floatDelay(ci, i) } : undefined"
                 data-testid="vitals-dot"
               />
               <circle
@@ -666,6 +824,14 @@ defineExpose({ fit: refit });
                 @keydown.space.prevent="selectThing(th)"
               >
                 <circle
+                  v-if="motion && th.status === 'critical'"
+                  :cx="th.circle.x"
+                  :cy="th.circle.y"
+                  :r="th.circle.r"
+                  class="vt-pulse fill-critical/50"
+                  data-testid="vitals-pulse"
+                />
+                <circle
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r + 6"
@@ -709,6 +875,100 @@ defineExpose({ fit: refit });
                 </text>
               </g>
             </template>
+          </template>
+
+          <!-- Where the cause starts: a ring round the thing the map names, or its own mark. -->
+          <template v-if="cause && cause.cell === c.id">
+            <circle
+              v-if="cause.named"
+              :cx="cause.named.circle.x"
+              :cy="cause.named.circle.y"
+              :r="cause.named.circle.r + 6"
+              fill="none"
+              class="stroke-cause-root"
+              stroke-width="1.5"
+              stroke-dasharray="3 3"
+              aria-hidden="true"
+              data-testid="vitals-start-ring"
+            />
+            <RouterLink
+              v-if="cause.mark && cause.link"
+              v-slot="{ href, navigate }"
+              custom
+              :to="cause.link"
+            >
+              <a
+                :href="href"
+                class="group outline-none"
+                :aria-label="$t('vitals.cause.startLabel', { name: cause.name })"
+                :data-x="cause.mark.circle.x"
+                :data-y="cause.mark.circle.y"
+                data-testid="vitals-start"
+                @click="navigate"
+              >
+                <circle
+                  :cx="cause.mark.circle.x"
+                  :cy="cause.mark.circle.y"
+                  :r="cause.mark.circle.r + 4"
+                  fill="none"
+                  stroke-width="2"
+                  class="stroke-primary opacity-0 group-focus-visible:opacity-100"
+                />
+                <circle
+                  :cx="cause.mark.circle.x"
+                  :cy="cause.mark.circle.y"
+                  :r="cause.mark.circle.r"
+                  class="fill-cause-root"
+                />
+                <component
+                  :is="cause.icon"
+                  :x="cause.mark.circle.x - 8"
+                  :y="cause.mark.circle.y - 8"
+                  :size="16"
+                  :stroke-width="2"
+                  class="text-on-cause-root"
+                  aria-hidden="true"
+                />
+                <text
+                  :x="cause.mark.name.at.x"
+                  :y="cause.mark.name.at.y"
+                  :text-anchor="cause.mark.name.anchor"
+                  :font-size="cause.mark.name.size"
+                  class="vt-halo fill-text font-mono font-semibold"
+                >
+                  {{ cause.mark.name.text }}
+                </text>
+                <text
+                  :x="cause.mark.caption.at.x"
+                  :y="cause.mark.caption.at.y"
+                  :text-anchor="cause.mark.caption.anchor"
+                  :font-size="cause.mark.caption.size"
+                  class="vt-halo fill-text-muted font-sans"
+                >
+                  {{ cause.mark.caption.text }}
+                </text>
+              </a>
+            </RouterLink>
+            <g aria-hidden="true" data-testid="vitals-because-word">
+              <rect
+                :x="cause.line.label.box.x"
+                :y="cause.line.label.box.y"
+                :width="cause.line.label.box.w"
+                :height="cause.line.label.box.h"
+                rx="4"
+                class="fill-surface-1"
+              />
+              <text
+                :x="cause.line.label.at.x"
+                :y="cause.line.label.at.y"
+                text-anchor="middle"
+                :font-size="cause.line.label.size"
+                letter-spacing="0.08em"
+                class="fill-cause-root font-sans font-semibold"
+              >
+                {{ cause.line.label.text }}
+              </text>
+            </g>
           </template>
         </g>
 
@@ -845,5 +1105,63 @@ defineExpose({ fit: refit });
   stroke: var(--color-surface-1);
   stroke-width: 4px;
   stroke-linejoin: round;
+}
+
+/* A membrane's fill: its tone over the map's surface, opaque. */
+.vt-cell-critical {
+  fill: color-mix(in srgb, var(--color-critical) 5%, var(--color-surface-1));
+}
+.vt-cell-warning {
+  fill: color-mix(in srgb, var(--color-warning) 5%, var(--color-surface-1));
+}
+.vt-cell-ok {
+  fill: color-mix(in srgb, var(--color-ok) 4%, var(--color-surface-1));
+}
+
+/* The motion (the design cell-map's): only transforms, opacity and dash offsets, so a frame
+   repaints the SVG without laying anything out. */
+.vt-float {
+  animation: vt-float 4s ease-in-out infinite;
+}
+.vt-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vt-pulse 2.2s ease-out infinite;
+}
+.vt-flow {
+  animation: vt-flow 1.1s linear infinite;
+}
+.vt-paused .vt-float,
+.vt-paused .vt-pulse,
+.vt-paused .vt-flow {
+  animation-play-state: paused;
+}
+@keyframes vt-float {
+  50% {
+    transform: translate(2px, -4px);
+  }
+}
+/* From the circle out by 18 px (15 × 2.2 = 33), fading. */
+@keyframes vt-pulse {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes vt-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-float,
+  .vt-pulse,
+  .vt-flow {
+    animation: none;
+  }
 }
 </style>
