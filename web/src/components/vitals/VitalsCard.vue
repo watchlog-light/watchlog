@@ -5,8 +5,14 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AcStatusIcon from '@/components/all-clusters/AcStatusIcon.vue';
 import { stepIcon } from '@/lib/cause-chain';
-import { headlineParts, problemCause, say } from '@/lib/causes';
-import { causeChips, leadSentence, problemGroup, rowSentence } from '@/lib/problems';
+import { headlineParts, possibleLine, problemCause, say } from '@/lib/causes';
+import {
+  causeChips,
+  problemGroup,
+  rowSentence,
+  withWorkloads,
+  workloadNames,
+} from '@/lib/problems';
 
 // Vitals' card (1.14.0): the selected problem, "Fix this first" when it is the first one (the
 // same ranking as before), its cause's sentence with the cause's own words underlined in green,
@@ -30,17 +36,16 @@ const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
 const cluster = computed(() => props.problem.places[0]!.cluster);
 const name = computed(() => props.problem.subject?.name ?? null);
 
-/** The sentence, as the Problems page words it, and the part to underline. */
+/**
+ * The sentence: the cause's own headline, as the alert page words it ("Nothing proves one cause
+ * for X. This one could explain it." when only possible causes are known), with the cause's
+ * own words underlined when one is likely; the title when no cause is clear.
+ */
 const sentence = computed<{ text: string; parts: [string, string, string] | null }>(() => {
   const d = props.detail;
   if (d) {
     const group = problemGroup(d);
-    const line =
-      group === 'possible'
-        ? (leadSentence(d) ?? rowSentence(d))
-        : group === 'likely'
-          ? rowSentence(d)
-          : null;
+    const line = group === 'possible' || group === 'likely' ? rowSentence(d) : null;
     if (line) {
       const parts =
         group === 'likely' && d.causeHeadline
@@ -57,6 +62,21 @@ const sentence = computed<{ text: string; parts: [string, string, string] | null
   };
 });
 const chips = computed(() => (props.detail ? causeChips(props.detail, stepIcon) : null));
+
+/**
+ * The possible causes the headline points at ("This one could explain it"), at most two, as
+ * the alert page lists them: the object, then the fact when the fact doesn't name it.
+ */
+const possible = computed<{ name: string | null; fact: string }[]>(() => {
+  const d = props.detail;
+  if (!d || problemGroup(d) !== 'possible') return [];
+  const names = workloadNames(d);
+  return (d.possibleCauses ?? []).slice(0, 2).map((c) => {
+    const { about, ...plain } = withWorkloads(possibleLine(c), names);
+    const fact = say(tr, plain);
+    return { name: about && !fact.includes(about) ? about : null, fact };
+  });
+});
 </script>
 
 <template>
@@ -92,6 +112,15 @@ const chips = computed(() => (props.detail ? causeChips(props.detail, stepIcon) 
       >
       <template v-else>{{ sentence.text }}</template>
     </p>
+    <ul
+      v-if="possible.length"
+      class="flex flex-col gap-1.5 text-13 leading-snug text-text-muted"
+      data-testid="vitals-card-possible"
+    >
+      <li v-for="(c, i) in possible" :key="i" class="break-words">
+        <span v-if="c.name" class="font-mono text-text">{{ c.name }} · </span>{{ c.fact }}
+      </li>
+    </ul>
     <div v-if="chips" class="flex flex-col items-start gap-1.5" data-testid="vitals-card-chips">
       <span class="flex flex-wrap items-center gap-2">
         <span

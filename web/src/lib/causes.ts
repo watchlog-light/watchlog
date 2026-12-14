@@ -32,11 +32,39 @@ export interface Line {
 /** Facts as the sentences show them: durations, bytes and cores (shared with the backend). */
 const values = (facts: Record<string, string | number | null>) => causeValues(facts);
 
-const line = (key: string, facts: Record<string, string | number | null>): Line => ({
-  key,
-  values: values(facts),
-  ...(typeof facts.n === 'number' ? { plural: facts.n } : {}),
-});
+/**
+ * The fact that picks a sentence's form when it isn't `n`: "1 request a second | {answered}
+ * requests a second", "the only node | {n} of the {nodes} nodes". It goes in the values as
+ * `count`, which vue-i18n reads before `n` and before the plural argument, so every caller
+ * gets the right form.
+ */
+const COUNT_OF: Record<string, string> = {
+  'causes.step.no_server_up': 'answered',
+  'causes.step.no_server_up_unknown': 'answered',
+  'causes.step.nxdomain': 'perMinute',
+  'causes.step.scheduling_cpu': 'nodes',
+  'causes.step.scheduling_memory': 'nodes',
+  'causes.step.scheduling_resource': 'nodes',
+  'causes.step.scheduling_selector': 'nodes',
+  'causes.step.scheduling_taint': 'nodes',
+  'causes.step.scheduling_cordoned': 'nodes',
+};
+
+/** One form for exactly one, the other for every other count (0.5 requests, 0 nodes). */
+const pluralForm = (n: number) => (n === 1 ? 1 : 2);
+
+const line = (key: string, facts: Record<string, string | number | null>): Line => {
+  const count = facts[COUNT_OF[key] ?? ''];
+  if (typeof count === 'number') {
+    const form = pluralForm(count);
+    return { key, values: { ...values(facts), count: form }, plural: form };
+  }
+  return {
+    key,
+    values: values(facts),
+    ...(typeof facts.n === 'number' ? { plural: facts.n } : {}),
+  };
+};
 
 /**
  * An application's finding (application_finding's `app_finding` step and headline): the
@@ -110,6 +138,9 @@ export function causeLine(c: Pick<Cause, 'code' | 'facts'>): Line {
 /** A step's fact. */
 export function stepLine(s: Pick<CauseStep, 'code' | 'facts'>): Line {
   if (s.code === 'app_finding') return findingLine(s.facts);
+  // Traefik's own 503s without the backend it lost (it left the configuration).
+  if (s.code === 'no_server_up' && !s.facts.backend)
+    return line('causes.step.no_server_up_unknown', s.facts);
   return line(`causes.step.${s.code}`, s.facts);
 }
 

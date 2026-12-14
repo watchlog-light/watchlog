@@ -182,12 +182,39 @@ export function discoveredHint(d: DiscoveredService): {
     : { key: 'applications.discovered.byImage', values: { image: d.image, port: d.port } };
 }
 
+/**
+ * The fact that counts in a finding's sentence when it isn't `n` ("1 request a second |
+ * {answered} requests a second"): it goes in the values as `count`, which vue-i18n reads
+ * before `n` to pick the form.
+ */
+const COUNT_OF: Record<string, string> = {
+  no_server_up: 'answered',
+  phpfpm_max_children: 'times',
+  phpfpm_queue: 'queue',
+  phpfpm_slow: 'slow',
+  certificate_expiring: 'days',
+  no_persistence_store: 'keys',
+};
+
 /** A line of "What WatchLog sees": health codes as in the list, the rest by their code. */
 export function reasonLine(
   r: ApplicationReason,
   cluster: Application['cluster'],
   formatTime: (iso: string) => string,
   now = Date.now(),
+): { key: string; values: Record<string, unknown> } {
+  const l = reasonWords(r, cluster, formatTime, now);
+  const count = r.facts[COUNT_OF[r.code] ?? ''];
+  return typeof count === 'number'
+    ? { key: l.key, values: { ...l.values, count: count === 1 ? 1 : 2 } }
+    : l;
+}
+
+function reasonWords(
+  r: ApplicationReason,
+  cluster: Application['cluster'],
+  formatTime: (iso: string) => string,
+  now: number,
 ): { key: string; values: Record<string, unknown> } {
   const f = r.facts;
   const has = (v: unknown) => v !== null && v !== undefined && v !== '';
