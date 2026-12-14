@@ -302,7 +302,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
             :aria-pressed="range === r.seconds"
             :disabled="locked"
             :class="[
-              'min-h-9 min-w-11 rounded-[6px] px-3',
+              'min-h-9 min-w-11 rounded-[6px] px-3 max-lg:min-h-11',
               range === r.seconds ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
             ]"
             @click="setRange(r.seconds)"
