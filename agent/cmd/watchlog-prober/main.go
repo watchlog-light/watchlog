@@ -5,8 +5,8 @@
 // network under the Cloud rules (public addresses only, after every lookup and redirect,
 // connecting only to the address it checked; refused ports; WatchLog's own addresses), and
 // posts the results back. It listens on nothing. Production runs it in its own container on
-// its own network, which can reach the internet and nothing of the server (the watchlog-cloud
-// kit's firewall rules).
+// its own network, which the host's firewall lets reach the internet and nothing of the
+// server (docs/security.md).
 //
 // Environment:
 //
