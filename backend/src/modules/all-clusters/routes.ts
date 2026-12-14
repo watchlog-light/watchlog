@@ -107,7 +107,9 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
         summary: "Vitals' replay: the last 24 hours of problems, from the alerts' history",
         description:
           "Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
-        tags: ['overview', PUBLIC_TAG],
+        // Not in the public API: the replay is built but not shipped (ADR-288), and its
+        // redesign may change this answer. Sessions only; API tokens get 403.
+        tags: ['overview'],
         querystring: Type.Object({
           kind: Type.Optional(
             Type.Union([Type.Literal('all'), Type.Literal('kubernetes'), Type.Literal('server')]),
