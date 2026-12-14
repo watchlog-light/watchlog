@@ -59,7 +59,7 @@ const page = useLoader(() => api<MonitorList>('/uptime/monitors'));
 onMounted(() => void page.load());
 usePolling(() => page.load(), 30_000);
 watch(page.data, (list) => {
-  if (list) store.down = list.summary.downNow;
+  if (list) store.set(list);
 });
 
 const ORDER: Record<Monitor['state'], number> = {

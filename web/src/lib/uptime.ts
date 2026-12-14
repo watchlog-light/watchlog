@@ -286,6 +286,17 @@ export function headline(monitors: Monitor[]): {
   };
 }
 
+/**
+ * Whether a monitor belongs to this cluster or fleet: served from it, or checked by its agent.
+ * The backend links a down monitor to a cluster's Problems and Alerts by the same rule.
+ */
+export function linkedTo(m: Pick<Monitor, 'servedBy' | 'checker'>, clusterId: string): boolean {
+  return (
+    m.servedBy?.clusterId === clusterId ||
+    (m.checker.kind === 'agent' && m.checker.clusterId === clusterId)
+  );
+}
+
 /** "prod › shop/checkout-api", "web-1 › nginx.service". */
 export function servedByLine(s: Pick<ServedBy, 'clusterName' | 'name' | 'host' | 'kind'>): string {
   const where = s.host && s.kind !== 'application' ? `${s.clusterName} › ${s.host}` : s.clusterName;

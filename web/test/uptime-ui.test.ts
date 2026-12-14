@@ -258,7 +258,7 @@ describe('the sidebar', () => {
     const links = wrapper.findAll('nav a').map((a) => a.attributes('data-testid'));
     expect(links.slice(0, 2)).toEqual(['nav-all', 'nav-uptime']);
     expect(wrapper.find('[data-testid="nav-uptime-down"]').exists()).toBe(false);
-    useUptimeStore().down = 1;
+    useUptimeStore().set(LIST);
     await flushPromises();
     expect(wrapper.get('[data-testid="nav-uptime-down"]').text()).toBe('1');
     await router.push('/uptime/new');

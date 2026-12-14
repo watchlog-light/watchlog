@@ -179,8 +179,8 @@ const envs = computed(() => {
 });
 const addTarget = computed(() => (auth.isCloud ? '/onboarding' : '/settings'));
 
-// Uptime (ADR-290): an organisation's page beside Vitals, on Cloud and the demo. Its count is
-// the down monitors as the Uptime pages or Vitals last read them; the sidebar never asks.
+// Uptime (ADR-290): an organisation's page beside Vitals, where Uptime runs. Its count is the
+// down monitors as the Uptime store last read them, or Vitals' summary before that.
 const uptime = useUptimeStore();
 const uptimeOn = computed(() => auth.uptime);
 const onUptime = computed(() => String(route.name ?? '').startsWith('uptime'));
