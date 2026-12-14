@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Vitals' map layout (1.14.0): cells never overlap, and no label covers a circle or another
-// label or leaves the map, with 1 cell, 12 cells and 300 workloads in one cell.
+// label or leaves the map, with 1 cell, 12 cells and 300 workloads in one cell. Step 2: a
+// membrane's morph stays between what it holds and its cell's bound, and the "where it starts"
+// mark and the "because" word cover nothing.
 import type { AllClustersRow } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
 import {
   allCircles,
   allLabels,
+  becauseLine,
   boxesOverlap,
   circleBoxOverlap,
   circlesOverlap,
@@ -15,6 +18,10 @@ import {
   mapHeight,
   MAX_DOTS,
   MAX_NAMED,
+  membraneShapes,
+  MORPH,
+  placeStart,
+  type Box,
   type Label,
   type LayoutText,
   type VitalsLayout,
@@ -300,5 +307,169 @@ describe('the Vitals map layout', () => {
         expect(b.y + b.h).toBeLessThanOrEqual(h + 0.5);
       }
     }
+  });
+});
+
+/** A path's points (a curve's ends and handles), and a point half-way along each curve. */
+function pathPoints(d: string) {
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const start = { x: n[0]!, y: n[1]! };
+  const ends = [start];
+  const mids = [];
+  let at = start;
+  for (let i = 2; i + 5 < n.length; i += 6) {
+    const [c1x, c1y, c2x, c2y, x, y] = n.slice(i, i + 6) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    mids.push({
+      x: 0.125 * at.x + 0.375 * c1x + 0.375 * c2x + 0.125 * x,
+      y: 0.125 * at.y + 0.375 * c1y + 0.375 * c2y + 0.125 * y,
+    });
+    at = { x, y };
+    ends.push(at);
+  }
+  return { ends, mids, commands: d.replace(/[^MCQZ]/g, '') };
+}
+
+describe('the Vitals map in motion', () => {
+  const demo = layoutVitals(
+    {
+      clusters: [
+        cluster(1, 'server', { workloads: 3, apps: 1, jobs: 1, certs: 1 }, { workloads: 37 }),
+        cluster(
+          2,
+          'kubernetes',
+          { hosts: 1, apps: 4, workloads: 3, jobs: 1 },
+          { workloads: 46, wifi: 3 },
+        ),
+      ],
+    },
+    TEXT,
+  );
+  const twelve = layoutVitals(
+    {
+      clusters: Array.from({ length: 12 }, (_, i) =>
+        cluster(i, i % 2 ? 'server' : 'kubernetes', i < 4 ? { workloads: i + 1, apps: i % 2 } : {}),
+      ),
+    },
+    TEXT,
+  );
+  const big = layoutVitals(
+    { clusters: [cluster(1, 'kubernetes', { workloads: 40 }, { workloads: 300 })] },
+    TEXT,
+  );
+
+  it('a membrane morphs between two shapes that stay off what it holds and inside its cell', () => {
+    for (const l of [demo, twelve, big])
+      for (const c of l.cells) {
+        const [a, b] = membraneShapes(c);
+        expect(a).not.toBe(b);
+        const pa = pathPoints(a);
+        const pb = pathPoints(b);
+        // The same commands, so the browser can move one into the other.
+        expect(pa.commands).toBe(pb.commands);
+        expect(pa.commands).toBe(`M${'C'.repeat(8)}Z`);
+        // Everything it holds is 22 px in; the cell's bound 12 px out.
+        const inner = c.membrane - 22;
+        for (const p of [...pa.ends, ...pa.mids, ...pb.ends, ...pb.mids]) {
+          const d = Math.hypot(p.x - c.center.x, p.y - c.center.y);
+          expect(d).toBeGreaterThan(inner + 4);
+          expect(d).toBeLessThan(c.bound);
+          expect(Math.abs(d - c.membrane)).toBeLessThanOrEqual(MORPH + 1);
+        }
+      }
+    // Each cell its own shape.
+    expect(membraneShapes(twelve.cells[0]!)[0]).not.toBe(
+      membraneShapes({ ...twelve.cells[0]!, id: 'another' })[0],
+    );
+  });
+
+  it('"where it starts" goes in its category\'s cell and covers nothing, nor the card', () => {
+    const name = 'stock-sync-with-a-longer-name';
+    let placed = 0;
+    for (const l of [demo, twelve, big]) {
+      const circles = allCircles(l);
+      const labels = allLabels(l);
+      for (const c of l.cells.filter((x) => x.categories.some((k) => k.things.length)))
+        for (const k of c.categories) {
+          const card: Box = { x: c.center.x - c.bound, y: c.center.y, w: c.bound, h: c.bound };
+          for (const avoid of [[], [card]]) {
+            const m = placeStart(l, c, k, name, 'where it starts', avoid);
+            if (!m) continue;
+            placed++;
+            expect(
+              Math.hypot(m.circle.x - c.center.x, m.circle.y - c.center.y) + m.circle.r,
+            ).toBeLessThanOrEqual(c.membrane);
+            for (const lb of [m.name, m.caption]) {
+              for (const [x, y] of [
+                [lb.box.x, lb.box.y],
+                [lb.box.x + lb.box.w, lb.box.y + lb.box.h],
+                [lb.box.x, lb.box.y + lb.box.h],
+                [lb.box.x + lb.box.w, lb.box.y],
+              ])
+                expect(Math.hypot(x! - c.center.x, y! - c.center.y)).toBeLessThanOrEqual(
+                  c.bound + 1e-6,
+                );
+              for (const o of circles) expect(circleBoxOverlap(o, lb.box)).toBe(false);
+              for (const o of labels) expect(boxesOverlap(o.box, lb.box)).toBe(false);
+              for (const b of avoid) expect(boxesOverlap(b, lb.box)).toBe(false);
+            }
+            expect(boxesOverlap(m.name.box, m.caption.box)).toBe(false);
+            for (const o of circles) expect(circlesOverlap(o, m.circle)).toBe(false);
+            for (const o of labels) expect(circleBoxOverlap(m.circle, o.box)).toBe(false);
+            for (const b of avoid) expect(circleBoxOverlap(m.circle, b)).toBe(false);
+          }
+        }
+    }
+    expect(placed).toBeGreaterThan(30);
+  });
+
+  it('the "because" line runs edge to edge, its word where it covers nothing', () => {
+    let lines = 0;
+    for (const l of [demo, twelve, big]) {
+      const circles = allCircles(l);
+      const labels = allLabels(l);
+      for (const c of l.cells) {
+        const things = c.categories.flatMap((k) => k.things);
+        for (const from of things)
+          for (const k of c.categories) {
+            const m = placeStart(l, c, k, 'stock-sync', 'where it starts');
+            if (!m) continue;
+            const line = becauseLine(l, c, from.circle, m.circle, 'because', m)!;
+            lines++;
+            const n = (line.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+            expect(line.d).toMatch(/^M[^Q]+Q[^Q]+$/);
+            expect(Math.hypot(n[0]! - from.circle.x, n[1]! - from.circle.y)).toBeCloseTo(
+              from.circle.r + 3,
+              1,
+            );
+            expect(Math.hypot(n[4]! - m.circle.x, n[5]! - m.circle.y)).toBeCloseTo(
+              m.circle.r + 3,
+              1,
+            );
+            expect(line.label.text).toBe('BECAUSE');
+            const box = line.label.box;
+            const clear =
+              circles.every((o) => !circleBoxOverlap(o, box)) &&
+              labels.every((o) => !boxesOverlap(o.box, box)) &&
+              !circleBoxOverlap(m.circle, box) &&
+              !boxesOverlap(m.name.box, box) &&
+              !boxesOverlap(m.caption.box, box);
+            // Its middle when no spot is clear; that stays rare.
+            if (!clear) lines += 1000;
+          }
+        // A problem and itself: no line.
+        if (things[0])
+          expect(becauseLine(l, c, things[0].circle, things[0].circle, 'because')).toBeNull();
+      }
+    }
+    expect(lines % 1000).toBeGreaterThan(50);
+    // At most one in twenty lines has its word over something.
+    expect(Math.floor(lines / 1000)).toBeLessThanOrEqual((lines % 1000) / 20);
   });
 });

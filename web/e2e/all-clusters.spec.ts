@@ -96,46 +96,72 @@ test(`${edition}: the map at 1440 px`, async ({ page }) => {
   await signIn(page);
   await page.goto('/vitals?view=map');
   await expect(page.getByTestId('vitals-map')).toBeVisible();
+  // Free and Community see the example, blurred and inert: drawn, never moved or used.
+  const own = edition === 'pro' || edition === 'healthy';
   if (edition === 'pro') {
     await expect(page.getByTestId('vitals-card')).toContainText('Fix this first');
     await expect(page.locator('[data-testid="vitals-thing"][aria-pressed="true"]')).toHaveCount(1);
     await expect(page.getByTestId('fix-first')).toHaveCount(0);
-  }
-  // As the browser draws it: every label clear of every circle and every other label, and
-  // inside the map; nothing drawn under the card.
-  const clash = await page.getByTestId('vitals-svg').evaluate((svg) => {
-    const box = svg.getBoundingClientRect();
-    const rect = (el: Element) => el.getBoundingClientRect();
-    const hit = (a: DOMRect, b: DOMRect, pad = 0) =>
-      a.left < b.right - pad &&
-      b.left < a.right - pad &&
-      a.top < b.bottom - pad &&
-      b.top < a.bottom - pad;
-    const texts = [...svg.querySelectorAll('text')].filter((t) => t.textContent?.trim());
-    const circles = [...svg.querySelectorAll('circle')].filter(
-      (c) =>
-        !c.closest('[aria-hidden="true"]') &&
-        !c.classList.contains('opacity-0') &&
-        Number(c.getAttribute('r')) < 40,
-    );
-    const card = document.querySelector('[data-testid="vitals-card"]');
-    const out: string[] = [];
-    for (const [i, t] of texts.entries()) {
-      const r = rect(t);
-      if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
-        out.push(`"${t.textContent}" leaves the map`);
-      // A circle's own texts (a count on its badge) are drawn on it on purpose.
-      for (const u of texts.slice(i + 1))
-        if (u.parentElement !== t.parentElement && hit(r, rect(u), 1))
-          out.push(`"${t.textContent}" covers "${u.textContent}"`);
-      for (const c of circles)
-        if (c.parentElement !== t.parentElement && hit(r, rect(c), 1))
-          out.push(`"${t.textContent}" covers a circle`);
-      if (card && hit(r, rect(card))) out.push(`"${t.textContent}" is under the card`);
+    // It moves, and "Next problem" selects the next one.
+    await expect(page.getByTestId('vitals-map')).toHaveAttribute('data-motion', 'on');
+    const before = await page.getByTestId('vitals-card').textContent();
+    const next = page.getByTestId('vitals-card-next');
+    if (await next.count()) {
+      await next.click();
+      await expect(page.getByTestId('vitals-card')).not.toHaveText(before ?? '');
     }
-    return out;
-  });
-  expect(clash).toEqual([]);
+  }
+  if (edition === 'healthy')
+    await expect(page.getByTestId('vitals-all-clear')).toContainText('Nothing needs you now');
+  // As the browser draws it, held still (the same layout; a pulse or a floating dot is not a
+  // clash): every label clear of every circle and every other label, and inside the map;
+  // nothing drawn under the card. In Problems only and in Everything.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.getByTestId('vitals-map')).toHaveAttribute('data-motion', 'off');
+  for (const show of own ? (['problems', 'everything'] as const) : (['problems'] as const)) {
+    if (own) {
+      await page.getByTestId(`vitals-show-${show}`).click();
+      await page.getByTestId('vitals-fit').click();
+      await expect(page.getByTestId(`vitals-show-${show}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+    const clash = await page.getByTestId('vitals-svg').evaluate((svg) => {
+      const box = svg.getBoundingClientRect();
+      const rect = (el: Element) => el.getBoundingClientRect();
+      const hit = (a: DOMRect, b: DOMRect, pad = 0) =>
+        a.left < b.right - pad &&
+        b.left < a.right - pad &&
+        a.top < b.bottom - pad &&
+        b.top < a.bottom - pad;
+      const texts = [...svg.querySelectorAll('text')].filter((t) => t.textContent?.trim());
+      const circles = [...svg.querySelectorAll('circle')].filter(
+        (c) =>
+          !c.closest('[aria-hidden="true"]') &&
+          !c.classList.contains('opacity-0') &&
+          Number(c.getAttribute('r')) < 40,
+      );
+      const card = document.querySelector(
+        '[data-testid="vitals-card"], [data-testid="vitals-all-clear"]',
+      );
+      const out: string[] = [];
+      for (const [i, t] of texts.entries()) {
+        const r = rect(t);
+        if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
+          out.push(`"${t.textContent}" leaves the map`);
+        // A circle's own texts (a count on its badge) are drawn on it on purpose.
+        for (const u of texts.slice(i + 1))
+          if (u.parentElement !== t.parentElement && hit(r, rect(u), 1))
+            out.push(`"${t.textContent}" covers "${u.textContent}"`);
+        for (const c of circles)
+          if (c.parentElement !== t.parentElement && hit(r, rect(c), 1))
+            out.push(`"${t.textContent}" covers a circle`);
+        if (card && hit(r, rect(card))) out.push(`"${t.textContent}" is under the card`);
+      }
+      return out;
+    });
+    expect(clash, show).toEqual([]);
+  }
+  if (!own) return;
+  await page.getByTestId('vitals-show-problems').click();
   // Zoom in and fit again.
   await page.getByTestId('vitals-zoom-in').click();
   await page.getByTestId('vitals-fit').click();

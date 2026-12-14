@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Vitals (1.14.0): the map by default, the first problem selected with its card, every circle a
 // link or a button with a name, List as the page was and remembered per user, List under 900 px,
-// the old address, and the editions' gating.
+// the old address, and the editions' gating. Step 2: the "because" line to where the cause
+// starts, "Next problem", Problems only or Everything, the card when nothing is wrong, and the
+// motion: on, paused while the tab is hidden, none under prefers-reduced-motion.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { AllClusters, Causes, OverviewProblem } from '@watchlog/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +28,7 @@ const CONFIG: CloudConfig = {
   sampleUrl: 'https://demo.watchlog.io',
 };
 const KEY = `watchlog.vitals.view.${USER.id}`;
+const SHOW_KEY = `watchlog.vitals.show.${USER.id}`;
 
 /** The example org, its first two problems drawn as circles in their clusters' workloads. */
 function data(): AllClusters {
@@ -51,6 +54,20 @@ function data(): AllClusters {
   return s;
 }
 const DATA = data();
+/** The example org with nothing wrong. */
+function healthyOrg(): AllClusters {
+  const healthy = structuredClone(EXAMPLE);
+  healthy.problems = [];
+  healthy.totals = { ...healthy.totals, problems: 0, critical: 0, warning: 0 };
+  for (const c of healthy.clusters) {
+    c.status = 'healthy';
+    c.problems = { critical: 0, warning: 0 };
+    for (const r of Object.values(c.tiles))
+      if (r)
+        r.items = r.items.map((i) => ({ ...i, status: 'healthy', problem: null, problemId: null }));
+  }
+  return healthy;
+}
 const FIRST = DATA.problems[0]!;
 /** The first problem as its cluster's GET /problems has it: a likely cause with its chain. */
 const DETAIL: OverviewProblem = {
@@ -222,25 +239,155 @@ describe('Vitals', () => {
     expect(plugins.router.currentRoute.value.fullPath).toBe('/vitals?range=3600');
   });
 
-  it('nothing healthy is lost: a healthy org draws its cells with dots and no card', async () => {
-    const healthy = structuredClone(EXAMPLE);
-    healthy.problems = [];
-    healthy.totals = { ...healthy.totals, problems: 0, critical: 0, warning: 0 };
-    for (const c of healthy.clusters) {
-      c.status = 'healthy';
-      c.problems = { critical: 0, warning: 0 };
-      for (const r of Object.values(c.tiles))
-        if (r)
-          r.items = r.items.map((i) => ({
-            ...i,
-            status: 'healthy',
-            problem: null,
-            problemId: null,
-          }));
-    }
-    const { w } = await open({ [all]: { status: 200, body: healthy } });
+  it('nothing wrong: the cells with their dots, and a card that says so and offers Everything', async () => {
+    const { w } = await open({ [all]: { status: 200, body: healthyOrg() } });
     expect(w.findAll('[data-testid="vitals-thing"]')).toHaveLength(0);
     expect(w.findAll('[data-testid="vitals-dot"]').length).toBeGreaterThan(0);
     expect(w.find('[data-testid="vitals-card"]').exists()).toBe(false);
+    const card = w.get('[data-testid="vitals-all-clear"]');
+    expect(card.text()).toContain('Nothing needs you now');
+    const things = EXAMPLE.clusters.reduce(
+      (n, c) => n + Object.values(c.tiles).reduce((m, t) => m + (t?.total ?? 0), 0),
+      0,
+    );
+    expect(card.get('[data-testid="vitals-all-clear-text"]').text()).toContain(
+      `All ${things} things watched in ${EXAMPLE.clusters.length} clusters and fleets are healthy.`,
+    );
+    await card.get('[data-testid="vitals-all-clear-everything"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="vitals-show-everything"]').attributes('aria-pressed')).toBe('true');
+    expect(w.findAll('[data-testid="vitals-healthy"]').length).toBeGreaterThan(0);
+    expect(w.find('[data-testid="vitals-all-clear-everything"]').exists()).toBe(false);
+  });
+
+  it('the "because" line runs from the selected problem to where its cause starts', async () => {
+    const { w } = await open();
+    // The chain ends at a change to causes-e2e/api, which the map doesn't name: its own mark.
+    expect(w.find('[data-testid="vitals-because-line"]').exists()).toBe(true);
+    expect(w.get('[data-testid="vitals-because-word"]').text()).toBe('BECAUSE');
+    const start = w.get('[data-testid="vitals-start"]');
+    expect(start.attributes('aria-label')).toBe(
+      "api: where the selected problem's cause starts. Open it",
+    );
+    expect(start.attributes('href')).toContain('wname=api');
+    expect(start.attributes('href')).toContain('wns=causes-e2e');
+    expect(start.text()).toContain('where it starts');
+    // Another problem, whose cause the page doesn't know: no line, never a guess.
+    await w
+      .findAll('[data-testid="vitals-thing"]')
+      .find((t) => t.attributes('aria-label')?.startsWith('mail-relay'))!
+      .trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="vitals-because"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vitals-start"]').exists()).toBe(false);
+  });
+
+  it('where the cause starts is a thing the map names: a ring round it, no second circle', async () => {
+    const body = data();
+    const c = body.clusters.find((x) => x.id === FIRST.places[0]!.cluster.id)!;
+    c.tiles.workloads.items.push({
+      subject: {
+        kind: 'workload',
+        name: 'api',
+        namespace: 'causes-e2e',
+        id: null,
+        type: 'Deployment',
+        cluster: FIRST.places[0]!.cluster,
+      },
+      status: 'healthy',
+      problem: null,
+      problemId: null,
+    });
+    localStorage.setItem(SHOW_KEY, 'everything');
+    const { w } = await open({
+      [all]: { status: 200, body },
+      [problemsOf(FIRST.places[0]!.cluster.id)]: {
+        status: 200,
+        body: { problems: { items: [DETAIL] } },
+      },
+    });
+    expect(w.find('[data-testid="vitals-because-line"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vitals-start-ring"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vitals-start"]').exists()).toBe(false);
+  });
+
+  it('"Next problem" walks the ranking, round to the first after the last', async () => {
+    const { w } = await open();
+    const card = () => w.get('[data-testid="vitals-card"]');
+    const seen: string[] = [];
+    for (let i = 0; i < DATA.problems.length; i++) {
+      seen.push(card().text());
+      await card().get('[data-testid="vitals-card-next"]').trigger('click');
+      await flushPromises();
+    }
+    expect(new Set(seen).size).toBe(DATA.problems.length);
+    expect(card().get('[data-testid="vitals-card-chip"]').text()).toBe('Fix this first');
+    // The second one's circle is pressed when it is selected.
+    await card().get('[data-testid="vitals-card-next"]').trigger('click');
+    await flushPromises();
+    expect(
+      w.get('[data-testid="vitals-thing"][aria-pressed="true"]').attributes('aria-label'),
+    ).toMatch(/^mail-relay, /);
+  });
+
+  it('Problems only or Everything: Everything names the healthy ones too, kept for this user', async () => {
+    const first = await open();
+    expect(first.w.get('[data-testid="vitals-show-problems"]').attributes('aria-pressed')).toBe(
+      'true',
+    );
+    expect(first.w.findAll('[data-testid="vitals-healthy"]')).toHaveLength(0);
+    await first.w.get('[data-testid="vitals-show-everything"]').trigger('click');
+    await flushPromises();
+    expect(first.w.findAll('[data-testid="vitals-healthy"]').length).toBeGreaterThan(0);
+    expect(localStorage.getItem(SHOW_KEY)).toBe('everything');
+    // The selected problem stays selected.
+    expect(first.w.get('[data-testid="vitals-card-chip"]').text()).toBe('Fix this first');
+    first.w.unmount();
+    mounted = null;
+    const again = await open();
+    expect(again.w.get('[data-testid="vitals-show-everything"]').attributes('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
+  it('moves: membranes morph, dots float, critical circles pulse, light runs on the path', async () => {
+    const { w } = await open();
+    const map = w.get('[data-testid="vitals-map"]');
+    expect(map.attributes('data-motion')).toBe('on');
+    expect(w.findAll('[data-testid="vitals-membrane"] animate')).toHaveLength(DATA.clusters.length);
+    expect(w.findAll('.vt-float').length).toBe(w.findAll('[data-testid="vitals-dot"]').length);
+    expect(w.findAll('[data-testid="vitals-pulse"]').length).toBe(
+      w.findAll('[data-testid="vitals-thing"][data-status="critical"]').length,
+    );
+    expect(w.find('[data-testid="vitals-light"]').exists()).toBe(true);
+    expect(w.get('[data-testid="vitals-because-line"]').classes()).toContain('vt-flow');
+    // A hidden tab holds it all.
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(map.attributes('data-motion')).toBe('paused');
+    expect(map.classes()).toContain('vt-paused');
+    state.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(map.attributes('data-motion')).toBe('on');
+    state.mockRestore();
+  });
+
+  it('nothing moves under prefers-reduced-motion', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('prefers-reduced-motion'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { w } = await open();
+    expect(w.get('[data-testid="vitals-map"]').attributes('data-motion')).toBe('off');
+    expect(w.findAll('animate')).toHaveLength(0);
+    expect(w.findAll('.vt-float, .vt-pulse, .vt-flow')).toHaveLength(0);
+    expect(w.find('[data-testid="vitals-light"]').exists()).toBe(false);
+    // Still all there, only still.
+    expect(w.find('[data-testid="vitals-because-line"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vitals-path"]').exists()).toBe(true);
   });
 });
