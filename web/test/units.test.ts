@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { rangeWindow, since } from '@/lib/time';
-import { byteAxisStep, formatBytes, formatValue, integerStep } from '@/lib/units';
+import { byteAxisStep, formatBytes, formatTick, formatValue, integerStep } from '@/lib/units';
 
 describe('formatting', () => {
   it('formats bytes with binary units', () => {
@@ -65,5 +65,16 @@ describe('formatting', () => {
 
   it('steps counts by whole numbers', () => {
     expect([2, 4, 10, 37, 1234].map((m) => integerStep(m))).toEqual([1, 1, 5, 10, 500]);
+  });
+});
+
+describe('axis ticks', () => {
+  it("a crash-looping pod's tiny CPU reads in distinct ticks, not 0.00 four times", () => {
+    const ticks = [0, 0.0005, 0.001, 0.0015, 0.002].map((v) => formatTick(v, 'cores', 0.0005));
+    expect(ticks).toEqual(['0.00', '0.0005', '0.001', '0.0015', '0.002']);
+    expect(new Set(ticks).size).toBe(ticks.length);
+    // Ticks a hundredth or more apart are written as everywhere else.
+    expect(formatTick(0.25, 'cores', 0.05)).toBe(formatValue(0.25, 'cores'));
+    expect(formatTick(512, 'bytes', 0.001)).toBe(formatValue(512, 'bytes'));
   });
 });

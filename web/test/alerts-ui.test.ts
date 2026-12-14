@@ -864,7 +864,11 @@ describe('Alert detail', () => {
     expect(w.get('[data-testid="timeline-gap"]').text()).toMatch(
       /^Alerting was not running \d\d:\d\d–\d\d:\d\d$|^Alerting was not running Nov 1, \d\d:\d\d–Nov 1, \d\d:\d\d$/,
     );
-    expect(timeline).toMatch(/ago/);
+    // Short times (1.13); the full date and how long ago in each time's title.
+    expect(timeline).not.toMatch(/ago/);
+    expect(w.get('[data-testid="alert-timeline"] li span[title]').attributes('title')).toMatch(
+      /ago$/,
+    );
     // Never a raw ISO timestamp anywhere on the page.
     expect(w.text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:/);
     expect(w.findAll('[data-testid="alert-row"]')).toHaveLength(1);
@@ -945,6 +949,82 @@ describe('Alert detail', () => {
     const { wrapper: v } = await mountView(AlertDetailPage, `/alerts/${replicas.id}`);
     expect(v.get('[data-testid="alert-held-by"] a').attributes('href')).toBe(`/alerts/${ALERT.id}`);
     v.unmount();
+  });
+
+  it('names the other alerts firing with the same cause on the same workload (ADR-286)', async () => {
+    const pod = (name: string) => ({
+      kind: 'pod',
+      ref: `wl-test/${name}`,
+      name,
+      platform: 'kubernetes',
+      workload: 'web',
+    });
+    const item = (id: string, alertId: string, podName: string, since: string) => ({
+      id,
+      type: 'crashloop',
+      severity: 'critical',
+      title: `${podName} is crash-looping`,
+      why: null,
+      object: { kind: 'pod', namespace: 'wl-test', name: podName },
+      alertId,
+      since,
+      causeState: 'likely',
+      likelyCause: {
+        rule: 'crash_exit',
+        code: 'crash_exit',
+        facts: { name: podName, exitCode: 1, n: 6 },
+        since,
+        headline: { code: 'crash_exit', facts: { name: podName, exitCode: 1, n: 6 } },
+        subject: `alert:${alertId}`,
+      },
+      causeChain: [
+        { object: pod(podName), code: 'restarts_backoff', facts: { n: 6 }, next: 'because' },
+        { object: pod(podName), code: 'exit_code', facts: { exitCode: 1 }, next: null },
+      ],
+    });
+    mockFetch({
+      [`GET /api/v1/alerts/${ALERT.id}`]: {
+        status: 200,
+        body: { alert: ALERT, notifications: [], history: [], related: [], gaps: [] },
+      },
+      [`GET /api/v1/alerts/${ALERT.id}/chart?range=3600`]: { status: 200, body: CHART },
+      [`GET /api/v1/problems?cluster=${CLUSTER.id}`]: {
+        status: 200,
+        body: {
+          cluster: CLUSTER,
+          problems: {
+            items: [
+              item('p1', ALERT.id, 'web-1', '2026-11-01T12:04:00.000Z'),
+              item('p2', 'other-alert', 'web-2', '2026-11-01T12:10:00.000Z'),
+              // Another workload: not the same cause.
+              {
+                ...item('p3', 'api-alert', 'api-1', '2026-11-01T12:11:00.000Z'),
+                causeChain: [
+                  {
+                    object: { ...pod('api-1'), workload: 'api' },
+                    code: 'restarts_backoff',
+                    facts: {},
+                    next: 'because',
+                  },
+                  {
+                    object: { ...pod('api-1'), workload: 'api' },
+                    code: 'exit_code',
+                    facts: {},
+                    next: null,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    } as Routes);
+    const { wrapper: w } = await mountView(AlertDetailPage, `/alerts/${ALERT.id}`);
+    await flushPromises();
+    const line = w.get('[data-testid="alert-same-cause"]');
+    expect(line.text()).toMatch(/^Same cause: also firing\s*web-2 is crash-looping$/);
+    expect(line.get('a').attributes('href')).toBe('/alerts/other-alert');
+    w.unmount();
   });
 
   it('says when an alert does not exist', async () => {

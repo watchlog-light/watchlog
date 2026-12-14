@@ -12,6 +12,7 @@ import {
   checkLine,
   connectorKey,
   headlineLine,
+  headlineParts,
   objectLink,
   sourceKey,
   stepLine,
@@ -499,6 +500,44 @@ describe('cause sentences', () => {
         .filter((c) => c !== 'app_finding')
         .sort(),
     );
+  });
+
+  it('every headline underlines its key phrase, found inside the sentence (ADR-286)', () => {
+    // causes.key.<code> is the phrase the panel underlines; the headline itself is unchanged
+    // (notifications use it as is), so the phrase must render as a part of it for every form.
+    const t = (k: string, v?: Record<string, unknown>, n?: number) =>
+      n === undefined ? i18n.t(k, v ?? {}) : i18n.t(k, v ?? {}, n);
+    const has = (k: string) => i18n.te(k, 'en');
+    const missing: string[] = [];
+    for (const [code, facts] of HEADLINES) {
+      // Not a likely cause: nothing to underline (ADR-286).
+      if (code === 'app_finding' || code === 'possible' || code.startsWith('none_')) continue;
+      const forms = typeof facts.n === 'number' ? [1, 2, facts.n] : [undefined];
+      for (const n of forms) {
+        const f = n === undefined ? facts : { ...facts, n };
+        const parts = headlineParts(t, has, { headline: { code, facts: f } });
+        if (!parts) missing.push(`${code} ${JSON.stringify(f)}`);
+        else if (!parts[1].trim()) missing.push(`${code}: an empty phrase`);
+      }
+    }
+    expect(missing, missing.join('\n')).toEqual([]);
+    // No phrase for a headline that doesn't exist.
+    const extra = Object.keys(en.causes.key).filter(
+      (c) => !(c in (en.causes.headline as Record<string, unknown>)),
+    );
+    expect(extra).toEqual([]);
+  });
+
+  it("a server's cause card underlines its key phrase too (ADR-286)", () => {
+    // servers.cause.key.<code> is a part of servers.cause.headline.<code>, word for word, so it
+    // renders inside the sentence for any values; "none" has no cause to underline.
+    const headlines = en.servers.cause.headline as Record<string, string>;
+    const keys = en.servers.cause.key as Record<string, string>;
+    const wrong = Object.keys(headlines)
+      .filter((code) => code !== 'none')
+      .filter((code) => !keys[code] || !headlines[code]!.includes(keys[code]!));
+    expect(wrong).toEqual([]);
+    expect(Object.keys(keys).filter((c) => !(c in headlines))).toEqual([]);
   });
 
   it('a moment on another day than today reads with its date, in the dashboard and in UTC', () => {

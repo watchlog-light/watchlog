@@ -65,6 +65,32 @@ describe('the y axis', () => {
     expect(t.max).toBeGreaterThanOrEqual(2000);
   });
 
+  it('an alert chart fits a limit near the data instead of flattening it at 0 (ADR-286)', () => {
+    // A threshold at 1500 over 1400–1450: from 0 the line would be a flat strip at the top.
+    const s = yScale({
+      unit: 'count',
+      values: [1400, 1420, 1450],
+      limits: [1500],
+      fitLimits: true,
+    });
+    expect(s.min).toBeGreaterThan(0);
+    expect(s.min).toBeLessThanOrEqual(1400);
+    expect(s.max).toBeGreaterThanOrEqual(1500);
+    expect(share([1400, 1450], s)).toBeGreaterThan(0.2);
+    ticksOnStep(s);
+    // A ratio with its threshold too.
+    const r = yScale({ unit: 'ratio', values: [0.82, 0.86], limits: [0.9], fitLimits: true });
+    expect(r.min).toBeGreaterThan(0);
+    expect(r.max).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('fitting the limits still starts at 0 when the data or the limit is near it', () => {
+    expect(yScale({ unit: 'count', values: [2, 40], limits: [50], fitLimits: true }).min).toBe(0);
+    expect(yScale({ unit: 'count', values: [1400, 1450], limits: [10], fitLimits: true }).min).toBe(
+      0,
+    );
+  });
+
   it('a stacked chart starts at 0', () => {
     const s = yScale({ unit: 'count', values: [900, 950, 1000], stacked: true });
     expect(s.min).toBe(0);

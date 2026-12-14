@@ -73,6 +73,7 @@ describe('tokens.css', () => {
         !name.startsWith('--shadow') &&
         !name.startsWith('--page-') &&
         !name.startsWith('--wc-') &&
+        !name.includes('cause-') &&
         !(name in TEXT_TOKENS_DARK),
     );
     expect(Object.fromEntries(colourTokens)).toEqual(SPEC_TOKENS);
@@ -209,5 +210,21 @@ describe.each([
   ];
   it.each(LARGE)('%s is at least 3 on surface-1', (token) => {
     expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Probable cause (ADR-286): where it starts is the text colour, its icon reads on it, and the
+// circle stands out from the panels as a large mark does.
+describe.each([
+  ['dark', dark],
+  ['light', light],
+])('the Probable cause tokens in %s', (_theme, t) => {
+  it('are the text colour and the page colour, so the cause is neutral', () => {
+    expect(t.get('--cause-root')).toBe(t.get('--text'));
+  });
+  it('the icon on where it starts reads at 4.5, the circle at 3 on the panels', () => {
+    expect(contrast(t.get('--on-cause-root')!, t.get('--cause-root')!)).toBeGreaterThanOrEqual(4.5);
+    for (const bg of ['--bg', '--surface-1'])
+      expect(contrast(t.get('--cause-root')!, t.get(bg)!), bg).toBeGreaterThanOrEqual(3);
   });
 });

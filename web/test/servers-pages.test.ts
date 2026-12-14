@@ -282,6 +282,11 @@ describe('Servers pages', () => {
     expect(w.get('[data-testid="cause-headline"]').text()).toMatch(
       /^api exits with code 1 since its executable changed at \d\d:\d\d.*a new release, 1 min before the first crash\.$/,
     );
+    // The cause's own words are underlined (ADR-286), and the icon is the brand's, not blue.
+    expect(w.get('[data-testid="cause-key"]').text()).toMatch(
+      /^its executable changed at \d\d?:\d\d( [AP]M)?$/,
+    );
+    expect(w.get('[data-testid="cause-icon"]').classes()).toContain('text-link');
     const card = w.get('[data-testid="cause-card"]').text();
     expect(card).toContain('Likely · the release');
     expect(card).toContain('Not memory: no OOM kill');

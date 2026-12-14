@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Problems page (1.12.0, ADR-278): every open problem of a Kubernetes cluster or a Server
-// fleet with its probable cause, in three groups (knows why, leads to check, no clear cause),
-// each row a small chain of circles and the cause's sentence; the calm empty state; the
+// The Problems page (1.12.0, ADR-278; rows since 1.13, ADR-286): every open problem of a
+// Kubernetes cluster or a Server fleet with its probable cause, in three groups (knows why,
+// leads to check, no clear cause), one row per cause: the sentence, the chain as two chips,
+// the alert and the cluster, the whole row a link; lighter rows for leads; the calm empty state; the
 // sidebar's quiet count; and "Has this happened before?" (ADR-279) as Pro sees it, as Cloud
 // Free sees it (a count, never the rows) and as Community sees it (one quiet line).
 import type { Causes, Cluster, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
@@ -9,10 +10,23 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import CauseHistory from '@/components/problems/CauseHistory.vue';
-import ProblemRow from '@/components/problems/ProblemRow.vue';
 import { problemChain } from '@/lib/cause-chain';
 import { say } from '@/lib/causes';
-import { groupProblems, problemsHeadline, ruleIcon, timelineDots } from '@/lib/problems';
+import { stepIcon } from '@/lib/cause-chain';
+import {
+  causeChips,
+  causeKey,
+  groupProblems,
+  leadSentence,
+  mergeProblems,
+  problemsHeadline,
+  rowSentence,
+  ruleIcon,
+  sameCauseAlerts,
+  shortName,
+  timelineDots,
+  withWorkloads,
+} from '@/lib/problems';
 import { useAuthStore } from '@/stores/auth';
 import ProblemsPage from '@/views/ProblemsPage.vue';
 import { mockFetch, USER, type Routes } from './fetch-mock';
@@ -161,23 +175,22 @@ afterEach(() => {
 });
 
 describe('the Problems page', () => {
-  it('Kubernetes: the headline, the three-part bar, then the groups in order, each row a chain and a sentence', async () => {
+  it('Kubernetes: the headline in one line, the bar, then one row per cause in each group', async () => {
     const { w, calls } = await page(KIND, [likely, possible, none, later]);
     // One read with causes on opening, not two.
     expect(calls.filter((c) => c.path === `/api/v1/problems?cluster=${KIND.id}`)).toHaveLength(1);
-    // Four broken, one known: the second line says for how many WatchLog knows why.
+    // Four broken, one known: one line, the second part green (1.13, ADR-286).
     const h = w.get('[data-testid="problems-headline"]');
-    expect(h.findAll('span').map((s) => s.text())).toEqual([
-      '4 things are broken.',
-      'WatchLog knows why for 1.',
-    ]);
-    // The bar's parts grow by their counts; the legend says them in words.
+    expect(h.text()).toBe('4 things are broken. WatchLog knows why for 1.');
+    expect(h.findAll('span').map((s) => s.classes())).toEqual([['text-text'], ['text-link']]);
+    // The bar's parts grow by their counts, likely in green; the legend says them in words.
     const parts = w.findAll('[data-testid="problems-bar"] > span');
     expect(parts.map((p) => [p.attributes('data-group'), p.attributes('style')])).toEqual([
       ['likely', expect.stringContaining('flex-grow: 1')],
       ['possible', expect.stringContaining('flex-grow: 1')],
       ['none', expect.stringContaining('flex-grow: 2')],
     ]);
+    expect(parts[0]!.classes()).toContain('bg-primary');
     expect(w.findAll('[data-testid="problems-legend"] li').map((l) => l.text())).toEqual([
       '1 likely cause',
       '1 leads to check',
@@ -191,37 +204,145 @@ describe('the Problems page', () => {
       ['none', 'No clear cause'],
     ]);
     expect(groups.map((g) => g.findAll('[data-testid="problem-row"]').length)).toEqual([1, 1, 2]);
-    // Knows why: the chain's circles, the sentence as the row's link to the alert.
+    // Knows why: the whole row is the link; the sentence; "X because Y"; the alert and cluster.
     const row = groups[0]!.get('[data-testid="problem-row"]');
-    expect(
-      row.findAll('[data-testid="cause-chain"] > li').map((l) => l.attributes('data-tone')),
-    ).toEqual(['symptom', 'middle', 'root']);
-    const link = row.get('[data-testid="problem-sentence"]');
-    expect(link.text()).toBe('web fails because api was scaled to 0: nothing answers its calls.');
+    const link = row.get('[data-testid="problem-link"]');
+    expect(link.element.tagName).toBe('A');
     expect(link.attributes('href')).toBe(`/alerts/${likely.alertId}`);
+    expect(row.findAll('a')).toHaveLength(1);
+    expect(row.get('[data-testid="problem-sentence"]').text()).toBe(
+      'web fails because api was scaled to 0: nothing answers its calls.',
+    );
+    expect(row.get('[data-testid="problem-chip-symptom"]').text()).toBe(
+      'causes-e2e/web → causes-e2e/api',
+    );
+    expect(row.get('[data-testid="problem-chips"]').text()).toContain('because');
+    expect(row.get('[data-testid="problem-chip-root"]').text()).toBe('api scaled 1 → 0');
+    expect(row.find('[data-testid="problem-merged"]').exists()).toBe(false);
     expect(row.text()).toContain('web cannot reach api');
     expect(row.text()).toContain('kind-demo');
-    // Leads: the symptom and both possible causes, side by side.
+    // No circles of a chain in a row any more, and no blue (ADR-286).
+    expect(row.find('[data-testid="cause-chain"]').exists()).toBe(false);
+    expect(w.html()).not.toMatch(/bg-info|text-info/);
+    // Leads: a lighter row, the first lead's own sentence, "possibly" where it would start.
     const lead = groups[1]!.get('[data-testid="problem-row"]');
-    expect(
-      lead.findAll('[data-testid="cause-chain"] > li').map((l) => l.attributes('data-tone')),
-    ).toEqual(['symptom', 'possible', 'possible']);
-    expect(
-      lead.findAll('[data-testid="cause-circle"]').map((c) => c.attributes('data-icon')),
-    ).toEqual(['workload', 'cpu', 'node']);
+    expect(lead.attributes('data-group')).toBe('possible');
     expect(lead.get('[data-testid="problem-sentence"]').text()).toBe(
-      'Nothing proves one cause for checkout. These 2 could explain it.',
+      'checkout is throttled 100% of the time at its 100m CPU limit',
     );
-    // No clear cause: the symptom and the checks circle; the object's page when no alert.
+    // The sentence already names checkout: the right says which alert, and the other lead.
+    expect(lead.get('[data-testid="problem-meta"]').text()).toMatch(
+      /^checkout is slow · 1 more lead\s*·\s*kind-demo$/,
+    );
+    // No clear cause: the title, how many checks found nothing; the object's page when no alert.
     const quiet = groups[2]!.findAll('[data-testid="problem-row"]');
-    expect(quiet[0]!.get('[data-tone="checks"]').text()).toContain('6 checks');
-    expect(quiet[0]!.get('[data-testid="problem-sentence"]').attributes('href')).toBe(
+    expect(quiet[0]!.get('[data-testid="problem-sentence"]').text()).toBe(
+      'payments keeps crashing',
+    );
+    expect(quiet[0]!.text()).toContain('6 checks, none explains it');
+    expect(quiet[0]!.get('[data-testid="problem-link"]').attributes('href')).toBe(
       '/pods/shop/payments-1',
     );
-    // Not worked out: the title stands in for the sentence, and the chain is the symptom alone.
+    // Not worked out: the title stands in for the sentence.
     expect(quiet[1]!.get('[data-testid="problem-sentence"]').text()).toBe('api is slow');
-    expect(quiet[1]!.findAll('[data-testid="cause-circle"]')).toHaveLength(1);
     expect(w.text()).not.toMatch(/problems\.|causes\.|\{\w+\}|undefined|null/);
+    w.unmount();
+  });
+
+  it('the same cause on the same workload is one row: "2 alerts, one cause", the newest opens', async () => {
+    const pod = (name: string) => ({
+      kind: 'pod' as const,
+      ref: `shop/${name}`,
+      name,
+      platform: 'kubernetes' as const,
+      workload: 'legacy-importer',
+    });
+    const crash = (id: string, podName: string, since: string): OverviewProblem => ({
+      ...base,
+      id,
+      type: 'crashloop',
+      title: 'legacy-importer is crash-looping',
+      alertId: `alert-${id}`,
+      since,
+      causeState: 'likely',
+      likelyCause: {
+        rule: 'crash_exit',
+        code: 'crash_exit',
+        facts: { name: podName, exitCode: 1, n: 11 },
+        since,
+        headline: { code: 'crash_exit_every', facts: { name: podName, exitCode: 1, everyS: 315 } },
+        subject: `alert:alert-${id}`,
+      },
+      causeHeadline: {
+        code: 'crash_exit_every',
+        facts: { name: podName, exitCode: 1, everyS: 315 },
+      },
+      causeChain: [
+        {
+          object: pod(podName),
+          source: 'kubernetes',
+          code: 'restarts_backoff',
+          facts: { n: 11 },
+          at: null,
+          since,
+          next: 'because',
+        },
+        {
+          object: pod(podName),
+          source: 'kubernetes',
+          code: 'exit_code_every',
+          facts: { container: 'importer', exitCode: 1, reason: 'Error', everyS: 315 },
+          at: since,
+          since: null,
+          next: null,
+        },
+      ] as unknown as OverviewProblem['causeChain'],
+      causeAbout: {
+        kind: 'alert',
+        ref: `alert-${id}`,
+        name: 'Pod CrashLoopBackOff',
+        platform: 'kubernetes',
+      },
+      causeChecked: 5,
+    });
+    const older = crash('a', 'legacy-importer-76c4c5486b-9xjxq', '2026-12-11T08:00:00Z');
+    const newer = crash('b', 'legacy-importer-76c4c5486b-k2p4w', '2026-12-11T09:30:00Z');
+    const { w } = await page(KIND, [older, likely, newer]);
+    const rows = w.findAll('[data-testid="problem-row"]');
+    expect(rows).toHaveLength(2);
+    const merged = rows[0]!;
+    // The workload, not the pod with its hash, in the sentence and the chip; the full name in the title.
+    expect(merged.get('[data-testid="problem-sentence"]').text()).toBe(
+      'legacy-importer exits with code 1 about every 5 min.',
+    );
+    const chip = merged.get('[data-testid="problem-chip-symptom"]');
+    expect(chip.text()).toBe('legacy-importer');
+    expect(chip.attributes('title')).toBe('Full name: legacy-importer-76c4c5486b-k2p4w');
+    expect(merged.get('[data-testid="problem-chip-root"]').text()).toBe('exits with code 1');
+    expect(merged.get('[data-testid="problem-merged"]').text()).toBe('2 alerts, one cause');
+    // The newest opens.
+    expect(merged.get('[data-testid="problem-link"]').attributes('href')).toBe('/alerts/alert-b');
+    // The headline still counts problems.
+    expect(w.get('[data-testid="problems-headline"]').text()).toContain('3 things are broken.');
+    w.unmount();
+  });
+
+  it('leads: the first three, then "Show N more", which shows the rest', async () => {
+    const leads = Array.from({ length: 5 }, (_, i) => ({
+      ...possible,
+      id: `p${i}`,
+      alertId: `pa${i}`,
+      causeAbout: { ...possible.causeAbout!, ref: `shop/Deployment/c${i}`, name: `c${i}` },
+    }));
+    const { w } = await page(KIND, leads);
+    const group = () => w.get('[data-group="possible"][data-testid="problems-group"]');
+    expect(group().findAll('[data-testid="problem-row"]')).toHaveLength(3);
+    const more = group().get('[data-testid="problems-more"]');
+    expect(more.text()).toBe('Show 2 more');
+    expect(more.attributes('aria-expanded')).toBe('false');
+    await more.trigger('click');
+    expect(group().findAll('[data-testid="problem-row"]')).toHaveLength(5);
+    expect(group().get('[data-testid="problems-more"]').text()).toBe('Show fewer');
     w.unmount();
   });
 
@@ -321,15 +442,16 @@ describe('the Problems page', () => {
     expect(rows[0]!.get('[data-testid="problem-sentence"]').text()).toBe(
       'invoices.service fails since its last change: the new version exits with code 1.',
     );
-    expect(
-      rows[0]!.findAll('[data-testid="cause-circle"]').map((c) => c.attributes('data-icon')),
-    ).toEqual(['restart', 'release']);
+    // "invoices.service because its last change".
+    expect(rows[0]!.get('[data-testid="problem-chip-symptom"]').text()).toBe('invoices.service');
+    expect(rows[0]!.get('[data-testid="problem-chip-root"]').text()).toBe('its last change');
     expect(rows[1]!.text()).toContain('web-fleet');
+    expect(rows[1]!.text()).toContain('5 checks, none explains it');
     // The container opens its own page.
-    expect(rows[2]!.get('[data-testid="problem-sentence"]').attributes('href')).toBe(
+    expect(rows[2]!.get('[data-testid="problem-link"]').attributes('href')).toBe(
       '/containers/docker-01/worker-1',
     );
-    expect(rows[2]!.get('[data-testid="cause-circle"]').attributes('data-icon')).toBe('memory');
+    expect(rows[2]!.get('[data-testid="problem-sentence"]').text()).toBe('worker-1 was OOM-killed');
     w.unmount();
   });
 
@@ -460,22 +582,6 @@ describe('Has this happened before? (Pro, ADR-279)', () => {
   });
 });
 
-describe('a problem row', () => {
-  it('compact (Needs attention width): no cluster name, the sentence still the link', async () => {
-    const plugins = await createPlugins();
-    const w = mount(ProblemRow, {
-      props: { problem: likely, clusterId: KIND.id, clusterName: 'kind-demo', compact: true },
-      global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
-    });
-    expect(w.text()).not.toContain('kind-demo');
-    expect(w.get('[data-testid="problem-sentence"]').attributes('href')).toBe(
-      `/alerts/${likely.alertId}`,
-    );
-    // The only link is the sentence: the small chain has no "Open" links of its own.
-    expect(w.findAll('a')).toHaveLength(1);
-  });
-});
-
 describe('the sidebar: Problems with its open count', () => {
   it('first in Investigate, the count read without causes', async () => {
     const { calls } = mockFetch({
@@ -524,6 +630,103 @@ describe('the lib', () => {
     expect(n.nodes.map((x) => x.icon)).toEqual(['restart', 'checks']);
     expect(say(t, n.nodes[1]!.name as never)).toBe('causes.chain.checks{"n":6}');
     expect(problemChain(later, f).nodes).toHaveLength(1);
+  });
+
+  it('one row per cause: the same rule, subject and start merge; a pod counts as its workload', () => {
+    const pod = (name: string, workload?: string) => ({
+      kind: 'pod' as const,
+      ref: `shop/${name}`,
+      name,
+      platform: 'kubernetes' as const,
+      ...(workload ? { workload } : {}),
+    });
+    const step = (o: ReturnType<typeof pod>, code: string) => ({
+      object: o,
+      source: 'kubernetes',
+      code,
+      facts: { container: 'w', limitBytes: 268435456, n: 2 },
+      at: null,
+      since: null,
+      next: null,
+    });
+    const oom = (id: string, p: ReturnType<typeof pod>, since: string): OverviewProblem => ({
+      ...base,
+      id,
+      alertId: id,
+      since,
+      causeState: 'likely',
+      likelyCause: { ...likely.likelyCause!, rule: 'oom_limit', code: 'oom_limit' },
+      causeChain: [step(p, 'oom_killed_restarts')] as unknown as OverviewProblem['causeChain'],
+    });
+    const a = oom('a', pod('pw-5db46d547d-wmdc7', 'payments-worker'), '2026-12-11T08:00:00Z');
+    const b = oom('b', pod('pw-5db46d547d-x9k2p', 'payments-worker'), '2026-12-11T09:00:00Z');
+    const other = oom('c', pod('audit-56649c75fc-vb85z', 'audit'), '2026-12-11T09:30:00Z');
+    expect(causeKey(a)).toBe(causeKey(b));
+    expect(causeKey(a)).not.toBe(causeKey(other));
+    // Without its workload a pod is only itself.
+    expect(causeKey(oom('d', pod('pw-1'), ''))).not.toBe(causeKey(oom('e', pod('pw-2'), '')));
+    // No clear cause never merges: nothing shared to say.
+    expect(causeKey(none)).toBeNull();
+    const rows = mergeProblems([a, other, b]);
+    expect(rows.map((r) => [r.problem.id, r.others.map((o) => o.id)])).toEqual([
+      ['b', ['a']],
+      ['c', []],
+    ]);
+    // The alert page's "Same cause: also firing".
+    expect(sameCauseAlerts([a, other, b], 'a').map((p) => p.id)).toEqual(['b']);
+    expect(sameCauseAlerts([a, other, b], 'c')).toEqual([]);
+    // Chips: the workload, and "out of memory at 256 MiB" where the root is the symptom itself.
+    const chips = causeChips(a, stepIcon)!;
+    expect(chips.symptom).toBe('payments-worker');
+    expect(chips.symptomTitle).toBe('pw-5db46d547d-wmdc7');
+    expect(chips.root.key).toBe('causes.chip.self.memory');
+    expect(chips.root.values.limit).toBe('256 MiB');
+    expect(shortName(pod('x-1', 'x'))).toBe('x');
+    expect(shortName({ kind: 'workload', name: 'shop/api' })).toBe('shop/api');
+  });
+
+  it('sentences name the workload, never the pod with its hash', () => {
+    const p = {
+      causeChain: [
+        {
+          object: {
+            kind: 'pod',
+            ref: 'shop/legacy-importer-76c4c5486b-9xjxq',
+            name: 'legacy-importer-76c4c5486b-9xjxq',
+            platform: 'kubernetes',
+            workload: 'legacy-importer',
+          },
+        },
+      ],
+      causeHeadline: {
+        code: 'crash_exit_every',
+        facts: { name: 'legacy-importer-76c4c5486b-9xjxq', exitCode: 1, everyS: 315 },
+      },
+    } as unknown as OverviewProblem;
+    expect(rowSentence(p)!.values.name).toBe('legacy-importer');
+    expect(
+      withWorkloads({ key: 'k', values: { name: 'a-1', n: 2 } }, new Map([['a-1', 'a']])).values,
+    ).toEqual({ name: 'a', n: 2 });
+    // A lead names the workload too, from where it starts.
+    const lead = {
+      causeState: 'possible',
+      possibleCauses: [
+        {
+          rule: 'job_failed',
+          code: 'job_failed',
+          facts: {},
+          since: null,
+          where: {
+            code: 'job_pod_failed',
+            facts: { exitCode: 137, reason: 'OOMKilled', n: 1 },
+            name: 'report-builder-29953870-jp47c',
+            kind: 'pod',
+            workload: 'report-builder',
+          },
+        },
+      ],
+    } as unknown as OverviewProblem;
+    expect(leadSentence(lead)!.about).toBe('report-builder');
   });
 
   it('ruleIcon and the 30-day line', () => {

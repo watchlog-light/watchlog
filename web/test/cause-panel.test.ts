@@ -120,6 +120,10 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
     expect(w.get('[data-testid="cause-headline"]').text()).toBe(
       'web fails because api was scaled to 0: nothing answers its calls.',
     );
+    // The cause's own words are underlined in green, never coloured (1.13, ADR-286).
+    expect(w.get('[data-testid="cause-key"]').text()).toBe('api was scaled to 0');
+    expect(w.get('[data-testid="cause-key"]').classes()).toContain('decoration-primary');
+    expect(w.get('[data-testid="cause-icon"]').classes()).toContain('text-link');
     // The chain: an ordered list, the symptom first, where it starts last.
     expect(w.get('[data-testid="cause-chain"]').element.tagName).toBe('OL');
     const steps = w.findAll('[data-testid="cause-step"]');
@@ -130,7 +134,7 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
       { tone: 'root', icon: 'scale' },
     ]);
     // The failing connection's line is dashed (critical, with its ✕); the line into the root
-    // ends in the info colour.
+    // ends in the text colour: where it starts is neutral (ADR-286), never blue or green.
     expect(lineKinds(w)).toEqual(['failing', 'toRoot']);
     expect(texts(w, 'cause-hop')).toEqual(['calls', 'because']);
     expect(steps[0]!.text()).toContain('causes-e2e/web → causes-e2e/api');
@@ -157,13 +161,19 @@ describe('the panel: likely, on Kubernetes and Docker', () => {
     const items = w.findAll('[data-testid="cause-strip-item"]');
     expect(items).toHaveLength(7);
     expect(items.filter((i) => i.attributes('data-result') === 'explains')).toHaveLength(1);
-    // The footer: fixed rules, and the MCP tool for anything but an alert.
+    // The footer: fixed rules; the MCP tool for anything but an alert ends the checks row.
     const footer = w.get('[data-testid="cause-footer"]').text();
     expect(footer).toContain(
       'Fixed rules over data WatchLog already collects. The same facts give the same answer.',
     );
     expect(footer).not.toMatch(/no AI/i);
-    expect(footer).toContain('explain_problem');
+    expect(w.get('[data-testid="cause-tool"]').text()).toBe(
+      'Your AI gets the same evidence: explain_problem',
+    );
+    // No blue anywhere in the panel (ADR-286).
+    expect(panel.html()).not.toMatch(/\binfo\b|-info-|bg-info|text-info/);
+    const root = panel.findAll('[data-testid="cause-circle"]').at(-1)!;
+    expect(root.classes()).toContain('bg-cause-root');
     // Every sentence was worded: no raw key, placeholder or null.
     expect(panel.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
   });
@@ -373,7 +383,7 @@ describe('the other states', () => {
     expect(w.get('[data-testid="cause-resolved"]').text()).toMatch(/^Resolved at .+\.$/);
     expect(w.get('[data-testid="cause-meta"]').text()).toMatch(/^resolved /);
     expect(w.get('[data-testid="cause-checks-summary"]').text()).toContain('1 explained it');
-    expect(w.get('[data-testid="cause-footer"]').text()).toContain('explain_alert');
+    expect(w.get('[data-testid="cause-tool"]').text()).toContain('explain_alert');
     await w.get('[data-testid="cause-ask"]').trigger('click');
     expect(w.get('[data-testid="cause-ask-panel"]').text()).toContain(
       'explain_alert(id: "01a1c74f-028f-74f2-8692-f1b4c3e65d7e")',
