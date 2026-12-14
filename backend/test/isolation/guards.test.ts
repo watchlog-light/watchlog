@@ -89,6 +89,12 @@ const SYSTEM_DB: Record<string, string> = {
     "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
   'modules/uptime/alerts.ts':
     "Uptime's alerts: whether the Cloud prober is cut off (its gaps are the installation's, no org's rows)",
+  'modules/uptime/status-public.ts':
+    "the status host: a slug names its page before any org is known; the page's data is then read under that org only (status-snapshot.ts)",
+  'modules/uptime/status-snapshot.ts':
+    "a status page's snapshot: every org row under withOrg; the owner's connection only for the prober's gaps (the installation's)",
+  'modules/internal/admin-status-pages.ts':
+    "the Cloud admin's take-down switch (staff): any org's status page, found by its slug",
 };
 
 const AUTHORISED_SCOPE: Record<string, string> = {

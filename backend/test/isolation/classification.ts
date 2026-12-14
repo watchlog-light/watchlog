@@ -159,6 +159,20 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/uptime/served-by': cloud,
   'POST /api/v1/uptime/trials': cloud,
   'GET /api/v1/uptime/trials/:id': cloud,
+  // The status page's settings (slice 3): the org's own page; its cross-org test is in
+  // cross-org.test.ts ("status pages").
+  'GET /api/v1/uptime/status-page': cloud,
+  'PUT /api/v1/uptime/status-page': cloud,
+  'PUT /api/v1/uptime/status-page/logo': cloud,
+  'DELETE /api/v1/uptime/status-page/logo': cloud,
+  // The public status pages (slice 3): only on the status host (a Host constraint), so on
+  // the app's host these are 404; their isolation is in cross-org.test.ts ("status pages").
+  'GET /': cloud,
+  'GET /:slug': cloud,
+  'GET /:slug/status.json': cloud,
+  'GET /:slug/logo': cloud,
+  'GET /status.css': cloud,
+  'GET /status.js': cloud,
   // Plan & billing's actions (ADR-178), through the billing service; the org is the
   // session's, never a parameter. Owner-only writes: B's Owner reaches B's billing only.
   'GET /api/v1/plan/billing': cloud,
@@ -609,4 +623,8 @@ export const INTERNAL_ROUTES = [
   'PUT /internal/admin/signup-mode',
   'POST /internal/admin/signup-invites',
   'GET /internal/admin/signup-invites',
+  // Public status pages (ADR-290, slice 3): find one by its slug, take it down, restore it.
+  'GET /internal/admin/status-pages/:slug',
+  'POST /internal/admin/status-pages/:slug/take-down',
+  'POST /internal/admin/status-pages/:slug/restore',
 ] as const;

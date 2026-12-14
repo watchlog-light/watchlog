@@ -19,6 +19,7 @@ import { newId } from '../../src/lib/ids.js';
 import { createSession } from '../../src/modules/auth/sessions.js';
 import { createResetLink } from '../../src/modules/users/service.js';
 import {
+  ISOLATION_STATUS_URL,
   cloudWorld,
   hashOf,
   seedOrg,
@@ -1223,6 +1224,100 @@ describe('Uptime (ADR-290)', () => {
       { kind: 'unit', name: 'zzbeta-orders.service' },
     ]);
     expect(leaks(b.body)).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------- status pages
+
+describe('status pages (ADR-290, slice 3)', () => {
+  const host = new URL(ISOLATION_STATUS_URL).host;
+  const onStatus = (url: string) => w.app.inject({ method: 'GET', url, headers: { host } });
+  const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
+    w.app.inject({
+      method: method as 'GET',
+      url: `/api/v1/uptime${url}`,
+      cookies: { wl_session: await o.session() },
+      ...(payload ? { payload } : {}),
+    });
+  const page = (slug: string, monitors: object[]) => ({
+    slug,
+    name: 'zzbeta public',
+    enabled: true,
+    noindex: false,
+    watchlogLine: true,
+    monitors,
+  });
+
+  it("B's page, its JSON and its settings hold nothing of A's, and B can't put A's monitor on it", async () => {
+    for (const url of ['/zzbeta-status', '/zzbeta-status/status.json']) {
+      const r = await onStatus(url);
+      expect(r.statusCode, url).toBe(200);
+      expect(r.body).toContain('zzbeta-shop');
+      expect(leaks(r.body), url).toEqual([]);
+    }
+    // A's own page (the control) shows A's public name only: not its ids, its monitor's own
+    // name or its error, and nothing of B.
+    const a = await onStatus('/zzalpha-status/status.json');
+    expect(a.statusCode).toBe(200);
+    expect(a.body).toContain('zzalpha-shop');
+    for (const s of [A.orgId, A.monitorId, 'zzalpha-storefront', 'zzalpha-error', 'shop.zzalpha']) {
+      expect(a.body, s).not.toContain(s);
+    }
+    expect(leaks(a.body, '', B)).toEqual([]);
+
+    const before = await fingerprint(A.orgId);
+    const put = await as(
+      B,
+      'PUT',
+      '/status-page',
+      page('zzbeta-status', [{ id: A.monitorId, publicName: 'stolen' }]),
+    );
+    expect(put.statusCode, put.body).toBe(400);
+    expect(leaks(put.body, A.monitorId)).toEqual([]);
+    // A's slug is refused for B, without a word of A's page.
+    const slug = await as(B, 'PUT', '/status-page', page('zzalpha-status', []));
+    expect(slug.statusCode, slug.body).toBe(409);
+    expect(leaks(slug.body, 'zzalpha-status')).toEqual([]);
+    const settings = await as(B, 'GET', '/status-page');
+    expect(settings.statusCode).toBe(200);
+    expect(leaks(settings.body)).toEqual([]);
+    expect(await fingerprint(A.orgId)).toEqual(before);
+    expect((await onStatus('/zzbeta-status/status.json')).body).not.toContain('stolen');
+  });
+
+  it("the database won't put another org's monitor on a page, under RLS or not", async () => {
+    await expect(
+      withOrg(B.orgId, () =>
+        w.appDb
+          .insertInto('status_page_monitors')
+          .values({ org_id: B.orgId, monitor_id: A.monitorId, public_name: 'x', position: 9 })
+          .execute(),
+      ),
+    ).rejects.toThrow(/foreign key/);
+    await expect(
+      w.owner
+        .insertInto('status_page_monitors')
+        .values({ org_id: B.orgId, monitor_id: A.monitorId, public_name: 'x', position: 9 })
+        .execute(),
+    ).rejects.toThrow(/foreign key/);
+    // And B's connection sees no page but its own.
+    const rows = await withOrg(B.orgId, () =>
+      w.appDb.selectFrom('status_pages').select('org_id').execute(),
+    );
+    expect(rows.map((r) => r.org_id)).toEqual([B.orgId]);
+  });
+
+  it("the status host serves none of the app's routes, signed in as A or not", async () => {
+    for (const url of ['/api/v1/me', '/api/v1/clusters', '/api/v1/uptime/status-page', '/mcp']) {
+      const r = await w.app.inject({
+        method: 'GET',
+        url,
+        headers: { host },
+        cookies: { wl_session: await A.session() },
+      });
+      expect(r.statusCode, url).toBe(404);
+      expect(leaks(r.body), url).toEqual([]);
+    }
   });
 });
 

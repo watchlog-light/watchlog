@@ -109,6 +109,8 @@ export async function cloudWorld(opts: { resolve?: Resolver } = {}): Promise<Clo
       // As in production: OAuth tokens are bound to this address's /mcp (ADR-274), whatever
       // address the suite's MCP client connects to.
       publicUrl: ISOLATION_PUBLIC_URL,
+      // The public status pages (ADR-290) on their own host, so their routes are walked too.
+      uptime: { enabled: true, deny: [], statusUrl: ISOLATION_STATUS_URL },
     }),
     {
       db: appDb,
@@ -224,6 +226,8 @@ export interface SeededOrg {
 }
 
 export const ISOLATION_PUBLIC_URL = 'https://cloud.isolation.test';
+/** The status host of the suite's Cloud (ADR-290): the public status pages. */
+export const ISOLATION_STATUS_URL = 'https://status.isolation.test';
 
 /**
  * An app connected the way Claude connects one (ADR-274): it registers, the Owner allows it
@@ -987,6 +991,15 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
       error_kind: 'status',
       error: `${label}-error 503`,
     })
+    .execute();
+  // Its public status page, showing that monitor under a public name.
+  await owner
+    .insertInto('status_pages')
+    .values({ org_id: orgId, slug: `${label}-status`, name: `${label} public`, enabled: true })
+    .execute();
+  await owner
+    .insertInto('status_page_monitors')
+    .values({ org_id: orgId, monitor_id: monitorId, public_name: `${label}-shop`, position: 0 })
     .execute();
 
   const markers = [
