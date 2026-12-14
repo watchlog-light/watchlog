@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
-import { navFor } from '@/router';
+import { FOLDING_GROUPS, NAV_ITEMS, navFor } from '@/router';
 import { useAuthStore } from '@/stores/auth';
 import { mockFetch, USER } from './fetch-mock';
 import { createPlugins } from './helpers';
@@ -19,12 +19,16 @@ describe('AppSidebar', () => {
     const { router, i18n, pinia } = await createPlugins('/nodes');
     const wrapper = mount(AppSidebar, { global: { plugins: [router, i18n, pinia] } });
 
-    // All clusters and fleets first (ADR-226), with its "Pro" label; then the cluster's pages.
-    // Network (ADR-233) carries its "Pro" label where it isn't on (Community without a key).
+    // Vitals first (ADR-226), with its "Pro" label; then the cluster's pages: the top, the
+    // groups (1.15.0), the end. Network (ADR-233) carries its "Pro" label where it isn't on
+    // (Community without a key).
+    const name = (i: (typeof NAV_ITEMS)[number]) =>
+      i18n.global.t(i.titleKey) + (i.feature === 'network' ? 'Pro' : '');
+    const pages = navFor('kubernetes');
     expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual([
       'VitalsPro',
-      ...navFor('kubernetes').map(
-        (i) => i18n.global.t(i.titleKey) + (i.feature === 'network' ? 'Pro' : ''),
+      ...['top', ...FOLDING_GROUPS, 'end'].flatMap((g) =>
+        pages.filter((i) => i.group === g).map(name),
       ),
     ]);
     const active = wrapper.get('nav a[aria-current="page"]');

@@ -49,24 +49,19 @@ describe('the old addresses under Applications', () => {
     expect(router.resolve('/scheduled-jobs').name).toBe('scheduled-jobs');
   });
 
-  it('the sidebar groups: the top, Running here, Investigate, the end', () => {
+  it('the sidebar groups (1.15.0): the top, Infrastructure, Checks, Investigate, the end', () => {
     const by = (g: string) => NAV_ITEMS.filter((i) => i.group === g).map((i) => i.name);
-    expect(by('running')).toEqual([
+    // Always on top with Vitals and Uptime (the sidebar's own): Overview, Problems, Alerts.
+    expect(by('top')).toEqual(['overview', 'problems', 'alerts']);
+    expect(by('infrastructure')).toEqual([
+      'nodes',
+      'servers',
+      'workloads',
       'applications',
-      'certificates',
-      'scheduled-jobs',
       'network',
-      'your-metrics',
     ]);
-    // 1.12.0 (ADR-278): Problems first in Investigate, Alerts under it.
-    expect(by('investigate')).toEqual([
-      'problems',
-      'alerts',
-      'events',
-      'what-changed',
-      'service-map',
-      'egress',
-    ]);
+    expect(by('checks')).toEqual(['certificates', 'scheduled-jobs', 'your-metrics']);
+    expect(by('investigate')).toEqual(['what-changed', 'events', 'service-map', 'egress']);
     expect(by('end')).toEqual(['settings']);
   });
 });

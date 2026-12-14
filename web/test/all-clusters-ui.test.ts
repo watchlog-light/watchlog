@@ -31,6 +31,8 @@ import { createPlugins, listedOptions } from './helpers';
 import ClusterSwitcher from '@/components/layout/ClusterSwitcher.vue';
 
 const i18n = createAppI18n();
+/** Text with its runs of white space as one space. */
+const words = (t: string) => t.replace(/\s+/g, ' ').trim();
 const tr = (k: string, v?: Record<string, unknown>) => i18n.global.t(k, v ?? {});
 
 const CONFIG: CloudConfig = {
@@ -446,7 +448,7 @@ describe('the page', () => {
 });
 
 describe('getting there', () => {
-  it('the sidebar: the first item with "Pro", and on the page the clusters and fleets with dots', async () => {
+  it('the sidebar: the first item, and in Everything the clusters and fleets with their state', async () => {
     mockFetch({
       'GET /api/v1/clusters': { status: 200, body: { clusters: [] } },
       [get()]: { status: 200, body: ATTENTION },
@@ -464,21 +466,76 @@ describe('getting there', () => {
     // A Pro org sees the plain name (ADR-227).
     expect(first.text()).toBe('Vitals');
     expect(first.attributes('aria-current')).toBe('page');
+    // 1.15.0 (design: the four cases): the kind in a ring that shows the state, the name, the
+    // nodes or servers, the critical and warning problems, or a tick when healthy.
     const envs = w.findAll('[data-testid="nav-env"]');
-    expect(envs.map((e) => e.text())).toEqual([
-      'acme-prod12',
-      'acme-staging4',
-      'office-tools1/2',
-      'db-servers3',
-      'shop-servers6',
-      'eu-edge3',
+    const inRow = (sel: string) =>
+      envs.map((e) => (e.find(sel).exists() ? words(e.get(sel).text()) : null));
+    expect(inRow('[data-testid="nav-env-name"]')).toEqual([
+      'acme-prod',
+      'acme-staging',
+      'office-tools',
+      'db-servers',
+      'shop-servers',
+      'eu-edge',
     ]);
-    expect(envs[0]!.get('span').classes()).toContain('bg-critical');
+    expect(
+      envs.map(
+        (e) => e.get('[data-testid="nav-env-name"]').element.nextElementSibling?.textContent,
+      ),
+    ).toEqual([
+      'Kubernetes, 12 nodes',
+      'Kubernetes, 4 nodes',
+      '1 of 2 reporting',
+      '3 servers',
+      '6 servers',
+      'Kubernetes, 3 nodes',
+    ]);
+    expect(envs.map((e) => e.attributes('data-ring'))).toEqual([
+      'critical',
+      'critical',
+      'critical',
+      'warning',
+      'warning',
+      'healthy',
+    ]);
+    expect(envs[0]!.get('[data-testid="nav-env-ring"]').classes()).toContain('border-critical/70');
+    expect(envs[3]!.get('[data-testid="nav-env-ring"]').classes()).toContain('border-warning/70');
+    expect(envs[5]!.get('[data-testid="nav-env-ring"]').classes()).toContain(
+      'border-border-strong',
+    );
+    // The numbers, and what a screen reader hears.
+    expect(inRow('[data-testid="nav-env-critical"] .font-mono')).toEqual([
+      '1',
+      '1',
+      '1',
+      null,
+      null,
+      null,
+    ]);
+    expect(inRow('[data-testid="nav-env-warning"] .font-mono')).toEqual([
+      null,
+      null,
+      null,
+      '1',
+      '2',
+      null,
+    ]);
+    expect(inRow('[data-testid="nav-env-critical"] .sr-only')[0]).toBe('1 critical problem');
+    expect(inRow('[data-testid="nav-env-warning"] .sr-only')[4]).toBe('2 warnings');
+    expect(inRow('[data-testid="nav-env-healthy"]')).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      'Healthy',
+    ]);
     expect(envs[2]!.attributes('title')).toBe('office-tools · 1 of 2 reporting');
     expect(w.find('[data-testid="nav-add"]').exists()).toBe(true);
   });
 
-  it('the switcher: "All clusters and fleets" first with its summary, then the two groups', async () => {
+  it('the switcher: "Everything" first with its summary, then the two groups', async () => {
     const clusters = ATTENTION.clusters.map((c) => ({
       id: c.id,
       name: c.name,
@@ -511,7 +568,7 @@ describe('getting there', () => {
     await input.trigger('keydown', { key: 'ArrowDown' });
     await flushPromises();
     const options = listedOptions();
-    expect(options[0]).toContain('Vitals');
+    expect(options[0]).toContain('Everything');
     expect(options[0]).not.toContain('Pro');
     expect(options[0]).toContain('5 need attention · 30 nodes and servers');
     expect(options[1]).toContain('acme-prod');

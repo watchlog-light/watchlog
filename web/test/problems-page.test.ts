@@ -608,7 +608,7 @@ describe('Has this happened before? (Pro, ADR-279)', () => {
 });
 
 describe('the sidebar: Problems with its open count', () => {
-  it('first in Investigate, the count read without causes', async () => {
+  it('on top after Overview (1.15.0), the count read without causes', async () => {
     const { calls } = mockFetch({
       'GET /api/v1/clusters': { status: 200, body: { clusters: [KIND] } },
       [`GET /api/v1/problems?cluster=${KIND.id}&causes=0`]: {
@@ -622,8 +622,10 @@ describe('the sidebar: Problems with its open count', () => {
       global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
     });
     await flushPromises();
-    const link = w.findAll('nav a').find((a) => a.text().startsWith('Problems'))!;
-    expect(link.attributes('href')).toContain('/problems');
+    const links = w.findAll('nav a');
+    const link = links.find((a) => a.text().startsWith('Problems'))!;
+    expect(links.indexOf(link)).toBe(2);
+    expect(link.attributes('href')).toBe(`/problems?cluster=${KIND.id}`);
     const count = link.get('[data-testid="nav-count"]');
     expect(count.text()).toContain('3');
     expect(count.get('.sr-only').text()).toBe('3 open problems');

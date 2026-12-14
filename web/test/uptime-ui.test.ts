@@ -29,6 +29,7 @@ import { problemLink } from '@/lib/overview';
 import { useAuthStore } from '@/stores/auth';
 import AlertDetailPage from '@/views/AlertDetailPage.vue';
 import AlertsPage from '@/views/AlertsPage.vue';
+import { useClustersStore } from '@/stores/clusters';
 import { useUptimeStore } from '@/stores/uptime';
 import UptimeEditPage from '@/views/UptimeEditPage.vue';
 import UptimeMonitorPage from '@/views/UptimeMonitorPage.vue';
@@ -248,21 +249,56 @@ describe('lib/uptime', () => {
 });
 
 describe('the sidebar', () => {
-  it('offers Uptime beside Vitals where it runs, with the down count; nowhere else', async () => {
-    mockFetch({ 'GET /api/v1/clusters': { status: 200, body: { clusters: [] } } });
+  it('offers Uptime where it runs: after Vitals in Everything, right after Overview in a cluster, with the down count', async () => {
+    const PROD = {
+      id: K8S,
+      name: 'prod',
+      kind: 'kubernetes',
+      status: 'active',
+      nodeCount: 3,
+      agentVersion: 'dev',
+      firstSeenAt: null,
+      lastSeenAt: null,
+      createdAt: '2026-11-01T00:00:00Z',
+      ingestFailure: null,
+    };
+    mockFetch({ 'GET /api/v1/clusters': { status: 200, body: { clusters: [PROD] } } });
     const { router, i18n, pinia } = await createPlugins('/nodes');
+    useAuthStore().user = USER;
     const wrapper = mount(AppSidebar, { global: { plugins: [router, i18n, pinia] } });
+    await flushPromises();
+    // The top's names, without their counts and chips.
+    const top = () => wrapper.findAll('nav > ul > li > a').map((a) => a.get('span').text());
     expect(wrapper.find('[data-testid="nav-uptime"]').exists()).toBe(false);
     useAuthStore().uptime = true;
     await flushPromises();
-    const links = wrapper.findAll('nav a').map((a) => a.attributes('data-testid'));
-    expect(links.slice(0, 2)).toEqual(['nav-all', 'nav-uptime']);
+    // Inside the cluster: right after Overview, the monitors linked to it.
+    expect(top().slice(0, 5)).toEqual(['Vitals', 'Overview', 'Uptime', 'Problems', 'Alerts']);
+    expect(wrapper.get('[data-testid="nav-uptime"]').attributes('href')).toBe(
+      `/uptime?cluster=${K8S}`,
+    );
     expect(wrapper.find('[data-testid="nav-uptime-down"]').exists()).toBe(false);
-    useUptimeStore().set(LIST);
+    useUptimeStore().set({
+      ...LIST,
+      // One more down, linked to nothing: Everything counts it, the cluster doesn't.
+      monitors: [...LIST.monitors, monitor({ id: 'x', state: 'down' })],
+      summary: { ...LIST.summary, downNow: 2 },
+    });
     await flushPromises();
-    expect(wrapper.get('[data-testid="nav-uptime-down"]').text()).toBe('1');
-    await router.push('/uptime/new');
+    const down = wrapper.get('[data-testid="nav-uptime-down"]');
+    expect(down.text()).toBe('1 monitor down1');
+    expect(down.attributes('data-tone')).toBe('crit');
+    expect(down.classes()).toEqual(
+      expect.arrayContaining(['bg-critical/15', 'text-critical-text']),
+    );
+
+    // Everything: after Vitals, every monitor down.
+    await router.push('/uptime/new?scope=all');
+    useClustersStore().selectEverything();
     await flushPromises();
+    expect(top().slice(0, 4)).toEqual(['Vitals', 'Uptime', 'Problems', 'Alerts']);
+    expect(wrapper.get('[data-testid="nav-uptime"]').attributes('href')).toBe('/uptime?scope=all');
+    expect(wrapper.get('[data-testid="nav-uptime-down"]').text()).toBe('2 monitors down2');
     expect(wrapper.get('[data-testid="nav-uptime"]').attributes('aria-current')).toBe('page');
   });
 });
