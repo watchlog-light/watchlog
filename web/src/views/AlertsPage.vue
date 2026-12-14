@@ -46,7 +46,7 @@ const router = useRouter();
 const canManage = useAuthStore().canManage;
 // Uptime's alerts (ADR-290) have no cluster: where Uptime runs, `scope=all` lists them too.
 const auth = useAuthStore();
-const orgWide = computed(() => auth.isCloud || auth.demoMode);
+const orgWide = computed(() => auth.uptime);
 
 const view = computed<View>(() =>
   VIEWS.includes(route.query.view as View) ? (route.query.view as View) : 'firing',

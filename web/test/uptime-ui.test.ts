@@ -248,12 +248,12 @@ describe('lib/uptime', () => {
 });
 
 describe('the sidebar', () => {
-  it('offers Uptime beside Vitals on Cloud and the demo, with the down count; not on Community', async () => {
+  it('offers Uptime beside Vitals where it runs, with the down count; nowhere else', async () => {
     mockFetch({ 'GET /api/v1/clusters': { status: 200, body: { clusters: [] } } });
     const { router, i18n, pinia } = await createPlugins('/nodes');
     const wrapper = mount(AppSidebar, { global: { plugins: [router, i18n, pinia] } });
     expect(wrapper.find('[data-testid="nav-uptime"]').exists()).toBe(false);
-    useAuthStore().demoMode = true;
+    useAuthStore().uptime = true;
     await flushPromises();
     const links = wrapper.findAll('nav a').map((a) => a.attributes('data-testid'));
     expect(links.slice(0, 2)).toEqual(['nav-all', 'nav-uptime']);
@@ -484,7 +484,7 @@ describe('Uptime in alerts and Problems', () => {
     const { router, i18n, pinia } = await createPlugins('/alerts');
     const auth = useAuthStore();
     auth.user = USER;
-    auth.demoMode = true;
+    auth.uptime = true;
     const w = mount(AlertsPage, { global: { plugins: [router, i18n, pinia] } });
     await flushPromises();
     const group = w.get('[data-testid="cluster-group"]');
@@ -502,7 +502,7 @@ describe('Uptime in alerts and Problems', () => {
         body: { alerts: [], nextCursor: null, counts: { ...counts, firing: 0, critical: 0 } },
       },
     });
-    auth.demoMode = false;
+    auth.uptime = false;
     const c = mount(AlertsPage, { global: { plugins: [router, i18n, pinia] } });
     await flushPromises();
     expect(community.calls[0]!.path).toBe('/api/v1/alerts');

@@ -42,6 +42,8 @@ declare module 'vue-router' {
     bare?: boolean;
     /** The org's page, about every cluster and fleet: no `?cluster=` (ADR-226). */
     org?: boolean;
+    /** Uptime's (ADR-290): only where it runs; elsewhere home, or sign-in. */
+    uptime?: boolean;
   }
 }
 
@@ -342,25 +344,25 @@ export const routes: RouteRecordRaw[] = [
         name: 'uptime',
         path: 'uptime',
         component: () => import('@/views/UptimePage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true },
+        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
       },
       {
         name: 'uptime-new',
         path: 'uptime/new',
         component: () => import('@/views/UptimeEditPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true },
+        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
       },
       {
         name: 'uptime-monitor',
         path: 'uptime/:id',
         component: () => import('@/views/UptimeMonitorPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true },
+        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
       },
       {
         name: 'uptime-edit',
         path: 'uptime/:id/edit',
         component: () => import('@/views/UptimeEditPage.vue'),
-        meta: { titleKey: 'nav.uptime', org: true },
+        meta: { titleKey: 'nav.uptime', org: true, uptime: true },
       },
       {
         name: 'node',
@@ -525,6 +527,8 @@ export interface AuthState {
   readonly setupRequired: boolean;
   /** Cloud (ADR-175); absent or false in Community. */
   readonly isCloud?: boolean;
+  /** Uptime runs here (ADR-290): Cloud once switched on, and the demo. */
+  readonly uptime?: boolean;
   /** Cloud: the gate the account must pass first. */
   readonly restriction?: Restriction | null;
   ensureLoaded(): Promise<void>;
@@ -552,6 +556,7 @@ export function installAuthGuard(router: Router, auth: () => AuthState): void {
     }
     if (state.setupRequired) return to.name === 'setup' ? true : { name: 'setup' };
     if (to.meta.cloud && !state.isCloud) return state.user ? { path: '/' } : { name: 'login' };
+    if (to.meta.uptime && !state.uptime) return state.user ? { path: '/' } : { name: 'login' };
     if (to.name === 'setup') return state.user ? { path: '/' } : { name: 'login' };
     if (to.meta.public) {
       return state.user && !(to.meta.anyone && state.isCloud) ? { path: '/' } : true;
