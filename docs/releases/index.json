@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.14.1",
+      "date": "2026-12-14",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Vitals fits your window, and tells you what anything is",
+      "summary": "Vitals' map now fits any window with its card and buttons always in view, and every circle and green dot shows what it is on hover and selects on click, healthy things with their own card. Each cell breathes and beats when fresh data arrives.",
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.14.0",
       "date": "2026-12-14",
       "kind": "feature",
