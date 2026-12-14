@@ -68,7 +68,7 @@ for (const width of [1440, 390]) {
     );
     await signIn(page);
     await withLongTile(page);
-    await page.goto('/all');
+    await page.goto('/vitals?view=list');
     await expect(page.getByTestId('ac-cluster').first()).toBeVisible();
     await expect(page.getByTestId('ac-tile').filter({ hasText: LONG }).first()).toBeVisible();
 

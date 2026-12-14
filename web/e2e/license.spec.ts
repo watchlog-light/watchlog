@@ -108,7 +108,7 @@ for (const width of [1440, 390]) {
     }
     await layoutOk(page, `what changed ${STATE} ${width}`);
     await shot(page, `what-changed-${width}`);
-    await page.goto('/all');
+    await page.goto('/vitals?view=list');
     if (STATE === 'expired') {
       await expect(page.getByTestId('license-ended')).toBeVisible();
     } else {

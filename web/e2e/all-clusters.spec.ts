@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// All clusters and fleets (0.11, ADR-226; 1.9.0) in a real browser, at 1440 and 390 px: Pro with
-// problems (fix this first, across everything, the panels and their tiles, the drawer, the
-// sidebar's list, landing on /all), Pro all healthy, and the upgrade card for Cloud Free and
-// Community. Every width passes the layout checks (no page scroll).
+// Vitals (1.14.0; All clusters and fleets, 0.11, ADR-226; 1.9.0) in a real browser, at 1440 and
+// 390 px. The list: Pro with problems (fix this first, across everything, the panels and their
+// tiles, the drawer, the sidebar's list, landing on /vitals), Pro all healthy, and the upgrade
+// card for Cloud Free and Community. The map at 1440 px: the first problem selected with its card,
+// zoom, and as drawn by the browser no label covers a circle or another label or leaves the map.
+// Every width passes the layout checks (no page scroll).
 // Against a running dashboard and an account of the edition named:
 //   WATCHLOG_E2E_URL=http://localhost:4198 WATCHLOG_E2E_EDITION=pro|healthy|free|community \
 //   WATCHLOG_E2E_EMAIL=… WATCHLOG_E2E_PASSWORD=… pnpm exec playwright test e2e/all-clusters.spec.ts
@@ -35,10 +37,8 @@ for (const width of [1440, 390]) {
       width === 1440 ? { width, height: 1000 } : viewportFor(width).viewport,
     );
     await signIn(page);
-    await page.goto('/all');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'All clusters and fleets' }),
-    ).toBeVisible();
+    await page.goto('/vitals?view=list');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vitals' })).toBeVisible();
 
     if (edition === 'pro') {
       // 1.9.0: what needs you first, everything at a glance, one tile per thing.
@@ -87,14 +87,66 @@ for (const width of [1440, 390]) {
     }
     await shot(page, String(width));
     const problems = await layoutProblems(page);
-    expect(problems, report('/all', width, problems)).toEqual([]);
+    expect(problems, report('/vitals?view=list', width, problems)).toEqual([]);
   });
 }
+
+test(`${edition}: the map at 1440 px`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto('/vitals?view=map');
+  await expect(page.getByTestId('vitals-map')).toBeVisible();
+  if (edition === 'pro') {
+    await expect(page.getByTestId('vitals-card')).toContainText('Fix this first');
+    await expect(page.locator('[data-testid="vitals-thing"][aria-pressed="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('fix-first')).toHaveCount(0);
+  }
+  // As the browser draws it: every label clear of every circle and every other label, and
+  // inside the map; nothing drawn under the card.
+  const clash = await page.getByTestId('vitals-svg').evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const hit = (a: DOMRect, b: DOMRect, pad = 0) =>
+      a.left < b.right - pad &&
+      b.left < a.right - pad &&
+      a.top < b.bottom - pad &&
+      b.top < a.bottom - pad;
+    const texts = [...svg.querySelectorAll('text')].filter((t) => t.textContent?.trim());
+    const circles = [...svg.querySelectorAll('circle')].filter(
+      (c) =>
+        !c.closest('[aria-hidden="true"]') &&
+        !c.classList.contains('opacity-0') &&
+        Number(c.getAttribute('r')) < 40,
+    );
+    const card = document.querySelector('[data-testid="vitals-card"]');
+    const out: string[] = [];
+    for (const [i, t] of texts.entries()) {
+      const r = rect(t);
+      if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
+        out.push(`"${t.textContent}" leaves the map`);
+      // A circle's own texts (a count on its badge) are drawn on it on purpose.
+      for (const u of texts.slice(i + 1))
+        if (u.parentElement !== t.parentElement && hit(r, rect(u), 1))
+          out.push(`"${t.textContent}" covers "${u.textContent}"`);
+      for (const c of circles)
+        if (c.parentElement !== t.parentElement && hit(r, rect(c), 1))
+          out.push(`"${t.textContent}" covers a circle`);
+      if (card && hit(r, rect(card))) out.push(`"${t.textContent}" is under the card`);
+    }
+    return out;
+  });
+  expect(clash).toEqual([]);
+  // Zoom in and fit again.
+  await page.getByTestId('vitals-zoom-in').click();
+  await page.getByTestId('vitals-fit').click();
+  const problems = await layoutProblems(page);
+  expect(problems, report('/vitals?view=map', 1440, problems)).toEqual([]);
+});
 
 test(`${edition}: where signing in lands`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
   await page.goto('/');
-  if (edition === 'pro' || edition === 'healthy') await expect(page).toHaveURL(/\/all$/);
-  else await expect(page).not.toHaveURL(/\/all/);
+  if (edition === 'pro' || edition === 'healthy') await expect(page).toHaveURL(/\/vitals$/);
+  else await expect(page).not.toHaveURL(/\/vitals/);
 });

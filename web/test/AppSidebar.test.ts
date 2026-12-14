@@ -22,7 +22,7 @@ describe('AppSidebar', () => {
     // All clusters and fleets first (ADR-226), with its "Pro" label; then the cluster's pages.
     // Network (ADR-233) carries its "Pro" label where it isn't on (Community without a key).
     expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual([
-      'All clusters and fleetsPro',
+      'VitalsPro',
       ...navFor('kubernetes').map(
         (i) => i18n.global.t(i.titleKey) + (i.feature === 'network' ? 'Pro' : ''),
       ),

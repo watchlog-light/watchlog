@@ -24,7 +24,7 @@ import { arrangeClusters } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { installLandingRule, routes } from '@/router';
 import { useAuthStore } from '@/stores/auth';
-import AllClustersPage from '@/views/AllClustersPage.vue';
+import AllClustersPage from '@/views/VitalsPage.vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { mockFetch, USER, type Routes } from './fetch-mock';
 import { createPlugins, listedOptions } from './helpers';
@@ -185,11 +185,14 @@ async function open(
   edition: Edition,
   routes: Routes,
   role: 'owner' | 'admin' | 'viewer' = 'owner',
+  view: 'map' | 'list' = 'list',
 ) {
   const { calls } = mockFetch(routes);
   const plugins = await createPlugins(path);
   const auth = useAuthStore();
   auth.user = { ...USER, role };
+  // Vitals (1.14.0): these tests are of the List, the page as it was; the map has its own.
+  localStorage.setItem(`watchlog.vitals.view.${USER.id}`, view);
   auth.cloud = edition === 'community' ? null : CONFIG;
   const w = mount(AllClustersPage, {
     global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
@@ -265,11 +268,11 @@ const CHART = {
 describe('the page', () => {
   it('fix this first, across everything, the panels, then these, What changed', async () => {
     const s = boardData();
-    const { w } = await open('/all', 'pro', {
+    const { w } = await open('/vitals', 'pro', {
       [get()]: { status: 200, body: s },
       [chartPath(s)]: { status: 200, body: CHART },
     });
-    expect(w.get('[data-testid="ac-title"]').text()).toBe('All clusters and fleets');
+    expect(w.get('[data-testid="ac-title"]').text()).toBe('Vitals');
     const fix = w.get('[data-testid="fix-first"]');
     expect(fix.text()).toContain('Fix this first');
     expect(fix.text()).toContain('payments-api is crash-looping');
@@ -294,7 +297,7 @@ describe('the page', () => {
 
   it('a row: problems, the healthy ones, then "All workloads"; a row with nothing is left out', async () => {
     const s = boardData();
-    const { w } = await open('/all', 'pro', {
+    const { w } = await open('/vitals', 'pro', {
       [get()]: { status: 200, body: s },
       [chartPath(s)]: { status: 200, body: CHART },
     });
@@ -320,7 +323,7 @@ describe('the page', () => {
 
   it('every badge is a neutral pill: no coloured background, only the icon has colour', async () => {
     const s = boardData();
-    const { w } = await open('/all', 'pro', {
+    const { w } = await open('/vitals', 'pro', {
       [get()]: { status: 200, body: s },
       [chartPath(s)]: { status: 200, body: CHART },
     });
@@ -353,7 +356,7 @@ describe('the page', () => {
 
   it('no problem: "Everything is running", the counts and a card per cluster', async () => {
     const s = { ...HEALTHY, totals: { alerts: 0, problems: 0, critical: 0, warning: 0 } };
-    const { w } = await open('/all', 'pro', { [get()]: { status: 200, body: s } });
+    const { w } = await open('/vitals', 'pro', { [get()]: { status: 200, body: s } });
     expect(w.find('[data-testid="fix-first"]').exists()).toBe(false);
     const card = w.get('[data-testid="ac-healthy"]');
     expect(card.text()).toContain('Everything is running. Nothing needs you.');
@@ -366,9 +369,10 @@ describe('the page', () => {
 
   it('loading: skeletons', async () => {
     mockFetch({ [get()]: { status: 200, body: HEALTHY } });
-    const plugins = await createPlugins('/all');
+    const plugins = await createPlugins('/vitals');
     useAuthStore().user = USER;
     useAuthStore().cloud = CONFIG;
+    localStorage.setItem(`watchlog.vitals.view.${USER.id}`, 'list');
     const w = mount(AllClustersPage, {
       global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
     });
@@ -379,7 +383,7 @@ describe('the page', () => {
   });
 
   it('the range is in the URL and the request: 1h, 6h, 24h', async () => {
-    const { w, plugins, calls } = await open('/all', 'pro', {
+    const { w, plugins, calls } = await open('/vitals', 'pro', {
       [get()]: { status: 200, body: HEALTHY },
       [get(3600)]: { status: 200, body: HEALTHY },
     });
@@ -395,7 +399,7 @@ describe('the page', () => {
   });
 
   it('Cloud Free: the example, blurred and hidden, under the card with the price', async () => {
-    const { w } = await open('/all', 'free', {
+    const { w } = await open('/vitals', 'free', {
       [get()]: {
         status: 403,
         body: { type: 'urn:watchlog:problem:pro-feature', title: 'Forbidden', status: 403 },
@@ -430,7 +434,7 @@ describe('the page', () => {
   });
 
   it('Community: the card without asking anything, "Try WatchLog Cloud" and the demo', async () => {
-    const { w, calls } = await open('/all', 'community', {});
+    const { w, calls } = await open('/vitals', 'community', {});
     expect(calls).toEqual([]);
     const card = w.get('[data-testid="ac-upgrade"]');
     expect(card.get('[data-testid="ac-up-cloud"]').text()).toBe('Try WatchLog Cloud');
@@ -447,9 +451,10 @@ describe('getting there', () => {
       'GET /api/v1/clusters': { status: 200, body: { clusters: [] } },
       [get()]: { status: 200, body: ATTENTION },
     });
-    const plugins = await createPlugins('/all');
+    const plugins = await createPlugins('/vitals');
     useAuthStore().user = USER;
     useAuthStore().cloud = CONFIG;
+    localStorage.setItem(`watchlog.vitals.view.${USER.id}`, 'list');
     const w = mount(AppSidebar, {
       global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
     });
@@ -457,7 +462,7 @@ describe('getting there', () => {
     await flushPromises();
     const first = w.get('[data-testid="nav-all"]');
     // A Pro org sees the plain name (ADR-227).
-    expect(first.text()).toBe('All clusters and fleets');
+    expect(first.text()).toBe('Vitals');
     expect(first.attributes('aria-current')).toBe('page');
     const envs = w.findAll('[data-testid="nav-env"]');
     expect(envs.map((e) => e.text())).toEqual([
@@ -490,9 +495,10 @@ describe('getting there', () => {
       'GET /api/v1/clusters': { status: 200, body: { clusters } },
       [get()]: { status: 200, body: ATTENTION },
     });
-    const plugins = await createPlugins('/all');
+    const plugins = await createPlugins('/vitals');
     useAuthStore().user = USER;
     useAuthStore().cloud = CONFIG;
+    localStorage.setItem(`watchlog.vitals.view.${USER.id}`, 'list');
     const w = mount(ClusterSwitcher, {
       props: { collapsed: false },
       global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
@@ -505,7 +511,7 @@ describe('getting there', () => {
     await input.trigger('keydown', { key: 'ArrowDown' });
     await flushPromises();
     const options = listedOptions();
-    expect(options[0]).toContain('All clusters and fleets');
+    expect(options[0]).toContain('Vitals');
     expect(options[0]).not.toContain('Pro');
     expect(options[0]).toContain('5 need attention · 30 nodes and servers');
     expect(options[1]).toContain('acme-prod');
@@ -532,7 +538,7 @@ describe('getting there', () => {
       expect(await land('/login', 2)).toBe('all-clusters');
       expect(await land(null, 3)).toBe('all-clusters');
       // A link's query comes along.
-      expect((await arrive('/demo', 3, true, '/?range=3600')).fullPath).toBe('/all?range=3600');
+      expect((await arrive('/demo', 3, true, '/?range=3600')).fullPath).toBe('/vitals?range=3600');
     });
     it('one cluster, Free, Community, or a click inside the app: Overview as today', async () => {
       expect(await land('/login', 1)).toBe('overview');

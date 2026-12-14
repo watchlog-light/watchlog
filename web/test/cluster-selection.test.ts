@@ -118,7 +118,7 @@ describe('the selected cluster', () => {
     await flushPromises();
     const labels = () => w.findAll('nav a').map((a) => a.text());
     expect(labels()).toEqual([
-      'All clusters and fleetsPro',
+      'VitalsPro',
       'Overview',
       'Servers',
       'Workloads',
@@ -138,7 +138,7 @@ describe('the selected cluster', () => {
     store.select(KIND.id);
     await flushPromises();
     expect(labels()).toEqual([
-      'All clusters and fleetsPro',
+      'VitalsPro',
       'Overview',
       'Nodes',
       'Workloads',

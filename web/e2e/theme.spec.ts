@@ -219,7 +219,11 @@ async function pages(api: APIRequestContext): Promise<{ name: string; path: stri
       });
     }
   }
-  list.push({ name: 'alerts', path: '/alerts' }, { name: 'all-clusters', path: '/all' });
+  list.push(
+    { name: 'alerts', path: '/alerts' },
+    { name: 'all-clusters', path: '/vitals?view=list' },
+    { name: 'vitals-map', path: '/vitals?view=map' },
+  );
   return list;
 }
 
