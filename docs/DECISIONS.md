@@ -2877,6 +2877,11 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Backups:** nightly `pg_dump`, a weekly `pg_basebackup` (WAL archiving needs a physical base to replay onto), the WAL archived by PostgreSQL and shipped every 15 minutes, billing's SQLite (`VACUUM INTO`), a snapshot of each VictoriaMetrics tier, and `org_deletions` when it changes. Encryption as decided, in a throwaway container without network; the MAC goes in a second object beside each file. Retention by the time in each key (30 days for dumps, 14 for base backups and WAL, 7 for snapshots; the newest three of each kind always stay).
   - **Restore:** the monthly test restores the newest backups into a scratch project and checks every table's row count against the dump, a metric at each snapshot's time against the live tier, billing's integrity, and that the orgs deleted after the dump are marked due again. Re-applying deletions marks each such org due, so the worker's own deletion runs again (series in both tiers, token hashes, accounts, a new record), rather than repeating its steps by hand.
   - **Monitoring:** the agent sends to the backend on the Compose network and reports every container on the host (it has no per-project filter); the external uptime checks watch the cloud and ingest hosts.
+- Amended by ADR-290 (1.15.0, the owner's call of 2026-12-14): `status.watchlog.io` becomes
+  WatchLog's own status page, built with Uptime, served through Cloudflare's cache with
+  `stale-if-error`, with a banner that turns to "Status unknown" when its snapshot is old. The
+  owner keeps one private external check that alerts only them, and makes the DNS change
+  after looking at the page under a test path.
 
 ## ADR-181: The Cloud security baseline
 
@@ -5922,8 +5927,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Date: 2026-12-14 · Status: accepted (the owner's brief for 1.15.0, 2026-12-14; approved with
   answers the same day). Re-scopes SPEC §2.5's synthetic-monitoring line for WatchLog Cloud;
   amends ADR-222's "a probe from outside" alternative (it still holds for the certificates the
-  agents read); adds a second fetcher of users' addresses to ADR-181. ADR-180's
-  `status.watchlog.io` is unchanged: WatchLog's own status page stays on the external service.
+  agents read); adds a second fetcher of users' addresses to ADR-181. Amends ADR-180's
+  `status.watchlog.io`: WatchLog's own status page moves onto this feature (the amendment of
+  2026-12-14, night, below; at first it stayed on the external service).
 - Context: People who used the old product began with uptime checks right after signing up. A
   check needs no agent, so a new account sees value in a minute. With the agent installed,
   WatchLog can also say why an address is down, which no uptime-only tool can. SPEC §2.5 lists
@@ -6328,3 +6334,83 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Storage:** no daily table; days and percentages come from incidents and gaps. Samples
     are scoped by the organisation's id as their `cluster_id`. The work route exists only in
     Cloud (the demo has no prober); the results route takes the prober's token or a cluster's.
+- Amended 2026-12-14 (night), the owner's review of slice 1:
+  - **Every protocol, not only TCP.** The firewall's rules name no protocol, so they drop ICMP
+    and UDP as they drop TCP; the guard and the VM proof now show it. Beside a TCP connect to
+    each port, the guard sends UDP (a DNS query, to 53 and 123) and ICMP (one echo request,
+    busybox's ping pinned by digest) to every address on its list. Each kind of probe has a
+    control that must answer from a public address (1.1.1.1 or 9.9.9.9; with IPv6,
+    2606:4700:4700::1111 or 2620:fe::fe), so a probe that can't see answers fails the guard
+    instead of passing it.
+  - **IPv6 for real.** The production server has IPv6 (a global /64, a static default route,
+    forwarding already on for Docker). When the server has an IPv6 route,
+    `setup.sh` gives the prober's network the unique-local subnet `fd57:a7c4:1d3e::/64`, which
+    Docker NATs out of the server's address. The firewall's "no IPv6" rule is replaced:
+    - forwarded IPv6 goes only to global unicast (`2000::/3`), and not to `2001::/23`,
+      `2001:db8::/32`, `2002::/16` or `3fff::/20`. So no unique-local address (`fd00:ec2::254`,
+      the IPv6 metadata address, included), no link-local, multicast, mapped or NAT64 one;
+    - forwarded traffic leaves only by the uplink (the interfaces the default routes use, read
+      at install), so no other Docker network can be reached, whatever its addresses, global
+      IPv6 included;
+    - the input hook still drops everything from the bridge but IPv6 neighbour discovery
+      (solicitations and advertisements, hop limit 255). Without it the prober can't reach its
+      gateway.
+
+    The guard adds the host's IPv6 addresses, the bridge's link-local one, other containers'
+    IPv6 addresses and `fd00:ec2::254`, plus an IPv6 control. The Mac that runs the VM test has
+    no IPv6 internet, so the VM's is a stand-in: a namespace behind the VM's IPv6 route, holding
+    2606:4700:4700::1111, with unique-local and 6to4 addresses beyond it. The guard checks the
+    real one on the server.
+
+  - **DNS: two resolvers, neither of them the server's.**
+    - The checks look names up with the engine's own resolver. It asks only
+      `WATCHLOG_PROBER_RESOLVERS` (public `ip:port` only; by default 1.1.1.1, 8.8.8.8 and
+      9.9.9.9) over the internet, with every name fully qualified, so no search domain is
+      added. Go's resolver reads the container's `/etc/hosts` first; that file holds only
+      `localhost` and the container's own one-label name. Names without a dot, `localhost`,
+      `.internal`, `.local`, `.home.arpa` and numeric names are refused before any lookup.
+      Every answer is checked, so a public name that resolves to an internal address is refused.
+    - The prober's own connection to the backend uses Docker's 127.0.0.11. That resolver knows
+      only the containers on the prober's network, and asks 1.1.1.1 and 9.9.9.9 for the rest.
+    - The kit's CI checks that the prober has no `extra_hosts`, `dns_search` or `network_mode`.
+    - The prober gains two commands:
+      - `watchlog-prober check TARGET`: one check under the Cloud rules, printed as JSON;
+      - `watchlog-prober selftest`: no network; a stub resolver answers public-looking names
+        with internal addresses, and it adds internal names, IP literals and refused ports.
+        Each must be refused before any connection, and a public answer must reach the dial.
+    - The guard looks up every container's name and Cloud's service names on the prober's
+      network (each must be unknown) and runs the selftest.
+  - **The guard fails closed** on an answer, a probe that didn't run or returned fewer lines
+    than it was given, a control that didn't answer while TCP to the internet did, or a
+    selftest failure. Only "no internet at all" (exit 2) leaves the prober running: it can
+    reach nothing then, the backend included.
+  - **The status pages (slice 3), the owner's changes.** They replace answer 2 above ("stays
+    external, no private external check"), the line "WatchLog's own status page stays on the
+    external service", the logo line and "This page may be out of date". They amend ADR-180's
+    `status.watchlog.io`:
+    - **Host:**
+      - customers' pages are at `https://status.watchlog.io/<slug>`;
+      - the root, `https://status.watchlog.io/`, is WatchLog's own status page, built with this
+        feature;
+      - the host is one config value.
+    - **Isolation:**
+      - the status host sets no cookies;
+      - Cloud's session cookies stay host-only (no `Domain`), so they are never sent to it;
+      - a strict Content-Security-Policy with no inline script: the page's one script is a
+        file.
+    - **Content:**
+      - logos are re-encoded on the server to PNG or WebP at fixed sizes; no SVG, and the
+        uploaded bytes are never served;
+      - names are plain text with a length limit;
+      - every page has a "Report this page" link to `abuse@watchlog.io`;
+      - the admin panel has a take-down switch;
+      - reserved slugs come from a deny-list.
+    - **Honest when the server is down:**
+      - pages are served through Cloudflare's cache with `stale-if-error`;
+      - each page carries its snapshot's time, and a small external script compares it with
+        the visitor's clock. When the snapshot is more than a few minutes old, the banner says
+        "Status unknown since HH:MM. We can't reach our monitoring right now." and the
+        "operational" claims are greyed out;
+      - the owner keeps one private external check that alerts only them.
+    - **DNS:** `status.watchlog.io` isn't touched. Once the page is live under a test path and
+      the owner has looked at it, the exact Cloudflare change goes to the owner, who makes it.
