@@ -5811,7 +5811,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 ## ADR-288: Vitals, a living map of everything you run; its replay built but not shipped
 
 - Date: 2026-12-14 · Status: accepted (owner's decisions on Vitals, 2026-12-14); renames the
-  page of ADR-247, which stays as the list
+  page of ADR-226 and ADR-272, whose page stays as the list
 - Context: One WatchLog holds many clusters and fleets, and the page that shows them all was a
   list of tiles. The owner asked for one picture of everything you run, where the problem to fix
   first and where its cause starts can be seen at a glance, without losing the list. A replay
