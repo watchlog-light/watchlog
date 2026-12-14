@@ -20,9 +20,10 @@ describe('PHP-FPM', () => {
     const { t, te } = createAppI18n().global;
     expect(te('integrations.php-fpm.panels.summary')).toBe(true);
     expect(t('integrations.php-fpm.missing.overview')).toContain('pm.status_path');
-    expect(t('integrations.reasons.phpfpm_max_children', { times: 3, queue: 4 })).toContain(
-      'busy 3 times',
-    );
+    // `count` picks the form, as reasonLine sets it from `times`.
+    expect(
+      t('integrations.reasons.phpfpm_max_children', { times: 3, queue: 4, count: 2 }),
+    ).toContain('busy 3 times');
     expect(t('metricNames.php-fpm_listen_queue')).toBe('PHP-FPM requests waiting');
   });
 });

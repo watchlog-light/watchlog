@@ -178,6 +178,48 @@ describe('Vitals', () => {
     expect(card.get('[data-testid="vitals-card-chips"]').text()).toContain('because');
   });
 
+  it("a possible cause: the alert page's headline, then the cause in its own words", async () => {
+    // The demo once read "traefik/traefik: has no server up: Traefik answers 1 requests a
+    // second itself with 503": a step's fact behind its object's name, and no singular.
+    const possible: OverviewProblem = {
+      ...DETAIL,
+      causeState: 'possible',
+      likelyCause: null,
+      causeChain: null,
+      causeHeadline: { code: 'possible', facts: { name: 'traefik/traefik', n: 1 } },
+      possibleCauses: [
+        {
+          rule: 'application_finding',
+          code: 'application_finding',
+          facts: {},
+          since: null,
+          where: {
+            code: 'no_server_up',
+            facts: { backend: null, service: 'shop-api-80@kubernetes', answered: 1 },
+            name: 'traefik/traefik',
+            kind: 'application',
+          },
+        },
+      ],
+    } as unknown as OverviewProblem;
+    const { w } = await open({
+      [all]: { status: 200, body: DATA },
+      [problemsOf(FIRST.places[0]!.cluster.id)]: {
+        status: 200,
+        body: { problems: { items: [possible] } },
+      },
+    });
+    const card = w.get('[data-testid="vitals-card"]');
+    expect(card.get('[data-testid="vitals-card-sentence"]').text()).toBe(
+      'Nothing proves one cause for traefik/traefik. This one could explain it.',
+    );
+    expect(card.find('[data-testid="vitals-card-key"]').exists()).toBe(false);
+    expect(card.get('[data-testid="vitals-card-possible"]').text()).toBe(
+      'traefik/traefik · Traefik answers 1 request a second itself with 503: a service it routes to has no server up.',
+    );
+    expect(card.find('[data-testid="vitals-card-chips"]').exists()).toBe(false);
+  });
+
   it("a problem's circle selects it: the card follows", async () => {
     const { w } = await open();
     const second = w

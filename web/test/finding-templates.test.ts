@@ -133,6 +133,31 @@ describe('finding sentences', () => {
     });
   }
 
+  it('says one of a count as one, whichever fact counts', () => {
+    const say = (code: string, facts: Facts) => {
+      const r = { severity: 'warning', code, facts } as ApplicationReason;
+      const { key, values } = reasonLine(r, cluster, (iso) => iso, NOW);
+      return i18n.t(key, values as Record<string, unknown>);
+    };
+    expect(say('no_server_up', { backend: null, answered: 1 })).toMatch(
+      /^Traefik answers 1 request a second itself with 503 "no available server": /,
+    );
+    expect(say('no_server_up', { backend: 'shop/api', answered: 12.5 })).toMatch(
+      /^shop\/api has no server up, so Traefik answers 12.5 requests a second itself/,
+    );
+    expect(say('phpfpm_queue', { queue: 1 })).toBe('1 request is waiting for a free worker.');
+    expect(say('phpfpm_queue', { queue: 4 })).toBe('4 requests are waiting for a free worker.');
+    expect(say('certificate_expiring', { host: 'shop.example.com', days: 1 })).toBe(
+      'The certificate for shop.example.com expires in 1 day.',
+    );
+    expect(say('clients_rejected', { n: 1 })).toBe(
+      '1 connection was refused in the last 15 minutes: maxclients is reached.',
+    );
+    expect(say('phpfpm_max_children', { times: 1, queue: 3 })).toMatch(
+      /^Every worker was busy once in the last 10 minutes \(pm.max_children reached\); requests waiting: 3\./,
+    );
+  });
+
   it('says since when in the reader time, and how long ago', () => {
     const r = {
       severity: 'critical',

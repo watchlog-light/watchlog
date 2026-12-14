@@ -315,6 +315,7 @@ const STEPS: [string, Facts][] = [
   ['slow_collscan', { perMin: 290, ns: 'shop.events' }],
   ['sends_collscan', { ns: 'shop.events' }],
   ['no_server_up', { backend: 'shop/api', service: 'shop-api-80@kubernetes', answered: 12.5 }],
+  ['no_server_up_unknown', { backend: null, service: 'shop-api-80@kubernetes', answered: 1 }],
   ['backend_no_server', { how: 'down' }],
   ['group_no_members', { group: 'audit', lag: 12000, perMin: 1200 }],
   ['group_member_ended', { how: 'OOMKilled' }],
@@ -647,6 +648,26 @@ describe('cause sentences', () => {
     expect(
       say(stepLine({ code: 'scheduling_cpu', facts: { n: 2, nodes: 3, requestCores: 0.25 } })),
     ).toBe('It requests 250m CPU, more than 2 of the 3 nodes have free.');
+    // One of a count reads as one: the node, the request, the lookup (the demo once read
+    // "Traefik answers 1 requests a second").
+    expect(
+      say(stepLine({ code: 'scheduling_cpu', facts: { n: 1, nodes: 1, requestCores: 0.25 } })),
+    ).toBe('It requests 250m CPU, more than the only node has free.');
+    expect(say(stepLine({ code: 'scheduling_cordoned', facts: { n: 1, nodes: 3 } }))).toBe(
+      'Cordoned: 1 of the 3 nodes take no new pods.',
+    );
+    expect(
+      say(stepLine({ code: 'no_server_up', facts: { backend: 'shop/api', answered: 1 } })),
+    ).toBe('shop/api has no server up, so Traefik answers 1 request a second itself with 503.');
+    expect(say(stepLine({ code: 'no_server_up', facts: { backend: null, answered: 2.5 } }))).toBe(
+      'Traefik answers 2.5 requests a second itself with 503: a service it routes to has no server up.',
+    );
+    expect(say(stepLine({ code: 'nxdomain', facts: { perMinute: 1 } }))).toBe(
+      'Its lookups get NXDOMAIN (no such name) once a minute.',
+    );
+    expect(say(stepLine({ code: 'nxdomain', facts: { perMinute: 0.5 } }))).toBe(
+      'Its lookups get NXDOMAIN (no such name) 0.5 times a minute.',
+    );
   });
 
   it('renders the rules across the map in their words', () => {
