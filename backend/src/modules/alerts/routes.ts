@@ -440,7 +440,8 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           severity: Type.Optional(Severity),
           /**
            * `all`: also the organisation's own alerts, Uptime's (ADR-290), whose cluster id is
-           * empty. Without it, only the clusters' alerts, as before.
+           * empty; with `clusterId`, those of the monitors linked to that cluster (served from
+           * it or checked from it, 1.15.0). Without it, only the clusters' alerts, as before.
            */
           scope: Type.Optional(Type.Union([Type.Literal('clusters'), Type.Literal('all')])),
           /** Only alerts held back while their cluster or node is not reporting (ADR-094). */
@@ -454,9 +455,19 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
     async (request, reply) => {
       const orgId = request.user!.org.id;
       const { view = 'firing', clusterId, ruleId, severity, cursor, scope } = request.query;
-      let q = alertsQuery(orgId);
-      if (clusterId) q = q.where('s.cluster_id', '=', clusterId);
-      else if (scope !== 'all') q = q.where('s.cluster_id', 'is not', null);
+      // The alerts in view, for the list and its counts alike (`at`: the table's alias).
+      const inView = (at: string) => {
+        const cluster = sql.ref(`${at}cluster_id`);
+        if (!clusterId)
+          return scope === 'all' ? sql<boolean>`true` : sql<boolean>`${cluster} is not null`;
+        if (scope !== 'all') return sql<boolean>`${cluster} = ${clusterId}`;
+        // A cluster's own, and its linked monitors' (an Uptime alert names its monitor).
+        return sql<boolean>`(${cluster} = ${clusterId} or (${cluster} is null and ${sql.ref(`${at}labels`)}->>'monitor_id' in (
+          select m.id::text from uptime_monitors m
+          where m.org_id = ${orgId}
+            and (m.checker_cluster_id = ${clusterId} or m.served_by->>'clusterId' = ${clusterId}))))`;
+      };
+      let q = alertsQuery(orgId).where(inView('s.'));
       if (ruleId) q = q.where('s.rule_id', '=', ruleId);
       if (severity) q = q.where('s.severity', '=', severity);
 
@@ -496,7 +507,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         }
       }
 
-      let cq = db
+      const cq = db
         .selectFrom('alert_states')
         .select([
           (eb) =>
@@ -549,8 +560,8 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
               )
               .as('quiet'),
         ])
-        .where('org_id', '=', orgId);
-      if (clusterId) cq = cq.where('cluster_id', '=', clusterId);
+        .where('org_id', '=', orgId)
+        .where(inView(''));
       const counts = await cq.executeTakeFirstOrThrow();
       return {
         alerts: await (async () => {

@@ -13,7 +13,7 @@ import type { ClusterScope, QuerySeries, VictoriaQueryClient } from '../../lib/v
 import { requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { alertingStatus } from '../alerts/status.js';
-import { CLUSTER_STALE_MS, clusterForOrg } from '../clusters/service.js';
+import { CLUSTER_STALE_MS, clusterForOrg, clustersForOrg } from '../clusters/service.js';
 import { ingestFailures } from '../ingest/errors.js';
 import {
   containerResources,
@@ -31,7 +31,8 @@ import { sparkStep } from './step.js';
 import { groupEvents } from './events.js';
 import { FAILING, dockerProblem } from './docker-problems.js';
 import { stoppedWithHost } from '../docker/host-restart.js';
-import type { Problems } from './problems.js';
+import { mergeProblems, type Problems } from './problems.js';
+import { unlinkedUptimeProblems } from '../uptime/problems.js';
 import {
   addCauses,
   agentRows,
@@ -41,7 +42,7 @@ import {
   serverProblemInput,
   type Instant,
 } from './problems-input.js';
-import { ClusterProblemsSchema, OverviewSchema } from './schemas.js';
+import { ClusterProblemsSchema, OrgProblemsSchema, OverviewSchema } from './schemas.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { wantsCause, type CausesService } from '../causes/likely.js';
 import type { ClusterRef } from '../causes/resolve.js';
@@ -303,6 +304,55 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       if (causes && wantsCause(request) && request.query.causes !== '0')
         await addCauses(app, request, causes, ref, problems.items);
       return { cluster: ref, problems };
+    },
+  );
+
+  app.get(
+    '/problems/all',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary:
+          "Every cluster's and fleet's open problems and every down monitor's: the Everything scope's Problems",
+        description:
+          "The Everything scope (1.15.0): each cluster's and fleet's list as GET /problems gives it, in one list, worst first, each item with its `clusterId`; a down Uptime monitor once (in its first cluster's list), and the down monitors linked to no cluster without one. Causes as in GET /problems, per cluster; `causes=0` works none out (the sidebar's count).",
+        tags: ['overview'],
+        querystring: Type.Object({
+          causes: Type.Optional(
+            Type.Union([Type.Literal('0'), Type.Literal('1')], {
+              description: "1 (the default): each problem's probable cause; 0: none",
+            }),
+          ),
+        }),
+        response: { 200: OrgProblemsSchema, 401: ProblemSchema },
+      },
+    },
+    async (request) => {
+      const orgId = request.user!.org.id;
+      const now = Date.now();
+      const { rows, scopeOf } = await clustersForOrg(db, orgId);
+      const withCauses = !!causes && wantsCause(request) && request.query.causes !== '0';
+      const lists = await Promise.all(
+        rows.map(async (c) => {
+          const ref: ClusterRef = {
+            id: c.id,
+            name: c.name,
+            kind: c.kind === 'server' ? 'server' : 'kubernetes',
+          };
+          const problems = await clusterProblems(
+            db,
+            instantOne(scopeOf(c.id)!),
+            { ...ref, orgId },
+            now,
+          );
+          if (withCauses) await addCauses(app, request, causes!, ref, problems.items);
+          return { ref, clusterId: c.id, problems };
+        }),
+      );
+      const problems = await mergeProblems(lists, (seen) =>
+        unlinkedUptimeProblems(db, orgId, now, seen),
+      );
+      return { clusters: lists.map((l) => l.ref), problems };
     },
   );
 

@@ -7584,6 +7584,11 @@
                                 "type": "string",
                                 "format": "uuid",
                                 "description": "A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster"
+                              },
+                              "clusterId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none"
                               }
                             }
                           }
@@ -15691,6 +15696,11 @@
                             "type": "string",
                             "format": "uuid",
                             "description": "A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster"
+                          },
+                          "clusterId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none"
                           },
                           "id": { "type": "string" },
                           "alerts": {

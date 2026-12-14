@@ -4,7 +4,9 @@
 //   - in a cluster's or fleet's Problems when it is linked to something there or checked from
 //     there, worded as its alert is and explained as that thing would be (the Why);
 //   - on "All clusters and fleets" and Vitals (`/overview/all`), every one of them, with the
-//     clusters it belongs to.
+//     clusters it belongs to;
+//   - in the Everything scope's Problems (GET /problems/all), each once: in its first linked
+//     cluster's list, or on its own when it is linked to none (`unlinkedUptimeProblems`).
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { alertText } from '../alerts/text.js';
@@ -74,33 +76,56 @@ export async function uptimeProblems(
   const rows = await firingDown(db, orgId, cluster.id);
   return Promise.all(
     rows.map(async (r) => {
-      const text = alertText({
-        ruleKey: UPTIME_DOWN,
-        ruleName: r.rule_name,
-        labels: r.labels as Record<string, string>,
-        details: r.details as Record<string, unknown>,
-        cluster: { name: cluster.name },
-        now,
-      });
       const link = servedByOf(r.served_by);
       const job = link && link.clusterId === cluster.id ? await whyJob(db, link) : null;
-      return {
-        id: `alert:${r.alert_id}`,
-        source: 'alert',
-        severity: 'critical',
-        type: 'other',
-        title: text.title,
-        why: text.why || null,
-        since: (r.fired_at ?? r.started_at).toISOString(),
-        alertId: r.alert_id,
-        object: null,
-        related: 0,
-        ruleKey: UPTIME_DOWN,
-        monitorId: r.id,
-        causeSubject: job?.subject ?? null,
-      } satisfies Problem;
+      return downProblem(r, cluster.name, now, job?.subject ?? null);
     }),
   );
+}
+
+/**
+ * The down monitors that no cluster's Problems lists (`seen`: the monitors already there), for
+ * the Everything scope's Problems. Their alerts have no cluster, so no cause is worked out.
+ */
+export async function unlinkedUptimeProblems(
+  db: Database,
+  orgId: string,
+  now: number,
+  seen: ReadonlySet<string>,
+): Promise<Problem[]> {
+  const rows = await firingDown(db, orgId);
+  return rows.filter((r) => !seen.has(r.id)).map((r) => downProblem(r, 'Uptime', now, null));
+}
+
+function downProblem(
+  r: Awaited<ReturnType<typeof firingDown>>[number],
+  clusterName: string,
+  now: number,
+  causeSubject: Problem['causeSubject'],
+): Problem {
+  const text = alertText({
+    ruleKey: UPTIME_DOWN,
+    ruleName: r.rule_name,
+    labels: r.labels as Record<string, string>,
+    details: r.details as Record<string, unknown>,
+    cluster: { name: clusterName },
+    now,
+  });
+  return {
+    id: `alert:${r.alert_id}`,
+    source: 'alert',
+    severity: 'critical',
+    type: 'other',
+    title: text.title,
+    why: text.why || null,
+    since: (r.fired_at ?? r.started_at).toISOString(),
+    alertId: r.alert_id,
+    object: null,
+    related: 0,
+    ruleKey: UPTIME_DOWN,
+    monitorId: r.id,
+    causeSubject,
+  };
 }
 
 export interface ClusterRef {

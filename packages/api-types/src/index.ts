@@ -250,6 +250,8 @@ export type LikelyCause = NonNullable<AlertDetail['likelyCause']>;
 export type PossibleCause = NonNullable<OverviewProblem['possibleCauses']>[number];
 /** One cluster's or fleet's open problems with their causes, for the Problems page (ADR-278). */
 export type ClusterProblems = JsonBody<Responses<'/api/v1/problems', 'get'>[200]>;
+/** The Everything scope's Problems (1.15.0): every cluster's and every down monitor's. */
+export type OrgProblems = JsonBody<Responses<'/api/v1/problems/all', 'get'>[200]>;
 /** Which likely causes came back in the last 30 days (Pro, ADR-279); Cloud Free gets only a count. */
 export type CauseHistoryAnswer = JsonBody<Responses<'/api/v1/cause-history', 'get'>[200]>;
 // Right-sizing hints (ADR-168).
