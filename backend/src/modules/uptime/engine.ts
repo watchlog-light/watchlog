@@ -230,7 +230,10 @@ export class UptimeEngine {
     });
   }
 
-  /** Every Cloud monitor to check, in orgs that aren't suspended or being deleted. */
+  /**
+   * Every Cloud monitor to check, in orgs that aren't suspended or being deleted, on hosts
+   * whose owner didn't ask WatchLog to stop (the jobs then pause those monitors as "blocked").
+   */
   async cloudWork(): Promise<{ version: string; monitors: WorkItem[]; trials: WorkItem[] }> {
     const rows = await this.db
       .selectFrom('uptime_monitors as m')
@@ -240,6 +243,15 @@ export class UptimeEngine {
       .where('m.paused_at', 'is', null)
       .where('o.suspended_at', 'is', null)
       .where('o.deletion_requested_at', 'is', null)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('uptime_blocked_hosts as b')
+              .select('b.host')
+              .whereRef('b.host', '=', 'm.host'),
+          ),
+        ),
+      )
       .orderBy('m.id')
       .execute();
     const monitors = rows.map(workItem);

@@ -5,7 +5,8 @@
 //     read from VictoriaMetrics into uptime_hours (the usual range and the slow state use them);
 //   - retention: hours 14 days; incidents and gaps by plan (Free 90 days, Pro 13 months);
 //   - a downgrade: the monitors beyond Free's 5 and the intervals under 5 minutes, named to the
-//     Owners by email before the grace ends (ADR-177), then paused and lengthened.
+//     Owners by email before the grace ends (ADR-177), then paused and lengthened;
+//   - a host whose owner asked WatchLog to stop: its Cloud monitors paused ("blocked").
 import type { Database } from '../../db/index.js';
 import { deliver, render } from '../../lib/mail.js';
 import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js';
@@ -36,9 +37,82 @@ export interface UptimeJobDeps {
 }
 
 export async function runUptimeJobs(deps: UptimeJobDeps, nowMs: number): Promise<void> {
+  await pauseBlocked(deps, nowMs);
   await rollupHours(deps, nowMs);
   await applyRetention(deps, nowMs);
   if (deps.entitlements) await runDowngrades(deps, nowMs);
+}
+
+/**
+ * Pauses monitors (the ones still running among ids): their open gaps and incidents end, a
+ * "paused" gap starts. In the caller's transaction.
+ */
+async function pauseMonitors(
+  tx: Database,
+  orgId: string,
+  ids: string[],
+  reason: 'plan' | 'blocked',
+  now: Date,
+): Promise<void> {
+  if (!ids.length) return;
+  const paused = await tx
+    .updateTable('uptime_monitors')
+    .set({ paused_at: now, pause_reason: reason })
+    .where('org_id', '=', orgId)
+    .where('id', 'in', ids)
+    .where('paused_at', 'is', null)
+    .returning('id')
+    .execute();
+  const pausedIds = paused.map((m) => m.id);
+  if (!pausedIds.length) return;
+  await tx
+    .updateTable('uptime_gaps')
+    .set({ ended_at: now })
+    .where('monitor_id', 'in', pausedIds)
+    .where('ended_at', 'is', null)
+    .execute();
+  await tx
+    .insertInto('uptime_gaps')
+    .values(
+      pausedIds.map((id) => ({
+        id: newId(),
+        org_id: orgId,
+        monitor_id: id,
+        reason: 'paused',
+        started_at: now,
+      })),
+    )
+    .execute();
+  await tx
+    .updateTable('uptime_incidents')
+    .set({ ended_at: now })
+    .where('monitor_id', 'in', pausedIds)
+    .where('ended_at', 'is', null)
+    .execute();
+}
+
+/**
+ * A host whose owner asked WatchLog to stop (uptime_blocked_hosts): its Cloud monitors pause
+ * with the reason "blocked", which a person can't resume. The prober already stopped: the
+ * work list leaves blocked hosts out (UptimeEngine.cloudWork).
+ */
+export async function pauseBlocked(deps: UptimeJobDeps, nowMs: number): Promise<number> {
+  const { systemDb, log } = deps;
+  const rows = await systemDb
+    .selectFrom('uptime_monitors as m')
+    .innerJoin('uptime_blocked_hosts as b', 'b.host', 'm.host')
+    .select(['m.id', 'm.org_id'])
+    .where('m.checker', '=', 'cloud')
+    .where('m.paused_at', 'is', null)
+    .execute();
+  const byOrg = new Map<string, string[]>();
+  for (const r of rows) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r.id]);
+  const now = new Date(nowMs);
+  for (const [orgId, ids] of byOrg) {
+    await systemDb.transaction().execute((tx) => pauseMonitors(tx, orgId, ids, 'blocked', now));
+    log.info({ orgId, paused: ids.length }, 'uptime: monitors of a blocked host paused');
+  }
+  return rows.length;
 }
 
 const PHIS = ['0.25', '0.5', '0.75', '0.9'] as const;
@@ -265,39 +339,7 @@ export async function runDowngrades(deps: UptimeJobDeps, nowMs: number): Promise
     }
     // The grace is over: pause the newest beyond the limit, lengthen the short intervals.
     await systemDb.transaction().execute(async (tx) => {
-      if (ids.length) {
-        await tx
-          .updateTable('uptime_monitors')
-          .set({ paused_at: now, pause_reason: 'plan' })
-          .where('org_id', '=', orgId)
-          .where('id', 'in', ids)
-          .where('paused_at', 'is', null)
-          .execute();
-        await tx
-          .updateTable('uptime_gaps')
-          .set({ ended_at: now })
-          .where('monitor_id', 'in', ids)
-          .where('ended_at', 'is', null)
-          .execute();
-        await tx
-          .insertInto('uptime_gaps')
-          .values(
-            ids.map((id) => ({
-              id: newId(),
-              org_id: orgId,
-              monitor_id: id,
-              reason: 'paused',
-              started_at: now,
-            })),
-          )
-          .execute();
-        await tx
-          .updateTable('uptime_incidents')
-          .set({ ended_at: now })
-          .where('monitor_id', 'in', ids)
-          .where('ended_at', 'is', null)
-          .execute();
-      }
+      await pauseMonitors(tx, orgId, ids, 'plan', now);
       if (lengthen.length) {
         await tx
           .updateTable('uptime_monitors')
