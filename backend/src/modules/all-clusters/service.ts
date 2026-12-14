@@ -1130,8 +1130,8 @@ async function firingAlertsOf(db: Database, clusterIds: string[]): Promise<Alert
   }));
 }
 
-/** The last resolved problem's title, as its alert names it. */
-function resolvedTitle(
+/** The last resolved problem's title, as its alert names it (and each episode's, in the replay). */
+export function resolvedTitle(
   r: {
     rule_key: string | null;
     name: string;

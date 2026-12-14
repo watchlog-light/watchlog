@@ -20164,6 +20164,150 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/overview/all/replay': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Vitals' replay: the last 24 hours of problems, from the alerts' history
+     * @description Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.
+     */
+    get: {
+      parameters: {
+        query?: {
+          kind?: 'all' | 'kubernetes' | 'server';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /** Format: date-time */
+              from: string;
+              /** Format: date-time */
+              to: string;
+              /** @description The newest first */
+              episodes: {
+                /** Format: uuid */
+                alertId: string;
+                cluster: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                  kind: 'kubernetes' | 'server';
+                };
+                /** @description What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap */
+                subjects: {
+                  kind:
+                    | 'node'
+                    | 'server'
+                    | 'application'
+                    | 'workload'
+                    | 'unit'
+                    | 'group'
+                    | 'container'
+                    | 'job'
+                    | 'device'
+                    | 'certificate';
+                  name: string;
+                  namespace: string | null;
+                  id: string | null;
+                  type: string | null;
+                  cluster: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  };
+                }[];
+                severity: 'critical' | 'warning';
+                /** @description As the live problem row words it */
+                title: string;
+                /** Format: date-time */
+                from: string;
+                /** @description When it resolved; null while it is still firing */
+                to: string | null;
+              }[];
+              /** @description There were more than the answer holds (1000) */
+              truncated: boolean;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/alerts/{id}/anomaly': {
     parameters: {
       query?: never;

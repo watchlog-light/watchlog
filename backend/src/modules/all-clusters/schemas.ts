@@ -268,3 +268,26 @@ export const AllClustersSchema = Type.Object({
     ),
   }),
 });
+
+/** One alert's episode in the last 24 hours (Vitals' replay, 1.14.0). */
+const Episode = Type.Object({
+  alertId: Type.String({ format: 'uuid' }),
+  cluster: ClusterRef,
+  subjects: Type.Array(Subject, {
+    description:
+      "What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap",
+  }),
+  severity: Severity,
+  title: Type.String({ description: 'As the live problem row words it' }),
+  from: DateTime,
+  to: Type.Union([DateTime, Type.Null()], {
+    description: 'When it resolved; null while it is still firing',
+  }),
+});
+
+export const AllClustersReplaySchema = Type.Object({
+  from: DateTime,
+  to: DateTime,
+  episodes: Type.Array(Episode, { description: 'The newest first' }),
+  truncated: Type.Boolean({ description: 'There were more than the answer holds (1000)' }),
+});

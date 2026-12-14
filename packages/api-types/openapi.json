@@ -60580,6 +60580,366 @@
         }
       }
     },
+    "/api/v1/overview/all/replay": {
+      "get": {
+        "summary": "Vitals' replay: the last 24 hours of problems, from the alerts' history",
+        "tags": ["overview", "public"],
+        "description": "Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["all"]
+                },
+                {
+                  "type": "string",
+                  "enum": ["kubernetes"]
+                },
+                {
+                  "type": "string",
+                  "enum": ["server"]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["from", "to", "episodes", "truncated"],
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "episodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "alertId",
+                          "cluster",
+                          "subjects",
+                          "severity",
+                          "title",
+                          "from",
+                          "to"
+                        ],
+                        "properties": {
+                          "alertId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "cluster": {
+                            "type": "object",
+                            "required": ["id", "name", "kind"],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["kubernetes"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["server"]
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "subjects": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "name", "namespace", "id", "type", "cluster"],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": ["node"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["server"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["application"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["workload"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["unit"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["group"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["container"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["job"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["device"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["certificate"]
+                                    }
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "namespace": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cluster": {
+                                  "type": "object",
+                                  "required": ["id", "name", "kind"],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["kubernetes"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["server"]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "description": "Something with its own page in the dashboard"
+                            },
+                            "description": "What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap"
+                          },
+                          "severity": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["critical"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["warning"]
+                              }
+                            ]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "As the live problem row words it"
+                          },
+                          "from": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When it resolved; null while it is still firing"
+                          }
+                        }
+                      },
+                      "description": "The newest first"
+                    },
+                    "truncated": {
+                      "type": "boolean",
+                      "description": "There were more than the answer holds (1000)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts/{id}/anomaly": {
       "get": {
         "summary": "An anomaly alert's series and its usual band",

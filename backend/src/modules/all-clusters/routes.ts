@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// GET /overview/all (ADR-226): every cluster and fleet of the org on one page. Pro only,
-// through the shared gate: Cloud orgs without `pro_features` get 403 `pro-feature`; Community
-// answers 404, as if the route weren't there (as What changed, ADR-202).
+// GET /overview/all (ADR-226): every cluster and fleet of the org on one page, and (1.14.0)
+// GET /overview/all/replay: its problems' last 24 hours for Vitals' replay. Pro only, through
+// the shared gate: Cloud orgs without `pro_features` get 403 `pro-feature`; Community answers
+// 404, as if the route weren't there (as What changed, ADR-202).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import type { Config } from '../../config.js';
@@ -14,7 +15,8 @@ import { ProblemSchema } from '../auth/schemas.js';
 import { causeReader, causeSummary, wantsCause, type CausesService } from '../causes/likely.js';
 import { proAccess, sendProRefusal } from '../license/pro.js';
 import { maxRangeOf } from './gate.js';
-import { AllClustersSchema } from './schemas.js';
+import { buildReplay } from './replay.js';
+import { AllClustersReplaySchema, AllClustersSchema } from './schemas.js';
 import { buildSummary, filterKind, RANGES, type Kind } from './service.js';
 
 export const allClustersRoutes: FastifyPluginAsyncTypebox<{
@@ -94,6 +96,41 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
       });
       const answer = filterKind(summary, kind);
       return answer;
+    },
+  );
+
+  app.get(
+    '/overview/all/replay',
+    {
+      preHandler: requireUser(),
+      schema: {
+        summary: "Vitals' replay: the last 24 hours of problems, from the alerts' history",
+        description:
+          "Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+        tags: ['overview', PUBLIC_TAG],
+        querystring: Type.Object({
+          kind: Type.Optional(
+            Type.Union([Type.Literal('all'), Type.Literal('kubernetes'), Type.Literal('server')]),
+          ),
+        }),
+        response: {
+          200: AllClustersReplaySchema,
+          401: ProblemSchema,
+          403: ProblemSchema,
+          404: ProblemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const orgId = request.user!.org.id;
+      const access = await proAccess(config, app.license, orgId, app.entitlements);
+      if (!access.ok) return sendProRefusal(reply, access, 'All clusters and fleets');
+      return buildReplay({
+        db,
+        orgId,
+        kind: (request.query.kind ?? 'all') as Kind,
+        nowMs: now(),
+      });
     },
   );
 };
