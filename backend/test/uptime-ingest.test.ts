@@ -21,7 +21,12 @@ const CLOUD: Partial<Config> = {
     supportEmail: 'support@watchlog.io',
     sampleUrl: 'https://demo.watchlog.io',
   },
-  uptime: { proberToken: PROBER_TOKEN, previousProberToken: OLD_PROBER_TOKEN, deny: [] },
+  uptime: {
+    enabled: true,
+    proberToken: PROBER_TOKEN,
+    previousProberToken: OLD_PROBER_TOKEN,
+    deny: [],
+  },
 };
 const offline = (async () => new Response('offline', { status: 599 })) as typeof fetch;
 const resolve: Resolver = async () => [{ address: '93.184.216.34', family: 4 }];

@@ -5,7 +5,7 @@
 // roles and API tokens, checks from the org's own collector (1.15 or later), pause and resume,
 // changing a target, deleting, and trials.
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Config } from '../src/config.js';
+import { loadConfig, uptimeOn, type Config } from '../src/config.js';
 import type { Resolver } from '../src/lib/egress.js';
 import { newId } from '../src/lib/ids.js';
 import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
@@ -20,7 +20,7 @@ const CLOUD: Partial<Config> = {
     supportEmail: 'support@watchlog.io',
     sampleUrl: 'https://demo.watchlog.io',
   },
-  uptime: { proberToken: PROBER_TOKEN, deny: ['34.120.0.0/24'] },
+  uptime: { enabled: true, proberToken: PROBER_TOKEN, deny: ['34.120.0.0/24'] },
 };
 const offline = (async () => new Response('offline', { status: 599 })) as typeof fetch;
 
@@ -85,6 +85,62 @@ const http = (target: string, extra: object = {}) => ({
 });
 
 describe('Uptime API (ADR-290)', () => {
+  it('is off in Cloud until WATCHLOG_UPTIME=on: no routes, no prober, and /setup says so', async () => {
+    const base = {
+      DATABASE_URL: 'postgres://u@h/db',
+      WATCHLOG_SECRET_KEY: Buffer.alloc(32, 1).toString('base64'),
+    };
+    expect(loadConfig(base).uptime.enabled).toBe(false);
+    expect(
+      uptimeOn({ edition: 'cloud', demoMode: false, uptime: { enabled: false, deny: [] } }),
+    ).toBe(false);
+    expect(
+      uptimeOn({ edition: 'cloud', demoMode: false, uptime: { enabled: true, deny: [] } }),
+    ).toBe(true);
+    // The demo has it through its flag; Community never, whatever the variable says.
+    expect(
+      uptimeOn({ edition: 'community', demoMode: true, uptime: { enabled: false, deny: [] } }),
+    ).toBe(true);
+    expect(
+      uptimeOn({ edition: 'community', demoMode: false, uptime: { enabled: true, deny: [] } }),
+    ).toBe(false);
+
+    ctx = await createTestContext(
+      { ...CLOUD, uptime: { ...CLOUD.uptime!, enabled: false } },
+      {
+        fetch: offline,
+        resolve,
+      },
+    );
+    const o = await signup(ctx, `off-${Date.now()}@acme.example`);
+    await o.verify();
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/setup' })).json().uptime).toBe(
+      false,
+    );
+    for (const [method, url] of [
+      ['GET', '/uptime/monitors'],
+      ['POST', '/uptime/monitors'],
+      ['POST', '/uptime/trials'],
+      ['GET', '/uptime/served-by?host=shop.example.org'],
+    ] as const) {
+      const r = await o.call(method, url, method === 'POST' ? http('shop.example.org') : undefined);
+      expect(r.statusCode, `${method} ${url}`).toBe(404);
+    }
+    const work = await ctx.app.inject({
+      method: 'GET',
+      url: '/ingest/v1/uptime/work',
+      headers: { authorization: `Bearer ${PROBER_TOKEN}` },
+    });
+    expect(work.statusCode).toBe(404);
+    await closeTestContext(ctx);
+
+    // Switched on, the same Cloud has it.
+    ctx = await createTestContext(CLOUD, { fetch: offline, resolve });
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/setup' })).json().uptime).toBe(
+      true,
+    );
+  });
+
   it('needs a verified email before the first monitor', async () => {
     ctx = await createTestContext(CLOUD, { fetch: offline, resolve });
     const o = await signup(ctx, `new-${Date.now()}@acme.example`);

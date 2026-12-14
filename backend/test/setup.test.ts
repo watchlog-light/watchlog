@@ -32,6 +32,7 @@ describe('first-run setup', () => {
       demoMcpToken: null,
       smtp: false,
       demoMaxRangeS: null,
+      uptime: false,
     });
   });
 
@@ -89,6 +90,7 @@ describe('first-run setup', () => {
       demoMcpToken: null,
       smtp: false,
       demoMaxRangeS: null,
+      uptime: false,
     });
   });
 
