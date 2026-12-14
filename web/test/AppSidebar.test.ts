@@ -92,10 +92,9 @@ describe('AppSidebar', () => {
       'NetworkPro',
       'What changedPro',
     ]);
-    // Info tone, like the page's own chip; never the primary colour.
-    expect(chips[0]!.classes()).toEqual(
-      expect.arrayContaining(['text-info-text', 'border-info/50']),
-    );
+    // The Pro colour, like every Pro badge (ADR-287); never blue.
+    expect(chips[0]!.classes()).toEqual(expect.arrayContaining(['text-pro-text', 'border-pro/50']));
+    expect(chips[0]!.classes().some((c) => c.includes('info'))).toBe(false);
 
     // Collapsed: no room for the chip, so the tooltip says it.
     await wrapper.get('[data-testid="sidebar-toggle"]').trigger('click');

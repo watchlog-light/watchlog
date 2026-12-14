@@ -352,6 +352,11 @@ describe('GET /alerts/:id/chart', () => {
           { ...podLabels(p), container: 'main' },
           () => 2 ** 24,
         ),
+        ...gen(
+          'watchlog_container_memory_limit_bytes',
+          { ...podLabels(p), container: 'main' },
+          () => 2 ** 25,
+        ),
       ]),
     ]);
     const id = await alertOf('k8s.pod.crashloop', kube, {
@@ -415,7 +420,11 @@ describe('GET /alerts/:id/chart', () => {
     expect(ticks.length).toBeGreaterThanOrEqual(6);
     expect(ticks.length).toBeLessThanOrEqual(8);
     expect(ticks.every((t) => t >= sec(-36))).toBe(true);
+    // Memory and CPU per container, with the limit line (ADR-287): the web shows one of them
+    // only when the likely cause is about it.
     expect(panel(c, 'memory').unit).toBe('bytes');
+    expect(panel(c, 'memory').thresholds).toEqual([{ kind: 'limit', value: 2 ** 25 }]);
+    expect(panel(c, 'cpu').thresholds).toEqual([]);
     expect(c.markers.map((m: { kind: string }) => m.kind)).toEqual([
       'started',
       'fired',
@@ -604,6 +613,7 @@ describe('GET /alerts/:id/chart', () => {
       ...gen('watchlog_container_restarts_total', c0, (m) => Math.max(0, Math.floor(m + 10))),
       ...gen('watchlog_container_cpu_seconds_total', c0, (m) => m + 70),
       ...gen('watchlog_container_memory_working_set_bytes', c0, () => 2 ** 26),
+      ...gen('watchlog_container_cpu_limit_cores', c0, () => 0.5),
     ]);
     const id = await alertOf('docker.container.restarts', docker, {
       labels: { node: 'db-01', container: 'web' },
@@ -614,11 +624,12 @@ describe('GET /alerts/:id/chart', () => {
     const strip = panel(c, 'state');
     expect(strip.rows.map((r) => r.name)).toEqual(['web']);
     expect(states(strip, 'web')).toEqual(['running:ok', 'failed:critical', 'running:ok']);
+    expect(panel(c, 'cpu').thresholds).toEqual([{ kind: 'limit', value: 0.5 }]);
     // A restart a minute from -10.
     expect(strip.rows[0]!.ticks!.length).toBeGreaterThanOrEqual(8);
   });
 
-  it('a failed service: the strip of its unit only, with its restarts (ADR-286)', async () => {
+  it('a failed service: the strip of its unit, then its CPU and memory with their limits', async () => {
     const u = { host: 'web-01', unit: 'invoices.service' };
     await write(docker, [
       ...gen('watchlog_service_state', { ...u, state: 'active', sub: 'running' }, (m) =>
@@ -636,13 +647,19 @@ describe('GET /alerts/:id/chart', () => {
       ...gen('watchlog_service_restarts_total', u, (m) =>
         m < -23 ? 0 : m < -22 ? 1 : m < -21 ? 2 : 3,
       ),
+      ...gen('watchlog_service_memory_working_set_bytes', u, (m) => (m < -20 ? 2 ** 27 : null)),
+      ...gen('watchlog_service_memory_limit_bytes', u, () => 2 ** 28),
+      ...gen('watchlog_service_memory_limit_bytes', { ...u, unit: 'other.service' }, () => 1),
     ]);
     const id = await alertOf('server.unit.failed', docker, {
       labels: { node: 'web-01', unit: 'invoices.service' },
       started: -20,
     });
     const c = await chart(id);
-    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state']);
+    // The web shows memory or CPU only when the likely cause is about it (ADR-287).
+    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state', 'cpu', 'memory']);
+    expect(panel(c, 'memory').thresholds).toEqual([{ kind: 'limit', value: 2 ** 28 }]);
+    expect(panel(c, 'memory').lines).toHaveLength(1);
     const strip = panel(c, 'state');
     expect(strip.rows.map((r) => r.name)).toEqual(['invoices.service']);
     expect(states(strip, 'invoices.service')).toEqual(['running:ok', 'failed:critical']);
@@ -651,15 +668,24 @@ describe('GET /alerts/:id/chart', () => {
 
   it('a process group with no process left: running, then failed', async () => {
     const g = { host: 'web-01', unit: 'php8.2-fpm.service', group: 'pool www' };
-    await write(
-      docker,
-      gen('watchlog_process_group_instances', g, (m) => (m < -15 ? 2 : 0)),
-    );
+    await write(docker, [
+      ...gen('watchlog_process_group_instances', g, (m) => (m < -15 ? 2 : 0)),
+      ...gen('watchlog_process_group_memory_rss_bytes', g, (m) => (m < -15 ? 2 ** 26 : null)),
+      // A process group has no limit of its own: its unit's applies.
+      ...gen(
+        'watchlog_service_memory_limit_bytes',
+        { host: 'web-01', unit: 'php8.2-fpm.service' },
+        () => 2 ** 29,
+      ),
+    ]);
     const id = await alertOf('server.process.gone', docker, {
       labels: { node: 'web-01', unit: 'php8.2-fpm.service', group: 'pool www' },
       started: -15,
     });
-    const strip = panel(await chart(id), 'state');
+    const c = await chart(id);
+    expect(c.panels.map((p: Panel) => p.id)).toEqual(['state', 'cpu', 'memory']);
+    expect(panel(c, 'memory').thresholds).toEqual([{ kind: 'limit', value: 2 ** 29 }]);
+    const strip = panel(c, 'state');
     expect(strip.rows.map((r) => r.name)).toEqual(['pool www']);
     expect(states(strip, 'pool www')).toEqual(['running:ok', 'failed:critical']);
   });

@@ -4,6 +4,8 @@
 // GET /api/v1/cause-history through the real app: Pro gets the causes, Cloud Free only the
 // count, self-hosted without `pro` the feature gate's 404, for a Kubernetes cluster and a
 // server fleet alike.
+import { readFileSync } from 'node:fs';
+import { sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../../../backend/src/config.js';
 import type { Database } from '../../../backend/src/db/index.js';
@@ -216,6 +218,71 @@ describe('the cause key', () => {
     });
     expect(causeKey(l, { node: 'web-1', unit: 'nginx.service' }).name).toBe('nginx.service');
     expect(causeKey(l).key).toBe('cpu_throttled||');
+  });
+
+  it('names a pod by its workload, so every rollout of it is one cause (ADR-287)', () => {
+    const pod = (name: string) =>
+      readLikely(likely('oom_limit', { name, limit: '256Mi' }, `pod:shop/${name}`))!;
+    const labels = (name: string) => ({ namespace: 'shop', workload: 'payments', pod: name });
+    const a = causeKey(pod('payments-5db46d547d-wmdc7'), labels('payments-5db46d547d-wmdc7'));
+    const b = causeKey(pod('payments-7f9c8b6d4-x2k9q'), labels('payments-7f9c8b6d4-x2k9q'));
+    expect(a).toEqual({ key: 'oom_limit|payments|', name: 'payments' });
+    expect(b.key).toBe(a.key);
+    // A name that isn't the alert's pod (a container, a service, the workload itself) stays.
+    expect(causeKey(pod('sidecar'), labels('payments-5db46d547d-wmdc7')).name).toBe('sidecar');
+    expect(causeKey(pod('payments-1'), { pod: 'payments-1' }).name).toBe('payments-1');
+  });
+
+  it('re-keys the rows kept by a pod name, where their alert names its workload', async () => {
+    ctx = await createTestContext();
+    const db = ctx.db;
+    const a = await org(db, 'A');
+    const k = await insertCluster(db, a, 'prod', 'kubernetes');
+    const r = await rule(db, a);
+    const podName = 'payments-5db46d547d-wmdc7';
+    const kept = await alert(
+      db,
+      a,
+      k.id,
+      r,
+      resolvedDaysAgo(likely('oom_limit', { name: podName }, `pod:shop/${podName}`), 2, {
+        namespace: 'shop',
+        workload: 'payments',
+        pod: podName,
+      }),
+    );
+    const row = (alertId: string, name: string, target = '') => ({
+      alert_id: alertId,
+      org_id: a,
+      cluster_id: k.id,
+      rule: 'connection_refused',
+      code: 'connection_refused',
+      cause_key: `connection_refused|${name}|${target}`,
+      subject: `pod:shop/${name}`,
+      name,
+      headline: JSON.stringify({ code: 'connection_refused', facts: { name, target } }),
+      facts: '{}',
+      started_at: new Date(NOW - 3 * DAY),
+      resolved_at: new Date(NOW - 2 * DAY),
+    });
+    await db
+      .insertInto('cause_history' as never)
+      .values([row(kept, podName, 'api'), row(newId(), 'gone-7d9f8c-abcde')] as never)
+      .execute();
+    const up = readFileSync(
+      new URL('../migrations/1798600000000_cause-history-workloads.sql', import.meta.url),
+      'utf8',
+    ).split('-- Down Migration')[0]!;
+    await sql.raw(up).execute(db);
+    const rows = await history(db);
+    expect(rows.find((x) => x.alert_id === kept)).toMatchObject({
+      name: 'payments',
+      cause_key: 'connection_refused|payments|api',
+    });
+    // Its alert is gone: the row keeps its key until it ages out.
+    expect(rows.find((x) => x.alert_id !== kept)!.cause_key).toBe(
+      'connection_refused|gone-7d9f8c-abcde|',
+    );
   });
 
   it('reads a stored cause defensively', () => {

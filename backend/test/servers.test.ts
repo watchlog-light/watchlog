@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { serverCause } from '../src/modules/servers/cause.js';
 import { insertRule } from './support/alerts.js';
+import { mcpClient } from './support/mcp.js';
 import { crashLoopSince } from '../src/modules/servers/routes.js';
 import {
   assembleWorkloads,
@@ -587,6 +588,138 @@ describe('Server fleet routes', () => {
       `/clusters/${cluster.id}/servers/${HOST}/workloads/service:pm2-app.service`,
     );
     expect(parent.json().related.map((w: { id: string }) => w.id)).toEqual(['process:api']);
+  });
+
+  it('a server alert whose service or process group is gone: no clear cause, never a 500 (ADR-287)', async () => {
+    await seed();
+    const orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
+    const alertOn = async (rule: string, labels: Record<string, string>) => {
+      const ruleId = await insertRule(ctx.db, orgId, { rule_key: rule, name: rule });
+      const id = newId();
+      const at = new Date(Date.now() - 10 * 60_000);
+      await ctx.db
+        .insertInto('alert_states')
+        .values({
+          id,
+          org_id: orgId,
+          rule_id: ruleId,
+          cluster_id: cluster.id,
+          fingerprint: `${rule}:${JSON.stringify(labels)}`,
+          state: 'firing',
+          severity: 'critical',
+          labels: JSON.stringify(labels),
+          started_at: at,
+          fired_at: at,
+        })
+        .execute();
+      return id;
+    };
+    // Neither is in the server's inventory any more.
+    const unit = await alertOn('server.unit.failed', { node: HOST, unit: 'gone.service' });
+    const group = await alertOn('server.process.crashloop', {
+      node: HOST,
+      group: 'gone-worker',
+      unit: 'pm2-app.service',
+    });
+    for (const [id, name] of [
+      [unit, 'gone.service'],
+      [group, 'gone-worker'],
+    ] as const) {
+      const res = await api(`/causes?cluster=${cluster.id}&subject=alert:${id}`);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({
+        state: 'none',
+        headline: { code: 'none_gone', facts: { name, host: HOST } },
+        causes: [],
+        checks: [{ topic: 'self', result: 'not_run', code: 'self_gone', facts: { name } }],
+      });
+    }
+    // Problems lists them with no clear cause, and the page answers.
+    const problems = await api(`/problems?cluster=${cluster.id}`);
+    expect(problems.statusCode, problems.body).toBe(200);
+    const row = problems
+      .json()
+      .problems.items.find((p: { alertId?: string }) => p.alertId === unit);
+    expect(row).toMatchObject({ causeState: 'none', causeHeadline: { code: 'none_gone' } });
+    // MCP: explain_alert says the same.
+    const mcp = await mcpClient(ctx, cookie);
+    try {
+      const e = await mcp.call('explain_alert', { alertId: unit });
+      expect(e.isError).toBe(false);
+      expect(JSON.stringify(e.data)).toContain('none_gone');
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  it('an alert whose pod, container or application is gone: no clear cause, never a 500 (ADR-287)', async () => {
+    await seed();
+    const orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
+    const alertOn = async (clusterId: string, rule: string, labels: Record<string, string>) => {
+      const ruleId = await insertRule(ctx.db, orgId, { rule_key: rule, name: rule });
+      const id = newId();
+      const at = new Date(Date.now() - 10 * 60_000);
+      await ctx.db
+        .insertInto('alert_states')
+        .values({
+          id,
+          org_id: orgId,
+          rule_id: ruleId,
+          cluster_id: clusterId,
+          fingerprint: `${rule}:${JSON.stringify(labels)}`,
+          state: 'resolved',
+          severity: 'critical',
+          labels: JSON.stringify(labels),
+          started_at: at,
+          fired_at: at,
+          resolved_at: new Date(at.getTime() + 60_000),
+        })
+        .execute();
+      return [clusterId, id] as const;
+    };
+    const gone = [
+      await alertOn(kube, 'k8s.pod.crashloop', {
+        namespace: 'shop',
+        pod: 'payments-5db46d547d-wmdc7',
+        workload: 'payments',
+        workload_kind: 'Deployment',
+      }),
+      await alertOn(cluster.id, 'docker.container.restarts', { node: HOST, container: 'gone-web' }),
+      await alertOn(kube, 'app.redis.down', { service: newId(), service_type: 'redis' }),
+    ];
+    for (const [clusterId, id] of gone) {
+      const res = await api(`/causes?cluster=${clusterId}&subject=alert:${id}`);
+      expect(res.statusCode, res.body).toBe(200);
+      const a = res.json();
+      expect(a.state).toBe('none');
+      expect(a.causes).toEqual([]);
+      expect(
+        a.checks.map((c: { topic: string; code: string }) => `${c.topic}:${c.code}`),
+        `${clusterId === kube ? 'kube' : 'fleet'} ${a.object?.kind}`,
+      ).toContain('self:self_gone');
+    }
+    // Asked by name, an object that isn't there is a 404 (as the API says), never a 500.
+    for (const subject of ['pod:shop/payments-5db46d547d-wmdc7', 'container:app-1/gone-web']) {
+      const c = subject.startsWith('pod') ? kube : cluster.id;
+      expect((await api(`/causes?cluster=${c}&subject=${subject}`)).statusCode).toBe(404);
+    }
+    // MCP: explain_problem answers the alert with no clear cause, and the name with a plain miss.
+    const mcp = await mcpClient(ctx, cookie);
+    try {
+      for (const [clusterId, id] of gone) {
+        const e = await mcp.call('explain_problem', { cluster: clusterId, subject: `alert:${id}` });
+        expect(e.isError, e.text).toBe(false);
+        expect(e.data).toMatchObject({ state: 'none' });
+      }
+      const miss = await mcp.call('explain_problem', {
+        cluster: kube,
+        subject: 'pod:shop/payments-5db46d547d-wmdc7',
+      });
+      expect(miss.isError).toBe(true);
+      expect(miss.text).toContain('finds nothing');
+    } finally {
+      await mcp.close();
+    }
   });
 
   it('answers 404 and 400 where it should', async () => {

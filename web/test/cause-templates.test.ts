@@ -26,6 +26,7 @@ const HEADLINES: [string, Facts][] = [
   ['none_no_changes', { name: 'web', n: 6, minutes: 60 }],
   ['none_found', { name: 'crasher', n: 4, found: 3 }],
   ['none_flows_off', { name: 'frontend' }],
+  ['none_gone', { name: 'invoices.service', host: 'web-01' }],
   ['possible', { name: 'checkout', n: 2 }],
   // Slice 2: the rules on the object itself (facts as rules/*.ts send them, measured live).
   ['oom_limit', { name: 'causes-e2e-hog-1', limitBytes: 50331648, n: 16 }],

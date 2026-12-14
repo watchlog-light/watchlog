@@ -74,6 +74,7 @@ describe('tokens.css', () => {
         !name.startsWith('--page-') &&
         !name.startsWith('--wc-') &&
         !name.includes('cause-') &&
+        !name.startsWith('--pro') &&
         !(name in TEXT_TOKENS_DARK),
     );
     expect(Object.fromEntries(colourTokens)).toEqual(SPEC_TOKENS);
@@ -210,6 +211,22 @@ describe.each([
   ];
   it.each(LARGE)('%s is at least 3 on surface-1', (token) => {
     expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Pro (ADR-287): the brand's green, the same as links, and readable on the panels.
+describe.each([
+  ['dark', dark],
+  ['light', light],
+])('the Pro tokens in %s', (_theme, t) => {
+  it('are the primary and link colours, not info', () => {
+    expect(t.get('--pro')).toBe(t.get('--primary'));
+    expect(t.get('--pro-text')).toBe(t.get('--link'));
+    expect(t.get('--pro')).not.toBe(t.get('--info'));
+  });
+  it('the badge text reads at 4.5 on the page and the panels', () => {
+    for (const bg of ['--bg', '--surface-1'])
+      expect(contrast(t.get('--pro-text')!, t.get(bg)!), bg).toBeGreaterThanOrEqual(4.5);
   });
 });
 

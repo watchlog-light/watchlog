@@ -517,14 +517,39 @@ describe('Has this happened before? (Pro, ADR-279)', () => {
             times: [at(20), at(9), at(1)],
             open: false,
           },
+          // A pod's cause: the row is its workload's, the headline still names the pod.
+          {
+            key: 'oom_limit|payments-worker|',
+            rule: 'oom_limit',
+            code: 'oom_limit',
+            facts: { limitBytes: 268435456 },
+            headline: {
+              code: 'oom_limit_restarts',
+              facts: { n: 2, name: 'payments-worker-5db46d547d-wmdc7', limitBytes: 268435456 },
+            },
+            subject: 'alert:01a273cc-23e5-775d-af78-a8584c688db9',
+            name: 'payments-worker',
+            count: 2,
+            lastAt: at(2),
+            times: [at(5), at(2)],
+            open: true,
+          },
         ],
       },
     });
     expect(w.get('[data-testid="cause-history"]').attributes('data-state')).toBe('pro');
     const rows = w.findAll('[data-testid="cause-history-row"]');
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
     expect(rows[0]!.attributes('data-rule')).toBe('oom_limit');
-    expect(rows[0]!.text()).toContain('shop-worker-1 · OOM-killed at its 256 MiB memory limit');
+    // In the Problems rows' words (ADR-287): the cause's sentence, a pod by its workload.
+    expect(rows[0]!.get('[data-testid="cause-history-sentence"]').text()).toBe(
+      'shop-worker-1 was OOM-killed when it reached its 256 MiB memory limit.',
+    );
+    expect(rows[1]!.get('[data-testid="cause-history-sentence"]').text()).toBe(
+      'payments-worker is OOM-killed when it reaches its 256 MiB memory limit; it restarted 2 times in the last hour.',
+    );
+    expect(rows[1]!.text()).not.toContain('5db46d547d');
+    expect(rows[1]!.get('[data-testid="cause-history-count"]').text()).toContain('open now');
     expect(rows[0]!.get('[data-testid="cause-history-count"]').text()).toMatch(
       /^3 times in the last 30 days · last at .+$/,
     );

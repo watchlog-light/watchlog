@@ -5,10 +5,11 @@
 import { mount } from '@vue/test-utils';
 import type { AlertChartPanel, Causes } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
+import AlertChart from '@/components/alerts/AlertChart.vue';
 import StateStrip from '@/components/alerts/StateStrip.vue';
 import { createAppI18n } from '@/i18n';
 import { stripMarks } from '@/lib/cause-chain';
-import { say } from '@/lib/causes';
+import { causeUsage, say } from '@/lib/causes';
 import {
   placeSegments,
   stripAxis,
@@ -165,6 +166,81 @@ describe('StateStrip', () => {
       'new release · 10:45',
       'change · 10:10',
     ]);
+  });
+});
+
+describe('the usage chart under a state strip (ADR-287)', () => {
+  const line = (id: string) =>
+    ({
+      id,
+      kind: 'line',
+      metric: null,
+      unit: id === 'cpu' ? 'cores' : 'bytes',
+      lines: [{ name: 'invoices.service', points: [[T0, 1]] }],
+      thresholds: [{ kind: 'limit', value: 2 }],
+      rows: [],
+      more: 0,
+    }) as unknown as AlertChartPanel;
+  const strip = {
+    id: 'state',
+    kind: 'state',
+    rows: [failedUnit],
+    more: 0,
+  } as unknown as AlertChartPanel;
+  const chartOf = (panels: AlertChartPanel[]) => ({
+    window: w,
+    panels,
+    markers: [],
+    firing: null,
+    episodes: [],
+    gaps: [],
+    silent: null,
+    ruleChanged: null,
+  });
+  const shown = (panels: AlertChartPanel[], usage?: 'cpu' | 'memory' | null) =>
+    mount(AlertChart, {
+      props: { chart: chartOf(panels) as never, severity: 'critical', usage },
+      global: {
+        plugins: [i18n],
+        stubs: {
+          TimeSeriesChart: {
+            props: ['title'],
+            template: '<div class="chart-stub">{{ title }}</div>',
+          },
+        },
+      },
+    })
+      .findAll('.chart-stub, [data-testid="strip-row"]')
+      .map((x) => (x.classes('chart-stub') ? x.text() : 'strip'));
+
+  it('shows the strip alone unless the likely cause is about memory or CPU', () => {
+    const panels = [strip, line('cpu'), line('memory')];
+    expect(shown(panels)).toEqual(['strip']);
+    expect(shown(panels, null)).toEqual(['strip']);
+    expect(shown(panels, 'memory')).toEqual(['strip', 'Memory']);
+    expect(shown(panels, 'cpu')).toEqual(['strip', 'CPU']);
+    // A chart on a number keeps all its panels.
+    expect(shown([line('cpu'), line('memory')])).toEqual(['CPU', 'Memory']);
+  });
+
+  it('memory at its limit and CPU throttling pick their chart; every other cause none', () => {
+    for (const c of ['oom_limit', 'oom_limit_restarts', 'oom_limit_last', 'bad_change_oom'])
+      expect(causeUsage(c)).toBe('memory');
+    for (const c of ['cpu_throttled', 'cpu_throttled_share']) expect(causeUsage(c)).toBe('cpu');
+    // The node's or the host's memory, a dependency's, a consumer's: not this object's limit.
+    for (const c of [
+      'server_oom',
+      'node_or_host_oom_no_limit',
+      'node_or_host_oom_host_full',
+      'dependency_down_oom',
+      'cpu_throttled_dependency',
+      'app_consumer_oom',
+      'bad_change_crash',
+      'crash_exit',
+      'possible',
+      undefined,
+    ])
+      expect(causeUsage(c)).toBeNull();
   });
 });
 
