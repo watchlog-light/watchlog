@@ -81,13 +81,14 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
 
 <template>
   <section
-    class="flex w-full max-w-[440px] flex-col gap-3 rounded-[12px] border border-border bg-surface-1 p-4.5 shadow-lg max-sm:p-4"
+    class="flex w-full max-w-[440px] flex-col gap-2 rounded-[12px] border border-border bg-surface-1 px-4 py-3 shadow-lg"
     :aria-label="$t('vitals.card.label')"
     data-testid="vitals-card"
   >
-    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-13">
+    <!-- One line: the chip, the object, its cluster and how long ago; the names give way first. -->
+    <div class="flex min-w-0 items-center gap-2 text-13 whitespace-nowrap">
       <span
-        class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 text-text"
+        class="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 text-text"
         data-testid="vitals-card-chip"
       >
         <AcStatusIcon :status="problem.severity" />
@@ -95,8 +96,11 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
           first ? $t('vitals.card.first') : $t(`allClusters.status.${problem.severity}`)
         }}</span>
       </span>
-      <span v-if="name" class="font-mono text-text">{{ name }}</span>
-      <span class="text-text-muted">{{ cluster.name }} · {{ $t('vitals.card.ago', { age }) }}</span>
+      <span v-if="name" class="min-w-0 truncate font-mono text-text" :title="name">{{ name }}</span>
+      <span class="min-w-0 shrink-[20] truncate text-text-muted" :title="cluster.name">{{
+        cluster.name
+      }}</span>
+      <span class="-ml-1 shrink-0 text-text-muted">· {{ $t('vitals.card.ago', { age }) }}</span>
     </div>
     <p
       class="text-16 leading-snug font-semibold break-words text-text"
@@ -114,37 +118,42 @@ const possible = computed<{ name: string | null; fact: string }[]>(() => {
     </p>
     <ul
       v-if="possible.length"
-      class="flex flex-col gap-1.5 text-13 leading-snug text-text-muted"
+      class="flex flex-col gap-1 text-13 leading-snug text-text-muted"
       data-testid="vitals-card-possible"
     >
       <li v-for="(c, i) in possible" :key="i" class="break-words">
         <span v-if="c.name" class="font-mono text-text">{{ c.name }} · </span>{{ c.fact }}
       </li>
     </ul>
-    <div v-if="chips" class="flex flex-col items-start gap-1.5" data-testid="vitals-card-chips">
-      <span class="flex flex-wrap items-center gap-2">
+    <!-- The chain's two chips and the buttons share a row when they fit. -->
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span
+        v-if="chips"
+        class="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+        data-testid="vitals-card-chips"
+      >
         <span
           class="rounded-md border border-critical/50 bg-surface-2 px-2 py-0.5 font-mono text-13 wrap-anywhere text-text"
           :title="chips.symptomTitle"
           >{{ chips.symptom }}</span
         >
         <span class="text-13 text-text-muted">{{ $t('causes.chip.because') }}</span>
+        <span
+          class="rounded-md bg-cause-soft px-2 py-0.5 font-mono text-13 wrap-anywhere text-text"
+          >{{ say(tr, chips.root) }}</span
+        >
       </span>
-      <span
-        class="rounded-md bg-cause-soft px-2 py-0.5 font-mono text-13 wrap-anywhere text-text"
-        >{{ say(tr, chips.root) }}</span
-      >
-    </div>
-    <div class="flex flex-wrap gap-2.5 pt-1">
-      <button
-        type="button"
-        class="inline-flex min-h-11 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
-        data-testid="vitals-card-open"
-        @click="emit('open')"
-      >
-        {{ $t('vitals.card.open') }}
-      </button>
-      <slot name="actions" />
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="inline-flex min-h-9 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90 max-lg:min-h-11"
+          data-testid="vitals-card-open"
+          @click="emit('open')"
+        >
+          {{ $t('vitals.card.open') }}
+        </button>
+        <slot name="actions" />
+      </div>
     </div>
   </section>
 </template>

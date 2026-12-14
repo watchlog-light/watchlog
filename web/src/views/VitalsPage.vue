@@ -442,7 +442,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                 <template v-if="s.problems.length > 1" #actions>
                   <button
                     type="button"
-                    class="inline-flex min-h-11 items-center gap-2 rounded-control border border-border px-4 text-14 text-text hover:bg-surface-2"
+                    class="inline-flex min-h-9 items-center gap-2 rounded-control border border-border px-4 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
                     data-testid="vitals-card-next"
                     @click="nextProblem"
                   >
