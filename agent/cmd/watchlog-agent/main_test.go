@@ -3,11 +3,18 @@
 package main
 
 import (
+	"net/netip"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/nics"
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/runtime"
 	"github.com/watchlog-light/watchlog/agent/internal/config"
+	"github.com/watchlog-light/watchlog/agent/internal/nginxlog"
+	"github.com/watchlog-light/watchlog/agent/internal/nginxlog/conf"
+	"github.com/watchlog-light/watchlog/agent/internal/servedby"
 )
 
 func TestRunVersion(t *testing.T) {
@@ -94,5 +101,35 @@ func TestInstallMethod(t *testing.T) {
 		if got := installMethod(c.mode, c.container, c.read); got != c.want {
 			t.Errorf("installMethod(%s, %q) = %q, want %q", c.mode, c.container, got, c.want)
 		}
+	}
+}
+
+// Served by on a server (ADR-290): nothing until the nginx reader has looked; then its
+// server names and the containers' Traefik routes, the server's own addresses included.
+func TestRouteSources(t *testing.T) {
+	looked := false
+	cfg := &conf.Config{
+		Servers: []conf.Server{{Names: []string{"shop.example.com"}, ProxyUpstreams: []string{"192.0.2.10:8081"}}},
+	}
+	s := routeSources{
+		sites: func() ([]nginxlog.Site, bool) {
+			return []nginxlog.Site{{Owner: nginxlog.Owner{WorkloadKind: "Service", Workload: "nginx.service"}, Config: cfg}}, looked
+		},
+		ids: func() map[string]runtime.Identity {
+			return map[string]runtime.Identity{"abc": {Name: "billing-1", Published: []uint16{8081}, Traefik: []string{"billing.example.com"}}}
+		},
+		addrs: func() []netip.Addr { return nil },
+	}
+	if got := s.routes(nil); got != nil {
+		t.Fatalf("before the first look: %v", got)
+	}
+	looked = true
+	got := s.routes([]nics.NIC{{Name: "eth0", Addresses: []string{"192.0.2.10"}}})
+	want := []servedby.Route{
+		{Host: "billing.example.com", Kind: "container", Name: "billing-1", Source: "traefik"},
+		{Host: "shop.example.com", Kind: "container", Name: "billing-1", Source: "nginx"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("routes:\n got %v\nwant %v", got, want)
 	}
 }
