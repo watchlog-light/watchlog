@@ -16,6 +16,7 @@ import {
   fitTransform,
   layoutVitals,
   mapHeight,
+  mapHeightBeside,
   MAX_DOTS,
   MAX_NAMED,
   membraneShapes,
@@ -307,6 +308,56 @@ describe('the Vitals map layout', () => {
         expect(b.y + b.h).toBeLessThanOrEqual(h + 0.5);
       }
     }
+  });
+
+  it('fills the screen, and the card never covers a cell at 1280–1920 px', () => {
+    // The page around the map: the sidebar, the page's padding and the panel's border; the
+    // app's bars, the title and the panel's header above it (1.14.0, without the replay's bar).
+    const mapWidth = (screen: number) => screen - 240 - 50 - 2;
+    const fillOf = (screen: number) => screen - 274 - 24;
+    for (const n of [1, 2, 3, 6, 12])
+      for (const everything of [false, true]) {
+        const clusters = Array.from({ length: n }, (_, i) =>
+          cluster(
+            i,
+            i % 2 ? 'server' : 'kubernetes',
+            everything || i < 3 ? { workloads: 3, apps: 1, jobs: 2 } : {},
+          ),
+        );
+        const l = layoutVitals({ clusters }, TEXT);
+        for (const sw of [1280, 1366, 1440, 1600, 1920])
+          for (const sh of [800, 900, 1080])
+            for (const card of [
+              { w: 440, h: 275 },
+              { w: 440, h: 330 },
+            ]) {
+              const w = mapWidth(sw);
+              const fill = fillOf(sh);
+              const h = mapHeightBeside(l, w, fill, card);
+              const at = `${n} cells${everything ? ', everything' : ''} on ${sw}×${sh}`;
+              expect(h, at).toBeGreaterThanOrEqual(fill);
+              expect(h, at).toBeLessThanOrEqual(Math.max(980, fill));
+              const cover = { x: 16, y: h - 16 - card.h, w: card.w, h: card.h };
+              const t = fitAvoiding(l, w, h, cover);
+              for (const c of l.cells)
+                expect(
+                  circleBoxOverlap(
+                    {
+                      x: c.center.x * t.k + t.x,
+                      y: c.center.y * t.k + t.y,
+                      r: (c.membrane + MORPH) * t.k,
+                    },
+                    cover,
+                  ),
+                  `${at}: ${c.name} under the card`,
+                ).toBe(false);
+              for (const c of allCircles(l))
+                expect(
+                  circleBoxOverlap({ x: c.x * t.k + t.x, y: c.y * t.k + t.y, r: c.r * t.k }, cover),
+                  `${at}: a circle under the card`,
+                ).toBe(false);
+            }
+      }
   });
 });
 
