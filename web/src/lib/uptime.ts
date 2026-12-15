@@ -425,6 +425,8 @@ export function whyLine(
 export interface StatusPageMonitor {
   id: string;
   publicName: string;
+  /** The service's id in its public address (ADR-291); the API gives it, a save never sends it. */
+  publicId?: string;
 }
 export interface StatusPage {
   slug: string;
@@ -432,6 +434,8 @@ export interface StatusPage {
   enabled: boolean;
   noindex: boolean;
   watchlogLine: boolean;
+  /** Milliseconds on the list, the service pages and the JSON (ADR-291). */
+  showResponseTimes: boolean;
   logo: { dataUrl: string; updatedAt: number } | null;
   monitors: StatusPageMonitor[];
   takenDown: boolean;

@@ -52,6 +52,7 @@ const form = ref<StatusPageBody>({
   enabled: true,
   noindex: false,
   watchlogLine: true,
+  showResponseTimes: true,
   monitors: [],
 });
 /** Every monitor of the org, shown ones first in their order; `shown` ticks it. */
@@ -68,9 +69,18 @@ function fill(s: StatusPageSettings, monitors: { id: string; name: string }[]) {
         enabled: p.enabled,
         noindex: p.noindex,
         watchlogLine: p.watchlogLine,
+        showResponseTimes: p.showResponseTimes ?? true,
         monitors: p.monitors,
       }
-    : { slug: '', name: '', enabled: true, noindex: false, watchlogLine: true, monitors: [] };
+    : {
+        slug: '',
+        name: '',
+        enabled: true,
+        noindex: false,
+        watchlogLine: true,
+        showResponseTimes: true,
+        monitors: [],
+      };
   slugTouched.value = !!p;
   const shown = new Map((p?.monitors ?? []).map((m, i) => [m.id, { ...m, i }]));
   rows.value = [
@@ -407,6 +417,21 @@ const iconButton =
           </fieldset>
 
           <div class="flex flex-col gap-3">
+            <div class="flex flex-col gap-1">
+              <ToggleSwitch
+                v-model="form.showResponseTimes"
+                class="self-start"
+                :disabled="readOnly"
+                data-testid="status-page-response-times"
+              >
+                <span class="text-14 text-text">{{
+                  $t('uptime.statusPage.showResponseTimes')
+                }}</span>
+              </ToggleSwitch>
+              <span class="text-13 text-text-muted">{{
+                $t('uptime.statusPage.showResponseTimesHint')
+              }}</span>
+            </div>
             <ToggleSwitch
               v-model="form.noindex"
               class="self-start"
