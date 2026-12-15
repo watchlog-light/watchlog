@@ -11,7 +11,7 @@ import { registerMcpRoutes } from './modules/mcp/routes.js';
 import { publicSpec } from './openapi/public.js';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify';
-import type { Config } from './config.js';
+import { uptimeOn, type Config } from './config.js';
 import type { Database } from './db/index.js';
 import { registerProblemHandlers } from './lib/problem.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -74,7 +74,17 @@ import { ownMetricReadRoutes } from './modules/own-metrics/metric-routes.js';
 import { ownMetricsRoutes } from './modules/own-metrics/routes.js';
 import { OwnMetrics } from './modules/own-metrics/service.js';
 import { SCRAPE_INTERVAL_S, Targets } from './modules/own-metrics/targets.js';
-import { registerCollectorSection } from './modules/integrations/sections.js';
+import { dropCollectorSection, registerCollectorSection } from './modules/integrations/sections.js';
+import { UPTIME_SWEEP_EVERY_MS, UptimeEngine } from './modules/uptime/engine.js';
+import { uptimeRoutes } from './modules/uptime/routes.js';
+import { statusPageRoutes } from './modules/uptime/status-page.js';
+import {
+  registerStatusHostGuard,
+  statusHostOf,
+  statusPublicRoutes,
+} from './modules/uptime/status-public.js';
+import { StatusSnapshots } from './modules/uptime/status-snapshot.js';
+import { ownAddresses, type CloudRules } from './modules/uptime/target.js';
 import { serverRoutes } from './modules/servers/routes.js';
 import { certsJobsRoutes } from './modules/certs-jobs/routes.js';
 import { processRuleRoutes } from './modules/servers/rules.js';
@@ -95,6 +105,7 @@ import { SettingsService } from './modules/settings/service.js';
 import type { BucketSpec } from './modules/ingest/rate-limit.js';
 import { applySeed, type Seed } from './modules/seed/seed.js';
 import { applySeedServices } from './modules/seed/services.js';
+import { applySeedUptime } from './modules/seed/uptime.js';
 import { apiTokenRoutes } from './modules/api-tokens/routes.js';
 import { registerApiTokenAuth } from './plugins/api-token.js';
 import { registerServiceIdentity } from './plugins/service-identity.js';
@@ -221,6 +232,13 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   if (deps.onRoute) app.addHook('onRoute', deps.onRoute);
   // First: each request's org scope, which authentication binds (ADR-174).
   registerOrgScope(app);
+  // The public status pages' host (ADR-290): only its own routes, and never a credential read
+  // there. Before authentication, so a cookie or token sent to it is dropped first.
+  const statusHost =
+    config.edition === 'cloud' && uptimeOn(config) && config.uptime.statusUrl
+      ? statusHostOf(config.uptime.statusUrl)
+      : null;
+  if (statusHost) registerStatusHostGuard(app, statusHost);
   registerCommunityOnlyGuard(app, config.edition);
   const systemDb = deps.systemDb ?? deps.db;
   app.decorate('systemDb', systemDb);
@@ -425,6 +443,51 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     app.addHook('onReady', async () => own.start());
     app.addHook('onClose', () => own.stop());
   }
+  // Uptime (ADR-290): WatchLog Cloud once switched on, and the demo with checks from its own
+  // agents only. Elsewhere none: no routes (404), no collector section, no prober token.
+  const uptime = uptimeOn(config)
+    ? new UptimeEngine({
+        systemDb,
+        victoria: victoria ?? undefined,
+        log: app.log,
+        notifyCollectors: (clusterId) => collectors.notify(clusterId),
+        ...(deps.now ? { now: deps.now } : {}),
+      })
+    : null;
+  if (uptime) {
+    registerCollectorSection('uptime', async ({ clusterId, host }) =>
+      uptime.agentWork(clusterId, host),
+    );
+    if (!deps.serviceReads) {
+      let sweeping: ReturnType<typeof setInterval> | undefined;
+      app.addHook('onReady', async () => {
+        sweeping = setInterval(() => {
+          uptime
+            .sweep()
+            .catch((err: Error) => app.log.warn({ err: err.message }, 'uptime: sweep failed'));
+        }, UPTIME_SWEEP_EVERY_MS);
+        sweeping.unref();
+      });
+      app.addHook('onClose', async () => clearInterval(sweeping));
+    }
+  } else {
+    dropCollectorSection('uptime');
+  }
+  // Cloud checks: the addresses users type are checked again here, at save (the prober
+  // checks before every request too). The demo checks from its agents only.
+  const uptimeRules: CloudRules | null =
+    config.edition === 'cloud'
+      ? {
+          egress: new EgressPolicy(deps.resolve),
+          own: ownAddresses(config.uptime.deny),
+          blocked: async (host) =>
+            !!(await systemDb
+              .selectFrom('uptime_blocked_hosts')
+              .select('host')
+              .where('host', '=', host.toLowerCase())
+              .executeTakeFirst()),
+        }
+      : null;
   // One answer cache for GET /causes and the likelyCause fields (ADR-155).
   const causes = deps.causes ?? new CausesService();
   // Right-sizing (ADR-168): the use over the window, kept an hour per cluster.
@@ -453,6 +516,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         setup: deps.setup,
         systemDb,
         demoMode: config.demoMode,
+        uptime: uptimeOn(config),
         demoMcpToken: config.demoMode ? deps.seed?.demoMcp?.token : undefined,
         smtpConfigured: async () => !!(await settings.alerting()).smtp,
         // Across orgs, right after the first one is made: the owner's connection.
@@ -574,6 +638,33 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       });
       await api.register(ownAlertRoutes, { db: deps.db, own, usual: ownUsual, victoria });
       await api.register(ownDashboardRoutes, { db: deps.db, own, usual: ownUsual, victoria });
+      if (uptime) {
+        const uptimeOpts = {
+          db: deps.db,
+          systemDb,
+          engine: uptime,
+          victoria,
+          entitlements,
+          cloudRules: uptimeRules,
+          ...(deps.now ? { now: deps.now } : {}),
+        };
+        // The status page's settings (ADR-290, slice 3), beside the monitors.
+        const statusOpts = {
+          db: deps.db,
+          planOf: async (orgId: string) =>
+            entitlements ? (await entitlements.get(orgId)).plan : null,
+          ...(config.uptime.statusUrl ? { statusUrl: config.uptime.statusUrl } : {}),
+          ...(config.uptime.statusRootOrg ? { rootOrg: config.uptime.statusRootOrg } : {}),
+        };
+        // Cloud only (marked for the isolation suite), and the demo's read-only Uptime.
+        if (config.edition === 'cloud') {
+          await registerCloudOnly(api, config.edition, uptimeRoutes, uptimeOpts);
+          await registerCloudOnly(api, config.edition, statusPageRoutes, statusOpts);
+        } else {
+          await api.register(uptimeRoutes, uptimeOpts);
+          await api.register(statusPageRoutes, statusOpts);
+        }
+      }
       // Cloud only (ADR-173): Community never registers these, so they answer 404.
       if (accounts && entitlements) {
         await registerCloudOnly(api, config.edition, cloudApiRoutes, {
@@ -643,6 +734,26 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         : {}),
     });
   }
+  // The public status pages (ADR-290, slice 3): Cloud with Uptime and a status host only, and
+  // only on that host (status-public.ts).
+  if (statusHost && uptime) {
+    const snapshots = new StatusSnapshots({
+      db: deps.db,
+      systemDb,
+      engine: uptime,
+      planOf: async (orgId) => (entitlements ? (await entitlements.get(orgId)).plan : null),
+      ...(deps.now ? { now: deps.now } : {}),
+    });
+    await registerCloudOnly(app, config.edition, statusPublicRoutes, {
+      systemDb,
+      snapshots,
+      host: statusHost,
+      ...(config.uptime.statusRootOrg ? { rootOrg: config.uptime.statusRootOrg } : {}),
+      signupUrl: config.publicUrl
+        ? `${config.publicUrl.replace(/\/+$/, '')}/signup`
+        : 'https://watchlog.io/',
+    });
+  }
   // Every edition: the server install script with this install's address (ADR-209).
   await app.register(installScriptRoutes, { config, settings });
   // Cloud: the kubectl manifest behind an install code, at the ingest address's root.
@@ -677,6 +788,17 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     ownStats: ownIngestStats,
     ee: (ingest) => registerEeIngest(ingest, ee, eeModules),
     privacy,
+    ...(uptime
+      ? {
+          uptime: {
+            engine: uptime,
+            prober: config.edition === 'cloud',
+            proberTokens: [config.uptime.proberToken, config.uptime.previousProberToken].filter(
+              (t): t is string => !!t,
+            ),
+          },
+        }
+      : {}),
   });
 
   // Seeded services (ADR-142): monitored as soon as the agents report them, so tried on
@@ -694,6 +816,32 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       seeding.unref();
     });
     app.addHook('onClose', async () => clearInterval(seeding));
+  }
+
+  // The seed's Uptime monitors (ADR-290, the demo's): where Uptime runs, tried on start and
+  // every minute until each one's collector has reported.
+  const seededUptime = deps.seed?.uptime;
+  if (uptime && seededUptime?.monitors.length) {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const run = async () => {
+      try {
+        const r = await applySeedUptime(
+          systemDb,
+          seededUptime,
+          (id) => collectors.notify(id),
+          app.log,
+        );
+        if (!r.pending.length) clearInterval(timer);
+      } catch (err) {
+        app.log.error({ err: (err as Error).message }, 'seed: uptime monitors not applied');
+      }
+    };
+    app.addHook('onReady', async () => {
+      timer = setInterval(() => void run(), 60_000);
+      timer.unref();
+      await run();
+    });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
 
   // The seed's own-metrics section (ADR-236): tried on start and every minute until its

@@ -116,10 +116,12 @@ export async function buildReplay(input: {
   ]);
   const ctx: SubjectContext = { integrations: new Map(integrationRows.map((i) => [i.id, i])) };
   const episodes = found.slice(0, REPLAY_MAX).map((r): Episode => {
-    const cluster = refs.get(r.cluster_id)!;
+    // Read by `cluster_id in ids`: never an organisation's own (cluster-less) alert.
+    const clusterId = r.cluster_id!;
+    const cluster = refs.get(clusterId)!;
     const a: Alert = {
       id: r.id,
-      clusterId: r.cluster_id,
+      clusterId,
       ruleId: r.rule_id,
       ruleKey: r.rule_key,
       defaultKey: r.default_key,

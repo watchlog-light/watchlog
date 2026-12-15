@@ -89,6 +89,31 @@ func (r *Reader) listening() map[uint64]bound {
 	return out
 }
 
+// unixListening reads the listening unix sockets of the host's network namespace
+// (/proc/1/net/unix, flag __SO_ACCEPTCON) whose path is one of want: socket inode → path.
+// Only the paths asked for are kept (nginx's unix targets, ADR-290).
+func (r *Reader) unixListening(want map[string]bool) map[uint64]string {
+	out := map[uint64]string{}
+	f, err := r.FS.Open(path.Join(r.Root, "1", "net", "unix"))
+	if err != nil {
+		return out
+	}
+	defer func() { _ = f.Close() }()
+	sc := bufio.NewScanner(f)
+	sc.Scan() // header
+	for sc.Scan() {
+		// Num RefCount Protocol Flags Type St Inode Path
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 8 || fields[3] != "00010000" || !want[fields[7]] {
+			continue
+		}
+		if inode, err := strconv.ParseUint(fields[6], 10, 64); err == nil && inode != 0 {
+			out[inode] = fields[7]
+		}
+	}
+	return out
+}
+
 // socketInodes lists the socket inodes a process holds (/proc/<pid>/fd → socket:[n]).
 // Needs the right to read another user's fd directory (CAP_DAC_READ_SEARCH, ADR-209).
 func (r *Reader) socketInodes(pid int) []uint64 {

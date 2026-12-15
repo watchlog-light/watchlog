@@ -81,6 +81,13 @@ func NewShipper(c *Cluster, post PostFunc, log *slog.Logger) (*Shipper, error) {
 	if err := c.AddHandler("EndpointSlice", s.serviceOfSlice()); err != nil {
 		return nil, err
 	}
+	// And its Ingress hosts (ADR-290): re-send the Services an Ingress routes to, before and
+	// after it changes.
+	if c.Store("Ingress") != nil {
+		if err := c.AddHandler("Ingress", s.servicesOfIngress()); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
@@ -330,6 +337,31 @@ func (s *Shipper) flushOrSnapshot(ctx context.Context, f *deltaFailures) bool {
 	}
 	f.limit = DeltaFailuresBeforeSnapshot
 	return true
+}
+
+func (s *Shipper) servicesOfIngress() cache.ResourceEventHandler {
+	mark := func(objs ...any) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, obj := range objs {
+			if t, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+				obj = t.Obj
+			}
+			keys, _ := ingressServices(obj)
+			for _, k := range keys {
+				s.pending[pendingKey{"Service", k}] = true
+			}
+		}
+	}
+	return cache.ResourceEventHandlerDetailedFuncs{
+		AddFunc: func(obj any, initialList bool) {
+			if !initialList {
+				mark(obj)
+			}
+		},
+		UpdateFunc: func(oldObj, newObj any) { mark(oldObj, newObj) },
+		DeleteFunc: func(obj any) { mark(obj) },
+	}
 }
 
 func (s *Shipper) serviceOfSlice() cache.ResourceEventHandler {

@@ -34,6 +34,7 @@ import { useLoader } from '@/composables/useLoader';
 import { formatDateTime } from '@/lib/format';
 import { type AlertsSummary } from '@/lib/quiet-alerts';
 import { useAuthStore } from '@/stores/auth';
+import { useClustersStore } from '@/stores/clusters';
 import { useToastStore } from '@/stores/toast';
 
 // Alerts (SPEC §4.7, alerts redesign): what fires now, the history, silences and the
@@ -44,6 +45,19 @@ const REFRESH_MS = 30_000;
 const route = useRoute();
 const router = useRouter();
 const canManage = useAuthStore().canManage;
+// The scope's alerts (1.15.0): inside a cluster or fleet its own, in Everything every cluster's.
+// Uptime's alerts (ADR-290) have no cluster: where Uptime runs, `scope=all` adds them, inside a
+// cluster those of the monitors linked to it.
+const auth = useAuthStore();
+const clusters = useClustersStore();
+const scopeParams = computed(() => {
+  const p: Record<string, string> = {};
+  const inCluster = clusters.everything ? null : clusters.selected;
+  if (inCluster) p.clusterId = inCluster.id;
+  if (auth.uptime) p.scope = 'all';
+  return p;
+});
+const scopeQuery = computed(() => new URLSearchParams(scopeParams.value).toString());
 
 const view = computed<View>(() =>
   VIEWS.includes(route.query.view as View) ? (route.query.view as View) : 'firing',
@@ -53,7 +67,9 @@ const ruleFilter = computed(() =>
 );
 
 const firing = useLoader(async () => {
-  const q = ruleFilter.value ? `?ruleId=${encodeURIComponent(ruleFilter.value)}` : '';
+  const params = new URLSearchParams(scopeParams.value);
+  if (ruleFilter.value) params.set('ruleId', ruleFilter.value);
+  const q = params.size ? `?${params}` : '';
   const [list, cl, sil] = await Promise.all([
     api<AlertList>(`/alerts${q}`),
     api<ClusterList>('/clusters'),
@@ -61,7 +77,8 @@ const firing = useLoader(async () => {
   ]);
   silenceCount.value = sil.silences.length;
   // Quiet alerts' tiles and the no-channel banner: the page works without them.
-  summary.value = await api<AlertsSummary>('/alerts/summary').catch(() => summary.value);
+  const sq = scopeQuery.value ? `?${scopeQuery.value}` : '';
+  summary.value = await api<AlertsSummary>(`/alerts/summary${sq}`).catch(() => summary.value);
   return { list, clusters: cl.clusters };
 });
 const summary = ref<AlertsSummary | null>(null);
@@ -73,7 +90,9 @@ const silenceCount = ref<number | null>(null);
 const historyItems = ref<Alert[]>([]);
 const nextCursor = ref<string | null>(null);
 const history = useLoader(async () => {
-  const res = await api<AlertList>('/alerts?view=history');
+  const res = await api<AlertList>(
+    `/alerts?view=history${scopeQuery.value ? `&${scopeQuery.value}` : ''}`,
+  );
   historyItems.value = res.alerts;
   nextCursor.value = res.nextCursor;
   return res;
@@ -84,7 +103,7 @@ async function loadMore() {
   loadingMore.value = true;
   try {
     const res = await api<AlertList>(
-      `/alerts?view=history&cursor=${encodeURIComponent(nextCursor.value)}`,
+      `/alerts?view=history${scopeQuery.value ? `&${scopeQuery.value}` : ''}&cursor=${encodeURIComponent(nextCursor.value)}`,
     );
     historyItems.value = [...historyItems.value, ...res.alerts];
     nextCursor.value = res.nextCursor;
@@ -174,6 +193,9 @@ function setView(v: View) {
 const poll = usePolling(() => (view.value === 'firing' ? firing.load() : undefined), REFRESH_MS);
 watch(view, (v) => void loaders[v].load());
 watch(ruleFilter, () => void firing.load());
+watch(scopeQuery, () => {
+  if (view.value === 'firing' || view.value === 'history') void loaders[view.value].load();
+});
 onMounted(() => {
   void current.value.load();
   // The Firing and Silences tab counts show on every view, as in the design.

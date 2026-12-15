@@ -639,12 +639,17 @@ describe('a plan change takes the new plan’s limits (0.9.6): an org set to Pro
     // The org reads Pro's numbers: 30 days of data, up to 10 users, no node limit.
     const seen = await plan();
     expect(seen.plan).toBe('pro');
-    expect(seen.limits).toEqual({ ...PRO, applications: null });
+    expect(seen.limits).toEqual({ ...PRO, applications: null, monitors: 50, monitorIntervalS: 60 });
     expect(await retention()).toBe(30);
     // And back: Free with the form's Pro limits filled in is Free with Free's limits.
     r = await put({ plan: 'free', ...PRO });
     expect(r.json()).toMatchObject({ plan: 'free', ...FREE, custom: NONE });
-    expect((await plan()).limits).toEqual({ ...FREE, applications: 10 });
+    expect((await plan()).limits).toEqual({
+      ...FREE,
+      applications: 10,
+      monitors: 5,
+      monitorIntervalS: 300,
+    });
   });
 
   it('a number of the org’s own is kept across a plan change, and any number without one', async () => {
@@ -688,10 +693,15 @@ describe('a plan change takes the new plan’s limits (0.9.6): an org set to Pro
     expect(r.json()).toMatchObject({ plan: 'pro', source: 'billing', ...PRO, proFeatures: true });
     const seen = await plan();
     expect(seen).toMatchObject({ plan: 'pro', source: 'billing' });
-    expect(seen.limits).toEqual({ ...PRO, applications: null });
+    expect(seen.limits).toEqual({ ...PRO, applications: null, monitors: 50, monitorIntervalS: 60 });
     r = await billing({ plan: 'free', source: 'billing' });
     expect(r.json()).toMatchObject({ plan: 'free', ...FREE, proFeatures: false });
-    expect((await plan()).limits).toEqual({ ...FREE, applications: 10 });
+    expect((await plan()).limits).toEqual({
+      ...FREE,
+      applications: 10,
+      monitors: 5,
+      monitorIntervalS: 300,
+    });
   });
 
   it('the migration repairs a staff Pro row left with Free’s limits, and nothing else', async () => {

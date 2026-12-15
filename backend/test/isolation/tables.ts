@@ -35,4 +35,9 @@ export const GLOBAL_TABLES = [
   'oauth_clients',
   // The columns Enterprise modules encrypt, for rotate-secret-key (ADR-233): table names only.
   'module_secret_columns',
+  // Uptime (ADR-290): when the Cloud prober couldn't be trusted, every Cloud monitor's gap;
+  // and the hosts whose owners asked WatchLog not to check them (staff only). RLS on with no
+  // policy: only the owner's connection reads them.
+  'uptime_prober_gaps',
+  'uptime_blocked_hosts',
 ] as const;

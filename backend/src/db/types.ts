@@ -100,7 +100,7 @@ export interface AlertRules {
 export interface AlertStates {
   cause: Json | null;
   cause_at: Timestamp | null;
-  cluster_id: string;
+  cluster_id: string | null;
   created_at: Generated<Timestamp>;
   details: Generated<Json>;
   false_cycles: Generated<number>;
@@ -875,6 +875,17 @@ export interface LicenseNotices {
   sent_at: Generated<Timestamp>;
 }
 
+export interface ServedRoutes {
+  cluster_id: string;
+  host: string;
+  kind: string;
+  name: string;
+  node: string;
+  org_id: Generated<string>;
+  source: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface ServerSettings {
   key: string;
   secret: string | null;
@@ -931,6 +942,107 @@ export interface TelegramVerifications {
   id: string;
   org_id: Generated<string>;
   update_offset: Generated<Int8>;
+}
+
+export interface UptimeBlockedHosts {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  host: string;
+  reason: Generated<string>;
+}
+
+export interface UptimeCertificates {
+  chain: string;
+  current: Generated<boolean>;
+  fingerprint: string;
+  first_seen: Generated<Timestamp>;
+  issuer: Generated<string>;
+  issuer_org: Generated<string>;
+  last_seen: Generated<Timestamp>;
+  monitor_id: string;
+  name_mismatch: Generated<boolean>;
+  names: string[];
+  not_after: Timestamp;
+  not_before: Timestamp;
+  org_id: string;
+  subject: Generated<string>;
+}
+
+export interface UptimeDowngrades {
+  applied_at: Timestamp | null;
+  due_at: Timestamp;
+  monitors: string[];
+  notified_at: Timestamp | null;
+  org_id: string;
+}
+
+export interface UptimeGaps {
+  ended_at: Timestamp | null;
+  id: string;
+  monitor_id: string;
+  org_id: string;
+  reason: string;
+  started_at: Timestamp;
+}
+
+export interface UptimeHours {
+  checks: number;
+  failures: number;
+  hour: Timestamp;
+  monitor_id: string;
+  org_id: string;
+  p25_ms: number | null;
+  p50_ms: number | null;
+  p75_ms: number | null;
+  p90_ms: number | null;
+}
+
+export interface UptimeIncidents {
+  ended_at: Timestamp | null;
+  error: string | null;
+  error_kind: string | null;
+  id: string;
+  kind: string;
+  monitor_id: string;
+  org_id: string;
+  started_at: Timestamp;
+  why: Json | null;
+}
+
+export interface UptimeMonitors {
+  channel_ids: Generated<string[]>;
+  checker: string;
+  checker_cluster_id: string | null;
+  checker_host: Generated<string>;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  down_after: Generated<number>;
+  expect_max: Generated<number>;
+  expect_min: Generated<number>;
+  host: string;
+  id: string;
+  interval_s: number;
+  keyword: string | null;
+  kind: string;
+  name: string;
+  org_id: Generated<string>;
+  pause_reason: string | null;
+  paused_at: Timestamp | null;
+  served_by: Json | null;
+  state: Generated<string>;
+  state_error: string | null;
+  state_error_kind: string | null;
+  state_since: Generated<Timestamp>;
+  target: string;
+  timeout_s: Generated<number>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface UptimeProberGaps {
+  ended_at: Timestamp | null;
+  id: string;
+  reason: string;
+  started_at: Timestamp;
 }
 
 export interface Users {
@@ -1110,6 +1222,29 @@ export interface SupportSessions {
   token_hash: Buffer | null;
 }
 
+export interface StatusPageMonitors {
+  monitor_id: string;
+  org_id: Generated<string>;
+  position: number;
+  public_name: string;
+}
+
+export interface StatusPages {
+  created_at: Generated<Timestamp>;
+  enabled: Generated<boolean>;
+  logo: Buffer | null;
+  logo_updated_at: Timestamp | null;
+  name: string;
+  noindex: Generated<boolean>;
+  org_id: Generated<string>;
+  slug: string;
+  taken_down_at: Timestamp | null;
+  taken_down_by: string | null;
+  taken_down_reason: string | null;
+  updated_at: Generated<Timestamp>;
+  watchlog_line: Generated<boolean>;
+}
+
 export interface SupportSessionViews {
   count: Generated<number>;
   first_at: Generated<Timestamp>;
@@ -1191,14 +1326,25 @@ export interface DB {
   secret_key_check: SecretKeyCheck;
   seed_services: SeedServices;
   license_notices: LicenseNotices;
+  served_routes: ServedRoutes;
   server_settings: ServerSettings;
   recovery_codes: RecoveryCodes;
   sessions: Sessions;
   signup_invites: SignupInvites;
   silences: Silences;
+  status_page_monitors: StatusPageMonitors;
+  status_pages: StatusPages;
   support_session_views: SupportSessionViews;
   support_sessions: SupportSessions;
   telegram_verifications: TelegramVerifications;
+  uptime_blocked_hosts: UptimeBlockedHosts;
+  uptime_certificates: UptimeCertificates;
+  uptime_downgrades: UptimeDowngrades;
+  uptime_gaps: UptimeGaps;
+  uptime_hours: UptimeHours;
+  uptime_incidents: UptimeIncidents;
+  uptime_monitors: UptimeMonitors;
+  uptime_prober_gaps: UptimeProberGaps;
   usage_hourly: UsageHourly;
   user_identities: UserIdentities;
   users: Users;

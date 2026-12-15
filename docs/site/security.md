@@ -197,6 +197,23 @@ Apps such as claude.ai and ChatGPT connect to the MCP server with its address an
 - **Turning it off:** `mcp.oauth.enabled: false` (Helm) or `WATCHLOG_MCP_OAUTH_ENABLED=false`
   (Compose). The live demo has it off and keeps its public token.
 
+## Uptime checks and status pages
+
+In WatchLog Cloud, [Uptime](uptime.md) checks addresses you type, and a
+[status page](status-pages.md) shows them in public. Both treat what they handle as hostile:
+
+- **WatchLog Cloud's checker** checks public addresses only, after every DNS answer and every
+  redirect (at most 3), and connects to the exact address it checked; no private, loopback,
+  link-local, CGNAT, multicast or cloud metadata address, and none of WatchLog's own. It runs
+  alone in its own container and network, with a firewall on the host that drops anything it
+  sends to WatchLog's server or other networks.
+- **Both checkers** (WatchLog Cloud's and your own agent's) read at most 1 MB of a page, only for
+  a keyword, and never store a body. Your agent's checks run inside your network by your choice,
+  with no extra permission, and read no Secret, ConfigMap or environment value.
+- **Status pages** have their own host, which serves nothing else, sets no cookies and never
+  receives your sign-in. A page is built from a fixed list of fields: never an address, error,
+  cause or cluster, server or workload name.
+
 ## Reporting a vulnerability
 
 Please report privately. See [SECURITY.md](https://github.com/watchlog-light/watchlog/blob/main/SECURITY.md).

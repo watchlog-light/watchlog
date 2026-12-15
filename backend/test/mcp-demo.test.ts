@@ -63,6 +63,8 @@ describe('the demo public MCP token', () => {
       demoMcpToken: TOKEN,
       smtp: false,
       demoMaxRangeS: 86_400,
+      // The demo runs Uptime with its own agents' checks (ADR-290).
+      uptime: true,
     });
     const me = await ctx!.app.inject({
       method: 'GET',

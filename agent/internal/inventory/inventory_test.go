@@ -59,3 +59,41 @@ func TestSendsOnChangeResendsAndWaitsWhenRefused(t *testing.T) {
 		t.Fatal("an hour later it tries again")
 	}
 }
+
+// Served by's routes (ADR-290): absent until the agent has looked, [] when nothing is routed,
+// and a change in them alone sends the snapshot again.
+func TestRoutesInTheSnapshot(t *testing.T) {
+	type route struct{ Host, Kind, Name, Source string }
+	var routes []route
+	looked := false
+	var sent [][]byte
+	s := &Shipper{
+		Build: func() Snapshot {
+			snap := Snapshot{Node: "web-1"}
+			if looked {
+				snap.Routes = routes
+			}
+			return snap
+		},
+		Send: func(_ context.Context, b []byte) (sender.Outcome, int) {
+			sent = append(sent, b)
+			return sender.Delivered, 204
+		},
+	}
+	ctx := context.Background()
+	s.Tick(ctx)
+	if string(sent[0]) != `{"source":"inventory","node":"web-1"}` {
+		t.Errorf("before the first look: %s", sent[0])
+	}
+	looked, routes = true, []route{}
+	if !s.Tick(ctx) || string(sent[1]) != `{"source":"inventory","node":"web-1","routes":[]}` {
+		t.Errorf("nothing routed: %s", sent[len(sent)-1])
+	}
+	if s.Tick(ctx) {
+		t.Error("unchanged: nothing sent")
+	}
+	routes = []route{{"shop.example.com", "unit", "shop.service", "nginx"}}
+	if !s.Tick(ctx) {
+		t.Error("a new route goes out at once")
+	}
+}

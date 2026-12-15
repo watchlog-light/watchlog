@@ -15,6 +15,7 @@ import { insertThresholdRule } from '../alerts/rules.js';
 import { validateThreshold } from '../alerts/threshold.js';
 import { SeedOwnMetricsSchema } from './own-metrics.js';
 import { SeedServiceSchema } from './services.js';
+import { SeedUptimeSchema } from './uptime.js';
 import { ensureTokenCluster } from '../clusters/bootstrap.js';
 
 /** A threshold rule as POST /alert-rules takes it; the cluster by id or by name, no channels. */
@@ -81,6 +82,11 @@ export const SeedSchema = Type.Object(
     demoTour: Type.Optional(Type.Unknown()),
     /** Own metrics (ADR-236): a write-only token, dashboards, pins, watching and alert rules. */
     ownMetrics: Type.Optional(SeedOwnMetricsSchema),
+    /**
+     * Uptime monitors checked from the agents (ADR-290, the live demo): seed/uptime.ts. Added
+     * only where Uptime runs, once their collector reports.
+     */
+    uptime: Type.Optional(SeedUptimeSchema),
     /**
      * Enterprise modules' sections (ADR-233), by module name: each module checks its own
      * (the demo's network devices). Ignored without ee/.

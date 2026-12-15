@@ -610,6 +610,8 @@ export interface paths {
               smtp: boolean;
               /** @description The demo's longest query range in seconds (longer ones answer 400); null elsewhere */
               demoMaxRangeS: number | null;
+              /** @description Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist */
+              uptime: boolean;
             };
           };
         };
@@ -7388,6 +7390,16 @@ export interface paths {
                   };
                   /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
                   causeChecked?: number;
+                  /**
+                   * Format: uuid
+                   * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                   */
+                  monitorId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none
+                   */
+                  clusterId?: string;
                 }[];
                 critical: number;
                 warning: number;
@@ -7755,6 +7767,16 @@ export interface paths {
                   };
                   /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
                   causeChecked?: number;
+                  /**
+                   * Format: uuid
+                   * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                   */
+                  monitorId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none
+                   */
+                  clusterId?: string;
                 }[];
                 critical: number;
                 warning: number;
@@ -7808,6 +7830,244 @@ export interface paths {
         };
         /** @description Default Response */
         404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/problems/all': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Every cluster's and fleet's open problems and every down monitor's: the Everything scope's Problems
+     * @description The Everything scope (1.15.0): each cluster's and fleet's list as GET /problems gives it, in one list, worst first, each item with its `clusterId`; a down Uptime monitor once (in its first cluster's list), and the down monitors linked to no cluster without one. Causes as in GET /problems, per cluster; `causes=0` works none out (the sidebar's count).
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description 1 (the default): each problem's probable cause; 0: none */
+          causes?: '0' | '1';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              clusters: {
+                id: string;
+                name: string;
+                kind: 'kubernetes' | 'server';
+              }[];
+              problems: {
+                items: {
+                  id: string;
+                  source: 'alert' | 'object';
+                  severity: 'critical' | 'warning';
+                  type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  title: string;
+                  why: string | null;
+                  since: string | null;
+                  alertId: string | null;
+                  object: {
+                    kind: string;
+                    namespace: string | null;
+                    name: string;
+                  } | null;
+                  related: number;
+                  /** @description The likely cause (ADR-148): only when one cause is likely; left out when causes are only possible, none is clear, or it was not worked out in time */
+                  likelyCause?: {
+                    /** @description The catalog rule (ADR-150), e.g. oom_limit */
+                    rule: string;
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    since: string | null;
+                    /** @description The answer's first sentence (the same as GET /causes's headline) */
+                    headline: {
+                      code: string;
+                      /** @description The sentence's values; every placeholder of the code's sentence is here */
+                      facts: {
+                        [key: string]: string | number | null;
+                      };
+                    };
+                    /** @description GET /causes?cluster=<the cluster id>&subject=<this> gives the whole answer: the evidence chain, any other cause and what was checked */
+                    subject: string;
+                  };
+                  /** @description likely: likelyCause has it; possible: possibleCauses lists the leads; none: no clear cause. Left out when the cause was not worked out in time */
+                  causeState?: 'likely' | 'possible' | 'none';
+                  /** @description With no likely cause: the first possible ones (GET /causes has them all) */
+                  possibleCauses?: {
+                    /** @description The catalog rule (ADR-150), e.g. cpu_throttled */
+                    rule: string;
+                    /** @description The cause in one line (causes.cause.<code>) */
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    since: string | null;
+                    /** @description Where it starts: the last step of the cause's chain, which the dashboard's line shows */
+                    where?: {
+                      /** @description The step in one sentence (causes.step.<code>) */
+                      code: string;
+                      /** @description The sentence's values; every placeholder of the code's sentence is here */
+                      facts: {
+                        [key: string]: string | number | null;
+                      };
+                      /** @description The object the step is about */
+                      name: string;
+                      /** @description That object's kind, as GET /causes's step objects name it: pod, workload, container, compose_service, edge, application, alert, node, host, change or cluster */
+                      kind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
+                    };
+                  }[];
+                  /** @description Only with likelyCause: that cause's evidence chain, the symptom first, where it starts last (the same steps as GET /causes's causes[].chain). Left out when the cause was not worked out in time */
+                  causeChain?: {
+                    /** @description What a step or check is about, and where it links to */
+                    object: {
+                      kind:
+                        | 'pod'
+                        | 'workload'
+                        | 'container'
+                        | 'compose_service'
+                        | 'edge'
+                        | 'application'
+                        | 'alert'
+                        | 'node'
+                        | 'host'
+                        | 'change'
+                        | 'cluster';
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      ref: string;
+                      name: string;
+                      platform: 'kubernetes' | 'server';
+                      workloadKind?: string;
+                      /** @description A pod: the name of the workload that owns it, when known */
+                      workload?: string;
+                      host?: string;
+                      /** @description An application: postgres, redis, rabbitmq… */
+                      type?: string;
+                      /** @description An application whose server is another product of its type: mariadb, valkey */
+                      product?: string;
+                    };
+                    /** @description Where the fact comes from */
+                    source:
+                      | 'service_map'
+                      | 'kubernetes'
+                      | 'docker'
+                      | 'change_marker'
+                      | 'metrics'
+                      | 'dns'
+                      | 'application';
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                    at: string | null;
+                    since: string | null;
+                    next: ('calls' | 'because' | 'consumed_by' | 'looks_up' | 'after') | null;
+                  }[];
+                  /** @description The answer's first sentence (GET /causes's headline) whatever causeState is: likely, possible or none. Left out when the cause was not worked out in time */
+                  causeHeadline?: {
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  };
+                  /** @description What the cause was worked out for (GET /causes's subject): the problem's alert, pod or container. Left out when the cause was not worked out in time */
+                  causeAbout?: {
+                    kind:
+                      | 'pod'
+                      | 'workload'
+                      | 'container'
+                      | 'compose_service'
+                      | 'edge'
+                      | 'application'
+                      | 'alert'
+                      | 'node'
+                      | 'host'
+                      | 'change'
+                      | 'cluster';
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    ref: string;
+                    name: string;
+                    platform: 'kubernetes' | 'server';
+                    workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
+                    host?: string;
+                    /** @description An application: postgres, redis, rabbitmq… */
+                    type?: string;
+                    /** @description An application whose server is another product of its type: mariadb, valkey */
+                    product?: string;
+                  };
+                  /** @description How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time */
+                  causeChecked?: number;
+                  /**
+                   * Format: uuid
+                   * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                   */
+                  monitorId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none
+                   */
+                  clusterId?: string;
+                }[];
+                critical: number;
+                warning: number;
+                types: {
+                  type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  count: number;
+                  severity: 'critical' | 'warning';
+                  ruleId: string | null;
+                }[];
+                silenced: number;
+                oldestSince: string | null;
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
           headers: {
             [name: string]: unknown;
           };
@@ -8334,6 +8594,7 @@ export interface paths {
           clusterId?: string;
           ruleId?: string;
           severity?: 'warning' | 'critical';
+          scope?: 'clusters' | 'all';
           held?: boolean;
           cursor?: string;
           limit?: number;
@@ -8527,6 +8788,7 @@ export interface paths {
       parameters: {
         query?: {
           clusterId?: string;
+          scope?: 'clusters' | 'all';
         };
         header?: never;
         path?: never;
@@ -19832,6 +20094,16 @@ export interface paths {
                     workload?: string;
                   };
                 }[];
+                /**
+                 * Format: uuid
+                 * @description A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster
+                 */
+                monitorId?: string;
+                /**
+                 * Format: uuid
+                 * @description Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none
+                 */
+                clusterId?: string;
                 id: string;
                 /** @description The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet */
                 alerts: {
@@ -20037,6 +20309,52 @@ export interface paths {
                   type: string;
                   sent: number;
                   failed: number;
+                }[];
+              };
+              /** @description Uptime (ADR-290): Cloud and the demo; elsewhere 0 and none */
+              uptime: {
+                /** @description Uptime monitors not paused */
+                monitors: number;
+                /** @description Down monitors (their uptime.down alert firing), the longest down first. Their alerts have no cluster, so they are not among the problem rows; they count in their clusters' pills */
+                down: {
+                  /** Format: uuid */
+                  monitorId: string;
+                  name: string;
+                  target: string;
+                  /** Format: date-time */
+                  since: string;
+                  /** Format: uuid */
+                  alertId: string;
+                  error: string | null;
+                  why: {
+                    state: 'likely' | 'possible';
+                    text: string;
+                  } | null;
+                  servedBy: {
+                    kind: string;
+                    name: string;
+                    clusterId: string;
+                    clusterName: string;
+                    clusterKind: string;
+                    namespace?: string;
+                    workloadKind?: string;
+                    host?: string;
+                    id?: string;
+                    gone: boolean;
+                  } | null;
+                  checkedFrom: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  } | null;
+                  /** @description Where its cluster Problems list it: linked there, or checked from there */
+                  clusters: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    kind: 'kubernetes' | 'server';
+                  }[];
                 }[];
               };
               housekeeping: {

@@ -63,6 +63,60 @@ export const FREE_APPLICATIONS = 10;
 export const applicationsLimit = (plan: CloudPlan): number | null =>
   plan === 'free' ? FREE_APPLICATIONS : null;
 
+/**
+ * Uptime (ADR-290), WatchLog Cloud only: what each plan may check, and how long its history
+ * is kept. The owner's starting numbers, kept here so they change in one place. Raw checks
+ * follow the org's metrics tier (3 or 30 days); these are the summaries and incidents.
+ */
+export interface UptimePlan {
+  monitors: number;
+  /** The shortest interval between two checks of one monitor, in seconds. */
+  minIntervalS: number;
+  statusPages: number;
+  /** Whether the status page may drop "Status page by WatchLog · Get your own, free". */
+  removeWatchlogLine: boolean;
+  /** Days and incidents are kept this many days. */
+  historyDays: number;
+}
+
+export const UPTIME_PLANS: Record<CloudPlan, UptimePlan> = {
+  free: {
+    monitors: 5,
+    minIntervalS: 300,
+    statusPages: 1,
+    removeWatchlogLine: false,
+    historyDays: 90,
+  },
+  pro: {
+    monitors: 50,
+    minIntervalS: 60,
+    statusPages: 1,
+    removeWatchlogLine: true,
+    historyDays: 395,
+  },
+  enterprise: {
+    monitors: 50,
+    minIntervalS: 60,
+    statusPages: 1,
+    removeWatchlogLine: true,
+    historyDays: 395,
+  },
+};
+
+/**
+ * Limits per target across every organisation (ADR-290), so WatchLog Cloud can't be pointed
+ * at one victim: monitors of one host name, and the checks a minute they add up to, checked
+ * when a monitor is saved; the prober's own bucket per destination address holds at run time.
+ */
+export const UPTIME_TARGET_LIMITS = {
+  monitorsPerHost: 20,
+  checksPerMinutePerHost: 60,
+  /** "Try it" on the add page: tries a minute per organisation. */
+  trialsPerMinutePerOrg: 10,
+} as const;
+
+export const uptimePlan = (plan: CloudPlan): UptimePlan => UPTIME_PLANS[plan];
+
 export const LIMIT_FIELDS = ['clusters', 'nodes', 'users', 'retentionDays'] as const;
 export type LimitField = (typeof LIMIT_FIELDS)[number];
 

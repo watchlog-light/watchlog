@@ -34,6 +34,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
       DATABASE_URL: inject('databaseUrl'),
       VICTORIAMETRICS_URL: TEST_VM_URL,
       WATCHLOG_SECRET_KEY: TEST_SECRET_KEY,
+      // Uptime where it can run (Cloud, the demo); a test of Cloud with it off says so.
+      WATCHLOG_UPTIME: 'on',
     }),
     logLevel: process.env.TEST_LOG_LEVEL ?? 'silent',
     version: '1.2.3-test',

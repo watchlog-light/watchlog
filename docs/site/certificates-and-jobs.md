@@ -65,6 +65,10 @@ server itself, every 10 minutes:
 No traffic is decrypted, no private key is read and no Secret is opened: WatchLog sees only
 what a client sees.
 
+**From outside**, in WatchLog Cloud: [Uptime](uptime.md#certificates) also watches the
+certificate of every HTTPS address you monitor, from its check's own handshake. A certificate
+WatchLog already finds here alerts once, not twice.
+
 ### What the page shows
 
 Each certificate once, problems first, with its names, where it is served (a service and port

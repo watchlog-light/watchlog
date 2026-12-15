@@ -9,7 +9,7 @@ import type { Database } from '../../db/index.js';
 import { requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { graceOver } from './node-gate.js';
-import { PRO_PRICE, SEEN_WINDOW_MS, applicationsLimit, daysLeft } from './plans.js';
+import { PRO_PRICE, SEEN_WINDOW_MS, applicationsLimit, daysLeft, uptimePlan } from './plans.js';
 import type { EntitlementsService } from './service.js';
 import { usageReport } from './usage.js';
 
@@ -27,6 +27,9 @@ export const PlanSchema = Type.Object({
     retentionDays: Type.Integer(),
     /** Applications the plan monitors (ADR-262): 10 on Free, null (no limit) otherwise. */
     applications: Limit,
+    /** Uptime (ADR-290): monitors and the shortest interval in seconds. */
+    monitors: Type.Integer(),
+    monitorIntervalS: Type.Integer(),
   }),
   usage: Type.Object({
     clusters: Type.Integer(),
@@ -37,6 +40,8 @@ export const PlanSchema = Type.Object({
     users: Type.Integer(),
     /** Applications monitored now, on every cluster and Server fleet. */
     applications: Type.Integer(),
+    /** Uptime monitors, paused ones included (they hold a place). */
+    monitors: Type.Integer(),
   }),
   /**
    * This calendar month (UTC) so far, from the org's creation if later: the bill's 95th
@@ -105,6 +110,9 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           sql<number>`(select count(*) from integrations where org_id = ${orgId})::int`.as(
             'applications',
           ),
+          sql<number>`(select count(*) from uptime_monitors where org_id = ${orgId})::int`.as(
+            'monitors',
+          ),
           sql<number>`(select count(distinct subject) from plan_limit_hits where org_id = ${orgId}
             and kind = 'nodes' and last_at > ${seenSince})::int`.as('refused'),
         ])
@@ -139,6 +147,8 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           users: ent.users,
           retentionDays: ent.retentionDays,
           applications: applicationsLimit(ent.plan),
+          monitors: uptimePlan(ent.plan).monitors,
+          monitorIntervalS: uptimePlan(ent.plan).minIntervalS,
         },
         usage: {
           clusters: counts.clusters,
@@ -147,6 +157,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           dockerHosts: counts.docker,
           users: counts.users,
           applications: counts.applications,
+          monitors: counts.monitors,
         },
         period: {
           from: usage.from,

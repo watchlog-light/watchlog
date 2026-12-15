@@ -10,8 +10,8 @@ export interface EeNavItem {
   name: string;
   titleKey: string;
   icon: Component;
-  /** The sidebar group it joins (ADR-230). */
-  group: 'running' | 'investigate';
+  /** The sidebar group it joins (ADR-230; 1.15.0: the groups that open and close). */
+  group: 'infrastructure' | 'checks' | 'investigate';
 }
 
 export interface EeWebModule {

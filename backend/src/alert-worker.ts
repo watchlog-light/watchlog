@@ -4,7 +4,7 @@ import { pino } from 'pino';
 import { buildApp } from './app.js';
 import { eeHost, loadEeModules } from './ee.js';
 import { useNetworkEvidence } from './modules/causes/gather.js';
-import { loadConfig, type Config } from './config.js';
+import { loadConfig, uptimeOn, type Config } from './config.js';
 import { setEgressLearningDays } from './modules/egress/learning.js';
 import { createDb, describeDbError, waitForDatabase } from './db/index.js';
 import { checkSecretKey, usePreviousSecretKey } from './lib/secrets.js';
@@ -39,6 +39,8 @@ import { OwnUsual } from './modules/own-metrics/usual.js';
 import { watchedQueries } from './modules/own-metrics/watched.js';
 import { setExtraQueries } from './modules/anomaly/keys.js';
 import { AlertWorker } from './modules/alerts/worker.js';
+import { runUptimeJobs, UPTIME_JOBS_EVERY_MS } from './modules/uptime/jobs.js';
+import { UPTIME_RULES, useUptimeWhy } from './modules/uptime/alerts.js';
 import { runApiTokenJobs, TOKEN_JOBS_EVERY_MS } from './modules/api-tokens/jobs.js';
 import { EntitlementsService } from './modules/entitlements/service.js';
 import { metricsClient } from './modules/entitlements/metrics.js';
@@ -234,6 +236,8 @@ const egressTasks: WorkerTask[] = egress
 const causesService = new CausesService();
 // The cause of an alert that sends no message: no one waits on it, so a longer budget (ADR-281).
 const keepWorkOut = workerCauses(reads, causesService, KEEP_BUDGET_MS);
+// A linked uptime monitor's Why (ADR-290): asked as a firing alert's likely cause is.
+if (uptimeOn(config)) useUptimeWhy(workerCauses(reads, causesService));
 const channelDeps = {
   db: systemDb,
   secretKey: config.secretKey,
@@ -272,6 +276,8 @@ const worker = new AlertWorker({
   evaluators: lookupEvaluator,
   prepareOrg: async (orgId) => {
     await ensureDefaultRules(db, orgId);
+    // Uptime's three rules (ADR-290), where Uptime runs.
+    if (uptimeOn(config)) await ensureDefaultRules(db, orgId, UPTIME_RULES);
     // Community without a licence key never reads an entitlement or writes the anomaly rule;
     // with one, the rule follows the licence (on while it works, off when it ends).
     if (cloud || config.demoMode || (await license.configured())) {
@@ -325,6 +331,26 @@ const worker = new AlertWorker({
       : []),
     ...egressTasks,
     ...cloudTasks,
+    // Uptime (ADR-290): Cloud and the demo. Hourly summaries, retention by plan, downgrades.
+    ...(uptimeOn(config)
+      ? [
+          {
+            name: 'uptime',
+            everyMs: UPTIME_JOBS_EVERY_MS,
+            run: (now: number) =>
+              runUptimeJobs(
+                {
+                  systemDb,
+                  victoria: victoria ?? undefined,
+                  entitlements,
+                  settings: () => settings.alerting(),
+                  log,
+                },
+                now,
+              ),
+          },
+        ]
+      : []),
     // Self-hosted with a licence key (ADR-232): the units it counts, and the one reminder.
     ...(cloud
       ? []

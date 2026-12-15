@@ -25,6 +25,8 @@ export const useAuthStore = defineStore('auth', () => {
   const setupRequired = ref(false);
   /** A read-only public demo (ADR-122): passwordless entry, every change refused. */
   const demoMode = ref(false);
+  /** Uptime runs here (ADR-290): WatchLog Cloud once switched on, and the demo. */
+  const uptime = ref(false);
   /** The demo's longest query range in seconds (ADR-122); null when this isn't the demo. */
   const demoMaxRangeS = ref<number | null>(null);
   /** The demo's public read-only MCP token (ADR-130), offered on Settings → API tokens. */
@@ -69,6 +71,7 @@ export const useAuthStore = defineStore('auth', () => {
     demoMode.value = status.demoMode;
     demoMaxRangeS.value = status.demoMode ? (status.demoMaxRangeS ?? null) : null;
     demoMcpToken.value = (status.demoMode && status.demoMcpToken) || null;
+    uptime.value = status.uptime ?? false;
     smtp.value = status.smtp;
     user.value = null;
     account.value = null;
@@ -207,6 +210,7 @@ export const useAuthStore = defineStore('auth', () => {
     setTheme,
     setupRequired,
     demoMode,
+    uptime,
     demoMaxRangeS,
     demoMcpToken,
     smtp,

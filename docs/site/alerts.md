@@ -15,7 +15,9 @@ external destinations ([Egress watch](egress.md)), and, on Kubernetes and Server
 certificates that expire within 14 days or are served wrong and scheduled jobs that fail, miss
 a run or run far longer than usual ([Certificates and scheduled jobs](certificates-and-jobs.md)). In WatchLog Cloud Pro, one more rule, "Unusual for
 this hour", fires when a metric stays far outside its usual range for that hour of the week
-([What changed](what-changed.md#anomaly-alerts)). Each rule sends to the channels you pick for it. Rules on the numbers your own apps report are made under [Your metrics](your-metrics.md#alerts) and are listed here with the rest.
+([What changed](what-changed.md#anomaly-alerts)). In WatchLog Cloud, three more watch your
+[Uptime](uptime.md#alerts) monitors: an address that is down, one slower than usual, and its
+certificate. Each rule sends to the channels you pick for it. Rules on the numbers your own apps report are made under [Your metrics](your-metrics.md#alerts) and are listed here with the rest.
 
 ## How often you hear about an alert
 

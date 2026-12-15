@@ -1,0 +1,4 @@
+{
+  "about": "Ports WatchLog Cloud's prober refuses on TCP monitors and in URLs (ADR-290): the backend's save-time check and the uptime engine both test against this file.",
+  "ports": [0, 7, 9, 13, 17, 19, 23, 25, 111, 135, 137, 138, 139, 445, 2323]
+}

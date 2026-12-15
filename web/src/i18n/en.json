@@ -36,14 +36,30 @@
     "learning": "Learning: day {day} of {days}",
     "learningShort": "day {day}/{days}",
     "allClusters": "Vitals",
+    "everything": "Everything",
+    "uptime": "Uptime",
+    "uptimeDown": "1 monitor down | {n} monitors down",
+    "alertsFiring": "1 alert firing | {n} alerts firing",
     "clustersHeading": "Clusters and fleets",
     "addCluster": "Add a cluster or servers",
+    "env": {
+      "kubernetes": "Kubernetes, {hosts}",
+      "critical": "1 critical problem | {n} critical problems",
+      "warning": "1 warning | {n} warnings",
+      "healthy": "Healthy"
+    },
+    "start": {
+      "title": "See why, not only when",
+      "body": "Install the agent on the server or cluster behind your addresses."
+    },
     "certificates": "Certificates",
     "scheduledJobs": "Scheduled jobs",
     "groups": {
-      "running": "Running here",
+      "infrastructure": "Infrastructure",
+      "checks": "Checks",
       "investigate": "Investigate"
     },
+    "groupCount": "1 needs a look | {n} need a look",
     "badge": {
       "certsExpiring": "1 certificate expiring | {n} certificates expiring",
       "certsAttention": "1 certificate needs a look | {n} certificates need a look",
@@ -276,7 +292,8 @@
     "neverSeen": "waiting for the first agent",
     "kind": {
       "server": "Server fleet",
-      "kubernetes": "Kubernetes cluster"
+      "kubernetes": "Kubernetes cluster",
+      "uptime": "Uptime monitors"
     },
     "status": {
       "pending": "Waiting for agent",
@@ -1287,7 +1304,8 @@
       "unit": "systemd service",
       "group": "Process group",
       "namespace": "Namespace",
-      "server": "Server fleet"
+      "server": "Server fleet",
+      "monitor": "Monitor"
     },
     "pods": "no pods | {n} pod | {n} pods",
     "heldMark": "Held back",
@@ -2308,6 +2326,18 @@
       "hintDocker": "colour = container CPU vs its limit",
       "unscheduled": "Not scheduled",
       "empty": "No pods are running."
+    },
+    "seen": {
+      "title": "Seen from outside",
+      "line": {
+        "kubernetes": "1 address served from this cluster: {up} up | {n} addresses served from this cluster: {up} up",
+        "server": "1 address served from this fleet: {up} up | {n} addresses served from this fleet: {up} up"
+      },
+      "down": "{n} down",
+      "open": "Open Uptime",
+      "isDown": "Down",
+      "bars": "{name}, the last 24 hours",
+      "more": "{n} more on Uptime"
     }
   },
   "problems": {
@@ -2340,7 +2370,8 @@
     "empty": {
       "title": "Nothing is broken.",
       "kubernetes": "When something breaks in {name}, it shows here with why.",
-      "server": "When something breaks on {name}, it shows here with why."
+      "server": "When something breaks on {name}, it shows here with why.",
+      "everything": "Nothing needs you in any cluster, fleet or monitor."
     },
     "error": "Couldn't load the problems.",
     "history": {
@@ -4951,23 +4982,29 @@
     "steps": {
       "label": "Setup steps",
       "what": "What",
-      "install": "Install",
+      "install": "Set up",
       "alerts": "Alerts",
       "done": "done"
     },
     "choose": {
       "title": "What do you want to monitor?",
-      "intro": "You can add more later.",
+      "intro": "Start with one. You can add the others later.",
       "legend": "What to monitor",
+      "website": {
+        "title": "A website or API",
+        "body": "Know the moment it stops answering. Nothing to install: type an address and WatchLog starts checking it.",
+        "ready": "Ready in a minute",
+        "how": "https · tcp port · ping"
+      },
       "kubernetes": {
         "title": "Kubernetes cluster",
-        "body": "Nodes, workloads, pods, events and the service map. One Helm chart installs a DaemonSet and a cluster agent.",
+        "body": "Nodes, workloads, pods, events and the service map. One Helm chart installs the agent.",
         "how": "helm · kubectl manifest"
       },
       "server": {
-        "title": "Server(s)",
-        "body": "Hosts, Compose projects and containers, with the same service map and alerts. One container per host.",
-        "how": "docker run · Compose snippet"
+        "title": "Servers",
+        "body": "Linux servers and Docker hosts: services, containers, the same service map and alerts. One command per server.",
+        "how": "one command · deb · rpm · docker"
       },
       "name": {
         "kubernetes": "Name this cluster",
@@ -5018,7 +5055,8 @@
       "reissue": "Get a new command",
       "openDashboard": "Open dashboard",
       "waiting": "Waiting for the agent…",
-      "skip": "Go to the dashboard now"
+      "skip": "Go to the dashboard now",
+      "meanwhile": "Meanwhile, watch a website or API: no install"
     },
     "check": {
       "title": "Live connection",
@@ -5164,6 +5202,43 @@
           "body": "When something breaks, it shows up with its likely cause."
         }
       }
+    },
+    "website": {
+      "label": "Address to check",
+      "hint": "Checked every minute from WatchLog Cloud. Its certificate is watched too. You can change all of this later. | Checked every {n} minutes from WatchLog Cloud. Its certificate is watched too. You can change all of this later.",
+      "invalid": "Type an address such as https://shop.example.com.",
+      "certValid": "valid, {n} day left | valid, {n} days left",
+      "certExpired": "expired",
+      "verifyTitle": "Confirm your email address to start",
+      "verifyBody": "We sent a six-digit code to {email}. Type it here and the checks start; the address stays as you typed it.",
+      "start": "Start checking"
+    },
+    "watched": {
+      "title": "{host} is being watched",
+      "introEmail": "You'll get an email the moment it stops answering. Add Telegram or Slack if you prefer.",
+      "intro": "Choose where alerts go, and you'll hear the moment it stops answering.",
+      "loading": "Opening your monitor…",
+      "error": "Your monitor couldn't be read.",
+      "fromCloud": "from WatchLog Cloud",
+      "bars": "The last 24 hours",
+      "agent": {
+        "title": "Know why, not only when",
+        "body": "Install the agent on the server or cluster behind this address. When it goes down, the alert names what broke.",
+        "action": "Install the agent"
+      },
+      "more": {
+        "title": "Add more addresses",
+        "body": "Your API, a database port, an admin panel.",
+        "left": "No more on your plan. | 1 more on your plan. | {n} more on your plan.",
+        "action": "Add a monitor"
+      },
+      "alerts": {
+        "title": "Choose where alerts go",
+        "emailOn": "Email is on. Add Telegram, Slack or a webhook.",
+        "none": "Email, Telegram, Slack or a webhook.",
+        "action": "Set up alerts"
+      },
+      "dashboard": "Go to the dashboard"
     }
   },
   "egress": {
@@ -7222,7 +7297,8 @@
       "attention": "{n} needs attention | {n} need attention",
       "healthy": "all healthy",
       "free": "Free has one cluster or fleet; Pro has no limit",
-      "community": "Every cluster and fleet on one page, in Pro"
+      "community": "Every cluster and fleet on one page, in Pro",
+      "everything": "All your clusters and fleets"
     },
     "upgrade": {
       "label": "Pro",
@@ -8383,7 +8459,9 @@
   "vitals": {
     "empty": {
       "title": "Nothing is connected yet",
-      "body": "Connect a Kubernetes cluster or a fleet of Linux servers, and Vitals draws everything it runs here, with what needs you first."
+      "body": "Connect a Kubernetes cluster or a fleet of Linux servers, and Vitals draws everything it runs here, with what needs you first.",
+      "watchingTitle": "See why, not only when",
+      "watchingBody": "Install the agent on the server or cluster behind your addresses: Vitals draws everything it runs, with what needs you first, and an address that goes down names what broke."
     },
     "view": {
       "label": "View",
@@ -8565,6 +8643,276 @@
       "fit": "Click to fit the map",
       "loading": "Loading…",
       "reporting": "{live} of {n} agent reporting | {live} of {n} agents reporting"
+    }
+  },
+  "uptime": {
+    "title": "Uptime",
+    "add": "Add monitor",
+    "error": "Uptime monitors could not be loaded.",
+    "headline": {
+      "none": "No monitors yet.",
+      "allUp": "The one monitor is up. | All {n} are up.",
+      "someUp": "{up} of {n} are up.",
+      "oneDown": "{name} is down",
+      "manyDown": "{n} are down",
+      "knowsWhy": ", and WatchLog knows why.",
+      "end": "."
+    },
+    "figures": {
+      "uptime30d": "uptime, last 30 days",
+      "typical": "typical response",
+      "incidents": "incidents this month",
+      "downNow": "down right now",
+      "noneDown": "none down"
+    },
+    "columns": {
+      "monitor": "Monitor",
+      "check": "Check · from",
+      "ago": "24 hours ago",
+      "now": "now",
+      "days30": "30 days",
+      "response": "Response",
+      "state": "Now"
+    },
+    "state": {
+      "up": "Up",
+      "slow": "Slow",
+      "down": "Down {d}",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "not_checked": "Not checked"
+    },
+    "kind": {
+      "https": "HTTPS",
+      "httpPlain": "HTTP",
+      "tcp": "TCP port",
+      "ping": "Ping",
+      "keyword": "Keyword"
+    },
+    "every": "every {n} min",
+    "checker": {
+      "cloud": "WatchLog Cloud",
+      "onHost": "agent on {host}",
+      "inCluster": "agent in {cluster}"
+    },
+    "why": {
+      "label": "Why:",
+      "open": "Open the cause"
+    },
+    "footer": "Monitors checked from your own agent reach addresses inside your network. No agent yet? Checks from WatchLog Cloud work right away.",
+    "empty": {
+      "title": "Know the moment a site goes down",
+      "description": "Add an address: WatchLog checks it from the internet or from your own agent, and when it goes down, says why."
+    },
+    "cloudCut": {
+      "network": "WatchLog Cloud's checks are paused: the checker lost its own network. No monitor is called down meanwhile.",
+      "silent": "WatchLog Cloud's checker hasn't reported for {d}. No monitor is called down meanwhile."
+    },
+    "downgrade": "1 monitor pauses on {date}: your plan allows fewer. | {n} monitors pause on {date}: your plan allows fewer.",
+    "paused": {
+      "person": "Paused",
+      "plan": "Paused by the plan",
+      "blocked": "Paused: this address may not be checked"
+    },
+    "duration": {
+      "s": "{n} s",
+      "min": "{n} min",
+      "h": "{h} h {m} min",
+      "d": "{n} d"
+    },
+    "detail": {
+      "back": "All monitors",
+      "notFound": "Monitor not found",
+      "title": {
+        "down": "{name} is down",
+        "up": "{name} is up",
+        "slow": "{name} is slower than usual",
+        "waiting": "{name}: waiting for its first checks",
+        "paused": "{name} is paused",
+        "not_checked": "{name} isn't being checked now"
+      },
+      "for": "for {d}",
+      "from": "from {checker}",
+      "pause": "Pause",
+      "resume": "Resume",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Its checks, incidents and certificate go with it. Its alerts resolve.",
+      "whyTitle": "Why it's down",
+      "whyFrom": "from the agent in {cluster}",
+      "whyKept": "Why, as it was found",
+      "response": "Response time, last hour",
+      "typical": "typical {low}–{high}",
+      "usualBand": "usual range",
+      "noAnswer": "no answer",
+      "noChecks": "No checks in this hour yet.",
+      "chartError": "Response times could not be loaded.",
+      "days90": "Last 90 days",
+      "daysAgo": "90 days ago",
+      "today": "today",
+      "incidents": "Incidents, each with why",
+      "noIncidents": "No incidents in the last 90 days.",
+      "ongoing": "ongoing",
+      "slowIncident": "Slower than usual.",
+      "noWhy": "No cause found: link what serves it, and WatchLog explains the next one.",
+      "check": {
+        "title": "This check",
+        "type": "Type",
+        "every": "Every",
+        "from": "From",
+        "expects": "Expects",
+        "status": "status {min}–{max}",
+        "keyword": "“{keyword}” on the page",
+        "answers": "an answer",
+        "downAfter": "Down after",
+        "failed": "{n} failed checks",
+        "timeout": "Timeout",
+        "seconds": "{n} s",
+        "certificate": "Certificate",
+        "valid": "valid, 1 day left | valid, {n} days left",
+        "expired": "expired",
+        "alertsTo": "Alerts to",
+        "rulesOnly": "the Uptime rules' channels",
+        "servedBy": "Served by",
+        "none": "—",
+        "gone": "(not found any more)",
+        "note": "“Served by” links this address to what serves it, so a failure here opens with its cause."
+      }
+    },
+    "form": {
+      "addTitle": "Add a monitor",
+      "editTitle": "Edit {name}",
+      "what": "What to check",
+      "kinds": {
+        "http": "Website (HTTPS)",
+        "tcp": "TCP port",
+        "ping": "Ping",
+        "keyword": "Keyword on a page"
+      },
+      "address": "Address",
+      "addressHint": {
+        "http": "Its certificate is watched too, with no extra setup.",
+        "tcp": "A host and its port, such as db.example.com:5432.",
+        "ping": "A host name or an IP address.",
+        "keyword": "The page at this address must contain the keyword."
+      },
+      "placeholder": {
+        "http": "https://shop.example.com",
+        "tcp": "db.example.com:5432",
+        "ping": "203.0.113.10",
+        "keyword": "https://shop.example.com/health"
+      },
+      "keyword": "Keyword",
+      "name": "Name",
+      "nameHint": "Optional: the address's host when left empty.",
+      "from": "Check it from",
+      "cloud": "WatchLog Cloud",
+      "cloudHint": "For public addresses. Works right away.",
+      "agent": "Your own agent",
+      "agentHint": "For addresses inside your network. Pick a server or node.",
+      "agentNone": "No cluster or fleet yet: add one to check from inside your network.",
+      "cluster": "Cluster or fleet",
+      "server": "Server",
+      "pickServer": "Pick a server",
+      "howOften": "How often",
+      "interval": "{n} min",
+      "downAfter": "Call it down after",
+      "failed": "{n} failed checks",
+      "servedBy": "Served by",
+      "optional": "(optional)",
+      "servedByHint": "When this address goes down, WatchLog shows why that thing is failing.",
+      "search": "Search workloads, services, containers, applications…",
+      "suggested": "Suggested",
+      "found": "Found",
+      "nothingFound": "Nothing with that name.",
+      "matched": {
+        "ingress": "matched from its Ingress",
+        "traefik": "matched from Traefik",
+        "nginx": "matched from nginx"
+      },
+      "remove": "Remove",
+      "alertsTo": "Send alerts to",
+      "alertsHint": "Besides the channels of the Uptime alert rules.",
+      "noChannels": "No alert channels yet: add one under Alerts.",
+      "save": "Start checking",
+      "saveEdit": "Save",
+      "cancel": "Cancel",
+      "saved": "Monitor saved.",
+      "plan": "{used} of {max} monitors used",
+      "proInterval": "1-min checks are Pro",
+      "trial": {
+        "title": "Tried it just now",
+        "failedTitle": "It didn't answer",
+        "trying": "Trying…",
+        "idle": "Type an address to try it.",
+        "in": "in {ms}",
+        "dns": "DNS",
+        "connect": "Connect",
+        "tls": "TLS",
+        "firstByte": "First byte",
+        "certificate": "Certificate",
+        "keywordFound": "Keyword found",
+        "keywordMissing": "Keyword not found",
+        "hint": "The address is tried as you type, so you know the check works before you save it.",
+        "error": "It could not be tried: {error}"
+      }
+    },
+    "thing": {
+      "workload": "Workload",
+      "service": "Service",
+      "unit": "Service",
+      "process": "Process group",
+      "container": "Container",
+      "application": "Application"
+    },
+    "scope": {
+      "label": "Which monitors",
+      "here": "Served from {name}",
+      "all": "All monitors",
+      "none": "No address is served from {name} yet. Link one to something here with Served by, on its page, and it shows here first."
+    },
+    "statusPageLink": "Status page",
+    "statusPage": {
+      "title": "Status page",
+      "intro": "A public page your users can check: the monitors you choose, under the names you give them, with their uptime over 90 days and past outages. It never shows addresses, errors, causes or anything about your clusters and servers.",
+      "back": "All monitors",
+      "error": "Couldn't load the status page.",
+      "takenDown": "WatchLog took this page down after a report, so it answers “not found”. Write to abuse{'@'}watchlog.io to talk about it.",
+      "noHost": "This installation has no status host, so the page has no public address yet.",
+      "enabled": "Public",
+      "enabledHint": "When it is off, the address answers “not found”.",
+      "name": "Name",
+      "nameHint": "Shown as “{name} status”.",
+      "address": "Address",
+      "addressHint": "3 to 40 lowercase letters, digits and hyphens.",
+      "monitors": "Monitors on the page",
+      "monitorsHint": "Tick the ones to show and give each a public name: the page shows that name, its state and its 90 days, never its address.",
+      "noMonitors": "Add a monitor first: the page shows monitors.",
+      "show": "Show {name}",
+      "publicName": "Public name of {name}",
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "noindex": "Keep out of search engines",
+      "watchlogLine": "Show “Status page by WatchLog · Get your own, free”",
+      "watchlogLinePro": "On Pro you can remove this line.",
+      "save": "Save",
+      "saved": "Status page saved",
+      "open": "Open the page",
+      "preview": "Preview",
+      "logo": "Logo",
+      "logoHint": "PNG or JPEG, at most 256 KB. WatchLog scales it to fit 256 × 96 pixels and saves it as a new PNG; the file you send is not kept. No SVG.",
+      "logoFirst": "Save the page first, then add its logo.",
+      "logoUpload": "Upload a logo",
+      "logoRemove": "Remove the logo",
+      "logoSaved": "Logo saved",
+      "logoTooBig": "The file is over 256 KB.",
+      "logoAlt": "The page’s logo",
+      "problem": {
+        "name": "Give the page a name.",
+        "slug": "The address is 3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.",
+        "publicName": "Give every shown monitor a public name."
+      }
     }
   }
 }

@@ -52,10 +52,17 @@ test.describe('sidebar footer', () => {
     await expect(menu(page)).toContainText('Signed in as');
     await expect(menu(page)).toContainText(email!);
     const items = await menu(page).getByRole('menuitem').allTextContents();
+    // A self-hosted Owner also has License (ADR-232).
+    const { user } = await (await page.request.get('/api/v1/me')).json();
     expect(items.map((i) => i.trim().replace('(opens in a new tab)', ''))).toEqual(
       edition === 'cloud'
         ? ['Account and security', 'API tokens', 'Plan and billing', 'Documentation', 'Sign out']
-        : ['API tokens', 'Documentation', 'Sign out'],
+        : [
+            'API tokens',
+            ...(user.role === 'owner' ? ['License'] : []),
+            'Documentation',
+            'Sign out',
+          ],
     );
     // The menu sits above the button and inside the window.
     const m = (await menu(page).boundingBox())!;

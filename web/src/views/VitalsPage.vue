@@ -19,6 +19,7 @@ import AllClustersUpgrade from '@/components/all-clusters/AllClustersUpgrade.vue
 import LicenseEnded from '@/components/license/LicenseEnded.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
+import UptimeDownCard from '@/components/uptime/UptimeDownCard.vue';
 import VitalsAllClear from '@/components/vitals/VitalsAllClear.vue';
 import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
@@ -403,6 +404,8 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
       :class="locked ? 'pointer-events-none blur-[5px] select-none opacity-55' : ''"
       data-testid="ac-content"
     >
+      <!-- Down Uptime monitors (ADR-290), above either view. -->
+      <UptimeDownCard v-if="!locked && s.uptime?.down.length" :down="s.uptime.down" class="mb-6" />
       <!-- Map: the cells, the card, then "Then these" and "What changed". -->
       <div v-if="shown === 'map'" class="flex flex-col gap-6" data-testid="vitals-map-view">
         <section
@@ -465,12 +468,19 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               />
             </template>
           </VitalsMap>
-          <!-- Nothing connected yet (a new organization): nothing to draw, a way to add one. -->
+          <!-- Nothing connected yet (a new organization): nothing to draw, a way to add one.
+               An organization that watches addresses only (ADR-290) is told why to add one. -->
           <div v-else class="flex flex-col items-start gap-3 px-5 py-10" data-testid="vitals-empty">
-            <h4 class="text-16 font-semibold text-text">{{ $t('vitals.empty.title') }}</h4>
-            <p class="max-w-[560px] text-14 text-text-muted">{{ $t('vitals.empty.body') }}</p>
+            <h4 class="text-16 font-semibold text-text">
+              {{ s.uptime?.monitors ? $t('vitals.empty.watchingTitle') : $t('vitals.empty.title') }}
+            </h4>
+            <p class="max-w-[560px] text-14 text-text-muted">
+              {{ s.uptime?.monitors ? $t('vitals.empty.watchingBody') : $t('vitals.empty.body') }}
+            </p>
             <RouterLink
-              :to="auth.isCloud ? '/onboarding' : '/settings'"
+              :to="
+                auth.isCloud ? { path: '/onboarding', query: { kind: 'kubernetes' } } : '/settings'
+              "
               class="inline-flex min-h-11 items-center gap-2 rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
               data-testid="vitals-empty-add"
             >

@@ -319,7 +319,9 @@ The API is for reading your clusters. A token can't:
 - read settings, alert channel targets, email or Telegram details, cluster tokens or other
   API tokens;
 - read the error text of a failed alert delivery, which can name your mail server or part of
-  a webhook address.
+  a webhook address;
+- read [Uptime](uptime.md#api) monitors or the status page's settings (WatchLog Cloud): those
+  routes need a browser session in 1.15.0.
 
 WatchLog never collects Kubernetes Secrets, ConfigMap data or container environment
 variables, so no token can read them either.

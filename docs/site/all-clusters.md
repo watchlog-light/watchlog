@@ -168,6 +168,9 @@ The drawer of a problem lists its alerts, where to look, and the button to open 
 alerts are left out. Findings no alert covers (a pod pending, a volume filling up that no rule
 watches) stay on each cluster's own Overview.
 
+In WatchLog Cloud, the page also counts your [Uptime](uptime.md) monitors and lists the ones
+down; a down monitor counts as critical in the clusters and fleets it is linked to.
+
 ## Certificates
 
 The Certificates row counts every certificate WatchLog watches: those it finds on your nodes,

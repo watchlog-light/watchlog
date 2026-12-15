@@ -8,6 +8,7 @@ import type { Database } from '../../db/index.js';
 import type { AttentionItem } from '../kubernetes/views.js';
 import { alertText } from '../alerts/text.js';
 import type { LikelyCause, PossibleCause } from '../causes/likely.js';
+import type { Subject } from '../causes/subject.js';
 import type { ObjectRef, Sentence, Step } from '../causes/types.js';
 
 export type ProblemType = 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
@@ -58,6 +59,15 @@ export interface Problem {
   causeAbout?: ObjectRef;
   /** How many checks applied (not `not_applicable`), when the cause was worked out. */
   causeChecked?: number;
+  /** A down monitor's item (ADR-290): the monitor its page opens. */
+  monitorId?: string;
+  /** The Everything scope's list (GET /problems/all): the cluster or fleet it is in. */
+  clusterId?: string;
+  /**
+   * For the route only: what to work the cause out for instead of the alert (a down monitor's
+   * linked thing); null for none. Not in the response schema.
+   */
+  causeSubject?: Subject | null;
 }
 
 export interface Problems {
@@ -272,6 +282,61 @@ export function buildProblems(input: {
     oldestSince: sinces.length ? sinces.sort()[0]! : null,
   };
 }
+
+/**
+ * The Everything scope's Problems (1.15.0): every cluster's and fleet's lists in one, each item
+ * with its cluster, a down monitor once (in its first cluster), then the monitors no cluster
+ * lists; worst first as in one cluster's list.
+ */
+export function mergeProblems(
+  lists: { clusterId: string; problems: Problems }[],
+  unlinked: (seen: ReadonlySet<string>) => Promise<Problem[]>,
+): Promise<Problems> {
+  const seen = new Set<string>();
+  const items: Problem[] = [];
+  for (const { clusterId, problems } of lists) {
+    for (const p of problems.items) {
+      if (p.monitorId) {
+        if (seen.has(p.monitorId)) continue;
+        seen.add(p.monitorId);
+      }
+      items.push({ ...p, clusterId });
+    }
+  }
+  return unlinked(seen).then((monitors) => {
+    items.push(...monitors);
+    items.sort(
+      (a, b) =>
+        Number(b.severity === 'critical') - Number(a.severity === 'critical') ||
+        Number(a.source === 'object') - Number(b.source === 'object') ||
+        (a.since ?? '9').localeCompare(b.since ?? '9'),
+    );
+    const ORDER: ProblemType[] = ['crashloop', 'oom', 'connections', 'nodes', 'other'];
+    const types = ORDER.flatMap((type) => {
+      const count = items.filter((p) => p.type === type).length;
+      if (!count) return [];
+      const parts = lists.flatMap((l) => l.problems.types.filter((t) => t.type === type));
+      const rules = new Set(parts.map((t) => t.ruleId));
+      const severity: Severity = items.some((p) => p.type === type && p.severity === 'critical')
+        ? 'critical'
+        : 'warning';
+      const ruleId = rules.size === 1 && !monitorsOf(items, type) ? [...rules][0]! : null;
+      return [{ type, count, severity, ruleId }];
+    });
+    const sinces = items.map((p) => p.since).filter((s): s is string => !!s);
+    return {
+      items,
+      critical: items.filter((p) => p.severity === 'critical').length,
+      warning: items.filter((p) => p.severity === 'warning').length,
+      types,
+      silenced: lists.reduce((n, l) => n + l.problems.silenced, 0),
+      oldestSince: sinces.length ? sinces.sort()[0]! : null,
+    };
+  });
+}
+/** Whether monitors no cluster lists are of this type (their rule isn't in any list's types). */
+const monitorsOf = (items: Problem[], type: ProblemType) =>
+  items.some((p) => p.type === type && p.monitorId && !p.clusterId);
 
 export function rank(ruleKey: string | null): number {
   const i = POD_RULES.indexOf(ruleKey ?? '');

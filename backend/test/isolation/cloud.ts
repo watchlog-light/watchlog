@@ -109,6 +109,8 @@ export async function cloudWorld(opts: { resolve?: Resolver } = {}): Promise<Clo
       // As in production: OAuth tokens are bound to this address's /mcp (ADR-274), whatever
       // address the suite's MCP client connects to.
       publicUrl: ISOLATION_PUBLIC_URL,
+      // The public status pages (ADR-290) on their own host, so their routes are walked too.
+      uptime: { enabled: true, deny: [], statusUrl: ISOLATION_STATUS_URL },
     }),
     {
       db: appDb,
@@ -219,9 +221,13 @@ export interface SeededOrg {
   /** The org's certificate and scheduled job on its Kubernetes cluster (0.10). */
   certId: string;
   jobId: string;
+  /** Uptime (ADR-290): a Cloud monitor with one past incident. */
+  monitorId: string;
 }
 
 export const ISOLATION_PUBLIC_URL = 'https://cloud.isolation.test';
+/** The status host of the suite's Cloud (ADR-290): the public status pages. */
+export const ISOLATION_STATUS_URL = 'https://status.isolation.test';
 
 /**
  * An app connected the way Claude connects one (ADR-274): it registers, the Owner allows it
@@ -556,6 +562,31 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
           },
         ],
       },
+    },
+    host,
+  );
+  // Uptime's Served by (ADR-290): what the host's Traefik and nginx route its shop to.
+  await ingest(
+    app,
+    docker.token,
+    'objects',
+    {
+      source: 'inventory',
+      node: host,
+      routes: [
+        {
+          host: `shop.${label}.example.org`,
+          kind: 'container',
+          name: container,
+          source: 'traefik',
+        },
+        {
+          host: `shop.${label}.example.org`,
+          kind: 'unit',
+          name: `${label}-orders.service`,
+          source: 'nginx',
+        },
+      ],
     },
     host,
   );
@@ -932,9 +963,49 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
   });
   const inviteId = (invite.invite?.id ?? invite.id) as string;
 
+  // Uptime (ADR-290): a Cloud monitor of the org's shop, down once an hour ago.
+  const monitorId = newId();
+  await owner
+    .insertInto('uptime_monitors')
+    .values({
+      id: monitorId,
+      org_id: orgId,
+      name: `${label}-storefront`,
+      kind: 'http',
+      target: `https://shop.${label}.example.org/`,
+      host: `shop.${label}.example.org`,
+      interval_s: 300,
+      checker: 'cloud',
+      state: 'up',
+    })
+    .execute();
+  await owner
+    .insertInto('uptime_incidents')
+    .values({
+      id: newId(),
+      org_id: orgId,
+      monitor_id: monitorId,
+      kind: 'down',
+      started_at: new Date(now - 3_600_000),
+      ended_at: new Date(now - 3_000_000),
+      error_kind: 'status',
+      error: `${label}-error 503`,
+    })
+    .execute();
+  // Its public status page, showing that monitor under a public name.
+  await owner
+    .insertInto('status_pages')
+    .values({ org_id: orgId, slug: `${label}-status`, name: `${label} public`, enabled: true })
+    .execute();
+  await owner
+    .insertInto('status_page_monitors')
+    .values({ org_id: orgId, monitor_id: monitorId, public_name: `${label}-shop`, position: 0 })
+    .execute();
+
   const markers = [
     label,
     orgId,
+    monitorId,
     k8s.id,
     docker.id,
     ruleId(rule.id),
@@ -984,6 +1055,7 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     markers,
     certId,
     jobId,
+    monitorId,
   };
 }
 

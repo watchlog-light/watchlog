@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Verifies a published release the way a stranger would, from a clean runner with no
 # registry login: every image pulls anonymously for linux/amd64 and linux/arm64, both
-# charts pull from GHCR, and cosign verifies the signature of all six against this
+# charts pull from GHCR, and cosign verifies the signature of all eight against this
 # repository's release workflow. Run it after making a release's packages public.
 # A release dry run (0.0.0-dryrun.N, ADR-250) has no GitHub release: pass its Release run's
 # id as run-id and the server assets come from that run's artifact; every check is the same.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version without the v, e.g. 1.14.1
+        description: Release version without the v, e.g. 1.15.0
         required: true
       run-id:
         description: Only for a dry run (0.0.0-dryrun.N), the Release run that built it
@@ -45,7 +45,7 @@ jobs:
       - uses: ./.github/actions/cosign
       - name: Images pull anonymously, both platforms
         run: |
-          for i in agent cluster-agent integrations backend web; do
+          for i in agent cluster-agent integrations prober backend web; do
             ref="$REGISTRY/$i:$VERSION"
             docker pull -q "$ref" >/dev/null
             archs=$(docker manifest inspect "$ref" | jq -r '[.manifests[] | select(.platform.os=="linux") | .platform.architecture] | unique | join(",")')
@@ -56,7 +56,7 @@ jobs:
       # the index), as the release workflow attaches them.
       - name: Provenance and SBOM for both platforms
         run: |
-          for i in agent cluster-agent integrations backend web; do
+          for i in agent cluster-agent integrations prober backend web; do
             ref="$REGISTRY/$i:$VERSION"
             prov=$(docker buildx imagetools inspect "$ref" --format '{{json .Provenance}}' | jq -r '[to_entries[] | select(.value.SLSA != null) | .key] | sort | join(",")')
             sbom=$(docker buildx imagetools inspect "$ref" --format '{{json .SBOM}}' | jq -r '[to_entries[] | select(.value.SPDX.spdxVersion != null) | .key] | sort | join(",")')
@@ -70,7 +70,7 @@ jobs:
           ls -l charts
       - name: cosign verify (images and charts)
         run: |
-          for ref in agent cluster-agent integrations backend web charts/watchlog charts/watchlog-agent; do
+          for ref in agent cluster-agent integrations prober backend web charts/watchlog charts/watchlog-agent; do
             cosign verify "$REGISTRY/$ref:$VERSION" \
               --certificate-identity-regexp '^https://github.com/watchlog-light/watchlog/\.github/workflows/release\.yml@refs/tags/v' \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null

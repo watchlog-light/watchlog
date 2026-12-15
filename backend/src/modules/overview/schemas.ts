@@ -85,6 +85,20 @@ export const ProblemItemSchema = Type.Object({
         "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time",
     }),
   ),
+  monitorId: Type.Optional(
+    Type.String({
+      format: 'uuid',
+      description:
+        'A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster',
+    }),
+  ),
+  clusterId: Type.Optional(
+    Type.String({
+      format: 'uuid',
+      description:
+        'Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none',
+    }),
+  ),
 });
 
 /**
@@ -98,6 +112,21 @@ export const ProblemsSchema = Type.Object({
   types: Type.Array(Type.Object({ type: PType, count: Type.Integer(), severity: Sev, ruleId: S })),
   silenced: Type.Integer(),
   oldestSince: S,
+});
+
+/**
+ * GET /problems/all (1.15.0): the Everything scope's Problems, every cluster's and fleet's and
+ * every down monitor's; each item says its cluster in `clusterId`.
+ */
+export const OrgProblemsSchema = Type.Object({
+  clusters: Type.Array(
+    Type.Object({
+      id: Type.String(),
+      name: Type.String(),
+      kind: Type.Union([Type.Literal('kubernetes'), Type.Literal('server')]),
+    }),
+  ),
+  problems: ProblemsSchema,
 });
 
 /** GET /problems (the Problems page, the sidebar's count): one cluster's problems only. */

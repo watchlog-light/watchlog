@@ -4,7 +4,7 @@
 // "Send test email". Transactional: no unsubscribe; each footer says why it came and where
 // to change it. Prices and limits come from the plan config, never typed here.
 import type { EmailSpec } from '../../lib/mail.js';
-import { PLAN_DEFAULTS, type CloudPlan } from '../entitlements/plans.js';
+import { PLAN_DEFAULTS, UPTIME_PLANS, type CloudPlan } from '../entitlements/plans.js';
 import { proPriceLine } from '../lifecycle/texts.js';
 import { at, day, hhmm, when } from './format.js';
 
@@ -266,5 +266,54 @@ export function licenseExpiringEmail(l: {
       why: 'You got this because you are an Owner of this WatchLog installation.',
       manage: 'The licence is in Settings › License.',
     },
+  };
+}
+
+/**
+ * Uptime after a downgrade (ADR-290, ADR-177): sent once, before the grace ends, naming the
+ * monitors that will pause and those whose checks become less frequent, and the day.
+ */
+const PLAN_UPTIME_FREE = UPTIME_PLANS.free;
+
+export function uptimeDowngradeEmail(d: {
+  orgName: string;
+  plan: CloudPlan;
+  due: Date;
+  pause: string[];
+  lengthen: string[];
+  site?: string | null;
+}): EmailSpec {
+  const plan = d.plan === 'free' ? 'Cloud Free' : 'your plan';
+  const limits = d.plan === 'free' ? PLAN_UPTIME_FREE : null;
+  const url = at(d.site, '/uptime');
+  const n = d.pause.length;
+  const title =
+    n > 0
+      ? `${n} uptime monitor${n === 1 ? '' : 's'} in ${d.orgName} will pause on ${day(d.due)}`
+      : `Uptime checks in ${d.orgName} become less frequent on ${day(d.due)}`;
+  return {
+    kind: 'warning',
+    subject: title,
+    preheader: 'Choose which monitors to keep before then, or stay on Pro.',
+    header: d.orgName,
+    badge: 'Plan change',
+    title,
+    intro: [
+      `${d.orgName} is moving to ${plan}${limits ? `, which checks ${limits.monitors} monitors, every ${limits.minIntervalS / 60} minutes at most` : ''}. On ${day(d.due)}:`,
+    ],
+    list: {
+      ordered: false,
+      items: [
+        ...d.pause.map((name) => `${name} pauses.`),
+        ...d.lengthen.map(
+          (name) => `${name} is checked every ${(limits?.minIntervalS ?? 300) / 60} minutes.`,
+        ),
+      ],
+    },
+    after: [
+      'The newest monitors pause first. To keep others instead, pause or delete the ones you can do without before then. Nothing is deleted: paused monitors keep their history until it runs out.',
+    ],
+    button: url ? { label: 'Open Uptime', url } : null,
+    footer: { why: `You got this because you are an Owner of ${d.orgName}.` },
   };
 }

@@ -153,7 +153,12 @@ export class AlertWorker {
       const res = await withOrg(id, async () => {
         await this.opts.prepareOrg?.(id);
         return evaluateOrg(
-          { db: this.opts.db, victoria: this.opts.victoria, evaluators: this.opts.evaluators },
+          {
+            db: this.opts.db,
+            systemDb: this.system,
+            victoria: this.opts.victoria,
+            evaluators: this.opts.evaluators,
+          },
           id,
           now,
           () => this.locks.holds(bucket),

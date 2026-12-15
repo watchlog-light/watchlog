@@ -43,6 +43,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
+	"github.com/watchlog-light/watchlog/agent/internal/servedby"
 	"github.com/watchlog-light/watchlog/agent/internal/serverevents"
 	"github.com/watchlog-light/watchlog/agent/internal/version"
 )
@@ -535,8 +536,25 @@ func run(args []string, stdout io.Writer) int {
 		lc.Clients = agentSettings.NginxClients
 		return lc
 	}
+	var nginxLogs *nginxlog.Collector
 	if *nginxLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
-		sources = append(sources, runner.Source{Name: "nginx-logs", Collect: newLogs("").Collect})
+		nginxLogs = newLogs("")
+		sources = append(sources, runner.Source{Name: "nginx-logs", Collect: nginxLogs.Collect})
+	}
+	// Uptime's Served by on a server (ADR-290): the hosts its nginx and Traefik route, and
+	// what serves each; the unix sockets nginx passes to are looked up by the process scan.
+	routes := routeSources{groups: groups, addrs: network.LocalAddrs}
+	if dockerCollector != nil {
+		routes.ids = dockerCollector.Identities
+	}
+	if nginxLogs != nil && mode == config.ModeServer {
+		routes.sites = nginxLogs.Sites
+		if groups != nil {
+			groups.SocketPaths = func() []string {
+				sites, _ := nginxLogs.Sites()
+				return servedby.SocketPaths(nginxSites(sites))
+			}
+		}
 	}
 	if *traefikLogsOn && (mode == config.ModeNode || mode == config.ModeServer) {
 		sources = append(sources, runner.Source{Name: "traefik-logs", Collect: newLogs(nginxlog.AppTraefik).Collect})
@@ -676,10 +694,14 @@ func run(args []string, stdout io.Writer) int {
 		go certCollector.Run(ctx)
 		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, Build: func() inventory.Snapshot {
 			list, cov := certCollector.Certificates()
+			cards := nics.Read(paths.Sys, paths.Proc)
 			snap := inventory.Snapshot{Node: *hostname, Certificates: list, CertCoverage: cov,
-				Interfaces: nics.Read(paths.Sys, paths.Proc)}
+				Interfaces: cards}
 			if jobTracker != nil {
 				snap.Jobs = jobTracker.Jobs()
+			}
+			if r := routes.routes(cards); r != nil {
+				snap.Routes = r
 			}
 			return snap
 		}}
@@ -719,6 +741,75 @@ func run(args []string, stdout io.Writer) int {
 	r.Run(ctx)
 	slog.Info("agent stopped; undelivered batches stay buffered")
 	return 0
+}
+
+// routeSources are what a server's Served by routes are worked out from (ADR-290): the nginx
+// log reader's configurations, Docker's containers and the process groups' listeners.
+type routeSources struct {
+	sites  func() ([]nginxlog.Site, bool)
+	ids    func() map[string]runtime.Identity
+	groups *procs.Collector
+	addrs  func() []netip.Addr
+}
+
+// routes is the server's list; nil until the nginx reader and the process scan have looked,
+// so a fresh start doesn't send an empty list over the last one.
+func (s routeSources) routes(cards []nics.NIC) []servedby.Route {
+	var sites []servedby.NginxSite
+	if s.sites != nil {
+		ns, looked := s.sites()
+		if !looked {
+			return nil
+		}
+		sites = nginxSites(ns)
+	}
+	if s.groups != nil && !s.groups.Scraped() {
+		return nil
+	}
+	l := servedby.NewLocal()
+	if s.addrs != nil {
+		for _, a := range s.addrs() {
+			l.AddAddr(a)
+		}
+	}
+	for _, c := range cards {
+		for _, a := range c.Addresses {
+			if ip, err := netip.ParseAddr(a); err == nil {
+				l.AddAddr(ip)
+			}
+		}
+	}
+	var traefik []servedby.ContainerHosts
+	if s.ids != nil {
+		for _, id := range s.ids() {
+			l.AddContainer(id.Name, id.ComposeService, id.IPs, id.Published)
+			if len(id.Traefik) > 0 {
+				traefik = append(traefik, servedby.ContainerHosts{Name: id.Name, Hosts: id.Traefik})
+			}
+		}
+	}
+	if s.groups != nil {
+		for _, li := range s.groups.Listeners() {
+			l.AddListener(servedby.Workload(li.Kind, li.Name), li.Port)
+		}
+		for p, w := range s.groups.UnixOwners() {
+			l.AddSocket(servedby.Workload(w.Kind, w.Name), p)
+		}
+	}
+	return servedby.Routes(sites, traefik, l)
+}
+
+// nginxSites names each nginx as Served by does: its service, process group or container.
+func nginxSites(ns []nginxlog.Site) []servedby.NginxSite {
+	out := make([]servedby.NginxSite, 0, len(ns))
+	for _, s := range ns {
+		site := servedby.NginxSite{Config: s.Config, Self: servedby.Workload(s.Owner.WorkloadKind, s.Owner.Workload)}
+		if s.Owner.Container != "" {
+			site.Self, site.InContainer = servedby.Thing{Kind: servedby.Container, Name: s.Owner.Container}, true
+		}
+		out = append(out, site)
+	}
+	return out
 }
 
 // logsCapability is "on" or "off" for a Docker agent (ADR-167); node agents read no logs.

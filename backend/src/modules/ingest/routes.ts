@@ -58,6 +58,8 @@ import type { NodeGate } from '../entitlements/node-gate.js';
 import type { NodeSightings } from '../entitlements/node-sightings.js';
 import type { SeriesGate } from '../entitlements/series-gate.js';
 import { BILLING_PATH, sendPlanLimit } from '../entitlements/limits.js';
+import type { UptimeEngine } from '../uptime/engine.js';
+import { PROBER_URLS, proberTokenMatches, registerUptimeIngest } from '../uptime/ingest.js';
 
 /** Limits from ADR-027. */
 export const MAX_COMPRESSED_BYTES = 4 << 20;
@@ -114,6 +116,11 @@ export interface IngestOptions {
   ee?: (ingest: FastifyInstance) => void;
   /** The org's privacy choices (ADR-251), sent back in the heartbeat's answer. */
   privacy?: PrivacySettings;
+  /**
+   * Uptime (ADR-290; Cloud and the demo): its ingest routes, and the Cloud prober's tokens,
+   * which are good for those routes only.
+   */
+  uptime?: { engine: UptimeEngine; proberTokens: readonly string[]; prober: boolean };
 }
 
 const Str = (max: number) => Type.String({ maxLength: max });
@@ -310,6 +317,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
 
   app.decorateRequest('ingestOwner', null);
   app.decorateRequest('metricOwner', null);
+  app.decorateRequest('uptimeProber', false);
   // An own-metrics token (`wl_mt_`, ADR-236) has its own budget, per token: remote write in
   // batches, pushes one value at a time.
   const metricWriteBuckets = new TokenBuckets(opts.metricWriteBucket ?? METRIC_WRITE_BUCKET);
@@ -365,6 +373,19 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const url = request.routeOptions.url ?? '';
     const push = url === PUSH_URL;
+    // The Cloud prober (ADR-290): its token fetches its work and sends its checks, nothing
+    // else. It belongs to no org: what it sends is filed under each monitor's own org.
+    if (opts.uptime && proberTokenMatches(token, opts.uptime.proberTokens)) {
+      if (!PROBER_URLS.includes(url)) {
+        return sendProblem(
+          reply,
+          403,
+          'The prober token only fetches uptime work and sends checks',
+        );
+      }
+      request.uptimeProber = true;
+      return;
+    }
     // An own-metrics token writes own metrics and nothing else: remote write and pushes.
     if (isMetricToken(token)) {
       const kind = push ? 'push' : 'remote_write';
@@ -868,6 +889,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
   });
   opts.ee?.(app);
   if (opts.own) registerOwnMetricsIngest(app, opts.own);
+  if (opts.uptime) registerUptimeIngest(app, opts.uptime.engine, opts.uptime.prober);
 
   app.post(
     '/heartbeat',

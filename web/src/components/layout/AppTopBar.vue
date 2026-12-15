@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ChevronDown, Layers, LayoutGrid, Menu, Search, X } from '@lucide/vue';
+import { ChevronDown, Layers, Menu, Search, X } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
 import {
   DialogClose,
@@ -27,6 +27,7 @@ import { useOrgsStore } from '@/stores/orgs';
 import { useUiStore } from '@/stores/ui';
 import BusyNote from '@/components/ui/BusyNote.vue';
 import ClusterSwitcher from './ClusterSwitcher.vue';
+import { EverythingIcon } from './navIcons';
 import TimeRangePicker from './TimeRangePicker.vue';
 
 defineProps<{ title: string }>();
@@ -72,14 +73,18 @@ watch(
   () => route.path,
   () => (sheetOpen.value = false),
 );
-// On All clusters and fleets (ADR-226) the button names the page, not the last cluster.
-const onAll = computed(() => route.name === 'all-clusters');
+// In the Everything scope (1.15.0) the button names it, not the last cluster.
+const everything = computed(() => clusters.everything);
 const clusterIcon = computed(() =>
-  onAll.value ? LayoutGrid : clusters.selected ? KIND_LOGO[clusters.selected.kind] : Layers,
+  everything.value
+    ? EverythingIcon
+    : clusters.selected
+      ? KIND_LOGO[clusters.selected.kind]
+      : Layers,
 );
 const summary = computed(() =>
   [
-    onAll.value ? t('nav.allClusters') : (clusters.selected?.name ?? t('clusterSwitcher.none')),
+    everything.value ? t('nav.everything') : (clusters.selected?.name ?? t('clusterSwitcher.none')),
     route.meta.charts ? t(`topBar.ranges.${timeRange.value}`) : null,
   ]
     .filter(Boolean)

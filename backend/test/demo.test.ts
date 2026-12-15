@@ -178,6 +178,7 @@ describe('demo mode guard', () => {
       demoMcpToken: null,
       smtp: false,
       demoMaxRangeS: null,
+      uptime: false,
     });
     expect((await api('POST', '/demo/session')).statusCode).toBe(404);
   });
@@ -196,6 +197,8 @@ describe('demo sessions', () => {
       demoMcpToken: null,
       smtp: false,
       demoMaxRangeS: 86_400,
+      // The demo has Uptime through its flag (ADR-290).
+      uptime: true,
     });
     const before = Date.now();
     const { res, cookie } = await enterDemo();
@@ -623,6 +626,8 @@ describe('ingest stays token-only', () => {
         '/ingest/v1/own-metrics/probe',
         '/ingest/v1/own-metrics/scrape',
         '/ingest/v1/process-rules',
+        // Uptime (ADR-290): the demo's collectors send their checks; it has no prober.
+        ...(demoMode ? ['/ingest/v1/uptime/results'] : []),
         '/ingest/v1/write',
       ]);
       const admin = (await createUserSession(ctx.db, { role: 'owner' })).cookie;

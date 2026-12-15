@@ -621,3 +621,60 @@ func TestGroupEvents(t *testing.T) {
 		t.Errorf("kernel OOM text %q", s)
 	}
 }
+
+// Uptime's Served by (ADR-290): the unix sockets nginx passes to name what listens on them;
+// only the paths asked for, only listening ones, the master's group over its workers'.
+func TestUnixSocketOwners(t *testing.T) {
+	at := time.Unix(1_794_900_000, 0)
+	extra := ubuntuHints()
+	sockets := map[int]uint64{23714: 2001, 23730: 2001, 22372: 2002, 22371: 2002, 14072: 2003, 26915: 2004}
+	for pid := range sockets {
+		extra[fmt.Sprintf("proc/%d/fd/9", pid)] = &fstest.MapFile{Data: []byte{}}
+	}
+	extra["proc/1/net/unix"] = &fstest.MapFile{Data: []byte(
+		"Num       RefCount Protocol Flags    Type St Inode Path\n" +
+			"0000000000000000: 00000002 00000000 00010000 0001 01 2001 /run/shop.sock\n" +
+			"0000000000000000: 00000002 00000000 00010000 0001 01 2002 /run/php/php8.3-fpm.sock\n" +
+			"0000000000000000: 00000002 00000000 00010000 0001 01 2003 /run/nginx-status.sock\n" +
+			"0000000000000000: 00000003 00000000 00000000 0001 03 2004 /run/shop-client.sock\n")}
+	c := newCollector(mapFS(ubuntu(), extra), &at)
+	c.Reader.ReadlinkFD = func(pid int, fd string) (string, error) {
+		return fmt.Sprintf("socket:[%d]", sockets[pid]), nil
+	}
+	asked := 0
+	c.SocketPaths = func() []string {
+		asked++
+		return []string{"/run/shop.sock", "/run/php/php8.3-fpm.sock", "/run/shop-client.sock", "/run/missing.sock"}
+	}
+	if _, err := c.Collect(); err != nil {
+		t.Fatal(err)
+	}
+	got := c.UnixOwners()
+	want := map[string]Workload{
+		"/run/shop.sock":           {Kind: "ProcessGroup", Name: "gunicorn app:app"},
+		"/run/php/php8.3-fpm.sock": {Kind: "ProcessGroup", Name: "php-fpm master"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("unix owners:\n got %v\nwant %v", got, want)
+	}
+	// Read again only a minute later.
+	at = at.Add(15 * time.Second)
+	_, _ = c.Collect()
+	if asked != 1 {
+		t.Errorf("paths asked %d times in 15 s, want once", asked)
+	}
+	at = at.Add(time.Minute)
+	_, _ = c.Collect()
+	if asked != 2 {
+		t.Errorf("paths asked %d times after a minute, want twice", asked)
+	}
+	// Nothing asked: /proc/1/net/unix isn't read and nothing is named.
+	c2 := newCollector(mapFS(ubuntu(), extra), &at)
+	c2.Reader.ReadlinkFD = c.Reader.ReadlinkFD
+	if _, err := c2.Collect(); err != nil {
+		t.Fatal(err)
+	}
+	if got := c2.UnixOwners(); got != nil {
+		t.Errorf("without SocketPaths: %v", got)
+	}
+}

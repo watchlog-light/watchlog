@@ -21,6 +21,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    // The public status page's one script (ADR-290), served to browsers as a file.
+    files: ['backend/assets/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: [
       'backend/**/*.ts',
       '*.js',

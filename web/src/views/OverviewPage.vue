@@ -17,6 +17,7 @@ import OverviewCard from '@/components/overview/OverviewCard.vue';
 import PodsByNode from '@/components/overview/PodsByNode.vue';
 import RecentChanges from '@/components/overview/RecentChanges.vue';
 import RunningHereRow from '@/components/overview/RunningHereRow.vue';
+import SeenFromOutside from '@/components/overview/SeenFromOutside.vue';
 import RightSizingCard from '@/components/rightsizing/RightSizingCard.vue';
 import StatusStrip from '@/components/overview/StatusStrip.vue';
 import TopWorkloads from '@/components/overview/TopWorkloads.vue';
@@ -30,6 +31,7 @@ import { useNamespaceFilter, withQuery } from '@/composables/useNamespaceFilter'
 import { RANGE_SECONDS } from '@/lib/time';
 import { useUiStore } from '@/stores/ui';
 import { useAuthStore } from '@/stores/auth';
+import { useUptimeStore } from '@/stores/uptime';
 import { useRouter } from 'vue-router';
 import FirstWeekCard from '@/components/onboarding/FirstWeekCard.vue';
 import PlanStrip from '@/components/plan/PlanStrip.vue';
@@ -51,12 +53,25 @@ const compact = useCompact();
 let clock: ReturnType<typeof setInterval> | undefined;
 
 // null: no cluster or fleet exists yet. A Kubernetes cluster first, else a Docker fleet.
+const uptime = useUptimeStore();
+/** Going to Uptime or the wizard: no empty page in between. */
+const leaving = ref(false);
 const page = useLoader(async () => {
   // The selected cluster or fleet (the switcher's; it never changes by itself).
   const cluster: Cluster | null = await clusters.ensure();
   if (!cluster) {
+    // An org that watches addresses and has no cluster yet is complete: Uptime (ADR-290).
+    const watching = auth.uptime ? await uptime.ensure().catch(() => null) : null;
+    if (watching?.monitors.length) {
+      leaving.value = true;
+      void router.replace({ name: 'uptime', query: { scope: 'all' } });
+      return null;
+    }
     // Cloud: an org with no cluster yet starts in the wizard (ADR-176).
-    if (auth.isCloud && auth.canManage) void router.replace({ name: 'onboarding' });
+    if (auth.isCloud && auth.canManage) {
+      leaving.value = true;
+      void router.replace({ name: 'onboarding' });
+    }
     return null;
   }
   const range = Math.max(300, RANGE_SECONDS[ui.timeRange]);
@@ -160,7 +175,7 @@ onBeforeUnmount(() => clearInterval(clock));
     </div>
 
     <EmptyState
-      v-else-if="page.loaded.value && !page.data.value"
+      v-else-if="page.loaded.value && !page.data.value && !leaving"
       :icon="LayoutDashboard"
       :title="$t('empty.overview.title')"
       :description="$t('empty.overview.description')"
@@ -240,6 +255,12 @@ onBeforeUnmount(() => clearInterval(clock));
         </span>
       </div>
 
+      <!-- Uptime (1.15.0): the addresses served from here, when any is linked. -->
+      <SeenFromOutside
+        v-if="auth.uptime"
+        :cluster-id="page.data.value.cluster.id"
+        :kind="page.data.value.cluster.kind === 'server' ? 'server' : 'kubernetes'"
+      />
       <!-- Cloud: the first week's checklist (ADR-176), hidden once done or dismissed. -->
       <PlanStrip v-if="auth.isCloud && compact" inline />
       <FirstWeekCard v-if="auth.isCloud && !auth.demoMode && !auth.support" />

@@ -309,6 +309,9 @@ function link(
   if (ruleKey === ANOMALY_RULE_KEY && item.alertId) {
     return `${base.replace(/\/+$/, '')}/alerts/${encodeURIComponent(item.alertId)}`;
   }
+  // An uptime monitor's alert (ADR-290): the monitor's page. It has no cluster.
+  if (l.monitor_id) return `${base.replace(/\/+$/, '')}/uptime/${encodeURIComponent(l.monitor_id)}`;
+  if (cluster.id === null) return `${base.replace(/\/+$/, '')}/alerts`;
   const q = `?cluster=${encodeURIComponent(cluster.id)}`;
   const e = encodeURIComponent;
   let path: string;
@@ -381,7 +384,10 @@ export function renderMessage(
           ? `${p.kind === 'resolved' ? CAUSE_WAS : CAUSE_LIKELY} ${lc}`
           : null,
       where: w,
-      context: [w, `cluster ${p.cluster.name}`, when].join(' · '),
+      // An organisation's own alert (Uptime, ADR-290) has no cluster: "Uptime".
+      context: [w, p.cluster.id === null ? p.cluster.name : `cluster ${p.cluster.name}`, when].join(
+        ' · ',
+      ),
       link: withM(link(publicUrl, it, p.cluster, p.rule.key), m),
       ...quietParts(p, it, publicUrl, m),
       place: [
@@ -400,7 +406,7 @@ export function renderMessage(
   const more = rest > 0 ? `and ${rest} more` : null;
   const alertsLink = publicUrl
     ? withM(
-        `${trimBase(publicUrl)}/alerts?rule=${encodeURIComponent(p.rule.id)}&cluster=${encodeURIComponent(p.cluster.id)}`,
+        `${trimBase(publicUrl)}/alerts?rule=${encodeURIComponent(p.rule.id)}${p.cluster.id === null ? '' : `&cluster=${encodeURIComponent(p.cluster.id)}`}`,
         m,
       )
     : null;
@@ -474,6 +480,8 @@ function quietParts(
 export function placeOf(item: MessageItem, cluster: MessagePayload['cluster'], title: string) {
   const node = item.labels.node;
   if (cluster.kind === 'server' && node && !title.includes(node)) return `on ${node}`;
+  // An uptime monitor's alert: its title names the monitor; "in Uptime" adds nothing.
+  if (cluster.id === null) return '';
   return `in ${cluster.name}`;
 }
 
@@ -481,7 +489,7 @@ export function placeOf(item: MessageItem, cluster: MessagePayload['cluster'], t
 export function subjectStem(p: MessagePayload, singleTitle: string | null): string {
   if (p.kind === 'test') return `WatchLog alert channel for ${p.cluster.name}`;
   if (singleTitle === null) return `${p.rule.name}: ${p.total} alerts in ${p.cluster.name}`;
-  return `${singleTitle} ${placeOf(p.items[0]!, p.cluster, singleTitle)}`;
+  return `${singleTitle} ${placeOf(p.items[0]!, p.cluster, singleTitle)}`.trimEnd();
 }
 
 /** [Critical], [Warning], [Resolved], [Flapping], [Test]. */

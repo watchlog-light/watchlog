@@ -104,16 +104,22 @@ export function eventObjectLink(
   return undefined;
 }
 
-/** Where a problem leads: its alert, else its object. */
+/** Where a problem leads: a down Uptime monitor's page (ADR-290), its alert, else its object. */
 export function problemLink(p: OverviewProblem): RouteLocationRaw {
-  if (p.alertId) return { name: 'alert', params: { id: p.alertId } };
+  if (p.monitorId) return { name: 'uptime-monitor', params: { id: p.monitorId } };
+  // From the Everything scope's list (1.15.0): into the problem's own cluster.
+  const into = p.clusterId ? { query: { cluster: p.clusterId } } : {};
+  if (p.alertId) return { name: 'alert', params: { id: p.alertId }, ...into };
   const o = p.object;
   if (o?.kind === 'Pod' && o.namespace)
-    return { name: 'pod', params: { namespace: o.namespace, name: o.name } };
-  if (o?.kind === 'Node') return { name: 'node', params: { name: o.name } };
+    return { name: 'pod', params: { namespace: o.namespace, name: o.name }, ...into };
+  if (o?.kind === 'Node') return { name: 'node', params: { name: o.name }, ...into };
   if (o?.kind === 'Container' && o.namespace)
-    return { name: 'docker-container', params: { host: o.namespace, name: o.name } };
-  return { name: 'workloads', query: o?.namespace ? { ns: o.namespace } : {} };
+    return { name: 'docker-container', params: { host: o.namespace, name: o.name }, ...into };
+  return {
+    name: 'workloads',
+    query: { ...into.query, ...(o?.namespace ? { ns: o.namespace } : {}) },
+  };
 }
 
 /**

@@ -81,6 +81,13 @@ If you need tracing, profiling or per-second metrics, Coroot and Netdata are the
 
 Slack, Telegram, email and webhooks (signed with HMAC-SHA256). Default rules cover crash loops, OOM kills, pods stuck pending, image pull errors, unavailable deployments, node pressure and NotReady nodes, containers throttled at their CPU limit, unhealthy Docker containers, failing connections between services, and agents that stop reporting. You can change their thresholds or add your own. When an alert's cause is likely, its message says so in one line ("Likely cause: …"); see [Alerts and notifications](alerts.md), which also documents the webhook's payload.
 
+## Can WatchLog check that my website is up?
+
+Yes, in WatchLog Cloud (since 1.15.0): [Uptime](uptime.md) checks an address by HTTP(S), a
+keyword, a TCP port or ping, from WatchLog Cloud or from your own agent, and with the agent
+behind it says why it is down. Each organization can also publish a
+[public status page](status-pages.md). Self-hosted installs don't have Uptime.
+
 ## Where is WatchLog Cloud data stored?
 
 WatchLog Cloud is not available yet. When it launches, this answer will say where data is stored and for how long.

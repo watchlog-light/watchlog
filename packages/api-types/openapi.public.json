@@ -343,6 +343,17 @@
             "name": "severity",
             "required": false
           },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "enum": ["clusters"] },
+                { "type": "string", "enum": ["all"] }
+              ]
+            },
+            "in": "query",
+            "name": "scope",
+            "required": false
+          },
           { "schema": { "type": "boolean" }, "in": "query", "name": "held", "required": false },
           {
             "schema": { "type": "string", "maxLength": 200 },
@@ -7568,6 +7579,16 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "How many checks applied: GET /causes's checks whose result is not not_applicable. Left out when the cause was not worked out in time"
+                              },
+                              "monitorId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster"
+                              },
+                              "clusterId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none"
                               }
                             }
                           }
@@ -14723,6 +14744,7 @@
                     "jobsFailing",
                     "whatChanged",
                     "alertsSent",
+                    "uptime",
                     "housekeeping"
                   ],
                   "properties": {
@@ -15670,6 +15692,16 @@
                             "maxItems": 2,
                             "description": "With no likely cause: the first possible ones (GET /causes has them all)"
                           },
+                          "monitorId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "A down Uptime monitor (ADR-290), linked to something here or checked from here: its page is /uptime/<monitorId>. Its alert has no cluster"
+                          },
+                          "clusterId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Only in a list across every cluster: the cluster or fleet the problem is in; absent for a down monitor linked to none"
+                          },
                           "id": { "type": "string" },
                           "alerts": {
                             "type": "array",
@@ -16124,6 +16156,127 @@
                           }
                         }
                       }
+                    },
+                    "uptime": {
+                      "type": "object",
+                      "required": ["monitors", "down"],
+                      "properties": {
+                        "monitors": {
+                          "type": "integer",
+                          "description": "Uptime monitors not paused"
+                        },
+                        "down": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "monitorId",
+                              "name",
+                              "target",
+                              "since",
+                              "alertId",
+                              "error",
+                              "why",
+                              "servedBy",
+                              "checkedFrom",
+                              "clusters"
+                            ],
+                            "properties": {
+                              "monitorId": { "type": "string", "format": "uuid" },
+                              "name": { "type": "string" },
+                              "target": { "type": "string" },
+                              "since": { "type": "string", "format": "date-time" },
+                              "alertId": { "type": "string", "format": "uuid" },
+                              "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "why": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["state", "text"],
+                                    "properties": {
+                                      "state": {
+                                        "anyOf": [
+                                          { "type": "string", "enum": ["likely"] },
+                                          { "type": "string", "enum": ["possible"] }
+                                        ]
+                                      },
+                                      "text": { "type": "string" }
+                                    }
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "servedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "name",
+                                      "clusterId",
+                                      "clusterName",
+                                      "clusterKind",
+                                      "gone"
+                                    ],
+                                    "properties": {
+                                      "kind": { "type": "string" },
+                                      "name": { "type": "string" },
+                                      "clusterId": { "type": "string" },
+                                      "clusterName": { "type": "string" },
+                                      "clusterKind": { "type": "string" },
+                                      "namespace": { "type": "string" },
+                                      "workloadKind": { "type": "string" },
+                                      "host": { "type": "string" },
+                                      "id": { "type": "string" },
+                                      "gone": { "type": "boolean" }
+                                    }
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "checkedFrom": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["id", "name", "kind"],
+                                    "properties": {
+                                      "id": { "type": "string", "format": "uuid" },
+                                      "name": { "type": "string" },
+                                      "kind": {
+                                        "anyOf": [
+                                          { "type": "string", "enum": ["kubernetes"] },
+                                          { "type": "string", "enum": ["server"] }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "clusters": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["id", "name", "kind"],
+                                  "properties": {
+                                    "id": { "type": "string", "format": "uuid" },
+                                    "name": { "type": "string" },
+                                    "kind": {
+                                      "anyOf": [
+                                        { "type": "string", "enum": ["kubernetes"] },
+                                        { "type": "string", "enum": ["server"] }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "description": "Where its cluster Problems list it: linked there, or checked from there"
+                              }
+                            }
+                          },
+                          "description": "Down monitors (their uptime.down alert firing), the longest down first. Their alerts have no cluster, so they are not among the problem rows; they count in their clusters' pills"
+                        }
+                      },
+                      "description": "Uptime (ADR-290): Cloud and the demo; elsewhere 0 and none"
                     },
                     "housekeeping": {
                       "type": "object",

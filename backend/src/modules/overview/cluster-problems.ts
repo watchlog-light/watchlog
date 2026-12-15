@@ -6,7 +6,7 @@ import type { HostBoot } from '../docker/host-restart.js';
 import { stoppedWithHost } from '../docker/host-restart.js';
 import { needsAttention, type ObjectRow, type PodSpec } from '../kubernetes/views.js';
 import { dockerProblems } from './docker-problems.js';
-import { buildProblems, type FiringAlert, type Problems } from './problems.js';
+import { buildProblems, type FiringAlert, type Problem, type Problems } from './problems.js';
 
 export interface PvcUsage {
   namespace: string;
@@ -33,6 +33,8 @@ export function kubernetesProblems(input: {
   clusterName: string;
   now: number;
   podWorkload?: Map<string, string>;
+  /** Down monitors that belong here (uptime/problems.ts). */
+  uptime?: Problem[];
 }): Problems {
   const attention = needsAttention(
     input.nodes,
@@ -47,6 +49,7 @@ export function kubernetesProblems(input: {
     podWorkload: input.podWorkload ?? podWorkloads(input.pods),
     clusterName: input.clusterName,
     now: input.now,
+    objects: input.uptime,
   });
 }
 
@@ -69,6 +72,8 @@ export function serverProblems(input: {
   boots: Map<string, HostBoot>;
   clusterName: string;
   now: number;
+  /** Down monitors that belong here (uptime/problems.ts). */
+  uptime?: Problem[];
 }): Problems {
   const withHost = stoppedWithHost(input.containers as never, input.boots);
   return buildProblems({
@@ -85,6 +90,6 @@ export function serverProblems(input: {
       undefined,
       input.liveHosts,
       withHost,
-    ),
+    ).concat(input.uptime ?? []),
   });
 }

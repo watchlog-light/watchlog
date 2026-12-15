@@ -58,6 +58,13 @@ export const CLOUD_ONLY_PATHS = [
   '/internal/orgs/00000000-0000-4000-8000-000000000000/entitlements',
   '/internal/orgs/00000000-0000-4000-8000-000000000000/usage',
   '/internal/orgs/00000000-0000-4000-8000-000000000000/owners',
+  // Uptime (ADR-290): Cloud, and the demo (a Community install with its demo flag) only.
+  '/api/v1/uptime/monitors',
+  '/api/v1/uptime/trials',
+  '/api/v1/uptime/status-page',
+  '/api/v1/uptime/status-page/logo',
+  '/ingest/v1/uptime/work',
+  '/ingest/v1/uptime/results',
 ] as const;
 
 /** True for a route that answers 404 in Cloud. */

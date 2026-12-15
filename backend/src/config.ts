@@ -85,6 +85,8 @@ export interface Config {
   proxy: { http?: string; https?: string; no?: string };
   /** Read-only public demo (ADR-122): passwordless viewer sessions, every change refused. */
   demoMode: boolean;
+  /** Uptime monitors (ADR-290): WatchLog Cloud, and the demo with agent checks only. */
+  uptime: UptimeConfig;
   /**
    * The Enterprise licence (ADR-232), self-hosted only: WATCHLOG_LICENSE (the key) or
    * WATCHLOG_LICENSE_FILE (a path, read on each check). Either wins over a key pasted in
@@ -181,6 +183,38 @@ export interface InternalApiConfig {
 
 /** The internal token's minimum length (a 32-byte random value, base64 or hex, is longer). */
 export const INTERNAL_TOKEN_MIN_LENGTH = 32;
+
+export interface UptimeConfig {
+  /**
+   * WATCHLOG_UPTIME=on, Cloud only: Uptime is offered (its pages, its onboarding choice, its
+   * routes, jobs and rules). Off by default, so Cloud offers none of it until the prober is in
+   * place (ADR-290). The demo has it through its demo flag; Community never.
+   */
+  enabled: boolean;
+  /**
+   * WATCHLOG_PROBER_TOKEN (and _PREVIOUS during a rotation), Cloud only: the bearer the Cloud
+   * prober sends to its two ingest routes, compared as a hash in constant time. Unset: no
+   * prober can connect, and Cloud checks wait.
+   */
+  proberToken?: string;
+  previousProberToken?: string;
+  /**
+   * WATCHLOG_UPTIME_DENY: WatchLog's own addresses and ranges (the Cloud server's, the
+   * demo's), comma-separated IPs or CIDRs, refused as monitor targets like private ones.
+   */
+  deny: string[];
+  /**
+   * WATCHLOG_STATUS_URL, Cloud only: the status host's origin (e.g. https://status.watchlog.io).
+   * The public status pages answer only on this host, recognised by the request's Host header
+   * (the proxy passes it on), and this host answers nothing else. Unset: no public pages.
+   */
+  statusUrl?: string;
+  /**
+   * WATCHLOG_STATUS_ROOT_ORG, Cloud only: the organisation whose status page is also at the
+   * status host's root (WatchLog's own). Only it may use a reserved word as its slug.
+   */
+  statusRootOrg?: string;
+}
 
 export interface OAuthClient {
   clientId: string;
@@ -475,6 +509,42 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       );
     }
   }
+  // Uptime's Cloud prober (ADR-290): Cloud only, a long random value like the internal token.
+  for (const name of ['WATCHLOG_PROBER_TOKEN', 'WATCHLOG_PROBER_TOKEN_PREVIOUS'] as const) {
+    const v = env[name];
+    if (v === undefined) continue;
+    if (edition !== 'cloud') throw new Error(`${name} is only read with WATCHLOG_EDITION=cloud`);
+    if (v.length < INTERNAL_TOKEN_MIN_LENGTH || /\s/.test(v)) {
+      throw new Error(
+        `Invalid ${name}: at least ${INTERNAL_TOKEN_MIN_LENGTH} characters, no spaces (e.g. openssl rand -hex 32)`,
+      );
+    }
+  }
+  if (env.WATCHLOG_PROBER_TOKEN_PREVIOUS && !env.WATCHLOG_PROBER_TOKEN) {
+    throw new Error('WATCHLOG_PROBER_TOKEN_PREVIOUS needs WATCHLOG_PROBER_TOKEN');
+  }
+  const uptimeDeny = (env.WATCHLOG_UPTIME_DENY ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  try {
+    parseTrustedProxies(uptimeDeny);
+  } catch (err) {
+    throw new Error(`Invalid WATCHLOG_UPTIME_DENY: ${(err as Error).message}`, { cause: err });
+  }
+  const statusUrl = parseStatusUrl(env.WATCHLOG_STATUS_URL, env.WATCHLOG_PUBLIC_URL);
+  const statusRootOrg = env.WATCHLOG_STATUS_ROOT_ORG?.trim() || undefined;
+  if (
+    statusRootOrg &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(statusRootOrg)
+  ) {
+    throw new Error('Invalid WATCHLOG_STATUS_ROOT_ORG: an organisation id (a UUID)');
+  }
+  if ((statusUrl || statusRootOrg) && edition !== 'cloud') {
+    throw new Error(
+      'WATCHLOG_STATUS_URL and WATCHLOG_STATUS_ROOT_ORG are only read with WATCHLOG_EDITION=cloud',
+    );
+  }
   if (env.WATCHLOG_INTERNAL_TOKEN_PREVIOUS && !env.WATCHLOG_INTERNAL_TOKEN) {
     throw new Error('WATCHLOG_INTERNAL_TOKEN_PREVIOUS needs WATCHLOG_INTERNAL_TOKEN');
   }
@@ -583,6 +653,16 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       no: env.NO_PROXY ?? env.no_proxy,
     },
     demoMode: demoMode === 'true',
+    uptime: {
+      enabled: env.WATCHLOG_UPTIME === 'on',
+      ...(env.WATCHLOG_PROBER_TOKEN ? { proberToken: env.WATCHLOG_PROBER_TOKEN } : {}),
+      ...(env.WATCHLOG_PROBER_TOKEN_PREVIOUS
+        ? { previousProberToken: env.WATCHLOG_PROBER_TOKEN_PREVIOUS }
+        : {}),
+      deny: uptimeDeny,
+      ...(statusUrl ? { statusUrl } : {}),
+      ...(statusRootOrg ? { statusRootOrg: statusRootOrg.toLowerCase() } : {}),
+    },
     license:
       edition === 'cloud'
         ? {}
@@ -655,3 +735,50 @@ function boundedInt(
   }
   return n;
 }
+
+/**
+ * WATCHLOG_STATUS_URL: an http(s) origin with no path, query or credentials, on a host of its
+ * own (never the dashboard's), so the status pages share no cookie or origin with the app.
+ */
+function parseStatusUrl(
+  raw: string | undefined,
+  publicUrl: string | undefined,
+): string | undefined {
+  const v = raw?.trim();
+  if (!v) return undefined;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new Error(`Invalid WATCHLOG_STATUS_URL: ${v} (e.g. https://status.watchlog.io)`);
+  }
+  if (
+    !['http:', 'https:'].includes(u.protocol) ||
+    u.username ||
+    u.password ||
+    (u.pathname !== '/' && u.pathname !== '') ||
+    u.search ||
+    u.hash
+  ) {
+    throw new Error(
+      `Invalid WATCHLOG_STATUS_URL: ${v} (an origin only, e.g. https://status.watchlog.io)`,
+    );
+  }
+  if (publicUrl) {
+    try {
+      if (new URL(publicUrl).host === u.host) {
+        throw new Error("WATCHLOG_STATUS_URL needs a host of its own, not the dashboard's");
+      }
+    } catch (err) {
+      if ((err as Error).message.startsWith('WATCHLOG_STATUS_URL')) throw err;
+    }
+  }
+  return u.origin;
+}
+
+/**
+ * Whether Uptime runs here (ADR-290): the demo, through its demo flag; WatchLog Cloud once
+ * WATCHLOG_UPTIME=on; never Community or a licensed self-hosted install.
+ */
+export const uptimeOn = (c: Pick<Config, 'edition' | 'demoMode' | 'uptime'>): boolean =>
+  c.demoMode || (c.edition === 'cloud' && c.uptime.enabled);

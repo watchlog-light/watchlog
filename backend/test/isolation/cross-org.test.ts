@@ -19,6 +19,7 @@ import { newId } from '../../src/lib/ids.js';
 import { createSession } from '../../src/modules/auth/sessions.js';
 import { createResetLink } from '../../src/modules/users/service.js';
 import {
+  ISOLATION_STATUS_URL,
   cloudWorld,
   hashOf,
   seedOrg,
@@ -1108,6 +1109,215 @@ describe('ingest', () => {
       expect(leaks(b.body, url + A.host), route).toEqual([]);
     }
     expect(await fingerprint(A.orgId)).toEqual(before);
+  });
+});
+
+// ------------------------------------------------------------------------------- uptime
+
+describe('Uptime (ADR-290)', () => {
+  const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
+    w.app.inject({
+      method: method as 'GET',
+      url: `/api/v1/uptime${url}`,
+      cookies: { wl_session: await o.session() },
+      ...(payload ? { payload } : {}),
+    });
+
+  it("B gets 404 for every route with A's monitor, and its list holds none of A's", async () => {
+    const id = A.monitorId;
+    const body = {
+      kind: 'http',
+      target: 'https://shop.zzbeta.example.org/',
+      intervalS: 300,
+      checker: { kind: 'cloud' },
+    };
+    for (const [method, url, payload] of [
+      ['GET', `/monitors/${id}`],
+      ['GET', `/monitors/${id}/checks`],
+      ['GET', `/monitors/${id}/incidents`],
+      ['PATCH', `/monitors/${id}`, body],
+      ['POST', `/monitors/${id}/pause`],
+      ['POST', `/monitors/${id}/resume`],
+      ['DELETE', `/monitors/${id}`],
+    ] as [string, string, object?][]) {
+      const b = await as(B, method, url, payload);
+      expect(b.statusCode, `${method} ${url}`).toBe(404);
+      expect(leaks(b.body, id)).toEqual([]);
+    }
+    const list = await as(B, 'GET', '/monitors');
+    expect(list.statusCode).toBe(200);
+    expect(leaks(list.body)).toEqual([]);
+    expect(list.body).toContain('zzbeta-storefront');
+    // A's monitor is untouched, and A reads its own, with its incident.
+    const a = await as(A, 'GET', `/monitors/${id}`);
+    expect(a.statusCode).toBe(200);
+    expect(a.json()).toMatchObject({ name: 'zzalpha-storefront', paused: null });
+    const incidents = await as(A, 'GET', `/monitors/${id}/incidents`);
+    expect(incidents.body).toContain('zzalpha-error');
+    expect(leaks(incidents.body, '', B)).toEqual([]);
+  });
+
+  it("a monitor can't be checked from another org's cluster", async () => {
+    // B's Owner has a verified address, so the answer is about the cluster.
+    await w.owner
+      .updateTable('users')
+      .set({ email_verified_at: new Date() })
+      .where('id', '=', B.ownerId)
+      .execute();
+    const b = await as(B, 'POST', '/monitors', {
+      kind: 'http',
+      target: 'http://api.internal:8080/health',
+      intervalS: 300,
+      checker: { kind: 'agent', clusterId: A.k8s.id, host: '' },
+    });
+    expect(b.statusCode, b.body).toBe(400);
+    expect(b.json().detail).toMatch(/not one of yours/);
+    expect(leaks(b.body, A.k8s.id)).toEqual([]);
+    const count = await w.owner
+      .selectFrom('uptime_monitors')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('checker_cluster_id', '=', A.k8s.id)
+      .executeTakeFirstOrThrow();
+    expect(Number(count.n)).toBe(0);
+  });
+
+  it("a monitor can't be linked to another org's thing, and the picker finds none of A's", async () => {
+    const link = await as(B, 'PATCH', `/monitors/${B.monitorId}`, {
+      kind: 'http',
+      target: 'https://shop.zzbeta.example.org/',
+      intervalS: 300,
+      checker: { kind: 'cloud' },
+      servedBy: {
+        kind: 'workload',
+        clusterId: A.k8s.id,
+        namespace: 'default',
+        workloadKind: 'Deployment',
+        name: 'zzalpha-api',
+      },
+    });
+    expect(link.statusCode, link.body).toBe(400);
+    expect(leaks(link.body, A.k8s.id)).toEqual([]);
+    const row = await w.owner
+      .selectFrom('uptime_monitors')
+      .select('served_by')
+      .where('id', '=', B.monitorId)
+      .executeTakeFirstOrThrow();
+    expect(row.served_by).toBeNull();
+    for (const url of [
+      '/served-by?q=zzalpha',
+      '/served-by?host=shop.zzalpha.example.org',
+      '/served-by?q=zz',
+    ]) {
+      const b = await as(B, 'GET', url);
+      expect(b.statusCode, url).toBe(200);
+      expect(leaks(b.body), url).toEqual([]);
+    }
+    // A's fleet routes A's shop (nginx and Traefik): A is suggested its own, B only its own.
+    const a = (await as(A, 'GET', '/served-by?host=shop.zzalpha.example.org')).json();
+    expect(a.suggestions).toMatchObject([
+      { kind: 'container', name: 'zzalpha-web', source: 'traefik' },
+      { kind: 'unit', name: 'zzalpha-orders.service', source: 'nginx' },
+    ]);
+    const b = await as(B, 'GET', '/served-by?host=shop.zzbeta.example.org');
+    expect(b.json().suggestions).toMatchObject([
+      { kind: 'container', name: 'zzbeta-web' },
+      { kind: 'unit', name: 'zzbeta-orders.service' },
+    ]);
+    expect(leaks(b.body)).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------- status pages
+
+describe('status pages (ADR-290, slice 3)', () => {
+  const host = new URL(ISOLATION_STATUS_URL).host;
+  const onStatus = (url: string) => w.app.inject({ method: 'GET', url, headers: { host } });
+  const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
+    w.app.inject({
+      method: method as 'GET',
+      url: `/api/v1/uptime${url}`,
+      cookies: { wl_session: await o.session() },
+      ...(payload ? { payload } : {}),
+    });
+  const page = (slug: string, monitors: object[]) => ({
+    slug,
+    name: 'zzbeta public',
+    enabled: true,
+    noindex: false,
+    watchlogLine: true,
+    monitors,
+  });
+
+  it("B's page, its JSON and its settings hold nothing of A's, and B can't put A's monitor on it", async () => {
+    for (const url of ['/zzbeta-status', '/zzbeta-status/status.json']) {
+      const r = await onStatus(url);
+      expect(r.statusCode, url).toBe(200);
+      expect(r.body).toContain('zzbeta-shop');
+      expect(leaks(r.body), url).toEqual([]);
+    }
+    // A's own page (the control) shows A's public name only: not its ids, its monitor's own
+    // name or its error, and nothing of B.
+    const a = await onStatus('/zzalpha-status/status.json');
+    expect(a.statusCode).toBe(200);
+    expect(a.body).toContain('zzalpha-shop');
+    for (const s of [A.orgId, A.monitorId, 'zzalpha-storefront', 'zzalpha-error', 'shop.zzalpha']) {
+      expect(a.body, s).not.toContain(s);
+    }
+    expect(leaks(a.body, '', B)).toEqual([]);
+
+    const before = await fingerprint(A.orgId);
+    const put = await as(
+      B,
+      'PUT',
+      '/status-page',
+      page('zzbeta-status', [{ id: A.monitorId, publicName: 'stolen' }]),
+    );
+    expect(put.statusCode, put.body).toBe(400);
+    expect(leaks(put.body, A.monitorId)).toEqual([]);
+    // A's slug is refused for B, without a word of A's page.
+    const slug = await as(B, 'PUT', '/status-page', page('zzalpha-status', []));
+    expect(slug.statusCode, slug.body).toBe(409);
+    expect(leaks(slug.body, 'zzalpha-status')).toEqual([]);
+    const settings = await as(B, 'GET', '/status-page');
+    expect(settings.statusCode).toBe(200);
+    expect(leaks(settings.body)).toEqual([]);
+    expect(await fingerprint(A.orgId)).toEqual(before);
+    expect((await onStatus('/zzbeta-status/status.json')).body).not.toContain('stolen');
+  });
+
+  it("the database won't put another org's monitor on a page, under RLS or not", async () => {
+    await expect(
+      withOrg(B.orgId, () =>
+        w.appDb
+          .insertInto('status_page_monitors')
+          .values({ org_id: B.orgId, monitor_id: A.monitorId, public_name: 'x', position: 9 })
+          .execute(),
+      ),
+    ).rejects.toThrow(/foreign key/);
+    await expect(
+      w.owner
+        .insertInto('status_page_monitors')
+        .values({ org_id: B.orgId, monitor_id: A.monitorId, public_name: 'x', position: 9 })
+        .execute(),
+    ).rejects.toThrow(/foreign key/);
+    // And B's connection sees no page but its own.
+    const rows = await withOrg(B.orgId, () =>
+      w.appDb.selectFrom('status_pages').select('org_id').execute(),
+    );
+    expect(rows.map((r) => r.org_id)).toEqual([B.orgId]);
+  });
+
+  it("the status host serves none of the app's routes, signed in as A or not", async () => {
+    for (const url of ['/api/v1/me', '/api/v1/clusters', '/api/v1/uptime/status-page', '/mcp']) {
+      const r = await w.app.inject({
+        method: 'GET',
+        url,
+        headers: { host },
+        cookies: { wl_session: await A.session() },
+      });
+      expect(r.statusCode, url).toBe(404);
+      expect(leaks(r.body), url).toEqual([]);
+    }
   });
 });
 

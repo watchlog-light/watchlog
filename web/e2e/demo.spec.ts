@@ -2,7 +2,7 @@
 // The read-only demo (ADR-122) end to end, against a dashboard started with
 // WATCHLOG_DEMO_MODE=true (`WATCHLOG_DEMO_MODE=true pnpm dev`). Skipped otherwise.
 // Screenshots go to e2e/screenshots/ (git-ignored).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { layoutProblems, report, viewportFor } from './layout-checks';
 
 const SHOT_DIR = new URL('./screenshots/', import.meta.url).pathname;
@@ -73,6 +73,11 @@ for (const width of [390, 1280]) {
       await page.goto(`${path}${sep}cluster=${cluster}`);
       await settle(page);
       await expect(page.getByTestId('demo-banner'), path).toBeVisible();
+      // A write control is either not there or locked: since ADR-140 a Viewer, the demo's
+      // visitor included, sees it disabled inside a locked fieldset that says why.
+      const unusable = async (what: string, controls: Locator) => {
+        for (const c of await controls.all()) await expect(c, `${path}: ${what}`).toBeDisabled();
+      };
       for (const id of [
         'new-rule',
         'issue-token',
@@ -81,11 +86,12 @@ for (const width of [390, 1280]) {
         'telegram-proxy-save',
         'add-cluster',
       ]) {
-        await expect(page.getByTestId(id), `${path}: ${id}`).toHaveCount(0);
+        await unusable(id, page.getByTestId(id));
       }
       await expect(page.getByTestId('token-list'), path).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^(Save|Add|Delete|New rule)/ })).toHaveCount(
-        0,
+      await unusable(
+        'a write button',
+        page.getByRole('button', { name: /^(Save|Add|Delete|New rule)/ }),
       );
       const problems = await layoutProblems(page);
       if (problems.length) failures.push(report(`demo ${path}`, width, problems));

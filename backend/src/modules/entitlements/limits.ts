@@ -19,7 +19,14 @@ export const BILLING_PATH = '/settings?tab=billing';
 export function sendPlanLimit(
   reply: FastifyReply,
   status: 402 | 409,
-  limit: LimitKind | 'series' | 'applications' | OwnLimitKind,
+  limit:
+    | LimitKind
+    | 'series'
+    | 'applications'
+    | 'monitors'
+    | 'interval'
+    | 'status-page-line'
+    | OwnLimitKind,
   max: number | null,
   detail: string,
 ): FastifyReply {

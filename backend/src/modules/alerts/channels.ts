@@ -593,7 +593,8 @@ export function webhookBody(p: MessagePayload, m: RenderedMessage, at: number): 
     event: p.kind,
     severity: p.severity,
     rule: p.rule,
-    cluster: { id: p.cluster.id, name: p.cluster.name },
+    // An uptime monitor's alert (ADR-290): no cluster, an empty id and "Uptime", as the API.
+    cluster: { id: p.cluster.id ?? '', name: p.cluster.name },
     alerts: p.items.map((it, i) => ({
       id: it.alertId,
       severity: it.severity,

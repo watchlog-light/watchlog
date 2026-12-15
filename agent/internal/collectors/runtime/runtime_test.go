@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -297,5 +298,55 @@ func TestStoppedBetweenInspectAndCgroupReadIsNotAnError(t *testing.T) {
 	_, err := c.Collect()
 	if err != nil && strings.Contains(err.Error(), "cgroup") {
 		t.Errorf("ErrNotFound must not be reported: %v", err)
+	}
+}
+
+// labelledDocker adds Traefik router labels to demo-web-1 (the fixtures have none).
+type labelledDocker struct {
+	*fakeDocker
+	rule string
+}
+
+func (l *labelledDocker) ListContainers(ctx context.Context, withSize bool) ([]docker.ContainerSummary, error) {
+	list, err := l.fakeDocker.ListContainers(ctx, withSize)
+	for i := range list {
+		if list[i].Name() == "demo-web-1" {
+			list[i].Labels["traefik.http.routers.web.rule"] = l.rule
+			list[i].Labels["traefik.http.middlewares.auth.basicauth.users"] = "admin:$apr1$Host(`leak.example.com`)"
+		}
+	}
+	return list, err
+}
+
+// Uptime's Served by (ADR-290): each container's published ports and Traefik hosts, the
+// hosts read once per container (its labels can't change without a new container).
+func TestIdentitiesCarryPublishedPortsAndTraefikHosts(t *testing.T) {
+	c, fd := newCollector(t)
+	ld := &labelledDocker{fakeDocker: fd, rule: "Host(`Shop.Example.com`) || Host(`www.example.com`)"}
+	c.docker = ld
+	if _, err := c.Collect(); err != nil {
+		t.Logf("collect: %v", err)
+	}
+	var web, cache Identity
+	for _, id := range c.Identities() {
+		switch id.Name {
+		case "demo-web-1":
+			web = id
+		case "demo-cache-1":
+			cache = id
+		}
+	}
+	if fmt.Sprint(web.Published) != "[8081]" || fmt.Sprint(web.Traefik) != "[shop.example.com www.example.com]" {
+		t.Errorf("demo-web-1: published %v, traefik %v", web.Published, web.Traefik)
+	}
+	if cache.Published != nil || cache.Traefik != nil {
+		t.Errorf("demo-cache-1 publishes nothing and has no router: %v %v", cache.Published, cache.Traefik)
+	}
+	ld.rule = "Host(`other.example.com`)"
+	_, _ = c.Collect()
+	for _, id := range c.Identities() {
+		if id.Name == "demo-web-1" && fmt.Sprint(id.Traefik) != "[shop.example.com www.example.com]" {
+			t.Errorf("hosts read again for a known container: %v", id.Traefik)
+		}
 	}
 }

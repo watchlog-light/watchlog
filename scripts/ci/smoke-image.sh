@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Reports the size of a locally loaded image and smoke-tests it.
-# Usage: scripts/ci/smoke-image.sh <agent|cluster-agent|integrations|backend|web> <image-ref>
+# Usage: scripts/ci/smoke-image.sh <agent|cluster-agent|integrations|prober|backend|web> <image-ref>
 # SMOKE_PORT sets the backend's host port (default 14080).
 set -euo pipefail
 name="$1"
@@ -37,6 +37,16 @@ case "$name" in
     grep -q 'WATCHLOG_TOKEN and WATCHLOG_ENDPOINT are required' <<<"$no_token" || { echo "collector started without a token: $no_token"; exit 1; }
     test "$(docker inspect "$image" --format '{{.Config.User}}')" = "65532:65532"
     echo "integrations collector runs, as 65532, and asks for its token"
+    ;;
+  prober)
+    # ADR-290: Cloud's uptime prober. Its version; with no network at all, its rules refuse
+    # every internal target (selftest); it refuses to start without its configuration.
+    docker run --rm "$image" --version | grep -q '^watchlog-prober '
+    docker run --rm --network none "$image" selftest
+    no_config=$(docker run --rm --network none "$image" 2>&1 || true)
+    grep -q 'watchlog-prober cannot start' <<<"$no_config" || { echo "prober started without its configuration: $no_config"; exit 1; }
+    test "$(docker inspect "$image" --format '{{.Config.User}}')" = "65532:65532"
+    echo "prober runs, as 65532, passes its selftest offline and asks for its configuration"
     ;;
   backend)
     # PostgreSQL for the backend, the one-shot migration, a native-module check, then the API.

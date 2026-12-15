@@ -43,7 +43,7 @@ jobs:
         run: |
           children() { docker buildx imagetools inspect --raw "$1" 2>/dev/null | jq -r '.manifests[]?.digest' || true; }
           fail=0
-          for pkg in agent cluster-agent integrations backend web charts/watchlog charts/watchlog-agent; do
+          for pkg in agent cluster-agent integrations prober backend web charts/watchlog charts/watchlog-agent; do
             enc=${pkg//\//%2F}
             versions=$(gh api --paginate "/orgs/$ORG/packages/container/$enc/versions?per_page=100" | jq -s 'add')
             tagged=$(jq -r --arg v "$VERSION" '.[] | select(any(.metadata.container.tags[]; . == $v)) | .name' <<<"$versions")

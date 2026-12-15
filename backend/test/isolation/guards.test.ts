@@ -18,6 +18,8 @@ const SYSTEM_DB: Record<string, string> = {
   'alert-worker.ts':
     'wiring: the worker lists orgs (alerts, the egress inventory) and runs the outbox and token jobs',
   'modules/alerts/worker.ts': 'lists the orgs and prunes history across them',
+  'modules/alerts/engine.ts':
+    "hands an organisation's own rules (Uptime, ADR-290) the owner's connection for the installation's tables",
   'anomaly-worker.ts':
     'wiring: the anomaly-worker lists the orgs with What changed and their learning rows (ADR-197)',
   'modules/anomaly/gate.ts':
@@ -77,6 +79,22 @@ const SYSTEM_DB: Record<string, string> = {
   'ee.ts':
     'Enterprise modules (ADR-233): their ingest and loops across orgs, each query scoped by org',
   'ee-contract.d.ts': 'the type of what ee.ts hands a module (ADR-233)',
+  'modules/uptime/engine.ts':
+    "Uptime's checkers (ADR-290): the prober's work spans every org, each result is filed under its monitor's org",
+  'modules/uptime/routes.ts':
+    'Uptime: the per-target limits count monitors of one host across orgs (numbers only), and the prober gaps every Cloud monitor shares',
+  'modules/uptime/service.ts':
+    'Uptime: the per-target count across orgs and the shared prober gaps, for routes.ts',
+  'modules/uptime/jobs.ts':
+    "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
+  'modules/uptime/alerts.ts':
+    "Uptime's alerts: whether the Cloud prober is cut off (its gaps are the installation's, no org's rows)",
+  'modules/uptime/status-public.ts':
+    "the status host: a slug names its page before any org is known; the page's data is then read under that org only (status-snapshot.ts)",
+  'modules/uptime/status-snapshot.ts':
+    "a status page's snapshot: every org row under withOrg; the owner's connection only for the prober's gaps (the installation's)",
+  'modules/internal/admin-status-pages.ts':
+    "the Cloud admin's take-down switch (staff): any org's status page, found by its slug",
 };
 
 const AUTHORISED_SCOPE: Record<string, string> = {
@@ -94,6 +112,12 @@ const AUTHORISED_SCOPE: Record<string, string> = {
     'own metrics are written for the cluster of the token that sent them (ADR-236)',
   'modules/own-metrics/probes.ts': 'the listening ports of a fleet clusterForOrg checked',
   'modules/own-metrics/alerts.ts': "the alert worker's rules on own metrics, read under withOrg",
+  'modules/uptime/engine.ts':
+    "Uptime's checks are written under their monitor's own org id, from the owner's rows (ADR-290)",
+  'modules/uptime/routes.ts': "the org's own uptime series, after its monitors are read under RLS",
+  'modules/uptime/jobs.ts': "the worker's hourly summaries, each org's own uptime series",
+  'modules/uptime/served-by.ts':
+    "the picker's search in the org's own server fleets, read under RLS",
 };
 
 function sources(dir: string): string[] {

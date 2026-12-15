@@ -146,6 +146,33 @@ export const ROUTES: Record<string, RouteClass> = {
 
   // Cloud plans (ADR-177): the org's plan, limits and usage, for the strip and the banners.
   'GET /api/v1/plan': cloud,
+  // Uptime (ADR-290): Cloud only. Its cross-org checks are their own test in cross-org.test.ts.
+  'GET /api/v1/uptime/monitors': cloud,
+  'POST /api/v1/uptime/monitors': cloud,
+  'GET /api/v1/uptime/monitors/:id': cloud,
+  'PATCH /api/v1/uptime/monitors/:id': cloud,
+  'DELETE /api/v1/uptime/monitors/:id': cloud,
+  'POST /api/v1/uptime/monitors/:id/pause': cloud,
+  'POST /api/v1/uptime/monitors/:id/resume': cloud,
+  'GET /api/v1/uptime/monitors/:id/checks': cloud,
+  'GET /api/v1/uptime/monitors/:id/incidents': cloud,
+  'GET /api/v1/uptime/served-by': cloud,
+  'POST /api/v1/uptime/trials': cloud,
+  'GET /api/v1/uptime/trials/:id': cloud,
+  // The status page's settings (slice 3): the org's own page; its cross-org test is in
+  // cross-org.test.ts ("status pages").
+  'GET /api/v1/uptime/status-page': cloud,
+  'PUT /api/v1/uptime/status-page': cloud,
+  'PUT /api/v1/uptime/status-page/logo': cloud,
+  'DELETE /api/v1/uptime/status-page/logo': cloud,
+  // The public status pages (slice 3): only on the status host (a Host constraint), so on
+  // the app's host these are 404; their isolation is in cross-org.test.ts ("status pages").
+  'GET /': cloud,
+  'GET /:slug': cloud,
+  'GET /:slug/status.json': cloud,
+  'GET /:slug/logo': cloud,
+  'GET /status.css': cloud,
+  'GET /status.js': cloud,
   // Plan & billing's actions (ADR-178), through the billing service; the org is the
   // session's, never a parameter. Owner-only writes: B's Owner reaches B's billing only.
   'GET /api/v1/plan/billing': cloud,
@@ -283,6 +310,9 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/clusters/:id/overview': org,
   // The overview's problems alone (the Problems page, the sidebar's count): ?cluster=.
   'GET /api/v1/problems': org,
+  // The Everything scope's Problems (1.15.0): no ids, every cluster of the caller's own org and
+  // its down monitors only; the suite asserts B's answer carries none of A's ids.
+  'GET /api/v1/problems/all': org,
   'GET /api/v1/clusters/:id/service-map': org,
   // The live connection checklist (ADR-176), both editions; its stream form is in STREAMS.
   'GET /api/v1/clusters/:id/onboarding-status': org,
@@ -489,6 +519,9 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /ingest/v1/logs/requests': ingest,
   'POST /ingest/v1/logs/:requestId': ingest,
   'GET /ingest/v1/integrations/config': ingest,
+  // Uptime (ADR-290): the prober's work (its own token) and checks from it or a collector.
+  'GET /ingest/v1/uptime/work': ingest,
+  'POST /ingest/v1/uptime/results': ingest,
   'GET /ingest/v1/process-rules': ingest,
   'POST /ingest/v1/integrations/status': ingest,
   'POST /ingest/v1/integrations/probes': ingest,
@@ -590,4 +623,8 @@ export const INTERNAL_ROUTES = [
   'PUT /internal/admin/signup-mode',
   'POST /internal/admin/signup-invites',
   'GET /internal/admin/signup-invites',
+  // Public status pages (ADR-290, slice 3): find one by its slug, take it down, restore it.
+  'GET /internal/admin/status-pages/:slug',
+  'POST /internal/admin/status-pages/:slug/take-down',
+  'POST /internal/admin/status-pages/:slug/restore',
 ] as const;

@@ -51,8 +51,9 @@ describe('design token guard', () => {
       });
     }
     expect(offenders).toEqual([]);
-    // The sidebar (2), plan line (2), All clusters, Your metrics (2), the combo box, Problems.
-    expect(badges).toBeGreaterThanOrEqual(9);
+    // The sidebar's links (one element for every chip, Vitals' too, 1.15.0), plan line (2), All
+    // clusters, Your metrics (2), the combo box, Problems.
+    expect(badges).toBeGreaterThanOrEqual(8);
   });
 
   // 11 px is for uppercase micro-labels and chart axis labels only (SPEC §11.2, ADR-115).

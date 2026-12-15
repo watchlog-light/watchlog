@@ -232,10 +232,18 @@ for (const place of PLACES) {
       const nav = page.getByRole('navigation').first();
       const certs = nav.getByRole('link', { name: /^Certificates/ });
       const jobs = nav.getByRole('link', { name: /^Scheduled jobs/ });
+      // 1.15.0: they are in Checks, a group that opens and closes (closed at first), whose
+      // count while closed is red with a failing job.
+      const checks = page.getByTestId('nav-group-checks');
+      await expect(checks).toHaveText(/Checks/);
+      await expect(page.getByTestId('nav-group-investigate')).toHaveText(/Investigate/);
+      if ((await checks.getAttribute('aria-expanded')) === 'false') {
+        await expect(checks.getByTestId('nav-group-count')).toHaveAttribute('data-tone', 'crit');
+        await checks.click();
+      }
+      await expect(checks).toHaveAttribute('aria-expanded', 'true');
       await expect(certs).toBeVisible();
       await expect(jobs).toBeVisible();
-      await expect(page.getByTestId('nav-group-running')).toHaveText(/Running here/i);
-      await expect(page.getByTestId('nav-group-investigate')).toHaveText(/Investigate/i);
       const certBadge = certs.getByTestId('nav-badge');
       const jobBadge = jobs.getByTestId('nav-badge');
       // Kubernetes: one expired and one under 3 days (red); the fleet: 9 days at most (amber).

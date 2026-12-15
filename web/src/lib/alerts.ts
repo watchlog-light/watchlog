@@ -22,6 +22,8 @@ export function serverWorkloadLabels(l: Record<string, string>): Record<string, 
 /** "wl-test/web (Deployment)", "node worker-1", "host-1/redis" — like the messages. */
 export function alertWhere(a: Pick<Alert, 'labels'>): string {
   const l = serverWorkloadLabels(a.labels);
+  // An Uptime monitor (ADR-290): "monitor Checkout".
+  if (l.monitor) return `monitor ${l.monitor}`;
   // A monitored service's rule (ADR-229): "Redis shop/redis", as the messages say.
   if (l.service_name) return `${serviceName(l.service_type ?? '') || 'service'} ${l.service_name}`;
   if (l.pvc) return `${l.namespace}/${l.pvc} (PVC)`;
@@ -54,8 +56,12 @@ export function alertTarget(
   a: Pick<Alert, 'labels' | 'cluster'> & { rule?: Pick<Alert['rule'], 'key'> },
 ): RouteLocationRaw | null {
   const l = serverWorkloadLabels(a.labels);
-  // Certificates and scheduled jobs have their own pages (0.13.0), searched by name.
   const key = a.rule?.key ?? '';
+  // An Uptime monitor (ADR-290): its page.
+  if (key.startsWith('uptime.') && a.labels.monitor_id) {
+    return { name: 'uptime-monitor', params: { id: a.labels.monitor_id } };
+  }
+  // Certificates and scheduled jobs have their own pages (0.13.0), searched by name.
   if (key.startsWith('cert.') || key.startsWith('job.')) {
     const q = l.certificate ?? l.workload ?? l.job;
     return {
@@ -101,6 +107,7 @@ export function alertTarget(
 export function alertTargetName(a: Pick<Alert, 'labels' | 'cluster'>): string {
   const l = serverWorkloadLabels(a.labels);
   if (l.agent === 'all' || l.agent === 'cluster') return a.cluster.name;
+  if (a.labels.monitor) return a.labels.monitor;
   if (l.service_name) return l.service_name;
   if (l.compose_service) return `${l.compose_project}/${l.compose_service}`;
   return (
@@ -195,6 +202,8 @@ export function alertScope(a: Pick<Alert, 'labels' | 'cluster' | 'podCount'>): {
   extra: string | null;
 } {
   const l = serverWorkloadLabels(a.labels);
+  // An Uptime monitor (ADR-290): its alert has no cluster, its monitor's name says what.
+  if (a.cluster.kind === 'uptime') return { kind: 'monitor', name: l.monitor ?? '', extra: null };
   if (l.agent === 'all') return { kind: a.cluster.kind, name: a.cluster.name, extra: null };
   if (l.service_name) {
     const type = l.service_type ? serviceName(l.service_type) : undefined;

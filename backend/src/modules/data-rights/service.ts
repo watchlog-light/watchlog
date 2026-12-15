@@ -450,6 +450,11 @@ export async function runDeletions(deps: DeletionDeps, nowMs: number): Promise<s
           const counts = await deps.victoria.deleteSeries(authorisedScope(c.id), nowMs);
           for (const [tier, n] of Object.entries(counts)) series[tier] = (series[tier] ?? 0) + n;
         }
+        // Uptime's checks are filed under the org's own id (ADR-290).
+        if (deps.victoria) {
+          const counts = await deps.victoria.deleteSeries(authorisedScope(id), nowMs);
+          for (const [tier, n] of Object.entries(counts)) series[tier] = (series[tier] ?? 0) + n;
+        }
         // Accounts whose only org this is go with it; members of other orgs stay.
         const alone = await trx
           .selectFrom('memberships as m')

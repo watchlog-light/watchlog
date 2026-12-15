@@ -24,6 +24,7 @@ import { DeliveryError, UnreachableError, type HttpClient } from './channels.js'
 import { egressMessage } from '../../lib/egress.js';
 import { sendTest, type DeliveryDeps } from './delivery.js';
 import { defaultRuleOf, ensureDefaultRules, insertThresholdRule } from './rules.js';
+import { ORG_SCOPE } from './engine.js';
 import {
   AlertChartSchema,
   AlertDetailSchema,
@@ -139,12 +140,13 @@ interface AlertRow {
   flapping: boolean;
   held: boolean;
   rule_id: string;
-  cluster_id: string;
+  /** Null for an organisation's own alert (Uptime, ADR-290). */
+  cluster_id: string | null;
   rule_key: string | null;
   rule_metric: string | null;
   rule_name: string;
-  cluster_name: string;
-  cluster_kind: string;
+  cluster_name: string | null;
+  cluster_kind: string | null;
   quiet_since: Date | null;
   resolved_by: string | null;
   resolved_reason: string | null;
@@ -198,7 +200,7 @@ function toAlert(
     metric: r.rule_metric,
     labels: r.labels as Record<string, string>,
     details: details as Record<string, unknown>,
-    cluster: { name: r.cluster_name },
+    cluster: { name: r.cluster_name ?? ORG_SCOPE.name },
     now,
   });
   return {
@@ -208,7 +210,10 @@ function toAlert(
     state: r.state as 'pending' | 'firing' | 'resolved',
     severity: r.severity as 'warning' | 'critical',
     rule: { id: r.rule_id, key: r.rule_key, name: r.rule_name },
-    cluster: { id: r.cluster_id, name: r.cluster_name, kind: r.cluster_kind },
+    cluster:
+      r.cluster_id === null
+        ? { id: '', name: ORG_SCOPE.name, kind: ORG_SCOPE.kind }
+        : { id: r.cluster_id, name: r.cluster_name!, kind: r.cluster_kind! },
     labels: r.labels as Record<string, string>,
     summary: typeof details.summary === 'string' ? details.summary : null,
     pods: Array.isArray(details.pods) ? (details.pods as string[]) : [],
@@ -364,6 +369,18 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
   }
 
   /** Distinct messages sent that included each alert, and the channel types they went to. */
+  /**
+   * A cluster's own alerts and those of its linked monitors (served from it or checked from it,
+   * 1.15.0): an Uptime alert has no cluster and names its monitor (`at`: alert_states' alias).
+   */
+  function ownOrLinked(at: string, orgId: string, clusterId: string) {
+    const cluster = sql.ref(`${at}cluster_id`);
+    return sql<boolean>`(${cluster} = ${clusterId} or (${cluster} is null and ${sql.ref(`${at}labels`)}->>'monitor_id' in (
+      select m.id::text from uptime_monitors m
+      where m.org_id = ${orgId}
+        and (m.checker_cluster_id = ${clusterId} or m.served_by->>'clusterId' = ${clusterId}))))`;
+  }
+
   async function messagesOf(ids: string[]): Promise<Map<string, Messages>> {
     const out = new Map<string, Messages>();
     if (!ids.length) return out;
@@ -385,13 +402,16 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
   }
 
   function alertsQuery(orgId: string) {
-    return db
-      .selectFrom('alert_states as s')
-      .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
-      .innerJoin('clusters as c', 'c.id', 's.cluster_id')
-      .leftJoin('users as u', 'u.id', 's.resolved_by')
-      .select(alertColumns)
-      .where('s.org_id', '=', orgId);
+    return (
+      db
+        .selectFrom('alert_states as s')
+        .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
+        // An uptime monitor's alert has no cluster (ADR-290).
+        .leftJoin('clusters as c', 'c.id', 's.cluster_id')
+        .leftJoin('users as u', 'u.id', 's.resolved_by')
+        .select(alertColumns)
+        .where('s.org_id', '=', orgId)
+    );
   }
 
   // ---------------------------------------------------------------- status
@@ -430,6 +450,12 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           clusterId: Type.Optional(Type.String({ format: 'uuid' })),
           ruleId: Type.Optional(Type.String({ format: 'uuid' })),
           severity: Type.Optional(Severity),
+          /**
+           * `all`: also the organisation's own alerts, Uptime's (ADR-290), whose cluster id is
+           * empty; with `clusterId`, those of the monitors linked to that cluster (served from
+           * it or checked from it, 1.15.0). Without it, only the clusters' alerts, as before.
+           */
+          scope: Type.Optional(Type.Union([Type.Literal('clusters'), Type.Literal('all')])),
           /** Only alerts held back while their cluster or node is not reporting (ADR-094). */
           held: Type.Optional(Type.Boolean()),
           cursor: Type.Optional(Type.String({ maxLength: 200 })),
@@ -440,9 +466,16 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
     },
     async (request, reply) => {
       const orgId = request.user!.org.id;
-      const { view = 'firing', clusterId, ruleId, severity, cursor } = request.query;
-      let q = alertsQuery(orgId);
-      if (clusterId) q = q.where('s.cluster_id', '=', clusterId);
+      const { view = 'firing', clusterId, ruleId, severity, cursor, scope } = request.query;
+      // The alerts in view, for the list and its counts alike (`at`: the table's alias).
+      const inView = (at: string) => {
+        const cluster = sql.ref(`${at}cluster_id`);
+        if (!clusterId)
+          return scope === 'all' ? sql<boolean>`true` : sql<boolean>`${cluster} is not null`;
+        if (scope !== 'all') return sql<boolean>`${cluster} = ${clusterId}`;
+        return ownOrLinked(at, orgId, clusterId);
+      };
+      let q = alertsQuery(orgId).where(inView('s.'));
       if (ruleId) q = q.where('s.rule_id', '=', ruleId);
       if (severity) q = q.where('s.severity', '=', severity);
 
@@ -482,7 +515,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         }
       }
 
-      let cq = db
+      const cq = db
         .selectFrom('alert_states')
         .select([
           (eb) =>
@@ -535,8 +568,8 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
               )
               .as('quiet'),
         ])
-        .where('org_id', '=', orgId);
-      if (clusterId) cq = cq.where('cluster_id', '=', clusterId);
+        .where('org_id', '=', orgId)
+        .where(inView(''));
       const counts = await cq.executeTakeFirstOrThrow();
       return {
         alerts: await (async () => {
@@ -568,14 +601,26 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
       schema: {
         summary: "The alerts page's banner: open alerts, quiet ones, messages sent and opened",
         tags: ['alerts'],
-        querystring: Type.Object({ clusterId: Type.Optional(Type.String({ format: 'uuid' })) }),
+        querystring: Type.Object({
+          clusterId: Type.Optional(Type.String({ format: 'uuid' })),
+          /** With `clusterId`: its linked monitors' alerts and messages too, as GET /alerts. */
+          scope: Type.Optional(Type.Union([Type.Literal('clusters'), Type.Literal('all')])),
+        }),
         response: { 200: AlertSummarySchema, ...Errors },
       },
     },
     async (request) => {
       const orgId = request.user!.org.id;
-      const { clusterId } = request.query;
+      const { clusterId, scope } = request.query;
+      const linked = !!clusterId && scope === 'all';
       const since = new Date(Date.now() - 7 * 86_400_000);
+      // A message about a cluster, or with `scope=all` about one of its linked monitors.
+      const aboutCluster = (id: string) =>
+        linked
+          ? sql<boolean>`(n.cluster_id = ${id} or (n.cluster_id is null and exists (
+              select 1 from notification_alerts na join alert_states s on s.id = na.alert_state_id
+              where na.notification_id = n.id and ${ownOrLinked('s.', orgId, id)})))`
+          : sql<boolean>`n.cluster_id = ${id}`;
       let open = db
         .selectFrom('alert_states')
         .select([
@@ -586,7 +631,10 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         ])
         .where('org_id', '=', orgId)
         .where('state', '=', 'firing');
-      if (clusterId) open = open.where('cluster_id', '=', clusterId);
+      if (clusterId)
+        open = open.where(
+          linked ? ownOrLinked('', orgId, clusterId) : sql<boolean>`cluster_id = ${clusterId}`,
+        );
       let sent = db
         .selectFrom('notifications as n')
         .innerJoin('alert_channels as ch', 'ch.id', 'n.channel_id')
@@ -598,7 +646,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         .where('n.status', '=', 'sent')
         .where('n.kind', 'not in', ['test', 'summary'])
         .where('n.created_at', '>=', since);
-      if (clusterId) sent = sent.where('n.cluster_id', '=', clusterId);
+      if (clusterId) sent = sent.where(aboutCluster(clusterId));
       let opened = db
         .selectFrom('alert_activity as a')
         .innerJoin('notifications as n', 'n.id', 'a.notification_id')
@@ -606,7 +654,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         .where('a.org_id', '=', orgId)
         .where('a.kind', '=', 'opened_from_message')
         .where('n.created_at', '>=', since);
-      if (clusterId) opened = opened.where('n.cluster_id', '=', clusterId);
+      if (clusterId) opened = opened.where(aboutCluster(clusterId));
       const [o, m, op, ch] = await Promise.all([
         open.executeTakeFirstOrThrow(),
         sent.executeTakeFirstOrThrow(),
@@ -724,7 +772,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           .execute(),
         alertsQuery(orgId)
           .where('s.rule_id', '=', row.rule_id)
-          .where('s.cluster_id', '=', row.cluster_id)
+          .where('s.cluster_id', row.cluster_id === null ? 'is' : '=', row.cluster_id)
           .where('s.fingerprint', '=', row.fingerprint)
           .where('s.id', '<>', row.id)
           .orderBy('s.started_at', 'desc')
@@ -733,7 +781,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         alertingGaps(db, row.started_at, row.resolved_at ?? new Date()),
         // Alerts held back under this one (ADR-229): the same story, told once.
         alertsQuery(orgId)
-          .where('s.cluster_id', '=', row.cluster_id)
+          .where('s.cluster_id', row.cluster_id === null ? 'is' : '=', row.cluster_id)
           .where('s.state', '<>', 'resolved')
           .where(sql<string>`s.details->>'heldBy'`, '=', row.id)
           .orderBy('s.started_at', 'asc')
@@ -766,11 +814,17 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         (await deliveriesOf([row.id], hideErrors(request))).get(row.id),
         messages.get(row.id),
       );
+      // An uptime monitor's alert has no cluster: its Why is in its details (ADR-290).
+      const clusterId = alert.cluster.id;
       const [likelyCause] =
-        causes && wantsCause(request)
+        causes && wantsCause(request) && clusterId !== null
           ? await causes.likely(causeReader(app, request), orgId, [
               {
-                cluster: { ...alert.cluster, kind: alert.cluster.kind as 'kubernetes' | 'server' },
+                cluster: {
+                  ...alert.cluster,
+                  id: clusterId,
+                  kind: alert.cluster.kind as 'kubernetes' | 'server',
+                },
                 subject: { kind: 'alert', id: alert.id },
               },
             ])
