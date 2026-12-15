@@ -6566,3 +6566,68 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     routes only, GET only, no `Cookie` or `Authorization` passed on, cached as the backend's
     `Cache-Control` says (a page's query string never makes a new copy), 10 requests a second
     per address with bursts of 30. The DNS change stays the owner's.
+- Amended 2026-12-15, as built (section A of the owner's review: onboarding, the two scopes, the
+  sidebar, Overview's "Seen from outside"; designs 8 to 12):
+  - **Onboarding's first choice is "A website or API"**, selected by default wherever Uptime
+    runs (Cloud with Uptime on, the demo); elsewhere the wizard is the two choices it was.
+    The address is tried as it is typed (status, time, certificate), and "Start checking"
+    makes the first monitor with the plan's defaults: HTTP(S) (`https://` added when no scheme
+    is typed), the plan's shortest interval (every 5 minutes on Free), from WatchLog Cloud,
+    called down after 2 failed checks, and email alerts on. The email channel is an existing
+    one whose recipients include the account's address, or a new one, "Email", to that
+    address, used by every rule only when it is the organisation's first channel. The stepper
+    says "Set up" for all three choices. `?kind=kubernetes|server` opens the wizard on that
+    choice (the next steps' "Install the agent" uses it); `?monitor=<id>` opens "is being
+    watched": the monitor's row, refreshed every 5 seconds until its first check and every 30
+    after, and three next steps (install the agent, primary; add more addresses; choose where
+    alerts go). No new funnel event: the backend's list of event names is fixed, so the first
+    monitor shows in the funnel as nothing new until an event for it is added.
+  - **Email confirmation doesn't stop the trial.** The trial runs without it. "Start checking"
+    on an unverified account (known from the account, or from a 403 `email-unverified`) asks
+    for the emailed code in place, under the address as typed, and makes the monitor once the
+    code is confirmed.
+  - **An account with monitors and no cluster or fleet is complete.** Overview sends it to
+    Uptime (in Everything) instead of the wizard, Vitals' empty state says its addresses are
+    being watched, and no page says "Waiting for the first server". The Kubernetes and Servers
+    choices keep today's flow, plus one line on their waiting page: "Meanwhile, watch a
+    website or API: no install", to the add-monitor page.
+  - **Two scopes: Everything and a cluster.** Everything is the organisation: Vitals, Uptime,
+    Problems, Alerts, then the list of clusters and fleets. It is entered from the switcher or
+    by opening Vitals, and remembered per user in this browser (`watchlog.scope.<user id>`);
+    a cluster's page leaves it. Uptime's pages, an alert's page, Problems, Alerts and Settings
+    are in both: their address carries `?scope=all` or `?cluster=<id>`, and without either,
+    the current scope is written in. A monitor is linked to a cluster when it is served from
+    it (`servedBy.clusterId`) or checked by an agent there; the backend uses the same rule.
+  - **Problems in Everything** come from `GET /problems/all` (organisation-wide, not in the
+    public spec): `{ clusters: [{ id, name, kind }], problems }`, every cluster's and fleet's
+    problems with their `clusterId`, plus the down monitors linked to no cluster (no
+    `clusterId`). A monitor linked to several clusters is listed once. Each row names its
+    cluster (or Uptime) and opens in it. `?causes=0` gives the sidebar's count without the
+    causes. The item's optional `clusterId` is the only change to the public spec.
+  - **Alerts inside a cluster are that cluster's own and its linked monitors'** (they were the
+    whole organisation's inside any cluster before): `GET /alerts?clusterId=<id>&scope=all`,
+    with the counts over the same alerts, and `GET /alerts/summary?clusterId=<id>&scope=all`
+    for the tiles above the list, its messages included (a message about a linked monitor's
+    alert counts). In Everything, `scope=all`: every cluster's alerts and every monitor's.
+  - **Uptime inside a cluster** shows the monitors linked to it first, with a switch to all
+    monitors (`?show=all`); the month's figures show with all monitors only, since they are
+    the organisation's.
+  - **The sidebar (design 10, with design 12 inside a cluster).** Everything has its own icon
+    (a house) and Vitals its own (a cell, drawn for it). Uptime is in the main menu in both
+    scopes, with the number of monitors down (no count at zero). Inside a cluster: Vitals,
+    Overview, Uptime, Problems, Alerts at the top; then three groups that open and close,
+    Infrastructure (Nodes or Servers, Workloads, Applications, Network), Checks (Certificates,
+    Scheduled jobs, Your metrics) and Investigate (What changed, Events, Service map, Egress),
+    closed at first, the current page's group open, each remembered per user in this browser
+    (`watchlog.navGroups.<user id>`); a closed group shows the sum of its counts, red when one
+    is critical; each is a button with `aria-expanded` and `aria-controls`. With every group
+    closed the menu fits 1280 × 684 without scrolling. An Enterprise page names its group
+    (`EeNavItem.group`). An account with monitors and no cluster has only Everything: its four
+    items and the card "See why, not only when" with "Add a cluster or servers".
+  - **Overview's "Seen from outside"** (design 11): one row at the top, only when a monitor is
+    linked to the cluster or fleet: each linked monitor with its last 24 hours (at most eight,
+    worst first), the down ones marked, and "Open Uptime" on that cluster. Nothing else on
+    Overview changed.
+  - **The API list above, as built:** the list's four figures are `summary` in
+    `GET /uptime/monitors`, and the suggestions are `GET /uptime/served-by?host=&q=` (slice 2);
+    no separate `summary` or `suggestions` route.
