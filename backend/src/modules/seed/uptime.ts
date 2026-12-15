@@ -12,6 +12,11 @@ import { KINDS, parseTarget, TargetError } from '../uptime/target.js';
 import type { ServedBy } from '../uptime/why.js';
 
 const Name = Type.String({ minLength: 1, maxLength: 253 });
+/** One of these values, typed as their union (a mapped array would type as `never`). */
+const lits = <T extends readonly (string | number)[]>(values: T) =>
+  Type.Union(values.map((v) => Type.Literal(v))) as unknown as ReturnType<
+    typeof Type.Unsafe<T[number]>
+  >;
 
 const SeedServedBySchema = Type.Union([
   Type.Object(
@@ -35,12 +40,12 @@ const SeedServedBySchema = Type.Union([
 export const SeedMonitorSchema = Type.Object(
   {
     name: Type.String({ minLength: 1, maxLength: 80 }),
-    kind: Type.Union(KINDS.map((k) => Type.Literal(k))),
+    kind: lits(KINDS),
     target: Type.String({ minLength: 1, maxLength: 2048 }),
     /** The word a keyword monitor looks for. */
     keyword: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
-    intervalS: Type.Optional(Type.Union(INTERVALS.map((i) => Type.Literal(i)))),
-    downAfter: Type.Optional(Type.Union(DOWN_AFTER.map((d) => Type.Literal(d)))),
+    intervalS: Type.Optional(lits(INTERVALS)),
+    downAfter: Type.Optional(lits(DOWN_AFTER)),
     /** The cluster or fleet whose collector checks it: by kind, and by name or id. */
     clusterKind: ClusterKindInput,
     cluster: Type.Optional(Name),
