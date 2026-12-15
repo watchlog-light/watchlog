@@ -193,7 +193,11 @@ const LINK =
             $t('problems.row.checked', { n: p.causeChecked }, p.causeChecked)
           }}</span>
           <span v-else-if="p.why" class="break-words">{{ p.why }}</span>
-          <span aria-hidden="true">·</span>
+          <span
+            v-if="possibly || (p.causeState === 'none' && p.causeChecked !== undefined) || p.why"
+            aria-hidden="true"
+            >·</span
+          >
           <span>{{ clusterName }}</span>
         </span>
       </span>

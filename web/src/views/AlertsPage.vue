@@ -77,7 +77,8 @@ const firing = useLoader(async () => {
   ]);
   silenceCount.value = sil.silences.length;
   // Quiet alerts' tiles and the no-channel banner: the page works without them.
-  summary.value = await api<AlertsSummary>('/alerts/summary').catch(() => summary.value);
+  const sq = scopeQuery.value ? `?${scopeQuery.value}` : '';
+  summary.value = await api<AlertsSummary>(`/alerts/summary${sq}`).catch(() => summary.value);
   return { list, clusters: cl.clusters };
 });
 const summary = ref<AlertsSummary | null>(null);

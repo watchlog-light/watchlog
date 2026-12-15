@@ -684,7 +684,7 @@ function submit() {
               {{ $t('onboarding.website.verifyBody', { email: auth.account?.email ?? '' }) }}
             </p>
             <VerifyCode compact @verified="codeConfirmed" />
-            <ResendVerification compact />
+            <ResendVerification compact class="items-start" />
           </section>
         </template>
         <div v-else class="max-w-[420px]">
