@@ -47,6 +47,8 @@ describe('generated API types', () => {
       demoMcpToken: string | null;
       smtp: boolean;
       demoMaxRangeS: number | null;
+      // Whether Uptime runs here (ADR-290): Cloud with WATCHLOG_UPTIME=on, or the demo.
+      uptime: boolean;
     }>();
   });
 
