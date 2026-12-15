@@ -100,7 +100,8 @@ export async function alertChart(
   const row = await db
     .selectFrom('alert_states as s')
     .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
-    .innerJoin('clusters as c', 'c.id', 's.cluster_id')
+    // An organisation's own alert (Uptime, ADR-290) has no cluster: a left join keeps it.
+    .leftJoin('clusters as c', 'c.id', 's.cluster_id')
     .select([
       's.id',
       's.rule_id',
@@ -126,7 +127,7 @@ export async function alertChart(
   if (!row) return null;
 
   const snap = row.rule_snapshot as RuleSnapshot | null;
-  const kind = row.cluster_kind as 'kubernetes' | 'server';
+  const kind = (row.cluster_kind ?? 'kubernetes') as 'kubernetes' | 'server';
   const def = defaultRuleOf(row.rule_key);
   const condition = (snap ? snap.condition : row.condition) as Condition | null;
   const forSeconds = snap?.forSeconds ?? row.for_seconds;
@@ -181,7 +182,11 @@ export async function alertChart(
       .selectFrom('alert_states')
       .select(['started_at', 'fired_at', 'resolved_at'])
       .where('rule_id', '=', row.rule_id)
-      .where('cluster_id', '=', row.cluster_id)
+      .where((eb) =>
+        row.cluster_id === null
+          ? eb('cluster_id', 'is', null)
+          : eb('cluster_id', '=', row.cluster_id),
+      )
       .where('fingerprint', '=', row.fingerprint)
       .where('id', '<>', row.id)
       .where('fired_at', 'is not', null)
