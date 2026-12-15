@@ -21,7 +21,7 @@ Signing up needs no card and no company details. You get an organization named a
 
 ## The setup wizard
 
-After signup a short wizard connects your first cluster or Server fleet:
+After signup a short wizard connects your first cluster or Server fleet. Its first choice, **A website or API**, needs no install: type an address and WatchLog starts checking it ([Uptime](uptime.md)). For a cluster or fleet:
 
 1. **Choose** Kubernetes or Servers, and a name.
 2. **Install** with one command, which carries the cluster's token (it starts with `wl_ct_`, and is shown once): Helm or a `kubectl` manifest for Kubernetes, one command, a deb, an rpm or `docker run` for Servers. The `kubectl` manifest is fetched with a separate one-time install code, so the token never appears in a URL.
@@ -38,6 +38,10 @@ Then add an alert channel (Slack, Telegram or email) and open the dashboard. Eve
 | History                              | 3 days     | 30 days                                                                                                                 |
 | Users                                | 1          | Up to 10                                                                                                                |
 | Applications monitored               | 10         | Unlimited                                                                                                               |
+| [Uptime](uptime.md) monitors         | 5          | 50                                                                                                                      |
+| Shortest Uptime interval             | 5 minutes  | 1 minute                                                                                                                |
+| [Status page](status-pages.md)       | 1          | 1                                                                                                                       |
+| Status page without WatchLog's line  |            | ✓                                                                                                                       |
 | What changed and anomaly alerts      |            | ✓                                                                                                                       |
 | Has this happened before?            |            | ✓                                                                                                                       |
 | Support                              |            | Email, within 2 business days                                                                                           |
@@ -61,6 +65,7 @@ The Owners get one email about each limit a day at most.
 Pro bills one thing: the nodes, servers and network devices you monitor. Nothing else is a line on the bill:
 
 - **Applications** (Redis, PostgreSQL, Nginx and the rest): unlimited on Pro and never billed. Cloud Free's 10 is there so one free organization can't load the shared service with dozens of databases; it isn't a price.
+- **[Uptime](uptime.md) monitors and the [status page](status-pages.md):** 5 monitors on Free and 50 on Pro, never billed per monitor.
 - **Your metrics:** Pro includes 200 series for each node or server, at least 1,000. Over that, new series are refused, never charged. If you need more, [tell us](your-metrics.md#what-each-plan-includes).
 - **Containers, dashboards, alerts and channels, the service map, MCP and API tokens, logs on demand:** in every plan, never billed.
 
