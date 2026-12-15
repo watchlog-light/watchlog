@@ -367,9 +367,12 @@ export async function buildSnapshot(deps: SnapshotDeps, page: PageRow): Promise<
 /** The response chart's ranges, as `?range=` names them. */
 export const RANGES = { '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY } as const;
 export type RangeName = keyof typeof RANGES;
-/** `?range=` as the page reads it: anything else is the first. */
+/**
+ * `?range=` as the page reads it: anything else is the first. Its own keys only: `toString`
+ * or `constructor` is not a range (the status host's cache keeps one copy for all of those).
+ */
 export const rangeOf = (raw: unknown): RangeName =>
-  typeof raw === 'string' && raw in RANGES ? (raw as RangeName) : '24h';
+  typeof raw === 'string' && Object.hasOwn(RANGES, raw) ? (raw as RangeName) : '24h';
 /** At most this many points a chart (the monitor page's rule). */
 const MAX_POINTS = 240;
 
