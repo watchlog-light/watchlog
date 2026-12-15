@@ -426,7 +426,10 @@ describe('the switcher', () => {
 
     const none = await mountSwitcher([], '/uptime', true);
     expect(none.store.everything).toBe(true);
-    expect(await optionsOf(none.w, 'cluster-switcher')).toEqual(['Everything']);
+    // Only Everything, with its second line (two lines keep it 44 px tall on a tablet).
+    expect(await optionsOf(none.w, 'cluster-switcher')).toEqual([
+      'EverythingAll your clusters and fleets',
+    ]);
   });
 });
 
