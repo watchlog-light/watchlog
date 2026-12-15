@@ -592,6 +592,16 @@ describe('the alerts API and the outbox', () => {
     });
     expect(one.statusCode, one.body).toBe(200);
     expect(one.json().alert.cluster).toEqual({ id: '', name: 'Uptime', kind: 'uptime' });
+    // Its chart opens too (1.15.0 answered 404: the alert has no cluster): no rule chart, its
+    // markers and no past episodes of another alert.
+    const chart = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/alerts/${a.id}/chart`,
+      cookies: { wl_session: cookie },
+    });
+    expect(chart.statusCode, chart.body).toBe(200);
+    expect(chart.json()).toMatchObject({ panels: [], episodes: [] });
+    expect(chart.json().markers.map((m: { kind: string }) => m.kind)).toContain('started');
   });
 
   it('keeps one message per kind for every channel of a cluster rule (unchanged)', () => {

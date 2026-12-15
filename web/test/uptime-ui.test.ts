@@ -234,6 +234,45 @@ describe('lib/uptime', () => {
     expect(c.gaps).toEqual([{ from: (NOW - 180_000) / 1000, to: (NOW - 60_000) / 1000 }]);
   });
 
+  it('starts where a new monitor starts: no line and no red before it existed or its first check', () => {
+    // Added 10 minutes ago, checked every 5: the hour's chart has nothing before it, and the
+    // minutes before its first check are not "no answer" (1.15.0 drew that hour red).
+    const minute = 60_000;
+    const points = Array.from({ length: 60 }, (_, i) => {
+      const t = NOW - (59 - i) * minute;
+      return [t, t >= NOW - 5 * minute ? 180 : null];
+    });
+    const c = chartOf(
+      { stepS: 60, points },
+      { createdAt: NOW - 10 * minute + 30_000, intervalS: 300, pausedAt: null },
+    );
+    expect(c.points[0]![0]).toBe((NOW - 9 * minute) / 1000);
+    expect(c.points).toHaveLength(10);
+    expect(c.gaps).toEqual([]);
+    // A check that got no answer after its first was due is still marked.
+    const later = chartOf(
+      { stepS: 60, points: points.map(([t, v]) => [t, t === NOW - 2 * minute ? null : v]) },
+      { createdAt: NOW - 10 * minute + 30_000, intervalS: 300, pausedAt: null },
+    );
+    expect(later.gaps).toEqual([{ from: (NOW - 3 * minute) / 1000, to: (NOW - 2 * minute) / 1000 }]);
+  });
+
+  it('marks nothing as no answer while a monitor is paused', () => {
+    const c = chartOf(
+      {
+        stepS: 60,
+        points: [
+          [NOW - 180_000, 200],
+          [NOW - 120_000, null],
+          [NOW - 60_000, null],
+          [NOW, null],
+        ],
+      },
+      { createdAt: NOW - 86_400_000, intervalS: 60, pausedAt: NOW - 150_000 },
+    );
+    expect(c.gaps).toEqual([]);
+  });
+
   it("saves only with an address, a keyword for a keyword check, and an agent's cluster", () => {
     const b = {
       kind: 'http' as const,

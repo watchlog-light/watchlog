@@ -512,6 +512,49 @@ describe('Uptime API (ADR-290)', () => {
     expect(posted.statusCode, posted.body).toBe(200);
     const done = (await call('GET', `/uptime/trials/${id}`)).json();
     expect(done).toMatchObject({ done: true, result: { ok: true, status: 200, total_ms: 123 } });
+    // A certificate's times, sent in Unix seconds by the checkers (the prober's real shape),
+    // come back in milliseconds, as every other time: the try read "Certificate expired"
+    // for every https address in 1.15.0.
+    const notAfterS = Math.floor(Date.now() / 1000) + 61 * 86_400;
+    const notBeforeS = notAfterS - 90 * 86_400;
+    const t2 = await call('POST', '/uptime/trials', http('cert.example.org'));
+    const id2 = t2.json().id as string;
+    await c.app.inject({
+      method: 'GET',
+      url: '/ingest/v1/uptime/work',
+      headers: { authorization: `Bearer ${PROBER_TOKEN}` },
+    });
+    const posted2 = await c.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/uptime/results',
+      headers: { authorization: `Bearer ${PROBER_TOKEN}` },
+      payload: {
+        network_ok: true,
+        results: [
+          {
+            id: id2,
+            at_ms: Date.now(),
+            ok: true,
+            status: 200,
+            total_ms: 80,
+            cert: {
+              names: ['cert.example.org'],
+              subject: 'CN=cert.example.org',
+              issuer: 'CN=R11,O=Let’s Encrypt,C=US',
+              issuerOrg: 'Let’s Encrypt',
+              notBefore: notBeforeS,
+              notAfter: notAfterS,
+              fingerprint: 'a'.repeat(64),
+              chain: 'complete',
+            },
+          },
+        ],
+      },
+    });
+    expect(posted2.statusCode, posted2.body).toBe(200);
+    const cert = (await call('GET', `/uptime/trials/${id2}`)).json().result.cert;
+    expect(cert).toMatchObject({ notAfter: notAfterS * 1000, notBefore: notBeforeS * 1000 });
+    expect(Math.floor((cert.notAfter - Date.now()) / 86_400_000)).toBe(60);
     // Another org can't read it.
     const other = await signup(c, `other-${Date.now()}@acme.example`);
     expect((await other.call('GET', `/uptime/trials/${id}`)).statusCode).toBe(404);
