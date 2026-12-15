@@ -343,22 +343,57 @@ export function hostOf(kind: MonitorKind, target: string): string {
   return t.toLowerCase();
 }
 
-/** The response-time chart's series: seconds, and the stretches with no answer. */
-export function chartOf(c: Checks): {
+/** When a monitor could be checked: what `chartOf` needs to tell "no answer" from "no check". */
+export interface ChartLife {
+  /** When it was added (ms). */
+  createdAt: number;
+  /** How often it is checked (s): its first check comes within one interval. */
+  intervalS: number;
+  /** Paused since (ms); null while it runs. */
+  pausedAt: number | null;
+}
+
+/**
+ * The response-time chart's series: seconds, and the stretches with no answer. The chart
+ * starts where the monitor does (nothing before it existed), and an empty point is "no
+ * answer" only while it could be checked: not before its first check was due, not while
+ * paused (1.15.0 drew a red hour before a new monitor existed).
+ */
+export function chartOf(
+  c: Checks,
+  life?: ChartLife,
+): {
   points: (number | null)[][];
   gaps: { from: number; to: number }[];
 } {
-  const points = c.points.map(([t, v]) => [Math.round(t! / 1000), v === null ? null : v! / 1000]);
+  const born = life ? life.createdAt / 1000 : -Infinity;
+  // Each point closes its step: keep the one whose step holds the creation.
+  const points = c.points
+    .map(([t, v]) => [Math.round(t! / 1000), v === null ? null : v! / 1000])
+    .filter(([t]) => t! > born);
+  const firstDue = life ? born + life.intervalS : -Infinity;
+  // Paused: nothing from the start of the step that holds the pause.
+  let until = Infinity;
+  if (life?.pausedAt != null) {
+    const p = life.pausedAt / 1000;
+    const holder = points.find(([t]) => t! >= p);
+    until = holder ? holder[0]! - c.stepS : p;
+  }
   const gaps: { from: number; to: number }[] = [];
+  const push = (from: number, to: number) => {
+    const a = Math.max(from, firstDue);
+    const b = Math.min(to, until);
+    if (b > a) gaps.push({ from: a, to: b });
+  };
   let from: number | null = null;
   for (const [t, v] of points) {
     if (v === null && from === null) from = t! - c.stepS;
     if (v !== null && from !== null) {
-      gaps.push({ from, to: t! - c.stepS });
+      push(from, t! - c.stepS);
       from = null;
     }
   }
-  if (from !== null && points.length) gaps.push({ from, to: points[points.length - 1]![0]! });
+  if (from !== null && points.length) push(from, points[points.length - 1]![0]!);
   return { points, gaps };
 }
 

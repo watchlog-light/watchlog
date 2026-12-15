@@ -87,7 +87,13 @@ const since = computed(() =>
 const chart = computed(() => {
   const c = page.data.value?.checks;
   if (!c) return null;
-  const { points, gaps } = chartOf(c);
+  const mon = m.value;
+  const { points, gaps } = chartOf(
+    c,
+    mon
+      ? { createdAt: mon.createdAt, intervalS: mon.intervalS, pausedAt: mon.paused?.at ?? null }
+      : undefined,
+  );
   const u = m.value?.usual;
   return {
     series: [{ name: t('uptime.columns.response'), points, colorToken: '--text' }],
