@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The status host (ADR-290, slice 3): `<status host>/<slug>`, `/<slug>/status.json`,
-// `/<slug>/logo`, and WatchLog's own page at `/`. WatchLog Cloud only, and only on the host
-// named by WATCHLOG_STATUS_URL:
+// `/<slug>/logo`, and WatchLog's own page at `/`; each shown service at `/<slug>/<id>`, and the
+// root page's at `/<id>` (ADR-291). WatchLog Cloud only, and only on the host named by
+// WATCHLOG_STATUS_URL:
 //   - the routes carry a Host constraint, so on any other host (the dashboard's, the API's)
 //     they don't exist and answer the app's usual 404;
 //   - a guard on every request (registerStatusHostGuard, before authentication) answers 404 on
@@ -9,13 +10,22 @@
 //     cookies and Authorization header there, so no session or token is ever read for it.
 // A page is found by its slug on the owner's connection (before any org is known); then only
 // its public snapshot is read (status-snapshot.ts), built under that page's org. Unknown,
-// switched-off, taken-down or suspended: the same plain 404.
+// switched-off, taken-down or suspended, or a service the page doesn't show: the same plain
+// 404. `/<x>` is a page's slug first, then one of the root page's services: the settings keep
+// the two apart (status-page.ts), and a slug never loses its address to a service.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply } from 'fastify';
 import type { Database } from '../../db/index.js';
-import { renderStatusPage } from './status-html.js';
-import { SLUG_RE, type PageRow, type StatusSnapshots } from './status-snapshot.js';
+import { faviconPath, renderServicePage, renderStatusPage } from './status-html.js';
+import { SERVICE_ID_RE } from './status-page.js';
+import {
+  rangeOf,
+  SLUG_RE,
+  type PageRow,
+  type PublicState,
+  type StatusSnapshots,
+} from './status-snapshot.js';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -78,7 +88,7 @@ export function registerStatusHostGuard(app: FastifyInstance, statusHost: string
 }
 
 /** The page's files: the tokens (dark, light when the visitor asks) then its own rules. */
-function loadAssets(): { css: string; js: string } {
+function loadAssets(): { css: string; js: string; favicons: Record<PublicState, string> } {
   const read = (candidates: URL[]) => {
     const found = candidates.find((u) => existsSync(u));
     if (!found) throw new Error(`status page asset missing: ${candidates[0]!.pathname}`);
@@ -92,7 +102,25 @@ function loadAssets(): { css: string; js: string } {
   ]);
   const own = read([new URL('../../../assets/status/status.css', import.meta.url)]);
   const js = read([new URL('../../../assets/status/status.js', import.meta.url)]);
-  return { css: `${statusTokens(tokens)}\n${own}`, js };
+  return { css: `${statusTokens(tokens)}\n${own}`, js, favicons: favicons(tokens) };
+}
+
+/** A dot in each state's colour, from the dark theme's tokens: the tab's icon (S3-6). */
+export function favicons(tokens: string): Record<PublicState, string> {
+  const root = tokens.slice(
+    tokens.indexOf(':root {'),
+    tokens.indexOf('\n}', tokens.indexOf(':root {')),
+  );
+  const token = (name: string) =>
+    new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{3,8})\\s*;`).exec(root)?.[1] ?? 'currentColor';
+  const dot = (fill: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="${fill}"/></svg>`;
+  return {
+    operational: dot(token('ok')),
+    slow: dot(token('warning')),
+    down: dot(token('critical')),
+    unknown: dot(token('text-muted')),
+  };
 }
 
 /**
@@ -147,6 +175,7 @@ export const statusPublicRoutes: FastifyPluginAsync<StatusPublicOptions> = async
         'p.name',
         'p.noindex',
         'p.watchlog_line',
+        'p.show_response_times',
         'p.logo_updated_at',
         'p.updated_at',
       ])
@@ -169,7 +198,8 @@ export const statusPublicRoutes: FastifyPluginAsync<StatusPublicOptions> = async
     return reply;
   };
 
-  const page = async (reply: FastifyReply, row: PageRow | null) => {
+  /** The list, at the root (`atRoot`: its services at `/<id>`) or at `/<slug>`. */
+  const page = async (reply: FastifyReply, row: PageRow | null, atRoot = false) => {
     if (!row) return notFound(reply);
     const snap = await snapshots.get(row);
     const base = `/${row.slug}`;
@@ -179,16 +209,61 @@ export const statusPublicRoutes: FastifyPluginAsync<StatusPublicOptions> = async
       json: `${base}/status.json`,
       logo: snap.logo ? `${base}/logo?v=${snap.logo}` : null,
       signup: opts.signupUrl,
+      base: atRoot ? '' : base,
     });
     return common(reply, snap.noindex).type('text/html; charset=utf-8').send(html);
   };
 
-  app.get('/', route, async (_request, reply) =>
-    page(reply, opts.rootOrg ? await findPage({ orgId: opts.rootOrg }) : null),
+  /** A service's page (ADR-291): only one the page shows; anything else is the plain 404. */
+  const service = async (
+    reply: FastifyReply,
+    row: PageRow | null,
+    id: string,
+    range: unknown,
+    atRoot: boolean,
+  ) => {
+    if (!row || !SERVICE_ID_RE.test(id)) return notFound(reply);
+    const snap = await snapshots.service(row, id, rangeOf(range));
+    if (!snap) return notFound(reply);
+    const base = `/${row.slug}`;
+    const html = renderServicePage(snap, {
+      css: cssUrl,
+      logo: snap.page.logo ? `${base}/logo?v=${snap.page.logo}` : null,
+      signup: opts.signupUrl,
+      back: atRoot ? '/' : base,
+      self: atRoot ? `/${id}` : `${base}/${id}`,
+    });
+    return common(reply, snap.page.noindex).type('text/html; charset=utf-8').send(html);
+  };
+
+  const rootPage = () => (opts.rootOrg ? findPage({ orgId: opts.rootOrg }) : null);
+
+  app.get('/', route, async (_request, reply) => page(reply, await rootPage(), true));
+
+  // A page's slug first; otherwise, one of the root page's services.
+  app.get<{ Params: { slug: string }; Querystring: { range?: unknown } }>(
+    '/:slug',
+    route,
+    async (request, reply) => {
+      const x = request.params.slug;
+      const row = await findPage({ slug: x });
+      if (row) return page(reply, row);
+      if (!SERVICE_ID_RE.test(x)) return notFound(reply);
+      return service(reply, await rootPage(), x, request.query.range, true);
+    },
   );
 
-  app.get<{ Params: { slug: string } }>('/:slug', route, async (request, reply) =>
-    page(reply, await findPage({ slug: request.params.slug })),
+  app.get<{ Params: { slug: string; service: string }; Querystring: { range?: unknown } }>(
+    '/:slug/:service',
+    route,
+    async (request, reply) =>
+      service(
+        reply,
+        await findPage({ slug: request.params.slug }),
+        request.params.service,
+        request.query.range,
+        false,
+      ),
   );
 
   app.get<{ Params: { slug: string } }>('/:slug/status.json', route, async (request, reply) => {
@@ -225,4 +300,7 @@ export const statusPublicRoutes: FastifyPluginAsync<StatusPublicOptions> = async
       .send(body);
   app.get('/status.css', route, file(assets.css, 'text/css; charset=utf-8'));
   app.get('/status.js', route, file(assets.js, 'text/javascript; charset=utf-8'));
+  for (const [state, svg] of Object.entries(assets.favicons)) {
+    app.get(faviconPath(state as PublicState), route, file(svg, 'image/svg+xml'));
+  }
 };

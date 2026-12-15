@@ -1226,6 +1226,7 @@ export interface StatusPageMonitors {
   monitor_id: string;
   org_id: Generated<string>;
   position: number;
+  public_id: Generated<string>;
   public_name: string;
 }
 
@@ -1237,6 +1238,7 @@ export interface StatusPages {
   name: string;
   noindex: Generated<boolean>;
   org_id: Generated<string>;
+  show_response_times: Generated<boolean>;
   slug: string;
   taken_down_at: Timestamp | null;
   taken_down_by: string | null;

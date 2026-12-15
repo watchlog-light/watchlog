@@ -4,6 +4,7 @@
 // read, Owners and Admins change. Every read and write is on the request's connection, under
 // the org (RLS); the monitors it names must be the org's own (the table's foreign key carries
 // the org too). Registered with the rest of Uptime, so Community answers 404.
+import { randomBytes } from 'node:crypto';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
@@ -102,6 +103,26 @@ export function slugRefusal(slug: string, privileged = false): string | null {
   return null;
 }
 
+/**
+ * A service's public id on the status host (ADR-291): `<slug>/<id>`, and `/<id>` on the root
+ * page. Eight lowercase letters and digits: random, never the monitor's id or anything of its
+ * address, and never a word the status host uses.
+ */
+export const SERVICE_ID_RE = /^[a-z0-9]{8}$/;
+const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+/** A fresh service id: not reserved, not `watchlog…`, and none of `avoid`. */
+export function newServiceId(
+  avoid: ReadonlySet<string>,
+  random: (n: number) => Uint8Array = randomBytes,
+): string {
+  for (;;) {
+    let id = '';
+    for (const b of random(8)) id += ID_ALPHABET[b % ID_ALPHABET.length];
+    if (!avoid.has(id) && !RESERVED_SLUGS.has(id) && !id.startsWith('watchlog')) return id;
+  }
+}
+
 /** Control, zero-width and direction characters: never in a name. */
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g;
@@ -117,6 +138,8 @@ const PageBodyS = Type.Object(
     noindex: Type.Boolean(),
     /** "Status page by WatchLog · Get your own, free": only Pro may turn it off. */
     watchlogLine: Type.Boolean(),
+    /** "Show response times" (ADR-291): left out, it stays as it is (on for a new page). */
+    showResponseTimes: Type.Optional(Type.Boolean()),
     monitors: Type.Array(
       Type.Object(
         {
@@ -142,7 +165,12 @@ const PageS = Type.Object({
     Type.Object({ dataUrl: Type.String(), updatedAt: Type.Number() }),
     Type.Null(),
   ]),
-  monitors: Type.Array(Type.Object({ id: Type.String(), publicName: Type.String() })),
+  /** The list's usual times and each service's response chart (ADR-291). */
+  showResponseTimes: Type.Boolean(),
+  /** In order; `publicId` is the service's page: `<url>/<publicId>`. */
+  monitors: Type.Array(
+    Type.Object({ id: Type.String(), publicName: Type.String(), publicId: Type.String() }),
+  ),
   /** WatchLog took the page down after a report: it answers 404 until WatchLog restores it. */
   takenDown: Type.Boolean(),
 });
@@ -160,6 +188,11 @@ const SettingsS = Type.Object({
 
 export type StatusPageOptions = {
   db: Database;
+  /**
+   * The owner's connection, to keep the root page's service ids and every page's slug apart
+   * (both are a first path segment on the status host). Unset: no root page to keep apart.
+   */
+  systemDb?: Database;
   planOf: (orgId: string) => Promise<CloudPlan | null>;
   /** WATCHLOG_STATUS_URL's origin; unset: the page has no public address yet. */
   statusUrl?: string;
@@ -184,7 +217,7 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
       db.selectFrom('status_pages').selectAll().where('org_id', '=', orgId).executeTakeFirst(),
       db
         .selectFrom('status_page_monitors')
-        .select(['monitor_id', 'public_name'])
+        .select(['monitor_id', 'public_name', 'public_id'])
         .where('org_id', '=', orgId)
         .orderBy('position')
         .execute(),
@@ -198,6 +231,7 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
             enabled: row.enabled,
             noindex: row.noindex,
             watchlogLine: removable ? row.watchlog_line : true,
+            showResponseTimes: row.show_response_times,
             logo:
               row.logo && row.logo_updated_at
                 ? {
@@ -205,7 +239,11 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
                     updatedAt: row.logo_updated_at.getTime(),
                   }
                 : null,
-            monitors: monitors.map((m) => ({ id: m.monitor_id, publicName: m.public_name })),
+            monitors: monitors.map((m) => ({
+              id: m.monitor_id,
+              publicName: m.public_name,
+              publicId: m.public_id,
+            })),
             takenDown: row.taken_down_at !== null,
           }
         : null,
@@ -249,8 +287,27 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
       const orgId = request.user!.org.id;
       const b = request.body;
       const slug = b.slug.trim().toLowerCase();
-      const refused = slugRefusal(slug, opts.rootOrg === orgId);
+      const isRoot = opts.rootOrg === orgId;
+      const refused = slugRefusal(slug, isRoot);
       if (refused) return sendProblem(reply, 400, refused);
+      // The root page's services are at /<id>, where a page's slug is: a slug that is one of
+      // them is taken, said as any taken slug is.
+      if (!isRoot && opts.rootOrg && opts.systemDb && SERVICE_ID_RE.test(slug)) {
+        const clash = await opts.systemDb
+          .selectFrom('status_page_monitors')
+          .select('public_id')
+          .where('org_id', '=', opts.rootOrg)
+          .where('public_id', '=', slug)
+          .executeTakeFirst();
+        if (clash) {
+          return sendProblem(
+            reply,
+            409,
+            `The address “${slug}” is taken: choose another`,
+            ProblemType.nameTaken,
+          );
+        }
+      }
       const name = plain(b.name);
       if (!name) return sendProblem(reply, 400, 'The page needs a name');
       if (!b.watchlogLine && !(await canRemove(orgId))) {
@@ -281,9 +338,43 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
           return sendProblem(reply, 400, 'A monitor on the page is not one of yours');
         }
       }
+      // The root page's new service ids keep clear of every page's slug (/<id> and /<slug>).
+      const slugs =
+        isRoot && opts.systemDb
+          ? new Set(
+              (await opts.systemDb.selectFrom('status_pages').select('slug').execute()).map(
+                (r) => r.slug,
+              ),
+            )
+          : new Set<string>();
       // The slug is the page's across every org: a taken one is refused without saying whose.
       try {
         await db.transaction().execute(async (tx) => {
+          // A monitor that stays on the page keeps its service id, so links to it last.
+          const before = new Map(
+            (
+              await tx
+                .selectFrom('status_page_monitors')
+                .select(['monitor_id', 'public_id'])
+                .where('org_id', '=', orgId)
+                .execute()
+            ).map((r) => [r.monitor_id, r.public_id]),
+          );
+          const used = new Set<string>(slugs);
+          const idOf = new Map<string, string>();
+          for (const m of monitors) {
+            const kept = before.get(m.id);
+            if (kept && !used.has(kept)) {
+              idOf.set(m.id, kept);
+              used.add(kept);
+            }
+          }
+          for (const m of monitors) {
+            if (idOf.has(m.id)) continue;
+            const id = newServiceId(used);
+            idOf.set(m.id, id);
+            used.add(id);
+          }
           await tx
             .insertInto('status_pages')
             .values({
@@ -293,6 +384,7 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
               enabled: b.enabled,
               noindex: b.noindex,
               watchlog_line: b.watchlogLine,
+              show_response_times: b.showResponseTimes ?? true,
             })
             .onConflict((oc) =>
               oc.column('org_id').doUpdateSet({
@@ -301,6 +393,9 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
                 enabled: b.enabled,
                 noindex: b.noindex,
                 watchlog_line: b.watchlogLine,
+                ...(b.showResponseTimes === undefined
+                  ? {}
+                  : { show_response_times: b.showResponseTimes }),
               }),
             )
             .execute();
@@ -313,6 +408,7 @@ export const statusPageRoutes: FastifyPluginAsyncTypebox<StatusPageOptions> = as
                   org_id: orgId,
                   monitor_id: m.id,
                   public_name: m.publicName,
+                  public_id: idOf.get(m.id)!,
                   position: i,
                 })),
               )

@@ -651,6 +651,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         // The status page's settings (ADR-290, slice 3), beside the monitors.
         const statusOpts = {
           db: deps.db,
+          systemDb,
           planOf: async (orgId: string) =>
             entitlements ? (await entitlements.get(orgId)).plan : null,
           ...(config.uptime.statusUrl ? { statusUrl: config.uptime.statusUrl } : {}),
@@ -741,6 +742,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       db: deps.db,
       systemDb,
       engine: uptime,
+      victoria: victoria ?? null,
       planOf: async (orgId) => (entitlements ? (await entitlements.get(orgId)).plan : null),
       ...(deps.now ? { now: deps.now } : {}),
     });
