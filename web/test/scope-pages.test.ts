@@ -180,6 +180,10 @@ describe('Problems in Everything', () => {
     expect(text).toContain('nginx.service failed');
     expect(text).toContain('landing is down');
     expect(text).toContain('web-fleet');
+    // A row with nothing to say but its cluster starts with the name, not a separator.
+    const metas = wrapper.findAll('[data-testid="problem-meta"]').map((m) => words(m.text()));
+    expect(metas).toContain('prod');
+    expect(metas.every((m) => !m.startsWith('·'))).toBe(true);
     // No cause history: that is one cluster's.
     expect(calls.some((c) => c.path.includes('/causes/history'))).toBe(false);
   });
@@ -233,6 +237,10 @@ describe('Alerts in each scope', () => {
     expect(calls.some((c) => c.path === `/api/v1/alerts?clusterId=${PROD.id}&scope=all`)).toBe(
       true,
     );
+    // The tiles above the list count the same alerts.
+    expect(
+      calls.some((c) => c.path === `/api/v1/alerts/summary?clusterId=${PROD.id}&scope=all`),
+    ).toBe(true);
   });
 
   it("asks in Everything for every cluster's and monitor's", async () => {
@@ -243,6 +251,7 @@ describe('Alerts in each scope', () => {
     mount(AlertsPage, { global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] } });
     await flushPromises();
     expect(calls.some((c) => c.path === '/api/v1/alerts?scope=all')).toBe(true);
+    expect(calls.some((c) => c.path === '/api/v1/alerts/summary?scope=all')).toBe(true);
   });
 });
 
