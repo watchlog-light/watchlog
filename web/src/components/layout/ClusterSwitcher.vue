@@ -47,7 +47,8 @@ const allNote = computed(() => {
     });
   }
   if (all.access === 'free') return t('allClusters.switcher.free');
-  return undefined;
+  // A second line like every other row's: one line would be under 44 px on a tablet.
+  return t('allClusters.switcher.everything');
 });
 const options = computed(() => {
   const rows = new Map((all.summary?.clusters ?? []).map((r) => [r.id, r]));

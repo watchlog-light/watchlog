@@ -7297,7 +7297,8 @@
       "attention": "{n} needs attention | {n} need attention",
       "healthy": "all healthy",
       "free": "Free has one cluster or fleet; Pro has no limit",
-      "community": "Every cluster and fleet on one page, in Pro"
+      "community": "Every cluster and fleet on one page, in Pro",
+      "everything": "All your clusters and fleets"
     },
     "upgrade": {
       "label": "Pro",
