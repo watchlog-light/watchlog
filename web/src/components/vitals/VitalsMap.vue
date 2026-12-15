@@ -8,6 +8,7 @@ import {
   Cog,
   Cpu,
   Ellipsis,
+  Expand,
   Hexagon,
   LayoutGrid,
   Layers,
@@ -17,12 +18,13 @@ import {
   OctagonAlert,
   Plus,
   Server,
+  Shrink,
   TriangleAlert,
   Wifi,
 } from '@lucide/vue';
 import type { AllClusters, AllClustersRow } from '@watchlog/api-types';
 import { select, type Selection } from 'd3-selection';
-import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
+import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 import {
   computed,
   nextTick,
@@ -48,6 +50,8 @@ import {
   breather,
   DOT_HIT,
   fitAvoiding,
+  focusTransform,
+  freeRects,
   layoutVitals,
   mapHeight,
   MORPH,
@@ -82,6 +86,12 @@ import {
 // The replay (step 3) gives it the day's data, laid out once, and a frame: each named thing's
 // state at the moment shown (a thing with no alert open then is quiet), each cell's words and
 // tone then. The count badges are today's, so they are not drawn then.
+// 1.15.3: a problem selected from anywhere but a click on it (Next problem, the card's first
+// load, ?problem= in the address, Back) brings the map there in half a second, eased: its node
+// in the middle of the largest free part of the panel, the node, its label, its category and its
+// cell's nucleus and name in view and readable, then a short pulse on it. Zooming writes one
+// transform on one group, at most once a frame: nothing is drawn again and the page never
+// scrolls under the map. The fourth button puts the panel in full screen (the page does that).
 const props = defineProps<{
   data: AllClusters;
   /** The selected problem's id (the card's). */
@@ -97,6 +107,8 @@ const props = defineProps<{
   order?: string[];
   /** The healthy thing selected (its subjectKey): the page's card shows it. */
   chosen?: string | null;
+  /** The panel is in full screen: the map fills it, whatever its height. */
+  full?: boolean;
 }>();
 const emit = defineEmits<{
   select: [problemId: string];
@@ -104,6 +116,8 @@ const emit = defineEmits<{
   pick: [subject: Subject];
   /** "N more healthy" in Problems only: the page turns Everything on (the map zooms on it). */
   everything: [];
+  /** The full screen button: the page puts its panel in full screen, or takes it out. */
+  fullscreen: [];
 }>();
 const { t, locale } = useI18n();
 
@@ -210,10 +224,16 @@ const cardOver = computed(() => width.value >= CARD_OVER);
 const cardEl = ref<HTMLDivElement | null>(null);
 const zoomEl = ref<HTMLDivElement | null>(null);
 const legendEl = ref<HTMLUListElement | null>(null);
+/** In full screen, the page's own controls (Problems only / Everything), top left. */
+const toolsEl = ref<HTMLDivElement | null>(null);
+const fullBtn = ref<HTMLButtonElement | null>(null);
 const card = ref({ w: 0, h: 0 });
-/** The zoom buttons' and the legend's sizes: the fit keeps the map clear of them. */
+/** The zoom buttons', the legend's and the tools' sizes: the fit keeps the map clear of them. */
 const zoomSize = ref({ w: 0, h: 0 });
 const legendSize = ref({ w: 0, h: 0 });
+const toolsSize = ref({ w: 0, h: 0 });
+/** In full screen: the map's height, as the panel gives it. */
+const fullH = ref(0);
 /**
  * The room kept for the card: the tallest card shown at this width. The map's fit follows it, not
  * the card of the moment, so moving from one problem to the next never moves the cells.
@@ -247,18 +267,45 @@ function measureFill() {
  * shape.
  */
 const height = computed(() =>
-  cardOver.value && !props.example
-    ? Math.max(MIN_H, fill.value || 560)
-    : mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
-      (cardOver.value && room.value.h ? 80 : 0),
+  props.full
+    ? Math.max(200, fullH.value || globalThis.innerHeight || 560)
+    : cardOver.value && !props.example
+      ? Math.max(MIN_H, fill.value || 560)
+      : mapHeight(layout.value.bounds, width.value, Math.min(560, Math.round(width.value * 0.8))) +
+        (cardOver.value && room.value.h ? 80 : 0),
 );
 type Tf = { k: number; x: number; y: number };
-const tf = ref<Tf>({ k: 1, x: 0, y: 0 });
-const transform = computed(() => `translate(${tf.value.x},${tf.value.y}) scale(${tf.value.k})`);
-const behaviour = shallowRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 /**
- * How the map is placed: as it opens (fitted, or readable on the first problem), fitted by the
- * fit button, or moved by hand or to show a selection. A resize or a refresh places it again
+ * Where the map is: not reactive (1.15.3). A zoom tick writes it and the world group's transform,
+ * and nothing else: no part of the map is drawn again while it moves.
+ */
+let tf: Tf = { k: 1, x: 0, y: 0 };
+const worldEl = ref<SVGGElement | null>(null);
+/** The point of the map in the middle of the view, and the view's size, as last written. */
+let painted = { cx: 0, cy: 0, w: 0, h: 0 };
+function paint() {
+  paintRaf = 0;
+  // Never a value the browser can't draw.
+  if (![tf.k, tf.x, tf.y].every(Number.isFinite) || tf.k <= 0) return;
+  worldEl.value?.setAttribute('transform', `translate(${tf.x},${tf.y}) scale(${tf.k})`);
+  const w = width.value;
+  const h = height.value;
+  painted = { cx: (w / 2 - tf.x) / tf.k, cy: (h / 2 - tf.y) / tf.k, w, h };
+}
+/** A wheel, a drag or a pinch: written once a frame, the frame's last position. */
+let paintRaf = 0;
+function paintSoon() {
+  if (paintRaf) return;
+  if (typeof requestAnimationFrame === 'undefined') return paint();
+  paintRaf = requestAnimationFrame(paint);
+}
+const behaviour = shallowRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+/** The zoom's limits: in to 3×, out to a little under the whole map (never past 0.5 alone). */
+const K_MAX = 3;
+const kMin = () => Math.min(0.5, fitted().k * 0.8);
+/**
+ * How the map is placed: as it opens and after Next problem (on the selected problem, or fitted
+ * with none), fitted by the fit button, or moved by hand. A resize or a refresh places it again
  * only in the first two.
  */
 let mode: 'home' | 'fit' | 'free' = 'home';
@@ -338,26 +385,51 @@ const beatDelay = (i: number) => `${((i * 0.47) % 1.6).toFixed(2)}s`;
 const floatDelay = (i: number, j: number) => `-${((i * 0.83 + j * 0.37) % 4).toFixed(2)}s`;
 
 const duration = () => (still.value ? 0 : 250);
+/** Next problem's move: half a second, eased (d3's cubic in and out, its default). */
+const TRAVEL_MS = 500;
 type Svg = Selection<SVGSVGElement, unknown, null, undefined>;
+interface Moving {
+  duration(ms: number): Moving;
+  on(type: string, fn: () => void): Moving;
+  call(fn: unknown, ...args: unknown[]): Moving;
+}
 /**
  * The selection as an animated one. d3-zoom loads d3-transition, which adds `transition()` to
  * every selection; its types are a separate package, so the shape is named here.
  */
-const animated = (s: Svg): Svg =>
-  (s as unknown as { transition(): { duration(ms: number): Svg } })
-    .transition()
-    .duration(duration());
+const animated = (s: Svg, ms = duration()): Moving =>
+  (s as unknown as { transition(): Moving }).transition().duration(ms);
+/** A move under way to a selection: a resize or new data re-aims it instead of jumping. */
+let travelling = false;
 
-function apply(next: Tf, animate = false) {
+/**
+ * The map to `next`: at once, eased (250 ms), or as Next problem's move (500 ms), which ends with
+ * `done`. Under prefers-reduced-motion every move is a jump.
+ */
+function apply(next: Tf, how: boolean | 'travel' = false, done?: () => void) {
   const z = behaviour.value;
   const t2 = zoomIdentity.translate(next.x, next.y).scale(next.k);
   if (!z || !svgEl.value) {
-    tf.value = next;
+    tf = next;
+    paint();
+    done?.();
     return;
   }
   const s = select(svgEl.value);
-  if (animate && duration()) animated(s).call(z.transform, t2);
-  else s.call(z.transform, t2);
+  if (how && duration()) {
+    const moving = animated(s, how === 'travel' ? TRAVEL_MS : duration());
+    if (how === 'travel') travelling = true;
+    moving
+      .on('end', () => {
+        travelling = false;
+        done?.();
+      })
+      .on('interrupt', () => (travelling = false))
+      .call(z.transform, t2);
+  } else {
+    s.call(z.transform, t2);
+    done?.();
+  }
 }
 /** What is pinned over the map, in the view's pixels: the card, the zoom buttons, the legend. */
 function covers(): LayoutBox[] {
@@ -370,31 +442,16 @@ function covers(): LayoutBox[] {
   if (!props.example && z.w) out.push({ x: w - 12 - z.w, y: 12, w: z.w, h: z.h });
   const g = legendSize.value;
   if (g.w) out.push({ x: w - 16 - g.w, y: h - 12 - g.h, w: g.w, h: g.h });
+  const o = toolsSize.value;
+  if (props.full && o.w) out.push({ x: 12, y: 12, w: o.w, h: o.h });
   return out;
 }
 /**
- * The view's free areas, nothing pinned over them: above the card and left of the buttons, the
- * band under the buttons above the card, and the column right of the card above the legend.
+ * The view's free areas, nothing pinned over them (1.15.3: every largest one): above the card
+ * and left of the buttons, the band under the buttons above the card, the column right of the
+ * card above the legend, and so on.
  */
-function freeAreas(): LayoutBox[] {
-  const w = width.value;
-  const h = height.value;
-  const m = 12;
-  const c = room.value;
-  const cardTop = cardOver.value && c.h ? h - 16 - c.h : h;
-  const cardRight = cardOver.value && c.h ? 16 + c.w : 0;
-  const z = zoomSize.value;
-  const zoomLeft = !props.example && z.w ? w - 12 - z.w : w;
-  const zoomBottom = !props.example && z.w ? 12 + z.h : 0;
-  const g = legendSize.value;
-  const legendTop = g.w ? h - 12 - g.h : h;
-  const box = (x: number, y: number, x2: number, y2: number) => ({ x, y, w: x2 - x, h: y2 - y });
-  return [
-    box(m, m, zoomLeft - m, cardTop - m),
-    box(m, zoomBottom + m, w - m, Math.min(cardTop, legendTop) - m),
-    box(cardRight + m, zoomBottom + m, w - m, legendTop - m),
-  ].filter((b) => b.w > 40 && b.h > 40);
-}
+const freeAreas = (): LayoutBox[] => freeRects(width.value, height.value, covers());
 const largest = () =>
   freeAreas().reduce<LayoutBox | null>((a, b) => (!a || b.w * b.h > a.w * a.h ? b : a), null) ?? {
     x: 0,
@@ -471,22 +528,92 @@ function placeBox(b: LayoutBox, k: number): Tf {
     }
   return { k, x: (w - bw) / 2 - b.x * k, y: (h - bh) / 2 - b.y * k };
 }
+/** The most Next problem zooms in: the labels readable, the cell's name still in view. */
+const FOCUS_MAX = 1.2;
+const circleBox = (c: Circle, pad = 0): LayoutBox => ({
+  x: c.x - c.r - pad,
+  y: c.y - c.r - pad,
+  w: 2 * (c.r + pad),
+  h: 2 * (c.r + pad),
+});
+const union = (boxes: LayoutBox[]): LayoutBox => {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return {
+    x,
+    y,
+    w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
+    h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
+  };
+};
 /**
- * As the map opens: fitted, unless that makes names unreadable; then at READ_K on what the
- * selected problem's cell (the first problem's) draws, its circle clear of the card and buttons.
+ * What a selected problem's move shows (1.15.3): its node with its label, its category's circle
+ * and name, its cell's nucleus and name; when it has no circle of its own, its cell's nucleus.
+ */
+function focusGroup(): { node: Circle; group: LayoutBox } | null {
+  const p = picked.value;
+  if (p) {
+    const c = p.cell;
+    return {
+      node: p.thing.circle,
+      group: union([
+        circleBox(p.thing.circle, 9),
+        p.thing.label.box,
+        circleBox(p.category.circle),
+        p.category.label.box,
+        circleBox(c.nucleus),
+        c.title.box,
+        ...(c.sub ? [c.sub.box] : []),
+      ]),
+    };
+  }
+  const cell = layout.value.cells.find((c) => c.id === pickedCell.value);
+  if (!cell) return null;
+  return {
+    node: cell.nucleus,
+    group: union([circleBox(cell.nucleus), cell.title.box, ...(cell.sub ? [cell.sub.box] : [])]),
+  };
+}
+/** The selected problem in the middle of the panel's largest free part, readable. */
+function focusView(): Tf | null {
+  if (props.example || props.chosen) return null;
+  const f = focusGroup();
+  if (!f) return null;
+  const rects = freeAreas();
+  return focusTransform(
+    f.node,
+    f.group,
+    rects.length ? rects : [{ x: 0, y: 0, w: width.value, h: height.value }],
+    { read: READ_K, max: FOCUS_MAX },
+  );
+}
+/**
+ * As the map opens and after Next problem: on the selected problem (1.15.3). With none, fitted,
+ * unless that makes names unreadable; then at READ_K on the first cell, clear of the card.
  */
 function homeView(): Tf {
+  const focus = focusView();
+  if (focus) return focus;
   const f = fitted();
   const target = targetCircle();
   if (f.k >= READ_K - 1e-9 || props.example) return target ? clearOf(f, target) : f;
-  const cell = picked.value?.cell ?? layout.value.cells[0];
+  const cell = layout.value.cells[0];
   if (!cell) return f;
   const t = placeBox(contentBox(cell), READ_K);
   return target ? clearOf(t, target) : t;
 }
-/** Placed again after a resize or a refresh, unless moved by hand. */
+/** The zoom's limits follow the panel's size: out to a little under the whole map. */
+function limits() {
+  behaviour.value?.scaleExtent([kMin(), K_MAX]);
+}
+/**
+ * Placed again after a resize or a refresh, unless moved by hand. A move to a selection under
+ * way is aimed again at where its node now is, so it never jumps.
+ */
 function settle(animate = false) {
-  if (mode === 'home') apply(homeView(), animate);
+  limits();
+  if (mode === 'home' && travelling) travel();
+  else if (mode === 'home') apply(homeView(), animate);
   else if (mode === 'fit') apply(fitted(), animate);
 }
 function zoomBy(f: number) {
@@ -500,7 +627,7 @@ function zoomBy(f: number) {
 function panBy(dx: number, dy: number) {
   mode = 'free';
   const z = behaviour.value;
-  if (z && svgEl.value) select(svgEl.value).call(z.translateBy, dx / tf.value.k, dy / tf.value.k);
+  if (z && svgEl.value) select(svgEl.value).call(z.translateBy, dx / tf.k, dy / tf.k);
 }
 /** The fit button, the root and 0: the whole map, however small. */
 function refit() {
@@ -528,10 +655,30 @@ function onKey(e: KeyboardEvent) {
 }
 /** A circle brought clear of what is pinned over the map, if it isn't. */
 function reveal(c: Circle) {
-  const next = clearOf(tf.value, c);
-  if (next === tf.value) return;
+  const next = clearOf(tf, c);
+  if (next === tf) return;
   mode = 'free';
   apply(next, true);
+}
+/**
+ * The selected problem brought into view (1.15.3): from wherever the map is, in TRAVEL_MS, to
+ * homeView; then its node pulses once. `pulse` false: a resize re-aiming a move under way.
+ */
+function travel() {
+  mode = 'home';
+  apply(homeView(), 'travel', arrive);
+}
+
+// --- The pulse when a move ends: a ring out of the node, once ----------------------------------
+const arrived = ref<{ n: number; c: Circle; status: string } | null>(null);
+let arrivals = 0;
+function arrive() {
+  if (props.example) return;
+  const p = picked.value;
+  const cell = layout.value.cells.find((c) => c.id === pickedCell.value);
+  const c = p ? p.thing.circle : cell?.nucleus;
+  if (!c) return;
+  arrived.value = { n: ++arrivals, c, status: p ? statusOf(p.thing) : 'critical' };
 }
 
 let observer: ResizeObserver | null = null;
@@ -539,18 +686,74 @@ let seen: IntersectionObserver | null = null;
 function measurePinned() {
   const z = zoomEl.value;
   const g = legendEl.value;
+  const o = toolsEl.value;
   const zs = { w: z?.offsetWidth ?? 0, h: z?.offsetHeight ?? 0 };
   const gs = { w: g?.offsetWidth ?? 0, h: g?.offsetHeight ?? 0 };
+  const os = { w: o?.offsetWidth ?? 0, h: o?.offsetHeight ?? 0 };
   const changed =
     zs.w !== zoomSize.value.w ||
     zs.h !== zoomSize.value.h ||
     gs.w !== legendSize.value.w ||
-    gs.h !== legendSize.value.h;
+    gs.h !== legendSize.value.h ||
+    os.w !== toolsSize.value.w ||
+    os.h !== toolsSize.value.h;
   if (changed) {
     zoomSize.value = zs;
     legendSize.value = gs;
+    toolsSize.value = os;
   }
   return changed;
+}
+// --- Wheel and pinch: the map's, never the page's ----------------------------------------------
+/** A pinch on a trackpad arrives as a wheel with ctrl (Chrome, Firefox, Edge); its time. */
+let ctrlWheelAt = 0;
+function onWheelCapture(e: WheelEvent) {
+  if (e.ctrlKey) ctrlWheelAt = performance.now();
+}
+/**
+ * Whatever d3-zoom leaves (a wheel that starts at a zoom limit; one over the card or the
+ * buttons) would scroll the page, or with ctrl zoom it: neither, while the pointer is over the map.
+ */
+function onWheel(e: WheelEvent) {
+  if (!props.example) e.preventDefault();
+}
+/** Safari's pinch: its gesture events zoom the map, not the page. */
+type Gesture = UIEvent & { scale?: number; clientX?: number; clientY?: number };
+let gestureK = 1;
+function onGestureStart(e: Event) {
+  if (props.example) return;
+  e.preventDefault();
+  gestureK = tf.k;
+}
+function onGestureChange(e: Event) {
+  if (props.example) return;
+  e.preventDefault();
+  const z = behaviour.value;
+  const svg = svgEl.value;
+  // A browser that also sent the pinch as ctrl+wheel has zoomed already.
+  if (!z || !svg || performance.now() - ctrlWheelAt < 200) return;
+  const g = e as Gesture;
+  const r = svg.getBoundingClientRect();
+  mode = 'free';
+  hideTip();
+  select(svg).call(z.scaleTo, gestureK * (g.scale ?? 1), [
+    (g.clientX ?? r.left + r.width / 2) - r.left,
+    (g.clientY ?? r.top + r.height / 2) - r.top,
+  ]);
+}
+/** Keeps some of the map in view: never zoomed or dragged off into the empty space around it. */
+function keepInView(t: ZoomTransform, extent: [[number, number], [number, number]]): ZoomTransform {
+  const b = layout.value.bounds;
+  const [[x0, y0], [x1, y1]] = extent;
+  const shift = (lo: number, hi: number, v0: number, v1: number) => {
+    const keep = Math.min(hi - lo, (v1 - v0) * 0.3);
+    if (hi < v0 + keep) return v0 + keep - hi;
+    if (lo > v1 - keep) return v1 - keep - lo;
+    return 0;
+  };
+  const dx = shift(b.x * t.k + t.x, (b.x + b.w) * t.k + t.x, x0, x1);
+  const dy = shift(b.y * t.k + t.y, (b.y + b.h) * t.k + t.y, y0, y1);
+  return dx || dy ? zoomIdentity.translate(t.x + dx, t.y + dy).scale(t.k) : t;
 }
 onMounted(() => {
   reducedQuery?.addEventListener?.('change', onStill);
@@ -565,21 +768,44 @@ onMounted(() => {
   window.addEventListener('resize', measureFill);
   if (svgEl.value && !props.example) {
     const z = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.15, 4])
-      .on('zoom', (e) => {
-        tf.value = { k: e.transform.k, x: e.transform.x, y: e.transform.y };
+      .scaleExtent([0.15, K_MAX])
+      // The view's size as the map knows it, not read from the page on every tick.
+      .extent(() => [
+        [0, 0],
+        [width.value, height.value],
+      ])
+      .constrain(keepInView)
+      .on('zoom', (e: { transform: ZoomTransform; sourceEvent: unknown }) => {
+        tf = { k: e.transform.k, x: e.transform.x, y: e.transform.y };
         if (e.sourceEvent) {
+          // A wheel, a drag or a pinch: the frame's last position, written once.
           mode = 'free';
-          hideTip();
-        }
+          if (tip.value) hideTip();
+          paintSoon();
+        } else paint();
       });
     select(svgEl.value).call(z);
     behaviour.value = z;
+    svgEl.value.addEventListener('gesturestart', onGestureStart);
+    svgEl.value.addEventListener('gesturechange', onGestureChange);
+    svgEl.value.addEventListener('gestureend', onGestureStart);
   }
-  settle();
+  wrap.value?.addEventListener('wheel', onWheelCapture, { capture: true, passive: true });
+  wrap.value?.addEventListener('wheel', onWheel, { passive: false });
+  if (props.full && wrap.value) fullH.value = wrap.value.clientHeight;
+  // The map opens fitted, then moves to the selected problem as Next problem does.
+  if (focusView() && !props.example) {
+    mode = 'fit';
+    settle();
+    travel();
+  } else settle();
   observer = new ResizeObserver(() => {
     // A banner above the page (the demo's) moves the map's top: the panel follows.
     measureFill();
+    // In full screen the panel gives the map its height.
+    const fh = props.full ? (wrap.value?.clientHeight ?? 0) : 0;
+    const tall = props.full && !!fh && Math.abs(fh - fullH.value) > 1;
+    if (tall) fullH.value = fh;
     const w = wrap.value?.clientWidth ?? 0;
     const cw = cardEl.value?.offsetWidth ?? 0;
     const ch = cardEl.value?.offsetHeight ?? 0;
@@ -587,23 +813,25 @@ onMounted(() => {
     if (cw !== card.value.w || ch !== card.value.h) card.value = { w: cw, h: ch };
     // A new width starts over; otherwise the room only grows with a taller card.
     const least = window.innerHeight < SHORT ? CARD_ROOM_SHORT : CARD_ROOM;
-    const tall = ch ? Math.max(ch, least) : 0;
-    const keep = wide || cw !== room.value.w ? tall : Math.max(room.value.h, tall);
+    const cardH = ch ? Math.max(ch, least) : 0;
+    const keep = wide || cw !== room.value.w ? cardH : Math.max(room.value.h, cardH);
     const grown = keep !== room.value.h || cw !== room.value.w;
     if (grown) room.value = { w: cw, h: keep };
     const pinned = measurePinned();
-    if (wide || grown || pinned) {
+    if (wide || grown || pinned || tall) {
       if (w) width.value = w;
-      void nextTick(() => settle());
+      void nextTick(() => (resized ? resized() : settle()));
     }
   });
   if (wrap.value) observer.observe(wrap.value);
   observer.observe(document.body);
   watch(
-    cardEl,
-    (el, old) => {
+    [cardEl, toolsEl],
+    ([el, tools], [old, oldTools]) => {
       if (old) observer?.unobserve(old);
       if (el) observer?.observe(el);
+      if (oldTools) observer?.unobserve(oldTools);
+      if (tools) observer?.observe(tools);
     },
     { immediate: true },
   );
@@ -616,8 +844,46 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   stopBreathing();
   if (tipTimer) clearTimeout(tipTimer);
-  if (svgEl.value) select(svgEl.value).on('.zoom', null);
+  if (paintRaf) cancelAnimationFrame(paintRaf);
+  wrap.value?.removeEventListener('wheel', onWheelCapture, { capture: true });
+  wrap.value?.removeEventListener('wheel', onWheel);
+  if (svgEl.value) {
+    select(svgEl.value).on('.zoom', null);
+    svgEl.value.removeEventListener('gesturestart', onGestureStart);
+    svgEl.value.removeEventListener('gesturechange', onGestureChange);
+    svgEl.value.removeEventListener('gestureend', onGestureStart);
+  }
 });
+// --- Full screen: the same point stays in the middle, the zoom follows the new size ------------
+/**
+ * Set when the panel goes in or out of full screen: the next new size keeps the point of the map
+ * that was in the middle there, zoomed by as much as the panel grew or shrank. Fitted, it fits
+ * again; on the selected problem, it is placed on it again.
+ */
+let resized: (() => void) | null = null;
+watch(
+  () => !!props.full,
+  (on, was) => {
+    if (on === was) return;
+    const before = painted;
+    resized = () => {
+      const w = width.value;
+      const h = height.value;
+      // Not yet the new size: placed as usual, and the new size still waited for.
+      if (w === before.w && h === before.h) return settle();
+      resized = null;
+      limits();
+      if (mode !== 'free' || !before.w || !before.h) return settle();
+      const ratio = Math.min(w / before.w, h / before.h);
+      const k = Math.min(K_MAX, Math.max(kMin(), tf.k * ratio));
+      apply({ k, x: w / 2 - before.cx * k, y: h / 2 - before.cy * k });
+    };
+    if (!on) {
+      // Out of full screen: focus goes back to the button, wherever it was.
+      void nextTick(() => fullBtn.value?.focus({ preventScroll: true }));
+    }
+  },
+);
 /** "N more healthy" asked for Everything on its category: zoomed on it once it is drawn. */
 let focusAsked: { cell: string; key: RowKey } | null = null;
 let wasEverything = !!props.everything;
@@ -640,14 +906,14 @@ watch(layout, (l, old) => {
     const a = key && old ? circleOf(old, key) : null;
     const b = key ? circleOf(l, key) : null;
     if (mode === 'free' && a && b) {
-      const k = tf.value.k;
-      apply(clearOf({ k, x: tf.value.x + (a.x - b.x) * k, y: tf.value.y + (a.y - b.y) * k }, b));
+      const k = tf.k;
+      apply(clearOf({ k, x: tf.x + (a.x - b.x) * k, y: tf.y + (a.y - b.y) * k }, b));
       return;
     }
   }
   settle();
 });
-watch(height, () => void nextTick(() => settle()));
+watch(height, () => void nextTick(() => (resized ? resized() : settle())));
 
 // --- Selection --------------------------------------------------------------------------------
 interface Picked {
@@ -688,12 +954,21 @@ const targetCircle = () => {
   const key = targetKey();
   return key ? circleOf(layout.value, key) : null;
 };
-// A selection (a click, "Next problem", the way back) is never left under the card or the
-// buttons, nor out of view.
+// A selection is never left under the card or the buttons, nor out of view. A problem selected
+// from anywhere but a click on its circle (Next problem, Back, the replay's) brings the map to it
+// (1.15.3); a click only moves the map as far as it has to.
+/** The problem a click on the map just selected. */
+let clicked: string | null = null;
 watch(
   () => [targetKey(), props.everything] as const,
-  () =>
+  ([key], [was]) =>
     void nextTick(() => {
+      const byClick = !!key && key === clicked;
+      clicked = null;
+      if (key && key !== was && !byClick && !props.frame && !props.chosen && focusView()) {
+        travel();
+        return;
+      }
       const c = targetCircle();
       if (c) reveal(c);
     }),
@@ -754,8 +1029,10 @@ function onFocusOut(e: FocusEvent) {
 // --- Clicks: a problem selects itself, a healthy thing gets the "Healthy" card --------------------
 function selectThing(th: Thing) {
   if (props.example) return;
-  if (th.problemId) emit('select', th.problemId);
-  else if (th.status === 'healthy' && th.subject) emit('pick', th.subject);
+  if (th.problemId) {
+    clicked = th.problemId;
+    emit('select', th.problemId);
+  } else if (th.status === 'healthy' && th.subject) emit('pick', th.subject);
 }
 function pickDot(c: Cell, k: Category, d: Dot) {
   if (props.example) return;
@@ -1112,9 +1389,9 @@ defineExpose({ fit: refit });
        the card are not. -->
   <div
     ref="wrap"
-    :class="['relative w-full overflow-hidden', paused && 'vt-paused']"
+    :class="['relative w-full overflow-hidden', full && 'min-h-0 flex-1', paused && 'vt-paused']"
     data-layout-exempt="touch-target"
-    :style="{ height: `${height}px` }"
+    :style="full ? undefined : { height: `${height}px` }"
     :data-motion="motion ? (paused ? 'paused' : 'on') : 'off'"
     data-testid="vitals-map"
   >
@@ -1122,7 +1399,7 @@ defineExpose({ fit: refit });
       ref="svgEl"
       :width="width"
       :height="height"
-      class="block cursor-grab touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:cursor-grabbing"
+      class="peer block cursor-grab touch-none outline-none select-none active:cursor-grabbing"
       :tabindex="example ? -1 : 0"
       role="group"
       :aria-label="$t('vitals.controls.map')"
@@ -1135,7 +1412,7 @@ defineExpose({ fit: refit });
       @pointerout="onPointerOut"
       @pointerdown="hideTip"
     >
-      <g :transform="transform" data-testid="vitals-world">
+      <g ref="worldEl" data-testid="vitals-world">
         <!-- Lines under everything: the root to each nucleus, each nucleus to its categories, each
              category to its named circles. -->
         <g aria-hidden="true">
@@ -1859,8 +2136,48 @@ defineExpose({ fit: refit });
             {{ rootSubText }}
           </text>
         </g>
+
+        <!-- Where a move to a selection ended: one ring out of the node, then gone. -->
+        <circle
+          v-if="arrived"
+          :key="`arrive-${arrived.n}`"
+          :cx="arrived.c.x"
+          :cy="arrived.c.y"
+          :r="arrived.c.r + 4"
+          fill="none"
+          stroke-width="3"
+          :class="[
+            'pointer-events-none',
+            still ? 'vt-arrive-still' : 'vt-arrive',
+            arrived.status === 'warning' ? 'stroke-warning' : 'stroke-critical',
+          ]"
+          aria-hidden="true"
+          data-testid="vitals-arrive"
+          @animationend="arrived = null"
+        />
       </g>
     </svg>
+    <!-- The map reached by the keyboard: the design's green ring, inside the panel's corners.
+         A click focuses it too, with no ring (the browser's own outline is off). -->
+    <div
+      aria-hidden="true"
+      :class="[
+        'pointer-events-none absolute inset-0 z-[5] hidden ring-2 ring-primary ring-inset peer-focus-visible:block',
+        full ? 'rounded-none' : 'rounded-[13px]',
+      ]"
+      data-testid="vitals-focus-ring"
+    />
+
+    <!-- In full screen, the page's own controls: top left, kept clear like the buttons. -->
+    <div
+      v-if="full && $slots.tools"
+      ref="toolsEl"
+      class="absolute top-3 left-3 z-10"
+      data-layout-exempt="none"
+      data-testid="vitals-tools"
+    >
+      <slot name="tools" />
+    </div>
 
     <!-- Zoom: in, out, fit; pinned to the panel, on a solid bar the fit keeps the map clear of. -->
     <div
@@ -1899,6 +2216,18 @@ defineExpose({ fit: refit });
         @click="refit"
       >
         <Maximize class="size-4" aria-hidden="true" />
+      </button>
+      <button
+        ref="fullBtn"
+        type="button"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
+        :aria-label="full ? $t('vitals.controls.exitFull') : $t('vitals.controls.full')"
+        :title="full ? $t('vitals.controls.exitFull') : $t('vitals.controls.full')"
+        :aria-pressed="!!full"
+        data-testid="vitals-full"
+        @click="emit('fullscreen')"
+      >
+        <component :is="full ? Shrink : Expand" class="size-4" aria-hidden="true" />
       </button>
     </div>
 
@@ -2045,6 +2374,34 @@ defineExpose({ fit: refit });
   }
   to {
     transform: scale(1);
+    opacity: 0;
+  }
+}
+/* Where a move to a selection ended: a ring out of the node, once (1.15.3). Under
+   prefers-reduced-motion it only fades where it is. */
+.vt-arrive {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vt-arrive 0.8s ease-out both;
+}
+.vt-arrive-still {
+  animation: vt-arrive-still 0.9s ease-out both;
+}
+@keyframes vt-arrive {
+  from {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes vt-arrive-still {
+  from {
+    opacity: 0.95;
+  }
+  to {
     opacity: 0;
   }
 }

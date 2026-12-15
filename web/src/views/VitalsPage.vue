@@ -4,8 +4,10 @@ import { ArrowRight, List, Map as MapIcon, Plus } from '@lucide/vue';
 import type { AllClusters, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
 import {
   computed,
+  onBeforeUnmount,
   onErrorCaptured,
   onMounted,
+  provide,
   ref,
   shallowRef,
   watch,
@@ -34,6 +36,7 @@ import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import type { Subject } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { vitalsReplay } from '@/lib/flags';
+import { PORTAL_TO } from '@/lib/portal';
 import { causeStart } from '@/lib/vitals-cause';
 import { cellOrder, subjectKey } from '@/lib/vitals-layout';
 import {
@@ -60,6 +63,9 @@ import { useAuthStore } from '@/stores/auth';
 // Under the map, the replay (step 3): the last 24 hours from the alerts' history. Dragging its
 // handle, or Play, shows the map as it was then, with its own card; at now it is live again.
 // Built, not shipped (ADR-288): off unless the build turns it on (lib/flags.ts).
+// 1.15.3: a link may name the problem the map opens on (?problem=<id>); the problem selected
+// stays in the address, so the page can be shared or reloaded on it. The map's fourth button
+// puts its panel in full screen (or, where a page's element can't be, over the whole window).
 const REFRESH_MS = 60_000;
 /** The ranges the page offers (1.9.0). */
 const PAGE_RANGES = RANGES.filter((r) => r.seconds <= DEFAULT_RANGE);
@@ -143,14 +149,24 @@ const everything = computed(() => show.value === 'everything');
 
 // --- The selected problem and its card --------------------------------------------------------
 const selected = ref<string | null>(null);
+/** ?problem=<id>: the problem the map opens on, if it is still open. Asked once, as it loads. */
+let linked = typeof route.query.problem === 'string' ? route.query.problem : null;
 watch(
   () => s.value?.problems.map((p) => p.id).join(','),
   () => {
     const ids = s.value?.problems.map((p) => p.id) ?? [];
+    if (!ids.length) return void (selected.value = null);
+    if (linked && !selected.value) selected.value = ids.includes(linked) ? linked : null;
+    linked = null;
     if (!selected.value || !ids.includes(selected.value)) selected.value = ids[0] ?? null;
   },
   { immediate: true },
 );
+/** The problem chosen on the page, in the address: a link to the page as it is now. */
+function remember(id: string | null) {
+  if (route.query.problem === (id ?? undefined)) return;
+  void router.replace({ query: { ...route.query, problem: id ?? undefined } });
+}
 const problem = computed(() => s.value?.problems.find((p) => p.id === selected.value) ?? null);
 /** A healthy thing clicked on the map (1.14.1): its "Healthy" card instead of the problem's. */
 const thing = ref<Subject | null>(null);
@@ -159,6 +175,7 @@ const chosen = computed(() => (thing.value ? subjectKey(thing.value) : null));
 function back() {
   thing.value = null;
   selected.value = s.value?.problems[0]?.id ?? null;
+  remember(null);
 }
 const isFirst = computed(() => !!problem.value && s.value?.problems[0]?.id === problem.value.id);
 
@@ -196,6 +213,7 @@ function nextProblem() {
   if (!ids.length) return;
   thing.value = null;
   selected.value = ids[(ids.indexOf(selected.value ?? '') + 1) % ids.length]!;
+  remember(selected.value);
 }
 
 const board = ref<InstanceType<typeof AllClustersBoard> | null>(null);
@@ -278,6 +296,7 @@ function onSelect(id: string) {
   } else {
     thing.value = null;
     selected.value = id;
+    remember(id);
   }
 }
 function onPick(subject: Subject) {
@@ -290,6 +309,60 @@ function toNow() {
 /** "14:05", or "Yesterday 14:05". */
 const clock = (ms: number) =>
   replayTime(ms, Date.now(), locale.value, (time) => t('vitals.replay.yesterday', { time }));
+
+// --- Full screen (1.15.3) ------------------------------------------------------------------------
+const panel = ref<HTMLElement | null>(null);
+const full = ref(false);
+/** No full screen for a page's elements (iPhone Safari): the panel covers the window instead. */
+const overlay = ref(false);
+provide(
+  PORTAL_TO,
+  computed(() => (full.value ? panel.value : null)),
+);
+async function toggleFull() {
+  if (full.value) return leaveFull();
+  const el = panel.value;
+  if (!el) return;
+  if (typeof el.requestFullscreen === 'function' && document.fullscreenEnabled) {
+    try {
+      await el.requestFullscreen({ navigationUI: 'hide' });
+      return;
+    } catch {
+      // Refused: the window instead.
+    }
+  }
+  overlay.value = true;
+  full.value = true;
+}
+function leaveFull() {
+  if (overlay.value) {
+    overlay.value = false;
+    full.value = false;
+  } else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+function onFullChange() {
+  if (!overlay.value) full.value = !!panel.value && document.fullscreenElement === panel.value;
+}
+/** Esc leaves the window-filling panel; the browser does it for real full screen. */
+function onEscape(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !overlay.value || e.defaultPrevented) return;
+  // A drawer open over the map closes first.
+  if (panel.value?.querySelector('[role="dialog"]')) return;
+  leaveFull();
+}
+onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullChange);
+  document.addEventListener('keydown', onEscape);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullChange);
+  document.removeEventListener('keydown', onEscape);
+  if (panel.value && document.fullscreenElement === panel.value)
+    void document.exitFullscreen().catch(() => {});
+});
+watch(shown, (v) => {
+  if (v !== 'map' && full.value) leaveFull();
+});
 
 const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:min-h-11';
 </script>
@@ -409,8 +482,14 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
       <!-- Map: the cells, the card, then "Then these" and "What changed". -->
       <div v-if="shown === 'map'" class="flex flex-col gap-6" data-testid="vitals-map-view">
         <section
-          class="flex min-w-0 flex-col rounded-[14px] border border-border bg-surface-1"
+          ref="panel"
+          :class="[
+            'flex min-w-0 flex-col bg-surface-1',
+            full ? 'rounded-none border-0' : 'rounded-[14px] border border-border',
+            overlay && 'fixed inset-0 z-[60] overscroll-contain',
+          ]"
           data-vitals-map
+          :data-full="full || undefined"
           data-testid="vitals-panel"
         >
           <VitalsMap
@@ -423,10 +502,35 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
             :example="locked"
             :frame="replayed ? frame : null"
             :order="replayed ? liveOrder : undefined"
+            :full="full"
             @select="onSelect"
             @pick="onPick"
             @everything="show = 'everything'"
+            @fullscreen="toggleFull"
           >
+            <!-- In full screen the page's header is hidden: its switch is on the map. -->
+            <template v-if="full" #tools>
+              <div
+                role="group"
+                :aria-label="$t('vitals.show.label')"
+                class="flex gap-0.5 rounded-[10px] border border-border bg-surface-2 p-1 text-13 shadow-md"
+              >
+                <button
+                  v-for="v in SHOWS"
+                  :key="v"
+                  type="button"
+                  :aria-pressed="show === v"
+                  :class="[
+                    SEG,
+                    show === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
+                  ]"
+                  :data-testid="`vitals-full-show-${v}`"
+                  @click="show = v"
+                >
+                  {{ $t(`vitals.show.${v}`) }}
+                </button>
+              </div>
+            </template>
             <template v-if="replayed && frame" #card>
               <VitalsReplayCard
                 :at="replay.at.value ?? frame.at"

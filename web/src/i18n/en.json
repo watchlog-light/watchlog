@@ -8502,7 +8502,9 @@
       "map": "Map of everything you run. Plus and minus zoom, the arrow keys move it, 0 fits it.",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "fit": "Fit the map"
+      "fit": "Fit the map",
+      "full": "Full screen",
+      "exitFull": "Exit full screen"
     },
     "legend": {
       "critical": "critical",

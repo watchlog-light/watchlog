@@ -671,6 +671,104 @@ export function fitAvoiding(
   return fitTransform(l.bounds, w, Math.max(120, top - 8), pad, maxK);
 }
 
+/**
+ * The view's free rectangles (1.15.3): the largest ones that none of `covers` (the card, the
+ * buttons, the legend) reaches, `m` px from the view's edges and from each cover. Each is
+ * maximal: no other one holds it.
+ */
+export function freeRects(w: number, h: number, covers: Box[], m = 12, min = 40): Box[] {
+  const clamp = (v: number, hi: number) => Math.min(Math.max(v, m), hi - m);
+  const edges = (lo: (c: Box) => number, size: (c: Box) => number, hi: number) =>
+    [...new Set([m, hi - m, ...covers.flatMap((c) => [lo(c) - m, lo(c) + size(c) + m])])]
+      .map((v) => clamp(v, hi))
+      .sort((a, b) => a - b);
+  const xs = edges(
+    (c) => c.x,
+    (c) => c.w,
+    w,
+  );
+  const ys = edges(
+    (c) => c.y,
+    (c) => c.h,
+    h,
+  );
+  const out: Box[] = [];
+  for (let i = 0; i < xs.length; i++)
+    for (let j = i + 1; j < xs.length; j++)
+      for (let p = 0; p < ys.length; p++)
+        for (let q = p + 1; q < ys.length; q++) {
+          const r = { x: xs[i]!, y: ys[p]!, w: xs[j]! - xs[i]!, h: ys[q]! - ys[p]! };
+          if (r.w <= min || r.h <= min) continue;
+          // Touching a cover's margin is allowed; reaching into it is not.
+          if (covers.some((c) => boxesOverlap(r, c, m - 0.5))) continue;
+          out.push(r);
+        }
+  const holds = (a: Box, b: Box) =>
+    a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
+  return out.filter((r, i) => !out.some((o, j) => j !== i && holds(o, r) && !holds(r, o)));
+}
+
+/**
+ * Where "Next problem" takes the map (1.15.3): `node` in the middle of a free rectangle, at the
+ * largest zoom up to `max` that keeps all of `group` (the node and its label, its category, its
+ * cell's nucleus and name) in that rectangle. Where the group is too large for that at `read`,
+ * the zoom is `read` and the node moves off the middle as little as keeping the group inside
+ * takes; where even that doesn't fit, the group is fitted. Of the rectangles, a readable one
+ * first, then the one that leaves the node nearest its middle, then the largest.
+ */
+export function focusTransform(
+  node: Pt,
+  group: Box,
+  rects: Box[],
+  opts: { read: number; max: number; pad?: number },
+): { k: number; x: number; y: number } {
+  const pad = opts.pad ?? 16;
+  const l = Math.max(1, node.x - group.x);
+  const r = Math.max(1, group.x + group.w - node.x);
+  const t = Math.max(1, node.y - group.y);
+  const b = Math.max(1, group.y + group.h - node.y);
+  /** The node in the middle of `a` at zoom k, then moved as little as keeps the group inside. */
+  const place = (a: Box, k: number) => {
+    const keep = (pos: number, lo: number, size: number, from: number, room: number) => {
+      const start = lo * k + pos;
+      const end = start + size * k;
+      if (size * k > room - 2 * pad) return pos + (from + room / 2 - (start + end) / 2);
+      if (start < from + pad) return pos + (from + pad - start);
+      if (end > from + room - pad) return pos - (end - (from + room - pad));
+      return pos;
+    };
+    const x = keep(a.x + a.w / 2 - node.x * k, group.x, group.w, a.x, a.w);
+    const y = keep(a.y + a.h / 2 - node.y * k, group.y, group.h, a.y, a.h);
+    // How far the node ended from the middle, as a share of the rectangle's half-size.
+    const off = Math.hypot(
+      (node.x * k + x - (a.x + a.w / 2)) / (a.w / 2),
+      (node.y * k + y - (a.y + a.h / 2)) / (a.h / 2),
+    );
+    return { k, x, y, off };
+  };
+  type Option = ReturnType<typeof place> & { area: number; readable: boolean };
+  const options: Option[] = rects.map((a) => {
+    const centredK = Math.min(
+      opts.max,
+      (a.w / 2 - pad) / Math.max(l, r),
+      (a.h / 2 - pad) / Math.max(t, b),
+    );
+    const fitK = Math.min(opts.max, (a.w - 2 * pad) / group.w, (a.h - 2 * pad) / group.h);
+    const k = centredK >= opts.read - 1e-9 ? centredK : Math.min(fitK, opts.read);
+    return { ...place(a, k), area: a.w * a.h, readable: k >= opts.read - 1e-9 };
+  });
+  // Readable first; then the node nearest the middle (centred: 0); then the largest rectangle.
+  const best = options.reduce<Option | null>((p, o) => {
+    if (!p) return o;
+    if (o.readable !== p.readable) return o.readable ? o : p;
+    if (!o.readable) return o.k > p.k ? o : p;
+    if (Math.abs(o.off - p.off) > 0.02) return o.off < p.off ? o : p;
+    return o.area > p.area ? o : p;
+  }, null);
+  if (!best) return { k: opts.read, x: -node.x * opts.read, y: -node.y * opts.read };
+  return { k: best.k, x: best.x, y: best.y };
+}
+
 // --- Step 2: the membrane's motion, where a cause starts and its line ----------------------
 
 /**

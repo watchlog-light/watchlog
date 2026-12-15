@@ -11,9 +11,10 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import { subjectLink } from '@/lib/all-clusters-board';
 import { serviceName } from '@/lib/applications';
+import { PORTAL_TO } from '@/lib/portal';
 import { useAuthStore } from '@/stores/auth';
 
 // A problem, opened from All clusters and fleets (1.9.0, the design ProblemDrawer): what it is,
@@ -50,11 +51,13 @@ const silenceKey = computed(() =>
       : 'allClusters.board.drawer.silenceAll',
 );
 const canSilence = computed(() => auth.canManage && !auth.demoMode && !!p.value.alerts[0]);
+/** Vitals' map in full screen (1.15.3): the drawer opens inside it, or it would be hidden. */
+const portalTo = inject(PORTAL_TO, null);
 </script>
 
 <template>
   <DialogRoot v-model:open="open">
-    <DialogPortal>
+    <DialogPortal :to="portalTo ?? 'body'">
       <DialogOverlay class="fixed inset-0 z-40 bg-page-scrim" />
       <DialogContent
         class="fixed inset-y-0 right-0 z-50 flex w-full flex-col gap-5 overflow-y-auto border-l border-border bg-surface-1 px-7 py-6 text-text outline-none md:w-[560px] max-md:px-4"
