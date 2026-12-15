@@ -734,13 +734,13 @@ function causeRoutes(
         shot: true,
         answers: [answer(c[state])],
       });
-    // The disclosure open, on a likely answer (closed by default).
+    // The checks open, on a likely answer (closed by default; a button since ADR-286).
     routes.push({
       name: 'cause-alert-checks-open',
       path: `/alerts/${alertId}${k}`,
       shot: true,
       answers: [answer(c.likely)],
-      prepare: (page) => page.getByTestId('cause-checks').locator('summary').click(),
+      prepare: (page) => page.getByTestId('cause-checks-toggle').click(),
     });
   }
   const podPath = `/pods/${encodeURIComponent(pod.namespace)}/${encodeURIComponent(pod.name)}${k}`;
