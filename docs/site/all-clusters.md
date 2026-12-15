@@ -47,17 +47,26 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   cause's own words underlined, and the chain as two chips ("orders because …"). When WatchLog
   only has possible causes, the sentence says so and the card lists them under it (up to two),
   each with what it is about. Then **Open the problem** and **Next problem**, which selects the
-  next one in the same order. Select another problem by its circle. On a screen less than 820 px
+  next one in the same order and takes the map to it in half a second, in another cluster if
+  that's where it is: its circle lands in the middle of the part of the panel the card and the
+  buttons leave free, zoomed so that its name, its kind's circle and its cell's middle and name
+  are all in view and readable, and it pulses once. When the cell is too tall for that on a short
+  screen, everything stays in view and the circle lands as near the middle as it can. A link to
+  the page keeps the problem selected (`?problem=` in the address), and opens the map on it.
+  Select another problem by its circle: the map then moves only as far as it has to. On a screen less than 820 px
   high the card leaves out the chips, shows one possible cause and keeps it to two lines; the
   alert page has all of it.
 - **The map fits your window:** its panel is as tall as the window below the page's title (at
   least 420 px), so the page doesn't scroll, and the map pans and zooms inside it. The card, the
   zoom buttons and the legend stay pinned to the panel, in view at any zoom. The map opens
-  fitted, clear of all three; when that would make the names too small to read, it opens at a
-  readable size on the first problem's cell instead, and the fit button still shows everything.
-  A selected circle is never left under the card or the buttons: the map moves it into view. It
-  keeps its place while you move from one problem to the next. On a screen narrower than 760 px
-  the card sits under the map.
+  fitted, then moves to the first problem as **Next problem** does; with no problem it stays
+  fitted, and the fit button always shows everything. A selected circle is never left under the
+  card or the buttons. On a screen narrower than 760 px the card sits under the map.
+- **Full screen:** the fourth button puts the map's panel in full screen, with the card, **Next
+  problem**, the legend, **Problems only / Everything** (top left) and the problem drawer inside
+  it. The same button, or Esc, brings it back. The point in the middle of the map stays there and
+  the zoom follows the new size. Where the browser can't show a part of a page in full screen
+  (Safari on iPhone), the panel covers the whole window instead.
 - **Point at anything:** a circle or a green dot (or Tab to it) shows a small tooltip with its
   name, its kind and state, one line about it (a problem's description, or for a healthy thing
   two of its facts) and **Click for details**.
@@ -99,8 +108,11 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   pulse, light runs along the selected problem's path and the because line runs towards where it
   starts. It stops while the tab is hidden or the map is scrolled out of view; when your system
   asks for reduced motion, the edges keep a still shape and nothing moves.
-- **Moving around:** the wheel or the **+** and **−** buttons zoom, dragging moves the map, and
-  the third button fits it again. With the map focused, **+**, **−**, **0** and the arrow keys do
+- **Moving around:** the wheel, a pinch or the **+** and **−** buttons zoom, dragging moves the
+  map, and the third button fits it again. While the pointer is over the map the page doesn't
+  scroll, even at the zoom's limits (3× in, a little under the whole map out), and the map can't
+  be zoomed or dragged off into the empty space around it. With the map focused (a green ring
+  inside the panel shows it when you reach it with Tab), **+**, **−**, **0** and the arrow keys do
   the same. Every circle and dot can be reached with Tab: Enter selects it; the middle of a cell
   opens its Overview, a kind's circle opens its list.
 

@@ -6771,3 +6771,77 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     one under the finger on a wider screen.
   - The monitor's check times from its phase (the scheduler's hash of the id): rejected, it ties
     the backend to the checker's schedule; the store already knows each check's time.
+
+## ADR-293: Vitals' map goes to a problem, fills the screen and zooms without redrawing
+
+- Date: 2026-12-15 · Status: accepted (the owner's brief for 1.15.3, 2026-12-15, from using the
+  live demo). Amends ADR-289's opening view.
+- Context: Four things went wrong on the demo's map. "Next problem" changed the card but barely
+  moved the map, so the node could end at the panel's edge or under the card. A click left the
+  browser's blue focus outline round the whole map. There was no way to give the map the whole
+  screen. Zooming fast made the page jump and the map go dark. Measured on the demo's data in
+  Chrome (ten seconds of bursts of wheel events, and of ctrl+wheel as a trackpad pinch sends
+  them, each burst starting where the last one stopped):
+  - **A wheel or pinch that starts at a zoom limit is not d3-zoom's.** It ignores it and doesn't
+    cancel it, so the page scrolled (560 px) or, with ctrl, would zoom: 323 of 627 wheel events
+    and 546 of 1,058 pinch events reached the page.
+  - **Nothing kept the drawing in view:** zoom ran from 0.15 to 4 anywhere, so a fast zoom flew
+    into the empty space between or around the cells: 47 to 84 frames of the 10 s showed no part
+    of the map.
+  - **Every zoom tick ran the whole map's render again** (the transform was reactive). It
+    changed nothing in the page, but cost script time: 89 ms in 10 s with Problems only, 131 ms
+    with Everything.
+  - Not causes: no label or level of detail is added or removed while zooming (no such levels
+    exist; nothing in the map changed but the transform and the edges' breathing), and the
+    transform never had a bad value. No long frame (over 50 ms) in either run.
+- Decision:
+  - **A problem selected from anywhere but its own circle** (Next problem, the card's first
+    load, `?problem=<id>` in the address, Back) moves the map to it in 500 ms with d3's eased
+    zoom, which also travels across cells. Where it lands: its node in the middle of one of the
+    panel's free rectangles (the largest ones the card, the buttons, the legend and, in full
+    screen, the switch leave), at the largest zoom up to 1.2 that keeps the node and its label,
+    its category's circle and name, and its cell's nucleus and name inside that rectangle. A
+    rectangle where that zoom is readable (0.85) comes first, then the one that leaves the node
+    nearest its middle, then the largest. When the group is too tall to centre at 0.85 (a
+    1288×684 laptop), the zoom is 0.85 and the node moves off the middle as little as keeping the
+    group inside takes. A problem without a circle (one of "N more") goes to its cell's nucleus.
+    A click on a circle still moves the map only as far as it must. When the move ends, the node
+    pulses once (a ring outwards, 0.8 s). Under prefers-reduced-motion the map jumps and the
+    ring only fades.
+  - **The map opens fitted and then moves to the first problem** that way (ADR-289's "readable
+    on the first problem's cell" goes). A resize or new data during a move re-aims it.
+  - **The page keeps the problem selected in its address** (`?problem=`, replaced, not pushed),
+    so a link or a reload opens the map on it; an id no longer open falls back to the first.
+  - **Focus:** the map has no outline of its own. A ring in the design's colour (primary,
+    2 px, inside the panel's 13 px corners) shows only when the map matches `:focus-visible`; a
+    click focuses it without the ring. Circles keep their own ring.
+  - **Full screen:** a fourth button (Full screen / Exit full screen, `aria-pressed`) calls the
+    Fullscreen API on the map's panel; Esc or the button leaves, and focus returns to the button.
+    Where an element can't be put in full screen (Safari on iPhone) or the browser refuses, the
+    panel covers the window (`fixed inset-0`) and Esc leaves. Inside it: the card and Next
+    problem, the legend, the tooltips, Problems only / Everything (a copy at the top left, kept
+    clear like the buttons), and the problem drawer, which a portal target given by the page
+    (`PORTAL_TO`) renders inside the panel instead of the page's body. Going in or out keeps the
+    point in the middle of the view there and scales the zoom by the change in size; fitted, it
+    fits again; on a selected problem, it is placed on it again.
+  - **Zooming writes one transform on one group** (the world `<g>`), outside Vue: a wheel, drag
+    or pinch tick writes it at most once a frame (requestAnimationFrame), a programmed move each
+    frame of its transition. Nothing else in the map changes while it moves. The zoom's limits
+    are 3× in and, out, 80 % of the fitted zoom (never above 0.5), set again when the panel's
+    size changes. A constraint keeps at least 30 % of the view (or all of the drawing, when it is
+    smaller) on the drawing, so a zoom can't fly off into the void. The panel cancels every wheel
+    event over it (`passive: false`), so the page never scrolls or zooms while the pointer is
+    over the map, the card included; Safari's gesture events zoom the map too. d3-zoom is given
+    the view's size instead of reading it from the page.
+- Consequences, measured the same way after the change: 0 px of page scroll, 0 wheel or pinch
+  events reaching the page, 0 frames without the map, no long frame, the slowest frame 17 ms
+  (33 ms before), the zoom between 0.31 (0.245 with Everything) and 3, script time 64 ms and
+  70 ms. The browser still updates the SVG's geometry once a frame for the transform (about
+  0.3 ms a frame); that is the browser's own work for an SVG transform, not ours.
+- Alternatives considered:
+  - A CSS transform on the whole `<svg>` (composited, no SVG layout): rejected, the browser
+    keeps its first raster and the labels blur when zoomed in.
+  - Keeping the node exactly in the middle at any zoom: rejected, on a 1288×684 laptop the
+    cell's name or nucleus would leave the view, which the brief rules out.
+  - Teleporting every dialog into the full screen panel: only the problem drawer opens from the
+    map; the target is a provide/inject any other one can use.
