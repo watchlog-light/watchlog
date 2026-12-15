@@ -270,13 +270,19 @@ async function chartLabelPx(page: Page) {
       (s) => s.getBoundingClientRect().width > 0,
     )!;
     const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
-    const sizes = [...svg.querySelectorAll('text')].map(
-      (t) => Number(t.getAttribute('font-size')) * scale,
-    );
+    // The axis and band labels (sized by attribute), then the columns' boxes (ADR-292, sized by
+    // the stylesheet, hidden until pointed at): both stay readable.
+    const axis = [...svg.querySelectorAll(':scope > text')];
+    const sizes = [
+      ...axis.map((t) => Number(t.getAttribute('font-size')) * scale),
+      ...[...svg.querySelectorAll('.tip text')].map(
+        (t) => parseFloat(getComputedStyle(t).fontSize) * scale,
+      ),
+    ];
     return {
       chart: svg.getAttribute('class'),
       min: Math.min(...sizes),
-      labels: svg.querySelectorAll('text').length,
+      labels: axis.length,
       described: (svg.getAttribute('aria-label') ?? '').length,
     };
   });
