@@ -18,7 +18,7 @@ WatchLog has two parts: the **server** (backend, web UI, PostgreSQL, VictoriaMet
 One chart installs the server and the agents for this cluster:
 
 ```bash
-helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.15.1 \
+helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.15.2 \
   --namespace watchlog --create-namespace
 ```
 
@@ -60,8 +60,8 @@ The cluster switcher at the top of the sidebar moves between them. In Pro, [Vita
 
 ```bash
 mkdir watchlog && cd watchlog
-curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.15.1/deploy/docker/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.15.1/deploy/docker/.env.example
+curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.15.2/deploy/docker/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.15.2/deploy/docker/.env.example
 ```
 
 Edit `.env` and set:
@@ -69,7 +69,7 @@ Edit `.env` and set:
 - `WATCHLOG_DB_PASSWORD`: from `openssl rand -hex 32`. Any password works, symbols included: WatchLog never puts it in a URL, so it needs no encoding.
 - `WATCHLOG_SECRET_KEY`: from `openssl rand -hex 32`. Back it up with the database.
 - `WATCHLOG_PUBLIC_URL`: how agents and browsers reach this host, for example `http://10.0.0.5:8080`.
-- `WATCHLOG_VERSION=1.15.1`.
+- `WATCHLOG_VERSION=1.15.2`.
 
 Then start it and get the setup code:
 

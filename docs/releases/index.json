@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.15.2",
+      "date": "2026-12-15",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Read a check on a status page's chart",
+      "summary": "On a WatchLog Cloud status page, pointing at a service's response-time chart, or tapping it on a phone, shows that check's time and milliseconds, or \"No answer\".",
+      "docs": "status-pages"
+    },
+    {
       "version": "1.15.1",
       "date": "2026-12-15",
       "kind": "fix",
