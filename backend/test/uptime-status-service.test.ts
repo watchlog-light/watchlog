@@ -323,6 +323,14 @@ describe("a service's page on the status host (ADR-291)", () => {
     expect(odd.statusCode).toBe(200);
     expect(odd.body).toContain('aria-current="page">24 hours</a>');
     expect(odd.body).not.toContain('<script');
+    // An object's own names are no range either: each is the first range, as the status
+    // host's cache (one copy for every unknown range) assumes.
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const r = await onStatus(ctx, `/acme-sva/${a.pub.shop}?range=${name}`);
+      expect(r.statusCode, name).toBe(200);
+      expect(r.body, name).toContain('aria-current="page">24 hours</a>');
+      expect(r.body, name).toContain('Response time over the last 24 hours');
+    }
 
     // A monitor newer than the range: the chart starts where it does, with no red at all.
     const f = await onStatus(ctx, `/acme-sva/${a.pub.fresh}?range=7d`);
