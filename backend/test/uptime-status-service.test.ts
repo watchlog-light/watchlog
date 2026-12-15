@@ -548,5 +548,51 @@ describe("a service's page on the status host (ADR-291)", () => {
     );
     expect(hidden?.response).toBeUndefined();
     expect(calls).toEqual([]);
+    // Fresh, an hour old: each check, a minute at a time; 7 days are steps again (ADR-292).
+    calls.length = 0;
+    await buildService(deps, page, a.pub.fresh, '24h');
+    expect(calls.filter((c) => c.step).map((c) => c.step)).toEqual([60, 60, 60]);
+    expect(calls.filter((c) => c.step).every((c) => c.points! <= 62)).toBe(true);
+    calls.length = 0;
+    await buildService(deps, page, a.pub.fresh, '7d');
+    expect(calls.filter((c) => c.step).map((c) => c.step)).toEqual([60, 60]);
+  });
+
+  it('shows each check of the day where they fit, and a step with its times otherwise (ADR-292)', async () => {
+    ctx = await createTestContext(CLOUD, { fetch: offline });
+    const a = await seed(ctx, 'svk');
+    const cols = (html: string) => {
+      const svg = html.match(/<svg class="chart chart-wide"[\s\S]*?<\/svg>/)![0];
+      return [...svg.matchAll(/<g class="col" tabindex="-1">([\s\S]*?)<\/g><\/g>/g)].map(
+        (m) => m[1]!,
+      );
+    };
+    // Fresh answers every minute for its hour: one column per check, its own time and answer.
+    const fresh = await onStatus(ctx, `/acme-svk/${a.pub.fresh}`);
+    expect(fresh.statusCode, fresh.body).toBe(200);
+    expectStatusHeaders(fresh);
+    const checks = cols(fresh.body);
+    expect(checks.length).toBeGreaterThanOrEqual(55);
+    expect(checks.length).toBeLessThanOrEqual(60);
+    for (const c of checks) {
+      expect(c).toMatch(
+        /<text x="[\d.]+" y="[\d.]+">\d\d:\d\d<\/text><text class="val" [^>]+>150 ms<\/text>/,
+      );
+    }
+    expect(fresh.body).toContain('Point at the chart to read a check');
+    // Shop answers every minute for a day: too many checks, so 6-minute steps with their
+    // times and median; its outage's steps say "No answer" and have no dot.
+    const shop = await onStatus(ctx, `/acme-svk/${a.pub.shop}`);
+    const steps = cols(shop.body);
+    expect(steps.length).toBeGreaterThan(200);
+    expect(steps.length).toBeLessThanOrEqual(242);
+    expect(steps.filter((c) => / ms median<\/text>$/.test(c)).length).toBeGreaterThan(200);
+    expect(steps.some((c) => /\d\d:\d\d to \d\d:\d\d<\/text>/.test(c))).toBe(true);
+    const out = steps.filter((c) => c.includes('>No answer</text>'));
+    expect(out.length).toBeGreaterThanOrEqual(2);
+    for (const c of out) expect(c).not.toContain('<circle');
+    expect(shop.body).toContain('Point at the chart to read a value');
+    // Nothing more on the page: no script, no inline style.
+    expect(shop.body).not.toMatch(/<script|style=/);
   });
 });

@@ -10,6 +10,7 @@ import {
   CHART_SIZES,
   chartDescription,
   chartSvg,
+  tipOf,
   labelLines,
   niceMax,
   SIZES,
@@ -38,6 +39,8 @@ function day(): ChartInput {
     from,
     to: T,
     points,
+    stepMs: 5 * MIN,
+    perCheck: false,
     noAnswer: [outage],
     usualMs: 205,
     fastestMs: 150,
@@ -205,7 +208,14 @@ describe('the response chart (ADR-291)', () => {
     for (let t = from + 3 * HOUR; t <= T; t += 3 * HOUR) {
       points.push([t, t > out.from && t - 3 * HOUR < out.to ? null : 180 + ((t / HOUR) % 7)]);
     }
-    const month: ChartInput = { ...day(), range: '30d', from, points, noAnswer: [out] };
+    const month: ChartInput = {
+      ...day(),
+      range: '30d',
+      from,
+      points,
+      stepMs: 3 * HOUR,
+      noAnswer: [out],
+    };
     for (const size of CHART_SIZES) {
       const svg = chartSvg(month, size);
       const bands = [
@@ -238,6 +248,8 @@ describe('the response chart (ADR-291)', () => {
           [from + 20 * MIN, 130],
           [from + 25 * MIN, 125],
         ],
+        stepMs: 5 * MIN,
+        perCheck: true,
         noAnswer: [],
         usualMs: 125,
         fastestMs: 120,
@@ -248,6 +260,112 @@ describe('the response chart (ADR-291)', () => {
     expect(svg).not.toContain('class="band"');
     expect(svg).toContain('<circle class="dot"');
     expect(svg.match(/<path class="line"/g)).toHaveLength(1);
+  });
+
+  it('gives every point a column: a line, a dot and a box with its time and answer (ADR-292)', () => {
+    const c = { ...day(), perCheck: true };
+    for (const size of CHART_SIZES) {
+      const g = SIZES[size];
+      const svg = chartSvg(c, size);
+      const cols = [...svg.matchAll(/<g class="col" tabindex="-1">([\s\S]*?)<\/g><\/g>/g)].map(
+        (m) => m[1]!,
+      );
+      expect(cols, size).toHaveLength(c.points.length);
+      expect(c.points.length).toBeLessThanOrEqual(300);
+      // The columns cover the plot side by side, without gaps or overlaps.
+      const hits = cols.map((col) => {
+        const [x] = numbers(col.match(/<rect class="hit"[^>]+>/)![0], 'x');
+        const [w] = numbers(col.match(/<rect class="hit"[^>]+>/)![0], 'width');
+        return [x!, x! + w!] as const;
+      });
+      // The first point is 5 minutes in: its column starts half a step before it.
+      expect(hits[0]![0], size).toBeGreaterThanOrEqual(g.left);
+      expect(hits[0]![0], size).toBeLessThan(g.left + 2);
+      expect(hits.at(-1)![1], size).toBeCloseTo(g.w - g.right, 0);
+      for (let i = 1; i < hits.length; i++) expect(hits[i]![0]).toBeCloseTo(hits[i - 1]![1], 0);
+      // Each box stays inside the drawing.
+      for (const col of cols) {
+        const box = col.match(/<rect class="box"[^>]+>/)![0];
+        const [bx] = numbers(box, 'x');
+        const [bw] = numbers(box, 'width');
+        expect(bx!, size).toBeGreaterThanOrEqual(0);
+        expect(bx! + bw!, size).toBeLessThanOrEqual(g.w);
+      }
+    }
+    const svg = chartSvg(c, 'wide');
+    // A check: its time and its milliseconds, and a dot on the line.
+    const at = c.points.findIndex(([t]) => t === Date.UTC(2026, 11, 15, 14 - 12, 30));
+    const col = [...svg.matchAll(/<g class="col" tabindex="-1">([\s\S]*?)<\/g><\/g>/g)][at]![1]!;
+    expect(col).toContain('>02:30</text>');
+    expect(col).toMatch(/<text class="val" [^>]+>\d+ ms<\/text>/);
+    expect(col).toContain('<circle class="pt"');
+    // Inside the outage: "No answer", no dot.
+    const out = [...svg.matchAll(/<g class="col" tabindex="-1">([\s\S]*?)<\/g><\/g>/g)][
+      at + 3
+    ]![1]!;
+    expect(out).toContain('>02:45</text>');
+    expect(out).toContain('<text class="val bad"');
+    expect(out).toContain('>No answer</text>');
+    expect(out).not.toContain('<circle');
+    // Hidden until pointed at: the stylesheet does it, nothing inline.
+    expect(svg).not.toMatch(/style=|visibility=|onmouse|<script/i);
+  });
+
+  it('puts the box left of the line near the right edge', () => {
+    const c = { ...day(), perCheck: true };
+    for (const size of CHART_SIZES) {
+      const g = SIZES[size];
+      const right = tipOf(c, size, T, 200, g.w - g.right);
+      expect(right.bx + right.bw, size).toBeLessThan(g.w - g.right);
+      const left = tipOf(c, size, T - DAY + 5 * MIN, 200, g.left + 1);
+      expect(left.bx, size).toBeGreaterThan(g.left + 1);
+      expect(left.lines).toEqual(['12:05']);
+      expect(left.value).toBe('200 ms');
+    }
+  });
+
+  it("shows a step's times and median where a point is a step, inside the drawing", () => {
+    const from = T - 7 * DAY;
+    const step = 43 * MIN;
+    const points: (number | null)[][] = [];
+    for (let t = from + step; t <= T; t += step) points.push([t, 210]);
+    const week: ChartInput = {
+      ...day(),
+      range: '7d',
+      from,
+      points,
+      stepMs: step,
+      noAnswer: [],
+    };
+    const tip = tipOf(week, 'wide', Date.UTC(2026, 11, 14, 10, 34), 210, 400);
+    expect(tip.lines).toEqual(['Dec 14, 09:51 to 10:34']);
+    expect(tip.value).toBe('210 ms median');
+    const night = tipOf(week, 'wide', Date.UTC(2026, 11, 15, 0, 20), 210, 400);
+    expect(night.lines).toEqual(['Dec 14, 23:37 to Dec 15, 00:20']);
+    // On a phone a step's times take two lines, and the box stays inside the drawing.
+    for (const px of [SIZES.narrow.left, 170, SIZES.narrow.w - SIZES.narrow.right]) {
+      const narrow = tipOf(week, 'narrow', Date.UTC(2026, 11, 14, 10, 34), 210, px);
+      expect(narrow.bx).toBeGreaterThanOrEqual(0);
+      expect(narrow.bx + narrow.bw).toBeLessThanOrEqual(SIZES.narrow.w);
+    }
+    expect(chartSvg(week, 'narrow').match(/<g class="col" tabindex="-1">/g)).toHaveLength(
+      points.length,
+    );
+  });
+
+  it('breaks the line where no check ran, and gives that stretch no column', () => {
+    const from = T - 2 * HOUR;
+    const points: (number | null)[][] = [];
+    for (let t = from + 5 * MIN; t <= T; t += 5 * MIN) {
+      // The checker stopped for 40 minutes: no check, so no point (not "no answer").
+      if (t > T - 80 * MIN && t < T - 40 * MIN) continue;
+      points.push([t, 200]);
+    }
+    const c: ChartInput = { ...day(), from, points, perCheck: true, noAnswer: [] };
+    const svg = chartSvg(c, 'wide');
+    expect(svg.match(/<path class="line"/g)).toHaveLength(2);
+    expect(svg.match(/<g class="col" tabindex="-1">/g)).toHaveLength(points.length);
+    expect(svg).not.toContain('No answer');
   });
 
   it('gives the favicons the state colours of the tokens', () => {
