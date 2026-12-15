@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.15.1",
+      "date": "2026-12-15",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A page for each service on a status page",
+      "summary": "On a WatchLog Cloud status page, each service opens a page of its own with its uptime, its response time over 24 hours, 7 or 30 days and its past outages. Adding a monitor no longer says \"Certificate expired\" for every https address.",
+      "docs": "status-pages"
+    },
+    {
       "version": "1.15.0",
       "date": "2026-12-15",
       "kind": "feature",
