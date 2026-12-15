@@ -52,7 +52,11 @@ const tiles = computed(() => linked.value.slice(0, MAX));
         <Globe class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
         {{ $t('overview.seen.title') }}
       </h2>
-      <p class="min-w-0 flex-1 text-13 text-text-muted" data-testid="seen-line">
+      <!-- On phones the sentence takes its own row under the title and the link. -->
+      <p
+        class="min-w-0 flex-1 text-13 text-text-muted max-md:order-last max-md:basis-full"
+        data-testid="seen-line"
+      >
         {{ $t(`overview.seen.line.${kind}`, { n: linked.length, up }, linked.length)
         }}<template v-if="down"
           >,
@@ -63,7 +67,7 @@ const tiles = computed(() => linked.value.slice(0, MAX));
       </p>
       <RouterLink
         :to="{ name: 'uptime', query: { cluster: clusterId } }"
-        class="inline-flex min-h-9 items-center gap-1 text-13 font-medium text-link hover:text-primary-hover max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center gap-1 text-13 font-medium text-link hover:text-primary-hover max-lg:min-h-11 max-md:ml-auto"
         data-testid="seen-open"
       >
         {{ $t('overview.seen.open') }}<ArrowRight class="size-3.5" aria-hidden="true" />
