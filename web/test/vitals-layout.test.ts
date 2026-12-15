@@ -15,6 +15,8 @@ import {
   circlesOverlap,
   fitAvoiding,
   fitTransform,
+  focusTransform,
+  freeRects,
   layoutVitals,
   breather,
   breathOf,
@@ -610,5 +612,95 @@ describe('the Vitals map in motion', () => {
     expect(lines % 1000).toBeGreaterThan(50);
     // At most one in twenty lines has its word over something.
     expect(Math.floor(lines / 1000)).toBeLessThanOrEqual((lines % 1000) / 20);
+  });
+});
+
+describe('1.15.3: the free part of the view and where Next problem lands', () => {
+  // A 1288×684 laptop: the panel 1000 × 462, the card 440 × 190 bottom left, the buttons top right.
+  const W = 1000;
+  const H = 462;
+  const covers = [
+    { x: 16, y: H - 16 - 190, w: 440, h: 190 },
+    { x: W - 12 - 184, y: 12, w: 184, h: 50 },
+  ];
+
+  it('freeRects: the largest rectangles clear of every cover, none inside another', () => {
+    const rects = freeRects(W, H, covers);
+    expect(rects.length).toBeGreaterThan(1);
+    for (const r of rects) {
+      for (const c of covers) expect(boxesOverlap(r, c, 11)).toBe(false);
+      expect(r.x).toBeGreaterThanOrEqual(12);
+      expect(r.y).toBeGreaterThanOrEqual(12);
+      expect(r.x + r.w).toBeLessThanOrEqual(W - 12);
+      expect(r.y + r.h).toBeLessThanOrEqual(H - 12);
+    }
+    // Above the card, left of the buttons; and right of the card, under the buttons.
+    expect(rects).toContainEqual({
+      x: 12,
+      y: 12,
+      w: W - 12 - 184 - 12 - 12,
+      h: H - 16 - 190 - 12 - 12,
+    });
+    expect(rects).toContainEqual({
+      x: 16 + 440 + 12,
+      y: 12 + 50 + 12,
+      w: W - 12 - (16 + 440 + 12),
+      h: H - 12 - (12 + 50 + 12),
+    });
+    // Nothing pinned: the whole view less its margin.
+    expect(freeRects(400, 300, [])).toEqual([{ x: 12, y: 12, w: 376, h: 276 }]);
+  });
+
+  it('focusTransform: the node in the middle of a free rectangle when its group fits there, readable', () => {
+    const node = { x: 500, y: 300 };
+    const group = { x: 420, y: 260, w: 200, h: 120 };
+    const t = focusTransform(node, group, freeRects(1152, 678, covers), { read: 0.85, max: 1.2 });
+    const rects = freeRects(1152, 678, covers);
+    const at = { x: node.x * t.k + t.x, y: node.y * t.k + t.y };
+    expect(t.k).toBeGreaterThanOrEqual(0.85);
+    expect(t.k).toBeLessThanOrEqual(1.2);
+    expect(
+      rects.some(
+        (r) => Math.abs(at.x - (r.x + r.w / 2)) < 1e-6 && Math.abs(at.y - (r.y + r.h / 2)) < 1e-6,
+      ),
+    ).toBe(true);
+  });
+
+  it('focusTransform: a group too tall to centre stays whole and readable, the node as near the middle as it can', () => {
+    const node = { x: 500, y: 100 };
+    // The nucleus far below the node.
+    const group = { x: 460, y: 80, w: 120, h: 330 };
+    const rects = freeRects(W, H, covers);
+    const t = focusTransform(node, group, rects, { read: 0.85, max: 1.2 });
+    expect(t.k).toBeCloseTo(0.85, 6);
+    const g = {
+      x: group.x * t.k + t.x,
+      y: group.y * t.k + t.y,
+      w: group.w * t.k,
+      h: group.h * t.k,
+    };
+    // The group inside one free rectangle, so nothing of it under the card or the buttons.
+    expect(
+      rects.some(
+        (r) =>
+          g.x >= r.x - 1e-6 &&
+          g.y >= r.y - 1e-6 &&
+          g.x + g.w <= r.x + r.w + 1e-6 &&
+          g.y + g.h <= r.y + r.h + 1e-6,
+      ),
+    ).toBe(true);
+  });
+
+  it('focusTransform: never zooms past max, however small the group', () => {
+    const t = focusTransform(
+      { x: 0, y: 0 },
+      { x: -10, y: -10, w: 20, h: 20 },
+      freeRects(W, H, covers),
+      {
+        read: 0.85,
+        max: 1.2,
+      },
+    );
+    expect(t.k).toBe(1.2);
   });
 });
