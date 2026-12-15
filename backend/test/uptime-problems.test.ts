@@ -314,4 +314,57 @@ describe('The Everything scope (1.15.0)', () => {
     );
     expect(await firing('/alerts')).toBe((await firing('/alerts?scope=all')) - 3);
   });
+
+  it("gives a cluster's alert summary the same alerts, and their messages", async () => {
+    const { c, read, orgId, prod, staging, checkout } = await setup();
+    // One message sent about checkout's alert (an Uptime alert: no cluster on either row).
+    const state = await c.db
+      .selectFrom('alert_states')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where(sql<boolean>`labels->>'monitor_id' = ${checkout}`)
+      .executeTakeFirstOrThrow();
+    const channel = newId();
+    await c.db
+      .insertInto('alert_channels')
+      .values({ id: channel, org_id: orgId, name: 'ops', type: 'slack', config: '{}' })
+      .execute();
+    const note = newId();
+    await c.db
+      .insertInto('notifications')
+      .values({
+        id: note,
+        org_id: orgId,
+        channel_id: channel,
+        kind: 'firing',
+        status: 'sent',
+        payload: '{}',
+        dedupe_key: note,
+        created_at: new Date(),
+      })
+      .execute();
+    await c.db
+      .insertInto('notification_alerts')
+      .values({ notification_id: note, alert_state_id: state.id })
+      .execute();
+    const summary = async (url: string) => {
+      const r = await read(url);
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json() as { openNow: number; critical: number; messagesSent7d: number };
+    };
+    const own = await summary(`/alerts/summary?clusterId=${prod}`);
+    const withLinked = await summary(`/alerts/summary?clusterId=${prod}&scope=all`);
+    expect(withLinked.openNow).toBe(own.openNow + 1);
+    expect(withLinked.critical).toBe(own.critical + 1);
+    expect(withLinked.messagesSent7d).toBe(own.messagesSent7d + 1);
+    // The count matches the list's.
+    expect(withLinked.openNow).toBe(
+      (await read(`/alerts?clusterId=${prod}&scope=all`)).json().counts.firing,
+    );
+    // Another cluster gets neither the alert nor its message; the organisation's has both.
+    expect(await summary(`/alerts/summary?clusterId=${staging}&scope=all`)).toMatchObject({
+      messagesSent7d: 0,
+    });
+    expect((await summary('/alerts/summary')).messagesSent7d).toBe(1);
+  });
 });
