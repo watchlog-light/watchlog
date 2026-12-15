@@ -39,6 +39,20 @@
   ],
   "releases": [
     {
+      "version": "1.15.0",
+      "date": "2026-12-15",
+      "kind": "feature",
+      "categories": ["Platform", "Cloud"],
+      "title": "Everything in one place, and Uptime for WatchLog Cloud",
+      "summary": "Everything shows Vitals, Problems and Alerts for all your clusters and fleets at once, and the menu inside a cluster is grouped so it stays short. Uptime monitors and public status pages are built for WatchLog Cloud, and on the live demo.",
+      "highlights": [
+        "**Everything:** Vitals, Problems and Alerts for every cluster and fleet at once",
+        "**A grouped menu** inside a cluster: Infrastructure, Checks and Investigate",
+        "**Uptime and status pages** for WatchLog Cloud, on the live demo now"
+      ],
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.14.1",
       "date": "2026-12-14",
       "kind": "fix",
