@@ -6643,3 +6643,81 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     too, but its Alerts list leaves Uptime's alerts out while its counts include them, and
     nothing resolves them. So a rollback from 1.15.0 where Uptime ran first marks every open
     alert with no `cluster_id` as resolved (`state` and `resolved_at`), with one `UPDATE`.
+
+## ADR-291: A page for each service on a status page, with its response time
+
+- Date: 2026-12-15 · Status: accepted (the owner's brief for 1.15.1, 2026-12-15, with the
+  designs 13 and 14). Amends ADR-290's public status page: what the list shows (the usual
+  response time), "what it never shows" (a service's page says how often it is checked), the
+  "one small script" (a service's page has none) and the status host's routes.
+- Context: A status page said whether each service worked and how it did over 90 days, not how
+  fast it answered, and a visitor had nowhere to look at one service. People who ask "is it
+  slow or is it me?" want the response time and its recent shape.
+- Decision:
+  - **Every row of the list is one link** to the service's page, with a chevron and a focus
+    ring, and shows the service's usual response time over 24 hours (the median) next to its
+    uptime.
+  - **The address:** `/<slug>/<id>`, and `/<id>` at the root page (WATCHLOG_STATUS_ROOT_ORG).
+    - The id is 8 random lowercase letters and digits, made by the API when a monitor is put on
+      the page and kept while it stays there (`status_page_monitors.public_id`, unique per
+      organisation). Never the monitor's id, nothing from its address; never a reserved word or
+      `watchlog…`.
+    - The root page's ids avoid every slug, and a slug equal to one of them is refused as taken
+      (409). At `/<x>` a slug is looked up first, then a root service.
+    - A wrong id, an id of another organisation's page, a database id or an id in capitals
+      answers exactly the made-up slug's 404 (same body and headers, `no-store`).
+  - **The service page:** "All services"; the state in a sentence ("Checkout is working", "is
+    down", "is slow", "has no recent checks"), how long since the last outage, how often it is
+    checked; uptime over 24 hours, 7, 30 and 90 days; the response time; the 90 days, larger,
+    each bar titled with its date and state; its own past outages, times only.
+  - **No script on it at all.** Its times are in UTC and it says so ("Updated at … UTC", "Times
+    in UTC."). The CSP, cache rules and per-visitor limit are the list's. So a copy served stale
+    by a cache has no "out of date" banner; its "Updated at" says how old it is.
+  - **The response time:** ranges 24 hours, 7 and 30 days as plain `?range=` links (anything
+    else is 24 hours; an object's own names such as `constructor` too); "Usually" (the median),
+    "Fastest" and "Slowest" for the range.
+    - **From VictoriaMetrics**, as the monitor page reads it: one `query_range` of the median and
+      of `min(up)` per step, the step the interval or the span over 240 points, whichever is
+      longer (24 hours: 6 minutes; 30 days: 3 hours), so 30 days never reads raw points; one
+      instant `quantiles_over_time` over the span for the three figures. The list's usual time
+      is one instant median over a day for all its services. A service page is built at most
+      every 30 s per range, like the list, and at once after a settings save.
+    - **The chart is SVG drawn by the server**, with a text description for screen readers and
+      colours only from the stylesheet's classes (tokens). The line stops where there was no
+      answer: that stretch is a red band labelled "No answer" with its times, the line never
+      runs through it (a short band widened to be seen included), and the value axis leaves
+      room so the line stays below the label. It starts where the monitor did: no line and no
+      red before it existed or before its first check was due, the rule the monitor page now
+      follows too (its first hour was red in 1.15.0).
+    - **Four drawings** (794, 630, 460 and 300 units wide, 6 to 3 time labels); the stylesheet
+      shows the one that fits, so no label is under 11 px from 320 px up, and a phone gets a
+      narrower chart with fewer labels. Where a band's times don't fit on one line beside it,
+      they take two.
+  - **"Show response times"** (`status_pages.show_response_times`, on by default): off, the list
+    shows no milliseconds, a service's page has no response section, and the JSON carries no
+    response time (`responseMs` is left out, not null).
+  - **The JSON** (`/<slug>/status.json`) gains, per service, `id`, `checkedEveryS`,
+    `uptime24h`, `uptime7d`, `uptime30d`, `lastOutageEndedAt` and `responseMs`. Nothing is
+    renamed or removed, and there is no new JSON route.
+  - **Also in 1.15.1 on the status pages:** a paused monitor is left off the page until it is
+    resumed; the tab's icon is a dot in the page's state colour (`/favicon-<state>.svg`, from
+    the tokens); the report link stays a plain mailto behind Cloudflare's email obfuscation
+    (`email_off`); every link is at least 44 px tall below 1024 px; a day bar is titled with
+    the date its 24 hours end, so the last one is today.
+  - **The status host's vhost** (Cloud's kit): `/<slug>/<id>` goes to the backend; `?range=7d`
+    and `?range=30d` are part of the cache key of the pages and the root's `/<id>`, any other
+    range or query string shares the plain page's copy; `/favicon-<state>.svg`.
+- Consequences: one migration, purely additive (two columns with defaults and one unique index;
+  existing rows get their ids from the column's default, and a 1.15.0 backend after a rollback
+  ignores both). The settings API gains `showResponseTimes` (optional on `PUT`) and
+  `monitors[].publicId` on `GET`; no route is renamed. The vhost is installed with the update
+  (a 1.15.0 backend answers its new paths 404). Tests: the service routes and their 404s,
+  another organisation's id under a slug, root ids against slugs, the setting, the 30 s cache
+  per range, 30 days from 3-hour steps, the chart, and a browser test at 1440 and 390 px and
+  every width from 320 px (`web/e2e/status-pages.spec.ts`).
+- Alternatives:
+  - A chart drawn in the browser: rejected, it needs a script and data calls on a page the
+    owner wanted without either.
+  - The monitor's id in the address: rejected, it is a database id and says which monitors
+    exist; a hash of it can be matched across pages.
+  - A separate JSON route per service: not needed; the per-service figures sit with the page's.
