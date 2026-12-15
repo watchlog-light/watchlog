@@ -337,6 +337,11 @@ test('every release note gives a post that fits, with no markdown left in it', (
   assert.ok(tags.length > 80);
   for (const tag of tags) {
     const message = post(tag);
+    // A note whose In short has the skip comment gives no post (ADR-285).
+    if (message.announced === false) {
+      assert.match(note(tag), /## In short[\s\S]*<!-- telegram: skip -->/, `${tag} skips`);
+      continue;
+    }
     const lines = message.visible.split('\n');
     assert.equal(parseNote(note(tag)).version, tag.slice(1), `${tag}'s version`);
     assert.equal(lines[0], `🚀 WatchLog ${tag} is out`);
