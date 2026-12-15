@@ -80,8 +80,8 @@ jobs:
           MODE: ${{ needs.check.outputs.dryrun == 'true' && '--report-only' || '--wait 45' }}
         run: scripts/release/ci-green.sh "$GITHUB_SHA" $MODE
 
-  # The three agent images come from one Dockerfile whose build stage compiles all three
-  # binaries: one job per architecture builds that stage once (the second and third targets
+  # The four agent images come from one Dockerfile whose build stage compiles all four
+  # binaries: one job per architecture builds that stage once (the other three targets
   # reuse it from the builder) and pushes each image by digest. Every target gets the ee
   # context; the agent's and cluster-agent's binaries don't use it (GOWORK=off) and are
   # byte-identical without it.
@@ -172,6 +172,27 @@ jobs:
           build-args: |
             VERSION=${{ env.VERSION }}
             COMMIT=${{ github.sha }}
+      # WatchLog Cloud's uptime prober (ADR-290): the same build stage, its own scratch image.
+      - id: prober
+        name: prober (ADR-290)
+        uses: docker/build-push-action@v7
+        with:
+          context: agent
+          file: agent/Dockerfile
+          build-contexts: ee=ee
+          target: prober
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/prober,push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
           # A cache written by a tag is readable only by that tag's runs (a re-run); the
           # cache a release reads is main's. ignore-error: a cache upload never fails a release.
           cache-to: type=gha,mode=max,scope=agents-${{ matrix.arch }},ignore-error=true
@@ -181,6 +202,7 @@ jobs:
           echo "${{ steps.agent.outputs.digest }}" > "digests/agent-${{ matrix.arch }}"
           echo "${{ steps.cluster-agent.outputs.digest }}" > "digests/cluster-agent-${{ matrix.arch }}"
           echo "${{ steps.integrations.outputs.digest }}" > "digests/integrations-${{ matrix.arch }}"
+          echo "${{ steps.prober.outputs.digest }}" > "digests/prober-${{ matrix.arch }}"
           head digests/*
       - uses: actions/upload-artifact@v4
         with:
@@ -374,9 +396,9 @@ jobs:
             echo "$REGISTRY/$image@$digest" > "ref-$image"
             echo "$image:$VERSION = $digest (linux/amd64, linux/arm64, provenance and SBOM for each)"
           }
-          # The five images are joined in parallel, then signed by one cosign process (two at
+          # The six images are joined in parallel, then signed by one cosign process (two at
           # once collide on cosign's local TUF cache).
-          images=(agent cluster-agent integrations backend web)
+          images=(agent cluster-agent integrations prober backend web)
           pids=()
           for image in "${images[@]}"; do
             publish "$image" > "publish-$image.log" 2>&1 &

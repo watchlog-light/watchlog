@@ -439,6 +439,14 @@ jobs:
             scope: integrations
             # ADR-232: with ee/collector's packages (the `ee` stage of agent/Dockerfile).
             contexts: ee=ee
+          # ADR-290: WatchLog Cloud's uptime prober, a fourth target of the same Dockerfile.
+          - image: prober
+            context: agent
+            dockerfile: agent/Dockerfile
+            target: prober
+            platforms: linux/amd64,linux/arm64
+            scope: prober
+            contexts: ee=ee
           # One job per architecture, each on its own runner, writing the cache scope the
           # release reads for the same build (ADR-250).
           - image: backend
