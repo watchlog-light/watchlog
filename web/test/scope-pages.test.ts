@@ -208,11 +208,7 @@ describe('Problems in Everything', () => {
       params: { id: 'm' },
     });
     // Inside one cluster, as before: no query.
-    expect(problemLink(problem({ alertId: 'x' }))).toEqual({
-      name: 'alert',
-      params: { id: 'x' },
-      query: {},
-    });
+    expect(problemLink(problem({ alertId: 'x' }))).toEqual({ name: 'alert', params: { id: 'x' } });
   });
 });
 

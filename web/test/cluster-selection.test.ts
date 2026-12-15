@@ -173,7 +173,7 @@ describe('the scope', () => {
     await router.push('/vitals');
     expect(store.everything).toBe(true);
     expect(router.currentRoute.value.query.cluster).toBeUndefined();
-    for (const path of ['/uptime', '/problems', '/alerts', '/uptime/new']) {
+    for (const path of ['/uptime', '/problems', '/alerts', '/uptime/new', '/settings']) {
       await router.push(path);
       expect(router.currentRoute.value.query, path).toEqual({ scope: 'all' });
       expect(store.everything, path).toBe(true);

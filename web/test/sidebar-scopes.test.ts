@@ -121,7 +121,7 @@ describe('Everything', () => {
       uptime: true,
       routes: {
         'GET /api/v1/uptime/monitors': { status: 200, body: MONITORS },
-        'GET /api/v1/problems?scope=all&causes=0': {
+        'GET /api/v1/problems/all?causes=0': {
           status: 200,
           body: { problems: { items: [{}, {}, {}] } },
         },
@@ -154,7 +154,7 @@ describe('Everything', () => {
     expect(w.get('[data-testid="nav-add"]').attributes('href')).toBe('/settings');
     // The counts are read once each, the org-wide ones.
     const paths = calls.map((c) => c.path);
-    expect(paths).toContain('/api/v1/problems?scope=all&causes=0');
+    expect(paths).toContain('/api/v1/problems/all?causes=0');
     expect(paths).toContain('/api/v1/alerts/summary');
     expect(paths.some((p) => p.includes('/certificates'))).toBe(false);
   });
