@@ -1150,8 +1150,18 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const trial = engine.trial(request.user!.org.id, request.params.id);
       if (!trial) return sendProblem(reply, 404, 'Try not found, or it expired');
       if (!trial.result) return { done: false, result: null };
-      // Everything the check found but the trial's own id.
-      const result = Object.fromEntries(Object.entries(trial.result).filter(([k]) => k !== 'id'));
+      // Everything the check found but the trial's own id. The checkers send the certificate's
+      // times in Unix seconds; every time the API gives is in milliseconds (as a monitor's
+      // certificate, routes' `not_after.getTime()`), so the try's are too.
+      const result: Record<string, unknown> = Object.fromEntries(
+        Object.entries(trial.result).filter(([k]) => k !== 'id'),
+      );
+      const cert = trial.result.cert;
+      if (cert) {
+        const ms = (s: number | undefined) =>
+          typeof s === 'number' && Number.isFinite(s) ? s * 1000 : undefined;
+        result.cert = { ...cert, notBefore: ms(cert.notBefore), notAfter: ms(cert.notAfter) };
+      }
       return { done: true, result };
     },
   );
