@@ -432,9 +432,29 @@ a:focus-visible {
   padding-top: 4px;
 }
 .chart-unit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-size: 11px;
   color: var(--text-muted);
   padding-bottom: 6px;
+}
+/* How to read the chart: pointing, or a tap where there is no pointer (ADR-292). */
+.chart-hint {
+  margin-left: auto;
+  font-size: 12px;
+  text-align: right;
+}
+.hint-tap {
+  display: none;
+}
+@media (hover: none) {
+  .hint-point {
+    display: none;
+  }
+  .hint-tap {
+    display: inline;
+  }
 }
 .chart-note {
   font-size: 12px;
@@ -478,6 +498,63 @@ a:focus-visible {
 .chart .edge {
   stroke: var(--critical);
   stroke-width: 1;
+}
+/* A column per point (ADR-292): its line, dot and box show while it is pointed at, or after a
+   tap. A touch screen gives the tapped column the pointer's hover (the pointer cursor makes
+   Safari count it as tappable) and focuses it (tabindex -1: out of the tab order); focus
+   shows it only where there is no pointer, so a click never leaves a second box open. */
+.chart .hit {
+  fill: transparent;
+  pointer-events: all;
+}
+@media (hover: none) {
+  .chart .hit {
+    cursor: pointer;
+  }
+  .chart .col:focus .tip {
+    visibility: visible;
+  }
+}
+.chart .col:focus {
+  outline: none;
+}
+.chart .tip {
+  visibility: hidden;
+  pointer-events: none;
+}
+.chart .col:hover .tip {
+  visibility: visible;
+}
+.chart .vl {
+  stroke: var(--text-subtle);
+  stroke-width: 1;
+}
+.chart .pt {
+  fill: var(--bg);
+  stroke: var(--ok);
+  stroke-width: 2;
+}
+.chart .box {
+  fill: var(--bg);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.chart .tip text {
+  font-size: 13px;
+}
+.chart-wide .tip text {
+  font-size: 12px;
+}
+.chart .tip .val {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.chart-wide .tip .val {
+  font-size: 14px;
+}
+.chart .tip .bad {
+  fill: var(--critical-text);
 }
 .chart .na {
   fill: var(--critical-text);

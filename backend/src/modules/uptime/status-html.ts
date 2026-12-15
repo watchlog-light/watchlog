@@ -310,6 +310,12 @@ const RANGE_LABELS = [
   ['30d', '30 days'],
 ] as const;
 
+/** How to read the chart (ADR-292): pointing with a mouse, tapping on a touch screen. */
+const hint = (perCheck: boolean) => {
+  const what = perCheck ? 'a check' : 'a value';
+  return `<span class="chart-hint"><span class="hint-point">Point at the chart to read ${what}</span><span class="hint-tap">Tap the chart to read ${what}</span></span>`;
+};
+
 function responseSection(v: PublicService, urls: ServiceUrls): string {
   const r = v.response!;
   const ms = (x: number | null) => (x === null ? '—' : String(x));
@@ -323,6 +329,8 @@ function responseSection(v: PublicService, urls: ServiceUrls): string {
     from: r.from,
     to: r.to,
     points: r.points,
+    stepMs: r.stepS * 1000,
+    perCheck: r.perCheck === true,
     noAnswer: r.noAnswer,
     usualMs: r.usualMs,
     fastestMs: r.fastestMs,
@@ -334,7 +342,7 @@ function responseSection(v: PublicService, urls: ServiceUrls): string {
 <div class="figs">${fig('Usually', ms(r.usualMs), r.usualMs === null ? '' : 'ms')}${fig('Fastest', ms(r.fastestMs), r.fastestMs === null ? '' : 'ms')}${fig('Slowest', ms(r.slowestMs), r.slowestMs === null ? '' : 'ms')}</div>
 ${
   answered || r.noAnswer.length
-    ? `<div class="chart-box"><p class="chart-unit mono" aria-hidden="true">ms</p>
+    ? `<div class="chart-box"><p class="chart-unit" aria-hidden="true"><span class="mono">ms</span>${hint(r.perCheck === true)}</p>
 ${CHART_SIZES.map((size) => chartSvg(input, size)).join('\n')}
 <p class="chart-note">${newer ? `Since it was added, ${utc(r.from, 'datetime')}. ` : ''}Times in UTC.</p></div>`
     : `<p class="empty">No answers to show in this range yet.</p>`

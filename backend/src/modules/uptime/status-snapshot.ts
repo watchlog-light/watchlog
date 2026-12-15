@@ -375,6 +375,11 @@ export const rangeOf = (raw: unknown): RangeName =>
   typeof raw === 'string' && Object.hasOwn(RANGES, raw) ? (raw as RangeName) : '24h';
 /** At most this many points a chart (the monitor page's rule). */
 const MAX_POINTS = 240;
+/**
+ * The 24 hours show each check (ADR-292) when there are at most about this many: a monitor
+ * checked every 5 minutes or less often, or one newer than that many checks.
+ */
+const MAX_CHECKS = 300;
 
 const Stretch = Type.Object({ from: Type.Number(), to: Type.Number() }, strict);
 
@@ -428,13 +433,21 @@ export const PublicServiceS = Type.Object(
           from: Type.Number(),
           to: Type.Number(),
           stepS: Type.Number(),
+          /**
+           * Each point is one check (its time and answer), not a step's median (ADR-292): the
+           * 24 hours, when the checks fit. Then stepS is the monitor's interval.
+           */
+          perCheck: Type.Optional(Type.Boolean()),
           /** Over the range (ms): the median, the fastest and the slowest answer. */
           usualMs: N,
           fastestMs: N,
           slowestMs: N,
-          /** [time (ms), the step's median (ms) or null: no answer, or no check]. */
+          /**
+           * [time (ms), the step's median (ms), or the check's answer, or null: no answer]. A
+           * step without a check has no point (ADR-292); the line breaks across it.
+           */
           points: Type.Array(Type.Array(N, { minItems: 2, maxItems: 2 }), {
-            maxItems: MAX_POINTS + 2,
+            maxItems: MAX_CHECKS + 30,
           }),
           /** Its outages in the span: the line stops there. */
           noAnswer: Type.Array(Stretch, { maxItems: 200 }),
@@ -458,12 +471,57 @@ export function checkService(s: unknown): PublicService {
   return s;
 }
 
+type Points = (number | null)[][];
+
 /**
- * The response chart of one monitor over a range, from VictoriaMetrics, never its raw points:
- * the median of each step (at most 240 steps, at least its interval), each step's checks that
- * got no answer, and one quantile query for the range's median, fastest and slowest. The span
- * starts where the monitor does when it is newer than the range. A step with a failed check,
- * or inside an outage, has no point: the line stops there.
+ * Each check in the span (ADR-292), read a minute at a time: the last check of each minute,
+ * its time, and whether a check in it failed. Null when there are more than MAX_CHECKS (a
+ * monitor whose interval was shorter earlier in the day): the steps are drawn instead.
+ */
+async function checksOf(
+  victoria: VictoriaQueryClient,
+  orgId: string,
+  s: string,
+  from: number,
+  t: number,
+  inOutage: (a: number, b: number) => boolean,
+): Promise<Points | null> {
+  const scope = authorisedScope(orgId);
+  const start = Math.floor(from / 1000 / 60) * 60 + 60;
+  const end = Math.ceil(t / 1000 / 60) * 60;
+  const [ups, times, answers] = await Promise.all([
+    victoria.queryRange(scope, `min_over_time(${UPTIME_SERIES.up}${s}[60s])`, start, end, 60),
+    victoria.queryRange(scope, `tlast_over_time(${UPTIME_SERIES.up}${s}[60s])`, start, end, 60),
+    victoria.queryRange(
+      scope,
+      `last_over_time(${UPTIME_SERIES.response}${s}[60s])`,
+      start,
+      end,
+      60,
+    ),
+  ]);
+  const timeAt = new Map((times[0]?.points ?? []).map(([x, v]) => [x, v]));
+  const msAt = new Map((answers[0]?.points ?? []).map(([x, v]) => [x, v]));
+  const points: Points = [];
+  for (const [x, up] of ups[0]?.points ?? []) {
+    if (up === null) continue;
+    const at = Math.round((timeAt.get(x) ?? x) * 1000);
+    if (at < from || at > t) continue;
+    const ms = msAt.get(x);
+    if (up === 0 || inOutage(at, at + 1)) points.push([at, null]);
+    else if (ms !== undefined && ms !== null) points.push([at, Math.round(ms)]);
+    if (points.length > MAX_CHECKS + 20) return null;
+  }
+  return points;
+}
+
+/**
+ * The response chart of one monitor over a range, from VictoriaMetrics, never its raw points
+ * past a day. The 24 hours show each check when they fit (ADR-292); otherwise each point is a
+ * step's median (at most 240 steps, at least its interval). One quantile query gives the
+ * range's median, fastest and slowest. The span starts where the monitor does when it is newer
+ * than the range. A failed check, a step with one, or one inside an outage is null: the line
+ * stops there. A step without a check has no point.
  */
 async function responseOf(
   deps: SnapshotDeps,
@@ -485,57 +543,66 @@ async function responseOf(
     usualMs: null,
     fastestMs: null,
     slowestMs: null,
-    points: [] as (number | null)[][],
+    points: [] as Points,
     noAnswer,
   };
   if (!deps.victoria || spanS < 60) return empty;
+  const victoria = deps.victoria;
   // Steps on a grid, each point the end of its step (the monitor page's), the last one now.
   const nowS = Math.floor(t / 1000);
   const end = Math.ceil(nowS / stepS) * stepS;
   const start = Math.floor(from / 1000 / stepS) * stepS + stepS;
   const scope = authorisedScope(orgId);
   const s = sel([r.id]);
-  try {
-    const [medians, ups, q] = await Promise.all([
-      deps.victoria.queryRange(
+  const outage = merge(down);
+  const inOutage = (a: number, b: number) => outage.some(([x, y]) => x < b && y > a);
+  const steps = async (): Promise<Points> => {
+    const [medians, ups] = await Promise.all([
+      victoria.queryRange(
         scope,
         `quantile_over_time(0.5, ${UPTIME_SERIES.response}${s}[${stepS}s])`,
         start,
         end,
         stepS,
       ),
-      deps.victoria.queryRange(
+      victoria.queryRange(
         scope,
         `min_over_time(${UPTIME_SERIES.up}${s}[${stepS}s])`,
         start,
         end,
         stepS,
       ),
-      deps.victoria.query(
-        scope,
-        `quantiles_over_time("phi", 0, 0.5, 1, ${UPTIME_SERIES.response}${s}[${spanS}s])`,
-        nowS,
-      ),
     ]);
     const failed = new Set((ups[0]?.points ?? []).filter(([, v]) => v === 0).map(([x]) => x));
     const medianAt = new Map((medians[0]?.points ?? []).map(([x, v]) => [x, v]));
-    const outage = merge(down);
-    const inOutage = (a: number, b: number) => outage.some(([x, y]) => x < b && y > a);
-    const points: (number | null)[][] = [];
+    const points: Points = [];
     for (let x = start; x <= end; x += stepS) {
       const at = Math.min(x * 1000, t);
       const stepFrom = Math.max((x - stepS) * 1000, from);
       const v = medianAt.get(x);
-      const out = failed.has(x) || inOutage(stepFrom, at) || v === undefined || v === null;
-      points.push([at, out ? null : Math.round(v!)]);
+      if (failed.has(x) || inOutage(stepFrom, at)) points.push([at, null]);
+      else if (v !== undefined && v !== null) points.push([at, Math.round(v)]);
     }
+    return points;
+  };
+  try {
+    const perCheck = range === '24h' && spanS <= r.interval_s * MAX_CHECKS;
+    const [q, checks] = await Promise.all([
+      victoria.query(
+        scope,
+        `quantiles_over_time("phi", 0, 0.5, 1, ${UPTIME_SERIES.response}${s}[${spanS}s])`,
+        nowS,
+      ),
+      perCheck ? checksOf(victoria, orgId, s, from, t, inOutage) : Promise.resolve(null),
+    ]);
     const phi = (p: string) => rounded(q.find((x) => x.labels.phi === p)?.points[0]?.[1]);
     return {
       ...empty,
+      ...(checks ? { stepS: r.interval_s, perCheck: true } : {}),
       usualMs: phi('0.5'),
       fastestMs: phi('0'),
       slowestMs: phi('1'),
-      points,
+      points: checks ?? (await steps()),
     };
   } catch {
     // The store didn't answer: the section says there is nothing to show.
@@ -543,7 +610,6 @@ async function responseOf(
   }
 }
 
-/** One service's public snapshot, or null when the page shows no service with that id. */
 export async function buildService(
   deps: SnapshotDeps,
   page: PageRow,

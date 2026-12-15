@@ -6,7 +6,9 @@
 // label is drawn under 11 px at any width from 320 px up (a phone gets a narrower chart with
 // fewer labels, not a wide one shrunk). Times are
 // UTC (the page says so). The line stops where there was no answer, and that stretch is a red
-// band named with its times; nothing is drawn before the monitor existed.
+// band named with its times; nothing is drawn before the monitor existed. Each point has a
+// column (ADR-292), invisible until it is pointed at or tapped: then the stylesheet shows its
+// line, its dot and a box with the check's time and answer, or the step's times and median.
 
 export type ChartSize = 'wide' | 'medium' | 'small' | 'narrow';
 export const CHART_SIZES: readonly ChartSize[] = ['wide', 'medium', 'small', 'narrow'];
@@ -16,8 +18,12 @@ export interface ChartInput {
   /** The span drawn (ms): the range's start, or the monitor's when it is newer. */
   from: number;
   to: number;
-  /** [ms, the step's median (ms) or null]. */
+  /** [ms, the step's median or the check's answer (ms), or null: no answer]. */
   points: (number | null)[][];
+  /** A step's length, or the interval when each point is a check (ms). */
+  stepMs: number;
+  /** Each point is one check (ADR-292); otherwise a step's median. */
+  perCheck: boolean;
   /** Outages in the span (ms). */
   noAnswer: { from: number; to: number }[];
   usualMs: number | null;
@@ -209,6 +215,93 @@ export function chartDescription(c: ChartInput): string {
   return parts.join(' ');
 }
 
+/** The box's place and words: right of the line, or left of it near the right edge. */
+export interface Tip {
+  /** The box's left edge and width. */
+  bx: number;
+  bw: number;
+  lines: string[];
+  value: string;
+}
+
+const PAD = 10;
+const GAP = 10;
+
+/** What a column's box says and where it goes, in the drawing's units. */
+export function tipOf(
+  c: ChartInput,
+  size: ChartSize,
+  t: number,
+  v: number | null,
+  px: number,
+): Tip {
+  const g = SIZES[size];
+  const charW = g.font * 0.62;
+  const valueW = (g.font + 2) * 0.62;
+  const value = v === null ? 'No answer' : `${v} ms${c.perCheck ? '' : ' median'}`;
+  const options = c.perCheck
+    ? [[hhmm(t)]]
+    : labelLines(stretchWords(Math.max(t - c.stepMs, c.from), t, Infinity, c.range !== '24h'));
+  const widthOf = (lines: string[]) =>
+    Math.ceil(Math.max(...lines.map((l) => l.length * charW), value.length * valueW) + 2 * PAD);
+  const min = 2;
+  const max = g.w - 2;
+  for (const lines of options) {
+    const bw = widthOf(lines);
+    if (px + GAP + bw <= max) return { bx: px + GAP, bw, lines, value };
+    if (px - GAP - bw >= min) return { bx: px - GAP - bw, bw, lines, value };
+  }
+  // Wider than either side (a step's times on a phone): over the line, inside the drawing.
+  const lines = options[options.length - 1]!;
+  const bw = widthOf(lines);
+  return { bx: Math.min(Math.max(px - bw / 2, min), max - bw), bw, lines, value };
+}
+
+/**
+ * A column per point, each across the point's share of the time axis (to halfway to its
+ * neighbours, at most half a step either side). The stylesheet hides its line, dot and box
+ * until the column is pointed at or tapped (a tap focuses it: tabindex -1, out of the tab
+ * order); a point without an answer has no dot, and its box says so.
+ */
+function columns(
+  c: ChartInput,
+  size: ChartSize,
+  x: (t: number) => number,
+  y: (v: number) => number,
+): string[] {
+  const g = SIZES[size];
+  const pts = c.points.filter(([t]) => t !== null && t! >= c.from && t! <= c.to) as [
+    number,
+    number | null,
+  ][];
+  const half = c.stepMs / 2;
+  const top = g.top;
+  const bottom = g.h - g.bottom;
+  const boxY = g.top + 44;
+  const out: string[] = [];
+  pts.forEach(([t, v], i) => {
+    const prev = pts[i - 1]?.[0];
+    const next = pts[i + 1]?.[0];
+    const a = x(prev === undefined ? t - half : Math.max(t - half, (prev + t) / 2));
+    const b = x(next === undefined ? t + half : Math.min(t + half, (t + next) / 2));
+    const px = x(t);
+    const tip = tipOf(c, size, t, v, px);
+    const tx = tip.bx + PAD;
+    const lineY = (k: number) => boxY + 6 + g.font + k * (g.font + 4);
+    const valueY = lineY(tip.lines.length - 1) + g.font + 6;
+    out.push(
+      `<g class="col" tabindex="-1"><rect class="hit" x="${n(a)}" y="${top}" width="${n(Math.max(b - a, 0.5))}" height="${bottom - top}"/><g class="tip"><path class="vl" d="M${n(px)} ${top}V${bottom}"/>${
+        v === null ? '' : `<circle class="pt" cx="${n(px)}" cy="${n(y(v))}" r="4"/>`
+      }<rect class="box" x="${n(tip.bx)}" y="${boxY}" width="${tip.bw}" height="${valueY - boxY + 9}" rx="7"/>${tip.lines
+        .map((l, k) => `<text x="${n(tx)}" y="${lineY(k)}">${esc(l)}</text>`)
+        .join(
+          '',
+        )}<text class="${v === null ? 'val bad' : 'val'}" x="${n(tx)}" y="${valueY}">${esc(tip.value)}</text></g></g>`,
+    );
+  });
+  return out;
+}
+
 /** One drawing of the chart. */
 export function chartSvg(c: ChartInput, size: ChartSize): string {
   const g = SIZES[size];
@@ -302,6 +395,7 @@ export function chartSvg(c: ChartInput, size: ChartSize): string {
   // band as drawn (on a narrow drawing a short band is wider than the space between points).
   let piece: string[] = [];
   let lastX = -Infinity;
+  let lastT = -Infinity;
   const inBand = (px: number) => drawn.some(([a, b]) => px >= a && px <= b);
   const across = (p: number, q: number) => drawn.some(([a, b]) => p < b && q > a);
   const flush = () => {
@@ -319,11 +413,14 @@ export function chartSvg(c: ChartInput, size: ChartSize): string {
       flush();
       continue;
     }
-    if (piece.length && across(lastX, px)) flush();
+    // Nor across a stretch without a check (a step without one has no point).
+    if (piece.length && (across(lastX, px) || t! - lastT > c.stepMs * 1.5)) flush();
     piece.push(`${n(px)},${n(y(v!))}`);
     lastX = px;
+    lastT = t!;
   }
   flush();
+  out.push(...columns(c, size, x, y));
 
   return `<svg class="chart chart-${size}" role="img" aria-label="${esc(chartDescription(c))}" viewBox="0 0 ${g.w} ${g.h}" preserveAspectRatio="xMidYMid meet">${out.join('')}</svg>`;
 }
