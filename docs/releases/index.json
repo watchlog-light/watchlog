@@ -39,6 +39,15 @@
   ],
   "releases": [
     {
+      "version": "1.15.3",
+      "date": "2026-12-15",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Vitals takes you to each problem, and fills the screen",
+      "summary": "Next problem moves Vitals' map to the problem, readable and clear of the card, and a new button puts the map in full screen. Zooming fast no longer scrolls the page or loses the map, and a click leaves no blue outline.",
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.15.2",
       "date": "2026-12-15",
       "kind": "fix",
