@@ -6494,3 +6494,75 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     additions, no renames (ADR-126, the MCP tools' names kept).
   - **The sidebar:** Uptime is the organisation's, so it sits beside Vitals, above a cluster's
     pages (the mock had it under a cluster), with the count of monitors down.
+- Amended 2026-12-15, as built (slice 3: the status pages):
+  - **Two config values, Cloud only** (any other edition refuses them at start):
+    - `WATCHLOG_STATUS_URL`: the status host's origin, `https://status.watchlog.io` in Cloud.
+      `http` or `https`, no path, query or credentials, and a host other than
+      `WATCHLOG_PUBLIC_URL`'s. Without it there are no public routes; the settings still save,
+      with no address to open.
+    - `WATCHLOG_STATUS_ROOT_ORG`: the id of the organisation whose page is the root, `/`
+      (WatchLog's own). The root is chosen by organisation, not by slug, so no one can claim it
+      by taking a slug first, and only that organisation may use a reserved slug.
+  - **The host is recognised by its `Host` header.** The public routes carry a host constraint,
+    so they exist only on the status host. A guard on that host, before authentication, drops
+    any `Cookie` and `Authorization` header and answers 404 to every route that isn't a status
+    route, so the API and the dashboard can't be reached through it. Public pages exist only
+    with Cloud, Uptime on and `WATCHLOG_STATUS_URL` set; the live demo has the settings, read
+    only, and no public page.
+  - **Storage** (additive migration): `status_pages` (one row per organisation, the slug unique
+    across Cloud, the logo as bytes of at most 256 KB, the take-down's time, staff email and
+    reason) and `status_page_monitors` (monitor, public name, position), both under the
+    organisation's row-level security; a monitor's row goes when the monitor does.
+  - **The snapshot:** one function reads, under the organisation's row-level security, only the
+    shown monitors' ids, checkers, states and public names, and builds the day strips and
+    uptime with the monitor page's own code. A TypeBox schema with `additionalProperties: false`
+    at every level checks it before anything is rendered. Cached per organisation for 30 s,
+    keyed by slug and the settings' `updated_at`, so a saved change shows at once; requests
+    during a build share it.
+    - **States:** paused, not checked, waiting, an agent monitor without its checker and a Cloud
+      monitor while the prober is down are "No data", never Operational. The overall state is
+      the worst known one (down, then slow, then operational); "Status unknown" when none is
+      known.
+    - **Outages:** the down incidents that ended in the last 90 days, newest first, at most 20;
+      an open one is the page's headline instead.
+  - **Responses:**
+    - a Content-Security-Policy of `default-src 'none'` with scripts, styles, images and
+      fetches from the page's own origin only, and no base URL, forms or framing (the exact
+      header is in `docs/security.md`);
+    - `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Robots-Tag` when kept out
+      of search engines;
+    - `Cache-Control: public, max-age=30, stale-while-revalidate=60, stale-if-error=86400`;
+    - the CSS and script carry a hash of their content in the URL and are kept an hour;
+    - 600 requests a minute per address in the backend, under the vhost's limit;
+    - an unknown, switched-off or taken-down slug, or a suspended organisation's page, gets the
+      same plain-text 404 with `no-store`.
+  - **The page:** HTML rendered on the server with every value escaped; light or dark by the
+    visitor's `prefers-color-scheme`, from the design tokens (copied into the backend image).
+    The script shows times in the visitor's zone, re-reads `status.json` every 60 s, and once
+    the snapshot is over 5 minutes old shows "Status unknown since HH:MM. We can't reach our
+    monitoring right now." and greys the states and bars.
+  - **Logos, no native code:** uploaded as base64 in JSON. The type comes from the first bytes
+    (PNG or JPEG only) and the size from the header, before decoding: at most 4,096 pixels a
+    side and 4 million in all, so a small file can't expand into a huge image. Decoded with
+    `pngjs` and `jpeg-js` (pure JavaScript), scaled by area averaging with premultiplied alpha
+    to fit 256 × 96, and written as a new PNG with only its image chunks, so no metadata is
+    kept. The uploaded bytes are never stored. PNG only: there is no pure-JavaScript WebP
+    encoder, and a fitted PNG is a few kilobytes.
+  - **Names and slugs:** names are plain text (control and direction-changing characters
+    removed, spaces collapsed): the page's name 1–80 characters, a monitor's public name 1–60.
+    Slugs: 3–40 lowercase letters, digits and hyphens, not starting or ending with one; a
+    deny-list of the app's words and paths, and anything starting with "watchlog". A taken slug
+    is a 409 that doesn't say whose.
+  - **Plans and roles:** the WatchLog line stays on unless the plan allows removing it (Free
+    asking: 409 `plan-limit`, `limit: "status-page-line"`). Viewers read; Owners and Admins
+    change; API tokens get 403 `token-scope`.
+  - **Take-down:** on the internal admin API, with the staff header:
+    `GET /internal/admin/status-pages/:slug`, `POST …/:slug/take-down` (a reason, 1–500
+    characters) and `POST …/:slug/restore`. Kept on the page's row: the time, the staff email
+    and the reason. A taken-down page answers 404; its settings say so and point to
+    `abuse@watchlog.io`, and switching it on doesn't bring it back.
+  - **In the Cloud kit, not here:** the admin panel's switch, which finds a page by the address
+    a report names and calls these routes, and the status host's nginx vhost: the status
+    routes only, GET only, no `Cookie` or `Authorization` passed on, cached as the backend's
+    `Cache-Control` says (a page's query string never makes a new copy), 10 requests a second
+    per address with bursts of 30. The DNS change stays the owner's.

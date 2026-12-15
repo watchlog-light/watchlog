@@ -163,6 +163,15 @@ Uptime monitors check addresses users type. Two checkers run the same Go engine 
 - **The user's network, by their choice:** a monitor checked by an integrations collector (1.15.0 or later) runs from that cluster or server, so it may reach private addresses there, with no address, name or port rules. The same response limits apply. Its monitors come with the collector's config; its results go to `/ingest/v1/uptime/results` with the cluster's token, accepted only for that cluster's own monitors.
 - **Nothing more of the host:** the collector reads no Secret, ConfigMap or environment value for uptime, and needs no extra permission or capability; ping uses the same unprivileged ICMP socket.
 
+### Status pages
+
+- **Their own host** (`WATCHLOG_STATUS_URL`, Cloud only, never the dashboard's host). The public routes exist only on that host, matched by its `Host` header. On it, before authentication, any `Cookie` and `Authorization` header is dropped and every other route answers 404, so the API can't be reached through a status page. The status host sets no cookies, and the dashboard's session cookies carry no `Domain`, so browsers never send them there.
+- **Nothing to leak, by construction:** a page is built from one snapshot that reads only the shown monitors' states and public names, under the organisation's row-level security, and is checked by a schema that refuses any other field before it is rendered. Never an address, kind, error, cause, cluster, server, workload, log line, organisation id or person. The tests seed all of those and find none of them in the HTML or the JSON.
+- **The browser:** `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`; no inline script or style; `nosniff`; every value escaped; names are plain text without control or direction-changing characters.
+- **Logos:** PNG or JPEG only, recognised by their bytes; the header's size is checked before decoding (at most 4,096 pixels a side and 4 million in all, 256 KB a file); decoded in pure JavaScript and stored as a new PNG fitted to 256 × 96, without the uploaded bytes or their metadata. No SVG.
+- **Abuse:** every page links "Report this page" to `abuse@watchlog.io`. Staff take a page down by its slug on the internal admin API (the time, their email and the reason are kept); it then answers the same 404 as an unknown slug, and its owner can't switch it back on. Reserved slugs, and any starting with "watchlog", are refused.
+- **Load:** 600 requests a minute per address in the backend, a 30 s snapshot cache, and `Cache-Control: public, max-age=30, stale-while-revalidate=60, stale-if-error=86400` for the proxy in front.
+
 ## Agent tokens
 
 - Format `wl_ct_` + 256 random bits; the backend stores only SHA-256 and an 8-character prefix (ADR-025). The value is shown once.
