@@ -84,8 +84,13 @@ monitor's id and says nothing about its address. An id that isn't on the page an
   answer, the line stops and the stretch is a red band named "No answer" with its times. A
   service added more recently than the range starts where it was added: nothing is drawn
   before it existed. On a phone the chart is narrower, with fewer labels, so they stay
-  readable. Each step of the chart is a median: over 24 hours a step is a few minutes, over 30
-  days three hours.
+  readable. Point at the chart, or tap it on a phone, to read it: a line and a dot mark the
+  point, and a small box gives its time and milliseconds, or "No answer" in red.
+  - Over 24 hours each point is one check, with its own time, when the day has at most about
+    300 of them (a service checked every 5 minutes or less often, or one added since).
+  - Otherwise each point is a step's median, and the box gives the step's times and its median:
+    over 24 hours a step is a few minutes, over 7 days under an hour, over 30 days three hours.
+  - Where no check ran (the checks were paused, say), the line breaks and nothing is shown.
 - **Day by day:** the 90 days, larger, each bar titled with its date and state.
 - **Past outages:** this service's own, with their times.
 

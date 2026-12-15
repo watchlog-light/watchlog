@@ -6721,3 +6721,53 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - The monitor's id in the address: rejected, it is a database id and says which monitors
     exist; a hash of it can be matched across pages.
   - A separate JSON route per service: not needed; the per-service figures sit with the page's.
+
+## ADR-292: Read a check on a status page's chart, without a script
+
+- Date: 2026-12-15 · Status: accepted (the owner's brief for 1.15.2, 2026-12-15, with the
+  designs 14-status-service-page and 14-status-service-chart-hover). Amends ADR-291's chart:
+  what a point of the 24 hours is, and what a step without a check draws.
+- Context: The service page's chart (ADR-291) showed the shape of the response time but not one
+  number: a visitor could not read a single check. The page runs no script and its CSP allows
+  no inline style, so the usual tooltip, drawn by a script, is out.
+- Decision:
+  - **One invisible column per point,** written by the server into each of the four drawings:
+    its share of the time axis (halfway to its neighbours, at most half a step either side),
+    with a vertical line, a dot on the line and a box. The stylesheet hides them until the
+    column is pointed at (`.col:hover`). Nothing inline; the CSP doesn't change.
+  - **The box** says the check's time and its milliseconds; at a point without an answer it
+    says "No answer" in red and there is no dot. It sits right of the line, and left of it
+    where it would cross the drawing's right edge. Where a step's times don't fit on either
+    side (a phone's chart, 7 or 30 days) they take two lines, and the box covers the line.
+  - **A tap does the same on a touch screen,** two ways: a phone's browser gives the tapped
+    column the pointer's hover (the pointer cursor, set only where there is no pointer, makes
+    Safari count it as tappable), and the tap focuses the column (`tabindex="-1"`, out of the
+    tab order), which shows its box where there is no pointer (`@media (hover: none)`). Chrome
+    does both; Playwright's WebKit only the second. Not yet tried on a real iPhone. The hint
+    above the chart says "Point at the chart…" or, without a pointer, "Tap the chart…".
+  - **Over 24 hours each point is one check** when the day has at most about 300 (MAX_CHECKS):
+    a monitor checked every 5 minutes or less often, or one added since. They are read a minute
+    at a time: the last answer of each minute (`last_over_time`), its time
+    (`tlast_over_time`), and whether a check in it failed (`min_over_time`), three queries of
+    at most 1,441 steps. A minute with a failed check, or inside an outage, is "No answer".
+    More than 320 checks (an interval shortened during the day) falls back to the steps.
+  - **Otherwise each point is a step,** as in ADR-291 (at most 240, at least the interval): its
+    box gives the step's times ("Dec 14, 09:51 to 10:34") and its median ("210 ms median").
+    The 7 and 30 days are always steps, and never read raw points.
+  - **A step without a check has no point** (it was `null`, which a box would call "No
+    answer"). The line breaks where two points are more than one and a half steps apart, so it
+    still never bridges a stretch without checks.
+  - **Size:** the columns make a 24 hours page about 390 KB before compression (four drawings
+    of about 290 columns), about 41 KB gzipped; Cloudflare compresses it.
+- Consequences:
+  - The snapshot's `response` gains `perCheck`; the 24 hours of a monitor checked every 5
+    minutes is about 288 points instead of 240. The status host's cache and routes don't
+    change, and nor do the list or its JSON.
+  - Keyboard users get no box: the 300 columns are not focusable (a tab stop each would bury
+    the page's links). The chart's text description for screen readers is unchanged.
+- Alternatives considered:
+  - `:target` links per column (a tap moves the address and the history): rejected.
+  - Fewer columns on a phone's drawing: rejected, a tap would read a different point than the
+    one under the finger on a wider screen.
+  - The monitor's check times from its phase (the scheduler's hash of the id): rejected, it ties
+    the backend to the checker's schedule; the store already knows each check's time.
