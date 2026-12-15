@@ -6631,3 +6631,15 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **The API list above, as built:** the list's four figures are `summary` in
     `GET /uptime/monitors`, and the suggestions are `GET /uptime/served-by?host=&q=` (slice 2);
     no separate `summary` or `suggestions` route.
+  - **The release (1.15.0).** The prober is built, smoke-tested (its version, its offline
+    self-test, refusing to start without configuration, user 65532), published, signed and
+    verified with every release, like the agents' images: `ghcr.io/watchlog-light/prober`.
+    CI builds it on every push. The README names Uptime only once WatchLog Cloud offers it:
+    until then the GitHub page would advertise a page no one can open.
+  - **The one migration that isn't only additive** drops one NOT NULL, not two:
+    `notifications.cluster_id` already allowed NULL. Where Uptime never ran, nothing writes a
+    NULL `alert_states.cluster_id`, and the rebuilt index treats rows with a cluster as before,
+    so 1.14.1 runs unchanged on a 1.15.0 database. Where Uptime ran (the demo), 1.14.1 runs
+    too, but its Alerts list leaves Uptime's alerts out while its counts include them, and
+    nothing resolves them. So a rollback from 1.15.0 where Uptime ran first marks every open
+    alert with no `cluster_id` as resolved (`state` and `resolved_at`), with one `UPDATE`.
