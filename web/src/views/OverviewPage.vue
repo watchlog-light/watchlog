@@ -17,6 +17,7 @@ import OverviewCard from '@/components/overview/OverviewCard.vue';
 import PodsByNode from '@/components/overview/PodsByNode.vue';
 import RecentChanges from '@/components/overview/RecentChanges.vue';
 import RunningHereRow from '@/components/overview/RunningHereRow.vue';
+import SeenFromOutside from '@/components/overview/SeenFromOutside.vue';
 import RightSizingCard from '@/components/rightsizing/RightSizingCard.vue';
 import StatusStrip from '@/components/overview/StatusStrip.vue';
 import TopWorkloads from '@/components/overview/TopWorkloads.vue';
@@ -254,6 +255,12 @@ onBeforeUnmount(() => clearInterval(clock));
         </span>
       </div>
 
+      <!-- Uptime (1.15.0): the addresses served from here, when any is linked. -->
+      <SeenFromOutside
+        v-if="auth.uptime"
+        :cluster-id="page.data.value.cluster.id"
+        :kind="page.data.value.cluster.kind === 'server' ? 'server' : 'kubernetes'"
+      />
       <!-- Cloud: the first week's checklist (ADR-176), hidden once done or dismissed. -->
       <PlanStrip v-if="auth.isCloud && compact" inline />
       <FirstWeekCard v-if="auth.isCloud && !auth.demoMode && !auth.support" />

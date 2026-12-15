@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ClusterProblems } from '@watchlog/api-types';
+import type { ClusterProblems, OrgProblems } from '@watchlog/api-types';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
@@ -8,11 +8,9 @@ import { api } from '@/api/client';
 // GET /problems without causes (database reads only), again after 30 s and on every page; the
 // Problems page reads the list with causes, and its answer refreshes the count too.
 // `ALL` (1.15.0) is the Everything scope: every cluster's and fleet's problems and every down
-// monitor's (GET /problems?scope=all).
+// monitor's (GET /problems/all).
 const FRESH_MS = 30_000;
 export const ALL = 'all';
-const query = (scope: string) =>
-  scope === ALL ? 'scope=all' : `cluster=${encodeURIComponent(scope)}`;
 
 export const useProblemsStore = defineStore('problems', () => {
   const count = ref<number | null>(null);
@@ -29,15 +27,26 @@ export const useProblemsStore = defineStore('problems', () => {
   async function loadCount(scope: string, force = false): Promise<number> {
     if (!force && count.value !== null && countFor.value === scope)
       if (Date.now() - countAt < FRESH_MS) return count.value;
-    const res = await api<Pick<ClusterProblems, 'problems'>>(`/problems?${query(scope)}&causes=0`);
+    const res = await api<Pick<ClusterProblems, 'problems'>>(
+      scope === ALL
+        ? '/problems/all?causes=0'
+        : `/problems?cluster=${encodeURIComponent(scope)}&causes=0`,
+    );
     setCount(scope, res);
     return res.problems.items.length;
   }
 
   /** The list with each problem's cause, for the Problems page. */
   async function load(clusterId: string): Promise<ClusterProblems> {
-    const res = await api<ClusterProblems>(`/problems?${query(clusterId)}`);
+    const res = await api<ClusterProblems>(`/problems?cluster=${encodeURIComponent(clusterId)}`);
     setCount(clusterId, res);
+    return res;
+  }
+
+  /** The Everything scope's list, with causes. */
+  async function loadAll(): Promise<OrgProblems> {
+    const res = await api<OrgProblems>('/problems/all');
+    setCount(ALL, res);
     return res;
   }
 
@@ -47,5 +56,5 @@ export const useProblemsStore = defineStore('problems', () => {
     countAt = 0;
   }
 
-  return { count, countFor, loadCount, load, reset };
+  return { count, countFor, loadCount, load, loadAll, reset };
 });

@@ -2312,6 +2312,18 @@
       "hintDocker": "colour = container CPU vs its limit",
       "unscheduled": "Not scheduled",
       "empty": "No pods are running."
+    },
+    "seen": {
+      "title": "Seen from outside",
+      "line": {
+        "kubernetes": "1 address served from this cluster: {up} up | {n} addresses served from this cluster: {up} up",
+        "server": "1 address served from this fleet: {up} up | {n} addresses served from this fleet: {up} up"
+      },
+      "down": "{n} down",
+      "open": "Open Uptime",
+      "isDown": "Down",
+      "bars": "{name}, the last 24 hours",
+      "more": "{n} more on Uptime"
     }
   },
   "problems": {
@@ -2344,7 +2356,8 @@
     "empty": {
       "title": "Nothing is broken.",
       "kubernetes": "When something breaks in {name}, it shows here with why.",
-      "server": "When something breaks on {name}, it shows here with why."
+      "server": "When something breaks on {name}, it shows here with why.",
+      "everything": "Nothing needs you in any cluster, fleet or monitor."
     },
     "error": "Couldn't load the problems.",
     "history": {
@@ -8837,6 +8850,12 @@
       "process": "Process group",
       "container": "Container",
       "application": "Application"
+    },
+    "scope": {
+      "label": "Which monitors",
+      "here": "Served from {name}",
+      "all": "All monitors",
+      "none": "No address is served from {name} yet. Link one to something here with Served by, on its page, and it shows here first."
     }
   }
 }

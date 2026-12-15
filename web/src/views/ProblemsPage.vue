@@ -35,20 +35,33 @@ const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
 const clusters = useClustersStore();
 const store = useProblemsStore();
 
+// The Everything scope (1.15.0): every cluster's and fleet's problems and every down monitor's
+// (GET /problems/all), each row naming its cluster and opening in it.
+type Ref = { id: string; name: string; kind: 'kubernetes' | 'server' };
 const page = useLoader(async () => {
   await clusters.ensure();
+  if (clusters.everything) {
+    const all = await store.loadAll();
+    return { problems: all.problems, clusters: all.clusters as Ref[], cluster: null };
+  }
   const c = clusters.selected;
   if (!c) return null;
-  return await store.load(c.id);
+  const one = await store.load(c.id);
+  return { problems: one.problems, clusters: [one.cluster], cluster: one.cluster as Ref | null };
 });
 onMounted(() => void page.load());
-// Again when the user picks another cluster (not when the first load selects one).
+// Again when the user picks another cluster or Everything (not when the first load selects one).
 watch(
-  () => clusters.selected?.id,
-  (id, old) => {
-    if (id && old) void page.load();
+  () => [clusters.selected?.id, clusters.everything] as const,
+  ([id, all], [old, wasAll]) => {
+    if ((id && old && id !== old) || all !== wasAll) void page.load();
   },
 );
+/** The cluster a row is in: its own in Everything; a monitor linked to none is Uptime's. */
+const nameOf = (p: { clusterId?: string }) =>
+  answer.value?.cluster?.name ??
+  answer.value?.clusters.find((c) => c.id === p.clusterId)?.name ??
+  t('nav.uptime');
 const poll = usePolling(() => page.load(), 30_000);
 onMounted(poll.start);
 
@@ -129,12 +142,14 @@ const BAR: Record<ProblemGroup, string> = {
         :icon="CircleCheck"
         :title="$t('problems.empty.title')"
         :description="
-          $t(
-            answer.cluster.kind === 'server'
-              ? 'problems.empty.server'
-              : 'problems.empty.kubernetes',
-            { name: answer.cluster.name },
-          )
+          answer.cluster
+            ? $t(
+                answer.cluster.kind === 'server'
+                  ? 'problems.empty.server'
+                  : 'problems.empty.kubernetes',
+                { name: answer.cluster.name },
+              )
+            : $t('problems.empty.everything')
         "
         data-testid="problems-empty"
       />
@@ -201,7 +216,7 @@ const BAR: Record<ProblemGroup, string> = {
                 :key="r.problem.id"
                 :problem="r.problem"
                 :others="r.others"
-                :cluster-name="answer.cluster.name"
+                :cluster-name="nameOf(r.problem)"
               />
             </ul>
             <button
@@ -226,7 +241,7 @@ const BAR: Record<ProblemGroup, string> = {
         </div>
       </template>
 
-      <CauseHistory :cluster-id="answer.cluster.id" />
+      <CauseHistory v-if="answer.cluster" :cluster-id="answer.cluster.id" />
     </template>
   </div>
 </template>

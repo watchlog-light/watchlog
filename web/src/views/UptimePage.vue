@@ -15,6 +15,7 @@ import {
 } from '@lucide/vue';
 import { computed, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import UptimeBars from '@/components/uptime/UptimeBars.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -30,6 +31,7 @@ import {
   every,
   headline,
   kindWords,
+  linkedTo,
   ms,
   percent,
   responseOf,
@@ -42,6 +44,7 @@ import {
   type Words,
 } from '@/lib/uptime';
 import { useAuthStore } from '@/stores/auth';
+import { useClustersStore } from '@/stores/clusters';
 import { useUptimeStore } from '@/stores/uptime';
 
 // Uptime (ADR-290): every monitor of the organisation, the worst first. The first sentence says
@@ -70,11 +73,32 @@ const ORDER: Record<Monitor['state'], number> = {
   up: 4,
   paused: 5,
 };
-const monitors = computed(() =>
+const all = computed(() =>
   [...(page.data.value?.monitors ?? [])].sort(
     (a, b) => ORDER[a.state] - ORDER[b.state] || a.name.localeCompare(b.name),
   ),
 );
+// Inside a cluster or fleet (1.15.0): the addresses served from there (or checked from there)
+// first, with a switch to every monitor (?show=all). The figures are the organisation's, so they
+// show with all of them.
+const clusters = useClustersStore();
+const route = useRoute();
+const router = useRouter();
+const here = computed(() => (clusters.everything ? null : clusters.selected));
+const showAll = computed(() => !here.value || route.query.show === 'all');
+const linkedHere = computed(() =>
+  here.value ? all.value.filter((m) => linkedTo(m, here.value!.id)) : all.value,
+);
+const monitors = computed(() => (showAll.value ? all.value : linkedHere.value));
+function show(which: 'here' | 'all') {
+  void router.replace({ query: { ...route.query, show: which === 'all' ? 'all' : undefined } });
+}
+const segment = (on: boolean) => [
+  'inline-flex min-h-10 items-center gap-2 rounded-control border px-3.5 text-14 transition-colors max-lg:min-h-11',
+  on
+    ? 'border-text bg-text font-semibold text-bg'
+    : 'border-border-strong text-text hover:bg-surface-2',
+];
 const head = computed(() => headline(monitors.value));
 const summary = computed(() => page.data.value?.summary ?? null);
 const cut = computed(() => {
@@ -121,7 +145,7 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
         <template v-else>{{ $t('uptime.title') }}</template>
       </h1>
       <BaseButton
-        v-if="auth.canManage && monitors.length"
+        v-if="auth.canManage && all.length"
         variant="secondary"
         data-testid="uptime-add"
         @click="$router.push({ name: 'uptime-new' })"
@@ -150,8 +174,37 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
       }}
     </p>
 
+    <div
+      v-if="here && all.length"
+      role="group"
+      :aria-label="$t('uptime.scope.label')"
+      class="flex flex-wrap gap-2"
+      data-testid="uptime-scope"
+    >
+      <button
+        type="button"
+        :aria-pressed="!showAll"
+        :class="segment(!showAll)"
+        data-testid="uptime-scope-here"
+        @click="show('here')"
+      >
+        <span class="max-w-60 truncate">{{ $t('uptime.scope.here', { name: here.name }) }}</span
+        >{{ ' ' }}<span class="font-mono text-13 tabular-nums">{{ linkedHere.length }}</span>
+      </button>
+      <button
+        type="button"
+        :aria-pressed="showAll"
+        :class="segment(showAll)"
+        data-testid="uptime-scope-all"
+        @click="show('all')"
+      >
+        {{ $t('uptime.scope.all') }}
+        <span class="font-mono text-13 tabular-nums">{{ all.length }}</span>
+      </button>
+    </div>
+
     <EmptyState
-      v-if="page.loaded.value && !monitors.length"
+      v-if="page.loaded.value && !all.length"
       :icon="Globe"
       :title="$t('uptime.empty.title')"
       :description="$t('uptime.empty.description')"
@@ -159,8 +212,17 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
       :action-to="auth.canManage ? { name: 'uptime-new' } : undefined"
     />
 
+    <p
+      v-else-if="page.loaded.value && !monitors.length && here"
+      class="rounded-card border border-border bg-surface-1 px-5 py-4 text-14 text-text-muted"
+      data-testid="uptime-none-here"
+    >
+      {{ $t('uptime.scope.none', { name: here.name }) }}
+    </p>
+
     <template v-else-if="monitors.length && summary">
       <dl
+        v-if="showAll"
         class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-card border border-border bg-surface-1 px-5 py-4 md:grid-cols-4"
         data-testid="uptime-figures"
       >
