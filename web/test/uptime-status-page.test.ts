@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The status page's settings (ADR-290, slice 3): the first save (the address follows the
 // name until it is typed), the monitors shown under their public names and in order, the
-// WatchLog line only Pro may remove, the logo, a page taken down, and Viewers' read-only view.
+// WatchLog line only Pro may remove, response times on or off (ADR-291), the logo, a page taken
+// down, and Viewers' read-only view.
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -39,10 +40,11 @@ const SAVED: StatusPageSettings = {
     enabled: true,
     noindex: false,
     watchlogLine: true,
+    showResponseTimes: true,
     logo: null,
     monitors: [
-      { id: M2, publicName: 'Checkout' },
-      { id: M1, publicName: 'Shop' },
+      { id: M2, publicName: 'Checkout', publicId: 'k3v9x2qa' },
+      { id: M1, publicName: 'Shop', publicId: 'p7m2c8re' },
     ],
     takenDown: false,
   },
@@ -101,6 +103,11 @@ describe('the status page settings', () => {
     const line = wrapper.get('[data-testid="status-page-line"] input');
     expect(line.attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain('On Pro you can remove this line.');
+    // Response times are on until turned off.
+    expect(
+      (wrapper.get('[data-testid="status-page-response-times"] input').element as HTMLInputElement)
+        .checked,
+    ).toBe(true);
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     const put = calls.find((c) => c.method === 'PUT')!;
@@ -111,6 +118,7 @@ describe('the status page settings', () => {
       enabled: true,
       noindex: false,
       watchlogLine: true,
+      showResponseTimes: true,
       monitors: [
         { id: M2, publicName: 'Checkout' },
         { id: M1, publicName: 'Shop' },
@@ -155,6 +163,29 @@ describe('the status page settings', () => {
       ],
     });
     expect(wrapper.get('[data-testid="status-page-error"]').text()).toContain('is taken');
+  });
+
+  it('turns response times off, and never sends the services’ public ids', async () => {
+    const { wrapper, calls } = await mountPage(SAVED, 'owner', {
+      'PUT /api/v1/uptime/status-page': { status: 200, body: SAVED },
+    });
+    expect(wrapper.text()).toContain('Show response times');
+    await wrapper.get('[data-testid="status-page-response-times"] input').setValue(false);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    const body = calls.find((c) => c.method === 'PUT')!.body as Record<string, unknown>;
+    expect(body.showResponseTimes).toBe(false);
+    expect(JSON.stringify(body)).not.toContain('publicId');
+  });
+
+  it('reads a page saved before the setting existed as on', async () => {
+    const old: Partial<NonNullable<StatusPageSettings['page']>> = { ...SAVED.page! };
+    delete old.showResponseTimes;
+    const { wrapper } = await mountPage({ ...SAVED, page: old as StatusPageSettings['page'] });
+    expect(
+      (wrapper.get('[data-testid="status-page-response-times"] input').element as HTMLInputElement)
+        .checked,
+    ).toBe(true);
   });
 
   it('refuses to send a page without a name, a good address or public names', async () => {
@@ -238,6 +269,7 @@ describe('status page helpers', () => {
       enabled: true,
       noindex: false,
       watchlogLine: true,
+      showResponseTimes: true,
       monitors: [],
     };
     expect(statusPageProblem(ok)).toBeNull();

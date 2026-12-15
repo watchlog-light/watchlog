@@ -238,7 +238,7 @@ describe('lib/uptime', () => {
     // Added 10 minutes ago, checked every 5: the hour's chart has nothing before it, and the
     // minutes before its first check are not "no answer" (1.15.0 drew that hour red).
     const minute = 60_000;
-    const points = Array.from({ length: 60 }, (_, i) => {
+    const points = Array.from({ length: 60 }, (_, i): [number, number | null] => {
       const t = NOW - (59 - i) * minute;
       return [t, t >= NOW - 5 * minute ? 180 : null];
     });
@@ -251,10 +251,18 @@ describe('lib/uptime', () => {
     expect(c.gaps).toEqual([]);
     // A check that got no answer after its first was due is still marked.
     const later = chartOf(
-      { stepS: 60, points: points.map(([t, v]) => [t, t === NOW - 2 * minute ? null : v]) },
+      {
+        stepS: 60,
+        points: points.map(([t, v]): [number, number | null] => [
+          t,
+          t === NOW - 2 * minute ? null : v,
+        ]),
+      },
       { createdAt: NOW - 10 * minute + 30_000, intervalS: 300, pausedAt: null },
     );
-    expect(later.gaps).toEqual([{ from: (NOW - 3 * minute) / 1000, to: (NOW - 2 * minute) / 1000 }]);
+    expect(later.gaps).toEqual([
+      { from: (NOW - 3 * minute) / 1000, to: (NOW - 2 * minute) / 1000 },
+    ]);
   });
 
   it('marks nothing as no answer while a monitor is paused', () => {

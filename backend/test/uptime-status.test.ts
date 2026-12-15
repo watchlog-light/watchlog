@@ -816,7 +816,22 @@ describe('the public snapshot schema', () => {
     logo: null,
     generatedAt: 1,
     overall: { state: 'operational', since: null },
-    monitors: [{ name: 'Shop', state: 'operational', since: null, uptime90d: 1, days: ['up'] }],
+    monitors: [
+      {
+        name: 'Shop',
+        state: 'operational',
+        since: null,
+        uptime90d: 1,
+        days: ['up'],
+        id: 'k3x9p2qa',
+        checkedEveryS: 60,
+        uptime24h: 1,
+        uptime7d: 1,
+        uptime30d: 1,
+        lastOutageEndedAt: null,
+        responseMs: 120,
+      },
+    ],
     outages: [{ name: 'Shop', startedAt: 1, endedAt: 2 }],
     noindex: false,
     watchlogLine: true,
@@ -833,6 +848,14 @@ describe('the public snapshot schema', () => {
     expect(() => checkSnapshot({ ...valid, overall: { ...valid.overall, why: 'crash' } })).toThrow(
       /may not have/,
     );
+    // A service's id is its public one, never a database id.
+    expect(() =>
+      checkSnapshot({ ...valid, monitors: [{ ...valid.monitors[0], id: newId() }] }),
+    ).toThrow(/may not have/);
+    // Response times off: the field is left out.
+    const withoutMs: Record<string, unknown> = { ...valid.monitors[0]! };
+    delete withoutMs.responseMs;
+    expect(() => checkSnapshot({ ...valid, monitors: [withoutMs] })).not.toThrow();
   });
 
   it('serves the light tokens under the visitor’s preference', () => {
