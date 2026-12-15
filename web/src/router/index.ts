@@ -202,7 +202,7 @@ export const EE_NAV_ITEMS: NavItem[] = eeNav().map((n) => {
 });
 
 /** The sidebar's pages that are in both scopes: Everything's and each cluster's (1.15.0). */
-export const SHARED = new Set(['problems', 'alerts']);
+export const SHARED = new Set(['problems', 'alerts', 'settings']);
 
 /** The navigation for the selected cluster's kind. */
 export const navFor = (kind: ClusterKind | null | undefined) =>
