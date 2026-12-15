@@ -105,6 +105,7 @@ import { SettingsService } from './modules/settings/service.js';
 import type { BucketSpec } from './modules/ingest/rate-limit.js';
 import { applySeed, type Seed } from './modules/seed/seed.js';
 import { applySeedServices } from './modules/seed/services.js';
+import { applySeedUptime } from './modules/seed/uptime.js';
 import { apiTokenRoutes } from './modules/api-tokens/routes.js';
 import { registerApiTokenAuth } from './plugins/api-token.js';
 import { registerServiceIdentity } from './plugins/service-identity.js';
@@ -815,6 +816,32 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       seeding.unref();
     });
     app.addHook('onClose', async () => clearInterval(seeding));
+  }
+
+  // The seed's Uptime monitors (ADR-290, the demo's): where Uptime runs, tried on start and
+  // every minute until each one's collector has reported.
+  const seededUptime = deps.seed?.uptime;
+  if (uptime && seededUptime?.monitors.length) {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const run = async () => {
+      try {
+        const r = await applySeedUptime(
+          systemDb,
+          seededUptime,
+          (id) => collectors.notify(id),
+          app.log,
+        );
+        if (!r.pending.length) clearInterval(timer);
+      } catch (err) {
+        app.log.error({ err: (err as Error).message }, 'seed: uptime monitors not applied');
+      }
+    };
+    app.addHook('onReady', async () => {
+      timer = setInterval(() => void run(), 60_000);
+      timer.unref();
+      await run();
+    });
+    app.addHook('onClose', async () => clearInterval(timer));
   }
 
   // The seed's own-metrics section (ADR-236): tried on start and every minute until its
