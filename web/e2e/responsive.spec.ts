@@ -380,10 +380,12 @@ async function discover(api: APIRequestContext, baseURL: string | undefined): Pr
   if (alerts[0]) routes.push({ name: 'alert', path: `/alerts/${alerts[0].id}${k}`, shot: true });
   routes.push(...causeRoutes(kube, docker, k, d, alerts[0]?.id, pod!, container!));
   const only = process.env.WATCHLOG_E2E_ONLY?.split(',');
-  // The read-only demo has no rule editor to open, and its own tokens state.
-  const available = demo
-    ? routes.filter((r) => r.name !== 'rule-editor' && r.name !== 'settings-tokens-demo')
-    : routes;
+  // The read-only demo has no rule editor to open, and its own tokens state; nor the steps
+  // that open a write (adding or connecting a service, a service's rule editor, users, the
+  // signed-out password pages): the demo locks their buttons (ADR-122, ADR-140).
+  const writes =
+    /^(rule-editor|settings-tokens-demo|add-service|connect-|service-rule-editor|users-|forgot-password)/;
+  const available = demo ? routes.filter((r) => !writes.test(r.name)) : routes;
   return only ? available.filter((r) => only.includes(r.name)) : available;
 }
 
