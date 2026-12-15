@@ -8788,6 +8788,7 @@ export interface paths {
       parameters: {
         query?: {
           clusterId?: string;
+          scope?: 'clusters' | 'all';
         };
         header?: never;
         path?: never;

@@ -369,6 +369,18 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
   }
 
   /** Distinct messages sent that included each alert, and the channel types they went to. */
+  /**
+   * A cluster's own alerts and those of its linked monitors (served from it or checked from it,
+   * 1.15.0): an Uptime alert has no cluster and names its monitor (`at`: alert_states' alias).
+   */
+  function ownOrLinked(at: string, orgId: string, clusterId: string) {
+    const cluster = sql.ref(`${at}cluster_id`);
+    return sql<boolean>`(${cluster} = ${clusterId} or (${cluster} is null and ${sql.ref(`${at}labels`)}->>'monitor_id' in (
+      select m.id::text from uptime_monitors m
+      where m.org_id = ${orgId}
+        and (m.checker_cluster_id = ${clusterId} or m.served_by->>'clusterId' = ${clusterId}))))`;
+  }
+
   async function messagesOf(ids: string[]): Promise<Map<string, Messages>> {
     const out = new Map<string, Messages>();
     if (!ids.length) return out;
@@ -461,11 +473,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         if (!clusterId)
           return scope === 'all' ? sql<boolean>`true` : sql<boolean>`${cluster} is not null`;
         if (scope !== 'all') return sql<boolean>`${cluster} = ${clusterId}`;
-        // A cluster's own, and its linked monitors' (an Uptime alert names its monitor).
-        return sql<boolean>`(${cluster} = ${clusterId} or (${cluster} is null and ${sql.ref(`${at}labels`)}->>'monitor_id' in (
-          select m.id::text from uptime_monitors m
-          where m.org_id = ${orgId}
-            and (m.checker_cluster_id = ${clusterId} or m.served_by->>'clusterId' = ${clusterId}))))`;
+        return ownOrLinked(at, orgId, clusterId);
       };
       let q = alertsQuery(orgId).where(inView('s.'));
       if (ruleId) q = q.where('s.rule_id', '=', ruleId);
@@ -593,14 +601,26 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
       schema: {
         summary: "The alerts page's banner: open alerts, quiet ones, messages sent and opened",
         tags: ['alerts'],
-        querystring: Type.Object({ clusterId: Type.Optional(Type.String({ format: 'uuid' })) }),
+        querystring: Type.Object({
+          clusterId: Type.Optional(Type.String({ format: 'uuid' })),
+          /** With `clusterId`: its linked monitors' alerts and messages too, as GET /alerts. */
+          scope: Type.Optional(Type.Union([Type.Literal('clusters'), Type.Literal('all')])),
+        }),
         response: { 200: AlertSummarySchema, ...Errors },
       },
     },
     async (request) => {
       const orgId = request.user!.org.id;
-      const { clusterId } = request.query;
+      const { clusterId, scope } = request.query;
+      const linked = !!clusterId && scope === 'all';
       const since = new Date(Date.now() - 7 * 86_400_000);
+      // A message about a cluster, or with `scope=all` about one of its linked monitors.
+      const aboutCluster = (id: string) =>
+        linked
+          ? sql<boolean>`(n.cluster_id = ${id} or (n.cluster_id is null and exists (
+              select 1 from notification_alerts na join alert_states s on s.id = na.alert_state_id
+              where na.notification_id = n.id and ${ownOrLinked('s.', orgId, id)})))`
+          : sql<boolean>`n.cluster_id = ${id}`;
       let open = db
         .selectFrom('alert_states')
         .select([
@@ -611,7 +631,10 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         ])
         .where('org_id', '=', orgId)
         .where('state', '=', 'firing');
-      if (clusterId) open = open.where('cluster_id', '=', clusterId);
+      if (clusterId)
+        open = open.where(
+          linked ? ownOrLinked('', orgId, clusterId) : sql<boolean>`cluster_id = ${clusterId}`,
+        );
       let sent = db
         .selectFrom('notifications as n')
         .innerJoin('alert_channels as ch', 'ch.id', 'n.channel_id')
@@ -623,7 +646,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         .where('n.status', '=', 'sent')
         .where('n.kind', 'not in', ['test', 'summary'])
         .where('n.created_at', '>=', since);
-      if (clusterId) sent = sent.where('n.cluster_id', '=', clusterId);
+      if (clusterId) sent = sent.where(aboutCluster(clusterId));
       let opened = db
         .selectFrom('alert_activity as a')
         .innerJoin('notifications as n', 'n.id', 'a.notification_id')
@@ -631,7 +654,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
         .where('a.org_id', '=', orgId)
         .where('a.kind', '=', 'opened_from_message')
         .where('n.created_at', '>=', since);
-      if (clusterId) opened = opened.where('n.cluster_id', '=', clusterId);
+      if (clusterId) opened = opened.where(aboutCluster(clusterId));
       const [o, m, op, ch] = await Promise.all([
         open.executeTakeFirstOrThrow(),
         sent.executeTakeFirstOrThrow(),
