@@ -173,6 +173,13 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /:slug/logo': cloud,
   'GET /status.css': cloud,
   'GET /status.js': cloud,
+  // A service's page (ADR-291), the status host only: its cross-org test is in
+  // cross-org.test.ts ("A's service id never opens under B's slug"); the icons are files.
+  'GET /:slug/:service': cloud,
+  'GET /favicon-operational.svg': cloud,
+  'GET /favicon-slow.svg': cloud,
+  'GET /favicon-down.svg': cloud,
+  'GET /favicon-unknown.svg': cloud,
   // Plan & billing's actions (ADR-178), through the billing service; the org is the
   // session's, never a parameter. Owner-only writes: B's Owner reaches B's billing only.
   'GET /api/v1/plan/billing': cloud,

@@ -1285,6 +1285,37 @@ describe('status pages (ADR-290, slice 3)', () => {
     expect((await onStatus('/zzbeta-status/status.json')).body).not.toContain('stolen');
   });
 
+  it("A's service id never opens under B's slug, nor B's under A's (ADR-291)", async () => {
+    const idOf = async (slug: string) =>
+      (
+        JSON.parse((await onStatus(`/${slug}/status.json`)).body) as {
+          monitors: { id: string }[];
+        }
+      ).monitors[0]!.id;
+    const a = await idOf('zzalpha-status');
+    const b = await idOf('zzbeta-status');
+    expect(a).toMatch(/^[a-z0-9]{8}$/);
+    expect((await onStatus(`/zzalpha-status/${a}`)).statusCode).toBe(200);
+    const own = await onStatus(`/zzbeta-status/${b}`);
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain('zzbeta-shop');
+    expect(leaks(own.body)).toEqual([]);
+    // The made-up address's 404, word for word, for every other org's id or database id.
+    const made = await onStatus('/zz-no-such-page');
+    expect(made.statusCode).toBe(404);
+    for (const url of [
+      `/zzbeta-status/${a}`,
+      `/zzalpha-status/${b}`,
+      `/zzbeta-status/${A.monitorId}`,
+      `/zzalpha-status/${B.monitorId}`,
+    ]) {
+      const r = await onStatus(url);
+      expect(r.statusCode, url).toBe(404);
+      expect(r.body, url).toBe(made.body);
+      expect(r.headers['cache-control'], url).toBe(made.headers['cache-control']);
+    }
+  });
+
   it("the database won't put another org's monitor on a page, under RLS or not", async () => {
     await expect(
       withOrg(B.orgId, () =>

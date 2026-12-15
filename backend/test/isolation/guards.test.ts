@@ -89,6 +89,8 @@ const SYSTEM_DB: Record<string, string> = {
     "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
   'modules/uptime/alerts.ts':
     "Uptime's alerts: whether the Cloud prober is cut off (its gaps are the installation's, no org's rows)",
+  'modules/uptime/status-page.ts':
+    "a status page's address and the root page's service ids are one namespace across orgs (ADR-291): slugs and the root org's public ids only",
   'modules/uptime/status-public.ts':
     "the status host: a slug names its page before any org is known; the page's data is then read under that org only (status-snapshot.ts)",
   'modules/uptime/status-snapshot.ts':
@@ -118,6 +120,8 @@ const AUTHORISED_SCOPE: Record<string, string> = {
   'modules/uptime/jobs.ts': "the worker's hourly summaries, each org's own uptime series",
   'modules/uptime/served-by.ts':
     "the picker's search in the org's own server fleets, read under RLS",
+  'modules/uptime/status-snapshot.ts':
+    "a status page's response times: the page's own org's series, its monitors read under withOrg first (ADR-291)",
 };
 
 function sources(dir: string): string[] {
