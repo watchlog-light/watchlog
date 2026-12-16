@@ -5,6 +5,7 @@
 // one script, both files: times are written in UTC and the script shows them in the visitor's
 // zone. A service's own page has the stylesheet only, no script at all: its times stay in
 // UTC and say so, and its chart is SVG drawn here (status-chart.ts).
+import { dayBars, dayRow } from './day-row.js';
 import { CHART_SIZES, chartSvg, day, hhmm, type ChartInput } from './status-chart.js';
 import type { PublicService, PublicSnapshot, PublicState } from './status-snapshot.js';
 
@@ -161,17 +162,10 @@ export interface PageUrls {
 /** The whole page. */
 export function renderStatusPage(s: PublicSnapshot, urls: PageUrls): string {
   const h = hero(s);
-  const from90 = s.generatedAt - 90 * 86_400_000;
   const monitors = s.monitors
     .map((m) => {
-      // A bar is the 24 hours ending at its right edge, titled with the day it ends on.
-      const width = (s.generatedAt - from90) / Math.max(1, m.days.length);
-      const bars = m.days
-        .map(
-          (d, i) =>
-            `<li class="${d}" title="${utcDate(from90 + (i + 1) * width - 1)}: ${BAR_WORD[d]}"></li>`,
-        )
-        .join('');
+      // Drawn as a measurement's report draws its own (day-row.ts, ADR-298).
+      const bars = dayBars(m.days, s.generatedAt, BAR_WORD);
       const ms = m.responseMs === undefined || m.responseMs === null ? null : `${m.responseMs} ms`;
       // The whole row is one link to the service's page; its name says what the row shows.
       const name = [
@@ -355,15 +349,6 @@ export function renderServicePage(v: PublicService, urls: ServiceUrls): string {
   const sv = v.service;
   const p = v.page;
   const h = serviceHero(v);
-  const from90 = v.generatedAt - 90 * 86_400_000;
-  // A bar is the 24 hours ending at its right edge, titled with the day it ends on.
-  const width = (v.generatedAt - from90) / Math.max(1, sv.days.length);
-  const bars = sv.days
-    .map(
-      (d, i) =>
-        `<li class="${d}" title="${utcDate(from90 + (i + 1) * width - 1)}: ${BAR_WORD[d]}"></li>`,
-    )
-    .join('');
   const today = (ms: number) =>
     Math.floor(ms / 86_400_000) === Math.floor(v.generatedAt / 86_400_000);
   const outages = sv.outages
@@ -401,8 +386,7 @@ ${
 </section>
 ${v.response ? `${responseSection(v, urls)}\n` : ''}<section class="panel" aria-labelledby="days">
 <div class="panel-head"><h2 id="days">Day by day</h2><span>last 90 days</span></div>
-<ol class="bars bars-big" role="img" aria-label="${esc(sv.name)}, the last 90 days: ${daysWords(sv.days)}">${bars}</ol>
-<div class="bars-ends"><span>90 days ago</span><span>Today</span></div>
+${dayRow({ days: sv.days, to: v.generatedAt, words: BAR_WORD, label: `${esc(sv.name)}, the last 90 days: ${daysWords(sv.days)}` })}
 </section>
 <section class="panel" aria-labelledby="outages">
 <div class="panel-head"><h2 id="outages">Past outages</h2><span>last 90 days</span></div>
