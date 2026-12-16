@@ -39,6 +39,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.3",
+      "date": "2026-12-16",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A measurement report's headline says since when",
+      "summary": "A measurement report's headline gives the day and time measuring started until it covers 30 days, then says \"in the last 30 days\". It no longer counts 11 days above a row measured for 12."
+    },
+    {
       "version": "1.16.2",
       "date": "2026-12-16",
       "kind": "fix",
