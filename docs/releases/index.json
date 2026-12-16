@@ -39,6 +39,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.2",
+      "date": "2026-12-16",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A measurement report's days read like a status page's",
+      "summary": "A measurement report's \"Day by day\" now reads like a status page's, from the same code: the last 30 days with today on the right, the days before the measurement began in grey, and how many days are measured so far."
+    },
+    {
       "version": "1.16.1",
       "date": "2026-12-16",
       "kind": "fix",
