@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Docker's official images (node, golang, caddy, postgres, redis) come from Docker's own
+  # Docker's official images (node, golang, caddy, postgres, redis, busybox) come from Docker's own
   # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
   # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
   # site's local build does; the Dockerfiles stay as they are.
@@ -117,7 +117,7 @@ jobs:
           docker run --rm --user 0:0 --cap-drop ALL --cap-add BPF --cap-add PERFMON \
             --read-only --tmpfs /tmp --security-opt no-new-privileges \
             -e WATCHLOG_EBPF_TEST=1 -e WATCHLOG_DNS_TEST_NAME=github.com \
-            -v /tmp/ebpf.test:/ebpf.test:ro busybox:latest /ebpf.test -test.v -test.count=1
+            -v /tmp/ebpf.test:/ebpf.test:ro public.ecr.aws/docker/library/busybox:latest /ebpf.test -test.v -test.count=1
       - name: eBPF objects are up to date (ADR-100)
         working-directory: .
         run: |
