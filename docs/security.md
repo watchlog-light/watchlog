@@ -172,6 +172,12 @@ Uptime monitors check addresses users type. Two checkers run the same Go engine 
 - **Abuse:** every page links "Report this page" to `abuse@watchlog.io`. Staff take a page down by its slug on the internal admin API (the time, their email and the reason are kept); it then answers the same 404 as an unknown slug, and its owner can't switch it back on. Reserved slugs, and any starting with "watchlog", are refused.
 - **Load:** 600 requests a minute per address in the backend, a 30 s snapshot cache, and `Cache-Control: public, max-age=30, stale-while-revalidate=60, stale-if-error=86400` for the proxy in front.
 
+### Measurements (1.16.0, ADR-296)
+
+- **The report** is on the dashboard's host at `/measurement/<token>`: a token of 192 random bits, stored only as its SHA-256 and, sealed with the secret key, for staff's "Copy link". A wrong, malformed or ended token answers the same plain 404 as any other path there. Before authentication any `Cookie` and `Authorization` header is dropped; the report sets no cookie, has no script, carries the status pages' Content-Security-Policy, `X-Robots-Tag: noindex, nofollow, noarchive`, the robots meta tag, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and is limited to 600 requests a minute per address. It never shows the contact staff wrote down.
+- **The claim:** a domain is proven by a TXT record looked up at public resolvers (never the server's own) or by a link, valid 30 minutes and once, sent to an address at the same registrable domain; public email services and public suffixes are refused. The proof is bound to one measurement and expires after 24 hours. Completing needs an Owner or Admin with a verified email, and happens once, under a row lock. Every step is rate-limited per address and per measurement.
+- **Data:** the five tables have Row-Level Security on and no policy, so only the owner's connection reads them; the contact's details are deleted when a measurement ends or is claimed, and an ended measurement's checks are deleted from both storage tiers.
+
 ## Agent tokens
 
 - Format `wl_ct_` + 256 random bits; the backend stores only SHA-256 and an 8-character prefix (ADR-025). The value is shown once.

@@ -6921,3 +6921,115 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the CLA reads as final. This is a careful reading, not legal advice; a lawyer
   can still review it later, and a change after someone has signed needs a new version number
   in `CLA.md`.
+
+## ADR-296: Measurements: a company's public address, a private report, and a claim
+
+- Date: 2026-12-16 · Status: accepted (the owner's brief for 1.16.0, 2026-12-16, with the
+  designs claim/1–3, and two changes the same day: only the company and the address are
+  required; the report never compares the promise with the address as if they were one thing).
+  WatchLog Cloud only, a staff tool. Uses ADR-290's monitors, prober and status pages unchanged.
+- Context: Many companies promise their customers an uptime and have no page that shows it.
+  Staff want to measure such a company's public address for a few weeks, show one person there
+  what was measured, privately, and let them make it their own status page. The risk is
+  publishing something under a company's name that it never agreed to, or bothering people.
+  So the rules are the system's, not staff's good will.
+- Decision:
+  - **A measurement is an ordinary Uptime monitor** of a system organisation ("WatchLog
+    measurements", Pro set by staff, so its checks are kept 30 days), checked every 5 minutes by
+    the Cloud prober with every Cloud target rule (internal addresses, blocked ports, the
+    per-host limit). It counts against no customer's plan. At most `WATCHLOG_MEASUREMENTS_MAX`
+    (default 50) measure at once; above it, staff get 409.
+  - **Only the company and the address are required.** The promise (a percentage from 90 to
+    under 100), the page where they say it and one contact (name, role, work email) are
+    optional. The contact is shown only in the admin, never on the report, and is deleted when
+    the measurement ends or is claimed.
+  - **One address per company and one measurement per registrable domain, ever**
+    (`measurement_domains`, by the public suffix list): a domain is on the measuring, done or
+    never-again list and stays there. A domain whose owner used the opt-out on
+    `/uptime-checks/` (`uptime_blocked_hosts`) can't be measured, and a running measurement of
+    one is stopped by the worker's job.
+  - **WatchLog sends the contact nothing.** Staff write one email themselves. "Copy link" and
+    "Mark as sent" are always there; the table marks rows under 14 days "Early", a label and
+    not a lock. "Mark as sent" happens once; after it the domain can't be measured or marked
+    again.
+  - **45 days after "Mark as sent"** an unclaimed measurement ends: the monitor stops, its
+    checks (both VictoriaMetrics tiers), history, incidents, alerts, the report and the
+    contact's details are deleted; the domain stays on the done list. "Stop" from either side
+    ends it at once the same way and puts the domain on the never-again list.
+  - **Audit:** every staff action is in the product's `measurement_events` (who, what, when; no
+    contact details) and in the admin panel's own audit log, as are views of the list (they
+    show contacts).
+  - **The report** is at `https://<dashboard>/measurement/<token>` (`cloud.watchlog.io` in
+    Cloud). The token is 192 random bits (base64url, 32 characters), stored as its SHA-256
+    and, for "Copy link", sealed with the secret key; a wrong, malformed or ended token, and
+    any other path under `/measurement/`, answers the status host's plain 404.
+    - **Why that host and path:** the report must not sit beside pages companies publish
+      themselves (the status host), whose vhost forwards only the status routes, and changing
+      it would need the server's nginx. The dashboard's vhost sends every path to the web
+      container, whose Caddy hands `/measurement/*` to the backend (the same way as `/api/*`).
+      `/measurement` is no app route, no Caddy or nginx path and not under the status host;
+      status-page slugs live on the status host only, so `RESERVED_SLUGS` needs no change.
+    - **Never indexed or listed:** `X-Robots-Tag: noindex, nofollow, noarchive` and the robots
+      meta tag, in no sitemap, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. No
+      cookies are read or set (a guard drops `Cookie` and `Authorization` before
+      authentication), no script, the status pages' CSP and their 600 requests a minute per
+      address. The support link is a plain mailto behind `email_off`, so Cloudflare adds no
+      script.
+    - **What it says:** a banner that can't be turned off (an independent measurement by
+      WatchLog, not an official page of the company, private); the period and the number of
+      checks it covers (the last 30 days at most, rolling, while it runs); the headline
+      "<address> answered N% of our checks in the last D days."; the measured number first,
+      never coloured by the promise; with a promise, the promise as context ("to your customers,
+      for your service, on <page>") and the line "You promise your customers 99.9% for your
+      service. We measured your public address, <host>, which isn't the same thing."; the
+      minutes without an answer, never "99.9% allows 43" (under 7 days, with a promise, a note
+      that it is too short to compare with a monthly promise yet); day bars; the stretches with
+      no answer and their times; the response time, drawn by the server (the service page's
+      chart). Without a promise there is no promise and no context line.
+    - **"How we measured, and where it can be wrong"**, as the product does it: a GET of the
+      address, every 5 minutes, from one place (`WATCHLOG_PROBER_PLACE`; unset, "One place"),
+      a status from 200 to 399 within 10 seconds, up to 3 redirects, a check without an answer
+      tried again 30 s later and two in a row starting a stretch, every check counted once,
+      checks from a moment our checker's own network failed not counted. "One place can be
+      wrong" stays.
+    - **The call to action** leads with the gap: customers who are promised uptime have no page
+      to check, and this one is ready. The links at the bottom: "Stop measuring this address"
+      (no account, one confirmation on the claim page), "Something here is wrong" (the support
+      address) and `/uptime-checks/`; once sent, the date it is deleted if nobody claims it.
+  - **The claim** (`/claim/<token>` in the dashboard, `/api/v1/claims/:token…`):
+    - _Prove the domain_, one of: a TXT record at `_watchlog.<domain>` with the value made for
+      that measurement, looked up at 1.1.1.1, 8.8.8.8 and 9.9.9.9 (never the server's own
+      resolver), the page saying honestly whether it was missing, different or unanswered; or
+      one link, valid 30 minutes and once, sent to an address at the same registrable domain.
+      Other domains, public email services and public suffixes are refused. Limits: per
+      address 5 to 10 calls a minute a route; per measurement 30 lookups and 5 emails an hour,
+      3 a day to one address.
+    - A proof is a random code bound to that one measurement, valid 24 hours: proving one
+      domain gives nothing on another. The page keeps it in the browser while the visitor
+      signs up or signs in (sign-up and sign-in come back to the page; Turnstile and email
+      verification are unchanged).
+    - _Make it yours_ (an Owner or Admin with a verified email): the monitor with its history
+      moves into their organisation (its incidents, gaps, hours and certificate; its checks are
+      copied into their scope, and a Free organisation keeps what its tier keeps), and a status
+      page is created for it, private until they publish it (an existing unpublished page gets
+      it added; a published one is left as it is). Our own measurement stops at that moment.
+      At the plan's monitor limit the page says so (409 `plan-limit`, `limit: "monitors"`). The
+      page then puts the person's own email channel on the monitor. A claim completes once.
+  - **Kubernetes and Servers (ADR-124):** not applicable. A measurement checks a public address
+    from WatchLog Cloud's prober; it involves no cluster, fleet or agent on either side.
+- Consequences: one migration, purely additive (five new tables, Row-Level Security on with no
+  policy: only the owner's connection reads them). New public routes (`/measurement/*`, six
+  claim routes) and six internal admin routes, in the isolation suite's classification. A
+  1.15.x backend after a rollback ignores the tables; the web image's Caddy rule is in the same
+  release. The admin panel (Cloud's private kit) gets the Measurements section. Tests: the rules
+  (one per domain, the 45 days, never-again, the opt-out, the under-7-days wording, a
+  measurement with only the two required fields), access and isolation of every new route, and
+  the claim (wrong domain, other-domain email, public email service, expired link, second claim);
+  the report through Cloudflare is checked once after the release.
+- Alternatives:
+  - The report on the status host: rejected, that host is for pages companies publish, and its
+    vhost would need sudo.
+  - A lock before 14 days: replaced by the "Early" label (the owner decides when to send).
+  - WatchLog emailing the contact: rejected; one email, written by a person.
+  - Comparing the promise with the measured number ("below your promise"): rejected (second
+    change). A promise is about the service sold, not the public address measured.
