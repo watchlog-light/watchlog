@@ -7036,8 +7036,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 
 ## ADR-297: A measurement report's day row is always 30 days, filled from its first day
 
-- Date: 2026-12-16 · Status: accepted (the owner's brief for 1.16.1, 2026-12-16). Refines the
-  "day bars" of ADR-296's private report.
+- Date: 2026-12-16 · Status: superseded by ADR-298 (2026-12-16; was accepted: the owner's
+  brief for 1.16.1). Refines the "day bars" of ADR-296's private report.
 - Context: the report drew one bar per day measured and stretched them over the full width.
   On the first day (4 checks in the owner's test) the whole row was one green bar, which
   reads like a month of answers.
@@ -7061,3 +7061,30 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Alternatives: 24-hour days counted from the start (rejected: a bar's date would then cover
   two dates, and the stretches are listed by date); the status pages' layout, newest on the
   right (rejected by the owner: the row should grow toward the right as the days go by).
+
+## ADR-298: A measurement report's day row reads like the status pages', from the same code
+
+- Date: 2026-12-16 · Status: accepted (the owner's brief for 1.16.2, 2026-12-16). Supersedes
+  ADR-297, whose direction was the owner's instruction and wrong: the report filled from the
+  left while the status pages put today on the right.
+- Decision:
+  - **The same direction as the status pages:** 30 bars, today the rightmost, older days to its
+    left, the days before the measurement began the neutral grey on the left ("not monitored
+    yet"). A bar is the 24 hours that end at its right edge, titled with the date it ends on,
+    as on a status page.
+  - **The same code draws both:** `uptime/day-row.ts` (`dayBars`, `dayRow`) renders the bars
+    of a status page's list, a status page's service and a report; the bars come from
+    `strip`, as before. Each page keeps its own words in the titles (a report says
+    "answered", "a stretch with no answer"; a status page "no problems", "down") and the
+    report its own spacing (`m-bars`). A test fails if either page builds its own bars again.
+  - **The labels:** "last 30 days" on the right of the heading; under the row the service
+    page's two small labels, "30 days ago" and "Today"; under them "Measured for 1 day so far."
+    (the days since it began, the one under way included), with "No stretch with no answer so
+    far." when there was none.
+  - **Dropped from ADR-297:** the first day's checks in its bar's title (the header still
+    gives the checks, and the extra VictoriaMetrics query goes) and "day N of 30". Kept: a
+    report with no check back yet has no green bar (`unchecked`, grey).
+- Consequences: no change to the data, the API or the migrations; the status pages' HTML is
+  the same as before (same bars, same titles, same labels).
+- Alternatives: keep the report's own drawing and only reverse it (rejected by the owner: the
+  two would drift apart again).
