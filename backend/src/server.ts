@@ -123,6 +123,7 @@ if (cloud && app.entitlements) {
       settings: () => internalSettings.alerting(),
       logLevel: config.logLevel,
       ownCalls: () => ({ calls: app.ownIngestStats.snapshot(), shedding: pressure.shedding() }),
+      measurements: app.measurements,
     });
     internal = built;
     app.addHook('onClose', () => built.close());

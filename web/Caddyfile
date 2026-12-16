@@ -65,6 +65,14 @@
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
+	# A measurement's private report (ADR-296), Cloud only: the backend renders it with the
+	# status pages' strict policy and headers (no cookies, no script, noindex). Never the
+	# dashboard's HTML or its headers; elsewhere the backend answers 404.
+	handle /measurement/* {
+		reverse_proxy {$WATCHLOG_BACKEND:backend:4080} {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
 	handle /ingest/* {
 		request_body {
 			max_size 8MB

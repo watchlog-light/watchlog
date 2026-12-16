@@ -65,6 +65,10 @@ export const CLOUD_ONLY_PATHS = [
   '/api/v1/uptime/status-page/logo',
   '/ingest/v1/uptime/work',
   '/ingest/v1/uptime/results',
+  // Measurements (ADR-296): the claim page's API and the private report.
+  '/api/v1/claims/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  '/measurement/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  '/internal/admin/measurements',
 ] as const;
 
 /** True for a route that answers 404 in Cloud. */

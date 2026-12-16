@@ -33,6 +33,8 @@ import { signupAdminRoutes } from '../signup-invites/admin-routes.js';
 import { limitsForPlanChange } from '../entitlements/plans.js';
 import { adminUserRoutes } from './admin-users.js';
 import { adminStatusPageRoutes } from './admin-status-pages.js';
+import { adminMeasurementRoutes } from './admin-measurements.js';
+import type { MeasurementsService } from '../measurements/service.js';
 import { rememberNulls, withNulls } from './nulls.js';
 import { audit } from '../users/service.js';
 import { EntitlementView, entitlementView, UsageView } from './views.js';
@@ -59,6 +61,8 @@ export interface AdminDeps {
   now?: () => number;
   /** WATCHLOG_STAFF_EMAILS: the only addresses X-WatchLog-Staff may name (SR-5); unset: any. */
   staffEmails?: string[];
+  /** Measurements (ADR-296): where Uptime runs in Cloud; none: their routes answer 404. */
+  measurements?: MeasurementsService | null;
 }
 
 const Iso = Type.String({ format: 'date-time' });
@@ -834,6 +838,10 @@ export const adminRoutes: FastifyPluginAsyncTypebox<AdminDeps> = async (app, dep
   // ---------------------------------------------------------------- status pages (ADR-290)
 
   adminStatusPageRoutes(app, { systemDb, now });
+
+  // ---------------------------------------------------------------- measurements (ADR-296)
+
+  if (deps.measurements) adminMeasurementRoutes(app, { measurements: deps.measurements });
 
   // ---------------------------------------------------------------- invite waves (ADR-173)
 

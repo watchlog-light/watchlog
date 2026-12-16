@@ -156,6 +156,69 @@ export class VictoriaClient {
     await deleteMatchingIn(this.baseUrl, match);
   }
 
+  /**
+   * One cluster's series with these labels, in [start, end] (unix seconds), as JSON lines:
+   * Measurements (ADR-296) copy one monitor's checks into the org that claims it. The
+   * cluster label is the scope's (extra_label), whatever `labels` says.
+   */
+  async exportMatching(
+    scope: ClusterScope,
+    labels: Record<string, string>,
+    start: number,
+    end: number,
+  ): Promise<string[]> {
+    single(scope);
+    const url = this.url('/api/v1/export', scope, {
+      'match[]': selectorOf(scope, labels),
+      start: String(start),
+      end: String(end),
+    });
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS) });
+    } catch (err) {
+      throw new VictoriaError(`VictoriaMetrics unreachable: ${(err as Error).message}`, 0);
+    }
+    if (!res.ok) {
+      const text = (await res.text()).slice(0, 300);
+      throw new VictoriaError(`VictoriaMetrics export failed: ${res.status} ${text}`, res.status);
+    }
+    return (await res.text()).split('\n').filter((l) => l.trim());
+  }
+
+  /**
+   * Deletes one cluster's series with these labels (delete_series, scoped by extra_label):
+   * a measurement's monitor when the measurement ends or is claimed (ADR-296).
+   */
+  async deleteMatching(scope: ClusterScope, labels: Record<string, string>): Promise<void> {
+    await this.deleteMatchingScoped(this.baseUrl, scope, labels);
+  }
+
+  protected async deleteMatchingScoped(
+    base: string,
+    scope: ClusterScope,
+    labels: Record<string, string>,
+  ): Promise<void> {
+    single(scope);
+    const u = new URL('/api/v1/admin/tsdb/delete_series', base);
+    u.searchParams.set('match[]', selectorOf(scope, labels));
+    u.searchParams.set('extra_label', `cluster_id=${scope.clusterId}`);
+    let res: Response;
+    try {
+      res = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS) });
+    } catch (err) {
+      throw new VictoriaError(`VictoriaMetrics unreachable: ${(err as Error).message}`, 0);
+    }
+    if (!res.ok) {
+      const text = (await res.text()).slice(0, 300);
+      throw new VictoriaError(
+        `VictoriaMetrics delete_series failed: ${res.status} ${text}`,
+        res.status,
+      );
+    }
+    await res.body?.cancel();
+  }
+
   protected async deleteIn(base: string, scope: ClusterScope, now: number): Promise<number> {
     single(scope);
     const match = `{cluster_id="${scope.clusterId}"}`;
@@ -188,6 +251,21 @@ export class VictoriaClient {
     await ask('/api/v1/admin/tsdb/delete_series', { 'match[]': match }, 'POST');
     return Array.isArray(body.data) ? body.data.length : 0;
   }
+}
+
+const LABEL = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const LABEL_VALUE = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+/** A selector of the scope's cluster and these labels; refuses anything but plain values. */
+function selectorOf(scope: ClusterScope, labels: Record<string, string>): string {
+  const parts = [`cluster_id="${scope.clusterId}"`];
+  for (const [k, v] of Object.entries(labels)) {
+    if (!LABEL.test(k) || k === 'cluster_id' || !LABEL_VALUE.test(v)) {
+      throw new Error(`not a plain label: ${k}`);
+    }
+    parts.push(`${k}="${v}"`);
+  }
+  return `{${parts.join(',')}}`;
 }
 
 /** Exports and deletions read or remove a whole cluster's series: minutes, not seconds. */

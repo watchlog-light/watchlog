@@ -1,0 +1,266 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * A measurement's private report (ADR-296), served after the design tokens and the status
+ * pages' own rules (status.css), which it reuses for its panels, day bars and chart. Colours
+ * come only from the tokens' variables. No web fonts, no inline styles.
+ */
+.m-wrap {
+  gap: 20px;
+}
+.m-banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+.m-banner-icon {
+  display: flex;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+.m-banner-title {
+  font-weight: 600;
+}
+.m-banner p + p {
+  color: var(--text-muted);
+}
+.m-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.m-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+.m-name {
+  font-weight: 700;
+  font-size: 17px;
+}
+.m-period {
+  color: var(--text-muted);
+}
+.m-result {
+  padding: 26px 28px;
+}
+.m-result h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.m-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 28px;
+  padding-top: 22px;
+}
+.m-num {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.m-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.m-value {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+/* The promise is context, about the service they sell: never set against what we measured,
+   and no figure is ever red (red marks only the stretches with no answer). */
+.m-value.m-context {
+  color: var(--text-muted);
+}
+.m-context-line {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.m-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.m-note {
+  padding-top: 6px;
+  font-size: 15px;
+}
+.m-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.m-head span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.m-bars {
+  gap: 4px;
+  height: 40px;
+  margin-top: 0;
+}
+.m-bars li {
+  min-width: 3px;
+  border-radius: 3px;
+}
+.m-stretches {
+  padding-top: 18px;
+}
+.m-stretches li {
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.m-stretches .date {
+  width: 64px;
+}
+.m-stretches li > span + span {
+  flex: 1 1 320px;
+  color: var(--text-muted);
+}
+.m-how {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.m-how-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.m-how-item {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.m-how-item .m-label {
+  font-size: 12px;
+}
+.m-how-text {
+  color: var(--text-muted);
+}
+.m-caveat {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--text-muted);
+}
+.m-caveat svg {
+  flex: none;
+  margin-top: 2px;
+}
+.m-claim {
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  border-radius: 12px;
+  padding: 24px 28px;
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.m-claim-text {
+  flex: 1 1 380px;
+}
+.m-claim h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.m-claim p {
+  color: var(--text-muted);
+  font-size: 15px;
+  padding-top: 4px;
+}
+.m-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.m-cta:hover {
+  background: var(--primary-hover);
+}
+.m-links {
+  display: flex;
+  gap: 8px 22px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.m-links a:hover {
+  color: var(--text);
+}
+.m-deletes {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+@media (max-width: 560px) {
+  .m-result,
+  .m-claim {
+    padding: 18px 16px;
+  }
+  .m-result h1 {
+    font-size: 22px;
+  }
+  .m-value {
+    font-size: 32px;
+  }
+  .m-bars {
+    gap: 2px;
+  }
+  .m-bars li {
+    min-width: 2px;
+  }
+  .m-claim-text {
+    flex-basis: 100%;
+  }
+  .m-cta {
+    width: 100%;
+  }
+  .m-stretches li {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .m-stretches li > span + span {
+    flex-basis: auto;
+  }
+}
+/* Touch screens: every link is at least 44 × 44 px to tap. */
+@media (max-width: 1023px) {
+  .m-links a,
+  .m-num a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

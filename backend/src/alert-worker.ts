@@ -40,6 +40,7 @@ import { watchedQueries } from './modules/own-metrics/watched.js';
 import { setExtraQueries } from './modules/anomaly/keys.js';
 import { AlertWorker } from './modules/alerts/worker.js';
 import { runUptimeJobs, UPTIME_JOBS_EVERY_MS } from './modules/uptime/jobs.js';
+import { MeasurementsService } from './modules/measurements/service.js';
 import { UPTIME_RULES, useUptimeWhy } from './modules/uptime/alerts.js';
 import { runApiTokenJobs, TOKEN_JOBS_EVERY_MS } from './modules/api-tokens/jobs.js';
 import { EntitlementsService } from './modules/entitlements/service.js';
@@ -348,6 +349,27 @@ const worker = new AlertWorker({
                 },
                 now,
               ),
+          },
+        ]
+      : []),
+    // Measurements (ADR-296), Cloud with Uptime: an unclaimed one ends 45 days after it was
+    // sent, and one whose domain used the opt-out stops.
+    ...(cloud && uptimeOn(config)
+      ? [
+          {
+            name: 'measurements',
+            everyMs: UPTIME_JOBS_EVERY_MS,
+            run: (now: number) =>
+              new MeasurementsService({
+                systemDb,
+                victoria,
+                entitlements,
+                engine: null,
+                rules: null,
+                secretKey: config.secretKey,
+                publicUrl: async () => null,
+                log,
+              }).runJobs(now),
           },
         ]
       : []),

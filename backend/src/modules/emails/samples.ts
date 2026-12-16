@@ -15,6 +15,7 @@ import { lifecycleEmail, type LifecycleKind } from '../lifecycle/texts.js';
 import {
   existingAccountEmail,
   inviteEmail,
+  measurementClaimEmail,
   mfaLockedEmail,
   resetEmail,
   verifyEmail,
@@ -248,6 +249,15 @@ export function samples(): Sample[] {
       from: 'wrong 2FA codes (Cloud)',
       edition: 'cloud',
       spec: mfaLockedEmail({ site: SAMPLE_SITE, until: new Date('2026-11-19T14:32:00Z') }),
+    },
+    {
+      name: 'measurement-claim',
+      from: 'The claim page of a measurement, “An email at the domain” (Cloud)',
+      edition: 'cloud',
+      spec: measurementClaimEmail({
+        domain: 'northwind.example',
+        link: `${SAMPLE_SITE}/claim/sample-token?code=sample-code`,
+      }),
     },
     {
       name: 'reset-password',

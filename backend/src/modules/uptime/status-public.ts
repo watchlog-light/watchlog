@@ -60,7 +60,8 @@ const hostOf = (raw: string | string[] | undefined) =>
 const hostConstraint = (host: string) =>
   new RegExp(`^${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 
-function notFound(reply: FastifyReply): FastifyReply {
+/** The status host's plain 404; a measurement's report answers the same one (ADR-296). */
+export function notFound(reply: FastifyReply): FastifyReply {
   return reply
     .code(404)
     .header('content-type', 'text/plain; charset=utf-8')
@@ -88,7 +89,7 @@ export function registerStatusHostGuard(app: FastifyInstance, statusHost: string
 }
 
 /** The page's files: the tokens (dark, light when the visitor asks) then its own rules. */
-function loadAssets(): { css: string; js: string; favicons: Record<PublicState, string> } {
+export function loadAssets(): { css: string; js: string; favicons: Record<PublicState, string> } {
   const read = (candidates: URL[]) => {
     const found = candidates.find((u) => existsSync(u));
     if (!found) throw new Error(`status page asset missing: ${candidates[0]!.pathname}`);

@@ -21,6 +21,7 @@ import { usageReport } from '../entitlements/usage.js';
 import type { FunnelRecorder } from '../funnel/recorder.js';
 import type { AlertingSettings } from '../settings/service.js';
 import { adminRoutes } from './admin.js';
+import type { MeasurementsService } from '../measurements/service.js';
 import { EntitlementView, entitlementView, Limit, PlanLiteral, UsageView } from './views.js';
 import { rememberNulls, withNulls } from './nulls.js';
 import type { OwnCallCounts } from '../ingest/own-stats.js';
@@ -38,6 +39,8 @@ export interface InternalAppDeps {
    * setting them aside now (1.0.3): the staff's view of the limits on sending.
    */
   ownCalls?: () => { calls: OwnCallCounts; shedding: string | null };
+  /** Measurements (ADR-296): the API process's, where Uptime runs in Cloud. */
+  measurements?: MeasurementsService | null;
   /** Test hooks. */
   logStream?: { write(line: string): void };
   onRoute?: (route: RouteOptions) => void;
@@ -321,6 +324,7 @@ export async function buildInternalApp(
     settings: deps.settings,
     now: deps.now,
     staffEmails: cfg.staffEmails,
+    measurements: deps.measurements ?? null,
   });
 
   return app;

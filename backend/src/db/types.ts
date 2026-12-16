@@ -24,6 +24,8 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export type Numeric = ColumnType<string, number | string, number | string>;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface AgentInstances {
@@ -563,6 +565,71 @@ export interface McpCalls {
   status: string;
   token_id: string;
   tool: string;
+}
+
+export interface MeasurementClaimSteps {
+  code_hash: Buffer | null;
+  created_at: Generated<Timestamp>;
+  email_hash: Buffer | null;
+  expires_at: Timestamp | null;
+  found: boolean | null;
+  id: string;
+  kind: string;
+  measurement_id: string;
+  method: string | null;
+  used_at: Timestamp | null;
+}
+
+export interface MeasurementDomains {
+  created_at: Generated<Timestamp>;
+  domain: string;
+  list: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface MeasurementEvents {
+  action: string;
+  actor: string;
+  at: Generated<Timestamp>;
+  detail: string | null;
+  id: string;
+  measurement_id: string;
+}
+
+export interface Measurements {
+  claimed_org_id: string | null;
+  company: string;
+  company_key: string;
+  contact_email: string | null;
+  contact_name: string | null;
+  contact_role: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  domain: string;
+  end_reason: string | null;
+  ended_at: Timestamp | null;
+  final_checks: number | null;
+  final_days: number | null;
+  final_measured: Numeric | null;
+  host: string;
+  id: string;
+  monitor_id: string | null;
+  promise_url: string | null;
+  promised: Numeric | null;
+  sent_at: Timestamp | null;
+  started_at: Timestamp;
+  state: string;
+  target: string;
+  token_hash: Buffer | null;
+  token_sealed: string | null;
+  txt_value: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface MeasurementSystem {
+  created_at: Generated<Timestamp>;
+  id: Generated<boolean>;
+  system_org_id: string;
 }
 
 export interface Memberships {
@@ -1301,6 +1368,11 @@ export interface DB {
   lifecycle_emails: LifecycleEmails;
   k8s_events: K8sEvents;
   mcp_calls: McpCalls;
+  measurement_claim_steps: MeasurementClaimSteps;
+  measurement_domains: MeasurementDomains;
+  measurement_events: MeasurementEvents;
+  measurement_system: MeasurementSystem;
+  measurements: Measurements;
   module_secret_columns: ModuleSecretColumns;
   memberships: Memberships;
   node_sightings: NodeSightings;

@@ -163,3 +163,28 @@ export function inviteEmail(p: {
     },
   };
 }
+
+/**
+ * The one link that proves an address at a measured domain (ADR-296): typed on the claim page
+ * by whoever opened the private report. Valid for 30 minutes; it only proves the domain, and
+ * claims nothing by itself.
+ */
+export function measurementClaimEmail(p: { domain: string; link: string }): EmailSpec {
+  return {
+    kind: 'account',
+    subject: `Confirm that ${p.domain} is yours`,
+    preheader: 'Press the button within 30 minutes to prove the domain on WatchLog.',
+    title: `Confirm that ${p.domain} is yours`,
+    intro: [
+      `Someone, maybe you, typed this address on WatchLog's page to claim the status page for ${p.domain}. Press the button to prove the domain is yours; then you can make the page your own.`,
+    ],
+    button: { label: `Confirm ${p.domain}`, url: p.link },
+    note: [
+      'The button works for 30 minutes, once.',
+      'If it wasn’t you, ignore this email: nothing happens and nothing is shared.',
+    ],
+    footer: {
+      why: `You got this because this address was typed on WatchLog's claim page for ${p.domain}. WatchLog sends it nothing else.`,
+    },
+  };
+}

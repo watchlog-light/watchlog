@@ -100,6 +100,27 @@ export class TieredVictoriaClient extends VictoriaQueryClient {
     return out;
   }
 
+  /** Both tiers: an old tier may still hold some of the series (ADR-296's copy). */
+  override async exportMatching(
+    scope: ClusterScope,
+    labels: Record<string, string>,
+    start: number,
+    end: number,
+  ): Promise<string[]> {
+    const out: string[] = [];
+    for (const tier of ['30d', '3d'] as const) {
+      out.push(...(await this.tiers[tier].exportMatching(scope, labels, start, end)));
+    }
+    return out;
+  }
+
+  /** Deletes the matching series in both tiers (ADR-296). */
+  override async deleteMatching(scope: ClusterScope, labels: Record<string, string>) {
+    for (const tier of ['3d', '30d'] as const) {
+      await this.tiers[tier].deleteMatching(scope, labels);
+    }
+  }
+
   /** Deletes the cluster's series in both tiers (ADR-181). */
   override async deleteSeries(scope: ClusterScope, now = Date.now()) {
     const out: Record<string, number> = {};

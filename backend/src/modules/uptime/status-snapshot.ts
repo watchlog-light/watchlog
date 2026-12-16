@@ -521,12 +521,13 @@ async function checksOf(
  * step's median (at most 240 steps, at least its interval). One quantile query gives the
  * range's median, fastest and slowest. The span starts where the monitor does when it is newer
  * than the range. A failed check, a step with one, or one inside an outage is null: the line
- * stops there. A step without a check has no point.
+ * stops there. A step without a check has no point. A measurement's private report draws
+ * its chart with it too (measurements/report.ts).
  */
-async function responseOf(
-  deps: SnapshotDeps,
+export async function responseOf(
+  deps: Pick<SnapshotDeps, 'victoria'>,
   orgId: string,
-  r: ShownRow,
+  r: Pick<ShownRow, 'id' | 'interval_s' | 'created_at'>,
   down: readonly Span[],
   range: RangeName,
   t: number,

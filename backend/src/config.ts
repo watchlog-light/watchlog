@@ -214,6 +214,17 @@ export interface UptimeConfig {
    * status host's root (WatchLog's own). Only it may use a reserved word as its slug.
    */
   statusRootOrg?: string;
+  /**
+   * WATCHLOG_PROBER_PLACE, Cloud only: where the Cloud prober checks from, in words (a
+   * country, "Germany"), for a measurement's report (ADR-296). Unset: the report says "One
+   * place" without naming it.
+   */
+  proberPlace?: string;
+  /**
+   * WATCHLOG_MEASUREMENTS_MAX, Cloud only: how many measurements may run at once (measuring
+   * or sent); staff are refused above it (ADR-296). 50 when unset.
+   */
+  measurementsMax?: number;
 }
 
 export interface OAuthClient {
@@ -532,6 +543,16 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
   } catch (err) {
     throw new Error(`Invalid WATCHLOG_UPTIME_DENY: ${(err as Error).message}`, { cause: err });
   }
+  const proberPlace = env.WATCHLOG_PROBER_PLACE?.trim() || undefined;
+  if (proberPlace && !/^[\p{L}\p{N} ,.'()-]{1,60}$/u.test(proberPlace)) {
+    throw new Error('WATCHLOG_PROBER_PLACE must be a place in words, at most 60 characters');
+  }
+  const measurementsMax = env.WATCHLOG_MEASUREMENTS_MAX?.trim()
+    ? Number(env.WATCHLOG_MEASUREMENTS_MAX.trim())
+    : 50;
+  if (!Number.isInteger(measurementsMax) || measurementsMax < 0 || measurementsMax > 1000) {
+    throw new Error('WATCHLOG_MEASUREMENTS_MAX must be a whole number from 0 to 1000');
+  }
   const statusUrl = parseStatusUrl(env.WATCHLOG_STATUS_URL, env.WATCHLOG_PUBLIC_URL);
   const statusRootOrg = env.WATCHLOG_STATUS_ROOT_ORG?.trim() || undefined;
   if (
@@ -662,6 +683,8 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       deny: uptimeDeny,
       ...(statusUrl ? { statusUrl } : {}),
       ...(statusRootOrg ? { statusRootOrg: statusRootOrg.toLowerCase() } : {}),
+      ...(proberPlace ? { proberPlace } : {}),
+      measurementsMax,
     },
     license:
       edition === 'cloud'

@@ -83,6 +83,11 @@ import {
   statusHostOf,
   statusPublicRoutes,
 } from './modules/uptime/status-public.js';
+import { MeasurementsService } from './modules/measurements/service.js';
+import { ClaimService, type TxtLookup } from './modules/measurements/claim.js';
+import { claimRoutes } from './modules/measurements/routes.js';
+import { measurementReportRoutes, registerReportGuard } from './modules/measurements/public.js';
+import { baseUrl as publicBaseUrl } from './modules/users/service.js';
 import { StatusSnapshots } from './modules/uptime/status-snapshot.js';
 import { ownAddresses, type CloudRules } from './modules/uptime/target.js';
 import { serverRoutes } from './modules/servers/routes.js';
@@ -197,6 +202,8 @@ export interface AppDeps {
   eeModules?: EeBackendModule[];
   /** Test hook: how client ID metadata documents are fetched (ADR-274). */
   cimd?: CimdFetcher;
+  /** Test hook: the public resolvers a measurement's claim asks for its TXT record (ADR-296). */
+  txtLookup?: TxtLookup;
 }
 
 declare module 'fastify' {
@@ -207,6 +214,8 @@ declare module 'fastify' {
     license: LicenseService;
     /** Cloud: the nodes ingest saw, for the bill (SR-8); null in Community. */
     nodeSightings: NodeSightings | null;
+    /** Cloud with Uptime: measurements (ADR-296), shared with the internal API's app. */
+    measurements: MeasurementsService | null;
   }
 }
 
@@ -239,6 +248,8 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       ? statusHostOf(config.uptime.statusUrl)
       : null;
   if (statusHost) registerStatusHostGuard(app, statusHost);
+  // A measurement's private report (ADR-296) never reads or sets a cookie: dropped first.
+  if (config.edition === 'cloud' && uptimeOn(config)) registerReportGuard(app);
   registerCommunityOnlyGuard(app, config.edition);
   const systemDb = deps.systemDb ?? deps.db;
   app.decorate('systemDb', systemDb);
@@ -488,6 +499,26 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
               .executeTakeFirst()),
         }
       : null;
+  // Measurements (ADR-296): Cloud with Uptime; their monitors are the system org's, checked
+  // by this process's engine under the same Cloud rules.
+  const measurements =
+    config.edition === 'cloud' && uptime && entitlements
+      ? new MeasurementsService({
+          systemDb,
+          victoria,
+          entitlements,
+          engine: uptime,
+          rules: uptimeRules,
+          secretKey: config.secretKey,
+          ...(config.uptime.measurementsMax !== undefined
+            ? { max: config.uptime.measurementsMax }
+            : {}),
+          publicUrl: () => publicBaseUrl(settings),
+          log: app.log,
+          ...(deps.now ? { now: deps.now } : {}),
+        })
+      : null;
+  app.decorate('measurements', measurements);
   // One answer cache for GET /causes and the likelyCause fields (ADR-155).
   const causes = deps.causes ?? new CausesService();
   // Right-sizing (ADR-168): the use over the window, kept an hour per cluster.
@@ -661,6 +692,23 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         if (config.edition === 'cloud') {
           await registerCloudOnly(api, config.edition, uptimeRoutes, uptimeOpts);
           await registerCloudOnly(api, config.edition, statusPageRoutes, statusOpts);
+          // A measurement's claim (ADR-296): proving the domain, stopping, making it yours.
+          if (measurements) {
+            await registerCloudOnly(api, config.edition, claimRoutes, {
+              claims: new ClaimService({
+                systemDb,
+                measurements,
+                victoria,
+                entitlements,
+                settings,
+                edition: config.edition,
+                ...(deps.txtLookup ? { lookup: deps.txtLookup } : {}),
+                ...(deps.now ? { now: deps.now } : {}),
+              }),
+              measurements,
+              settings,
+            });
+          }
         } else {
           await api.register(uptimeRoutes, uptimeOpts);
           await api.register(statusPageRoutes, statusOpts);
@@ -754,6 +802,17 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       signupUrl: config.publicUrl
         ? `${config.publicUrl.replace(/\/+$/, '')}/signup`
         : 'https://watchlog.io/',
+    });
+  }
+  // A measurement's private report (ADR-296): on the dashboard's host, `/measurement/<token>`.
+  if (measurements) {
+    await registerCloudOnly(app, config.edition, measurementReportRoutes, {
+      systemDb,
+      victoria,
+      measurements,
+      place: config.uptime.proberPlace ?? null,
+      supportEmail: config.accounts.supportEmail,
+      ...(deps.now ? { now: deps.now } : {}),
     });
   }
   // Every edition: the server install script with this install's address (ADR-209).
