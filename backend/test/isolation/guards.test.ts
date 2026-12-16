@@ -97,6 +97,14 @@ const SYSTEM_DB: Record<string, string> = {
     "a status page's snapshot: every org row under withOrg; the owner's connection only for the prober's gaps (the installation's)",
   'modules/internal/admin-status-pages.ts':
     "the Cloud admin's take-down switch (staff): any org's status page, found by its slug",
+  'modules/measurements/service.ts':
+    "measurements (ADR-296): staff's, across orgs; their monitors are the system org's, no customer's",
+  'modules/measurements/report.ts':
+    "a measurement's private report: the system org's monitor history, found by the report's token",
+  'modules/measurements/public.ts':
+    "the private report's route: a token names its measurement before any org is known (report.ts)",
+  'modules/measurements/claim.ts':
+    "a claim moves the system org's monitor into the claimer's org (their session's), once, with a proof of its domain",
 };
 
 const AUTHORISED_SCOPE: Record<string, string> = {
@@ -122,6 +130,10 @@ const AUTHORISED_SCOPE: Record<string, string> = {
     "the picker's search in the org's own server fleets, read under RLS",
   'modules/uptime/status-snapshot.ts':
     "a status page's response times: the page's own org's series, its monitors read under withOrg first (ADR-291)",
+  'modules/measurements/service.ts':
+    "measurements (ADR-296): the system org's own uptime series, its monitors' checks and their deletion",
+  'modules/measurements/claim.ts':
+    "a claim copies the system org's monitor's checks into the claimer's org (their session's), then deletes ours",
 };
 
 function sources(dir: string): string[] {

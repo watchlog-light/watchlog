@@ -64,6 +64,7 @@ export async function createTestContext(
       | 'eeModules'
       | 'cimd'
       | 'resolve'
+      | 'txtLookup'
     >
   > = {},
 ): Promise<TestContext> {

@@ -35,6 +35,8 @@ beforeAll(async () => {
     {
       systemDb: w.owner,
       entitlements: w.app.entitlements!,
+      // Measurements (ADR-296): the API's own, as server.ts hands it over.
+      measurements: w.app.measurements,
       logLevel: 'silent',
       onRoute: (r) => {
         for (const m of [r.method].flat()) if (m !== 'HEAD') internalRoutes.push(`${m} ${r.url}`);

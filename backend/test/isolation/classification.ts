@@ -180,6 +180,21 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /favicon-slow.svg': cloud,
   'GET /favicon-down.svg': cloud,
   'GET /favicon-unknown.svg': cloud,
+  // Measurements (ADR-296): the claim page's API, by the private report's token (no org of
+  // the caller's until "complete", which moves the system org's monitor into the caller's);
+  // their isolation and access tests are in measurements-access.test.ts.
+  'GET /api/v1/claims/:token': cloud,
+  'POST /api/v1/claims/:token/dns': cloud,
+  'POST /api/v1/claims/:token/email': cloud,
+  'POST /api/v1/claims/:token/email/confirm': cloud,
+  'POST /api/v1/claims/:token/stop': cloud,
+  'POST /api/v1/claims/:token/complete': cloud,
+  // The private report, by its token, and its stylesheet; anything else under it is the
+  // same 404 (measurements-access.test.ts).
+  'GET /measurement': cloud,
+  'GET /measurement/:token': cloud,
+  'GET /measurement/report.css': cloud,
+  'GET /measurement/*': cloud,
   // Plan & billing's actions (ADR-178), through the billing service; the org is the
   // session's, never a parameter. Owner-only writes: B's Owner reaches B's billing only.
   'GET /api/v1/plan/billing': cloud,
@@ -634,4 +649,11 @@ export const INTERNAL_ROUTES = [
   'GET /internal/admin/status-pages/:slug',
   'POST /internal/admin/status-pages/:slug/take-down',
   'POST /internal/admin/status-pages/:slug/restore',
+  // Measurements (ADR-296): staff start, list, mark as sent, stop and link one.
+  'GET /internal/admin/measurements',
+  'POST /internal/admin/measurements',
+  'GET /internal/admin/measurements/:id',
+  'POST /internal/admin/measurements/:id/sent',
+  'POST /internal/admin/measurements/:id/stop',
+  'POST /internal/admin/measurements/:id/link',
 ] as const;

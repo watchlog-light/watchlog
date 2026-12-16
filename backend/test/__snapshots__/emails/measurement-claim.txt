@@ -1,0 +1,20 @@
+Subject: Confirm that northwind.example is yours
+
+Confirm that northwind.example is yours
+
+Someone, maybe you, typed this address on WatchLog's page to claim the
+status page for northwind.example. Press the button to prove the domain
+is yours; then you can make the page your own.
+
+Confirm northwind.example:
+https://cloud.watchlog.example/claim/sample-token?code=sample-code
+
+The button works for 30 minutes, once.
+
+If it wasn’t you, ignore this email: nothing happens and nothing is
+shared.
+
+-- 
+You got this because this address was typed on WatchLog's claim page for
+northwind.example. WatchLog sends it nothing else.
+WatchLog Cloud · https://watchlog.io
