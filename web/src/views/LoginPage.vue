@@ -257,7 +257,9 @@ onMounted(() => {
       <p v-if="auth.isCloud" class="text-center text-13 text-text-muted">
         {{ $t('cloud.signin.noAccount') }}
         <RouterLink
-          :to="{ name: 'signup' }"
+          :to="
+            redirectTo ? { name: 'signup', query: { redirect: redirectTo } } : { name: 'signup' }
+          "
           class="inline-flex items-center text-link hover:text-primary-hover max-lg:min-h-11"
           data-testid="to-signup"
           >{{ $t('cloud.signin.signUp') }}</RouterLink

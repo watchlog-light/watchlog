@@ -297,6 +297,14 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/AcceptInvitePage.vue'),
     meta: { titleKey: 'invite.title', public: true, anyone: true },
   },
+  // Claiming a measurement (ADR-296): the private report's "Claim this page" and "Stop
+  // measuring this address". Opens signed out, and signed in to finish the claim.
+  {
+    name: 'claim',
+    path: '/claim/:token',
+    component: () => import('@/views/ClaimPage.vue'),
+    meta: { titleKey: 'claim.title', public: true, anyone: true, cloud: true, uptime: true },
+  },
   {
     name: 'reset-password',
     path: '/reset/:token',

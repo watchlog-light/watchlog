@@ -14,7 +14,6 @@ import {
 import type {
   AlertChannelList,
   CreateClusterResponse,
-  CreatedAlertChannel,
   IssueTokenResponse,
 } from '@watchlog/api-types';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -23,6 +22,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { api, ApiError, hasProblemType, ProblemType } from '@/api/client';
 import { funnel } from '@/api/cloud';
 import { useProOffer } from '@/composables/useProOffer';
+import { emailChannelFor } from '@/lib/email-channel';
 import AddChannelForm from '@/components/channels/AddChannelForm.vue';
 import ResendVerification from '@/components/cloud/ResendVerification.vue';
 import VerifyCode from '@/components/cloud/VerifyCode.vue';
@@ -406,30 +406,8 @@ const startError = ref<string>();
 
 /** The account's own email channel: one already to its address, else a new one. */
 async function emailChannel(): Promise<string | null> {
-  const email = auth.account?.email ?? auth.user?.email;
-  if (!email) return null;
-  try {
-    const list = (await api<AlertChannelList>('/alert-channels')).channels;
-    const mine = list.find(
-      (c) =>
-        c.type === 'email' &&
-        c.config.recipients?.some((r) => r.toLowerCase() === email.toLowerCase()),
-    );
-    if (mine) return mine.id;
-    const made = await api<CreatedAlertChannel>('/alert-channels', {
-      method: 'POST',
-      body: {
-        type: 'email',
-        name: t('channels.types.email'),
-        settings: { recipients: [email] },
-        useForAllRules: list.length === 0,
-      },
-    });
-    return made.channel.id;
-  } catch {
-    // The monitor still starts; its page and Settings › Alerts add a channel.
-    return null;
-  }
+  // The monitor still starts without one; its page and Settings › Alerts add a channel.
+  return emailChannelFor(auth.account?.email ?? auth.user?.email, t('channels.types.email'));
 }
 
 async function startChecking() {

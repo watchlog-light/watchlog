@@ -47,6 +47,14 @@ const closed = computed(
     (inviteState.value === 'none' || inviteState.value === 'invalid'),
 );
 const min = computed(() => auth.cloud?.passwordMinLength ?? 10);
+/** Where to go once signed up (a claim page, ADR-296): a path of this site only. */
+const redirectTo = computed(() => {
+  const r = route.query.redirect;
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : undefined;
+});
+const signInTo = computed(() =>
+  redirectTo.value ? { name: 'login', query: { redirect: redirectTo.value } } : { name: 'login' },
+);
 const siteKey = computed(() => auth.cloud?.turnstileSiteKey ?? null);
 
 const email = ref('');
@@ -130,8 +138,9 @@ async function submit() {
     try {
       const { user } = await api<UserEnvelope>('/me');
       await auth.signedIn(user);
-      // Straight to "Add your first cluster" (SPEC §10.1, ADR-176).
-      await router.replace({ name: 'onboarding' });
+      // Straight to "Add your first cluster" (SPEC §10.1, ADR-176), or back to the page
+      // that sent here.
+      await router.replace(redirectTo.value ?? { name: 'onboarding' });
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) throw err;
       checkEmail.value = true;
@@ -162,7 +171,7 @@ async function submit() {
   <div class="flex min-h-screen flex-col bg-bg text-text">
     <header class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 md:px-8 md:py-5">
       <RouterLink
-        :to="{ name: 'login' }"
+        :to="signInTo"
         class="flex items-center gap-2.5 max-lg:min-h-11 text-16 font-semibold tracking-tight text-text"
       >
         <img :src="logoUrl" alt="" class="size-8" />{{ $t('app.name') }}
@@ -170,7 +179,7 @@ async function submit() {
       <p class="text-14 text-text-muted">
         {{ $t('cloud.signup.haveAccount') }}
         <RouterLink
-          :to="{ name: 'login' }"
+          :to="signInTo"
           class="inline-flex items-center text-link hover:text-primary-hover max-lg:min-h-11"
           data-testid="to-signin"
           >{{ $t('cloud.signup.signIn') }}</RouterLink
@@ -194,7 +203,7 @@ async function submit() {
             {{ $t('cloud.signup.checkIntro', { email: email.trim() }) }}
           </p>
           <RouterLink
-            :to="{ name: 'login' }"
+            :to="signInTo"
             class="inline-flex h-11 items-center justify-center rounded-control border border-border-strong text-14 font-semibold text-text hover:bg-surface-2"
             >{{ $t('cloud.signup.signIn') }}</RouterLink
           >
@@ -256,7 +265,7 @@ async function submit() {
               {{ $t('cloud.signup.invitedNote', { date: invitedUntil }) }}
             </p>
           </div>
-          <ProviderButtons :invite="inviteOk ? inviteCode : undefined" />
+          <ProviderButtons :invite="inviteOk ? inviteCode : undefined" :next="redirectTo" />
           <form
             class="flex flex-col gap-4.5"
             novalidate

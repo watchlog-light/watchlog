@@ -8918,5 +8918,103 @@
         "publicName": "Give every shown monitor a public name."
       }
     }
+  },
+  "claim": {
+    "title": "Claim your status page",
+    "heading": "Claim the status page for {domain}",
+    "intro": "First show us the domain is yours. Nobody else can take this page.",
+    "loading": "Loading the page…",
+    "steps": {
+      "label": "Steps",
+      "prove": "Prove the domain is yours",
+      "account": "Create your account",
+      "publish": "Publish when you're ready",
+      "done": "done",
+      "current": "current step"
+    },
+    "tabs": {
+      "label": "How to prove it",
+      "dns": "A DNS record",
+      "email": "An email at the domain"
+    },
+    "dns": {
+      "intro": "Add this TXT record at your DNS provider. You can remove it once the page is yours.",
+      "type": "Type",
+      "name": "Name",
+      "value": "Value",
+      "copyName": "Copy the name",
+      "copyValue": "Copy the value",
+      "check": "Check the record",
+      "checking": "Looking it up at public resolvers…",
+      "missing": "Not found yet. DNS can take a few minutes; checked {ago}.",
+      "other": "There is a TXT record there, but not this value: check it was copied whole. Checked {ago}.",
+      "noAnswer": "The public resolvers didn't answer, so we can't tell yet. Try again in a minute.",
+      "noAccess": "No DNS access? Use an email instead: we send one link to an address at {domain} that you choose, such as admin{'@'} or your own. Addresses at other domains don't count."
+    },
+    "ago": {
+      "now": "just now",
+      "seconds": "{n} seconds ago",
+      "minutes": "a minute ago | {n} minutes ago"
+    },
+    "email": {
+      "intro": "We send one link to an address at {domain} that you choose, such as admin{'@'} or your own. It works once, for 30 minutes. Addresses at other domains don't count.",
+      "label": "Your address at {domain}",
+      "send": "Send the link",
+      "sent": "We sent a link to {email}. Open it in this browser within 30 minutes.",
+      "again": "Send to another address",
+      "confirming": "Checking the link…",
+      "useDns": "Can't get mail there? Add the DNS record instead."
+    },
+    "proven": "{domain} is yours: the proof is kept in this browser for 24 hours.",
+    "account": {
+      "intro": "Now create a free account, or sign in to the one you have. You come back here after.",
+      "signup": "Create an account",
+      "signin": "Sign in"
+    },
+    "complete": {
+      "intro": "The monitor on {domain} and its history move into {org}, with a status page for it that stays private until you publish it.",
+      "as": "Signed in as {email}.",
+      "submit": "Claim this page",
+      "viewer": "Only an Owner or Admin of {org} can claim it. Ask one of them, or sign in with another account.",
+      "verify": "Confirm your email address first: enter the code from the email we sent you, or open its link. Then claim this page.",
+      "openUptime": "Open Uptime"
+    },
+    "done": {
+      "title": "It's yours",
+      "intro": "The monitor on {domain} and its history are in {org} now. Our own measurement of it has stopped.",
+      "created": "Its status page, {slug}, stays private until you publish it.",
+      "added": "We added it to your status page, {slug}, which stays private until you publish it.",
+      "kept": "Your status page, {slug}, is published, so we left it as it is: add the monitor to it when you want.",
+      "alerts": "When it stops answering, an email goes to {email}.",
+      "noAlerts": "Add an alert channel in Settings › Alerts to hear when it stops answering.",
+      "openPage": "Open the status page",
+      "openMonitor": "Open the monitor"
+    },
+    "stop": {
+      "title": "Stop measuring {domain}?",
+      "intro": "We stop checking it at once, delete what we measured and this page, and never measure {domain} again. This can't be undone.",
+      "submit": "Stop measuring",
+      "back": "Back",
+      "doneTitle": "We stopped",
+      "doneIntro": "We no longer measure {domain}, and never will again. What we measured is deleted."
+    },
+    "aside": {
+      "title": "What becomes yours",
+      "monitor": "The monitor on {domain} with its history | The monitor on {domain} with its day of history | The monitor on {domain} with its {n} days of history",
+      "page": "A status page that stays private until you publish it",
+      "alerts": "Alerts by email when it stops answering",
+      "more": "{n} more monitor on the free plan, checked every 5 minutes | {n} more monitors on the free plan, checked every 5 minutes",
+      "free": "Free, no card. Our own measurement of your address stops the moment you claim it.",
+      "stop": "Not interested? Stop measuring this address"
+    },
+    "gone": {
+      "title": "This page isn't here",
+      "intro": "The link is wrong, or the measurement ended: it was claimed, stopped or deleted.",
+      "home": "Go to WatchLog"
+    },
+    "errors": {
+      "rateLimited": "Too many tries. Wait a minute and try again.",
+      "unreachable": "WatchLog can't be reached right now. Try again in a moment."
+    }
   }
 }
