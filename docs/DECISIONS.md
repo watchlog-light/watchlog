@@ -7033,3 +7033,30 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - WatchLog emailing the contact: rejected; one email, written by a person.
   - Comparing the promise with the measured number ("below your promise"): rejected (second
     change). A promise is about the service sold, not the public address measured.
+
+## ADR-297: A measurement report's day row is always 30 days, filled from its first day
+
+- Date: 2026-12-16 · Status: accepted (the owner's brief for 1.16.1, 2026-12-16). Refines the
+  "day bars" of ADR-296's private report.
+- Context: the report drew one bar per day measured and stretched them over the full width.
+  On the first day (4 checks in the owner's test) the whole row was one green bar, which
+  reads like a month of answers.
+- Decision:
+  - **Always 30 slots of equal width**, one UTC date each (the titles and the stretches with
+    no answer are by date), starting on the date measuring started and filling from the left.
+    The dates still to come are the status pages' neutral grey (`none`), titled "<date>: not
+    monitored yet".
+  - **The first day is a slot like any other**; it starts when measuring did, so its title
+    says how many checks it holds ("Dec 16, the first day, 4 checks: answered"). A first day
+    with no checks yet is grey, "no checks yet", never green.
+  - **The label says "day N of 30"**, N the dates measured so far, today included. After the
+    30th date the row is the last 30 dates, today on the right, and the label "last 30 days".
+  - **A claimed monitor's own pages don't share this code.** Its status page and its page in
+    the dashboard draw 90 days, the newest on the right, with the days before the monitor
+    existed already grey ("not monitored yet"); they stay as they are.
+- Consequences: one more VictoriaMetrics query per report view from the second day to the
+  30th (the first day's checks); none on the first day (the report's own count) or after the
+  30th. No change to the data, the API or the migrations.
+- Alternatives: 24-hour days counted from the start (rejected: a bar's date would then cover
+  two dates, and the stretches are listed by date); the status pages' layout, newest on the
+  right (rejected by the owner: the row should grow toward the right as the days go by).
