@@ -13,3 +13,4 @@
 - [ ] No colour literals or untranslated strings in `web/src`
 - [ ] If the agent's access changed: `docs/security.md` updated
 - [ ] Upgrades need no manual steps (`deploy/test/helm/upgrade-test.sh` passes for chart changes)
+- [ ] I have signed the [CLA](https://github.com/watchlog-light/watchlog/blob/main/CLA.md) (the bot will ask on your first pull request)

@@ -6845,3 +6845,41 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     cell's name or nucleus would leave the view, which the brief rules out.
   - Teleporting every dialog into the full screen panel: only the problem drawer opens from the
     map; the target is a provide/inject any other one can use.
+
+## ADR-294: Outside contributions need a signed CLA, checked by CLA Assistant Lite
+
+- Date: 2026-12-16 · Status: accepted (the owner's brief, 2026-12-16). Carries out SPEC §3.4's
+  "Contributors sign a lightweight CLA".
+- Context: WatchLog ships commercial editions (Enterprise in `ee/`, Cloud) beside the AGPL-3.0
+  core. Code an outside contributor sends under AGPL-3.0 alone couldn't go into them. The draft
+  `CLA.md` in the tree named a placeholder owner, and `cla.yml` was pinned to a tag and allowed
+  only two bots. It had run only on Dependabot's pull requests, and failed on #2 and #3 with
+  "Branch cla-signatures not found": the branch had never been made.
+- Decision:
+  - **Every outside contributor signs `CLA.md` once**, by posting "I have read the CLA Document
+    and I hereby sign the CLA" on their first pull request. The text is the Apache Software
+    Foundation's Individual CLA v2.2, adapted: the licensee is "the WatchLog project owner"
+    (contact through watchlog.io/contact), the copyright licence says it includes licences
+    other than AGPL-3.0, such as commercial ones, and the corporate CLA and the non-profit
+    clauses are gone. A plain-English paragraph at the top says what signing means. It has not
+    been reviewed by a lawyer yet, and says so.
+  - **CLA Assistant Lite** (`contributor-assistant/github-action`, pinned to v2.6.1's commit)
+    runs in `.github/workflows/cla.yml` on GitHub Actions with the default `GITHUB_TOKEN`: no
+    app, no OAuth, no personal token, no secret. Permissions are on the job only.
+  - **Signatures live in `signatures/cla.json` on the `cla-signatures` branch**, never on
+    `main`, so no workflow writes to `main`. The branch starts from `main` with an empty
+    `{"signedContributors": []}`: v2.6.1 can't create the branch, and when the file is missing
+    it creates it and then fails that run whatever the authors.
+  - **The owner and bots** (`dependabot[bot]`, `github-actions[bot]`, `*[bot]`) are on the
+    allowlist. The pull request isn't locked after merge.
+  - **`pull_request_target` never touches the pull request's code:** the workflow has no
+    checkout and no step but the action, and a comment in it says so.
+  - `CONTRIBUTING.md` explains the CLA and the setup; the pull request template has a CLA line.
+- Alternatives: the DCO (rejected: a sign-off grants no right to relicense, so contributions
+  couldn't go into the commercial editions); the hosted CLA Assistant app (rejected: an OAuth
+  app with access to the organisation, and signatures kept outside it); signatures on `main`
+  (rejected: a bot would push to the protected default branch).
+- Consequences: an outside pull request shows a failing "CLA signed" check until its authors
+  sign; the bot's comment says how, and a signature covers later pull requests too. The check
+  isn't a required status check on `main`, so the owner sees it but merging isn't blocked by
+  it. A lawyer reviews `CLA.md` and then its "not yet reviewed" line goes.

@@ -1,68 +1,69 @@
 # Contributing to WatchLog
 
-Thanks for helping. Bug reports, fixes, docs and new collectors are all welcome.
+Thanks for your interest in WatchLog. Bug reports, docs fixes, small improvements and new ideas are all welcome.
 
-## Before you start
+## Ways to help
 
-- **Bugs and small fixes:** open a pull request directly, or an issue first if you're unsure.
-- **Features:** open an issue to agree on the approach first. [docs/SPEC.md](docs/SPEC.md) describes the product and [docs/DECISIONS.md](docs/DECISIONS.md) the decisions behind it. A change that goes against an accepted decision needs a new decision record, not just code.
-- **Security issues:** don't open an issue. See [SECURITY.md](SECURITY.md).
+- **Report a bug.** Open an issue with what you ran (Kubernetes or a Linux server, versions), what you expected and what happened. Logs or a screenshot help a lot.
+- **Fix something small.** Issues labelled [`good first issue`](https://github.com/watchlog-light/watchlog/labels/good%20first%20issue) are a good place to start.
+- **Improve the docs.** The user docs live in `docs/site/`. Typos, unclear steps and missing examples are all fair game.
+- **Suggest a feature.** Open an issue first and describe the problem you want solved, not only the solution.
+- **Star the repo.** It helps other people find the project.
 
-Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+For anything bigger than a small fix, please open an issue before you start, so we can agree on the approach and you don't spend time on something that won't be merged.
 
-## Contributor License Agreement
+## Project layout
 
-Before your first pull request is merged, you sign the [CLA](CLA.md) once: the CLA Assistant bot asks in the pull request, and you sign by replying with a comment. You keep the copyright of your contribution. The CLA lets the project offer WatchLog under AGPL-3.0 and, for `ee/`, under a commercial licence ([docs/SPEC.md §3.4](docs/SPEC.md)).
-
-The WatchLog name and logo aren't part of the licence. If you publish a fork, give it its own name and logo; see [TRADEMARKS.md](TRADEMARKS.md).
+| Folder      | What it is                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `agent/`    | The agent, in Go (eBPF for traffic between services)                                        |
+| `backend/`  | The API and workers: Node.js 24, TypeScript, Fastify, PostgreSQL 16                         |
+| `web/`      | The dashboard: Vue 3                                                                        |
+| `packages/` | Shared code: the design tokens, the API types, the email template and more                  |
+| `docs/`     | `SPEC.md`, `DECISIONS.md` and the user docs in `docs/site/`                                 |
+| `deploy/`   | Helm charts, Docker Compose files, the Linux server packages and the end-to-end test setups |
+| `ee/`       | Commercial modules (see Licensing below)                                                    |
 
 ## Development setup
 
-Prerequisites: Node.js 24 (`.nvmrc`), corepack (`corepack enable`), Go 1.27, Docker and GNU Make.
+You need Node.js 24 with pnpm (run `corepack enable` once to get the pinned pnpm version), Go 1.27, Docker, and `make`.
 
 ```bash
-pnpm i            # JS dependencies
-pnpm infra:up     # PostgreSQL, VictoriaMetrics, Redis in Docker
-pnpm dev          # backend on :4080, dashboard on http://localhost:4088
-make agent        # the Go agent in bin/
+git clone https://github.com/watchlog-light/watchlog.git
+cd watchlog
+pnpm install
+pnpm infra:up      # PostgreSQL, VictoriaMetrics, Redis and Mailpit in Docker
+pnpm dev           # backend and dashboard
 ```
 
-The [README](README.md#development) has the details, including a Kubernetes test cluster with kind. If `proxy.golang.org` is blocked on your network, build with `GOPROXY=https://goproxy.io,direct`.
+The dashboard opens at http://localhost:4088. On a fresh database the backend prints a one-time setup code in its log; enter it there to create the admin account. Stop the infrastructure with `pnpm infra:down`.
 
-## Making a change
+Build the agent with `make agent`.
 
-- **Tests:** add or update tests with the change.
-  - **Agent:** unit tests per collector, with fixtures captured from real systems (`/proc`, cgroups, API responses). Never infer a data shape from code alone. Add a benchmark when you touch a collector.
-  - **Backend:** Vitest against the real PostgreSQL and VictoriaMetrics from `pnpm infra:up`.
-  - **Web:** Vitest component tests.
-- **Budgets:** the agent stays within 64 MB of memory and 1 % of a core, and its images within 40 MB. CI checks the image sizes.
-- **Security:** the agent never reads Secrets, ConfigMap data, environment values or request payloads. A change to what the agent can access updates [docs/security.md](docs/security.md) in the same pull request.
-- **UI:**
-  - Colours come only from the design tokens (`packages/design-tokens/tokens.css`); a test fails on colour literals in `web/src`.
-  - Every user-visible string goes through i18n (`web/src/i18n/en.json`).
-  - Reuse the existing components: loading skeletons, empty and error states.
-- **Upgrades never need manual steps.** If a change needs one, ship an automatic migration instead. New Helm values must be read safely when an older release's values are reused (`deploy/test/helm/upgrade-test.sh`).
-- **Licence headers:** every source file starts with `SPDX-License-Identifier: AGPL-3.0-only` (`LicenseRef-WatchLog-Enterprise` in `ee/`).
+The [README](README.md#development) has more: the local ports and a Kubernetes test cluster with kind.
 
-## Commits and pull requests
+## Before you open a pull request
 
-- [Conventional commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `ci:`, `perf:`. Release notes are built from them.
-- Keep UI changes and backend or agent changes in separate commits, so each can be reverted alone.
-- Before pushing:
+- Run `pnpm lint` (ESLint and the type checks), `pnpm format:check`, and the tests for the code you changed: `pnpm test`, or one package with `pnpm --filter @watchlog/web test`. The backend tests need `pnpm infra:up`. For the agent, run `make agent-lint` and `make agent-test`.
+- Add or update tests for the behaviour you changed.
+- Update the docs in `docs/site/` if users will notice the change.
+- **Kubernetes and Linux servers ship together.** A feature that applies to both must work, be tested and be documented for both, using each side's own words (pods and workloads; services, process groups and containers).
+- Every source file starts with an `SPDX-License-Identifier` line (`pnpm check:license`). In the dashboard, colours come only from the design tokens and every visible string goes through `web/src/i18n/en.json`; tests fail otherwise.
+- Keep pull requests focused: one change per pull request is easier to review and merge.
+- Write a clear commit message that says what changed and why, in the [conventional commits](https://www.conventionalcommits.org/) style (`feat:`, `fix:`, `docs:` and so on).
 
-  ```bash
-  pnpm lint && pnpm test && pnpm format:check && pnpm check:license && pnpm check:private
-  make agent-lint agent-test
-  ```
+## Licensing and the CLA
 
-- **Nothing private:** the maintainers keep internal notes and Cloud-only code in separate private repositories. CI fails if this repository tracks their folders, local settings (`.env`) or databases, or if a file names those repositories or contains a personal email address or home path (`pnpm check:private`). To run the same check before every commit:
+The core of WatchLog is licensed under AGPL-3.0 (see `LICENSE`). The `ee/` folder is under a separate commercial licence (see `ee/LICENSE`).
 
-  ```bash
-  git config core.hooksPath .githooks
-  ```
+Before we can merge your first pull request, we ask you to sign our [Contributor License Agreement](CLA.md). You keep the copyright in your work. The CLA lets us include your contribution in WatchLog's commercial editions as well as the open-source one. Signing takes one comment: a bot explains how on your first pull request, and you only sign once.
 
-- Fill in the pull request template. CI must be green before review.
+Please don't send changes to `ee/` without discussing them in an issue first.
 
-## Getting help
+## Security issues
 
-Ask in [GitHub Discussions](https://github.com/watchlog-light/watchlog/discussions), or in an issue if you've found a bug.
+Please don't report security problems in public issues. Follow the steps in [SECURITY.md](SECURITY.md) instead.
+
+## Be kind
+
+Be respectful and constructive in issues, pull requests and reviews. We want WatchLog to be a friendly place to contribute, for first-timers too. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).

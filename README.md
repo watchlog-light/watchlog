@@ -154,3 +154,7 @@ The WatchLog name and logo are trademarks and aren't covered by these licences. 
 ## Listed on
 
 [![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
+## Contributing
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
