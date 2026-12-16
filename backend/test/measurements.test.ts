@@ -10,11 +10,15 @@
 //   - the report: one plain 404 for any wrong token, no cookies, no script, noindex; it says
 //     what the address answered, never sets it against the company's promise (that is about
 //     the service they sell), never colours a figure red; the contact never on it;
-//   - its day row: always 30 equal slots, filled from the left, the days to come grey.
+//   - its day row reads like a status page's, from the same code: today on the right, the days
+//     before it began grey on the left, and how many days are measured so far.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { registrableDomain, emailRefusal } from '../src/modules/measurements/domains.js';
-import { dayRow, measuredText, minutesOf } from '../src/modules/measurements/report.js';
+import { measuredText, minutesOf } from '../src/modules/measurements/report.js';
+import { dayBars, dayRow } from '../src/modules/uptime/day-row.js';
+import { day } from '../src/modules/uptime/status-chart.js';
 import { STATUS_CSP } from '../src/modules/uptime/status-public.js';
 import { TEST_VM_URL } from './helpers.js';
 import {
@@ -464,65 +468,64 @@ describe('the private report (ADR-296)', () => {
     expect(body).toContain('No answer for 15 minutes, from');
     expect(body).toContain('The connection timed out.');
     expect(body).not.toMatch(/was down|downtime/i);
-    // Day bars for the 30 days, two with a stretch with no answer; past 30 days, the row slides.
+    // Day bars for the 30 days, two with a stretch with no answer, none grey: all measured.
     expect(body.match(/<li class="down"/g)).toHaveLength(2);
     expect(body.match(/<li class="(up|down|unchecked|none)"/g)).toHaveLength(30);
     expect(body).not.toContain('<li class="none"');
     expect(body).toContain('<h2 id="days">Day by day</h2><span>last 30 days</span>');
+    expect(body).toContain('Measured for 30 days so far.');
     // The chart, drawn on the server.
     expect(body).toContain('<svg');
   });
 
-  it('Day by day on the first day: one slot of 30, its checks in its title, the rest grey', async () => {
+  it('Day by day on the first day: today on the right, the 29 days before it grey', async () => {
     const now = Date.now();
     w = await measurementWorld({}, now - 21 * MIN);
     const m = await w.start(NORTHWIND);
     w.clock.now = now;
-    const f = await seedChecks(m.id);
-    const started = (await row(m.id)).started_at.getTime();
-    // Day 1, or day 2 when midnight UTC fell in these 21 minutes.
-    const n = Math.floor(now / DAY) - Math.floor(started / DAY) + 1;
+    // No check back yet: nothing answered, so nothing green.
+    const before = (await report(m.token)).body;
+    expect(before.match(/<li class="(up|down|unchecked|none)"/g)!.slice(-1)).toEqual([
+      '<li class="unchecked"',
+    ]);
+    await seedChecks(m.id);
     const body = (await report(m.token)).body;
-    expect(body).toContain(`<h2 id="days">Day by day</h2><span>day ${n} of 30</span>`);
+    expect(body).toContain('<h2 id="days">Day by day</h2><span>last 30 days</span>');
     const slots = [...body.matchAll(/<li class="(up|down|unchecked|none)" title="([^"]*)"/g)];
-    expect(slots).toHaveLength(30);
-    expect(slots.slice(n).every((s) => s[1] === 'none')).toBe(true);
-    expect(slots.slice(n).every((s) => s[2]!.endsWith(': not monitored yet'))).toBe(true);
-    expect(slots.slice(0, n).every((s) => s[1] === 'up')).toBe(true);
-    if (n === 1) {
-      expect(slots[0]![2]).toMatch(
-        new RegExp(`^[A-Z][a-z]{2} \\d+, the first day, ${f.checks} checks: answered$`),
-      );
-    }
-    expect(body).toContain(`aria-label="Day ${n} of 30: no stretch with no answer"`);
+    expect(slots.map((s) => s[1])).toEqual([...Array<string>(29).fill('none'), 'up']);
+    expect(slots.slice(0, 29).every((s) => s[2]!.endsWith(': not monitored yet'))).toBe(true);
+    expect(slots[29]![2]).toBe(`${day(now)}: answered`);
+    expect(body).toContain(
+      '<div class="bars-ends"><span>30 days ago</span><span>Today</span></div>',
+    );
+    expect(body).toContain('Measured for 1 day so far. No stretch with no answer so far.');
+    expect(body).toContain(
+      'aria-label="The last 30 days, measured on 1 day: no stretch with no answer"',
+    );
   });
 
-  it("Day by day twelve days in: the days so far from the left, the first day's own checks", async () => {
+  it('Day by day twelve days in: the twelve on the right, a stretch on its day', async () => {
     const now = Date.now();
     w = await measurementWorld({}, now - 11 * DAY - 6 * HOUR);
     const m = await w.start(NORTHWIND);
     w.clock.now = now;
-    // A stretch with no answer at noon UTC four days ago: one day, whatever the time now.
-    const noon = Math.floor(now / DAY) * DAY - 4 * DAY + 12 * HOUR;
-    await seedChecks(m.id, [[noon, noon + 30 * MIN]]);
-    const started = (await row(m.id)).started_at.getTime();
-    const n = Math.floor(now / DAY) - Math.floor(started / DAY) + 1; // 12, or 13
-    const firstEnd = Math.floor(started / DAY) * DAY + DAY;
-    let firstChecks = 0;
-    for (let t = started; t <= now - MIN && t < firstEnd; t += 5 * MIN) firstChecks++;
+    // A bar is the 24 hours ending at its right edge: 4.5 days ago is the fifth from the right.
+    const at = now - 4 * DAY - 12 * HOUR;
+    await seedChecks(m.id, [[at, at + 30 * MIN]]);
     const body = (await report(m.token)).body;
-    expect(body).toContain(`<span>day ${n} of 30</span>`);
-    const slots = [...body.matchAll(/<li class="(up|down|unchecked|none)" title="([^"]*)"/g)];
-    expect(slots).toHaveLength(30);
-    expect(slots.map((s) => s[1])).toEqual([
-      ...Array<string>(n - 5).fill('up'),
+    const slots = [...body.matchAll(/<li class="(up|down|unchecked|none)"/g)].map((s) => s[1]);
+    expect(slots).toEqual([
+      ...Array<string>(18).fill('none'),
+      ...Array<string>(7).fill('up'),
       'down',
       ...Array<string>(4).fill('up'),
-      ...Array<string>(30 - n).fill('none'),
     ]);
-    expect(slots[0]![2]).toContain(`, the first day, ${firstChecks} checks: answered`);
-    expect(slots[1]![2]).not.toContain('checks');
-    expect(body).toContain(`aria-label="Day ${n} of 30: a stretch with no answer on 1 day"`);
+    expect(body).toMatch(
+      /<p class="empty m-measured">Measured for 12 days so far\.<\/p>\n<ul class="outages m-stretches">/,
+    );
+    expect(body).toContain(
+      'aria-label="The last 30 days, measured on 12 days: a stretch with no answer on 1 day"',
+    );
   });
 
   it('says only what the address answered, whatever the promise', async () => {
@@ -540,53 +543,40 @@ describe('the private report (ADR-296)', () => {
   });
 });
 
-describe("the report's day row (ADR-296, 1.16.1)", () => {
-  const D0 = Date.UTC(2026, 11, 1);
-  const history = (started: number, down: [number, number][] = []) => ({
-    createdAtMs: started,
-    down,
-    slow: [],
-    gaps: [],
-  });
-
-  it('always 30 equal UTC days, filled from the left; the days to come not monitored yet', () => {
-    const started = D0 + 18 * HOUR + 34 * MIN;
-    const one = dayRow(history(started), started, started + 20 * MIN);
-    expect(one.dayNumber).toBe(1);
-    expect(one.days.map((d) => d.start)).toEqual(
-      Array.from({ length: 30 }, (_, i) => D0 + i * DAY),
-    );
-    expect(one.days.map((d) => d.bar)).toEqual(['up', ...Array<string>(29).fill('none')]);
-    const twelve = dayRow(
-      history(started, [[D0 + 3 * DAY + HOUR, D0 + 3 * DAY + 2 * HOUR]]),
-      started,
-      D0 + 11 * DAY + 9 * HOUR,
-    );
-    expect(twelve.dayNumber).toBe(12);
-    expect(twelve.days.map((d) => d.bar)).toEqual([
-      ...Array<string>(3).fill('up'),
-      'down',
-      ...Array<string>(8).fill('up'),
-      ...Array<string>(18).fill('none'),
+describe('the day row, shared by the status pages and the report (ADR-298)', () => {
+  const words = {
+    none: 'not monitored yet',
+    unchecked: 'no checks',
+    up: 'answered',
+    slow: 'slow',
+    down: 'no answer',
+  };
+  it('today is the rightmost bar, each titled with the date its 24 hours end on', () => {
+    const to = Date.UTC(2026, 11, 16, 19, 0);
+    const html = dayBars(['none', 'none', 'up', 'down', 'up'], to, words);
+    expect([...html.matchAll(/title="([^"]*)"/g)].map((t) => t[1])).toEqual([
+      'Dec 12: not monitored yet',
+      'Dec 13: not monitored yet',
+      'Dec 14: answered',
+      'Dec 15: no answer',
+      'Dec 16: answered',
     ]);
+    const row = dayRow({ days: Array(30).fill('up'), to, words, label: 'L', className: 'x' });
+    expect(row).toMatch(/^<ol class="bars bars-big x" role="img" aria-label="L">/);
+    expect(row).toContain(
+      '<div class="bars-ends"><span>30 days ago</span><span>Today</span></div>',
+    );
   });
 
-  it('a day is a UTC date: ten minutes past midnight is day 2', () => {
-    const started = D0 + 23 * HOUR + 50 * MIN;
-    expect(dayRow(history(started), started, D0 + DAY + 10 * MIN).dayNumber).toBe(2);
-    expect(dayRow(history(started), started, D0 + DAY - MIN).dayNumber).toBe(1);
-  });
-
-  it('day 30 is the last that fills; after it the row is the last 30 days, today last', () => {
-    const at30 = dayRow(history(D0), D0, D0 + 29 * DAY + HOUR);
-    expect(at30.dayNumber).toBe(30);
-    expect(at30.days.every((d) => d.bar === 'up')).toBe(true);
-    const later = dayRow(history(D0), D0, D0 + 40 * DAY + 5 * HOUR);
-    expect(later.dayNumber).toBeNull();
-    expect(later.days).toHaveLength(30);
-    expect(later.days.every((d) => d.bar === 'up')).toBe(true);
-    expect(later.days[0]!.start).toBe(D0 + 11 * DAY);
-    expect(later.days[29]!.start).toBe(D0 + 40 * DAY);
+  it('draws both from day-row.ts: no page builds its own bars', () => {
+    for (const f of [
+      '../src/modules/uptime/status-html.ts',
+      '../src/modules/measurements/report.ts',
+    ]) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      expect(src).toMatch(/from '(\.\.\/uptime|\.)\/day-row\.js'/);
+      expect(src).not.toMatch(/<li class="\$\{/);
+    }
   });
 });
 
