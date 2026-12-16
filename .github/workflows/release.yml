@@ -32,6 +32,14 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io/watchlog-light
+  # Docker's official images (node, golang, caddy, postgres, redis) come from Docker's own
+  # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
+  # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
+  # site's local build does; the Dockerfiles stay as they are.
+  BASE_IMAGES: |
+    node:24-bookworm-slim=docker-image://public.ecr.aws/docker/library/node:24-bookworm-slim
+    golang:1.27-bookworm=docker-image://public.ecr.aws/docker/library/golang:1.27-bookworm
+    caddy:2-alpine=docker-image://public.ecr.aws/docker/library/caddy:2-alpine
 
 jobs:
   check:
@@ -117,7 +125,9 @@ jobs:
         with:
           context: agent
           file: agent/Dockerfile
-          build-contexts: ee=ee
+          build-contexts: |
+            ee=ee
+            ${{ env.BASE_IMAGES }}
           target: agent
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/agent,push-by-digest=true,name-canonical=true,push=true
@@ -138,7 +148,9 @@ jobs:
         with:
           context: agent
           file: agent/Dockerfile
-          build-contexts: ee=ee
+          build-contexts: |
+            ee=ee
+            ${{ env.BASE_IMAGES }}
           target: cluster-agent
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/cluster-agent,push-by-digest=true,name-canonical=true,push=true
@@ -158,7 +170,9 @@ jobs:
         with:
           context: agent
           file: agent/Dockerfile
-          build-contexts: ee=ee
+          build-contexts: |
+            ee=ee
+            ${{ env.BASE_IMAGES }}
           target: integrations
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/integrations,push-by-digest=true,name-canonical=true,push=true
@@ -179,7 +193,9 @@ jobs:
         with:
           context: agent
           file: agent/Dockerfile
-          build-contexts: ee=ee
+          build-contexts: |
+            ee=ee
+            ${{ env.BASE_IMAGES }}
           target: prober
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/prober,push-by-digest=true,name-canonical=true,push=true
@@ -243,6 +259,7 @@ jobs:
         with:
           context: .
           file: backend/Dockerfile
+          build-contexts: ${{ env.BASE_IMAGES }}
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/backend,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
@@ -295,6 +312,7 @@ jobs:
         with:
           context: .
           file: web/Dockerfile
+          build-contexts: ${{ env.BASE_IMAGES }}
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=${{ env.REGISTRY }}/web,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max

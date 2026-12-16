@@ -17,6 +17,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Docker's official images (node, golang, caddy, postgres, redis) come from Docker's own
+  # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
+  # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
+  # site's local build does; the Dockerfiles stay as they are.
+  BASE_IMAGES: |
+    node:24-bookworm-slim=docker-image://public.ecr.aws/docker/library/node:24-bookworm-slim
+    golang:1.27-bookworm=docker-image://public.ecr.aws/docker/library/golang:1.27-bookworm
+    caddy:2-alpine=docker-image://public.ecr.aws/docker/library/caddy:2-alpine
+
 jobs:
   go:
     name: Go (agent)
@@ -30,11 +40,11 @@ jobs:
       # The Redis integration against real servers (v0.3 slice 7): Redis 6.2 and 7.2 and
       # Valkey 8; the one that requires a password starts in a step below.
       redis62:
-        image: redis:6.2-alpine
+        image: public.ecr.aws/docker/library/redis:6.2-alpine
         ports:
           - 16380:6379
       redis72:
-        image: redis:7.2-alpine
+        image: public.ecr.aws/docker/library/redis:7.2-alpine
         ports:
           - 16379:6379
       valkey8:
@@ -44,7 +54,7 @@ jobs:
       # The PostgreSQL integration (v0.3 slice 8): 13 without pg_stat_statements here,
       # 17 with it from a step below (a service can't pass server options).
       postgres13:
-        image: postgres:13-alpine
+        image: public.ecr.aws/docker/library/postgres:13-alpine
         env:
           POSTGRES_PASSWORD: a-password-for-tests
         ports:
@@ -66,9 +76,9 @@ jobs:
       - name: Start PostgreSQL 17 with pg_stat_statements, and Redis with a password
         working-directory: .
         run: |
-          docker run -d --name redisauth -p 16382:6379 redis:7.2-alpine redis-server --requirepass a-password-for-tests
+          docker run -d --name redisauth -p 16382:6379 public.ecr.aws/docker/library/redis:7.2-alpine redis-server --requirepass a-password-for-tests
           docker run -d --name pg17 -p 15434:5432 -e POSTGRES_PASSWORD=a-password-for-tests \
-            postgres:17-alpine -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on
+            public.ecr.aws/docker/library/postgres:17-alpine -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on
       - uses: actions/setup-go@v7
         with:
           go-version-file: agent/go.mod
@@ -136,7 +146,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -168,7 +178,7 @@ jobs:
     services:
       # Backend integration tests run against real PostgreSQL (ADR-031).
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -238,7 +248,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -305,7 +315,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -356,7 +366,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -484,7 +494,9 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          build-contexts: ${{ matrix.contexts }}
+          build-contexts: |
+            ${{ matrix.contexts }}
+            ${{ env.BASE_IMAGES }}
           target: ${{ matrix.target }}
           platforms: ${{ matrix.platforms }}
           push: false
@@ -498,7 +510,9 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          build-contexts: ${{ matrix.contexts }}
+          build-contexts: |
+            ${{ matrix.contexts }}
+            ${{ env.BASE_IMAGES }}
           target: ${{ matrix.target }}
           platforms: ${{ steps.version.outputs.native }}
           push: false
@@ -525,7 +539,9 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          build-contexts: ${{ matrix.contexts }}
+          build-contexts: |
+            ${{ matrix.contexts }}
+            ${{ env.BASE_IMAGES }}
           target: ${{ matrix.target }}
           platforms: ${{ matrix.platforms }}
           outputs: type=tar,dest=/tmp/${{ matrix.image }}-fs.tar
