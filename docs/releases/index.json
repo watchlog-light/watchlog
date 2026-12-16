@@ -39,6 +39,20 @@
   ],
   "releases": [
     {
+      "version": "1.16.0",
+      "date": "2026-12-16",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "Measurements, a private report a company can claim as its status page",
+      "summary": "WatchLog Cloud can measure a company's public address for a few weeks and send it a private report. One person there proves the domain is theirs, and the monitor with its history becomes their own status page, private until they publish it.",
+      "highlights": [
+        "A private report, never indexed, that says how it was measured",
+        "Claimed with a DNS record or an email at the domain",
+        "Stopped at any time without an account; unclaimed, deleted after 45 days"
+      ],
+      "docs": "uptime"
+    },
+    {
       "version": "1.15.3",
       "date": "2026-12-15",
       "kind": "fix",
