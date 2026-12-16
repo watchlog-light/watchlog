@@ -6890,3 +6890,34 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   allows `pull_request_target` and `issue_comment`; every other workflow keeps GitHub's
   default. With it, draft #5 passed "CLA signed" in 11 s. Removing the policy stops the check
   on pull requests.
+
+## ADR-295: CLA.md is reviewed without a lawyer, made transferable, and its "not yet reviewed" line goes
+
+- Date: 2026-12-16 · Status: accepted (the owner, 2026-12-16: no lawyer; review it in the
+  session and remove the line if nothing is wrong). Amends ADR-294's lawyer review.
+- Context: ADR-294 left `CLA.md` marked "This document has not yet been reviewed by a lawyer",
+  to be removed after a lawyer's review. The owner has no lawyer and asked for the review to be
+  done here. Nobody had signed yet (`signatures/cla.json` empty), so the text could still
+  change without a second version.
+- Decision: a clause-by-clause read against the Apache ICLA v2.2 it comes from. The copyright
+  and patent grants, the employer clause, "as is" and the third-party clause stay as they are.
+  Four gaps closed, then the line removed:
+  - **Who the Owner is, and successors:** "the WatchLog project owner" was a description only.
+    It is now the person or legal entity that owns the project, including the `watchlog-light`
+    organisation and the watchlog.io domain, with its successors and assignees.
+  - **Section 9, Transfer (new):** the Owner may assign the agreement and its licences to whoever
+    takes over WatchLog, such as a company formed to run it (the launch list's legal entity),
+    and the agreement binds and benefits that successor. The summary says so.
+  - **Moral rights:** waived, or not asserted, against the Owner and recipients, to the extent
+    the law allows, since contributions are modified and relicensed.
+  - **Acceptance and the record:** posting the sentence from a GitHub account accepts the
+    agreement; the bot's public record (username, account ID, pull request, time on the
+    `cla-signatures` branch) is stated.
+  - Still the version 1.0 text, since no one had signed before.
+- Alternatives: keep the line until a lawyer reads it (rejected by the owner); add a governing
+  law and courts (left out: it depends on where the owner or the future company is based; a
+  later version can add it); promise contributors that their work stays available under
+  AGPL-3.0 (left out: a business commitment, the owner's call).
+- Consequences: the CLA reads as final. This is a careful reading, not legal advice; a lawyer
+  can still review it later, and a change after someone has signed needs a new version number
+  in `CLA.md`.
