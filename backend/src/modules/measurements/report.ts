@@ -9,6 +9,7 @@ import type { VictoriaQueryClient } from '../../lib/victoria.js';
 import type { Bar, MonitorHistory } from '../uptime/history.js';
 import { strip, uptimeOver } from '../uptime/history.js';
 import { histories } from '../uptime/service.js';
+import { dayRow } from '../uptime/day-row.js';
 import { CHART_SIZES, chartSvg, day, hhmm, type ChartInput } from '../uptime/status-chart.js';
 import { esc } from '../uptime/status-html.js';
 import { responseOf } from '../uptime/status-snapshot.js';
@@ -51,53 +52,16 @@ export interface Report {
   downMs: number;
   /** Under 7 days: too short to set next to a monthly promise. */
   short: boolean;
-  /** Always REPORT_DAYS slots, one UTC day each, oldest first (dayRow). */
-  days: DaySlot[];
-  /** "Day N of 30" while the row fills; null once it is full and slides. */
-  dayNumber: number | null;
+  /** The last REPORT_DAYS days, oldest first, today last: drawn as a status page's (day-row.ts). */
+  days: Bar[];
+  /** Days measured so far, the one under way included: "Measured for 12 days so far." */
+  measuredDays: number;
   stretches: Stretch[];
   response: ChartInput | null;
   /** The checker's place (WATCHLOG_PROBER_PLACE). */
   place: string | null;
   /** When it is deleted if nobody claims it: once it was marked as sent. */
   deletesAt: number | null;
-}
-
-/** One slot of the report's day row: a UTC day. */
-export interface DaySlot {
-  /** Its start, midnight UTC. */
-  start: number;
-  /** 'none': a day not measured yet. */
-  bar: Bar;
-  /** The first day's checks: it starts when measuring did, so its title says how many. */
-  checks?: number;
-}
-
-/**
- * The report's day row: always REPORT_DAYS slots of one UTC day each, filled from the left as
- * the days go by; the days still to come are grey, "not monitored yet". A row of a single
- * day must never read like a month of answers. Once a measurement has run longer than
- * REPORT_DAYS days, the row is the last REPORT_DAYS days and `dayNumber` is null.
- */
-export function dayRow(
-  h: MonitorHistory,
-  started: number,
-  now: number,
-): { days: DaySlot[]; dayNumber: number | null } {
-  const today = Math.floor(now / DAY_MS) * DAY_MS;
-  const first = Math.floor(started / DAY_MS) * DAY_MS;
-  const n = Math.max(1, Math.round((today - first) / DAY_MS) + 1);
-  if (n > REPORT_DAYS) {
-    const from = today - (REPORT_DAYS - 1) * DAY_MS;
-    const bars = strip(h, from, today + DAY_MS, REPORT_DAYS, Infinity);
-    return { days: bars.map((bar, i) => ({ start: from + i * DAY_MS, bar })), dayNumber: null };
-  }
-  const bars = strip(h, first, first + n * DAY_MS, n, Infinity);
-  const days = Array.from({ length: REPORT_DAYS }, (_, i) => ({
-    start: first + i * DAY_MS,
-    bar: i < n ? bars[i]! : ('none' as const),
-  }));
-  return { days, dayNumber: n };
 }
 
 export interface ReportDeps {
@@ -166,19 +130,10 @@ export async function buildReport(deps: ReportDeps, row: Row, now: number): Prom
   const promised = row.promised === null ? null : Number(row.promised);
   const measured = measuredOf(figures.checks, figures.answered);
   const short = now - from < COMPARE_MIN_DAYS * DAY_MS;
-  const line = dayRow(history, started, now);
-  const firstDay = line.dayNumber === null ? undefined : line.days[0];
-  if (firstDay && monitorId) {
-    // The first day starts when measuring did: its title says how many checks it holds.
-    const checks =
-      line.dayNumber === 1
-        ? figures.checks
-        : await deps.measurements.checksIn(monitorId, started, firstDay.start + DAY_MS);
-    if (checks !== null) {
-      firstDay.checks = checks;
-      if (checks === 0 && firstDay.bar === 'up') firstDay.bar = 'unchecked';
-    }
-  }
+  // The status pages' 24-hour bars, today on the right; the days before it began are `none`.
+  const bars = strip(history, now - REPORT_DAYS * DAY_MS, now, REPORT_DAYS, Infinity);
+  // No check has come back yet: nothing answered, so nothing is green.
+  const days = figures.checks ? bars : bars.map((b) => (b === 'up' ? 'unchecked' : b));
   return {
     company: row.company,
     domain: row.domain,
@@ -193,8 +148,8 @@ export async function buildReport(deps: ReportDeps, row: Row, now: number): Prom
     measured,
     downMs: uptimeOver(history, from, now).downMs,
     short,
-    days: line.days,
-    dayNumber: line.dayNumber,
+    days,
+    measuredDays: Math.max(1, Math.ceil((now - started) / DAY_MS)),
     stretches,
     response,
     place: deps.place,
@@ -352,37 +307,32 @@ function shortUrl(u: string): string {
   }
 }
 
-/** "Dec 18: answered"; the first day: "Dec 16, the first day, 4 checks: answered". */
-function dayTitle(d: DaySlot): string {
-  const date = day(d.start);
-  if (d.checks === undefined) return `${date}: ${BAR_WORD[d.bar]}`;
-  if (d.checks === 0) return `${date}, the first day: no checks yet`;
-  return `${date}, the first day, ${plural(d.checks, 'check')}: ${BAR_WORD[d.bar]}`;
-}
-
 function daysSection(r: Report): string {
-  const bars = r.days.map((d) => `<li class="${d.bar}" title="${dayTitle(d)}"></li>`).join('');
-  const downDays = r.days.filter((d) => d.bar === 'down').length;
-  const which =
-    r.dayNumber === null ? `last ${REPORT_DAYS} days` : `day ${r.dayNumber} of ${REPORT_DAYS}`;
-  const label = `${which.charAt(0).toUpperCase()}${which.slice(1)}: ${
+  const downDays = r.days.filter((d) => d === 'down').length;
+  const shown = Math.min(r.measuredDays, REPORT_DAYS);
+  const label = `The last ${REPORT_DAYS} days, measured on ${plural(shown, 'day')}: ${
     downDays
       ? `a stretch with no answer on ${plural(downDays, 'day')}`
       : 'no stretch with no answer'
   }`;
+  const measured = `Measured for ${plural(r.measuredDays, 'day')} so far.`;
   const list = r.stretches
     .map(
       (s) =>
         `<li><span class="date mono">${utc(s.from, day(s.from))}</span><span>${stretchText(s, r.to)}</span></li>`,
     )
     .join('\n');
+  const none =
+    r.measuredDays > REPORT_DAYS
+      ? `No stretch with no answer in the last ${REPORT_DAYS} days.`
+      : 'No stretch with no answer so far.';
   return `<section class="panel" aria-labelledby="days">
-<div class="m-head"><h2 id="days">Day by day</h2><span>${which}</span></div>
-<ol class="bars bars-big m-bars" role="img" aria-label="${esc(label)}">${bars}</ol>
+<div class="m-head"><h2 id="days">Day by day</h2><span>last ${REPORT_DAYS} days</span></div>
+${dayRow({ days: r.days, to: r.to, words: BAR_WORD, label: esc(label), className: 'm-bars' })}
 ${
   list
-    ? `<ul class="outages m-stretches">\n${list}\n</ul>`
-    : `<p class="empty">No stretch with no answer ${periodWords(r.from, r.to)}.</p>`
+    ? `<p class="empty m-measured">${measured}</p>\n<ul class="outages m-stretches">\n${list}\n</ul>`
+    : `<p class="empty m-measured">${measured} ${none}</p>`
 }
 </section>`;
 }

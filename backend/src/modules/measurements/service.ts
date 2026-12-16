@@ -667,31 +667,6 @@ export class MeasurementsService {
     return out;
   }
 
-  /**
-   * The checks stored for a measurement's monitor at `from` or later and before `to` (the
-   * report's first day, which starts when measuring did). Null when they can't be read.
-   */
-  async checksIn(monitorId: string, from: number, to: number): Promise<number | null> {
-    const vm = this.deps.victoria;
-    if (!vm) return null;
-    const orgId = await this.systemOrg();
-    // A window ends at its query time, included, and starts after it: end a millisecond before
-    // `to`, and reach a second before `from` (the monitor has no checks before it started).
-    const at = (to - 1) / 1000;
-    const windowS = Math.max(1, Math.ceil((to - from) / 1000) + 1);
-    try {
-      const s = await vm.query(
-        authorisedScope(orgId),
-        `count_over_time(${UPTIME_SERIES.up}{monitor_id="${monitorId}"}[${windowS}s])`,
-        at,
-      );
-      return Math.round(s[0]?.points[0]?.[1] ?? 0);
-    } catch (err) {
-      this.deps.log.warn({ err: (err as Error).message.slice(0, 200) }, 'measurement day checks');
-      return null;
-    }
-  }
-
   toView(r: Row, f: { checks: number; answered: number } | null): MeasurementView {
     const nowMs = this.now();
     const active = isActive(r);
