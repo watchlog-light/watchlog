@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { registrableDomain, emailRefusal } from '../src/modules/measurements/domains.js';
-import { measuredText, minutesOf } from '../src/modules/measurements/report.js';
+import { measuredText, minutesOf, periodWords } from '../src/modules/measurements/report.js';
 import { dayBars, dayRow } from '../src/modules/uptime/day-row.js';
 import { day } from '../src/modules/uptime/status-chart.js';
 import { STATUS_CSP } from '../src/modules/uptime/status-public.js';
@@ -439,7 +439,12 @@ describe('the private report (ADR-296)', () => {
     expect(body).not.toContain('allows');
     expect(body).not.toMatch(/m-below|critical/);
     expect(body).toContain('<h1 id="result">www.northwind.example answered 9');
-    expect(body).toContain('of our checks in the last 3 days.</h1>');
+    // Under 30 days the headline gives the start, never a count of days.
+    expect(body).toMatch(
+      /of our checks since <time datetime="[^"]+">[A-Z][a-z]{2} \d+, \d{2}:\d{2}<\/time> UTC\.<\/h1>/,
+    );
+    expect(body).not.toMatch(/in the last \d+ days?\./);
+    expect(body).toContain('and these checks move into your own account');
   });
 
   it('7 days or more: the minutes without an answer; the promise only as context, never a verdict', async () => {
@@ -462,6 +467,7 @@ describe('the private report (ADR-296)', () => {
     );
     expect(body).not.toMatch(/allows|m-below|meets|better than|below your|missed/i);
     expect(body).toContain('of our checks in the last 30 days.</h1>');
+    expect(body).toContain('and these 30 days move into your own account');
     expect(body).toContain(
       'Your customers are promised uptime and have no page to check it. This one is ready.',
     );
@@ -526,6 +532,11 @@ describe('the private report (ADR-296)', () => {
     expect(body).toContain(
       'aria-label="The last 30 days, measured on 12 days: a stretch with no answer on 1 day"',
     );
+    // The headline names the start, not a count that could disagree with the 12 above.
+    const started = (await row(m.id)).started_at.getTime();
+    expect(body).toContain(
+      `of our checks since <time datetime="${new Date(started).toISOString()}">`,
+    );
   });
 
   it('says only what the address answered, whatever the promise', async () => {
@@ -537,7 +548,7 @@ describe('the private report (ADR-296)', () => {
     const body = (await report(m.token)).body;
     const h1 = body.match(/<h1 id="result">(.*)<\/h1>/)![1]!;
     expect(h1).toMatch(
-      /^www\.northwind\.example answered 99\.\d+% of our checks in the last 8 days\.$/,
+      /^www\.northwind\.example answered 99\.\d+% of our checks since <time datetime="[^"]+">[A-Z][a-z]{2} \d+, \d{2}:\d{2}<\/time> UTC\.$/,
     );
     expect(body).not.toMatch(/meets|better than|m-below/);
   });
@@ -581,6 +592,16 @@ describe('the day row, shared by the status pages and the report (ADR-298)', () 
 });
 
 describe("the report's words (ADR-296)", () => {
+  it('the period: "since <start>" under 30 days, "in the last 30 days" from then on', () => {
+    const from = Date.UTC(2026, 11, 5, 9, 40);
+    expect(periodWords(from, from + 20 * MIN)).toBe(
+      'since <time datetime="2026-12-05T09:40:00.000Z">Dec 5, 09:40</time> UTC',
+    );
+    expect(periodWords(from, from + 11 * DAY + 9 * HOUR)).toMatch(/^since .*Dec 5, 09:40/);
+    expect(periodWords(from, from + 30 * DAY - HOUR)).toMatch(/^since /);
+    expect(periodWords(from, from + 30 * DAY)).toBe('in the last 30 days');
+  });
+
   it('never rounds the measured share up; 100% only when every check answered', () => {
     expect(measuredText(99.899999, 99.9)).toBe('99.89%');
     expect(measuredText(99.99999, 99.99)).toBe('99.999%');
