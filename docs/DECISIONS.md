@@ -7110,7 +7110,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   before any test ran, and the same jobs had passed at 19:08 UTC on the same runner image. No
   workflow logs in to Docker Hub and the repository has no Docker Hub secret: the refusal came
   from the runners' side, not from a token of ours.
-- Decision: the official images CI and the release pull (postgres, redis, and the Dockerfiles'
+- Decision: the official images CI and the release pull (postgres, redis, busybox, and the Dockerfiles'
   node, golang and caddy) come from `public.ecr.aws/docker/library`, Docker's own copy, with the
   same names and tags. Service containers name it directly; image builds swap the Dockerfiles'
   bases in by name with buildx named contexts (`BASE_IMAGES`), as the site's local build does,
