@@ -67,3 +67,5 @@ Please don't report security problems in public issues. Follow the steps in [SEC
 ## Be kind
 
 Be respectful and constructive in issues, pull requests and reviews. We want WatchLog to be a friendly place to contribute, for first-timers too. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+<!-- Throwaway change to test the CLA check; this pull request is closed unmerged. -->
