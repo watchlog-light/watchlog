@@ -7052,8 +7052,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **The label says "day N of 30"**, N the dates measured so far, today included. After the
     30th date the row is the last 30 dates, today on the right, and the label "last 30 days".
   - **A claimed monitor's own pages don't share this code.** Its status page and its page in
-    the dashboard draw 90 days, the newest on the right, with the days before the monitor
-    existed already grey ("not monitored yet"); they stay as they are.
+    the dashboard draw 90 equal days, the newest on the right, with the days before the
+    monitor existed already grey (on the status page titled "not monitored yet"; the
+    dashboard's bars have no titles); they stay as they are.
 - Consequences: one more VictoriaMetrics query per report view from the second day to the
   30th (the first day's checks); none on the first day (the report's own count) or after the
   30th. No change to the data, the API or the migrations.
