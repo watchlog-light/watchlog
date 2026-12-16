@@ -36,6 +36,7 @@ env:
   # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
   # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
   # site's local build does; the Dockerfiles stay as they are.
+  # buildkit comes from mirror.gcr.io, pinned by the digest of its Docker Hub tag (ADR-301).
   BASE_IMAGES: |
     node:24-bookworm-slim=docker-image://public.ecr.aws/docker/library/node:24-bookworm-slim
     golang:1.27-bookworm=docker-image://public.ecr.aws/docker/library/golang:1.27-bookworm
@@ -114,6 +115,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
+        with:
+          # buildkit buildx-stable-1, from Google's copy of Docker Hub (ADR-301)
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -248,6 +252,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
+        with:
+          # buildkit buildx-stable-1, from Google's copy of Docker Hub (ADR-301)
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -301,6 +308,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
+        with:
+          # buildkit buildx-stable-1, from Google's copy of Docker Hub (ADR-301)
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
