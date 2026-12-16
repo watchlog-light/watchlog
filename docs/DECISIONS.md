@@ -7119,3 +7119,18 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   mailpit, gitleaks, and the buildkit image `docker/setup-buildx-action` starts). Moving them
   (quay.io for VictoriaMetrics, GHCR for mailpit and gitleaks) is the owner's call; valkey has
   no copy on ECR's Docker library. No Docker Hub login to remove: there never was one.
+
+## ADR-301: CI pulls no image from Docker Hub; other publishers' images pinned by digest
+
+- Date: 2026-12-16 · Status: accepted (the owner, 2026-12-16). Completes ADR-300.
+- Context: with Docker's official images on ECR Public (ADR-300), CI still failed on the
+  images other publishers put on Docker Hub, because Docker Hub kept refusing the login GitHub's
+  hosted runners carry (actions/runner-images#15549). 1.16.2 was never published because of it.
+- Decision: CI and the release take VictoriaMetrics from quay.io, Mailpit and gitleaks from
+  GHCR, Valkey from Valkey's own ECR Public repository, and buildx's BuildKit from
+  `mirror.gcr.io` (the only one without a copy at its publisher). Each is pinned by digest, with
+  its tag in a comment, and each digest was checked to equal that of the same tag on Docker Hub
+  before the change. Moving to a newer version means a new digest, checked the same way.
+- Consequences: CI depends on Docker Hub for nothing. CI only: the images WatchLog ships, the
+  Helm chart and the Compose files are unchanged, and the chart and `deploy/docker/compose.yaml`
+  still name `victoriametrics/victoria-metrics:v1.155.0` on Docker Hub for users.
