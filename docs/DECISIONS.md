@@ -6883,3 +6883,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   sign; the bot's comment says how, and a signature covers later pull requests too. The check
   isn't a required status check on `main`, so the owner sees it but merging isn't blocked by
   it. A lawyer reviews `CLA.md` and then its "not yet reviewed" line goes.
+- **Not running yet (found on the first test, 2026-12-16):** GitHub blocks the
+  `pull_request_target` event in public repositories by default, so the workflow ends in
+  "startup failure" on pull requests (draft #4, closed) until an Actions policy (Settings →
+  Actions → Policies, or `POST /repos/{owner}/{repo}/actions/policies`) allows that event for
+  `.github/workflows/cla.yml`. Comments (`issue_comment`) still start it. Allowing the event is
+  the owner's decision: it opts this one workflow out of GitHub's default.
