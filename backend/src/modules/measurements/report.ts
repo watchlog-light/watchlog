@@ -187,12 +187,16 @@ export function measuredText(measured: number, promised: number | null): string 
 /** Whole minutes without an answer: 0 only for none at all, never rounded to nothing. */
 export const minutesOf = (ms: number) => (ms <= 0 ? 0 : Math.max(1, Math.round(ms / 60_000)));
 
-/** "in the last 30 days", "in the last 12 days", "since Dec 15, 09:10 UTC". */
+/** A period that covers REPORT_DAYS days. */
+const fullPeriod = (from: number, to: number) => to - from >= REPORT_DAYS * DAY_MS - 1;
+
+/**
+ * "in the last 30 days" once it has 30; before that "since Dec 5, 09:40 UTC", never a count
+ * of days: the row under it says how many days are measured, the one under way included.
+ */
 export function periodWords(from: number, to: number): string {
-  const days = (to - from) / DAY_MS;
-  if (days >= REPORT_DAYS - 0.001) return `in the last ${REPORT_DAYS} days`;
-  if (days >= 1) return `in the last ${plural(Math.floor(days), 'day')}`;
-  return `since ${dayTime(from)} UTC`;
+  if (fullPeriod(from, to)) return `in the last ${REPORT_DAYS} days`;
+  return `since ${utc(from, dayTime(from))} UTC`;
 }
 
 /**
@@ -368,13 +372,8 @@ function howSection(r: Report): string {
 }
 
 function claimSection(r: Report, urls: ReportUrls): string {
-  const days = Math.floor((r.to - r.from) / DAY_MS);
-  const what =
-    days >= REPORT_DAYS
-      ? `these ${REPORT_DAYS} days`
-      : days >= 1
-        ? `these ${plural(days, 'day')}`
-        : 'these checks';
+  // As the headline: a count of days only once there are 30.
+  const what = fullPeriod(r.from, r.to) ? `these ${REPORT_DAYS} days` : 'these checks';
   return `<section class="m-claim" aria-labelledby="claim">
 <div class="m-claim-text"><h2 id="claim">${
     r.promised === null
