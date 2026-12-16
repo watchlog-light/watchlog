@@ -39,6 +39,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.1",
+      "date": "2026-12-16",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A measurement report's days fill a row of 30",
+      "summary": "A measurement report's \"Day by day\" always draws 30 equal days, filling from the left from the day measuring started, the days to come in grey, so a first day no longer reads like a month of answers."
+    },
+    {
       "version": "1.16.0",
       "date": "2026-12-16",
       "kind": "feature",
