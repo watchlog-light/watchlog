@@ -7088,3 +7088,34 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   the same as before (same bars, same titles, same labels).
 - Alternatives: keep the report's own drawing and only reverse it (rejected by the owner: the
   two would drift apart again).
+
+## ADR-299: A measurement report's headline names its start until it covers 30 days
+
+- Date: 2026-12-16 · Status: accepted (the owner's brief for 1.16.3, 2026-12-16). Refines the
+  headline of ADR-296.
+- Context: twelve days in, the headline said "in the last 11 days" (full days) while the row
+  under it said "Measured for 12 days so far." (the day under way included), and the claim box
+  "these 11 days". Both were true, and they read as a contradiction.
+- Decision: while a measurement is younger than 30 days, the headline counts no days: "<address>
+  answered N% of our checks since Dec 5, 09:40 UTC.", as on its first day; from 30 days on,
+  "in the last 30 days". The claim box says "these checks" until then, "these 30 days" after.
+  The sentence under the row keeps "Measured for N days so far.".
+- Consequences: one count of days on the page; no change to the data or the API.
+
+## ADR-300: CI and the release take Docker's official images from their copy on ECR Public
+
+- Date: 2026-12-16 · Status: accepted (the owner, 2026-12-16, as its own CI commit).
+- Context: on 2026-12-16 every Docker Hub pull of 1.16.2's CI was refused on GitHub's runners
+  ("unauthorized: incorrect username or password", then "too many failed login attempts"),
+  before any test ran, and the same jobs had passed at 19:08 UTC on the same runner image. No
+  workflow logs in to Docker Hub and the repository has no Docker Hub secret: the refusal came
+  from the runners' side, not from a token of ours.
+- Decision: the official images CI and the release pull (postgres, redis, and the Dockerfiles'
+  node, golang and caddy) come from `public.ecr.aws/docker/library`, Docker's own copy, with the
+  same names and tags. Service containers name it directly; image builds swap the Dockerfiles'
+  bases in by name with buildx named contexts (`BASE_IMAGES`), as the site's local build does,
+  so the Dockerfiles, and anyone building them, keep Docker Hub.
+- Consequences: still from Docker Hub: other publishers' images (victoriametrics, valkey,
+  mailpit, gitleaks, and the buildkit image `docker/setup-buildx-action` starts). Moving them
+  (quay.io for VictoriaMetrics, GHCR for mailpit and gitleaks) is the owner's call; valkey has
+  no copy on ECR's Docker library. No Docker Hub login to remove: there never was one.
