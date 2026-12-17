@@ -7258,3 +7258,41 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Alternatives: count checks everywhere (rejected: repeats would have to be marked in every
   sample, and a check count says nothing about how long a stretch lasted); keep the promise
   beside the number (rejected by the owner: it reads as a verdict on a different thing).
+
+## ADR-304: The prober asks every public resolver at once
+
+- Date: 2026-12-17 · Status: accepted (the owner, 2026-12-17: fix it so that it doesn't happen
+  again). Amends ADR-290 on the prober's resolvers, which it asked in turn.
+- Context: on 2026-12-17 WatchLog Cloud's own monitor of its app went "slower than usual"
+  twice (16:13–16:38 and 19:13–19:38 UTC). In every slow check of the three days before, only
+  the lookup was slow, 0.5 to 5 s; connect took 5 ms, TLS about 12 ms and the first byte about
+  50 ms. The prober asked its resolvers in turn (1.1.1.1, 8.8.8.8 and 9.9.9.9; A and AAAA in
+  parallel, each to the next server), so many checks waited on whichever was asked. From the
+  Cloud server, one of them answered 14 of 30 uncached names in 0.8 to 1.8 s and 2 not at all;
+  Go's resolver then waits 5 s before the next server. The others answered in 9 to 34 ms. Slow
+  lookups went from 7.5% of checks to 16% in three days, for every monitor of every org: in the
+  response time charts of status pages and measurement reports, in the slow state's runs, and
+  in the prober's reference check (3 s), whose failure holds results back.
+- Decision:
+  - Every lookup asks all the configured resolvers at once, each with its A and AAAA queries,
+    and takes the first that returns addresses; the others are cancelled. The DNS phase is the
+    time to that answer.
+  - "No such host" decides once two resolvers say so, or the only one when one is configured:
+    a single filtering resolver can't make a name vanish, and a silent one can't hold a missing
+    name until the check's timeout. When every resolver fails, a "no such host" answer is the
+    error if one came, else the first error.
+  - The defaults stay 1.1.1.1, 8.8.8.8 and 9.9.9.9, three operators;
+    `WATCHLOG_PROBER_RESOLVERS` still sets them.
+- Consequences: a check's time no longer depends on one resolver; all of them would have to be
+  slow at once. A lookup sends three times the queries: at Cloud's 43 monitors every 5 minutes,
+  under one query a second; at 10,000 monitors, about 200 a second over three operators, within
+  what public resolvers take. Only the Cloud prober uses these resolvers, and it checks for
+  Kubernetes clusters' and Server fleets' orgs alike. The collector's uptime module (self-hosted,
+  both kinds) asks the host's resolver, the customer's own configuration with its own
+  fallbacks, so there is nothing to race and it is unchanged. Response times already stored
+  keep their slow lookups until they age out of the charts.
+- Alternatives: drop the slow resolver (rejected as the fix: the next one to slow down would do
+  the same; done on Cloud's server as a stopgap until this release); a shorter wait per server
+  before the next (rejected: every bad lookup still pays it, and it is measured); leave DNS out
+  of the time judged "slow" (rejected: the time a check takes includes its lookup, and with
+  this decision the lookup measured is the fastest available).

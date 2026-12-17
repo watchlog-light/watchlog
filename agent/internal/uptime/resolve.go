@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/netip"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -22,30 +21,82 @@ func SystemResolver(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-// NewResolver asks only the given DNS servers ("1.1.1.1:53"), in turn, with Go's own
-// resolver: the prober uses public resolvers, never the host's (ADR-290). Every name is asked
-// as fully qualified, so no search domain of the host's resolv.conf is ever appended.
+// NewResolver asks only the given DNS servers ("1.1.1.1:53") with Go's own resolver: the
+// prober uses public resolvers, never the host's (ADR-290). Every lookup asks all of them at
+// once and takes the first that returns addresses (ADR-304), so one slow or silent server
+// costs a check nothing: the time measured is the fastest answer's. A name is not found
+// once two servers say so (the one, when only one is given), or when every server has
+// failed. Every name is asked as fully qualified, so no search domain of the host's
+// resolv.conf is ever appended.
 func NewResolver(servers ...string) Resolver {
 	if len(servers) == 0 {
 		return SystemResolver
 	}
-	var next atomic.Uint32
-	r := &net.Resolver{
-		PreferGo: true,
-		// Go's resolver dials once per query and retries on failure; each dial takes the next
-		// server, whatever the host's configuration names.
-		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			s := servers[int(next.Add(1)-1)%len(servers)]
-			var d net.Dialer
-			return d.DialContext(ctx, network, s)
-		},
+	each := make([]*net.Resolver, len(servers))
+	for i, s := range servers {
+		each[i] = &net.Resolver{
+			PreferGo: true,
+			// Every query of this resolver, and its retries, go to its one server, whatever
+			// the host's configuration names.
+			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, network, s)
+			},
+		}
 	}
+	notFoundAt := min(2, len(each))
 	return func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if !strings.HasSuffix(host, ".") {
 			host += "."
 		}
-		return r.LookupNetIP(ctx, "ip", host)
+		return race(ctx, each, host, notFoundAt)
 	}
+}
+
+// race asks every resolver at once. The first that returns addresses wins and the others
+// are cancelled; notFoundAt "no such host" answers decide that the name doesn't exist.
+// When all fail, a "no such host" answer is the error if one came, else the first error.
+func race(ctx context.Context, each []*net.Resolver, host string, notFoundAt int) ([]netip.Addr, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type answer struct {
+		addrs []netip.Addr
+		err   error
+	}
+	answers := make(chan answer, len(each)) // buffered: the losers never block
+	for _, r := range each {
+		go func() {
+			a, err := r.LookupNetIP(ctx, "ip", host)
+			answers <- answer{a, err}
+		}()
+	}
+	var first, notFound error
+	nf := 0
+	for range each {
+		a := <-answers
+		if a.err == nil && len(a.addrs) > 0 {
+			return a.addrs, nil
+		}
+		err := a.err
+		if err == nil {
+			err = &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		}
+		var de *net.DNSError
+		if errors.As(err, &de) && de.IsNotFound {
+			nf++
+			notFound = err
+			if nf >= notFoundAt {
+				return nil, err
+			}
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	if notFound != nil {
+		return nil, notFound
+	}
+	return nil, first
 }
 
 // MaxAddrs is how many of a name's addresses a check tries.
