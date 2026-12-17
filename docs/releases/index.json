@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.4",
+      "date": "2026-12-17",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "One uptime figure, and a box for each day",
+      "summary": "Uptime is now the share of time a service answered on every page, so one missed check that answers on its retry is not downtime. Status pages colour each day by its time without an answer and show a box for each day; a measurement report states its figures plainly and mentions a promise once."
+    },
+    {
       "version": "1.16.3",
       "date": "2026-12-16",
       "kind": "fix",
