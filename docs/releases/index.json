@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.6",
+      "date": "2026-12-17",
+      "kind": "fix",
+      "categories": ["Cloud", "Platform"],
+      "title": "Response times leave out the checker's own DNS lookup",
+      "summary": "An uptime check's response time is now how long the site took to answer, without the checker's DNS lookup, on every page, in the slow alert and in the history already recorded; a monitor's page draws the lookups as their own line. PostgreSQL is pinned to 16.16 by digest."
+    },
+    {
       "version": "1.16.5",
       "date": "2026-12-17",
       "kind": "fix",
