@@ -113,7 +113,11 @@ export async function measurementWorld(
   };
 }
 
-/** Checks straight into VictoriaMetrics, as the engine writes them (cluster_id: the org). */
+/**
+ * Checks straight into VictoriaMetrics, as the engine writes them (cluster_id: the org). With
+ * `repeat`, a failed check is tried again 30 s later, as the checker does: one more sample,
+ * answered unless `failed` says otherwise for its time.
+ */
 export async function writeChecks(
   orgId: string,
   monitorId: string,
@@ -121,17 +125,25 @@ export async function writeChecks(
   to: number,
   everyMs: number,
   failed: (t: number) => boolean = () => false,
-): Promise<{ checks: number; answered: number }> {
+  repeat = false,
+): Promise<{ checks: number; answered: number; samples: number }> {
   const lines: string[] = [];
   const l = `{monitor_id="${monitorId}",cluster_id="${orgId}"}`;
   let checks = 0;
   let answered = 0;
-  for (let t = from; t <= to; t += everyMs) {
+  let samples = 0;
+  const sample = (t: number) => {
     const bad = failed(t);
-    checks++;
-    if (!bad) answered++;
+    samples++;
     lines.push(`watchlog_uptime_up${l} ${bad ? 0 : 1} ${t}`);
     if (!bad) lines.push(`watchlog_uptime_response_ms${l} ${180 + (t % 7) * 3} ${t}`);
+    return bad;
+  };
+  for (let t = from; t <= to; t += everyMs) {
+    checks++;
+    const bad = sample(t);
+    if (!bad) answered++;
+    if (bad && repeat && t + 30_000 <= to) sample(t + 30_000);
   }
   for (let i = 0; i < lines.length; i += 5000) {
     const r = await fetch(`${TEST_VM_URL}/api/v1/import/prometheus`, {
@@ -141,5 +153,5 @@ export async function writeChecks(
     if (!r.ok) throw new Error(`import: ${r.status}`);
   }
   await fetch(`${TEST_VM_URL}/internal/force_flush`);
-  return { checks, answered };
+  return { checks, answered, samples };
 }

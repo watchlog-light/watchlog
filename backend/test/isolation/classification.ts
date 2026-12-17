@@ -649,10 +649,12 @@ export const INTERNAL_ROUTES = [
   'GET /internal/admin/status-pages/:slug',
   'POST /internal/admin/status-pages/:slug/take-down',
   'POST /internal/admin/status-pages/:slug/restore',
-  // Measurements (ADR-296): staff start, list, mark as sent, stop and link one.
+  // Measurements (ADR-296): staff start, list, mark as sent, stop and link one; change its
+  // address once before it is sent (ADR-303).
   'GET /internal/admin/measurements',
   'POST /internal/admin/measurements',
   'GET /internal/admin/measurements/:id',
+  'POST /internal/admin/measurements/:id/address',
   'POST /internal/admin/measurements/:id/sent',
   'POST /internal/admin/measurements/:id/stop',
   'POST /internal/admin/measurements/:id/link',

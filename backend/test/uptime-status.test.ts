@@ -230,6 +230,13 @@ describe('public status pages (ADR-290, slice 3)', () => {
     ]);
     expect(snap.monitors[1].days).toHaveLength(90);
     expect(snap.monitors[1].days.filter((d: string) => d === 'down')).toHaveLength(1);
+    // The same days as drawn (ADR-303): one with an 11-minute stretch, amber.
+    const drawn = snap.monitors[1].dayFacts as { kind: string; downMs: number }[];
+    expect(drawn).toHaveLength(90);
+    expect(
+      drawn.filter((d) => d.kind === 'some').map((d) => Math.round(d.downMs / 60_000)),
+    ).toEqual([11]);
+    expect(drawn.some((d) => d.kind === 'long')).toBe(false);
     expect(snap.outages).toHaveLength(1);
     expect(snap.overall.state).toBe('down');
     for (const body of [html.body, json.body]) {
@@ -823,6 +830,7 @@ describe('the public snapshot schema', () => {
         since: null,
         uptime90d: 1,
         days: ['up'],
+        dayFacts: [{ kind: 'clean', downMs: 0, stretches: 0, answered: 1 }],
         id: 'k3x9p2qa',
         checkedEveryS: 60,
         uptime24h: 1,

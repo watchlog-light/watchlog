@@ -290,11 +290,14 @@ describe("a service's page on the status host (ADR-291)", () => {
       }
     }
     expect(lines.length).toBeGreaterThanOrEqual(2);
-    // Day by day: 90 larger bars, each with its date and state.
+    // Day by day: 90 larger bars, each with its box: the date and what happened (ADR-303).
     const bars = b.match(/<ol class="bars bars-big"[\s\S]*?<\/ol>/)![0];
     expect(
-      bars.match(/<li class="[a-z]+" title="[A-Z][a-z]{2} \d{1,2}: [a-z ]+"><\/li>/g),
+      bars.match(
+        /<li class="(none|unchecked|clean|some|long) at\d{1,2}" tabindex="-1"><span class="tip"><span class="tip-date mono">[A-Z][a-z]{2} \d{1,2}( · so far)?<\/span><span class="tip-what[a-z -]*">[A-Za-z0-9 ]+<\/span>/g,
+      ),
     ).toHaveLength(90);
+    expect(bars).not.toContain('title=');
     // Its own outages only: Checkout's isn't here.
     expect(b).toContain('Down for 15 minutes');
     expect(b).not.toContain('Down for 7 minutes');

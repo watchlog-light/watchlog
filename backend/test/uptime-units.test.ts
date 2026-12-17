@@ -5,7 +5,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { blockReason } from '../src/lib/egress.js';
-import { strip, uptimeOver, type MonitorHistory } from '../src/modules/uptime/history.js';
+import {
+  dayFacts,
+  LONG_DAY_MS,
+  strip,
+  uptimeOver,
+  type MonitorHistory,
+  type Span,
+} from '../src/modules/uptime/history.js';
 import {
   freshRun,
   slowAbove,
@@ -221,6 +228,121 @@ describe('uptime and strips from incidents and gaps (ADR-290)', () => {
       15 * 60_000,
     );
     expect(bars).toEqual(['none', 'up', 'unchecked', 'up', 'up', 'down', 'up', 'slow']);
+  });
+});
+
+describe('one uptime definition: the time outside the stretches with no answer (ADR-303)', () => {
+  const MIN = 60_000;
+  const H = 60 * MIN;
+  const DAY = 24 * H;
+  const EVERY = 5 * MIN;
+  const RECHECK = 30_000;
+  /**
+   * A monitor checked every 5 minutes from 0 to `to`, down after 2 failures in a row (a
+   * measurement's), its failed checks repeated 30 s later as the checker does: the stretches
+   * the engine writes, from `failing(t)` for each check made at t (the repeats included).
+   */
+  function run(failing: (t: number) => boolean, to: number) {
+    let state: MonitorState = 'waiting';
+    let r = freshRun();
+    const down: Span[] = [];
+    let open: number | null = null;
+    let checks = 0;
+    let samples = 0;
+    for (let t = 0; t < to; t += EVERY) {
+      checks++;
+      // The check, then its repeats while it fails and isn't down yet.
+      for (let at = t, n = 0; ; at += RECHECK, n++) {
+        samples++;
+        const s = step(state, r, { atMs: at, ok: !failing(at), totalMs: 200 }, 2, null);
+        r = s.run;
+        if (s.transition) {
+          if (s.transition.to === 'down') open = s.transition.sinceMs;
+          else if (state === 'down' && open !== null) {
+            down.push([open, at]);
+            open = null;
+          }
+          state = s.transition.to;
+        }
+        if (!failing(at) || state === 'down' || n >= 1) break;
+      }
+    }
+    if (open !== null) down.push([open, to]);
+    const h: MonitorHistory = { createdAtMs: 0, down, slow: [], gaps: [] };
+    return { down, h, checks, samples, uptime: uptimeOver(h, 0, to).uptime };
+  }
+
+  it('a single miss that answers on its repeat is no downtime, and the repeat is no check', () => {
+    const miss = 3 * H;
+    const r = run((t) => t === miss, DAY);
+    expect(r.down).toEqual([]);
+    expect(r.uptime).toBe(1);
+    // 288 checks in the day; the repeat is one more sample, not one more check.
+    expect(r.checks).toBe(288);
+    expect(r.samples).toBe(289);
+    expect(dayFacts(r.h, 0, DAY, 1)[0]).toEqual({
+      kind: 'clean',
+      downMs: 0,
+      stretches: 0,
+      answered: 1,
+    });
+  });
+
+  it('two misses in a row start a stretch that lasts until the next answer', () => {
+    const miss = 3 * H;
+    // The check and its repeat fail; the next check, 5 minutes after the first, answers.
+    const r = run((t) => t >= miss && t < miss + RECHECK + 1, DAY);
+    expect(r.down).toEqual([[miss, miss + EVERY]]);
+    expect(r.uptime).toBeCloseTo(1 - 5 / 1440, 12);
+    expect(dayFacts(r.h, 0, DAY, 1)[0]).toMatchObject({
+      kind: 'some',
+      downMs: EVERY,
+      stretches: 1,
+    });
+  });
+
+  it('a day: green without downtime, amber up to 4 hours, red above', () => {
+    const at = (ms: number) => run((t) => t >= H && t < H + ms, DAY);
+    // 20 minutes: four checks fail, the stretch runs to the first answer.
+    expect(dayFacts(at(20 * MIN).h, 0, DAY, 1)[0]).toMatchObject({ kind: 'some', stretches: 1 });
+    // Exactly 4 hours without an answer is still amber; a minute more is red.
+    const four = { createdAtMs: 0, down: [[H, H + LONG_DAY_MS]] as Span[], slow: [], gaps: [] };
+    expect(dayFacts(four, 0, DAY, 1)[0]!.kind).toBe('some');
+    const over = { ...four, down: [[H, H + LONG_DAY_MS + MIN]] as Span[] };
+    expect(dayFacts(over, 0, DAY, 1)[0]).toMatchObject({ kind: 'long', downMs: LONG_DAY_MS + MIN });
+    const long = at(5 * H + 10 * MIN);
+    const f = dayFacts(long.h, 0, DAY, 1)[0]!;
+    expect(f.kind).toBe('long');
+    expect(f.answered).toBeCloseTo(1 - f.downMs / DAY, 12);
+    // The status pages, the dashboard and the report read the same figure.
+    expect(long.uptime).toBeCloseTo(f.answered!, 12);
+  });
+
+  it('days: none before it existed, unchecked when nothing was, each stretch counted where it falls', () => {
+    const facts = dayFacts(
+      {
+        createdAtMs: DAY + 12 * H,
+        // Two short ones on day 3, one across the midnight into day 4, one inside a gap.
+        down: [
+          [2 * DAY + H, 2 * DAY + H + 5 * MIN],
+          [2 * DAY + 2 * H, 2 * DAY + 2 * H + 5 * MIN],
+          [3 * DAY - 10 * MIN, 3 * DAY + 10 * MIN],
+          [4 * DAY + H, 4 * DAY + 2 * H],
+        ],
+        slow: [[2 * DAY, 3 * DAY]],
+        gaps: [[4 * DAY, 5 * DAY]],
+      },
+      0,
+      5 * DAY,
+      5,
+    );
+    expect(facts.map((f) => f.kind)).toEqual(['none', 'clean', 'some', 'some', 'unchecked']);
+    // The first day was checked from noon only: all of that answered.
+    expect(facts[1]).toEqual({ kind: 'clean', downMs: 0, stretches: 0, answered: 1 });
+    // Slow isn't downtime; the stretch across midnight counts on both days, each its part.
+    expect(facts[2]).toMatchObject({ downMs: 20 * MIN, stretches: 3 });
+    expect(facts[3]).toMatchObject({ downMs: 10 * MIN, stretches: 1 });
+    expect(facts[4]).toEqual({ kind: 'unchecked', downMs: 0, stretches: 0, answered: null });
   });
 });
 
