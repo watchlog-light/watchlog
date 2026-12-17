@@ -7134,3 +7134,46 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: CI depends on Docker Hub for nothing. CI only: the images WatchLog ships, the
   Helm chart and the Compose files are unchanged, and the chart and `deploy/docker/compose.yaml`
   still name `victoriametrics/victoria-metrics:v1.155.0` on Docker Hub for users.
+
+## ADR-302: Cloud admin outreach is hand-sent, one message per registrable domain
+
+- Date: 2026-12-17 · Status: accepted (the owner, 2026-12-17). Cloud's admin panel only; the
+  product is unchanged. Follows ADR-296's rules for Measurements.
+- Context: staff write to companies whose public status pages show a problem: one email, or a
+  contact form filled by hand where a captcha stands in front of it. That lived in a
+  spreadsheet and in mail handed to others to send. A tool that sends to strangers has to make
+  the careful path the only one: one message per company, never more, never by itself, never
+  to someone who said no, and a mailbox password nobody can read back.
+- Decision:
+  - **Hand-sent only.** No bulk send, no scheduling, no automatic follow-ups, no sequences. One
+    request sends exactly one email to one company, only from the Send button on that company's
+    page. A key per draft makes a repeated request (a double click, a resubmit) return the first
+    result instead of sending again.
+  - **One registrable domain, once, ever** (public suffix list, as Measurements): a sent email
+    or a logged contact form is that domain's one contact. "Never contact", or a reply asking to
+    unsubscribe or stop, puts the domain on a never-again list for good. The panel also reads
+    the Measurements state: a measurement link already sent counts as the contact, a stopped one
+    as never-again, and the panel refuses to start a measurement of a never-again domain.
+  - **Checked on the server before Send:** the finding rechecked in the last 24 hours, the
+    company's country known and its rules for business email confirmed once per country (who
+    and when are kept; countries with consent laws such as Canada and the EU/EEA wait for that
+    check), the sender active and under its daily limit (default 10, counted in Europe/Berlin
+    days), the domain neither contacted nor never-again. The page shows the same checklist and
+    the reason on the disabled button.
+  - **Plain mail.** Plain text only: no tracking pixels, no link rewriting, no CC/BCC, no
+    attachments. Our own Message-ID, and List-Unsubscribe pointing at the sender's mailbox. The
+    exact message sent is appended to the sender's Sent folder.
+  - **Sender credentials encrypted at rest and write-only.** A sender is a mailbox on the
+    product's domain with its own sign-in; its password is encrypted with the panel's secret key
+    and is never shown in a page, an API answer, a log line, an error or the audit log. Saving
+    one needs a passing SMTP and IMAP sign-in; adding, changing, testing or removing one needs
+    the admin's 2FA code again and is audited. A sender whose sign-in fails leaves the list of
+    senders until a test passes. The system address that sends sign-up codes is never a sender.
+  - **Replies read, never touched.** A timer in the panel's own process reads each sender's
+    inbox read-only every 10 minutes (no message marked read, moved or deleted), matches
+    replies, bounces and ticket confirmations to companies by our Message-IDs or the sender's
+    domain, and keeps only headers, a short excerpt and a reference to the message.
+- Consequences: the product's Measurements do not read the panel's never-again list on their
+  own; the panel checks it before it asks the product for a measurement. Mail health (SPF, DKIM,
+  DMARC of the sending domain) is shown on the page; a missing DKIM record is a warning, not a
+  stop. Every send, form log, never-again and sender change is in the panel's audit log.
