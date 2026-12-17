@@ -241,7 +241,7 @@ The inspect response (`/containers/{id}/json`) contains the container's environm
 
 ## Community server on Kubernetes (deploy/helm/watchlog)
 
-- Backend, web, PostgreSQL (`postgres:16-alpine`) and VictoriaMetrics (official images, ADR-059), plus the agents. Only the web Service is meant to be exposed (port-forward, a LoadBalancer or the optional Ingress); PostgreSQL, VictoriaMetrics and the backend are ClusterIP Services.
+- Backend, web, PostgreSQL (`postgres:16.16-alpine`, pinned by digest, ADR-305) and VictoriaMetrics (official images, ADR-059), plus the agents. Only the web Service is meant to be exposed (port-forward, a LoadBalancer or the optional Ingress); PostgreSQL, VictoriaMetrics and the backend are ClusterIP Services.
 - All pods run as non-root with seccomp `RuntimeDefault`, all capabilities dropped and no privilege escalation; backend, web and VictoriaMetrics also with a read-only root filesystem. Backend and web do not mount a ServiceAccount token.
 - Generated once and kept on upgrades: the PostgreSQL password (Secret `<release>-postgresql`), the secret key for alert channels (Secret `<release>-secret-key`, also kept on uninstall) and the cluster token of this cluster's agents (Secret `<release>-cluster-token`). The backend stores only the token's SHA-256 hash and registers it after setup (ADR-069); the agents read it from the Secret through the kubelet.
 - In-cluster agents push to the backend Service over plain HTTP inside the cluster network; agents of other clusters use the public URL.

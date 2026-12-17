@@ -150,7 +150,9 @@ ingress:
   tlsSecret: ''
 
 postgresql:
-  image: postgres:16-alpine
+  # A minor update of PostgreSQL is a release's deliberate step, never a pull that
+  # happens to bring one (ADR-305): the tag says which, the digest makes it exact.
+  image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
   # Generated on install and kept on upgrades when empty. Any characters work: the backend
   # gets it on its own (WATCHLOG_DB_PASSWORD), never inside a URL (ADR-284).
   password: ''

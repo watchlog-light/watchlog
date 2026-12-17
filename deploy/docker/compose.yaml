@@ -38,7 +38,8 @@ x-alerting: &alerting # Encrypts alert channel secrets; back it up with the data
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # A minor update of PostgreSQL comes with a release, never with a pull (ADR-305).
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       POSTGRES_USER: watchlog
       POSTGRES_PASSWORD: ${WATCHLOG_DB_PASSWORD:?set WATCHLOG_DB_PASSWORD in .env}

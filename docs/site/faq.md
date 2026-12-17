@@ -54,7 +54,7 @@ both themes; every status is still shown with an icon and a word, not only a col
 
 ## Can I use it in an air-gapped network?
 
-Yes. Mirror the images (`ghcr.io/watchlog-light/*`, `postgres:16-alpine` and `victoriametrics/victoria-metrics`) and the charts into your registry, then set `image.registry` (and `postgresql.image`, `victoriametrics.image`). Agents connect only to your WatchLog server. For alerts, email works through your SMTP server, and Slack, Telegram and webhooks can go through `HTTPS_PROXY`.
+Yes. Mirror the images (`ghcr.io/watchlog-light/*`, `postgres:16.16-alpine` and `victoriametrics/victoria-metrics`) and the charts into your registry, then set `image.registry` (and `postgresql.image`, `victoriametrics.image`). Agents connect only to your WatchLog server. For alerts, email works through your SMTP server, and Slack, Telegram and webhooks can go through `HTTPS_PROXY`.
 
 ## How much does the agent use?
 

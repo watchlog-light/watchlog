@@ -100,12 +100,12 @@ Keep `compose.yaml` as released and put your changes in a `compose.override.yaml
 ```yaml
 services:
   postgres:
-    image: public.ecr.aws/docker/library/postgres:16-alpine
+    image: public.ecr.aws/docker/library/postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
   victoriametrics:
     image: quay.io/victoriametrics/victoria-metrics:v1.155.0
 ```
 
-Use the tags in your `compose.yaml`, and check them again when you upgrade: a release may move to a newer tag. `docker compose config --images` lists every image the stack will pull.
+Use the tags and digests in your `compose.yaml`, and check them again when you upgrade: a release may move to a newer tag. The same digest is on both registries. `docker compose config --images` lists every image the stack will pull.
 
 ## Applications (databases, caches, queues, web servers)
 
