@@ -114,8 +114,13 @@ export interface Incidents {
 }
 
 export interface Checks {
-  /** [unix ms, ms or null]: null where a check got no answer. */
+  /**
+   * [unix ms, ms or null]: null where a check got no answer. The response time leaves the
+   * checker's own DNS lookup out (ADR-305).
+   */
   points: (number | null)[][];
+  /** The lookups on the same steps, worst of each; empty when the target has no name. */
+  dns?: (number | null)[][];
   stepS: number;
 }
 
@@ -126,6 +131,8 @@ export interface TrialResult {
   error?: string;
   status?: number;
   total_ms?: number;
+  /** The response time the monitor's pages show: without the lookup (ADR-305). */
+  response_ms?: number;
   dns_ms?: number;
   connect_ms?: number;
   tls_ms?: number;

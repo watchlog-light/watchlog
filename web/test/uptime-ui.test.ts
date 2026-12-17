@@ -32,6 +32,7 @@ import AlertsPage from '@/views/AlertsPage.vue';
 import { useClustersStore } from '@/stores/clusters';
 import { useUptimeStore } from '@/stores/uptime';
 import UptimeEditPage from '@/views/UptimeEditPage.vue';
+import TimeSeriesChart from '@/components/charts/TimeSeriesChart.vue';
 import UptimeMonitorPage from '@/views/UptimeMonitorPage.vue';
 import UptimePage from '@/views/UptimePage.vue';
 import { mockFetch, USER } from './fetch-mock';
@@ -424,7 +425,7 @@ describe('a monitor', () => {
       },
       [`GET /api/v1/uptime/monitors/${CHECKOUT.id}/checks?minutes=60`]: {
         status: 200,
-        body: { points: [[NOW, 200]], stepS: 60 },
+        body: { points: [[NOW, 200]], dns: [[NOW, 1_800]], stepS: 60 },
       },
       'GET /api/v1/alert-channels': {
         status: 200,
@@ -457,6 +458,13 @@ describe('a monitor', () => {
     expect(incidents[1]!.text()).toContain('HTTP 503');
     expect(wrapper.get('[data-testid="uptime-served-by"]').text()).toBe('prod › shop/checkout-api');
     expect(wrapper.get('[data-testid="uptime-check"]').text()).toContain('status 200–399');
+    // The response time without the lookup, and the lookup on its own line (ADR-305).
+    const chart = wrapper.findComponent(TimeSeriesChart);
+    expect(chart.props('series')).toEqual([
+      expect.objectContaining({ name: 'Response', points: [[NOW / 1000, 0.2]] }),
+      expect.objectContaining({ name: 'DNS lookup', points: [[NOW / 1000, 1.8]] }),
+    ]);
+    expect(chart.props('note')).toContain('without the DNS lookup');
   });
 });
 

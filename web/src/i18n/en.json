@@ -8746,6 +8746,8 @@
       "whyKept": "Why, as it was found",
       "response": "Response time, last hour",
       "typical": "typical {low}–{high}",
+      "withoutDns": "without the DNS lookup, its own line",
+      "dnsLine": "DNS lookup",
       "usualBand": "usual range",
       "noAnswer": "no answer",
       "noChecks": "No checks in this hour yet.",

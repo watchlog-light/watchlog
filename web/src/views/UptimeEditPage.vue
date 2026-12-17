@@ -486,9 +486,13 @@ const toggleChannel = (id: string) => {
                 trial.result.ok ? (trial.result.status ?? '✓') : (trial.result.error_kind ?? '—')
               }}</span>
               <span
-                v-if="trial.result.total_ms != null"
+                v-if="(trial.result.response_ms ?? trial.result.total_ms) != null"
                 class="font-mono text-13 text-text-muted"
-                >{{ $t('uptime.form.trial.in', { ms: ms(trial.result.total_ms) }) }}</span
+                >{{
+                  $t('uptime.form.trial.in', {
+                    ms: ms((trial.result.response_ms ?? trial.result.total_ms)!),
+                  })
+                }}</span
               >
             </p>
             <p

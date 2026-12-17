@@ -88,15 +88,20 @@ const chart = computed(() => {
   const c = page.data.value?.checks;
   if (!c) return null;
   const mon = m.value;
-  const { points, gaps } = chartOf(
-    c,
-    mon
-      ? { createdAt: mon.createdAt, intervalS: mon.intervalS, pausedAt: mon.paused?.at ?? null }
-      : undefined,
-  );
+  const life = mon
+    ? { createdAt: mon.createdAt, intervalS: mon.intervalS, pausedAt: mon.paused?.at ?? null }
+    : undefined;
+  const { points, gaps } = chartOf(c, life);
+  // The DNS lookup on its own line (ADR-305): out of the response time, still worth seeing.
+  const dns = c.dns?.length ? chartOf({ points: c.dns, stepS: c.stepS }, life).points : [];
   const u = m.value?.usual;
   return {
-    series: [{ name: t('uptime.columns.response'), points, colorToken: '--text' }],
+    series: [
+      { name: t('uptime.columns.response'), points, colorToken: '--text' },
+      ...(dns.some(([, v]) => v !== null)
+        ? [{ name: t('uptime.detail.dnsLine'), points: dns }]
+        : []),
+    ],
     band: u
       ? {
           label: t('uptime.detail.usualBand'),
@@ -265,9 +270,14 @@ async function pauseOrResume() {
             :areas="chart?.areas"
             :window="chart?.window"
             :note="
-              m.usual
-                ? $t('uptime.detail.typical', { low: ms(m.usual.p25), high: ms(m.usual.p75) })
-                : undefined
+              [
+                m.usual
+                  ? $t('uptime.detail.typical', { low: ms(m.usual.p25), high: ms(m.usual.p75) })
+                  : '',
+                $t('uptime.detail.withoutDns'),
+              ]
+                .filter(Boolean)
+                .join(' · ')
             "
             :error="!chart"
             :empty-text="$t('uptime.detail.noChecks')"
