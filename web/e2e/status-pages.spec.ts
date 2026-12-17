@@ -251,6 +251,46 @@ async function visitor(browser: import('@playwright/test').Browser, width: numbe
   return { ctx, page, seen };
 }
 
+/**
+ * A day bar's box (ADR-303), once it shows: its three lines, and whether it is wholly on the
+ * screen (never cut off by its card or the page's edge).
+ */
+async function dayTip(page: Page, bar: import('@playwright/test').Locator) {
+  const tip = bar.locator('.tip');
+  await expect(tip).toBeVisible();
+  const box = (await tip.boundingBox())!;
+  const vw = page.viewportSize()!.width;
+  // Nothing covers it: its corners and middle are the box itself. It ignores the pointer (it
+  // never takes the row's click), which elementFromPoint honours: it takes it for this look.
+  const onTop = await tip.evaluate((el) => {
+    const h = el as HTMLElement;
+    h.style.pointerEvents = 'auto';
+    const r = el.getBoundingClientRect();
+    const points = [
+      [r.left + 4, r.top + 4],
+      [r.right - 4, r.top + 4],
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.left + 4, r.bottom - 4],
+      [r.right - 4, r.bottom - 4],
+    ];
+    const ok = points.every(([x, y]) => {
+      const hit = document.elementFromPoint(x!, y!);
+      return !!hit && (hit === el || el.contains(hit));
+    });
+    h.style.pointerEvents = '';
+    return ok;
+  });
+  return {
+    date: (await tip.locator('.tip-date').textContent())!,
+    what: (await tip.locator('.tip-what').textContent())!,
+    more: (await tip.locator('.tip-more').count())
+      ? await tip.locator('.tip-more').textContent()
+      : null,
+    inside: box.x >= 0 && box.x + box.width <= vw && box.y >= 0,
+    onTop,
+  };
+}
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /** Nothing of the monitor beyond its public name, state, times and milliseconds. */
@@ -342,6 +382,34 @@ for (const width of [1440, 390] as const) {
     expect(problems, report('status list', width, problems)).toEqual([]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-list-${width}.png`, fullPage: true });
 
+    // Each bar has its box (ADR-303): pointing at one shows it, above everything and on the
+    // screen; it never takes the row's click. A tap on a phone follows the row's link.
+    const listBars = rows.nth(0).locator('ol.bars li');
+    await expect(listBars).toHaveCount(90);
+    expect(await listBars.nth(89).getAttribute('tabindex')).toBeNull();
+    if (width >= 1024) {
+      for (const i of [0, 45, 89]) {
+        await listBars.nth(i).hover();
+        const t = await dayTip(page, listBars.nth(i));
+        expect(t.inside, `bar ${i}'s box on the screen`).toBe(true);
+        expect(t.onTop, `bar ${i}'s box on top`).toBe(true);
+      }
+      const amber = rows.nth(0).locator('ol.bars li.some');
+      await expect(amber).toHaveCount(2);
+      await amber.nth(1).hover();
+      const t = await dayTip(page, amber.nth(1));
+      expect([t.what, t.more]).toEqual([
+        'Down for 45 minutes',
+        'in 1 stretch · answered 96.8% of the day',
+      ]);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-list-tip-amber-${width}.png` });
+      await listBars.nth(89).click();
+    } else {
+      await listBars.nth(89).tap();
+    }
+    await expect(page).toHaveURL(new RegExp(`/${SLUG}/${seeded.checkout}$`));
+    await page.goBack();
+
     // The JSON: the per-service fields added, the old ones kept, nothing private.
     const json = await page.evaluate(async (u) => {
       const r = await fetch(u);
@@ -414,8 +482,40 @@ for (const width of [1440, 390] as const) {
       day: 'numeric',
       timeZone: 'UTC',
     });
-    expect(await days.nth(89).getAttribute('title')).toBe(`${today}: no problems`);
-    expect(await days.nth(0).getAttribute('title')).toMatch(/: not monitored yet$/);
+    // Each bar's box (ADR-303): no title; pointed at, or tapped on a phone, it shows the date,
+    // what happened and its figures, turned inwards near the ends, always on the screen.
+    expect(await days.nth(89).getAttribute('title')).toBeNull();
+    expect(await days.nth(89).getAttribute('tabindex')).toBe('-1');
+    const show = async (i: number) => {
+      if (width >= 1024) await days.nth(i).hover();
+      else await days.nth(i).tap();
+      return dayTip(page, days.nth(i));
+    };
+    const last = await show(89);
+    expect([last.date, last.what, last.more]).toEqual([
+      `${today} · so far`,
+      'No downtime',
+      'Answered 100% of the day so far',
+    ]);
+    expect(last.inside && last.onTop).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-service-tip-today-${width}.png` });
+    const first = await show(0);
+    expect([first.what, first.more]).toEqual(['Not monitored yet', null]);
+    expect(first.inside && first.onTop).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-service-tip-none-${width}.png` });
+    const amberIndex = await days.evaluateAll((els) =>
+      els.findIndex((e) => e.classList.contains('some')),
+    );
+    const amber = await show(amberIndex);
+    expect([amber.what, amber.more]).toEqual([
+      'Down for 15 minutes',
+      'in 1 stretch · answered 98.9% of the day',
+    ]);
+    expect(amber.inside && amber.onTop).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-service-tip-amber-${width}.png` });
+    const green = await show(amberIndex + 1);
+    expect([green.what, green.more]).toEqual(['No downtime', 'Answered 100% of the day']);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-service-tip-green-${width}.png` });
     // This service's outages, times only.
     const outages = page.locator('ul.outages li');
     await expect(outages).toHaveCount(2);
@@ -457,9 +557,11 @@ for (const width of [1440, 390] as const) {
     await expect(page.locator('svg.chart:visible')).not.toContainText('No answer');
     await expect(page.locator('.chart-note')).toContainText('Since it was added');
     const days = page.locator('ol.bars-big li');
+    // Before it began, every day is "not monitored yet"; its one day is green (ADR-303).
     expect(
-      await days.evaluateAll((li) => li.slice(0, 89).every((l) => l.className === 'none')),
+      await days.evaluateAll((li) => li.slice(0, 89).every((l) => l.classList.contains('none'))),
     ).toBe(true);
+    expect(await days.nth(89).getAttribute('class')).toMatch(/^clean /);
     await expect(page.locator('p.empty').last()).toHaveText('No outages in the last 90 days.');
     const problems = await layoutProblems(page);
     expect(problems, report('new service page', width, problems)).toEqual([]);
