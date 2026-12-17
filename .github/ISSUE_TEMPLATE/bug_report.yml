@@ -27,6 +27,7 @@ body:
         - Helm (watchlog-agent chart only)
         - Docker Compose (self-hosted backend)
         - Docker agent (docker run)
+        - Linux server (install script or package)
         - Other
     validations:
       required: true
@@ -42,8 +43,8 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Kubernetes distribution and version, or Docker version; Linux kernel (uname -r) for network-flow issues.
-      placeholder: kind 0.33 / Kubernetes 1.34, kernel 6.8
+      description: Kubernetes distribution and version, the server's Linux distribution, or the Docker version; Linux kernel (uname -r) for network-flow issues.
+      placeholder: kind 0.33 / Kubernetes 1.34, kernel 6.8; or Ubuntu 24.04, kernel 6.8
   - type: textarea
     id: logs
     attributes:
