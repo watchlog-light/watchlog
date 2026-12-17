@@ -91,7 +91,8 @@ monitor's id and says nothing about its address. An id that isn't on the page an
   "Checkout has no recent checks", how long since its last outage, and how often it is checked.
 - **Uptime** over the last 24 hours, 7 days, 30 days and 90 days.
 - **Response time** over the last 24 hours, 7 days or 30 days (plain links): "Usually" (the
-  median), "Fastest" and "Slowest" for that range, and a chart. Where the service gave no
+  median), "Fastest" and "Slowest" for that range, and a chart. The checker's own DNS lookup
+  isn't counted (since 1.16.6), and the chart says so. Where the service gave no
   answer, the line stops and the stretch is a red band named "No answer" with its times. A
   service added more recently than the range starts where it was added: nothing is drawn
   before it existed. On a phone the chart is narrower, with fewer labels, so they stay

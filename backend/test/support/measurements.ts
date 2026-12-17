@@ -136,7 +136,7 @@ export async function writeChecks(
     const bad = failed(t);
     samples++;
     lines.push(`watchlog_uptime_up${l} ${bad ? 0 : 1} ${t}`);
-    if (!bad) lines.push(`watchlog_uptime_response_ms${l} ${180 + (t % 7) * 3} ${t}`);
+    if (!bad) lines.push(`watchlog_uptime_response_no_dns_ms${l} ${180 + (t % 7) * 3} ${t}`);
     return bad;
   };
   for (let t = from; t <= to; t += everyMs) {

@@ -9,7 +9,12 @@
 //     have one at the same time (otherwise the old tier's fills the gap).
 // With one VictoriaMetrics (Community, or Cloud without the two URLs) this class isn't used.
 import type { OrgQueryLimiter } from './org-queries.js';
-import { VictoriaQueryClient, type ClusterScope, type QuerySeries } from './victoria.js';
+import {
+  VictoriaQueryClient,
+  type ClusterScope,
+  type QuerySeries,
+  type VictoriaClient,
+} from './victoria.js';
 
 export type Tier = '3d' | '30d';
 
@@ -112,6 +117,11 @@ export class TieredVictoriaClient extends VictoriaQueryClient {
       out.push(...(await this.tiers[tier].exportMatching(scope, labels, start, end)));
     }
     return out;
+  }
+
+  /** Both tiers, each on its own (ADR-305). */
+  override stores(): VictoriaClient[] {
+    return [this.tiers['3d'], this.tiers['30d']];
   }
 
   /** Deletes the matching series in both tiers (ADR-296). */

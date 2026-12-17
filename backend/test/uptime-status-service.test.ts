@@ -77,7 +77,7 @@ function samples(
   for (let t = from; t <= to; t += MIN) {
     const failed = down.some(([a, b]) => t >= a && t < b);
     out.push(`watchlog_uptime_up${l} ${failed ? 0 : 1} ${t}`);
-    if (!failed) out.push(`watchlog_uptime_response_ms${l} ${ms(t)} ${t}`);
+    if (!failed) out.push(`watchlog_uptime_response_no_dns_ms${l} ${ms(t)} ${t}`);
   }
   return out;
 }
@@ -272,6 +272,8 @@ describe("a service's page on the status host (ADR-291)", () => {
     expect(b).toContain(`<a href="/acme-sva/${a.pub.shop}?range=7d">7 days</a>`);
     expect(b).toMatch(/Usually<\/p><p class="fig-value mono">1\d\d<span class="fig-unit"> ms/);
     expect(b).toMatch(/Slowest<\/p><p class="fig-value mono">6\d\d</);
+    // The number leaves our lookup out, and says so (ADR-305).
+    expect(b).toContain("Our checker's own DNS lookup isn't counted. Times in UTC.");
     // Four drawings of the chart, each described for a screen reader, the outage named.
     expect(
       b.match(/<svg class="chart chart-(wide|medium|small|narrow)" role="img" aria-label="/g),

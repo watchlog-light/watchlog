@@ -88,6 +88,14 @@ connection, a name that doesn't resolve, a failed TLS handshake or a certificate
 refuse (expired, wrong name, untrusted chain), a status outside the range ("HTTP 503"), a
 missing keyword, no echo reply, or a redirect the checker won't follow.
 
+**The response time** is how long the address took to answer, without the checker's own DNS
+lookup (since 1.16.6): for an HTTP or keyword check, connecting, TLS and the first byte (a
+keyword check also reads the page up to the keyword); for a TCP check, the connect; for ping,
+the round trip. The same number is in the charts, the usual range, "Slow" and its alert, status
+pages and measurement reports, so a slow resolver never makes a site look slow. The lookup is
+not dropped: a monitor's page draws it as its own line, "DNS lookup", because a slow DNS of
+your own is worth seeing.
+
 **The usual range** is the middle half (p25 to p75) of the last 7 days of passing checks. Slow
 starts once a monitor has 24 hours of checks. The response-time chart shows the range as a band
 and stops its line where there was no answer.
@@ -184,7 +192,8 @@ in both, with the number of monitors down.
   prod"): those served from it (Served by) and those checked by an agent there. A switch shows
   **All monitors**, with the month's figures, which are the organization's.
 - **A monitor's page:** its state and since when, the cause panel while it is down, the last
-  hour's response time against its usual range, the last 90 days, its incidents each with its
+  hour's response time against its usual range with its DNS lookups as a line of their own,
+  the last 90 days, its incidents each with its
   Why, and the check itself, with Pause, Resume, Edit and Delete.
 - **Problems:** a down monitor is a critical problem in the Problems of each cluster or fleet it
   is linked to, Kubernetes and Server fleets alike, with its Why. Problems in Everything lists
@@ -271,16 +280,16 @@ from WatchLog Cloud show "Paused: this address may not be checked", and nobody c
 
 Under `/api/v1/uptime/`, for a signed-in user: Viewers read, Owners and Admins change.
 
-| Route                                                      | What                                                                 |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| `GET`, `POST monitors`                                     | the list, with the month's figures in `summary`; add one             |
-| `GET`, `PATCH`, `DELETE monitors/:id`                      | one monitor                                                          |
-| `POST monitors/:id/pause`, `…/resume`                      | pause it, or check it again                                          |
-| `GET monitors/:id/checks?minutes=`                         | its response times over the last 10 to 1,440 minutes (60 by default) |
-| `GET monitors/:id/incidents?days=`                         | its incidents over the last 1 to 400 days (90 by default)            |
-| `POST trials`, `GET trials/:id`                            | try an address once, as the add page does; stores nothing            |
-| `GET served-by?host=&q=`                                   | Served by's suggestions for a host, or a search by name              |
-| `GET`, `PUT status-page`; `PUT`, `DELETE status-page/logo` | the [status page](status-pages.md)'s settings and logo               |
+| Route                                                      | What                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET`, `POST monitors`                                     | the list, with the month's figures in `summary`; add one                                          |
+| `GET`, `PATCH`, `DELETE monitors/:id`                      | one monitor                                                                                       |
+| `POST monitors/:id/pause`, `…/resume`                      | pause it, or check it again                                                                       |
+| `GET monitors/:id/checks?minutes=`                         | its response times over the last 10 to 1,440 minutes (60 by default), and its DNS lookups (`dns`) |
+| `GET monitors/:id/incidents?days=`                         | its incidents over the last 1 to 400 days (90 by default)                                         |
+| `POST trials`, `GET trials/:id`                            | try an address once, as the add page does; stores nothing                                         |
+| `GET served-by?host=&q=`                                   | Served by's suggestions for a host, or a search by name                                           |
+| `GET`, `PUT status-page`; `PUT`, `DELETE status-page/logo` | the [status page](status-pages.md)'s settings and logo                                            |
 
 A monitor's body has `kind` (`http`, `keyword`, `tcp` or `ping`), `target`, `intervalS` (60,
 300 or 900) and `checker` (`{"kind": "cloud"}`, or `{"kind": "agent", "clusterId": …}` with

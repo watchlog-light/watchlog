@@ -22,6 +22,7 @@ import { newId } from '../src/lib/ids.js';
 import { registrableDomain, emailRefusal } from '../src/modules/measurements/domains.js';
 import {
   HOW_TEXT,
+  RESPONSE_TEXT,
   minutesOf,
   shortLength,
   stretchLines,
@@ -444,6 +445,11 @@ describe('the private report (ADR-296)', () => {
     expect(body).toContain(`<p class="m-how-text">${HOW_TEXT}</p>`);
     expect(HOW_TEXT).toBe(
       'A check without an answer is tried again 30 seconds later. Two in a row start a stretch with no answer, which lasts until the next answer. The percentage is the share of time outside those stretches; a single miss that answers on the retry is not downtime.',
+    );
+    // What the response time is, and isn't (ADR-305).
+    expect(body).toContain(`<p class="m-how-text">${RESPONSE_TEXT}</p>`);
+    expect(RESPONSE_TEXT).toBe(
+      "The response time is connecting, TLS and the first byte of the answer. Our checker's own DNS lookup isn't counted: a slow resolver of ours is not your site being slow.",
     );
     expect(body).toContain(
       "One place can be wrong: a network problem near our checker looks the same as your site not answering, and a site may slow down or block a checker it doesn't know. If ours are off, tell us and we'll correct or remove this.",

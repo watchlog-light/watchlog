@@ -22,6 +22,7 @@ import {
   type Usual,
 } from '../src/modules/uptime/state.js';
 import { BLOCKED_PORTS, parseTarget, TargetError } from '../src/modules/uptime/target.js';
+import { responseMs, seriesOf, UPTIME_SERIES } from '../src/modules/uptime/engine.js';
 
 const fixture = <T>(name: string): T =>
   JSON.parse(
@@ -176,6 +177,44 @@ describe('the state machine (ADR-290)', () => {
       p50: 111.5,
       p75: 161.5,
     });
+  });
+});
+
+describe("the response time without the checker's DNS lookups (ADR-305)", () => {
+  it('an HTTP or keyword check leaves its lookups out; TCP and ping never had them', () => {
+    const r = { ok: true, total_ms: 4_100, dns_ms: 4_000 };
+    expect(responseMs('http', r)).toBe(100);
+    expect(responseMs('keyword', r)).toBe(100);
+    // A TCP check's total is its connect, a ping's its round trip: nothing to take off.
+    expect(responseMs('tcp', { ok: true, total_ms: 30, dns_ms: 4_000 })).toBe(30);
+    expect(responseMs('ping', { ok: true, total_ms: 12, dns_ms: 9 })).toBe(12);
+    // An address with no name: no lookup, the whole time.
+    expect(responseMs('http', { ok: true, total_ms: 80 })).toBe(80);
+    // Rounding never makes it negative; a failure has none.
+    expect(responseMs('http', { ok: true, total_ms: 10, dns_ms: 10.1 })).toBe(0);
+    expect(responseMs('http', { ok: false, total_ms: 10, dns_ms: 2 })).toBeNull();
+    expect(responseMs('http', { ok: true })).toBeNull();
+  });
+
+  it('what a check writes: the response time, the whole time and the phases', () => {
+    const series = seriesOf('m1', 'http', {
+      id: 'm1',
+      at_ms: 1_000,
+      ok: true,
+      total_ms: 140,
+      dns_ms: 5,
+      connect_ms: 20,
+      tls_ms: 40,
+      first_byte_ms: 70,
+    });
+    const value = (name: string, phase?: string) =>
+      series.find((s) => s.name === name && s.labels.phase === phase)?.samples[0]?.[1];
+    expect(value(UPTIME_SERIES.response)).toBe(135);
+    expect(value(UPTIME_SERIES.total)).toBe(140);
+    expect(value(UPTIME_SERIES.phase, 'dns')).toBe(5);
+    expect(UPTIME_SERIES.total).toBe('watchlog_uptime_response_ms');
+    // A failure: up 0, nothing else.
+    expect(seriesOf('m1', 'http', { id: 'm1', at_ms: 1_000, ok: false })).toHaveLength(1);
   });
 });
 

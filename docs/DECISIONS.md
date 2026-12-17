@@ -7296,3 +7296,54 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   before the next (rejected: every bad lookup still pays it, and it is measured); leave DNS out
   of the time judged "slow" (rejected: the time a check takes includes its lookup, and with
   this decision the lookup measured is the fastest available).
+
+## ADR-305: The response time leaves out the checker's own DNS lookup; PostgreSQL pinned by digest
+
+- Date: 2026-12-17 · Status: accepted (the owner, 2026-12-17: response time without the time
+  our checker spent at its own resolvers, everywhere, history included; DNS kept as its own
+  line on a monitor's page; database images pinned, a minor update its own step). Takes up the
+  alternative ADR-304 rejected (DNS out of the time judged slow), now the owner's call; replaces
+  ADR-304's "stored response times keep their slow lookups".
+- Context: ADR-304 made the prober's lookups as fast as its fastest resolver, but the response
+  time still held them: a slow resolver read as a slow site in the charts, "Usually", "Fastest"
+  and "Slowest" of status pages and measurement reports, the usual range and the slow state
+  with its alert. Measured on Cloud on 2026-12-17: every stored check has its phases (2,899
+  checks in the 3-day store, 11,169 in the 30-day one, each with dns, connect and first_byte,
+  tls where https), so every stored time can be corrected.
+- Decision:
+  - The response time is the check without its lookups: an HTTP or keyword check's total less
+    its DNS phase (every hop's), which is connecting, TLS and the first byte (a keyword check
+    also reads the page up to the keyword); a TCP check's connect and a ping's round trip,
+    neither of which held the lookup. The backend works it out from each result, whatever the
+    checker: the Cloud prober and the agents on Kubernetes clusters and Server fleets alike.
+  - It is stored as `watchlog_uptime_response_no_dns_ms`, beside the whole time
+    (`watchlog_uptime_response_ms`, still written) and the phases. Every page, figure, the
+    hourly summaries (so the usual range), the slow state with its alert, a monitor's last
+    check and a try ("in 83 ms") read it.
+  - A monitor's page draws the DNS lookup as its own line ("DNS lookup", worst of each step):
+    `GET /uptime/monitors/:id/checks` answers `dns` beside `points`.
+  - Status pages and measurement reports say it under the chart; a report's "How we measured"
+    says it in a sentence of its own.
+  - The checks stored before: once a worker process, each store on its own (both tiers in
+    Cloud), each monitor's whole times less its stored lookups are written as the new series
+    at the checks' own times, skipping any check that has it, so a second run writes nothing.
+    The store is then flushed and its query cache reset, and the org's whole hours in the store
+    summarised again.
+  - PostgreSQL images are pinned by tag and digest (`postgres:16.16-alpine@sha256:…` in the
+    chart and the Server compose; the Cloud and demo kits likewise): a minor update comes with
+    a release that changes the pin, never with a pull. In Cloud it is its own step, with a dump
+    first.
+- Consequences: a slow resolver, ours or an agent host's, can no longer raise "slower than
+  usual" or put a spike in a chart; a site's own slow DNS shows on its monitor's page. Hours
+  summarised before 1.16.6 from checks no longer stored (4 to 14 days old for orgs on the 3-day
+  store) keep their old percentiles until they leave the usual range's 7 days: a higher usual
+  range, so fewer slow alerts, never more. A check's times read from the store by anyone else
+  keep their meaning: the whole time is still there under its old name. Helm and Docker
+  installs restart their PostgreSQL once on upgrade, onto 16.16, a minor update with no data
+  change.
+- Alternatives: rewrite the old series in place (rejected: a delete and re-import that fails
+  halfway loses checks, with no way back); subtract the lookup in every query (rejected:
+  PromQL range functions can't subtract per sample without a subquery, on every page view);
+  add connect, TLS and first byte (rejected: it drops a keyword check's reading of the page,
+  and for an HTTP check it is the same number); mark the affected days on the reports instead
+  (not needed: the phases of every stored check were there).

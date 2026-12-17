@@ -386,13 +386,21 @@ function responseSection(r: Report): string {
     c && (answered || c.noAnswer.length)
       ? `<div class="chart-box"><p class="chart-unit" aria-hidden="true"><span class="mono">${unit}</span><span class="chart-hint"><span class="hint-point">Point at the chart to read a value</span><span class="hint-tap">Tap the chart to read a value</span></span></p>
 ${CHART_SIZES.map((size) => chartSvg(c, size)).join('\n')}
-<p class="chart-note">Times in UTC.</p></div>`
+<p class="chart-note">${RESPONSE_NOTE} Times in UTC.</p></div>`
       : '<p class="empty">No answers to show yet.</p>';
   return `<section class="panel" aria-labelledby="response">
 <h2 id="response">Response time</h2>
 ${body}
 </section>`;
 }
+
+/**
+ * What the response time is (ADR-305), under the chart and in How we measured: never our own
+ * DNS lookup, so a slow resolver of ours never shows as a slow site.
+ */
+export const RESPONSE_TEXT =
+  "The response time is connecting, TLS and the first byte of the answer. Our checker's own DNS lookup isn't counted: a slow resolver of ours is not your site being slow.";
+const RESPONSE_NOTE = "Connecting, TLS and the first byte; our checker's DNS lookup isn't counted.";
 
 /** How we measured: the request, and the definition of the percentage (ADR-303), word for word. */
 export const HOW_TEXT =
@@ -409,6 +417,7 @@ function howSection(r: Report): string {
     r.place ? `One place, in ${esc(r.place)}` : 'One place',
   )}${item('Counts as an answer', `A status from ${CHECK.expectMin} to ${CHECK.expectMax} within ${CHECK.timeoutS} seconds`)}</div>
 <p class="m-how-text">${HOW_TEXT}</p>
+<p class="m-how-text">${RESPONSE_TEXT}</p>
 <p class="m-caveat">${INFO}<span>One place can be wrong: a network problem near our checker looks the same as your site not answering, and a site may slow down or block a checker it doesn't know. If ours are off, tell us and we'll correct or remove this.</span></p>
 </section>`;
 }

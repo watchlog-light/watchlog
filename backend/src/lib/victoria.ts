@@ -140,6 +140,41 @@ export class VictoriaClient {
   }
 
   /**
+   * Each VictoriaMetrics this client reads and writes, on its own: one here, one per tier for
+   * the tiered client. For work that must stay inside the store its data came from (ADR-305).
+   */
+  stores(): VictoriaClient[] {
+    return [this];
+  }
+
+  /**
+   * After samples were written into the past: makes them searchable now
+   * (/internal/force_flush; otherwise within a second or so, and a query at once misses them),
+   * then drops the cache of query results (/internal/resetRollupResultCache), where a range
+   * cached before would leave them out.
+   */
+  async settleWrites(): Promise<void> {
+    for (const path of ['/internal/force_flush', '/internal/resetRollupResultCache']) {
+      let res: Response;
+      try {
+        res = await fetch(new URL(path, this.baseUrl), {
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+      } catch (err) {
+        throw new VictoriaError(`VictoriaMetrics unreachable: ${(err as Error).message}`, 0);
+      }
+      if (!res.ok) {
+        const text = (await res.text()).slice(0, 300);
+        throw new VictoriaError(
+          `VictoriaMetrics ${path} failed: ${res.status} ${text}`,
+          res.status,
+        );
+      }
+      await res.body?.cancel();
+    }
+  }
+
+  /**
    * Deletes every series of the cluster (/api/v1/admin/tsdb/delete_series), for an org's
    * deletion (ADR-181). Answers how many series there were, per VictoriaMetrics.
    */

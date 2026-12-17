@@ -87,6 +87,8 @@ const SYSTEM_DB: Record<string, string> = {
     'Uptime: the per-target count across orgs and the shared prober gaps, for routes.ts',
   'modules/uptime/jobs.ts':
     "the worker's Uptime summaries, retention and downgrades across orgs; each row names its org",
+  'modules/uptime/rewrite-response.ts':
+    "the worker's one-time rewrite of the stored response times (ADR-305): every org's monitors, each org's series in its own scope",
   'modules/uptime/alerts.ts':
     "Uptime's alerts: whether the Cloud prober is cut off (its gaps are the installation's, no org's rows)",
   'modules/uptime/status-page.ts':
@@ -126,6 +128,8 @@ const AUTHORISED_SCOPE: Record<string, string> = {
     "Uptime's checks are written under their monitor's own org id, from the owner's rows (ADR-290)",
   'modules/uptime/routes.ts': "the org's own uptime series, after its monitors are read under RLS",
   'modules/uptime/jobs.ts': "the worker's hourly summaries, each org's own uptime series",
+  'modules/uptime/rewrite-response.ts':
+    "the stored checks' response time without DNS (ADR-305): each monitor's series under its own org's id",
   'modules/uptime/served-by.ts':
     "the picker's search in the org's own server fleets, read under RLS",
   'modules/uptime/status-snapshot.ts':

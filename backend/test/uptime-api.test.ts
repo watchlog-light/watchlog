@@ -506,12 +506,16 @@ describe('Uptime API (ADR-290)', () => {
       headers: { authorization: `Bearer ${PROBER_TOKEN}` },
       payload: {
         network_ok: true,
-        results: [{ id, at_ms: Date.now(), ok: true, status: 200, total_ms: 123 }],
+        results: [{ id, at_ms: Date.now(), ok: true, status: 200, total_ms: 123, dns_ms: 40 }],
       },
     });
     expect(posted.statusCode, posted.body).toBe(200);
     const done = (await call('GET', `/uptime/trials/${id}`)).json();
-    expect(done).toMatchObject({ done: true, result: { ok: true, status: 200, total_ms: 123 } });
+    // The response time as the monitor's pages show it: without the lookup (ADR-305).
+    expect(done).toMatchObject({
+      done: true,
+      result: { ok: true, status: 200, total_ms: 123, dns_ms: 40, response_ms: 83 },
+    });
     // A certificate's times, sent in Unix seconds by the checkers (the prober's real shape),
     // come back in milliseconds, as every other time: the try read "Certificate expired"
     // for every https address in 1.15.0.

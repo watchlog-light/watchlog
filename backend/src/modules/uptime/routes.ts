@@ -15,7 +15,7 @@ import { UPTIME_TARGET_LIMITS, uptimePlan, type CloudPlan } from '../entitlement
 import type { EntitlementsService } from '../entitlements/service.js';
 import { ensureDefaultRules } from '../alerts/rules.js';
 import { UPTIME_RULES } from './alerts.js';
-import { UPTIME_SERIES, workItem, type UptimeEngine } from './engine.js';
+import { responseMs, UPTIME_SERIES, workItem, type UptimeEngine } from './engine.js';
 import { strip, uptimeOver } from './history.js';
 import { pendingDowngrade } from './jobs.js';
 import {
@@ -920,7 +920,7 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       schema: {
         summary: "A monitor's response time over the last minutes or hours",
         description:
-          'Points are [unix ms, ms or null]: null where a check got no answer, so a chart stops there.',
+          "Points are [unix ms, ms or null]: null where a check got no answer, so a chart stops there. The response time leaves out the checker's DNS lookups; `dns` has them on their own, [unix ms, ms or null] on the same steps (ADR-305).",
         tags: TAGS,
         params: IdParams,
         querystring: Type.Object({
@@ -930,6 +930,8 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
           200: Type.Object({
             // [unix ms, ms or null] pairs (a tuple with a null trips the serializer).
             points: Type.Array(Type.Array(N)),
+            /** The DNS lookups of the same checks, worst of each step; null where none. */
+            dns: Type.Array(Type.Array(N)),
             stepS: Type.Number(),
           }),
           401: ProblemSchema,
@@ -949,10 +951,10 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const nowS = Math.floor(now() / 1000);
       const end = Math.ceil(nowS / stepS) * stepS;
       const start = Math.floor((nowS - minutes * 60) / stepS) * stepS + stepS;
-      if (!victoria) return { points: [], stepS };
+      if (!victoria) return { points: [], dns: [], stepS };
       const sel = `{monitor_id="${row.id}"}`;
       const scope = authorisedScope(orgId);
-      const [ups, ms] = await Promise.all([
+      const [ups, ms, lookups] = await Promise.all([
         victoria.queryRange(
           scope,
           `min_over_time(${UPTIME_SERIES.up}${sel}[${stepS}s])`,
@@ -967,14 +969,25 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
           end,
           stepS,
         ),
+        // The lookups on their own line: a slow DNS of the customer's is worth seeing.
+        victoria.queryRange(
+          scope,
+          `max_over_time(${UPTIME_SERIES.phase}{monitor_id="${row.id}",phase="dns"}[${stepS}s])`,
+          start,
+          end,
+          stepS,
+        ),
       ]);
       const failed = new Set((ups[0]?.points ?? []).filter(([, v]) => v === 0).map(([t]) => t));
       const msAt = new Map((ms[0]?.points ?? []).map(([t, v]) => [t, v]));
+      const dnsAt = new Map((lookups[0]?.points ?? []).map(([t, v]) => [t, v]));
       const points: [number, number | null][] = [];
+      const dns: [number, number | null][] = [];
       for (let t = start; t <= end; t += stepS) {
         points.push([t * 1000, failed.has(t) ? null : (msAt.get(t) ?? null)]);
+        dns.push([t * 1000, failed.has(t) ? null : (dnsAt.get(t) ?? null)]);
       }
-      return { points, stepS };
+      return { points, dns: dnsAt.size ? dns : [], stepS };
     },
   );
 
@@ -1156,6 +1169,9 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const result: Record<string, unknown> = Object.fromEntries(
         Object.entries(trial.result).filter(([k]) => k !== 'id'),
       );
+      // The response time the monitor's pages would show: without the lookups (ADR-305).
+      const response = responseMs(trial.item.kind, trial.result);
+      if (response !== null) result.response_ms = Math.round(response * 10) / 10;
       const cert = trial.result.cert;
       if (cert) {
         const ms = (s: number | undefined) =>

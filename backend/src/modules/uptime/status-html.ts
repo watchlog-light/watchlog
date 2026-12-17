@@ -310,7 +310,7 @@ ${
   answered || r.noAnswer.length
     ? `<div class="chart-box"><p class="chart-unit" aria-hidden="true"><span class="mono">ms</span>${hint(r.perCheck === true)}</p>
 ${CHART_SIZES.map((size) => chartSvg(input, size)).join('\n')}
-<p class="chart-note">${newer ? `Since it was added, ${utc(r.from, 'datetime')}. ` : ''}Times in UTC.</p></div>`
+<p class="chart-note">${newer ? `Since it was added, ${utc(r.from, 'datetime')}. ` : ''}Our checker's own DNS lookup isn't counted. Times in UTC.</p></div>`
     : `<p class="empty">No answers to show in this range yet.</p>`
 }
 </section>`;

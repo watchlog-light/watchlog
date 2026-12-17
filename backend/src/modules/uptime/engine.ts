@@ -110,6 +110,7 @@ export interface Trial {
 export interface LastCheck {
   atMs: number;
   ok: boolean;
+  /** The response time without the checker's own lookups (responseMs); null for a failure. */
   totalMs: number | null;
   status: number | null;
   errorKind: string | null;
@@ -131,10 +132,35 @@ const USUAL_TTL_MS = 3_600_000;
 
 const SERIES = {
   up: 'watchlog_uptime_up',
-  response: 'watchlog_uptime_response_ms',
+  /**
+   * The response time every page, figure and the slow state read (ADR-305): the check without
+   * the checker's own DNS lookups (responseMs).
+   */
+  response: 'watchlog_uptime_response_no_dns_ms',
+  /** The whole check, DNS lookups included: what `response` was until 1.16.6. Written, unread. */
+  total: 'watchlog_uptime_response_ms',
   phase: 'watchlog_uptime_phase_ms',
 } as const;
 export const UPTIME_SERIES = SERIES;
+
+/**
+ * A successful check's response time as WatchLog shows it (ADR-305): without the checker's
+ * own DNS lookups, so a slow resolver of the checker's never reads as a slow site. An HTTP or
+ * keyword check's total holds its lookups (every hop's), so they are taken off: what is left
+ * is connecting, TLS and the first byte (and, for a keyword, reading the page up to it). A
+ * TCP check's total is its connect and a ping's its round trip: neither holds the lookup.
+ * Null for a failure or a result without a time.
+ */
+export function responseMs(
+  kind: string,
+  r: Pick<CheckResult, 'ok' | 'total_ms' | 'dns_ms'>,
+): number | null {
+  if (!r.ok || typeof r.total_ms !== 'number' || !Number.isFinite(r.total_ms)) return null;
+  if (kind !== 'http' && kind !== 'keyword') return r.total_ms;
+  const dns =
+    typeof r.dns_ms === 'number' && Number.isFinite(r.dns_ms) && r.dns_ms > 0 ? r.dns_ms : 0;
+  return Math.max(0, r.total_ms - dns);
+}
 
 const short = (s: string | undefined, n = 200) =>
   s === undefined ? null : s.length > n ? `${s.slice(0, n - 1)}…` : s;
@@ -375,12 +401,12 @@ export class UptimeEngine {
       taken++;
       if (!unreliable) {
         const list = series.get(m.org_id) ?? [];
-        list.push(...seriesOf(m.id, r));
+        list.push(...seriesOf(m.id, m.kind, r));
         series.set(m.org_id, list);
         this.lastChecks.set(m.id, {
           atMs: r.at_ms,
           ok: r.ok,
-          totalMs: r.ok ? (r.total_ms ?? null) : null,
+          totalMs: responseMs(m.kind, r),
           status: r.status ?? null,
           errorKind: r.error_kind ?? null,
           error: short(r.error),
@@ -409,7 +435,8 @@ export class UptimeEngine {
     const s = step(
       m.state as MonitorState,
       run,
-      { atMs: r.at_ms, ok: r.ok, totalMs: r.total_ms ?? 0, unreliable },
+      // The time without the checker's own lookups (ADR-305): a slow resolver is never slow.
+      { atMs: r.at_ms, ok: r.ok, totalMs: responseMs(m.kind, r) ?? 0, unreliable },
       m.down_after,
       usual,
     );
@@ -642,15 +669,24 @@ export class UptimeEngine {
   }
 }
 
-/** The series one result writes: up, and for a success its time and phases. */
-export function seriesOf(monitorId: string, r: CheckResult): StoredSeries[] {
+/**
+ * The series one result writes: up, and for a success its response time (without the
+ * lookups, ADR-305), its whole time and its phases.
+ */
+export function seriesOf(monitorId: string, kind: string, r: CheckResult): StoredSeries[] {
   const at = r.at_ms;
   const out: StoredSeries[] = [
     { name: SERIES.up, labels: { monitor_id: monitorId }, samples: [[at, r.ok ? 1 : 0]] },
   ];
-  if (r.ok && typeof r.total_ms === 'number' && Number.isFinite(r.total_ms)) {
+  const response = responseMs(kind, r);
+  if (response !== null && typeof r.total_ms === 'number') {
     out.push({
       name: SERIES.response,
+      labels: { monitor_id: monitorId },
+      samples: [[at, Math.round(response * 10) / 10]],
+    });
+    out.push({
+      name: SERIES.total,
       labels: { monitor_id: monitorId },
       samples: [[at, Math.round(r.total_ms * 10) / 10]],
     });

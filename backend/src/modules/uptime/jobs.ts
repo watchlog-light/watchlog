@@ -6,7 +6,9 @@
 //   - retention: hours 14 days; incidents and gaps by plan (Free 90 days, Pro 13 months);
 //   - a downgrade: the monitors beyond Free's 5 and the intervals under 5 minutes, named to the
 //     Owners by email before the grace ends (ADR-177), then paused and lengthened;
-//   - a host whose owner asked WatchLog to stop: its Cloud monitors paused ("blocked").
+//   - a host whose owner asked WatchLog to stop: its Cloud monitors paused ("blocked");
+//   - once a process, the checks stored before 1.16.6 rewritten to the response time without
+//     the checker's DNS lookups, and their hours summarised again (ADR-305).
 import type { Database } from '../../db/index.js';
 import { deliver, render } from '../../lib/mail.js';
 import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js';
@@ -16,6 +18,7 @@ import { uptimePlan, type CloudPlan } from '../entitlements/plans.js';
 import type { EntitlementsService } from '../entitlements/service.js';
 import type { AlertingSettings } from '../settings/service.js';
 import { UPTIME_SERIES } from './engine.js';
+import { rewriteResponse } from './rewrite-response.js';
 import { newId } from '../../lib/ids.js';
 
 export const UPTIME_JOBS_EVERY_MS = 10 * 60_000;
@@ -36,8 +39,34 @@ export interface UptimeJobDeps {
   log: { info(obj: object, msg: string): void; warn(obj: object, msg: string): void };
 }
 
+/** Whether this process has rewritten the stored checks' response time (ADR-305). */
+let responseRewritten = false;
+
 export async function runUptimeJobs(deps: UptimeJobDeps, nowMs: number): Promise<void> {
   await pauseBlocked(deps, nowMs);
+  // Once a process: the checks stored before 1.16.6 get their time without the lookups (and
+  // their hours summarised again). Tried again on the next run if a store didn't answer.
+  if (!responseRewritten) {
+    try {
+      const oldest = await rewriteResponse(deps, nowMs);
+      for (const [orgId, fromMs] of oldest) {
+        // Whole hours only: the store's first hour may hold part of its checks.
+        const firstHour = Math.ceil(fromMs / HOUR_MS) * HOUR_MS;
+        const lastHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+        const hoursBack = Math.min(
+          HOURS_KEPT_DAYS * 24,
+          Math.floor((lastHour - firstHour) / HOUR_MS),
+        );
+        if (hoursBack > 0) await rollupHours(deps, nowMs, { orgIds: [orgId], hoursBack });
+      }
+      responseRewritten = true;
+    } catch (err) {
+      deps.log.warn(
+        { err: (err as Error).message.slice(0, 200) },
+        'uptime: the stored response times were not rewritten (tried again next run)',
+      );
+    }
+  }
   await rollupHours(deps, nowMs);
   await applyRetention(deps, nowMs);
   if (deps.entitlements) await runDowngrades(deps, nowMs);
@@ -117,12 +146,22 @@ export async function pauseBlocked(deps: UptimeJobDeps, nowMs: number): Promise<
 
 const PHIS = ['0.25', '0.5', '0.75', '0.9'] as const;
 
-/** Summarises the last complete hours of every org's monitors into uptime_hours. */
-export async function rollupHours(deps: UptimeJobDeps, nowMs: number): Promise<number> {
+/**
+ * Summarises the last complete hours of every org's monitors into uptime_hours: the last
+ * HOURS_BACK, or `hoursBack` of the orgs in `orgIds` (the response time's rewrite, ADR-305).
+ */
+export async function rollupHours(
+  deps: UptimeJobDeps,
+  nowMs: number,
+  opts: { hoursBack?: number; orgIds?: readonly string[] } = {},
+): Promise<number> {
   const { systemDb, victoria } = deps;
   if (!victoria) return 0;
-  const orgs = await systemDb.selectFrom('uptime_monitors').select('org_id').distinct().execute();
+  const orgs = opts.orgIds
+    ? opts.orgIds.map((org_id) => ({ org_id }))
+    : await systemDb.selectFrom('uptime_monitors').select('org_id').distinct().execute();
   const lastHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const hoursBack = opts.hoursBack ?? HOURS_BACK;
   let written = 0;
   for (const { org_id: orgId } of orgs) {
     const known = new Set(
@@ -136,7 +175,7 @@ export async function rollupHours(deps: UptimeJobDeps, nowMs: number): Promise<n
     );
     // The org's own id is its uptime series' cluster_id (ADR-290).
     const scope = authorisedScope(orgId);
-    for (let h = HOURS_BACK; h >= 1; h--) {
+    for (let h = hoursBack; h >= 1; h--) {
       const end = lastHour - (h - 1) * HOUR_MS;
       const at = end / 1000;
       try {

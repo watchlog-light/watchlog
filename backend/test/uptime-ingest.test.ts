@@ -37,8 +37,8 @@ afterEach(async () => {
   ctx = undefined;
 });
 
-async function cloud() {
-  ctx = await createTestContext(CLOUD, { fetch: offline, resolve });
+async function cloud(now?: () => number) {
+  ctx = await createTestContext(CLOUD, { fetch: offline, resolve, ...(now ? { now } : {}) });
   const c = ctx;
   const res = await c.app.inject({
     method: 'POST',
@@ -180,6 +180,60 @@ describe('Uptime ingest (ADR-290)', () => {
       .where('id', '=', orgId)
       .execute();
     expect((await prober(c, 'GET', '/uptime/work')).json().monitors).toEqual([]);
+  });
+
+  it("slow goes by the time without the checker's DNS: a slow lookup is never a slow site (ADR-305)", async () => {
+    let clock = Date.now();
+    const { c, orgId, add } = await cloud(() => clock);
+    const id = await add('shop.example.org');
+    // A usual range: 30 hours of p25 80, p50 90, p75 100 ms, so slow is above 600 ms.
+    const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    await c.db
+      .insertInto('uptime_hours')
+      .values(
+        Array.from({ length: 30 }, (_, i) => ({
+          monitor_id: id,
+          org_id: orgId,
+          hour: new Date(hour - (i + 1) * 3_600_000),
+          checks: 12,
+          failures: 0,
+          p25_ms: 80,
+          p50_ms: 90,
+          p75_ms: 100,
+          p90_ms: 110,
+        })),
+      )
+      .execute();
+    // The monitor's page cached "no usual range yet" when it was added: an hour on, it reads it.
+    clock += 2 * 3_600_000;
+    const t0 = Date.now() - 3_600_000;
+    const check = (at: number, total: number, dns: number) => ({
+      id,
+      at_ms: at,
+      ok: true,
+      status: 200,
+      total_ms: total,
+      dns_ms: dns,
+      connect_ms: 5,
+      tls_ms: 12,
+      first_byte_ms: total - dns - 17,
+    });
+    await results(c, [check(t0, 95, 3)]);
+    expect((await stateOf(c, id)).state).toBe('up');
+    // Five checks of 4.1 s, 4 of them the lookup (the 1.16.5 morning): still up.
+    await results(
+      c,
+      [1, 2, 3, 4, 5].map((i) => check(t0 + i * 300_000, 4_100, 4_000)),
+    );
+    expect((await stateOf(c, id)).state).toBe('up');
+    // Three of 4.1 s where the site took the time: slow, from the first of them.
+    await results(
+      c,
+      [6, 7, 8].map((i) => check(t0 + i * 300_000, 4_100, 4)),
+    );
+    const slow = await stateOf(c, id);
+    expect(slow.state).toBe('slow');
+    expect(slow.state_since.getTime()).toBe(t0 + 6 * 300_000);
   });
 
   it('down after two failures in a row, from the first; one success brings it back', async () => {
@@ -365,8 +419,13 @@ describe('Uptime ingest (ADR-290)', () => {
     expect(up).toHaveLength(1);
     expect(up[0]!.metric.cluster_id).toBe(orgId);
     expect(up[0]!.value[1]).toBe('0');
-    const ms = await q(`max_over_time(watchlog_uptime_response_ms{monitor_id="${id}"}[10m])`);
-    expect(ms[0]!.value[1]).toBe('140');
+    // The response time leaves the checker's lookup out (ADR-305); the whole time stays.
+    const ms = await q(
+      `max_over_time(watchlog_uptime_response_no_dns_ms{monitor_id="${id}"}[10m])`,
+    );
+    expect(ms[0]!.value[1]).toBe('135');
+    const total = await q(`max_over_time(watchlog_uptime_response_ms{monitor_id="${id}"}[10m])`);
+    expect(total[0]!.value[1]).toBe('140');
     const phases = await q(
       `count(last_over_time(watchlog_uptime_phase_ms{monitor_id="${id}"}[10m])) by (phase)`,
     );
@@ -381,7 +440,10 @@ describe('Uptime ingest (ADR-290)', () => {
     expect(res.statusCode, res.body).toBe(200);
     const chart = res.json();
     const values = chart.points.map(([, v]: [number, number | null]) => v);
-    expect(values).toContain(140);
+    expect(values).toContain(135);
     expect(values.filter((v: number | null) => v === 0)).toEqual([]);
+    // The lookup on its own line, on the same steps.
+    expect(chart.dns).toHaveLength(chart.points.length);
+    expect(chart.dns.map(([, v]: [number, number | null]) => v)).toContain(5);
   });
 });

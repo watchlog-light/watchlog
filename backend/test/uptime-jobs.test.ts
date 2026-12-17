@@ -7,14 +7,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
 import type { Resolver } from '../src/lib/egress.js';
 import { newId } from '../src/lib/ids.js';
-import { VictoriaQueryClient } from '../src/lib/victoria.js';
+import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   applyRetention,
   pauseBlocked,
   rollupHours,
   runDowngrades,
+  runUptimeJobs,
   type UptimeJobDeps,
 } from '../src/modules/uptime/jobs.js';
+import { rewriteResponse } from '../src/modules/uptime/rewrite-response.js';
+import { responseOf } from '../src/modules/uptime/status-snapshot.js';
 import { closeTestContext, createTestContext, TEST_VM_URL, type TestContext } from './helpers.js';
 import { mailpitMessages, mailpitText, TEST_SMTP_URL } from './support/mock-providers.js';
 
@@ -130,6 +133,98 @@ describe('Uptime jobs (ADR-290)', () => {
     // Again: the same row, not a second one.
     await rollupHours(deps, Date.now());
     expect(await c.db.selectFrom('uptime_hours').selectAll().execute()).toHaveLength(1);
+  });
+
+  it('rewrites the checks stored before 1.16.6 without DNS, once, and summarises their hours again (ADR-305)', async () => {
+    const { c, call, add, deps, orgId } = await cloud();
+    const web = await add('shop.example.org');
+    const tcpRes = await call('POST', '/uptime/monitors', {
+      kind: 'tcp',
+      target: 'db.example.org:5432',
+      intervalS: 300,
+      checker: { kind: 'cloud' },
+    });
+    expect(tcpRes.statusCode, tcpRes.body).toBe(201);
+    const tcp = tcpRes.json().id as string;
+    // Six hours of checks as 1.16.5 stored them: the whole time and the phases, nothing else.
+    // The site answers in 100 ms; every third lookup took 4 s (a slow resolver of ours).
+    const now = Date.now();
+    const from = Math.floor(now / HOUR) * HOUR - 6 * HOUR;
+    const l = (id: string, extra = '') => `{monitor_id="${id}",cluster_id="${orgId}"${extra}}`;
+    const lines: string[] = [];
+    let n = 0;
+    for (let t = from; t < from + 6 * HOUR; t += 300_000, n++) {
+      const dns = n % 3 === 0 ? 4_000 : 5;
+      lines.push(`watchlog_uptime_up${l(web)} 1 ${t}`);
+      lines.push(`watchlog_uptime_response_ms${l(web)} ${100 + dns} ${t}`);
+      lines.push(`watchlog_uptime_phase_ms${l(web, ',phase="dns"')} ${dns} ${t}`);
+      lines.push(`watchlog_uptime_up${l(tcp)} 1 ${t}`);
+      // A TCP check's time is its connect: the lookup was never in it.
+      lines.push(`watchlog_uptime_response_ms${l(tcp)} 30 ${t}`);
+      lines.push(`watchlog_uptime_phase_ms${l(tcp, ',phase="dns"')} 4000 ${t}`);
+    }
+    const imported = await fetch(`${TEST_VM_URL}/api/v1/import/prometheus`, {
+      method: 'POST',
+      body: lines.join('\n'),
+    });
+    expect(imported.ok).toBe(true);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    // The hours as 1.16.5 summarised them, from the whole time.
+    await c.db
+      .insertInto('uptime_hours')
+      .values(
+        Array.from({ length: 6 }, (_, h) => ({
+          monitor_id: web,
+          org_id: orgId,
+          hour: new Date(from + h * HOUR),
+          checks: 12,
+          failures: 0,
+          p25_ms: 105,
+          p50_ms: 105,
+          p75_ms: 4_005,
+          p90_ms: 4_005,
+        })),
+      )
+      .execute();
+    const vm = new VictoriaQueryClient(TEST_VM_URL);
+    const scope = authorisedScope(orgId);
+    const one = async (expr: string) =>
+      (await vm.query(scope, expr, Math.floor(now / 1000)))[0]?.points[0]?.[1];
+    const NEW = 'watchlog_uptime_response_no_dns_ms';
+
+    await runUptimeJobs(deps, now);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    // Every check has the new time: the site's 100 ms, its 4-second lookups gone; TCP as it was.
+    expect(await one(`count_over_time(${NEW}{monitor_id="${web}"}[7h])`)).toBe(72);
+    expect(await one(`max_over_time(${NEW}{monitor_id="${web}"}[7h])`)).toBe(100);
+    expect(await one(`max_over_time(${NEW}{monitor_id="${tcp}"}[7h])`)).toBe(30);
+    // The whole time stays as it was.
+    expect(await one(`max_over_time(watchlog_uptime_response_ms{monitor_id="${web}"}[7h])`)).toBe(
+      4_100,
+    );
+    // Each of the six hours summarised again from the new time, the older three too.
+    const hours = await c.db
+      .selectFrom('uptime_hours')
+      .select(['hour', 'p50_ms', 'p75_ms', 'p90_ms', 'checks'])
+      .where('monitor_id', '=', web)
+      .orderBy('hour')
+      .execute();
+    expect(hours).toHaveLength(6);
+    for (const h of hours) expect(h).toMatchObject({ p50_ms: 100, p75_ms: 100, p90_ms: 100 });
+    // The status page's and the report's figures: no 4-second slowest.
+    const shown = await responseOf(
+      { victoria: vm },
+      orgId,
+      { id: web, interval_s: 300, created_at: new Date(from - HOUR) },
+      [],
+      '24h',
+      now,
+    );
+    expect(shown).toMatchObject({ usualMs: 100, fastestMs: 100, slowestMs: 100 });
+    // Again: every check has its new time, nothing is written twice.
+    expect((await rewriteResponse(deps, now)).size).toBe(0);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    expect(await one(`count_over_time(${NEW}{monitor_id="${web}"}[7h])`)).toBe(72);
   });
 
   it('keeps history by plan: Free 90 days, Pro 13 months; hours 14 days; open ones stay', async () => {
