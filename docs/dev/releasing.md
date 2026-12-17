@@ -12,7 +12,8 @@ note's "In short").
    - the note, `docs/releases/vX.Y.Z.md`, with its [In short](#in-short) section;
    - its entry in `docs/releases/index.json` (`node --test scripts/release/releases-index.test.mjs`
      checks it, and `scripts/release/changelog.sh` refuses a tag without it);
-   - the version wherever the docs and templates name it.
+   - the version wherever the docs and templates name it;
+   - a [Thanks](#thanks) section, when someone outside the project wrote any of it.
 2. **Read the Telegram post before the tag:**
    `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. If it reads badly, change the
    note's In short, not the script.
@@ -54,6 +55,26 @@ The sections below it (What's new, Fixed, What changes for an existing install) 
 were, with the details. `node --test scripts/release/telegram-notify.test.mjs`, which CI runs,
 fails for a note from 1.12.4 on without an In short that keeps these rules. The notes before
 1.12.4 have none and aren't backfilled.
+
+## Thanks
+
+A release that ships an outside contributor's work credits them in its note (ADR-307): a
+`## Thanks` section at the end, one line each, with their name linked to their GitHub profile
+and what they did. Leave out anyone who asked not to be named, and use the name they asked for.
+
+```bash
+git log --format='%aN <%aE>' vPREVIOUS..HEAD | sort -u    # every author since the last release
+```
+
+Anyone in that list who isn't a maintainer or a bot gets a line:
+
+```markdown
+## Thanks
+
+- [Their Name](https://github.com/their-login) fixed the memory figure of paused containers (#123).
+```
+
+Thanks isn't part of In short, so the Telegram post doesn't change.
 
 ## Trying the pipeline
 

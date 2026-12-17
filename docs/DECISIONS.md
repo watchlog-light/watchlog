@@ -7392,3 +7392,19 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   asks the owner's review for every path. A contributor signs the CLA before the merge, not
   after. Admins are still exempt from the required checks, which is how the owner's own pushes
   to `main` land.
+
+## ADR-307: Outside contributors are credited in the release note
+
+- Date: 2026-12-17 · Status: accepted (the owner's brief, 2026-12-17)
+- Context: commits by an outside contributor carry their name in git, but the people who use
+  WatchLog read the release notes, not the log.
+- Decision: the note of the release a contribution ships in credits its author **by name, with
+  a link to their GitHub profile**, in a `## Thanks` section at the end of the note, one line
+  for each contributor with what they did. A contributor who asks not to be named isn't.
+  `CONTRIBUTING.md` says so, and the release checklist (`docs/dev/releasing.md`) has the step
+  and the command that lists a release's outside authors.
+- Alternatives: a CONTRIBUTORS file (rejected for now: one more file to keep, and nobody reads
+  it); GitHub's generated "New contributors" list (rejected: the notes are written by hand,
+  and the site's changelog shows the note, not GitHub's list).
+- Consequences: Thanks isn't part of In short, so it doesn't change the Telegram post
+  (ADR-283). The site's changelog shows it with the rest of the note.
