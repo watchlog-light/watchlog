@@ -7177,3 +7177,84 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   own; the panel checks it before it asks the product for a measurement. Mail health (SPF, DKIM,
   DMARC of the sending domain) is shown on the page; a missing DKIM record is a warning, not a
   stop. Every send, form log, never-again and sender change is in the panel's audit log.
+
+## ADR-303: One uptime, time without an answer; a report without the promise; day boxes
+
+- Date: 2026-12-17 · Status: accepted (the owner's brief for 1.16.4, with the designs
+  claim/4–6, 2026-12-17). Supersedes, in ADR-296, the report's number, its headline, the
+  promise as context and the 7-day note; in ADR-298, each page's own words in the bars' titles;
+  in ADR-299, the headline's words (its rule of "since <date>" until 30 days stays).
+- Context: the same monitor could show different percentages on different pages.
+  - **Before.** The status pages (each service's `uptime90d`, on the list and the service page)
+    and the product's Uptime pages (`uptime30d` on the list and in its summary, `uptime90d` on a
+    monitor's page) were already time-based: `uptimeOver` in `uptime/history.ts`, 1 − the time
+    inside down incidents ÷ the time checked, gaps left out. The measurement report and the
+    admin's Measured column counted checks instead: `sum_over_time(up) / count_over_time(up)`
+    over 30 days in VictoriaMetrics. A failed check's repeat 30 s later was a sample like any
+    other, so a single miss that answered on the repeat lowered the figure and was counted as
+    two checks, and a stretch of hours weighed only as many checks as fell in it.
+  - The status page's days were red for any downtime and amber for 15 minutes of slow checks,
+    with a title per bar in each page's own words. The report's first card led with the
+    measured number and put the promise beside it, which read as a comparison.
+- Decision:
+  - **One definition, everywhere:** uptime is the share of the checked time outside stretches
+    with no answer. A stretch starts at the first of the failed checks in a row that call the
+    monitor down (its "call it down after": 2 by default, always 2 for a measurement; the
+    repeat 30 s later counts) and lasts until the next answer; a single miss answered on the
+    repeat is not downtime. Repeats are not checks: the number of checks is the scheduled ones,
+    counted as one per monitor per 5-minute window
+    (`count_over_time((max by (monitor_id) (max_over_time(up[300s])))[30d:300s])`). The
+    report and the admin's Measured column now use `uptimeOver` over the report's period (from
+    its start, at most 30 days); the status pages and the Uptime pages compute as before. The
+    report's "How we measured" says it in these words: "A check without an answer is tried
+    again 30 seconds later. Two in a row start a stretch with no answer, which lasts until the
+    next answer. The percentage is the share of time outside those stretches; a single miss
+    that answers on the retry is not downtime."
+  - **The report's first card, without the promise and without red.** With downtime: "We've
+    checked <domain> every 5 minutes since <date>." ("In the last 30 days, we've checked …"
+    from 30 days on), then two facts in the normal text colour, the share of time it answered
+    (cut, never rounded, to two decimals; 100% only for all of it) and the time without an
+    answer with its number of stretches, then "We check from one place, so some of this may be
+    on our side. Your own monitoring is the reference." With none: a green check, "<domain> has
+    answered every check since <date>." and "N checks over D days, from one place. Usually in
+    X ms." The 7-day note is gone; nothing on the page compares the number with the promise.
+  - **The promise once,** as the claim box's heading: "You promise your customers 99.9%. Give
+    them a page where they can see it."; without one, "Your customers have no page to check.
+    This one is ready." The page where they say it is no longer shown on the report; staff see
+    it in the admin's list.
+  - **Day bars by time without an answer** (`uptime/day-row.ts`, the same for a status page's
+    list, its service pages and the report): green with none, amber up to 4 hours, red over 4
+    hours, grey before the monitor began, and grey "No data" for a day with no check. Slow
+    checks no longer colour a day. A bar is still the 24 hours ending at its right edge
+    (ADR-298), today on the right.
+  - **A box on each bar, the same words on every page:** the date ("· so far" for today), "No
+    downtime" or "Down for 20 minutes", then "Answered 100% of the day" or "in 4 stretches ·
+    answered 98.6% of the day" (cut to one decimal); "Not monitored yet" before it began. It
+    replaces the `title`. CSS only, no script, no inline style, the Content-Security-Policy
+    unchanged: shown on hover where there is a pointer; on a touch screen a tap focuses the bar
+    (`tabindex="-1"`, out of the tab order) on a service page and the report. On the status
+    page's list the row stays one link: its bars take no focus, a tap follows the link, and the
+    box, which never takes a click, shows on hover only. The box sits above everything, turns
+    inwards near either end and, on narrow screens, belongs to the whole row, so neither its
+    card nor the edge cuts it off. The bar pointed at is outlined and the others dim. The row
+    keeps its description for screen readers ("down on 2 days, more than 4 hours on 1 of
+    them"). `status.json` adds `dayFacts` (kind, time down, stretches, share answered) beside
+    `days`, which stays.
+  - **Short stretches grouped:** on the report, two or more stretches under 30 minutes on the
+    same UTC day become one line: "No answer for 20 minutes in 4 short stretches, between 03:43
+    and 06:43."
+  - **The address can change once,** while the measurement isn't marked as sent, to another
+    address on the same registrable domain, through the internal admin API (`POST
+/internal/admin/measurements/:id/address`) and the admin panel. Its monitor and series are
+    deleted and a new monitor starts: the data so far goes and the period starts again. The
+    measurement's events and the panel's audit log keep both addresses. The panel's help says
+    to prefer the public home page for hosting companies and anything with a customer panel.
+- Consequences: one additive migration (`measurements.address_changed_at`). A report's figure
+  changes for the same data: higher where single misses had lowered it, and weighted by time.
+  The status pages' days change colour where only slow checks had made them amber. Not
+  changed: the product's own Uptime bars in the dashboard, which keep their colours. The status
+  pages still show "100%" from 99.995% on; the report never rounds up. That is a difference in
+  display only.
+- Alternatives: count checks everywhere (rejected: repeats would have to be marked in every
+  sample, and a check count says nothing about how long a stretch lasted); keep the promise
+  beside the number (rejected by the owner: it reads as a verdict on a different thing).

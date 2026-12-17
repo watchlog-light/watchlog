@@ -37,9 +37,17 @@ Everything on the page comes from the checks:
   | Down        | it is down                                             |
   | No data     | it is waiting for its first checks, or not checked now |
 
-  A day's bar is red if the monitor was down that day, amber if it was slow for 15 minutes or
-  more, green otherwise, and grey before the monitor existed or without data. A paused monitor
-  is left off the page until it is resumed.
+  A day's bar is green if the service answered all day, amber if it went without an answer for
+  up to 4 hours, red for more, and grey before the monitor existed or without data. Slow checks
+  don't colour a day. Point at a bar for its box: the date, "No downtime" or "Down for 20
+  minutes", then how many stretches and how much of the day it answered. On a phone a tap on the
+  row opens the service's page, where a tap on a bar shows its box. A paused monitor is left off
+  the page until it is resumed.
+
+  Uptime is the share of time the service answered: the time outside stretches with no answer.
+  A stretch starts with the failed checks that call the monitor down and lasts until it answers
+  again. A failed check is tried again 30 seconds later, so a single miss that answers then is
+  not downtime, and the second try isn't counted as a check.
 
 - **Past outages:** the down periods that ended in the last 90 days, newest first, at most 20,
   each with its day and length ("Checkout was down for 12 minutes, from 14:02 to 14:14."). One
@@ -64,8 +72,11 @@ else about the check.
 The same data is at `https://status.watchlog.io/<address>/status.json`, for your own scripts.
 Each service there also has its `id` (the one in its page's address), how often it is checked
 (`checkedEveryS`), its uptime over 24 hours, 7 and 30 days (`uptime24h`, `uptime7d`,
-`uptime30d`), when its last outage ended (`lastOutageEndedAt`) and its usual response time
-(`responseMs`, left out when the page keeps response times to itself).
+`uptime30d`), when its last outage ended (`lastOutageEndedAt`), its usual response time
+(`responseMs`, left out when the page keeps response times to itself) and its 90 days as the
+page colours them (`dayFacts`, oldest first: each day's `kind`, `clean`, `some`, `long`, `none`
+before it began or `unchecked`, its time without an answer in `downMs`, its `stretches` and
+the share of the day it `answered`).
 
 ## A service's page
 
@@ -91,7 +102,7 @@ monitor's id and says nothing about its address. An id that isn't on the page an
   - Otherwise each point is a step's median, and the box gives the step's times and its median:
     over 24 hours a step is a few minutes, over 7 days under an hour, over 30 days three hours.
   - Where no check ran (the checks were paused, say), the line breaks and nothing is shown.
-- **Day by day:** the 90 days, larger, each bar titled with its date and state.
+- **Day by day:** the 90 days, larger. Point at a bar, or tap it on a phone, for its box.
 - **Past outages:** this service's own, with their times.
 
 The page runs no script at all, so its times are in UTC and it says so; the chart is drawn by

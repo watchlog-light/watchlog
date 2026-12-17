@@ -33,7 +33,9 @@ organization can also publish one [public status page](status-pages.md) of its m
 - **Call it down after** 2, 3 or 5 failed checks in a row (2 by default). A failed check is
   repeated 30 seconds later, not at the next interval: with the default, a site that stops
   answering is down 30 seconds after its first failed check, and one bad answer never makes it
-  down.
+  down. Uptime is the share of time outside those down periods: one starts at the first of the
+  failed checks that called it down and lasts until the next answer. The repeats aren't counted
+  as checks. The status pages use the same figure.
 - **Send alerts to:** any of your alert channels, besides the channels of the Uptime alert
   rules ([below](#alerts)).
 - **Served by** (optional): what serves the address, so a failure opens with its cause
