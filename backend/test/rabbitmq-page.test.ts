@@ -372,7 +372,10 @@ describe('the RabbitMQ page', () => {
     // The page and the queue's drawer are separate requests, each at its own now: one clock,
     // so a chart step that ends between them can't give the two shares different windows
     // (CI on 1.12.3: 0.99917 against 0.99905).
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    // VictoriaMetrics moves a query within 30 s of its own clock back to that clock less 30 s
+    // (-search.latencyOffset), so a frozen now that recent still drifts on a slow runner:
+    // freeze it 31 s back (the PostgreSQL page, CI on 1.16.6).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 31_000 });
     const d = (await api('GET', `/applications/${id}`)).json();
     expect(d.page.id).toBe('rabbitmq');
     // 1.1.0: Overview, Queues, Clients, Nodes, Alerts (the queue's page has its own address).

@@ -198,7 +198,10 @@ describe('the Redis page on one scroll', () => {
 
     // The page and the prefix's drawer are separate requests, each at its own now: one clock,
     // so a chart step that ends between them can't give the two shares different windows.
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    // VictoriaMetrics moves a query within 30 s of its own clock back to that clock less 30 s
+    // (-search.latencyOffset), so a frozen now that recent still drifts on a slow runner:
+    // freeze it 31 s back (the PostgreSQL page, CI on 1.16.6).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 31_000 });
     const detail = (await api('GET', `/applications/${id}`)).json();
     expect(detail.page.onePage).toBe(true);
     const panels = await panelsOf(id);
