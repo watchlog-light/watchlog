@@ -597,6 +597,7 @@ export interface MeasurementEvents {
 }
 
 export interface Measurements {
+  address_changed_at: Timestamp | null;
   claimed_org_id: string | null;
   company: string;
   company_key: string;

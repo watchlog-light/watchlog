@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A measurement's private report (ADR-296): `<dashboard>/measurement/<token>`, rendered on the
+// A measurement's private report (ADR-296), `<dashboard>/measurement/<token>`, rendered on the
 // server like a status page's service (status-html.ts), with the status pages' strict policy:
 // no script at all, no inline style, one stylesheet. Every number is computed here from the
 // monitor's checks and history; staff type none of them. Wording follows the result and never
-// claims more than the data: "answered N% of our checks", never "was down".
+// claims more than the data.
+//
+// The uptime is time-based (ADR-303), as on the status pages and the dashboard: the share of
+// the time outside the stretches with no answer (history.ts). A single miss that answers on
+// its repeat is no downtime, and the repeats aren't counted as checks. The top card says what
+// we measured, plainly; the company's promise appears once, in the claim box, never next to a
+// figure and never compared with one.
 import type { Database } from '../../db/index.js';
 import type { VictoriaQueryClient } from '../../lib/victoria.js';
-import type { Bar, MonitorHistory } from '../uptime/history.js';
-import { strip, uptimeOver } from '../uptime/history.js';
+import type { DayFact, MonitorHistory } from '../uptime/history.js';
+import { dayFacts, uptimeOver } from '../uptime/history.js';
 import { histories } from '../uptime/service.js';
-import { dayRow } from '../uptime/day-row.js';
+import { dayRow, daysWords, length, stretchCount } from '../uptime/day-row.js';
 import { CHART_SIZES, chartSvg, day, hhmm, type ChartInput } from '../uptime/status-chart.js';
 import { esc } from '../uptime/status-html.js';
 import { responseOf } from '../uptime/status-snapshot.js';
 import {
   CHECK,
-  COMPARE_MIN_DAYS,
   DAY_MS,
   END_AFTER_SENT_DAYS,
-  measuredOf,
   REPORT_DAYS,
   type MeasurementsService,
 } from './service.js';
@@ -38,22 +42,21 @@ export interface Report {
   /** The address checked (its host): what the report speaks of. */
   host: string;
   target: string;
-  /** The promised uptime (percent) and where they say it; null when staff gave none. */
+  /** The promised uptime (percent); null when staff gave none. Only in the claim box. */
   promised: number | null;
-  promiseUrl: string | null;
   /** The period covered: the last 30 days, or since it started. */
   from: number;
   to: number;
+  /** Checks made in the period, each once: the 30-second repeats aren't counted. */
   checks: number;
-  answered: number;
-  /** The share of checks answered, percent; null without checks. */
-  measured: number | null;
+  /** The share of the checked time outside the stretches with no answer, 0..1; null before a check came back. */
+  uptime: number | null;
   /** Time without an answer in the period (ms). */
   downMs: number;
-  /** Under 7 days: too short to set next to a monthly promise. */
-  short: boolean;
+  /** Stretches with no answer in the period. */
+  stretchCount: number;
   /** The last REPORT_DAYS days, oldest first, today last: drawn as a status page's (day-row.ts). */
-  days: Bar[];
+  days: DayFact[];
   /** Days measured so far, the one under way included: "Measured for 12 days so far." */
   measuredDays: number;
   stretches: Stretch[];
@@ -75,10 +78,7 @@ export async function buildReport(deps: ReportDeps, row: Row, now: number): Prom
   const started = row.started_at.getTime();
   const from = Math.max(started, now - REPORT_DAYS * DAY_MS);
   const orgId = await deps.measurements.systemOrg();
-  const figures = (await deps.measurements.figuresOf([row])).get(row.id) ?? {
-    checks: 0,
-    answered: 0,
-  };
+  const checks = (await deps.measurements.checksOf([row])).get(row.id) ?? 0;
   const monitorId = row.monitor_id;
   const history: MonitorHistory = { createdAtMs: started, down: [], slow: [], gaps: [] };
   let stretches: Stretch[] = [];
@@ -128,26 +128,27 @@ export async function buildReport(deps: ReportDeps, row: Row, now: number): Prom
     };
   }
   const promised = row.promised === null ? null : Number(row.promised);
-  const measured = measuredOf(figures.checks, figures.answered);
-  const short = now - from < COMPARE_MIN_DAYS * DAY_MS;
-  // The status pages' 24-hour bars, today on the right; the days before it began are `none`.
-  const bars = strip(history, now - REPORT_DAYS * DAY_MS, now, REPORT_DAYS, Infinity);
+  const figure = uptimeOver(history, from, now);
+  // The status pages' 24-hour days, today on the right; the days before it began are `none`.
+  const facts = dayFacts(history, now - REPORT_DAYS * DAY_MS, now, REPORT_DAYS);
   // No check has come back yet: nothing answered, so nothing is green.
-  const days = figures.checks ? bars : bars.map((b) => (b === 'up' ? 'unchecked' : b));
+  const days = checks
+    ? facts
+    : facts.map((d): DayFact =>
+        d.kind === 'clean' ? { ...d, kind: 'unchecked', answered: null } : d,
+      );
   return {
     company: row.company,
     domain: row.domain,
     host: row.host,
     target: row.target,
     promised,
-    promiseUrl: row.promise_url,
     from,
     to: now,
-    checks: figures.checks,
-    answered: figures.answered,
-    measured,
-    downMs: uptimeOver(history, from, now).downMs,
-    short,
+    checks,
+    uptime: checks ? figure.uptime : null,
+    downMs: figure.downMs,
+    stretchCount: stretches.length,
     days,
     measuredDays: Math.max(1, Math.ceil((now - started) / DAY_MS)),
     stretches,
@@ -166,51 +167,56 @@ const utc = (ms: number, text: string) => `<time datetime="${iso(ms)}">${text}</
 const thousands = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, w: string) => `${thousands(n)} ${w}${n === 1 ? '' : 's'}`;
 
-/** Decimals a promise is written with: 99.9 → 1, 99.95 → 2. */
-const decimalsOf = (p: number) => (String(p).split('.')[1] ?? '').length;
-
 /** A promise as written: "99.9%". */
 export const promiseText = (p: number) => `${p}%`;
 
 /**
- * The measured share, cut (never rounded up) to one decimal more than the promise has, at
- * least two (two without a promise): 100% only when every check was answered.
+ * The share of the time it answered, cut (never rounded up) to two decimals: 100% only
+ * without a moment of downtime.
  */
-export function measuredText(measured: number, promised: number | null): string {
-  if (measured >= 100) return '100%';
-  const d = promised === null ? 2 : Math.min(4, Math.max(2, decimalsOf(promised) + 1));
-  const f = 10 ** d;
-  const cut = (Math.floor(measured * f) / f).toFixed(d).replace(/\.?0+$/, '');
+export function uptimeText(uptime: number): string {
+  if (uptime >= 1) return '100%';
+  const cut = (Math.floor(uptime * 10_000) / 100).toFixed(2).replace(/\.?0+$/, '');
   return `${cut}%`;
 }
 
 /** Whole minutes without an answer: 0 only for none at all, never rounded to nothing. */
 export const minutesOf = (ms: number) => (ms <= 0 ? 0 : Math.max(1, Math.round(ms / 60_000)));
 
+/** The top card's figure: "20 min", "5 h", "5 h 30 min". */
+export function shortLength(ms: number): string {
+  const m = minutesOf(ms);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+}
+
 /** A period that covers REPORT_DAYS days. */
 const fullPeriod = (from: number, to: number) => to - from >= REPORT_DAYS * DAY_MS - 1;
 
 /**
- * "in the last 30 days" once it has 30; before that "since Dec 5, 09:40 UTC", never a count
- * of days: the row under it says how many days are measured, the one under way included.
- */
-export function periodWords(from: number, to: number): string {
-  if (fullPeriod(from, to)) return `in the last ${REPORT_DAYS} days`;
-  return `since ${utc(from, dayTime(from))} UTC`;
-}
-
-/**
- * The headline: what the address answered, nothing more. A company's promise is about the
- * service it sells, not this public address, so the report never sets the two against each
- * other (ADR-296).
+ * The top card's headline (ADR-303). Without downtime the proud one, "northwind.example has
+ * answered every check since Dec 5."; with some, a neutral one, "We've checked
+ * northwind.example every 5 minutes since Dec 5."; from 30 days on, the last 30 days.
  */
 export function headline(r: Report): string {
   const host = esc(r.host);
-  if (r.measured === null) {
+  if (r.uptime === null) {
     return `We started checking ${host} ${utc(r.from, dayTime(r.from))} UTC. No checks have come back yet.`;
   }
-  return `${host} answered ${measuredText(r.measured, r.promised)} of our checks ${periodWords(r.from, r.to)}.`;
+  const full = fullPeriod(r.from, r.to);
+  const since = `since ${utc(r.from, day(r.from))}`;
+  if (clean(r)) {
+    return `${host} has answered every check ${full ? `in the last ${REPORT_DAYS} days` : since}.`;
+  }
+  const every = `every ${CHECK.intervalS / 60} minutes`;
+  return full
+    ? `In the last ${REPORT_DAYS} days, we've checked ${host} ${every}.`
+    : `We've checked ${host} ${every} ${since}.`;
 }
+
+/** Every check answered, its repeat included: no stretch with no answer in the period. */
+const clean = (r: Report) => r.uptime !== null && r.downMs <= 0 && r.stretchCount === 0;
 
 const KIND_WORDS: Record<string, string> = {
   timeout: 'The connection timed out.',
@@ -224,25 +230,73 @@ const KIND_WORDS: Record<string, string> = {
   no_reply: 'No reply came.',
 };
 
-export function stretchText(s: Stretch, now: number): string {
-  const sameDay = s.to !== null && Math.floor(s.from / DAY_MS) === Math.floor(s.to / DAY_MS);
-  const end = s.to ?? now;
-  const length = plural(minutesOf(end - s.from), 'minute');
-  const why = s.kind && KIND_WORDS[s.kind] ? ` ${KIND_WORDS[s.kind]}` : '';
-  if (s.to === null) {
-    return `No answer since ${utc(s.from, hhmm(s.from))}, ${length} so far.${why}`;
-  }
-  const to = sameDay ? hhmm(s.to) : dayTime(s.to);
-  return `No answer for ${length}, from ${utc(s.from, hhmm(s.from))} to ${utc(s.to, to)}.${why}`;
+/** Shorter than this, several stretches on one day share a line (ADR-303). */
+export const SHORT_STRETCH_MS = 30 * 60_000;
+
+/** One line of the list: one stretch, or several short ones of the same day. */
+export interface StretchLine {
+  from: number;
+  /** The last one's end; null: it hasn't answered since. */
+  to: number | null;
+  kind: string | null;
+  /** How many stretches it stands for; more than one only for short ones of one day. */
+  count: number;
+  /** Their time without an answer together (ms); the open one's up to now. */
+  downMs: number;
 }
 
-const BAR_WORD: Record<Bar, string> = {
-  none: 'not monitored yet',
-  unchecked: 'no checks',
-  up: 'answered',
-  slow: 'answered',
-  down: 'a stretch with no answer',
-};
+const dateOf = (ms: number) => Math.floor(ms / DAY_MS);
+
+/**
+ * The list's lines, oldest first: two or more short stretches (ended, under SHORT_STRETCH_MS)
+ * that start on the same UTC date make one line, where the first of them was; every other
+ * stretch keeps its own.
+ */
+export function stretchLines(stretches: readonly Stretch[], now: number): StretchLine[] {
+  const sorted = [...stretches].sort((a, b) => a.from - b.from);
+  const isShort = (s: Stretch) => s.to !== null && s.to - s.from < SHORT_STRETCH_MS;
+  const shortOn = new Map<number, number>();
+  for (const s of sorted) {
+    if (isShort(s)) shortOn.set(dateOf(s.from), (shortOn.get(dateOf(s.from)) ?? 0) + 1);
+  }
+  const out: StretchLine[] = [];
+  const groups = new Map<number, StretchLine>();
+  for (const s of sorted) {
+    const date = dateOf(s.from);
+    const length = (s.to ?? now) - s.from;
+    if (isShort(s) && (shortOn.get(date) ?? 0) > 1) {
+      const g = groups.get(date);
+      if (g) {
+        g.count++;
+        g.downMs += length;
+        g.to = Math.max(g.to!, s.to!);
+        g.kind = g.kind === s.kind ? g.kind : null;
+        continue;
+      }
+      const line: StretchLine = { from: s.from, to: s.to, kind: s.kind, count: 1, downMs: length };
+      groups.set(date, line);
+      out.push(line);
+      continue;
+    }
+    out.push({ from: s.from, to: s.to, kind: s.kind, count: 1, downMs: length });
+  }
+  return out;
+}
+
+export function stretchText(s: StretchLine, now: number): string {
+  const sameDay = s.to !== null && dateOf(s.from) === dateOf(s.to);
+  const end = s.to ?? now;
+  const howLong = length(s.count > 1 ? s.downMs : end - s.from);
+  const to = s.to === null ? '' : sameDay ? hhmm(s.to) : dayTime(s.to);
+  if (s.count > 1) {
+    return `No answer for ${howLong} in ${s.count} short stretches, between ${utc(s.from, hhmm(s.from))} and ${utc(s.to!, to)}.`;
+  }
+  const why = s.kind && KIND_WORDS[s.kind] ? ` ${KIND_WORDS[s.kind]}` : '';
+  if (s.to === null) {
+    return `No answer since ${utc(s.from, hhmm(s.from))}, ${howLong} so far.${why}`;
+  }
+  return `No answer for ${howLong}, from ${utc(s.from, hhmm(s.from))} to ${utc(s.to, to)}.${why}`;
+}
 
 // ---------------------------------------------------------------- the page
 
@@ -262,65 +316,48 @@ const INFO =
 const ARROW =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
-const num = (label: string, value: string, sub: string, cls = '') =>
-  `<div class="m-num"><p class="m-label">${label}</p><p class="m-value mono${cls ? ` ${cls}` : ''}">${value}</p>${sub ? `<p class="m-sub">${sub}</p>` : ''}</div>`;
+const CHECK_ICON =
+  '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 /**
- * What we measured first, never coloured by the promise; the promise, when staff gave one,
- * only as context: it is about the service they sell, and we measured their public address.
+ * The top card (ADR-303). Without downtime: the green check, the proud headline, the checks,
+ * the days and the usual response time. With some: a neutral headline, two plain facts in the
+ * text colour (the share of the time it answered; the time without an answer and its
+ * stretches), and that we check from one place. Never the promise, never red.
  */
-function numbers(r: Report): string {
-  const missed = r.checks - r.answered;
-  const measured = num(
-    'We measured',
-    r.measured === null ? '—' : esc(measuredText(r.measured, r.promised)),
-    `${plural(r.checks, 'check')}, ${thousands(missed)} with no answer`,
-  );
-  const promise =
-    r.promised === null
-      ? ''
-      : num(
-          'Your promise',
-          esc(promiseText(r.promised)),
-          `to your customers, for your service${
-            r.promiseUrl
-              ? `, on <a href="${esc(r.promiseUrl)}" rel="noreferrer nofollow">${esc(shortUrl(r.promiseUrl))}</a>`
-              : ''
-          }`,
-          'm-context',
-        );
-  const minutes =
-    r.short && r.promised !== null
-      ? `<div class="m-num m-short"><p class="m-label">In minutes</p><p class="m-note">This covers less than ${COMPARE_MIN_DAYS} days: too short to compare with a monthly promise yet.</p></div>`
-      : num('In minutes', `${thousands(minutesOf(r.downMs))} min`, 'without an answer.');
-  const context =
-    r.promised === null
-      ? ''
-      : `\n<p class="m-context-line">You promise your customers ${esc(promiseText(r.promised))} for your service. We measured your public address, ${esc(r.host)}, which isn't the same thing.</p>`;
-  return `<div class="m-nums">${measured}${promise}${minutes}</div>${context}`;
-}
-
-/** "northwind.example/sla" from "https://northwind.example/sla". */
-function shortUrl(u: string): string {
-  try {
-    const x = new URL(u);
-    const path = `${x.pathname}${x.search}`.replace(/\/$/, '');
-    return `${x.host}${path}`.slice(0, 80);
-  } catch {
-    return u.slice(0, 80);
+function topCard(r: Report): string {
+  if (r.uptime === null) {
+    return `<section class="panel m-result" aria-labelledby="result">
+<h1 id="result">${headline(r)}</h1>
+</section>`;
   }
+  if (clean(r)) {
+    const days = Math.min(r.measuredDays, REPORT_DAYS);
+    const usual = r.response?.usualMs;
+    return `<section class="panel m-result m-clean" aria-labelledby="result">
+<span class="m-ok">${CHECK_ICON}</span>
+<div class="m-clean-text"><h1 id="result">${headline(r)}</h1><p class="m-lede">${plural(r.checks, 'check')} over ${plural(days, 'day')}, from one place.${
+      usual === null || usual === undefined ? '' : ` Usually in ${thousands(usual)} ms.`
+    }</p></div>
+</section>`;
+  }
+  const fact = (value: string, sub: string) =>
+    `<div class="m-fact"><p class="m-value mono">${value}</p><p class="m-sub">${sub}</p></div>`;
+  return `<section class="panel m-result" aria-labelledby="result">
+<h1 id="result">${headline(r)}</h1>
+<div class="m-facts">${fact(esc(uptimeText(r.uptime)), 'of the time, it answered')}${fact(
+    shortLength(r.downMs),
+    `without an answer, in ${stretchCount(r.stretchCount)}`,
+  )}</div>
+<p class="m-caveat m-oneplace">${INFO}<span>We check from one place, so some of this may be on our side. Your own monitoring is the reference.</span></p>
+</section>`;
 }
 
 function daysSection(r: Report): string {
-  const downDays = r.days.filter((d) => d === 'down').length;
   const shown = Math.min(r.measuredDays, REPORT_DAYS);
-  const label = `The last ${REPORT_DAYS} days, measured on ${plural(shown, 'day')}: ${
-    downDays
-      ? `a stretch with no answer on ${plural(downDays, 'day')}`
-      : 'no stretch with no answer'
-  }`;
+  const label = `The last ${REPORT_DAYS} days, measured on ${plural(shown, 'day')}: ${daysWords(r.days)}`;
   const measured = `Measured for ${plural(r.measuredDays, 'day')} so far.`;
-  const list = r.stretches
+  const list = stretchLines(r.stretches, r.to)
     .map(
       (s) =>
         `<li><span class="date mono">${utc(s.from, day(s.from))}</span><span>${stretchText(s, r.to)}</span></li>`,
@@ -329,14 +366,14 @@ function daysSection(r: Report): string {
   const none =
     r.measuredDays > REPORT_DAYS
       ? `No stretch with no answer in the last ${REPORT_DAYS} days.`
-      : 'No stretch with no answer so far.';
+      : 'No stretch with no answer.';
   return `<section class="panel" aria-labelledby="days">
 <div class="m-head"><h2 id="days">Day by day</h2><span>last ${REPORT_DAYS} days</span></div>
-${dayRow({ days: r.days, to: r.to, words: BAR_WORD, label: esc(label), className: 'm-bars' })}
+${dayRow({ days: r.days, to: r.to, label: esc(label), className: 'm-bars' })}
 ${
   list
     ? `<p class="empty m-measured">${measured}</p>\n<ul class="outages m-stretches">\n${list}\n</ul>`
-    : `<p class="empty m-measured">${measured} ${none}</p>`
+    : `<p class="empty m-measured">${measured}${r.uptime === null ? '' : ` ${none}`}</p>`
 }
 </section>`;
 }
@@ -344,17 +381,22 @@ ${
 function responseSection(r: Report): string {
   const c = r.response;
   const answered = c?.points.some(([, x]) => x !== null && x !== undefined);
+  const unit = c && c.usualMs !== null ? `ms · usually ${thousands(c.usualMs)}` : 'ms';
   const body =
     c && (answered || c.noAnswer.length)
-      ? `<div class="chart-box"><p class="chart-unit" aria-hidden="true"><span class="mono">ms</span><span class="chart-hint"><span class="hint-point">Point at the chart to read a value</span><span class="hint-tap">Tap the chart to read a value</span></span></p>
+      ? `<div class="chart-box"><p class="chart-unit" aria-hidden="true"><span class="mono">${unit}</span><span class="chart-hint"><span class="hint-point">Point at the chart to read a value</span><span class="hint-tap">Tap the chart to read a value</span></span></p>
 ${CHART_SIZES.map((size) => chartSvg(c, size)).join('\n')}
-<p class="chart-note">${c.usualMs === null ? '' : `Usually ${c.usualMs} ms. `}Times in UTC.</p></div>`
+<p class="chart-note">Times in UTC.</p></div>`
       : '<p class="empty">No answers to show yet.</p>';
   return `<section class="panel" aria-labelledby="response">
 <h2 id="response">Response time</h2>
 ${body}
 </section>`;
 }
+
+/** How we measured: the request, and the definition of the percentage (ADR-303), word for word. */
+export const HOW_TEXT =
+  'A check without an answer is tried again 30 seconds later. Two in a row start a stretch with no answer, which lasts until the next answer. The percentage is the share of time outside those stretches; a single miss that answers on the retry is not downtime.';
 
 function howSection(r: Report): string {
   const item = (label: string, value: string) =>
@@ -366,20 +408,19 @@ function howSection(r: Report): string {
     'From',
     r.place ? `One place, in ${esc(r.place)}` : 'One place',
   )}${item('Counts as an answer', `A status from ${CHECK.expectMin} to ${CHECK.expectMax} within ${CHECK.timeoutS} seconds`)}</div>
-<p class="m-how-text">We follow up to 3 redirects. A check without an answer is tried again 30 seconds later; two in a row start a stretch with no answer, which lasts until the next answer. Every check counts once, the repeats too. When our checker's own network failed, its checks aren't counted at all.</p>
-<p class="m-caveat">${INFO}<span>One place can be wrong: a network problem near our checker looks the same as your site not answering. Your own numbers decide. If ours are off, tell us and we'll correct or remove this.</span></p>
+<p class="m-how-text">${HOW_TEXT}</p>
+<p class="m-caveat">${INFO}<span>One place can be wrong: a network problem near our checker looks the same as your site not answering, and a site may slow down or block a checker it doesn't know. If ours are off, tell us and we'll correct or remove this.</span></p>
 </section>`;
 }
 
+/** The claim box: the one place the promise appears, when staff entered one (ADR-303). */
 function claimSection(r: Report, urls: ReportUrls): string {
-  // As the headline: a count of days only once there are 30.
-  const what = fullPeriod(r.from, r.to) ? `these ${REPORT_DAYS} days` : 'these checks';
   return `<section class="m-claim" aria-labelledby="claim">
 <div class="m-claim-text"><h2 id="claim">${
     r.promised === null
       ? 'Your customers have no page to check. This one is ready.'
-      : 'Your customers are promised uptime and have no page to check it. This one is ready.'
-  }</h2><p>Prove the domain is yours and ${what} move into your own account as your status page, free. It stays private until you publish it.</p></div>
+      : `You promise your customers ${esc(promiseText(r.promised))}. Give them a page where they can see it.`
+  }</h2><p>Prove the domain is yours and these checks become your own status page, free. It stays private until you publish it.</p></div>
 <a class="m-cta" href="${esc(urls.claim)}">Claim this page${ARROW}</a>
 </section>`;
 }
@@ -401,10 +442,7 @@ export function renderReport(r: Report, urls: ReportUrls): string {
 <main class="wrap m-wrap">
 <div class="m-banner" role="note"><span class="m-banner-icon">${LOCK}</span><div><p class="m-banner-title">An independent measurement by WatchLog. This is not an official page of ${company}.</p><p>It is private: only someone with this link can open it, and it is not listed anywhere.</p></div></div>
 <header class="m-brand"><span class="m-mark" aria-hidden="true">w</span><span class="m-name">WatchLog</span><span class="m-period">Measured from ${utc(r.from, dayTime(r.from))} to ${utc(r.to, dayTime(r.to))} UTC · ${plural(r.checks, 'check')}</span></header>
-<section class="panel m-result" aria-labelledby="result">
-<h1 id="result">${headline(r)}</h1>
-${numbers(r)}
-</section>
+${topCard(r)}
 ${daysSection(r)}
 ${responseSection(r)}
 ${howSection(r)}

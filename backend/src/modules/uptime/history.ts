@@ -4,6 +4,12 @@
 // the Cloud prober cut off). Pure arithmetic over time spans, in milliseconds.
 //   uptime = 1 − (down time that was checked) / (checked time)
 // Time before the monitor existed counts as nothing.
+//
+// One definition everywhere (ADR-303): the share of checked time outside the stretches with
+// no answer. A down incident is such a stretch: it starts at the first of `down_after` failed
+// checks in a row (the 30-second repeats included) and lasts until the next answer (state.ts),
+// so a single miss that answers on its repeat is no downtime. The status pages, the dashboard's
+// Uptime pages and a measurement's report all read it from here.
 
 export type Span = readonly [number, number];
 
@@ -105,6 +111,62 @@ export function strip(
     else bars.push('up');
   }
   return bars;
+}
+
+/** Up to this much time without an answer, a day is amber; more is red (ADR-303). */
+export const LONG_DAY_MS = 4 * 3_600_000;
+
+/**
+ * A day bar's colour (ADR-303): none before the monitor existed, unchecked when no part of it
+ * was checked, clean without downtime, some up to LONG_DAY_MS without an answer, long above.
+ */
+export type DayKind = 'none' | 'unchecked' | 'clean' | 'some' | 'long';
+
+/** What one day bar says: its colour and the figures of its tooltip. */
+export interface DayFact {
+  kind: DayKind;
+  /** Time without an answer in it, checked time only (ms). */
+  downMs: number;
+  /** Stretches with no answer that reach into it. */
+  stretches: number;
+  /** The share of its checked time outside those stretches, 0..1; null when none was checked. */
+  answered: number | null;
+}
+
+/**
+ * `count` equal buckets from `from` to `to` (a status page's 24-hour days, ADR-298), each with
+ * its time without an answer, its stretches and the share answered, by `uptimeOver`'s rule.
+ */
+export function dayFacts(h: MonitorHistory, from: number, to: number, count: number): DayFact[] {
+  const width = (to - from) / count;
+  const down = merge(h.down);
+  const gaps = merge(h.gaps);
+  const out: DayFact[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = from + i * width;
+    const b = a + width;
+    if (b <= h.createdAtMs) {
+      out.push({ kind: 'none', downMs: 0, stretches: 0, answered: null });
+      continue;
+    }
+    const start = Math.max(a, h.createdAtMs);
+    const unchecked = merge(gaps, start, b);
+    const checkedMs = b - start - total(unchecked);
+    if (checkedMs <= 0) {
+      out.push({ kind: 'unchecked', downMs: 0, stretches: 0, answered: null });
+      continue;
+    }
+    const pieces = merge(down, start, b).map((s) => total(subtract([s], unchecked)));
+    const downMs = pieces.reduce((sum, ms) => sum + ms, 0);
+    const kind: DayKind = downMs <= 0 ? 'clean' : downMs <= LONG_DAY_MS ? 'some' : 'long';
+    out.push({
+      kind,
+      downMs,
+      stretches: pieces.filter((ms) => ms > 0).length,
+      answered: Math.max(0, 1 - downMs / checkedMs),
+    });
+  }
+  return out;
 }
 
 /** Spans from rows with a start and an optional end (an open one runs to `now`). */

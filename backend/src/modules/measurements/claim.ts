@@ -35,7 +35,6 @@ import {
   isActive,
   MeasurementError,
   measurementActor,
-  measuredOf,
   REPORT_DAYS,
   type MeasurementsService,
 } from './service.js';
@@ -357,17 +356,7 @@ export class ClaimService {
         .set({ used_at: new Date(t) })
         .where('id', '=', step.id)
         .execute();
-      await closeRow(
-        tx,
-        locked,
-        'claimed',
-        measurementActor.org(who.orgId),
-        t,
-        who.orgId,
-        figures
-          ? { checks: figures.checks, measured: measuredOf(figures.checks, figures.answered) }
-          : null,
-      );
+      await closeRow(tx, locked, 'claimed', measurementActor.org(who.orgId), t, who.orgId, figures);
       return { monitorId, page };
     });
     ms.deps.engine?.changed();

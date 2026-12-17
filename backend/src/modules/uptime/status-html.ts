@@ -5,7 +5,7 @@
 // one script, both files: times are written in UTC and the script shows them in the visitor's
 // zone. A service's own page has the stylesheet only, no script at all: its times stay in
 // UTC and say so, and its chart is SVG drawn here (status-chart.ts).
-import { dayBars, dayRow } from './day-row.js';
+import { dayBars, dayRow, daysWords, length } from './day-row.js';
 import { CHART_SIZES, chartSvg, day, hhmm, type ChartInput } from './status-chart.js';
 import type { PublicService, PublicSnapshot, PublicState } from './status-snapshot.js';
 
@@ -37,17 +37,7 @@ const time = (ms: number, fmt: 'time' | 'date' | 'datetime') =>
         : `${utcDate(ms)}, ${utcTime(ms)} UTC`
   }</time>`;
 
-/** "3 minutes", "1 hour 5 minutes", "2 days 4 hours". */
-export function length(ms: number): string {
-  const m = Math.max(1, Math.round(ms / 60_000));
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  if (m < 60) return plural(m, 'minute');
-  const h = Math.floor(m / 60);
-  if (h < 24)
-    return m % 60 ? `${plural(h, 'hour')} ${plural(m % 60, 'minute')}` : plural(h, 'hour');
-  const d = Math.floor(h / 24);
-  return h % 24 ? `${plural(d, 'day')} ${plural(h % 24, 'hour')}` : plural(d, 'day');
-}
+export { length };
 
 const STATE_WORD: Record<PublicState, string> = {
   operational: 'Operational',
@@ -55,14 +45,6 @@ const STATE_WORD: Record<PublicState, string> = {
   down: 'Down',
   unknown: 'No data',
 };
-
-const BAR_WORD = {
-  none: 'not monitored yet',
-  unchecked: 'no data',
-  up: 'no problems',
-  slow: 'slow',
-  down: 'down',
-} as const;
 
 const ICONS: Record<PublicState, string> = {
   operational: '<path d="M20 6 9 17l-5-5"/>',
@@ -110,17 +92,6 @@ function hero(s: PublicSnapshot): { title: string; text: string } {
   }
 }
 
-/** "no outages", or "down on 2 days, slow on 1 day". */
-function daysWords(days: readonly string[]): string {
-  const counts = { down: 0, slow: 0 };
-  for (const d of days) if (d === 'down' || d === 'slow') counts[d]++;
-  const on = (k: 'down' | 'slow') =>
-    counts[k] ? `${k} on ${counts[k]} day${counts[k] === 1 ? '' : 's'}` : '';
-  return counts.down || counts.slow
-    ? [on('down'), on('slow')].filter(Boolean).join(', ')
-    : 'no outages';
-}
-
 const percent = (u: number | null) =>
   u === null ? '' : `${u >= 0.99995 ? '100' : (Math.floor(u * 10_000) / 100).toFixed(2)}%`;
 
@@ -164,8 +135,9 @@ export function renderStatusPage(s: PublicSnapshot, urls: PageUrls): string {
   const h = hero(s);
   const monitors = s.monitors
     .map((m) => {
-      // Drawn as a measurement's report draws its own (day-row.ts, ADR-298).
-      const bars = dayBars(m.days, s.generatedAt, BAR_WORD);
+      // Drawn as a measurement's report draws its own (day-row.ts, ADR-298, ADR-303); inside
+      // the row's link, so its bars take no focus: a tap follows the link.
+      const bars = dayBars(m.dayFacts, s.generatedAt, false);
       const ms = m.responseMs === undefined || m.responseMs === null ? null : `${m.responseMs} ms`;
       // The whole row is one link to the service's page; its name says what the row shows.
       const name = [
@@ -175,7 +147,7 @@ export function renderStatusPage(s: PublicSnapshot, urls: PageUrls): string {
       ]
         .filter(Boolean)
         .join(', ');
-      return `<li class="svc"><a class="svc-link" href="${esc(`${urls.base}/${m.id}`)}" aria-label="${name}. The last 90 days: ${daysWords(m.days)}.">
+      return `<li class="svc"><a class="svc-link" href="${esc(`${urls.base}/${m.id}`)}" aria-label="${name}. The last 90 days: ${daysWords(m.dayFacts)}.">
 <div class="svc-head"><span class="svc-name">${esc(m.name)}</span>${
         m.uptime90d === null ? '' : `<span class="svc-uptime mono">${percent(m.uptime90d)}</span>`
       }${ms ? `<span class="svc-ms mono">${ms}</span>` : ''}<span class="svc-state state-${m.state}"><span class="dot" aria-hidden="true"></span>${STATE_WORD[m.state]}</span>${CHEVRON}</div>
@@ -386,7 +358,7 @@ ${
 </section>
 ${v.response ? `${responseSection(v, urls)}\n` : ''}<section class="panel" aria-labelledby="days">
 <div class="panel-head"><h2 id="days">Day by day</h2><span>last 90 days</span></div>
-${dayRow({ days: sv.days, to: v.generatedAt, words: BAR_WORD, label: `${esc(sv.name)}, the last 90 days: ${daysWords(sv.days)}` })}
+${dayRow({ days: sv.dayFacts, to: v.generatedAt, label: `${esc(sv.name)}, the last 90 days: ${daysWords(sv.dayFacts)}` })}
 </section>
 <section class="panel" aria-labelledby="outages">
 <div class="panel-head"><h2 id="outages">Past outages</h2><span>last 90 days</span></div>

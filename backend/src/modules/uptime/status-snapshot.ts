@@ -15,7 +15,7 @@ import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js
 import type { CloudPlan } from '../entitlements/plans.js';
 import { uptimePlan } from '../entitlements/plans.js';
 import { UPTIME_SERIES, type UptimeEngine } from './engine.js';
-import { merge, strip, uptimeOver, type MonitorHistory, type Span } from './history.js';
+import { dayFacts, merge, strip, uptimeOver, type MonitorHistory, type Span } from './history.js';
 import { histories } from './service.js';
 
 /** 3-40 lowercase letters, digits and hyphens, not at either end (as the table's check). */
@@ -39,6 +39,25 @@ const PublicBar = Type.Union([
   Type.Literal('slow'),
   Type.Literal('down'),
 ]);
+/** One day's bar as drawn (ADR-303): its colour and its box's figures. */
+const PublicDay = Type.Object(
+  {
+    kind: Type.Union([
+      Type.Literal('none'),
+      Type.Literal('unchecked'),
+      Type.Literal('clean'),
+      Type.Literal('some'),
+      Type.Literal('long'),
+    ]),
+    /** Time without an answer that day (ms). */
+    downMs: Type.Number({ minimum: 0 }),
+    stretches: Type.Integer({ minimum: 0 }),
+    /** The share of its checked time answered, 0..1; null when it wasn't checked. */
+    answered: N,
+  },
+  strict,
+);
+const PublicDays = Type.Array(PublicDay, { maxItems: 90 });
 
 export const PublicSnapshotS = Type.Object(
   {
@@ -68,6 +87,8 @@ export const PublicSnapshotS = Type.Object(
           uptime90d: N,
           /** 90 days, oldest first. */
           days: Type.Array(PublicBar, { maxItems: 90 }),
+          /** The same 90 days as drawn (ADR-303): colour, downtime, stretches, share answered. */
+          dayFacts: PublicDays,
           // ADR-291, the service's own page; new fields only.
           /** The service's page: `<slug>/<id>` (and `/<id>` on the root page). */
           id: Type.String({ pattern: SERVICE_ID.source }),
@@ -319,6 +340,7 @@ export async function buildSnapshot(deps: SnapshotDeps, page: PageRow): Promise<
         since: state === 'down' || state === 'slow' ? r.state_since.getTime() : null,
         uptime90d: f.uptime90d,
         days: strip(h, from90, t, 90, 15 * 60_000),
+        dayFacts: dayFacts(h, from90, t, 90),
         id: r.public_id,
         checkedEveryS: r.interval_s,
         uptime24h: f.uptime24h,
@@ -414,6 +436,8 @@ export const PublicServiceS = Type.Object(
         lastOutageEndedAt: N,
         /** 90 days, oldest first. */
         days: Type.Array(PublicBar, { maxItems: 90 }),
+        /** The same 90 days as drawn (ADR-303). */
+        dayFacts: PublicDays,
         /** Its outages that ended, the last 90 days, newest first. */
         outages: Type.Array(
           Type.Object({ startedAt: Type.Number(), endedAt: Type.Number() }, strict),
@@ -665,6 +689,7 @@ export async function buildService(
         ...f,
         lastOutageEndedAt: lastOutageEnd(h, t),
         days: strip(h, from90, t, 90, 15 * 60_000),
+        dayFacts: dayFacts(h, from90, t, 90),
         outages: outages.map((o) => ({
           startedAt: o.started_at.getTime(),
           endedAt: o.ended_at!.getTime(),

@@ -25,7 +25,8 @@ import { decryptSecret, encryptSecret } from '../../lib/secrets.js';
 import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js';
 import type { EntitlementsService } from '../entitlements/service.js';
 import { UPTIME_SERIES, type UptimeEngine } from '../uptime/engine.js';
-import { checkTarget, insertMonitor } from '../uptime/service.js';
+import { uptimeOver } from '../uptime/history.js';
+import { checkTarget, histories, insertMonitor } from '../uptime/service.js';
 import { checkCloudTarget, parseTarget, TargetError, type CloudRules } from '../uptime/target.js';
 import { registrableDomain } from './domains.js';
 
@@ -34,8 +35,6 @@ export const DAY_MS = 86_400_000;
 export const END_AFTER_SENT_DAYS = 45;
 /** The report covers at most this many days, the last ones. */
 export const REPORT_DAYS = 30;
-/** Below this the report doesn't compare with a monthly promise in minutes. */
-export const COMPARE_MIN_DAYS = 7;
 /** Staff's table marks a measurement younger than this as "Early": a label, not a lock. */
 export const EARLY_DAYS = 14;
 /** How the monitor checks: every 5 minutes, 10 s to answer, down after 2 in a row, 200–399. */
@@ -89,6 +88,8 @@ export interface MeasurementView {
   state: MeasurementState;
   endReason: 'unclaimed' | 'staff' | null;
   startedAt: string;
+  /** When its address was changed (once, before it was sent); null while it can be. */
+  addressChangedAt: string | null;
   sentAt: string | null;
   /** When an unclaimed measurement that was sent ends by itself. */
   endsAt: string | null;
@@ -144,9 +145,12 @@ export function newTxtValue(random: (n: number) => Uint8Array = randomBytes): st
 /** The report's address on the dashboard's host (ADR-296: not the status host). */
 export const reportPath = (token: string) => `/measurement/${token}`;
 
-/** The share of checks answered, in percent; null without checks. */
-export const measuredOf = (checks: number, answered: number): number | null =>
-  checks > 0 ? (100 * answered) / checks : null;
+/** What staff's table and a claim keep: the checks, and the uptime in percent (ADR-303). */
+export interface Figures {
+  checks: number;
+  /** The share of the checked time outside the stretches with no answer; null without checks. */
+  measured: number | null;
+}
 
 const actor = {
   staff: (email: string) => `staff:${email}`.slice(0, 200),
@@ -501,6 +505,118 @@ export class MeasurementsService {
     return `${base}${reportPath(token)}`;
   }
 
+  /**
+   * Staff's "Change address" (ADR-303): once, while it isn't marked as sent, to another address
+   * on the same registrable domain. Its checks so far go (its monitor is replaced by a new one)
+   * and its period starts again now; the report keeps its link. Both addresses are in its log.
+   */
+  async changeAddress(id: string, target: string, staff: string): Promise<MeasurementView> {
+    const db = this.deps.systemDb;
+    const row = await this.find(id);
+    if (!row) throw new MeasurementError('No such measurement.', 404);
+    const refuseState = (r: Row) => {
+      if (r.state !== 'measuring') {
+        throw new MeasurementError(
+          r.state === 'sent'
+            ? "It is marked as sent: its address can't change any more."
+            : 'It is over: its address stays as it was.',
+          409,
+          'address-locked',
+        );
+      }
+      if (r.address_changed_at) {
+        throw new MeasurementError(
+          `Its address was changed once already, on ${r.address_changed_at.toISOString().slice(0, 10)}.`,
+          409,
+          'address-changed',
+        );
+      }
+    };
+    refuseState(row);
+    let parsed;
+    try {
+      parsed = parseTarget('http', target);
+    } catch (err) {
+      if (err instanceof TargetError) throw new MeasurementError(err.message, 400);
+      throw err;
+    }
+    if (registrableDomain(parsed.host) !== row.domain) {
+      throw new MeasurementError(
+        `${parsed.host} isn't on ${row.domain}: the address can change only within the same domain.`,
+        400,
+        'other-domain',
+      );
+    }
+    if (parsed.target === row.target) {
+      throw new MeasurementError('That is the address it checks already.', 400, 'same-address');
+    }
+    if (!this.deps.rules) throw new MeasurementError('Uptime checks are off here.', 503);
+    try {
+      await checkCloudTarget(parsed, this.deps.rules);
+    } catch (err) {
+      if (err instanceof TargetError) throw new MeasurementError(err.message, 400, 'target');
+      throw err;
+    }
+    const busy = await checkTarget(db, parsed.host, CHECK.intervalS, row.monitor_id);
+    if (busy) throw new MeasurementError(busy.detail, 409, 'target-busy');
+
+    const orgId = await this.systemOrg();
+    const at = new Date(this.now());
+    let oldMonitor: string | null = null;
+    await db.transaction().execute(async (tx) => {
+      const locked = await lockRow(tx, id);
+      if (!locked) throw new MeasurementError('No such measurement.', 404);
+      refuseState(locked);
+      oldMonitor = locked.monitor_id;
+      if (locked.monitor_id) {
+        await dropAlerts(tx, orgId, locked.monitor_id);
+        await tx
+          .deleteFrom('uptime_monitors')
+          .where('id', '=', locked.monitor_id)
+          .where('org_id', '=', orgId)
+          .execute();
+      }
+      const monitorId = await insertMonitor(tx as unknown as Database, orgId, null, {
+        name: locked.company.slice(0, 80),
+        kind: 'http',
+        target: parsed.target,
+        host: parsed.host,
+        intervalS: CHECK.intervalS,
+        timeoutS: CHECK.timeoutS,
+        downAfter: CHECK.downAfter,
+        expectMin: CHECK.expectMin,
+        expectMax: CHECK.expectMax,
+        keyword: null,
+        checker: 'cloud',
+        checkerClusterId: null,
+        checkerHost: '',
+        channelIds: [],
+      });
+      await tx
+        .updateTable('measurements')
+        .set({
+          target: parsed.target,
+          host: parsed.host,
+          monitor_id: monitorId,
+          started_at: at,
+          address_changed_at: at,
+        })
+        .where('id', '=', id)
+        .execute();
+      await event(
+        tx,
+        id,
+        'address_changed',
+        actor.staff(staff),
+        `${locked.target} → ${parsed.target}`.slice(0, 500),
+      );
+    });
+    if (oldMonitor) await this.forgetMonitor(orgId, oldMonitor);
+    else this.deps.engine?.changed();
+    this.deps.log.info({ measurement: id, staff }, 'measurement address changed');
+    return (await this.view(id))!;
+  }
+
   /** Staff's "Stop": it ends at once, and the domain goes on the never-again list. */
   async stopByStaff(id: string, staff: string): Promise<MeasurementView> {
     const row = await this.find(id);
@@ -621,53 +737,69 @@ export class MeasurementsService {
   // ------------------------------------------------------------------ figures
 
   /**
-   * Checks and answers of running measurements over the report's period (the last 30 days,
-   * from the start when it is younger), from the stored checks: every check is one sample of
-   * watchlog_uptime_up, 1 answered and 0 not (the 30-second rechecks too). Checks the prober
-   * couldn't vouch for are never stored, so they don't count.
+   * Checks of running measurements over the report's period (the last 30 days, from the start
+   * when it is younger), each counted once (ADR-303): the monitor checks once per 5-minute
+   * window, at a fixed phase in it, and a failed check's 30-second repeat falls in the same
+   * window or the next one, which has its own check. So the windows with a sample are the
+   * checks, without their repeats. Checks the prober couldn't vouch for are never stored, so
+   * they don't count.
    */
-  async figuresOf(
-    rows: readonly Row[],
-  ): Promise<Map<string, { checks: number; answered: number }>> {
-    const out = new Map<string, { checks: number; answered: number }>();
+  async checksOf(rows: readonly Row[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
     const withMonitor = rows.filter((r) => r.monitor_id);
     const vm = this.deps.victoria;
     if (!vm || !withMonitor.length) return out;
     const orgId = await this.systemOrg();
     const ids = withMonitor.map((r) => r.monitor_id!);
     const sel = `{monitor_id=~"${ids.join('|')}"}`;
-    // Up to this moment: a check made in this second counts too.
-    const at = Math.ceil(this.now() / 1000);
+    const step = CHECK.intervalS;
+    // The windows end on multiples of the interval; the last one ends at or after this moment,
+    // so a check made in this second counts too.
+    const at = Math.ceil(this.now() / 1000 / step) * step;
     try {
-      const [counts, sums] = await Promise.all([
-        vm.query(
-          authorisedScope(orgId),
-          `count_over_time(${UPTIME_SERIES.up}${sel}[${REPORT_DAYS}d])`,
-          at,
-        ),
-        vm.query(
-          authorisedScope(orgId),
-          `sum_over_time(${UPTIME_SERIES.up}${sel}[${REPORT_DAYS}d])`,
-          at,
-        ),
-      ]);
-      const by = (s: typeof counts) =>
-        new Map(s.map((x) => [x.labels.monitor_id ?? '', x.points[0]?.[1] ?? 0]));
-      const c = by(counts);
-      const a = by(sums);
-      for (const r of withMonitor) {
-        out.set(r.id, {
-          checks: Math.round(c.get(r.monitor_id!) ?? 0),
-          answered: Math.round(a.get(r.monitor_id!) ?? 0),
-        });
-      }
+      const series = await vm.query(
+        authorisedScope(orgId),
+        `count_over_time((max by (monitor_id) (max_over_time(${UPTIME_SERIES.up}${sel}[${step}s])))[${REPORT_DAYS}d:${step}s])`,
+        at,
+      );
+      const c = new Map(series.map((x) => [x.labels.monitor_id ?? '', x.points[0]?.[1] ?? 0]));
+      for (const r of withMonitor) out.set(r.id, Math.round(c.get(r.monitor_id!) ?? 0));
     } catch (err) {
-      this.deps.log.warn({ err: (err as Error).message.slice(0, 200) }, 'measurement figures');
+      this.deps.log.warn({ err: (err as Error).message.slice(0, 200) }, 'measurement checks');
     }
     return out;
   }
 
-  toView(r: Row, f: { checks: number; answered: number } | null): MeasurementView {
+  /**
+   * The checks and the uptime of running measurements over the report's period: the same
+   * figure the report, the status pages and the dashboard show (history.ts, ADR-303).
+   */
+  async figuresOf(rows: readonly Row[]): Promise<Map<string, Figures>> {
+    const out = new Map<string, Figures>();
+    const withMonitor = rows.filter((r) => r.monitor_id);
+    if (!withMonitor.length) return out;
+    const nowMs = this.now();
+    const fromOf = (r: Row) => Math.max(r.started_at.getTime(), nowMs - REPORT_DAYS * DAY_MS);
+    const [checks, hist] = await Promise.all([
+      this.checksOf(withMonitor),
+      histories(
+        this.deps.systemDb,
+        this.deps.systemDb,
+        withMonitor.map((r) => ({ id: r.monitor_id!, checker: 'cloud', created_at: r.started_at })),
+        Math.min(...withMonitor.map(fromOf)),
+        nowMs,
+      ),
+    ]);
+    for (const r of withMonitor) {
+      const n = checks.get(r.id) ?? 0;
+      const h = hist.get(r.monitor_id!);
+      const u = h && n ? uptimeOver(h, fromOf(r), nowMs).uptime : null;
+      out.set(r.id, { checks: n, measured: u === null ? null : 100 * u });
+    }
+    return out;
+  }
+
+  toView(r: Row, f: Figures | null): MeasurementView {
     const nowMs = this.now();
     const active = isActive(r);
     const days = active
@@ -687,6 +819,7 @@ export class MeasurementsService {
       state: r.state as MeasurementState,
       endReason: (r.end_reason as MeasurementView['endReason']) ?? null,
       startedAt: r.started_at.toISOString(),
+      addressChangedAt: r.address_changed_at?.toISOString() ?? null,
       sentAt: r.sent_at?.toISOString() ?? null,
       endsAt:
         active && r.sent_at
@@ -697,9 +830,7 @@ export class MeasurementsService {
       early: r.state === 'measuring' && days < EARLY_DAYS,
       checks: active ? (f?.checks ?? 0) : r.state === 'claimed' ? r.final_checks : null,
       measured: active
-        ? f
-          ? measuredOf(f.checks, f.answered)
-          : null
+        ? (f?.measured ?? null)
         : r.state === 'claimed' && r.final_measured !== null
           ? Number(r.final_measured)
           : null,

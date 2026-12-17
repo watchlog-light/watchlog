@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Measurements in the Cloud admin (ADR-296): staff start one, copy or open its private
-// report's link, mark it as sent (once) and stop it. Each action is kept in the
+// report's link, change its address (once, before it is sent: ADR-303), mark it as sent (once)
+// and stop it. Each action is kept in the
 // measurement's own log (measurement_events) here, and in the admin panel's audit log there.
 // The rules are the service's (measurements/service.ts), not the panel's.
 import type {
@@ -53,6 +54,8 @@ export const AdminMeasurement = Type.Object({
   ]),
   endReason: Nullable(Type.Union([Type.Literal('unclaimed'), Type.Literal('staff')])),
   startedAt: Iso,
+  /** When its address was changed; null while it still can be (before it is sent). */
+  addressChangedAt: Nullable(Iso),
   sentAt: Nullable(Iso),
   endsAt: Nullable(Iso),
   endedAt: Nullable(Iso),
@@ -150,6 +153,38 @@ export function adminMeasurementRoutes(
       const m = await measurements.view(request.params.id);
       if (!m) return sendProblem(reply, 404, 'No such measurement');
       return m;
+    },
+  );
+
+  app.post(
+    '/internal/admin/measurements/:id/address',
+    {
+      schema: {
+        summary:
+          'Change the address it checks: once, before it is marked as sent, within the same registrable domain; its data so far goes and its period starts again',
+        params: Params,
+        body: Type.Object(
+          { target: Type.String({ minLength: 1, maxLength: 2048 }) },
+          { additionalProperties: false },
+        ),
+        response: { 200: AdminMeasurement, ...errors },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const m = await measurements.changeAddress(
+          request.params.id,
+          request.body.target,
+          request.staffEmail!,
+        );
+        request.log.info(
+          { measurement: m.id, staff: request.staffEmail },
+          'measurement address changed',
+        );
+        return m;
+      } catch (err) {
+        return refuse(reply, err);
+      }
     },
   );
 
