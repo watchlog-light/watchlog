@@ -64,6 +64,7 @@
   web/test/design-tokens-guard.test.ts fails on colour literals in web/src.
 - gcr.io is blocked from the owner's network (HTTP 403): the agent image is FROM scratch (ADR-020); build
   backend locally with `BACKEND_RUNTIME_IMAGE=node:24-bookworm-slim`.
-- CI runs on push to main except docs-only changes; the acceptance job is manual only (ADR-044).
+- CI runs on push to main except docs-only changes, and on every pull request to main; the acceptance job is
+  manual only (ADR-044, ADR-306). Its jobs must stay safe for a fork's code: no secret, nothing published.
 - No image is pushed to any registry before the Phase 4 launch; kind tests use `kind load` (ADR-043).
 - pnpm enforces a minimum release age; never add `minimumReleaseAgeExclude` entries without asking.

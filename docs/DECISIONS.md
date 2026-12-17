@@ -366,6 +366,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Decision: The CI workflow runs on **push to `main`** and on `workflow_dispatch`. Pushes that change only `docs/**` or `**/*.md` are skipped (`paths-ignore`). The fresh-runner acceptance job stays **manual only** (`if: github.event_name == 'workflow_dispatch'`), because it builds all images and takes several minutes. No workflow pushes images (ADR-043).
 - Alternatives: also run on pull requests (not requested yet; work lands on `main` directly); run acceptance on every push (rejected: slow, and it changes rarely).
 - Consequences: Commits that touch both code and docs still run CI. Acceptance #1 is re-run by hand before releases and when the install path changes.
+- Amended by ADR-306 (2026-12-17): CI also runs on every pull request to `main`, docs-only ones included; pushes to `main` keep the docs-only skip.
 
 ## ADR-045: VictoriaMetrics search latency offset of 5 s
 
@@ -6890,6 +6891,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   allows `pull_request_target` and `issue_comment`; every other workflow keeps GitHub's
   default. With it, draft #5 passed "CLA signed" in 11 s. Removing the policy stops the check
   on pull requests.
+- Amended by ADR-306 (2026-12-17): "CLA signed" is a required status check on `main`, so a
+  pull request can't be merged without it. The owner, as an admin, can still bypass it.
 
 ## ADR-295: CLA.md is reviewed without a lawyer, made transferable, and its "not yet reviewed" line goes
 
@@ -7347,3 +7350,45 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   add connect, TLS and first byte (rejected: it drops a keyword check's reading of the page,
   and for an HTTP check it is the same number); mark the affected days on the reports instead
   (not needed: the phases of every stored check were there).
+
+## ADR-306: CI runs on pull requests, and "CLA signed" is required to merge
+
+- Date: 2026-12-17 · Status: accepted (the owner's brief, 2026-12-17). Amends ADR-044 (CI's
+  triggers) and ADR-294 (the CLA check was seen, not required).
+- Context: the first outside contributor is about to send a pull request. ADR-044 ran CI only
+  on pushes to `main`, because all work landed there directly. `main` requires four status
+  checks, and three of them come from CI ("Go (agent)", "TypeScript (backend, web, packages)",
+  "Secrets (gitleaks, full history)"), so a pull request never got them: only an admin bypass
+  could merge it, with its code untested by CI. The CLA check ran on pull requests but nothing
+  required it.
+- Decision:
+  - **CI runs on every pull request to `main`** (`pull_request`, never `pull_request_target`).
+    There is no `paths-ignore` for pull requests: the required checks must report on a
+    docs-only one too. Pushes to `main` keep ADR-044's docs-only skip.
+  - **A fork's code runs in CI, so CI stays safe for it**, and the workflow's header says so:
+    the token only reads (`permissions: contents: read` at the top, and no job asks for more;
+    GitHub also gives a fork's pull request a read-only token and no secrets); no job reads a
+    secret or a variable; nothing logs in to a registry; both image builds have `push: false`
+    and the third only exports a tar file; nothing publishes or deploys; every job runs on a
+    GitHub-hosted runner (`ubuntu-24.04`, `ubuntu-24.04-arm`), and the repository has no
+    self-hosted runner. The manual jobs (acceptance, Kubernetes e2e) stay manual.
+  - **A pull request writes no image cache.** It reads `main`'s and exports none: the Actions
+    cache is at its 10 GB limit, and `main`'s entries are the ones a release reads (ADR-250).
+  - **A new push cancels the pull request's running CI**: the concurrency group is the ref,
+    which is the pull request's own (`refs/pull/<number>/merge`).
+  - **The approval setting stays** "Require approval for first-time contributors": someone
+    who has never had a commit merged gets no `pull_request` run until the owner approves it,
+    after reading the diff.
+  - **"CLA signed" is a required status check on `main`**, beside CI's three and "No private
+    code tracked". The allowlist (the owner, bots) passes it without signing.
+- Alternatives: keep CI off pull requests and test each one by hand (rejected: the required
+  checks would never report, and every merge would be a bypass); run the tests from
+  `pull_request_target` (rejected: that runs a fork's code with a write token and the
+  repository's secrets); skip docs-only pull requests as pushes do (rejected: required checks
+  that never report block the merge).
+- Consequences: a pull request's checks prove what its own copy of the workflows says, because
+  `pull_request` runs the workflow files of the pull request. A change under `.github/` in a
+  pull request is read before its run is approved and before it is merged. CODEOWNERS already
+  asks the owner's review for every path. A contributor signs the CLA before the merge, not
+  after. Admins are still exempt from the required checks, which is how the owner's own pushes
+  to `main` land.

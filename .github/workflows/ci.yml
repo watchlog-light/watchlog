@@ -1,5 +1,11 @@
-# CI for WatchLog. Runs on push to main, except docs-only changes (ADR-044),
-# and on manual dispatch. Images are built, never pushed (ADR-043).
+# CI for WatchLog. Runs on push to main, except docs-only changes (ADR-044), on every pull
+# request to main (ADR-306) and on manual dispatch. Images are built, never pushed (ADR-043).
+#
+# SECURITY: a pull request from a fork runs its own code here, so this workflow must stay
+# safe for that (ADR-306): the token only reads (the `permissions` below, and no job asks for
+# more), no job reads a secret or a variable, nothing logs in to a registry, pushes, publishes
+# or deploys, and every job runs on a GitHub-hosted runner, never a self-hosted one. Never
+# change `pull_request` to `pull_request_target` here.
 name: CI
 
 on:
@@ -8,11 +14,17 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
+  # No paths-ignore: `main` requires this workflow's checks, and a pull request that only
+  # changes docs must get them too, or it could never be merged.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One run per branch or pull request (its ref is refs/pull/<number>/merge): a new push
+# cancels the run it replaces.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -510,7 +522,9 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.scope }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
+          # A pull request reads main's cache and writes none: the cache is at its 10 GB
+          # limit, and main's entries are the ones a release reads (ADR-250, ADR-306).
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', matrix.scope) || '' }}
       - name: Build ${{ steps.version.outputs.native }} and load into Docker (no push)
         uses: docker/build-push-action@v7
         with:
@@ -528,7 +542,9 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.scope }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
+          # A pull request reads main's cache and writes none: the cache is at its 10 GB
+          # limit, and main's entries are the ones a release reads (ADR-250, ADR-306).
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', matrix.scope) || '' }}
       - name: Report size and smoke-test
         run: scripts/ci/smoke-image.sh ${{ matrix.image }} ghcr.io/watchlog-light/${{ matrix.image }}:ci
       # The self-host compose.yaml with a password full of URL characters (ADR-284): it comes up
