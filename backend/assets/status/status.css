@@ -260,23 +260,205 @@ a {
   list-style: none;
 }
 .bars li {
+  position: relative;
   flex: 1 1 0;
   min-width: 1px;
   border-radius: 2px;
-  background: var(--border-strong);
+  background: var(--surface-3);
+  -webkit-tap-highlight-color: transparent;
 }
-.bars .up {
+/* A day's colour is its time without an answer (ADR-303): none, up to 4 hours, more. */
+.bars .clean {
   background: var(--ok);
 }
-.bars .slow {
+.bars .some {
   background: var(--warning);
 }
-.bars .down {
+.bars .long {
   background: var(--critical);
 }
 .bars .none,
 .bars .unchecked {
   background: var(--surface-3);
+}
+/* Each bar's box (day-row.ts): shown by pointing at the bar, or by a tap on a touch screen
+   (the tap focuses it; the list's bars take no focus, so a tap there follows the row's link).
+   It sits above everything and never takes a click. Near the row's ends it turns inwards. */
+.bars .tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: max-content;
+  max-width: 290px;
+  padding: 9px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--page-tooltip-shadow);
+  text-align: left;
+  pointer-events: none;
+}
+.bars :is(.at0, .at1, .at2, .at3) .tip {
+  left: -2px;
+  transform: none;
+}
+.bars :is(.at16, .at17, .at18, .at19) .tip {
+  left: auto;
+  right: -2px;
+  transform: none;
+}
+.tip-date {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding-bottom: 3px;
+}
+.tip-what {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tip-what.tip-some {
+  color: var(--warning-text);
+}
+.tip-what.tip-long {
+  color: var(--critical-text);
+}
+.tip-more {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.bars li:focus {
+  outline: none;
+}
+@media (hover: hover) {
+  .bars li:hover {
+    outline: 2px solid var(--text);
+    outline-offset: 1px;
+  }
+  .bars li:hover .tip {
+    display: block;
+  }
+  /* The day pointed at stands out: the others dim. */
+  .bars:hover li:not(:hover) {
+    opacity: 0.55;
+  }
+}
+@media (hover: none) {
+  .bars-big li {
+    cursor: pointer;
+  }
+  .bars-big li:focus {
+    outline: 2px solid var(--text);
+    outline-offset: 1px;
+  }
+  .bars-big li:focus .tip {
+    display: block;
+  }
+  .bars-big:focus-within li:not(:focus) {
+    opacity: 0.55;
+  }
+}
+/* A narrow screen: the box belongs to the whole row, at the bar's place along it, so it never
+   leaves the row however close to an edge the bar is. */
+@media (max-width: 720px) {
+  .bars {
+    position: relative;
+  }
+  .bars li {
+    position: static;
+  }
+  .bars .tip,
+  .bars :is(.at0, .at1, .at2, .at3, .at16, .at17, .at18, .at19) .tip {
+    right: auto;
+    max-width: 100%;
+  }
+  .bars .at0 .tip {
+    left: 2.5%;
+    transform: translateX(-2.5%);
+  }
+  .bars .at1 .tip {
+    left: 7.5%;
+    transform: translateX(-7.5%);
+  }
+  .bars .at2 .tip {
+    left: 12.5%;
+    transform: translateX(-12.5%);
+  }
+  .bars .at3 .tip {
+    left: 17.5%;
+    transform: translateX(-17.5%);
+  }
+  .bars .at4 .tip {
+    left: 22.5%;
+    transform: translateX(-22.5%);
+  }
+  .bars .at5 .tip {
+    left: 27.5%;
+    transform: translateX(-27.5%);
+  }
+  .bars .at6 .tip {
+    left: 32.5%;
+    transform: translateX(-32.5%);
+  }
+  .bars .at7 .tip {
+    left: 37.5%;
+    transform: translateX(-37.5%);
+  }
+  .bars .at8 .tip {
+    left: 42.5%;
+    transform: translateX(-42.5%);
+  }
+  .bars .at9 .tip {
+    left: 47.5%;
+    transform: translateX(-47.5%);
+  }
+  .bars .at10 .tip {
+    left: 52.5%;
+    transform: translateX(-52.5%);
+  }
+  .bars .at11 .tip {
+    left: 57.5%;
+    transform: translateX(-57.5%);
+  }
+  .bars .at12 .tip {
+    left: 62.5%;
+    transform: translateX(-62.5%);
+  }
+  .bars .at13 .tip {
+    left: 67.5%;
+    transform: translateX(-67.5%);
+  }
+  .bars .at14 .tip {
+    left: 72.5%;
+    transform: translateX(-72.5%);
+  }
+  .bars .at15 .tip {
+    left: 77.5%;
+    transform: translateX(-77.5%);
+  }
+  .bars .at16 .tip {
+    left: 82.5%;
+    transform: translateX(-82.5%);
+  }
+  .bars .at17 .tip {
+    left: 87.5%;
+    transform: translateX(-87.5%);
+  }
+  .bars .at18 .tip {
+    left: 92.5%;
+    transform: translateX(-92.5%);
+  }
+  .bars .at19 .tip {
+    left: 97.5%;
+    transform: translateX(-97.5%);
+  }
 }
 .empty {
   padding-top: 14px;
