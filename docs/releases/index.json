@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.16.5",
+      "date": "2026-12-17",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "Uptime checks no longer wait for a slow DNS server",
+      "summary": "WatchLog Cloud's uptime checks now ask their three public DNS servers at once and take the first answer, so one slow server no longer adds seconds to a site's response time or sets off a \"slower than usual\" alert."
+    },
+    {
       "version": "1.16.4",
       "date": "2026-12-17",
       "kind": "fix",
