@@ -7,7 +7,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Panel } from '@watchlog/api-types';
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRouter, createWebHistory } from 'vue-router';
 import { createAppI18n } from '@/i18n';
 import { SERVICE_PAGE } from '@/lib/service-page';
@@ -32,7 +32,17 @@ const { default: ServicePanel } = await import('@/components/panels/ServicePanel
 const { default: ApplicationPage } = await import('@/views/ApplicationPage.vue');
 const { default: ApplicationQueuePage } = await import('@/views/ApplicationQueuePage.vue');
 
+// The panels and pages print a time from the last half hour as "HH:MM", and with its date when
+// it falls on another day (clock(), app-page.ts): just after midnight, ten minutes ago reads
+// "Dec 17, 23:58". The clock is frozen at 12:40 UTC, whose last half hour is on the same day in
+// every time zone, so a run at any hour reads the same.
+const NOW = Date.UTC(2026, 11, 14, 12, 40);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = '';
 });
 
@@ -564,7 +574,7 @@ describe('Clients and Nodes', () => {
       ],
     });
     const rows = w.findAll('[data-testid="client-row"]');
-    expect(rows[0]!.text()).toMatch(/OOMKilled, (\w+ \d+, )?\d\d:\d\d \(2 min ago\)/);
+    expect(rows[0]!.text()).toMatch(/OOMKilled, \d\d:\d\d \(2 min ago\)/);
     expect(rows[0]!.find('[data-testid="mostly-consumes"]').text()).toBe('consumes');
     expect(rows[0]!.text()).toContain('shop · Deployment');
     expect(rows[1]!.find('[data-testid^="mostly-"]').exists()).toBe(false);
@@ -777,8 +787,7 @@ describe('the queue page', () => {
     expect(events[0]!.text()).toContain('Kubernetes');
     expect(events[1]!.text()).toContain('Consumers on this queue: 3 → 0');
     expect(w.get('[data-testid="cause-text"]').text()).toMatch(
-      // Half an hour ago reads "Dec 8, 23:53" just after midnight (clock(), app-page.ts).
-      /shop\/payments-worker was connected to this broker and was OOMKilled at (\w+ \d+, )?\d\d:\d\d/,
+      /shop\/payments-worker was connected to this broker and was OOMKilled at \d\d:\d\d/,
     );
     expect(w.text()).toContain("RabbitMQ doesn't say which client consumed which queue.");
     expect(w.text()).toContain('41 MiB');
