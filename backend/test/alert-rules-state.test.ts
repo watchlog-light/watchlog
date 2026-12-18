@@ -466,7 +466,9 @@ describe('grouping and holding (ADR-094)', () => {
         .innerJoin('notification_alerts as na', 'na.notification_id', 'n.id')
         .innerJoin('alert_states as s', 's.id', 'na.alert_state_id')
         .select(['n.kind', 's.fingerprint'])
+        // One message can carry several alerts, all with its created_at.
         .orderBy('n.created_at')
+        .orderBy('s.fingerprint')
         .execute()
     ).map((r) => `${r.kind} ${r.fingerprint}`);
   async function withChannel() {
@@ -514,12 +516,12 @@ describe('grouping and holding (ADR-094)', () => {
       'agent:node:worker-1 resolved',
       'cluster resolved',
     ]);
-    // Only the cluster-wide alert spoke while the cluster was silent.
+    // Only the cluster-wide alert spoke while the cluster was silent; one message resolves both.
     expect(await outbox()).toEqual([
       'firing agent:node:worker-1',
       'firing cluster',
-      'resolved cluster',
       'resolved agent:node:worker-1',
+      'resolved cluster',
     ]);
   });
 
