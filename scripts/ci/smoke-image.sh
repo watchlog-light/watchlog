@@ -54,7 +54,9 @@ case "$name" in
     db_url="postgres://watchlog:watchlog@smoke-postgres:5432/watchlog"
     docker network create smoke-net >/dev/null
     trap 'docker logs smoke-backend 2>/dev/null; docker rm -f smoke-backend smoke-postgres >/dev/null 2>&1; docker network rm smoke-net >/dev/null' EXIT
-    docker run -d --name smoke-postgres --network smoke-net -e POSTGRES_USER=watchlog \
+    # Pinned by digest, from ECR Public or mirror.gcr.io, never Docker Hub (ADR-308).
+    "$(dirname "$0")/pinned-images.sh" pull postgres:16-alpine
+    docker run -d --pull never --name smoke-postgres --network smoke-net -e POSTGRES_USER=watchlog \
       -e POSTGRES_PASSWORD=watchlog -e POSTGRES_DB=watchlog postgres:16-alpine >/dev/null
     for _ in $(seq 1 30); do
       if docker exec smoke-postgres pg_isready -U watchlog -d watchlog >/dev/null 2>&1; then break; fi

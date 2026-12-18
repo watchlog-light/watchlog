@@ -7122,6 +7122,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   mailpit, gitleaks, and the buildkit image `docker/setup-buildx-action` starts). Moving them
   (quay.io for VictoriaMetrics, GHCR for mailpit and gitleaks) is the owner's call; valkey has
   no copy on ECR's Docker library. No Docker Hub login to remove: there never was one.
+- Amended by ADR-308 (2026-12-18): what CI pulls outside service containers is pinned by
+  digest and fetched with retries, from ECR Public, else mirror.gcr.io.
 
 ## ADR-301: CI pulls no image from Docker Hub; other publishers' images pinned by digest
 
@@ -7137,6 +7139,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: CI depends on Docker Hub for nothing. CI only: the images WatchLog ships, the
   Helm chart and the Compose files are unchanged, and the chart and `deploy/docker/compose.yaml`
   still name `victoriametrics/victoria-metrics:v1.155.0` on Docker Hub for users.
+- Amended by ADR-308 (2026-12-18): the backend smoke test still pulled `postgres:16-alpine`
+  from Docker Hub; it no longer does. The compose test (`compose-password.sh`) still pulls the
+  images `deploy/docker/compose.yaml` names, PostgreSQL and VictoriaMetrics, from Docker Hub.
 
 ## ADR-302: Cloud admin outreach is hand-sent, one message per registrable domain
 
@@ -7408,3 +7413,74 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   and the site's changelog shows the note, not GitHub's list).
 - Consequences: Thanks isn't part of In short, so it doesn't change the Telegram post
   (ADR-283). The site's changelog shows it with the rest of the note.
+
+## ADR-308: CI fetches Docker's official images pinned by digest, with retries and a second source
+
+- Date: 2026-12-18 · Status: accepted (the owner, 2026-12-17: a retry with a pause, a second
+  source for the same digest when the first refuses, everything pinned by digest, as its own CI
+  commit). Amends ADR-300 and ADR-301.
+- Context: CI run 50181468855 (2026-12-17) failed before any test. BuildKit's manifest request
+  for `node:24-bookworm-slim` on ECR Public got `429 Too Many Requests`. ECR Public's quotas allow
+  unauthenticated clients 1 image pull a second in each Region, not adjustable, and 500 GB of
+  data a month ("Amazon ECR Public service quotas"). GitHub's runners pull anonymously, from
+  addresses that other users share. Since the move to ECR Public (ADR-300), CI and Release
+  runs show:
+  - 8 service-container pulls that failed and then worked on the runner's own retry;
+  - 1 build pull that failed: builds have no retry.
+
+  From a Mac, ECR Public refused a burst of six lookups, and then PostgreSQL's index with 8 s
+  between requests (`toomanyrequests: Rate exceeded`). The backend smoke test also still pulled
+  `postgres:16-alpine` from Docker Hub, which ADR-301 meant to end.
+
+- Decision:
+  - **One list, pinned by digest.** `.github/pinned-images.txt` holds each official image CI
+    pulls outside service containers, as `name:tag@sha256:<index digest>`:
+    - node, golang and caddy for the builds;
+    - PostgreSQL 16 and 17, Redis 7.2 and busybox for the tests.
+
+    Each digest is the tag's index digest on Docker Hub, and was the same on ECR Public and
+    mirror.gcr.io when it was pinned (2026-12-18). A newer version is a new digest, checked the
+    same way (ADR-301's rule). PostgreSQL 16's is the one `deploy/docker/compose.yaml` pins
+    (ADR-305).
+
+  - **Two sources, one digest.** `scripts/ci/pinned-images.sh` asks Docker's copy on ECR Public
+    (`public.ecr.aws/docker/library`) first. When that keeps failing it asks Google's Docker Hub
+    cache (`mirror.gcr.io/library`). Each source gets three tries, 10 and 30 s apart. A digest
+    makes both serve the same bytes, so the source can't change what is built or tested. Using
+    the second source shows as a warning on the run.
+  - **The builds fetch once, then ask no registry.** Before the image builds,
+    `pinned-images.sh contexts` fetches the pinned images that the Dockerfile's FROM lines name
+    into the job's builder. Each comes for the builder's own platform when its stage is
+    `--platform=$BUILDPLATFORM`, and for every target platform otherwise. The builds then name
+    exactly those references as named contexts, and BuildKit resolves them from its own store.
+    Measured with BuildKit v0.35.2 and the builder's network cut:
+    - a digest-pinned base fetched earlier built, with a `RUN`, on amd64 and arm64;
+    - a tag-only reference failed;
+    - a digest-pinned reference never fetched failed.
+
+    So a refusal can only hit the fetch, which retries, and never a build. A FROM image missing
+    from the list is a warning: the build then pulls it by its name.
+
+  - **The tests pull through it.** `pinned-images.sh pull` serves the Go job's PostgreSQL 17,
+    Redis 7.2 and busybox and the backend smoke test's PostgreSQL 16, which then run with
+    `--pull never`.
+- Unchanged:
+  - Service containers keep their tags on ECR Public. GitHub's runner pulls each with three
+    tries and a short random pause, and a service can't name a second source.
+  - The release still names the bases by tag on ECR Public, with no retry.
+  - The compose test pulls the images `deploy/docker/compose.yaml` names from Docker Hub.
+  - BuildKit's own image comes from mirror.gcr.io only.
+- Alternatives:
+  - Retry each build step when it fails (rejected): a build that fails for its own reasons would
+    run twice, and each of the three build steps would need a copy.
+  - Authenticate to ECR Public for 10 pulls a second (rejected): it needs an AWS account and a
+    secret, which a fork's pull request can't have (ADR-306).
+  - mirror.gcr.io first (rejected): it caches only what is pulled often and may drop a digest,
+    and ECR Public is Docker's own copy.
+- Consequences:
+  - In CI the bases no longer move with their tags. A newer node, golang or caddy is a commit
+    that changes a digest.
+  - Until the release reads the same list, a release can build on a newer base than CI tested
+    once a tag moves, and its builds then miss CI's cache for those layers.
+  - Each image job downloads and unpacks its bases even when its build is fully cached. That
+    takes seconds; golang is the largest.

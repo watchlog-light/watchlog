@@ -29,17 +29,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # Docker's official images (node, golang, caddy, postgres, redis, busybox) come from Docker's own
-  # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
-  # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
-  # site's local build does; the Dockerfiles stay as they are.
-  # The other publishers' images come from their own registries (quay.io, GHCR, Valkey's ECR)
-  # and buildkit from mirror.gcr.io, each pinned by the digest of its Docker Hub tag (ADR-301).
-  BASE_IMAGES: |
-    node:24-bookworm-slim=docker-image://public.ecr.aws/docker/library/node:24-bookworm-slim
-    golang:1.27-bookworm=docker-image://public.ecr.aws/docker/library/golang:1.27-bookworm
-    caddy:2-alpine=docker-image://public.ecr.aws/docker/library/caddy:2-alpine
+# Images. Docker's official ones come from Docker's own copy on Amazon ECR Public: on 2026-12-16
+# Docker Hub refused GitHub's runners (ADR-300). Those the steps pull (the builds' node, golang
+# and caddy, and the tests' postgres, redis and busybox) are pinned by digest in
+# .github/pinned-images.txt and fetched by scripts/ci/pinned-images.sh, with retries and
+# mirror.gcr.io as a second source for the same digest, because ECR Public answers anonymous
+# pulls "429 Too Many Requests" at times (ADR-308). The builds swap the Dockerfiles' bases in by
+# name (buildx named contexts); the Dockerfiles stay as they are. Service containers name ECR
+# Public directly, by tag; the runner tries each pull three times.
+# The other publishers' images come from their own registries (quay.io, GHCR, Valkey's ECR)
+# and buildkit from mirror.gcr.io, each pinned by the digest of its Docker Hub tag (ADR-301).
 
 jobs:
   go:
@@ -90,9 +89,10 @@ jobs:
       - name: Start PostgreSQL 17 with pg_stat_statements, and Redis with a password
         working-directory: .
         run: |
-          docker run -d --name redisauth -p 16382:6379 public.ecr.aws/docker/library/redis:7.2-alpine redis-server --requirepass a-password-for-tests
-          docker run -d --name pg17 -p 15434:5432 -e POSTGRES_PASSWORD=a-password-for-tests \
-            public.ecr.aws/docker/library/postgres:17-alpine -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on
+          scripts/ci/pinned-images.sh pull redis:7.2-alpine postgres:17-alpine
+          docker run -d --pull never --name redisauth -p 16382:6379 redis:7.2-alpine redis-server --requirepass a-password-for-tests
+          docker run -d --pull never --name pg17 -p 15434:5432 -e POSTGRES_PASSWORD=a-password-for-tests \
+            postgres:17-alpine -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on
       - uses: actions/setup-go@v7
         with:
           go-version-file: agent/go.mod
@@ -128,10 +128,11 @@ jobs:
         run: |
           uname -r
           CGO_ENABLED=0 go test -c -o /tmp/ebpf.test ./internal/ebpf
-          docker run --rm --user 0:0 --cap-drop ALL --cap-add BPF --cap-add PERFMON \
+          ../scripts/ci/pinned-images.sh pull busybox:latest
+          docker run --rm --pull never --user 0:0 --cap-drop ALL --cap-add BPF --cap-add PERFMON \
             --read-only --tmpfs /tmp --security-opt no-new-privileges \
             -e WATCHLOG_EBPF_TEST=1 -e WATCHLOG_DNS_TEST_NAME=github.com \
-            -v /tmp/ebpf.test:/ebpf.test:ro public.ecr.aws/docker/library/busybox:latest /ebpf.test -test.v -test.count=1
+            -v /tmp/ebpf.test:/ebpf.test:ro busybox:latest /ebpf.test -test.v -test.count=1
       - name: eBPF objects are up to date (ADR-100)
         working-directory: .
         run: |
@@ -506,6 +507,20 @@ jobs:
         run: |
           echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
           echo "native=linux/$(dpkg --print-architecture)" >> "$GITHUB_OUTPUT"
+      # ADR-308: the pinned bases the Dockerfile names, fetched into the builder once, with
+      # retries and a second source. The builds below name exactly these references, so BuildKit
+      # finds them in its own store and asks no registry for them.
+      - name: Fetch the pinned base images (ECR Public, else mirror.gcr.io)
+        id: bases
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          {
+            echo 'contexts<<EOF'
+            scripts/ci/pinned-images.sh contexts "$DOCKERFILE" "$PLATFORMS"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - name: Build all platforms (no push)
         if: contains(matrix.platforms, ',')
         uses: docker/build-push-action@v7
@@ -514,7 +529,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           build-contexts: |
             ${{ matrix.contexts }}
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: ${{ matrix.target }}
           platforms: ${{ matrix.platforms }}
           push: false
@@ -532,7 +547,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           build-contexts: |
             ${{ matrix.contexts }}
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: ${{ matrix.target }}
           platforms: ${{ steps.version.outputs.native }}
           push: false
@@ -563,7 +578,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           build-contexts: |
             ${{ matrix.contexts }}
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: ${{ matrix.target }}
           platforms: ${{ matrix.platforms }}
           outputs: type=tar,dest=/tmp/${{ matrix.image }}-fs.tar
