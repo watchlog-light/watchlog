@@ -1,8 +1,11 @@
 # Docker's official images CI pulls outside service containers, pinned by digest (ADR-308).
 # scripts/ci/pinned-images.sh fetches each from Docker's copy on ECR Public, else from
 # mirror.gcr.io: the same digest on both. Each digest is the index digest of the tag on Docker
-# Hub, checked equal on both sources when it was pinned. A newer version is a new digest,
-# checked the same way:
+# Hub, checked equal on both sources when it was pinned. The release builds on the same pins.
+# Each week the "Refresh pinned digests" workflow moves them to the images their tags name
+# then, where ECR Public and Docker Hub agree, and opens a pull request (ADR-309). By hand:
+#   scripts/ci/refresh-pinned-images.sh
+# or, for one tag on one source:
 #   docker buildx imagetools inspect --raw <source>/<name>:<tag> | shasum -a 256
 # for public.ecr.aws/docker/library, mirror.gcr.io/library and docker.io/library.
 

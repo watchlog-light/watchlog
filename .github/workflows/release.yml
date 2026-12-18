@@ -32,15 +32,14 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io/watchlog-light
-  # Docker's official images (node, golang, caddy, postgres, redis) come from Docker's own
-  # copy on Amazon ECR Public, same names and tags: on 2026-12-16 Docker Hub refused GitHub's
-  # runners. The Dockerfiles' bases are swapped in by name (buildx named contexts), as the
-  # site's local build does; the Dockerfiles stay as they are.
+  # Docker's official images the builds use (node, golang, caddy) are pinned by digest in
+  # .github/pinned-images.txt, the same list CI uses, so a release builds on the bases CI built
+  # its commit on. Each job's "Fetch the pinned base images" step fetches them into its builder
+  # with scripts/ci/pinned-images.sh: from Docker's copy on Amazon ECR Public (ADR-300), with
+  # retries and mirror.gcr.io as a second source for the same digest (ADR-308). The
+  # Dockerfiles' bases are swapped in by name (buildx named contexts); the Dockerfiles stay as
+  # they are. A weekly pull request moves the pins when the tags move (ADR-309).
   # buildkit comes from mirror.gcr.io, pinned by the digest of its Docker Hub tag (ADR-301).
-  BASE_IMAGES: |
-    node:24-bookworm-slim=docker-image://public.ecr.aws/docker/library/node:24-bookworm-slim
-    golang:1.27-bookworm=docker-image://public.ecr.aws/docker/library/golang:1.27-bookworm
-    caddy:2-alpine=docker-image://public.ecr.aws/docker/library/caddy:2-alpine
 
 jobs:
   check:
@@ -123,6 +122,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # ADR-308: the pinned bases agent/Dockerfile names, fetched into the builder once, with
+      # retries and a second source. The four builds below name exactly these references, so BuildKit finds
+      # them in its own store and asks no registry for them.
+      - name: Fetch the pinned base images (ECR Public, else mirror.gcr.io)
+        id: bases
+        env:
+          PLATFORMS: linux/${{ matrix.arch }}
+        run: |
+          {
+            echo 'contexts<<EOF'
+            scripts/ci/pinned-images.sh contexts agent/Dockerfile "$PLATFORMS"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - id: agent
         name: agent
         uses: docker/build-push-action@v7
@@ -131,7 +143,7 @@ jobs:
           file: agent/Dockerfile
           build-contexts: |
             ee=ee
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: agent
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/agent,push-by-digest=true,name-canonical=true,push=true
@@ -154,7 +166,7 @@ jobs:
           file: agent/Dockerfile
           build-contexts: |
             ee=ee
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: cluster-agent
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/cluster-agent,push-by-digest=true,name-canonical=true,push=true
@@ -176,7 +188,7 @@ jobs:
           file: agent/Dockerfile
           build-contexts: |
             ee=ee
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: integrations
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/integrations,push-by-digest=true,name-canonical=true,push=true
@@ -199,7 +211,7 @@ jobs:
           file: agent/Dockerfile
           build-contexts: |
             ee=ee
-            ${{ env.BASE_IMAGES }}
+            ${{ steps.bases.outputs.contexts }}
           target: prober
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/prober,push-by-digest=true,name-canonical=true,push=true
@@ -260,13 +272,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # ADR-308: the pinned bases backend/Dockerfile names, fetched into the builder once, with
+      # retries and a second source. The build below name exactly these references, so BuildKit finds
+      # them in its own store and asks no registry for them.
+      - name: Fetch the pinned base images (ECR Public, else mirror.gcr.io)
+        id: bases
+        env:
+          PLATFORMS: linux/${{ matrix.arch }}
+        run: |
+          {
+            echo 'contexts<<EOF'
+            scripts/ci/pinned-images.sh contexts backend/Dockerfile "$PLATFORMS"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - id: build
         name: backend
         uses: docker/build-push-action@v7
         with:
           context: .
           file: backend/Dockerfile
-          build-contexts: ${{ env.BASE_IMAGES }}
+          build-contexts: ${{ steps.bases.outputs.contexts }}
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/backend,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
@@ -316,13 +341,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # ADR-308: the pinned bases web/Dockerfile names, fetched into the builder once, with
+      # retries and a second source. The build below name exactly these references, so BuildKit finds
+      # them in its own store and asks no registry for them.
+      - name: Fetch the pinned base images (ECR Public, else mirror.gcr.io)
+        id: bases
+        env:
+          PLATFORMS: linux/amd64,linux/arm64
+        run: |
+          {
+            echo 'contexts<<EOF'
+            scripts/ci/pinned-images.sh contexts web/Dockerfile "$PLATFORMS"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - id: build
         name: web
         uses: docker/build-push-action@v7
         with:
           context: .
           file: web/Dockerfile
-          build-contexts: ${{ env.BASE_IMAGES }}
+          build-contexts: ${{ steps.bases.outputs.contexts }}
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=${{ env.REGISTRY }}/web,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max

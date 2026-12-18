@@ -3,8 +3,8 @@
 A release is a tag `vX.Y.Z` on `main`. The Release workflow (`.github/workflows/release.yml`)
 does the rest: images, charts, server packages, signatures, the GitHub release and the Telegram
 announcement. This page is the checklist. The reasons are in `docs/DECISIONS.md`: ADR-250 (the
-workflow), ADR-261 (the releases index), ADR-282 (the Telegram announcement) and ADR-283 (the
-note's "In short").
+workflow), ADR-261 (the releases index), ADR-282 (the Telegram announcement), ADR-283 (the
+note's "In short") and ADR-309 (the pinned base images).
 
 ## Checklist
 
@@ -17,9 +17,16 @@ note's "In short").
 2. **Read the Telegram post before the tag:**
    `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. If it reads badly, change the
    note's In short, not the script.
-3. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
+3. **Pinned digests refreshed within the last two weeks** (ADR-309). The images are built on
+   the base images pinned in `.github/pinned-images.txt`, which carry their security fixes only
+   once the pins move. The "Refresh pinned digests" workflow must have passed in the last 14
+   days, and its pull request must be merged, or there must be none open:
+   `gh run list --workflow refresh-pinned-digests.yml --status success --limit 1` and
+   `gh pr list --head ci/pinned-digests`. Otherwise run it
+   (`gh workflow run refresh-pinned-digests.yml`) and merge its pull request first.
+4. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
    The workflow builds while CI runs on the commit and publishes nothing until CI has passed.
-4. **Verify:** run the "Verify release" workflow with the version once the release is out.
+5. **Verify:** run the "Verify release" workflow with the version once the release is out.
 
 ## In short
 

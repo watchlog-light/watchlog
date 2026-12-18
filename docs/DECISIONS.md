@@ -7484,3 +7484,81 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     once a tag moves, and its builds then miss CI's cache for those layers.
   - Each image job downloads and unpacks its bases even when its build is fully cached. That
     takes seconds; golang is the largest.
+- Amended by ADR-309 (2026-12-18): the release builds on the same pins, and a weekly workflow
+  opens a pull request when a tag's digest moves.
+
+## ADR-309: The release builds on the pinned bases; a weekly pull request moves the pins
+
+- Date: 2026-12-18 · Status: accepted (the owner, 2026-12-18: the same change in `release.yml`;
+  a weekly scheduled workflow that opens a pull request when a digest moved, checked the same on
+  ECR Public and Docker Hub, with the workflow token alone and the least permissions, never on
+  pull requests, never merging; and a release checklist line). Amends ADR-308.
+- Context:
+  - `release.yml` named node, golang and caddy by tag on ECR Public in its six build steps, with
+    no retry. The 429 that failed CI run 50181468855 could fail a release job the same way.
+  - Once CI builds on pinned digests (ADR-308), a release building on the tags would build on a
+    newer base than CI tested whenever a tag moved, and miss CI's cache for those layers.
+  - Pinned bases don't get their security fixes until someone moves the pins, and a manual step
+    gets forgotten.
+- Decision:
+  - **The release uses the pins.** Each of the release's three build jobs (agents, backend,
+    web) runs `pinned-images.sh contexts` for its Dockerfile and platforms first, as CI's image
+    jobs do, and its builds name exactly those references. A release builds on the bases CI
+    built its commit on.
+  - **A weekly workflow moves the pins.** "Refresh pinned digests"
+    (`.github/workflows/refresh-pinned-digests.yml`) runs on Mondays at 04:23 UTC and by hand.
+    `scripts/ci/refresh-pinned-images.sh` asks ECR Public and Docker Hub which digest each tag
+    in `.github/pinned-images.txt` names:
+    - both name the same new digest: the pin moves;
+    - they differ: the pin stays, with a warning. ECR Public copies Docker Hub's images some
+      time later, and CI fetches from ECR Public first. The next run tries again;
+    - a registry doesn't answer after its retries: the pin stays, and the run fails.
+
+    Each lookup is an anonymous HEAD request on the tag's manifest, with a pause of one second
+    between requests for ECR Public's limit; Docker Hub doesn't count a HEAD as a pull. For a
+    moved pin, the report also says whether mirror.gcr.io, CI's second source, serves the new
+    digest yet.
+
+    When a pin moved, the workflow commits the list to the branch `ci/pinned-digests` and opens
+    a pull request to `main`. While that pull request is open, it updates it, unless its pins are
+    already the same. It never merges: the owner merges once CI has passed on it. The commit's
+    author is whoever started the run (for the schedule, whoever last changed the workflow
+    file), and its committer is `github-actions[bot]`.
+
+  - **The workflow token alone, the least it needs.** The job has `contents: write` (to push
+    its branch) and `pull-requests: write` (to open or update the pull request), and nothing
+    else. No secret, and no trigger but the schedule and manual dispatch. `main` is protected, so
+    the token can't change it.
+  - **Starting CI takes one step from the owner.** GitHub starts no workflow for a pull request
+    that a workflow's token opens or updates. Closing and reopening the pull request starts
+    both required workflows as the owner's events: the CLA check runs on `closed` (CLA
+    Assistant Lite checks the authors on any event but a merge it locks, ADR-294), and CI on
+    `reopened`. The pull request's text says so at the top.
+  - **The repository setting** "Allow GitHub Actions to create and approve pull requests" must
+    be on for the workflow to open the pull request; it was off on 2026-12-18. While it is off,
+    the job pushes the branch, fails, and links to opening the pull request by hand. Then CI and
+    the CLA check start as for any pull request. `main` requires no approving review, so the
+    setting's other half, approving, bypasses nothing.
+  - **The release checklist** (`docs/dev/releasing.md`) gets a step before the tag: pinned
+    digests refreshed within the last two weeks. The workflow must have passed in the last 14
+    days, with its pull request merged or none open.
+- Alternatives:
+  - Add `actions: write` and dispatch CI on the branch (rejected): CI's checks would appear by
+    themselves, but the token could then also start, cancel or re-run other workflows. The CLA
+    check still wouldn't run, because it only listens to pull request events.
+  - A GitHub App or personal token, whose pull requests start workflows (rejected): the owner
+    asked for the workflow token alone, and either would be a secret to keep.
+  - Dependabot's `docker` ecosystem (rejected): it reads Dockerfiles and compose files, not this
+    list. It would also need the Dockerfiles to name the digests, which ADR-308 keeps out of
+    them.
+  - Only a checklist line (rejected by the owner): it gets forgotten, and the fixes wait for the
+    next release.
+- Consequences:
+  - A release builds on bases at most about two weeks old, and on exactly the bases CI tested.
+  - A new base reaches `main` only through a pull request with CI's results, never by itself.
+  - The workflow needs the repository setting above. Until it is on, each week a digest moves,
+    the run fails, with the link.
+  - Still without a second source: service containers (by tag on ECR Public, with the runner's
+    three tries), the compose test (Docker Hub, as `deploy/docker/compose.yaml` names them),
+    BuildKit's own image (mirror.gcr.io only) and the backend's runtime base (gcr.io distroless,
+    by tag).
