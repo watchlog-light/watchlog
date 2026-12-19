@@ -43,6 +43,20 @@
   ],
   "releases": [
     {
+      "version": "1.17.0",
+      "date": "2026-12-19",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Vitals shows how one problem spread",
+      "summary": "How it spread replays one problem on Vitals' map, step by step: where it started, what it reached and the fact that links each thing, on Kubernetes clusters and Server fleets. Nothing on the map moves while it plays.",
+      "highlights": [
+        "**How it spread:** one problem's story in 2 to 6 steps",
+        "**Every link is a fact:** a call, a route, a node or server",
+        "**A map that holds still,** with keys to step and play"
+      ],
+      "docs": "all-clusters"
+    },
+    {
       "version": "1.16.6",
       "date": "2026-12-17",
       "kind": "fix",
