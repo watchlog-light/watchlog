@@ -1,0 +1,28 @@
+Subject: Three steps to connect a Kubernetes cluster to WatchLog
+
+Hi,
+
+sara@acme.example asked us to send you this: the steps to put the
+WatchLog agent on a Kubernetes cluster for acme. About two minutes.
+
+1. Copy the command on the install page. It carries the key for this
+account, so it isn’t in this email: the page asks you to sign in first.
+
+Open the install page:
+https://cloud.watchlog.example/welcome/install?id=c1&from=steps-email
+
+2. Run it where you have kubectl access to the cluster. It installs the
+agent in its own namespace.
+
+3. Watch it connect. Usually within a minute of the command finishing;
+the page moves on by itself.
+
+The agent only reads: it never changes your workloads, and never reads
+Secrets or environment values.
+
+Mohammad
+I build WatchLog
+
+-- 
+You won’t hear from us again: sara@acme.example asked WatchLog to send
+this one email.

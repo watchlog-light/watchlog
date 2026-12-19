@@ -1,0 +1,21 @@
+Subject: You haven’t added anything yet
+
+Hi Mira,
+
+You signed up 2 days ago and nothing is being watched yet. One read-only
+command on a server or a cluster starts it.
+
+Get the command:
+https://cloud.watchlog.example/get-started?from=nothing-yet-email
+
+Or just look first: the live demo (https://demo.watchlog.io) is a small
+shop with real faults running.
+
+If something stopped you, reply and tell me what. One line is plenty.
+
+Mohammad
+
+-- 
+This is the last email about getting started. You won’t get another
+unless you ask for a reminder.
+Unsubscribe: https://cloud.watchlog.example/api/v1/lifecycle/unsubscribe?token=sample

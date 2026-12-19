@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Three steps to connect a Linux server to WatchLog</title>
+<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+body{margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+table{border-collapse:collapse}
+a{color:#15803d}
+@media (max-width:480px){.wl-pad{padding-left:20px!important;padding-right:20px!important}}
+@media (prefers-color-scheme:dark){
+.wl-page{background:#0b0d10!important}
+.wl-card{background:#15181c!important;border-color:#2a2e34!important}
+.wl-title{color:#e8eaed!important}
+.wl-body{color:#c9cdd2!important}
+.wl-muted{color:#a8aeb5!important}
+.wl-line{border-color:#22262b!important}
+.wl-box,.wl-cardbox{border-color:#2a2e34!important}
+.wl-code{background:#1d2126!important;border-color:#2a2e34!important}
+.wl-foot{background:#111317!important;border-color:#2a2e34!important;color:#a8aeb5!important}
+.wl-link,.wl-foot a{color:#4ade80!important}
+.wl-cause{background:#0f2417!important;border-color:#1f4d2e!important}
+.wl-cause-label{color:#4ade80!important}
+.wl-aside{background:#1a1d21!important;border-color:#2a2e34!important}
+.wl-aside-label{color:#a8aeb5!important}
+.wl-btn2{background:#15181c!important;border-color:#3a3f46!important}
+.wl-btn2-a{color:#e8eaed!important}
+.wl-badge-critical{background:#3b1212!important;color:#fca5a5!important}
+.wl-badge-warning,.wl-badge-billing{background:#3a2a0b!important;color:#fcd34d!important}
+.wl-badge-account,.wl-badge-resolved{background:#0f2a18!important;color:#86efac!important}
+.wl-badge-info{background:#14213d!important;color:#93c5fd!important}
+}
+[data-ogsc] .wl-page{background:#0b0d10!important}
+[data-ogsc] .wl-card{background:#15181c!important;border-color:#2a2e34!important}
+[data-ogsc] .wl-title{color:#e8eaed!important}
+[data-ogsc] .wl-body{color:#c9cdd2!important}
+[data-ogsc] .wl-muted{color:#a8aeb5!important}
+[data-ogsc] .wl-line{border-color:#22262b!important}
+[data-ogsc] .wl-box,[data-ogsc] .wl-cardbox{border-color:#2a2e34!important}
+[data-ogsc] .wl-code{background:#1d2126!important;border-color:#2a2e34!important}
+[data-ogsc] .wl-foot{background:#111317!important;border-color:#2a2e34!important;color:#a8aeb5!important}
+[data-ogsc] .wl-link,[data-ogsc] .wl-foot a{color:#4ade80!important}
+[data-ogsc] .wl-cause{background:#0f2417!important;border-color:#1f4d2e!important}
+[data-ogsc] .wl-cause-label{color:#4ade80!important}
+[data-ogsc] .wl-aside{background:#1a1d21!important;border-color:#2a2e34!important}
+[data-ogsc] .wl-aside-label{color:#a8aeb5!important}
+[data-ogsc] .wl-btn2{background:#15181c!important;border-color:#3a3f46!important}
+[data-ogsc] .wl-btn2-a{color:#e8eaed!important}
+[data-ogsc] .wl-badge-critical{background:#3b1212!important;color:#fca5a5!important}
+[data-ogsc] .wl-badge-warning,[data-ogsc] .wl-badge-billing{background:#3a2a0b!important;color:#fcd34d!important}
+[data-ogsc] .wl-badge-account,[data-ogsc] .wl-badge-resolved{background:#0f2a18!important;color:#86efac!important}
+[data-ogsc] .wl-badge-info{background:#14213d!important;color:#93c5fd!important}
+</style>
+</head>
+<body class="wl-page" style="margin:0;padding:0;background:#f3f4f6">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px" aria-hidden="true">The install steps you asked for.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-page" style="background:#f3f4f6">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-card" style="max-width:600px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;border-collapse:separate">
+<tr><td class="wl-pad" style="padding:28px 32px 24px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="wl-body" style="padding:0px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151">Hi Mira,</td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151">You asked us to send you this: the steps to put the WatchLog agent on a Linux server (with or without Docker). About two minutes.</td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151"><strong class="wl-title" style="color:#111827">1. Copy the command</strong> on the install page. It carries the key for this account, so it isn’t in this email: the page asks you to sign in first.</td></tr>
+<tr><td style="padding:16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="wl-btn" style="border-radius:8px;background:#15803d"><a href="https://cloud.watchlog.example/welcome/install?id=c1&amp;from=steps-email" class="wl-btn-a" style="display:inline-block;padding:12px 20px;font:600 16px/20px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#ffffff;text-decoration:none;border-radius:8px">Open the install page</a></td></tr></table></td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151"><strong class="wl-title" style="color:#111827">2. Paste it in a terminal on your server.</strong> Run it as root or with sudo, on the Linux server you want to watch.</td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151"><strong class="wl-title" style="color:#111827">3. Watch it connect.</strong> Usually within a minute of the command finishing; the page moves on by itself.</td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151">The agent only reads: it never changes your workloads, and never reads Secrets or environment values.</td></tr>
+<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#374151">Mohammad<br><span class="wl-muted" style="color:#4b5563">I build WatchLog</span></td></tr>
+<tr><td style="padding:20px 0 0"><div class="wl-line" style="border-top:1px solid #e5e7eb;padding-top:12px;font:12px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"><span class="wl-muted" style="color:#4b5563">You asked for this email on the install page. It’s the only one.</span></div></td></tr>
+</table>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

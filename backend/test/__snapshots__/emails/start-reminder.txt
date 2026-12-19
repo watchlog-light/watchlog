@@ -1,0 +1,29 @@
+Subject: Your WatchLog install, as you asked
+
+Hi Mira,
+
+Yesterday you asked for a reminder. my-servers hasn’t connected yet.
+Three steps, about two minutes:
+
+1. Copy the command on the install page. It carries the key for this
+account, so it isn’t in this email: the page asks you to sign in first.
+
+Open the install page:
+https://cloud.watchlog.example/welcome/install?id=c1&from=reminder-email
+
+2. Paste it in a terminal on your server. Run it as root or with sudo,
+on the Linux server you want to watch.
+
+3. Watch it connect. Usually within a minute of the command finishing;
+the page moves on by itself.
+
+The agent only reads: it never changes your workloads, and never reads
+Secrets or environment values.
+
+If something stops you, reply and tell me what. One line is plenty.
+
+Mohammad
+
+-- 
+You asked for this reminder on the install page. It’s the only one.
+You got this because you signed up for WatchLog Cloud.

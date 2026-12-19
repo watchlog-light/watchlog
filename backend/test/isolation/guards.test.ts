@@ -47,6 +47,12 @@ const SYSTEM_DB: Record<string, string> = {
     "the worker's day7_active job lists clusters across orgs; each event is written withOrg",
   'modules/internal/admin.ts':
     "the Cloud admin's API (staff): any org's row, members, usage, funnel and support sessions",
+  'modules/internal/admin-paths.ts':
+    "the Cloud admin's Paths (ADR-311): each new account's events and emails, across orgs",
+  'modules/onboarding/activation.ts':
+    '"Email the steps" (ADR-311): one email a recipient a day, whatever org asks (an HMAC only)',
+  'modules/funnel/retention.ts':
+    "the worker deletes the funnel's events and onboarding emails past 180 days, across orgs",
   'modules/internal/admin-users.ts':
     "the Cloud admin's API (staff): every user with their orgs, plans and agents, read-only, no secrets",
   'modules/signup-invites/service.ts':

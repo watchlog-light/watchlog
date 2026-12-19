@@ -10,7 +10,7 @@ import type { MessagePayload } from '../src/modules/alerts/outbox.js';
 import { renderMessage } from '../src/modules/alerts/render.js';
 import { inviteEmail, resetEmail, verifyEmail } from '../src/modules/emails/account.js';
 import { alertEmail, alertThread } from '../src/modules/emails/alerts.js';
-import { samples } from '../src/modules/emails/samples.js';
+import { personalSamples, samples } from '../src/modules/emails/samples.js';
 import { supportStartedEmail, whatChangedReadyEmail } from '../src/modules/emails/notices.js';
 
 const ALL = samples().map((s) => ({ ...s, out: render(s.spec, s.edition) }));
@@ -328,5 +328,64 @@ describe('hostile names', () => {
   it('headerText removes line breaks and control characters, and stays short', () => {
     expect(headerText('a\r\nBcc: b\u0000c d')).toBe('a Bcc: b c d');
     expect(headerText('x'.repeat(300)).length).toBe(200);
+  });
+});
+
+describe('the getting-started notes (ADR-311)', () => {
+  const NOTES = personalSamples().map((s) => ({ ...s, out: render(s.spec, 'cloud') }));
+
+  for (const s of NOTES) {
+    it(`${s.name}: the HTML and the text match their snapshots`, async () => {
+      await expect(s.out.html).toMatchFileSnapshot(`__snapshots__/emails/${s.name}.html`);
+      await expect(`Subject: ${s.out.subject}\n\n${s.out.text}`).toMatchFileSnapshot(
+        `__snapshots__/emails/${s.name}.txt`,
+      );
+    });
+  }
+
+  it('are small, with nothing remote, tracked or run; every link spelled out in the text', () => {
+    for (const s of NOTES) {
+      const { html, text } = s.out;
+      expect(Buffer.byteLength(html), s.name).toBeLessThan(20_000);
+      expect(html, s.name).not.toMatch(/<img|<script|<link|@import|url\(|<iframe|<form|<video/i);
+      expect(html, s.name).not.toMatch(/\son[a-z]+=/i);
+      expect(html, s.name).toContain('lang="en"');
+      for (const part of [html, text]) expect(part, s.name).not.toMatch(/[?&](utm_|mc_|trk)/i);
+      // Each link in the HTML is in the text too, and carries its email's marker.
+      const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+      for (const l of links) {
+        expect(text, `${s.name} ${l}`).toContain(l);
+        if (l.startsWith('https://cloud.watchlog.example/') && !l.includes('unsubscribe')) {
+          expect(l, s.name).toMatch(/[?&]from=(welcome|nothing-yet|reminder|steps)-email$/);
+        }
+      }
+      // Never a command or a key.
+      expect(text, s.name).not.toMatch(/wl_(ct|ic)_|curl |helm install|sudo sh/);
+    }
+  });
+
+  it('leave the website out where Uptime is off; the last one says it is the last', () => {
+    const by = new Map(NOTES.map((n) => [n.name, n.out.text]));
+    expect(by.get('start-welcome')).toContain('Add an address');
+    expect(by.get('start-welcome-no-uptime')).not.toMatch(/website|Add an address/);
+    expect(by.get('start-nothing-yet-no-uptime')).not.toMatch(/website|Add an address/);
+    expect(by.get('start-nothing-yet')).toContain('This is the last email about getting started.');
+    expect(by.get('start-steps-teammate')).toContain('sara@acme.example asked us to send you this');
+  });
+
+  it('escape what a person typed, in the HTML and the headers', () => {
+    const out = renderEmail({
+      layout: 'personal',
+      subject: 'Hi\r\nBcc: x@evil.example',
+      preheader: 'p',
+      greeting: 'Hi <b>Eve</b>,',
+      blocks: [{ p: ['<script>', { text: 'link', url: 'javascript:alert(1)' }] }],
+      signature: { name: '<i>Ada</i>' },
+    });
+    expect(out.subject).toBe('Hi Bcc: x@evil.example');
+    expect(out.html).not.toContain('<b>Eve');
+    expect(out.html).not.toContain('<script>');
+    expect(out.html).not.toContain('javascript:');
+    expect(out.html).toContain('&lt;i&gt;Ada');
   });
 });

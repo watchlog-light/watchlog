@@ -140,6 +140,11 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/onboarding/first-week': cloud,
   'POST /api/v1/onboarding/first-week/dismiss': cloud,
   'POST /api/v1/funnel': { kind: 'cloud', body: { name: 'install_command_copied' } },
+  // Activation (ADR-311): the welcome page's state from the org's own rows, and the two
+  // emails asked for on the install page (a cluster of A's is 404 for B: cross-org.test.ts).
+  'GET /api/v1/onboarding/start': cloud,
+  'POST /api/v1/onboarding/email-steps': cloud,
+  'POST /api/v1/onboarding/remind': cloud,
   'GET /install.yaml': cloud,
   // The server install script (ADR-209): public, no token or org data in it.
   'GET /install.sh': pub,
@@ -628,6 +633,10 @@ export const INTERNAL_ROUTES = [
   // The Cloud admin's Users page (0.9.9): read-only, never a secret.
   'GET /internal/admin/users',
   'GET /internal/admin/users/:id',
+  // Paths (ADR-311): each new account's path and timeline; marking a test account.
+  'GET /internal/admin/paths',
+  'GET /internal/admin/paths/:id',
+  'POST /internal/admin/paths/:id/test-account',
   'GET /internal/admin/orgs/:id',
   'GET /internal/admin/orgs/:id/members',
   'GET /internal/admin/orgs/:id/usage',

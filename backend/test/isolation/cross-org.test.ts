@@ -1114,6 +1114,54 @@ describe('ingest', () => {
 
 // ------------------------------------------------------------------------------- uptime
 
+describe('Activation (ADR-311)', () => {
+  const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
+    w.app.inject({
+      method: method as 'GET',
+      url: `/api/v1${url}`,
+      cookies: { wl_session: await o.session() },
+      ...(payload ? { payload } : {}),
+    });
+
+  it("B can't email the steps of, or ask a reminder for, A's cluster or fleet", async () => {
+    for (const id of [A.k8s.id, A.docker.id]) {
+      for (const [url, body] of [
+        ['/onboarding/email-steps', { clusterId: id, to: 'ops@zzbeta.test' }],
+        ['/onboarding/remind', { clusterId: id }],
+      ] as const) {
+        const b = await as(B, 'POST', url, body);
+        expect(b.statusCode, `${url} ${id}`).toBe(404);
+        expect(leaks(b.body, id)).toEqual([]);
+      }
+    }
+    // Nothing was written for A's clusters.
+    const rows = await w.owner
+      .selectFrom('onboarding_emails')
+      .select('id')
+      .where('cluster_id', 'in', [A.k8s.id, A.docker.id])
+      .execute();
+    expect(rows).toEqual([]);
+  });
+
+  it("B's welcome state is its own: none of A's clusters, events or address", async () => {
+    // A saw the welcome page; B didn't.
+    const seen = await as(A, 'POST', '/funnel', { name: 'welcome_seen' });
+    expect(seen.statusCode).toBe(204);
+    const b = await as(B, 'GET', '/onboarding/start');
+    expect(b.statusCode, b.body).toBe(200);
+    expect(leaks(b.body)).toEqual([]);
+    for (const id of [A.k8s.id, A.docker.id]) expect(b.body).not.toContain(id);
+    expect(b.json().email).toBe('owner@zzbeta.test');
+    // A page's event is written under the caller's org only.
+    const events = await w.owner
+      .selectFrom('funnel_events')
+      .select(['org_id'])
+      .where('name', '=', 'welcome_seen')
+      .execute();
+    expect(events.map((e) => e.org_id)).toEqual([A.orgId]);
+  });
+});
+
 describe('Uptime (ADR-290)', () => {
   const as = async (o: SeededOrg, method: string, url: string, payload?: object) =>
     w.app.inject({

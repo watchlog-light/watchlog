@@ -1,0 +1,27 @@
+Subject: Welcome to WatchLog. The one-minute start.
+
+Hi Mira,
+
+Thanks for signing up. The quickest way to see WatchLog do something:
+give it the address of a website or an API. There’s nothing to install,
+and the first check comes back in about ten seconds.
+
+Add an address:
+https://cloud.watchlog.example/welcome?from=welcome-email
+
+When you’re ready for the main thing, seeing why something broke, put
+the agent on a server or a cluster. It’s one command and it only reads.
+
+Not at a terminal right now? Email me the command
+(https://cloud.watchlog.example/welcome?send=me&from=welcome-email), or
+send it to a teammate
+(https://cloud.watchlog.example/welcome?send=teammate&from=welcome-email).
+
+If you get stuck, reply to this email. It comes to me.
+
+Mohammad
+I build WatchLog
+
+-- 
+You got this because you signed up for WatchLog Cloud.
+Unsubscribe: https://cloud.watchlog.example/api/v1/lifecycle/unsubscribe?token=sample

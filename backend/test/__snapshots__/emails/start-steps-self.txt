@@ -1,0 +1,27 @@
+Subject: Three steps to connect a Linux server to WatchLog
+
+Hi Mira,
+
+You asked us to send you this: the steps to put the WatchLog agent on a
+Linux server (with or without Docker). About two minutes.
+
+1. Copy the command on the install page. It carries the key for this
+account, so it isn’t in this email: the page asks you to sign in first.
+
+Open the install page:
+https://cloud.watchlog.example/welcome/install?id=c1&from=steps-email
+
+2. Paste it in a terminal on your server. Run it as root or with sudo,
+on the Linux server you want to watch.
+
+3. Watch it connect. Usually within a minute of the command finishing;
+the page moves on by itself.
+
+The agent only reads: it never changes your workloads, and never reads
+Secrets or environment values.
+
+Mohammad
+I build WatchLog
+
+-- 
+You asked for this email on the install page. It’s the only one.

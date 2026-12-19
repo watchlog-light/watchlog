@@ -11,11 +11,7 @@ import {
   senderName,
   type Candidate,
 } from '../src/modules/lifecycle/job.js';
-import {
-  lifecycleEmail,
-  proPriceLine,
-  type LifecycleKind,
-} from '../src/modules/lifecycle/texts.js';
+import { lifecycleEmail, proPriceLine, type CardKind } from '../src/modules/lifecycle/texts.js';
 import { unsubscribeToken, verifyUnsubscribeToken } from '../src/modules/lifecycle/unsubscribe.js';
 import { render } from '../src/lib/mail.js';
 import { cloudWorld, type CloudWorld } from './isolation/cloud.js';
@@ -47,11 +43,17 @@ describe('which email is due', () => {
     expect(dueKind(base(), now)).toBe('welcome');
     expect(dueKind(base({ sentToday: true }), now)).toBeNull();
   });
-  it('no data after an hour, within the first week', () => {
+  it('nothing watched yet after a day, within the first week (ADR-311)', () => {
     const c = base({ sentKinds: ['welcome'] });
-    expect(dueKind({ ...c, userCreatedAt: ago(30 * 60_000) }, now)).toBeNull();
-    expect(dueKind({ ...c, userCreatedAt: ago(2 * HOUR) }, now)).toBe('no_data');
-    expect(dueKind({ ...c, userCreatedAt: ago(2 * HOUR), hasData: true }, now)).toBeNull();
+    expect(dueKind({ ...c, userCreatedAt: ago(2 * HOUR) }, now)).toBeNull();
+    expect(dueKind({ ...c, userCreatedAt: ago(DAY + HOUR) }, now)).toBe('nothing_yet');
+    // Something watched: an agent that reported, or a monitor.
+    expect(dueKind({ ...c, userCreatedAt: ago(DAY + HOUR), hasData: true }, now)).toBeNull();
+    expect(dueKind({ ...c, userCreatedAt: ago(DAY + HOUR), hasMonitor: true }, now)).toBeNull();
+    // Not after the old "Need help installing?", and not after the first week.
+    expect(
+      dueKind({ ...c, userCreatedAt: ago(DAY + HOUR), sentKinds: ['welcome', 'no_data'] }, now),
+    ).toBeNull();
     expect(dueKind({ ...c, userCreatedAt: ago(8 * DAY) }, now)).toBeNull();
   });
   it('the first alert, within 3 days of it', () => {
@@ -88,16 +90,9 @@ describe('the texts', () => {
     nodeLimit: 5,
     billingStartsAt: new Date('2027-02-01T00:00:00Z'),
   };
-  const kinds: LifecycleKind[] = [
-    'welcome',
-    'no_data',
-    'first_alert',
-    'day3_tips',
-    'near_limit',
-    'beta_notice',
-  ];
+  const kinds: CardKind[] = ['first_alert', 'day3_tips', 'near_limit', 'beta_notice'];
   it('are short, plain, signed, and end with the unsubscribe (not the service notice)', () => {
-    const mail = (k: LifecycleKind) => render(lifecycleEmail(k, ctx), 'cloud');
+    const mail = (k: CardKind) => render(lifecycleEmail(k, ctx), 'cloud');
     for (const k of kinds) {
       const m = mail(k);
       expect(m.subject.length, k).toBeLessThan(60);
@@ -107,7 +102,6 @@ describe('the texts', () => {
       if (k === 'beta_notice') expect(m.text).not.toContain('Unsubscribe');
       else expect(m.text, k).toContain(`Unsubscribe: ${ctx.unsubscribeUrl}`);
     }
-    expect(mail('no_data').text).toContain(`${SITE}/onboarding?id=c1`);
     expect(mail('near_limit').text.replace(/\s+/g, ' ')).toContain(
       'has 4 nodes sending data. Cloud Free includes 5.',
     );
@@ -194,7 +188,7 @@ describe('the job (test SMTP)', () => {
     await job();
     const mails = await mailpitMessages(email('sam'));
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.Subject).toBe('Welcome to WatchLog');
+    expect(mails[0]!.Subject).toBe('Welcome to WatchLog. The one-minute start.');
     expect(await mailpitMessages(email('unverified'))).toHaveLength(0);
     const msg = (await (
       await fetch(`${TEST_MAILPIT_URL}/api/v1/message/${mails[0]!.ID}`)
@@ -221,13 +215,17 @@ describe('the job (test SMTP)', () => {
     expect(rows).toMatchObject([{ kind: 'welcome', org_id: u.orgId }]);
     await job(Date.now() + 2 * HOUR);
     expect(await mailpitMessages(email('sam'))).toHaveLength(1);
-    // The next day: no data after an hour, with the install page's checks.
+    // The next day, nothing watched: the last getting-started email (ADR-311).
     await job(Date.now() + 25 * HOUR);
     const next = await mailpitMessages(email('sam'));
     expect(next.map((m) => m.Subject)).toEqual([
-      'Welcome to WatchLog',
-      'Need help installing WatchLog?',
+      'Welcome to WatchLog. The one-minute start.',
+      'You haven’t added anything yet',
     ]);
+    // And nothing more after it: no other getting-started email.
+    await job(Date.now() + 3 * DAY);
+    await job(Date.now() + 5 * DAY);
+    expect(await mailpitMessages(email('sam'))).toHaveLength(2);
   });
 
   it('the one-click unsubscribe stops them (POST); a GET only shows the button', async () => {
