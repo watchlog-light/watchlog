@@ -7757,3 +7757,35 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   `POST /onboarding/email-steps`, `POST /onboarding/remind` and the internal admin API's
   `GET /internal/admin/paths`, `GET /internal/admin/paths/:id` and
   `POST /internal/admin/paths/:id/test-account`. Community has none of it.
+
+## ADR-312: A new monitor's first check runs at once
+
+- Date: 2026-12-19 · Status: accepted (the owner's report on 1.18.0: "Checking watchlog.io…"
+  stayed for minutes on a Free account). Amends ADR-290 (the checkers' schedule) for a new
+  monitor only.
+- Context: the prober and the collectors place each monitor at a fixed point of its interval,
+  from its id, so checks spread out and a restart doesn't bunch them. A new monitor waited for
+  that point too: on Free's 5-minute interval its first check came anywhere up to 5 minutes
+  after "Check it now" (about 3 minutes in the report), and the first result page showed
+  "Checking…" all that time. The tests used a 1-minute interval and missed it.
+- Decision:
+  - **The first check is a trial.** When a monitor is added, the backend also asks its checker
+    (the Cloud prober, or the collector of the cluster or server it names) for one trial of it,
+    the mechanism "Try it" already uses: run at once and sent at once. The trial's result counts
+    as the monitor's own check, from the same checker, under the same rules (a result from a
+    prober whose own network is down doesn't count; a monitor paused or changed since drops it).
+    The monitor's regular checks go on at its point in the interval.
+  - **A failed first check is tried again** 30 seconds later (the checkers' own recheck), while
+    the monitor still waits, `down_after + 1` times at most: an address that doesn't answer reads
+    as down in about 30 seconds instead of up to 5 minutes and 30 seconds.
+  - **No checker changes:** checkers from 1.15 on already run trials, so a Cloud update needs the
+    backend only. The trial lives in the API process's memory like any trial; if it is lost (a
+    restart), the first check comes at the monitor's point in the interval, as before.
+  - **The first result page says why it waits:** after a failed first check, "No answer the
+    first time. Checking once more to be sure…"; after 20 seconds with no answer, that the first
+    check comes within the interval at most and the page moves on by itself.
+- Rejected: checking every new monitor at once inside the checkers' schedule (a checker change,
+  and a restarted checker can't tell a new monitor from a known one); a shorter interval for the
+  first minutes (a plan's interval is its limit).
+- Consequences: measured with the real prober and a 5-minute monitor: the first result in 1.4 s
+  (the page showed it at 3.5 s), and down after a 404 in 32 s. No migration, no new route.
