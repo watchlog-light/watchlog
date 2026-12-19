@@ -9,7 +9,12 @@ import { newId } from '../src/lib/ids.js';
 import { hostAndPath, signupSource } from '../src/modules/accounts/source.js';
 import { deleteOldFunnelRows } from '../src/modules/funnel/retention.js';
 import { sendLifecycleEmails } from '../src/modules/lifecycle/job.js';
-import { pathOf, sourceLabel, type PathEvent } from '../src/modules/internal/admin-paths.js';
+import {
+  pathOf,
+  sourceLabel,
+  timelineOf,
+  type PathEvent,
+} from '../src/modules/internal/admin-paths.js';
 import {
   closeTestContext,
   createTestContext,
@@ -439,8 +444,12 @@ describe("Paths' sentences (ADR-311)", () => {
     expect(
       pathOf(acct({ emailVerifiedAt: null }), [ev('signup_completed', 0)], since).stoppedAt,
     ).toBe("Didn't verify the email");
-    expect(pathOf(acct({ lastSeenAt: at(100) }), base, since).stoppedAt).toBe(
-      'Looked around for a minute, picked nothing',
+    // How long is only told when it is known (the session's last-seen is refreshed hourly).
+    expect(pathOf(acct({ lastSeenAt: at(0) }), base, since).stoppedAt).toBe(
+      'Looked around, picked nothing',
+    );
+    expect(pathOf(acct({ lastSeenAt: at(400) }), base, since).stoppedAt).toBe(
+      'Looked around for 6 minutes, picked nothing',
     );
     const servers = [
       ...base,
@@ -451,9 +460,8 @@ describe("Paths' sentences (ADR-311)", () => {
       stage: 'install_page',
       label: 'Install page',
       tone: 'going',
-      stoppedAt: 'Left on the install page in 20 s',
+      stoppedAt: "Didn't copy the command",
     });
-    expect(pathOf(acct(), servers, since).stoppedAt).toBe("Didn't copy the command");
     const copied = [...servers, ev('install_command_copied', 120, { method: 'script' })];
     expect(pathOf(acct(), copied, since).stoppedAt).toBe('Copied the command, nothing connected');
     expect(pathOf(acct(), [...copied, ev('not_connected_shown', 240)], since).stoppedAt).toBe(
@@ -483,6 +491,32 @@ describe("Paths' sentences (ADR-311)", () => {
     expect(pathOf(acct({ createdAt: new Date('2026-11-01T00:00:00Z') }), [], since).stoppedAt).toBe(
       'No path recorded',
     );
+  });
+
+  it('the timeline puts "Left" after the person’s own last step, never a system one', () => {
+    const events = [
+      ev('signup_completed', 0),
+      ev('welcome_seen', 5),
+      ev('start_picked', 20, { start: 'servers' }),
+      ev('install_page_seen', 22, { kind: 'server' }),
+      ev('install_command_copied', 40, { method: 'script' }),
+      // An agent connects an hour later, without them.
+      ev('agent_first_heartbeat', 3600),
+    ];
+    // The session's last-seen is the sign-in, refreshed only hourly.
+    const a = {
+      ...acct({ lastSeenAt: at(0) }),
+      userId: 'u',
+      orgId: 'o',
+      email: 'p@x.example',
+      plan: 'free',
+      signupSource: null,
+      disposable: false,
+      testAccount: false,
+    };
+    const labels = timelineOf(a as never, events, [], pathOf(a, events, since)).map((e) => e.label);
+    expect(labels.indexOf('Left')).toBe(labels.indexOf('Copied the install command') + 1);
+    expect(labels.indexOf('Left')).toBeLessThan(labels.findIndex((l) => /connected/i.test(l)));
   });
 
   it('names the source as a person would', () => {

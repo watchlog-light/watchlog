@@ -135,6 +135,7 @@ describe('Paths (ADR-311)', () => {
       'Saw the install page',
       'Copied the install command',
       '"Not connected after 2 minutes" shown',
+      'Left',
       "Hasn't been back",
     ]);
     expect(one.json().timeline[0].detail).toContain('Came from news.ycombinator.com');
