@@ -130,10 +130,15 @@ part of it. Open it from the problem's card on the map, or from **How it spread*
 alert page, which opens `/vitals?replay=` followed by the problem's id (the same address scheme
 as `?problem=`, so you can share it).
 
+![How it spread on the demo, step 5 of 6: orders.service got a new release and crash-loops; nginx.service, demo-load.service and nginx's upstream can no longer reach it, each numbered on the map with a dashed line to it](../images/vitals-replay.png)
+
 - **The story has 2 to 6 steps**, in time order:
   - **Change**, when there was one: the last change to the problem's subject in the 30 minutes
     before it started, such as a rollout, a new image, a scale to 0, a new binary, a unit file
-    change or a change event your deploy sent.
+    change or a change event your deploy sent. On a Server fleet, a service's or process group's
+    events (a start, a restart, a new binary, a unit file change) are kept once a day for each
+    kind, at their latest time: when the same one has the same kind of change again later that
+    day (a rollback, for example), the earlier one no longer shows, here or in Recent changes.
   - **Started here:** its first alert, with the probable cause's sentence.
   - **Reached**, one step for each thing whose alert fired after it, while it was still open, and
     that WatchLog can link to it or to a thing it reached before. The step says the link and its
@@ -155,7 +160,9 @@ as `?problem=`, so you can share it).
 - **The map doesn't move.** Nothing changes size or place while it plays: only colours, the
   numbered rings (red once their step has come, grey before), a **Changed** or **Started here**
   tag over the current one, and a dashed line to each thing reached, which runs once its step
-  comes. Everything else is dimmed. The page header shows **Replay of** the problem's subject, from
+  comes. Everything else is dimmed. A thing the map doesn't draw at the moment (its alert has
+  resolved and it is one of many healthy services) gets no ring; the step box and **This problem
+  reached** still name it. The page header shows **Replay of** the problem's subject, from
   when it started to now (or to when it resolved), with **Back to live**. At the bottom, the
   step box and **This problem reached** (the things with their times) take the card's place.
 - **Playing it:** the replay opens on step 1. **Play** shows each step for about 2.6 seconds and

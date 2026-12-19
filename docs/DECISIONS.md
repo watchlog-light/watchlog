@@ -7623,7 +7623,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
       "Back to live" end it, the timeline's marks jump to their step. The replay opens paused on
       step 1. Under `prefers-reduced-motion`, no pulse and no moving dashes.
     - On a phone the step box goes under the map, full width, and "This problem reached" folds
-      into one line under it.
+      into one line under it. Under 640 px the pill's times go on a second line, under the
+      subject (after the 1.17.0 tag, in the next release: the demo's `orders.service` showed as
+      "o…" beside them).
     - The 24-hour bar, its card, the `VITE_VITALS_REPLAY` flag and the flag module are removed.
   - **Built differently from the design, by choice:**
     - The legend is hidden (kept in place) while the replay plays: the boxes take the band it
@@ -7635,9 +7637,16 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
       keeps its height; under 420 px the step's kind is left out and the count may wrap.
     - Times follow the browser's locale (a 12-hour clock in English).
   - **The demo** keeps one showcase story each hour: orders' bad release at :25 (Change), orders
-    crash-looping (Started here), demo-load.service cannot reach it (calls) and nginx's upstream
-    with no server answering (routes: nginx routes `shop.demo/orders/` to orders.service), then
-    Resolved after the rollback.
+    crash-looping (Started here), then nginx.service, demo-load.service and nginx's upstream
+    with no server answering, each linked by calls from the flows (nginx's route to
+    `shop.demo/orders/` would link it without them), then Resolved after the rollback at :35.
+    The rollback is a second Release event of the same unit that day, and events are stored one
+    row per unit, reason and day at their latest time, so from :35 the story loses its Change
+    step, as Recent changes and the probable cause lose that release. Keeping each time would
+    need new storage; left for its own decision.
+  - **A thing the map doesn't draw** (its alert has resolved and it isn't among the cell's drawn
+    dots) gets no ring and no curve; the step box and "This problem reached" still name it. The
+    map is the live one, frozen, so the replay draws nothing it doesn't.
 - Rejected:
   - A new route: the hidden route was built for this and isn't public, so its answer could
     change; a route is never renamed.
