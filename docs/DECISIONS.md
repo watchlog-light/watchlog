@@ -7707,7 +7707,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Two getting-started emails** replace the welcome and "Need help installing?": "Welcome to
     WatchLog. The one-minute start." right after the address is verified, and "You haven't added
     anything yet" about a day later only while nothing is watched, the last email about getting
-    started. Without Uptime, they leave the website part out. The only other one is the reminder
+    started. Without Uptime, they leave the website part out. They ask people to reply: a
+    `no-reply@` sender gets `WATCHLOG_SUPPORT_EMAIL` as Reply-To, and a name the sign-up made
+    from the address is no name ("Hi,"). The only other one is the reminder
     a person asks for on the install page, sent about 24 hours later only if that cluster never
     connected. The first alert explained, the day-3 tips and near the Free limit stay: they
     follow data, not the start.
