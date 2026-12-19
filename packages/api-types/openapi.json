@@ -61738,30 +61738,19 @@
     },
     "/api/v1/overview/all/replay": {
       "get": {
-        "summary": "Vitals' replay: the last 24 hours of problems, from the alerts' history",
+        "summary": "Vitals' replay: the story of one problem, where it started and what it reached",
         "tags": ["overview"],
-        "description": "Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+        "description": "One problem of the org as 2 to 6 steps, from what WatchLog already stores: the change before it (from its probable cause's evidence, else Recent changes), its first alert with the probable cause's headline, each thing whose alert fired after it in its window and is linked to it or to a thing reached before (a service-map call either way, an Nginx or Traefik route, a process group inside a service, the same node or server; the fact in `link`), and now or when it resolved. `problem`: the problem's id on /overview/all (`<cluster id>:alert:<alert id>`); an alert of a problem that has resolved gives its story up to then. 404 for an id that names no problem of the org. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
         "parameters": [
           {
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": ["all"]
-                },
-                {
-                  "type": "string",
-                  "enum": ["kubernetes"]
-                },
-                {
-                  "type": "string",
-                  "enum": ["server"]
-                }
-              ]
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
             },
             "in": "query",
-            "name": "kind",
-            "required": false
+            "name": "problem",
+            "required": true
           }
         ],
         "responses": {
@@ -61771,171 +61760,188 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["from", "to", "episodes", "truncated"],
+                  "required": ["cluster", "from", "to", "now", "things", "steps"],
                   "properties": {
+                    "cluster": {
+                      "type": "object",
+                      "required": ["id", "name", "kind"],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["kubernetes"]
+                            },
+                            {
+                              "type": "string",
+                              "enum": ["server"]
+                            }
+                          ]
+                        }
+                      }
+                    },
                     "from": {
                       "type": "string",
                       "format": "date-time"
                     },
                     "to": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the problem resolved; null while it is open (the story runs to now)"
+                    },
+                    "now": {
                       "type": "string",
                       "format": "date-time"
                     },
-                    "episodes": {
+                    "things": {
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": [
-                          "alertId",
-                          "cluster",
-                          "subjects",
-                          "severity",
-                          "title",
-                          "from",
-                          "to"
-                        ],
+                        "required": ["n", "subject", "alertId", "title", "severity", "since"],
                         "properties": {
+                          "n": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["kind", "name", "namespace", "id", "type", "cluster"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["node"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["server"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["workload"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["unit"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["group"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["container"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["job"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["device"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["certificate"]
+                                      }
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "namespace": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "cluster": {
+                                    "type": "object",
+                                    "required": ["id", "name", "kind"],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["kubernetes"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["server"]
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "description": "Something with its own page in the dashboard"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What it is, as the map's tiles name it; null when its alert names nothing with a page"
+                          },
                           "alertId": {
                             "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "description": "Its first alert in the story"
                           },
-                          "cluster": {
-                            "type": "object",
-                            "required": ["id", "name", "kind"],
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "format": "uuid"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "kind": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": ["kubernetes"]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": ["server"]
-                                  }
-                                ]
-                              }
-                            }
-                          },
-                          "subjects": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "required": ["kind", "name", "namespace", "id", "type", "cluster"],
-                              "properties": {
-                                "kind": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "enum": ["node"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["server"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["application"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["workload"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["unit"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["group"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["container"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["job"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["device"]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": ["certificate"]
-                                    }
-                                  ]
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "namespace": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "id": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "type": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "cluster": {
-                                  "type": "object",
-                                  "required": ["id", "name", "kind"],
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "format": "uuid"
-                                    },
-                                    "name": {
-                                      "type": "string"
-                                    },
-                                    "kind": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "enum": ["kubernetes"]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": ["server"]
-                                        }
-                                      ]
-                                    }
-                                  }
-                                }
-                              },
-                              "description": "Something with its own page in the dashboard"
-                            },
-                            "description": "What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap"
+                          "title": {
+                            "type": "string",
+                            "description": "That alert, as the problem row words it"
                           },
                           "severity": {
                             "anyOf": [
@@ -61949,33 +61955,295 @@
                               }
                             ]
                           },
-                          "title": {
-                            "type": "string",
-                            "description": "As the live problem row words it"
-                          },
-                          "from": {
+                          "since": {
                             "type": "string",
                             "format": "date-time"
-                          },
-                          "to": {
+                          }
+                        }
+                      }
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind", "at", "thing"],
+                        "properties": {
+                          "kind": {
                             "anyOf": [
                               {
                                 "type": "string",
-                                "format": "date-time"
+                                "enum": ["change"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["started"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["reached"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["now"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["resolved"]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "thing": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 1
                               },
                               {
                                 "type": "null"
                               }
                             ],
-                            "description": "When it resolved; null while it is still firing"
+                            "description": "The thing it is about (started, reached)"
+                          },
+                          "change": {
+                            "type": "object",
+                            "required": ["name", "kind", "step", "facts", "before"],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "Recent changes' kind: rollout, image, scale, compose, recreate, unit_changed, release, service_restart, external"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "step": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["code", "facts"],
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "facts": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The probable cause's change step (causes.step.<code>); null from Recent changes"
+                              },
+                              "facts": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "before": {
+                                "type": "integer",
+                                "description": "Seconds from the change to the first alert"
+                              }
+                            }
+                          },
+                          "cause": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["state", "headline"],
+                                "properties": {
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["likely"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["possible"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["none"]
+                                      }
+                                    ]
+                                  },
+                                  "headline": {
+                                    "type": "object",
+                                    "required": ["code", "facts"],
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "facts": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "link": {
+                            "type": "object",
+                            "required": ["code", "from", "to", "facts"],
+                            "properties": {
+                              "code": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["calls"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["routes"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["inside"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["same_host"]
+                                  }
+                                ]
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "facts": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "end": {
+                            "type": "object",
+                            "required": ["count", "seconds", "clears"],
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "seconds": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "clears": {
+                                "type": "boolean",
+                                "description": "Every thing reached hangs on where it started through calls, routes or inside"
+                              }
+                            }
                           }
                         }
                       },
-                      "description": "The newest first"
+                      "minItems": 2,
+                      "maxItems": 6
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
                     },
-                    "truncated": {
-                      "type": "boolean",
-                      "description": "There were more than the answer holds (1000)"
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
                     }
                   }
                 }

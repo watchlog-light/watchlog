@@ -290,9 +290,10 @@ export type AllClusters = JsonBody<Responses<'/api/v1/overview/all', 'get'>[200]
 export type AllClustersRow = AllClusters['clusters'][number];
 export type AllClustersProblem = AllClusters['problems'][number];
 export type AllClustersChange = AllClusters['whatChanged']['rows'][number];
-/** Vitals' replay (1.14.0): the last 24 hours of problems, as their alerts' episodes. */
-export type AllClustersReplay = JsonBody<Responses<'/api/v1/overview/all/replay', 'get'>[200]>;
-export type ReplayEpisode = AllClustersReplay['episodes'][number];
+/** Vitals' replay (1.17.0, ADR-310): the story of one problem, step by step. */
+export type VitalsStory = JsonBody<Responses<'/api/v1/overview/all/replay', 'get'>[200]>;
+export type VitalsStoryStep = VitalsStory['steps'][number];
+export type VitalsStoryThing = VitalsStory['things'][number];
 /** An anomaly alert's page (ADR-200): now, the usual range, the usual band, the answer given. */
 export type AnomalyAlert = JsonBody<Responses<'/api/v1/alerts/{id}/anomaly', 'get'>[200]>;
 export type AnomalyFeedback = NonNullable<AnomalyAlert['feedback']>;

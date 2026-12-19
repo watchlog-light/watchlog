@@ -20492,13 +20492,13 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Vitals' replay: the last 24 hours of problems, from the alerts' history
-     * @description Every alert that was firing at some time in the last 24 hours, the newest first: its cluster or fleet, what it was about as /overview/all's tiles name it, its severity and title, when it fired and when it resolved (null: still firing). It is the history WatchLog keeps of alerts; a problem with no alert has no past here, and silenced or held-back alerts are left out as on /overview/all. At most 1000 (`truncated`). `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.
+     * Vitals' replay: the story of one problem, where it started and what it reached
+     * @description One problem of the org as 2 to 6 steps, from what WatchLog already stores: the change before it (from its probable cause's evidence, else Recent changes), its first alert with the probable cause's headline, each thing whose alert fired after it in its window and is linked to it or to a thing reached before (a service-map call either way, an Nginx or Traefik route, a process group inside a service, the same node or server; the fact in `link`), and now or when it resolved. `problem`: the problem's id on /overview/all (`<cluster id>:alert:<alert id>`); an alert of a problem that has resolved gives its story up to then. 404 for an id that names no problem of the org. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.
      */
     get: {
       parameters: {
-        query?: {
-          kind?: 'all' | 'kubernetes' | 'server';
+        query: {
+          problem: string;
         };
         header?: never;
         path?: never;
@@ -20513,22 +20513,22 @@ export interface paths {
           };
           content: {
             'application/json': {
+              cluster: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                kind: 'kubernetes' | 'server';
+              };
               /** Format: date-time */
               from: string;
+              /** @description When the problem resolved; null while it is open (the story runs to now) */
+              to: string | null;
               /** Format: date-time */
-              to: string;
-              /** @description The newest first */
-              episodes: {
-                /** Format: uuid */
-                alertId: string;
-                cluster: {
-                  /** Format: uuid */
-                  id: string;
-                  name: string;
-                  kind: 'kubernetes' | 'server';
-                };
-                /** @description What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap */
-                subjects: {
+              now: string;
+              things: {
+                n: number;
+                /** @description What it is, as the map's tiles name it; null when its alert names nothing with a page */
+                subject: {
                   kind:
                     | 'node'
                     | 'server'
@@ -20550,17 +20550,82 @@ export interface paths {
                     name: string;
                     kind: 'kubernetes' | 'server';
                   };
-                }[];
-                severity: 'critical' | 'warning';
-                /** @description As the live problem row words it */
+                } | null;
+                /**
+                 * Format: uuid
+                 * @description Its first alert in the story
+                 */
+                alertId: string;
+                /** @description That alert, as the problem row words it */
                 title: string;
+                severity: 'critical' | 'warning';
                 /** Format: date-time */
-                from: string;
-                /** @description When it resolved; null while it is still firing */
-                to: string | null;
+                since: string;
               }[];
-              /** @description There were more than the answer holds (1000) */
-              truncated: boolean;
+              steps: {
+                kind: 'change' | 'started' | 'reached' | 'now' | 'resolved';
+                /** Format: date-time */
+                at: string;
+                /** @description The thing it is about (started, reached) */
+                thing: number | null;
+                change?: {
+                  name: string;
+                  kind: string | null;
+                  /** @description The probable cause's change step (causes.step.<code>); null from Recent changes */
+                  step: {
+                    code: string;
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  } | null;
+                  facts: {
+                    [key: string]: string | number | null;
+                  };
+                  /** @description Seconds from the change to the first alert */
+                  before: number;
+                };
+                cause?: {
+                  state: 'likely' | 'possible' | 'none';
+                  headline: {
+                    code: string;
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  };
+                } | null;
+                link?: {
+                  code: 'calls' | 'routes' | 'inside' | 'same_host';
+                  from: number;
+                  to: number;
+                  facts: {
+                    [key: string]: string | number | null;
+                  };
+                };
+                end?: {
+                  count: number;
+                  seconds: number;
+                  /** @description Every thing reached hangs on where it started through calls, routes or inside */
+                  clears: boolean;
+                };
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
             };
           };
         };

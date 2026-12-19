@@ -324,25 +324,93 @@ export const AllClustersSchema = Type.Object({
   }),
 });
 
-/** One alert's episode in the last 24 hours (Vitals' replay, 1.14.0). */
-const Episode = Type.Object({
-  alertId: Type.String({ format: 'uuid' }),
-  cluster: ClusterRef,
-  subjects: Type.Array(Subject, {
-    description:
-      "What it was about, as the map's tiles name it: none when its labels name nothing with a page, two for two access points that overlap",
-  }),
-  severity: Severity,
-  title: Type.String({ description: 'As the live problem row words it' }),
-  from: DateTime,
-  to: Type.Union([DateTime, Type.Null()], {
-    description: 'When it resolved; null while it is still firing',
-  }),
+/** Facts of a story's sentence: names, counts, times (worded by the dashboard, ADR-147). */
+const Facts = Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Null()]));
+const Sentence = Type.Object({ code: Type.String(), facts: Facts });
+const ChangeKind = Type.String({
+  description:
+    "Recent changes' kind: rollout, image, scale, compose, recreate, unit_changed, release, service_restart, external",
 });
 
-export const AllClustersReplaySchema = Type.Object({
+/** One thing the story reaches, numbered as the map rings it (1: where it started). */
+const StoryThing = Type.Object({
+  n: Type.Integer({ minimum: 1 }),
+  subject: Type.Union([Subject, Type.Null()], {
+    description:
+      "What it is, as the map's tiles name it; null when its alert names nothing with a page",
+  }),
+  alertId: Type.String({ format: 'uuid', description: 'Its first alert in the story' }),
+  title: Type.String({ description: 'That alert, as the problem row words it' }),
+  severity: Severity,
+  since: DateTime,
+});
+
+const StoryStep = Type.Object({
+  kind: Type.Union([
+    Type.Literal('change'),
+    Type.Literal('started'),
+    Type.Literal('reached'),
+    Type.Literal('now'),
+    Type.Literal('resolved'),
+  ]),
+  at: DateTime,
+  thing: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], {
+    description: 'The thing it is about (started, reached)',
+  }),
+  change: Type.Optional(
+    Type.Object({
+      name: Type.String(),
+      kind: Type.Union([ChangeKind, Type.Null()]),
+      step: Type.Union([Sentence, Type.Null()], {
+        description:
+          "The probable cause's change step (causes.step.<code>); null from Recent changes",
+      }),
+      facts: Facts,
+      before: Type.Integer({ description: 'Seconds from the change to the first alert' }),
+    }),
+  ),
+  cause: Type.Optional(
+    Type.Union([
+      Type.Object({
+        state: Type.Union([Type.Literal('likely'), Type.Literal('possible'), Type.Literal('none')]),
+        headline: Sentence,
+      }),
+      Type.Null(),
+    ]),
+  ),
+  link: Type.Optional(
+    Type.Object({
+      code: Type.Union([
+        Type.Literal('calls'),
+        Type.Literal('routes'),
+        Type.Literal('inside'),
+        Type.Literal('same_host'),
+      ]),
+      from: Type.Integer({ minimum: 1 }),
+      to: Type.Integer({ minimum: 1 }),
+      facts: Facts,
+    }),
+  ),
+  end: Type.Optional(
+    Type.Object({
+      count: Type.Integer({ minimum: 1 }),
+      seconds: Type.Integer({ minimum: 0 }),
+      clears: Type.Boolean({
+        description:
+          'Every thing reached hangs on where it started through calls, routes or inside',
+      }),
+    }),
+  ),
+});
+
+/** Vitals' replay (1.17.0, ADR-310): the story of one problem. */
+export const VitalsStorySchema = Type.Object({
+  cluster: ClusterRef,
   from: DateTime,
-  to: DateTime,
-  episodes: Type.Array(Episode, { description: 'The newest first' }),
-  truncated: Type.Boolean({ description: 'There were more than the answer holds (1000)' }),
+  to: Type.Union([DateTime, Type.Null()], {
+    description: 'When the problem resolved; null while it is open (the story runs to now)',
+  }),
+  now: DateTime,
+  things: Type.Array(StoryThing),
+  steps: Type.Array(StoryStep, { minItems: 2, maxItems: 6 }),
 });

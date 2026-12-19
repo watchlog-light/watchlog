@@ -301,6 +301,12 @@ export function alertSubject(a: Alert, cluster: ClusterRef, ctx: SubjectContext)
   const server = l.node || l.host || null;
   if (l.unit) return subj('unit', l.unit, cluster, { namespace: server });
   if (l.group) return subj('group', l.group, cluster, { namespace: server });
+  // A connection alert names its source as the flows do (1.17.0): a service or process group
+  // on its server, not the server ("demo-load.service cannot reach orders.service").
+  if (server && l.workload && (l.workload_kind === 'Service' || l.workload_kind === 'ProcessGroup'))
+    return subj(l.workload_kind === 'Service' ? 'unit' : 'group', l.workload, cluster, {
+      namespace: server,
+    });
   if (l.compose_service || l.container)
     return subj('container', l.compose_service || l.container!, cluster, {
       namespace: server,
