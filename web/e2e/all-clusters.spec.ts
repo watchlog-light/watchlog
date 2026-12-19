@@ -168,8 +168,10 @@ test(`${edition}: the map at 1440 px`, async ({ page }) => {
   const problems = await layoutProblems(page);
   expect(problems, report('/vitals?view=map', 1440, problems)).toEqual([]);
 
-  // The replay (step 3) is built but not shipped (ADR-288): no bar under the map.
+  // The replay (1.17.0, ADR-310) shows only when asked for: no step box on the live map, and the
+  // old 24-hour bar is gone (e2e/vitals-replay.spec.ts drives the replay).
   await expect(page.getByTestId('vitals-replay')).toHaveCount(0);
+  await expect(page.getByTestId('vitals-replay-handle')).toHaveCount(0);
 });
 
 test(`${edition}: where signing in lands`, async ({ page }) => {

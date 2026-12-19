@@ -3,6 +3,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import type { Alert, AlertChannel, AlertRule } from '@watchlog/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AlertingStatusBanner from '@/components/alerts/AlertingStatusBanner.vue';
+import { useAllClustersStore } from '@/stores/allClusters';
 import { useAuthStore } from '@/stores/auth';
 import AlertDetailPage from '@/views/AlertDetailPage.vue';
 import AlertsPage from '@/views/AlertsPage.vue';
@@ -805,6 +806,26 @@ describe('Alert detail', () => {
     silent: null,
     ruleChanged: { condition: { op: '>', value: 0.9 }, forSeconds: 0, unit: 'ratio' },
   };
+
+  it('How it spread (1.17.0): Vitals in replay for this alert, Pro only', async () => {
+    mockFetch({
+      [`GET /api/v1/alerts/${ALERT.id}`]: {
+        status: 200,
+        body: { alert: ALERT, notifications: [], history: [], gaps: [] },
+      },
+      [`GET /api/v1/alerts/${ALERT.id}/chart?range=3600`]: { status: 200, body: CHART },
+    } as Routes);
+    const { wrapper: w } = await mountView(AlertDetailPage, `/alerts/${ALERT.id}`);
+    const all = useAllClustersStore();
+    all.access = 'free';
+    await flushPromises();
+    expect(w.find('[data-testid="alert-spread"]').exists()).toBe(false);
+    all.access = 'pro';
+    await flushPromises();
+    const link = w.get('[data-testid="alert-spread"]');
+    expect(link.text()).toBe('How it spread');
+    expect(link.attributes('href')).toBe(`/vitals?replay=${CLUSTER.id}:alert:${ALERT.id}`);
+  });
 
   it('says what is wrong in plain words, links the object, charts it and lists the timeline', async () => {
     const { calls } = mockFetch({

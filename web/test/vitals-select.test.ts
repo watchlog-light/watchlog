@@ -367,6 +367,8 @@ function pinned(w: number, h: number, vh: number) {
     { x: 16, y: h - 16 - room, w: 440, h: room },
     { x: w - 12 - 138, y: 12, w: 138, h: 50 },
     { x: w - 16 - 227, y: h - 12 - 26, w: 227, h: 26 },
+    // 1.17.0: on a panel 560 px high or more, the replay's band (176 px) is kept clear too.
+    ...(h >= 560 ? [{ x: 16, y: h - 16 - 176, w: w - 32, h: 176 }] : []),
   ];
 }
 const pointIn = (p: { x: number; y: number }, b: { x: number; y: number; w: number; h: number }) =>
@@ -422,13 +424,10 @@ describe('Vitals 1.15.3: Next problem brings the problem into view', () => {
       expect(g.cell).not.toBe(first.cell);
       expect(end.k).toBeGreaterThanOrEqual(0.85 - 1e-9);
       expect(end.k).toBeLessThanOrEqual(1.2 + 1e-9);
-      // The node in the middle of one of the free rectangles; on the laptop's short panel, as
-      // near it as keeping its cell's nucleus and name in view allows.
-      const centred = rects.some(
-        (r) => Math.abs(g.node.x - (r.x + r.w / 2)) < 1 && Math.abs(g.node.y - (r.y + r.h / 2)) < 1,
-      );
-      if (vh >= 900) expect(centred).toBe(true);
-      else expect(rects.some((r) => pointIn(g.node, r))).toBe(true);
+      // The node in one of the free rectangles, as near its middle as keeping its cell's nucleus
+      // and name in view allows (1.17.0: the replay's band, kept clear on this tall panel, leaves
+      // less room above it, so it is no longer exactly in the middle at 1440×900 either).
+      expect(rects.some((r) => pointIn(g.node, r))).toBe(true);
       // The node, its category and its cell's nucleus in view, none under the card or buttons.
       for (const p of [g.node, g.category, g.nucleus]) {
         expect(pointIn(p, { x: 0, y: 0, w: W, h })).toBe(true);
