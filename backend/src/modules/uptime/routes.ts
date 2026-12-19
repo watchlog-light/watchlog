@@ -694,6 +694,12 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       const id = await insertMonitor(db, orgId, user.id, m);
       // Its alerts' rules, at once (the alert worker adds them on its next cycle too).
       await ensureDefaultRules(db, orgId, UPTIME_RULES);
+      // Its first check now, not at its place in the interval (ADR-311).
+      await engine
+        .firstCheck(id)
+        .catch((err: Error) =>
+          request.log.warn({ err: err.message }, 'uptime: first check not asked'),
+        );
       engine.changed([m.checkerClusterId]);
       // The funnel (ADR-311): the kind and who checks it, never the address.
       await recordFunnelEvent(request.server, {

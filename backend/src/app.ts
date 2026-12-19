@@ -196,6 +196,8 @@ export interface AppDeps {
   entitlements?: EntitlementsService;
   /** Test hook: the clock of the egress read's "New" badge and default range (ADR-188). */
   now?: () => number;
+  /** Test hook: when Uptime tries a new monitor's failed first check again (ADR-311). */
+  uptimeAfter?: (ms: number, fn: () => Promise<void>) => void;
   /** Test hook: the licence's trust list and clock (ADR-232); never set in production. */
   licenseTest?: { trusted: readonly string[]; now?: () => number };
   /** Test hook: Enterprise modules instead of those found in ee/backend (ADR-232). */
@@ -469,6 +471,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
             props: { kind: m.kind, result: to },
           }),
         ...(deps.now ? { now: deps.now } : {}),
+        ...(deps.uptimeAfter ? { after: deps.uptimeAfter } : {}),
       })
     : null;
   if (uptime) {

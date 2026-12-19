@@ -104,6 +104,8 @@ export interface Trial {
   checker: { kind: 'cloud' } | { kind: 'agent'; clusterId: string; host: string };
   createdAt: number;
   result: CheckResult | null;
+  /** A new monitor's first check (firstCheck): its result counts as the monitor's. */
+  firstOf?: { monitorId: string; attempt: number };
 }
 
 /** The last check of a monitor, for the pages (also read back from VictoriaMetrics). */
@@ -121,6 +123,8 @@ export interface LastCheck {
 export const UPTIME_SWEEP_EVERY_MS = 30_000;
 /** A trial waits this long for its result, then is forgotten. */
 export const TRIAL_TTL_MS = 60_000;
+/** A new monitor's first check is tried again this long after a failed one (the checkers' Recheck). */
+export const FIRST_RECHECK_MS = 30_000;
 /** The prober is silent when no batch came for this long (ADR-290: 2 minutes). */
 export const PROBER_SILENT_MS = 120_000;
 /** No gap is opened for this long after a start: the checkers haven't reported yet. */
@@ -164,6 +168,9 @@ export function responseMs(
 
 const short = (s: string | undefined, n = 200) =>
   s === undefined ? null : s.length > n ? `${s.slice(0, n - 1)}…` : s;
+
+/** How many first checks a new monitor gets at most: down_after, and one spare. */
+const firstTries = (m: Pick<MonitorRow, 'down_after'>) => m.down_after + 1;
 
 export function workItem(m: Pick<MonitorRow, keyof WorkItem | 'keyword'>): WorkItem {
   return {
@@ -210,6 +217,8 @@ export interface UptimeEngineDeps {
   /** A monitor's first check came back (Cloud's funnel, ADR-311): never the address. */
   onFirstResult?: (m: Pick<MonitorRow, 'id' | 'org_id' | 'kind'>, to: MonitorState) => void;
   now?: () => number;
+  /** Runs `fn` in `ms` (a first check tried again); tests pass their own. */
+  after?: (ms: number, fn: () => Promise<void>) => void;
 }
 
 export class UptimeEngine {
@@ -315,7 +324,12 @@ export class UptimeEngine {
 
   // ------------------------------------------------------------ trials ("try it")
 
-  startTrial(orgId: string, item: Omit<WorkItem, 'id'>, checker: Trial['checker']): Trial {
+  startTrial(
+    orgId: string,
+    item: Omit<WorkItem, 'id'>,
+    checker: Trial['checker'],
+    firstOf?: Trial['firstOf'],
+  ): Trial {
     this.sweepTrials();
     const trial: Trial = {
       id: `trial_${randomUUID()}`,
@@ -324,6 +338,7 @@ export class UptimeEngine {
       checker,
       createdAt: this.now(),
       result: null,
+      ...(firstOf ? { firstOf } : {}),
     };
     trial.item.id = trial.id;
     this.trials.set(trial.id, trial);
@@ -335,7 +350,40 @@ export class UptimeEngine {
   trial(orgId: string, id: string): Trial | null {
     this.sweepTrials();
     const t = this.trials.get(id);
-    return t && t.orgId === orgId ? t : null;
+    return t && t.orgId === orgId && !t.firstOf ? t : null;
+  }
+
+  /**
+   * A new monitor's first check, at once (ADR-311): its checker runs it as a trial now instead
+   * of at the monitor's place in its interval, which on a 5-minute plan is up to 5 minutes
+   * away. The result counts as the monitor's own check. While the monitor still waits after
+   * one (it failed, or the prober's network was down), it is tried again FIRST_RECHECK_MS
+   * later, down_after + 1 times at most (one spare for a try that didn't count), so an address
+   * that doesn't answer reads as down within a minute or two too. A monitor gone, paused or
+   * already checked gets none.
+   */
+  async firstCheck(monitorId: string, attempt = 1): Promise<void> {
+    const m = (await this.db
+      .selectFrom('uptime_monitors')
+      .select(MONITOR_COLUMNS)
+      .where('id', '=', monitorId)
+      .executeTakeFirst()) as MonitorRow | undefined;
+    if (!m || m.paused_at || m.state !== 'waiting' || attempt > firstTries(m)) return;
+    if (m.checker !== 'cloud' && !m.checker_cluster_id) return;
+    const checker: Trial['checker'] =
+      m.checker === 'cloud'
+        ? { kind: 'cloud' }
+        : { kind: 'agent', clusterId: m.checker_cluster_id!, host: m.checker_host };
+    this.startTrial(m.org_id, workItem(m), checker, { monitorId: m.id, attempt });
+  }
+
+  private firstCheckAgain(monitorId: string, attempt: number): void {
+    const run = () =>
+      this.firstCheck(monitorId, attempt).catch((err: Error) =>
+        this.deps.log.warn({ err: err.message }, 'uptime: first check not asked again'),
+      );
+    if (this.deps.after) this.deps.after(FIRST_RECHECK_MS, run);
+    else setTimeout(() => void run(), FIRST_RECHECK_MS).unref?.();
   }
 
   private pendingTrials(match: (t: Trial) => boolean): WorkItem[] {
@@ -362,6 +410,8 @@ export class UptimeEngine {
     if (source.kind === 'prober') await this.proberSeen(now, source.networkOk);
     let dropped = 0;
     const monitorResults: CheckResult[] = [];
+    /** A first check's result (as the monitor's), with the trial it came from. */
+    const firstOf = new Map<CheckResult, Trial>();
     for (const r of results) {
       if (r.id.startsWith('trial_')) {
         const t = this.trials.get(r.id);
@@ -372,8 +422,14 @@ export class UptimeEngine {
             : t.checker.kind === 'agent' &&
               t.checker.clusterId === source.clusterId &&
               t.checker.host === source.host);
-        if (t && fromIt && !t.result) t.result = r;
-        else dropped++;
+        if (t && fromIt && !t.result) {
+          t.result = r;
+          if (t.firstOf) {
+            const asMonitor = { ...r, id: t.firstOf.monitorId };
+            firstOf.set(asMonitor, t);
+            monitorResults.push(asMonitor);
+          }
+        } else dropped++;
         continue;
       }
       monitorResults.push(r);
@@ -395,7 +451,14 @@ export class UptimeEngine {
     // In time order, so the state machine sees checks as they happened.
     for (const r of [...monitorResults].sort((a, b) => a.at_ms - b.at_ms)) {
       const m = byId.get(r.id);
-      if (!m || !this.fromItsChecker(m, source) || m.paused_at) {
+      const first = firstOf.get(r);
+      if (
+        !m ||
+        !this.fromItsChecker(m, source) ||
+        m.paused_at ||
+        // A first check of an address changed since: not this monitor's check.
+        (first && (first.item.target !== m.target || first.item.kind !== m.kind))
+      ) {
         dropped++;
         continue;
       }
@@ -414,7 +477,10 @@ export class UptimeEngine {
           error: short(r.error),
         });
       }
-      await this.apply(m, r, unreliable);
+      const state = await this.apply(m, r, unreliable);
+      if (first?.firstOf && state === 'waiting' && first.firstOf.attempt < firstTries(m)) {
+        this.firstCheckAgain(m.id, first.firstOf.attempt + 1);
+      }
       if (r.cert?.fingerprint && !unreliable) await this.certificate(m, r.cert, now);
     }
     await this.write(series);
@@ -431,7 +497,8 @@ export class UptimeEngine {
     );
   }
 
-  private async apply(m: MonitorRow, r: CheckResult, unreliable: boolean): Promise<void> {
+  /** Applies one check; returns the monitor's state after it. */
+  private async apply(m: MonitorRow, r: CheckResult, unreliable: boolean): Promise<MonitorState> {
     const run = this.runs.get(m.id) ?? freshRun();
     const usual = await this.usualOf(m);
     const s = step(
@@ -444,7 +511,7 @@ export class UptimeEngine {
     );
     this.runs.set(m.id, s.run);
     if (!unreliable) await this.closeGap(m, r.at_ms);
-    if (!s.transition) return;
+    if (!s.transition) return m.state as MonitorState;
     const { to, sinceMs } = s.transition;
     const from = m.state as MonitorState;
     const at = new Date(sinceMs);
@@ -492,6 +559,7 @@ export class UptimeEngine {
     });
     m.state = to;
     m.state_since = at;
+    return to;
   }
 
   /** The usual range, from the last 7 days of hourly percentiles; cached an hour. */
