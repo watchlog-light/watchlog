@@ -492,6 +492,14 @@ describe('the first result', () => {
     expect(wrapper.get('[data-testid="result-see"]').text()).toBe(
       'We see 2 servers, 13 services and 7 containers so far.',
     );
+    // A server without Docker: no "0 containers".
+    const noDocker = statusOf('server', true);
+    noDocker.steps[1]!.containers = 0;
+    FakeEventSource.all.at(-1)!.emit('status', noDocker);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="result-see"]').text()).toBe(
+      'We see 2 servers and 13 services so far.',
+    );
     expect(wrapper.find('[data-testid="website-check"]').exists()).toBe(true);
   });
 });
