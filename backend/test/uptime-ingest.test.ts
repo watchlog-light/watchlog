@@ -3,7 +3,8 @@
 // every Cloud monitor of an org in good standing, long-polled; checks are taken only from the
 // monitor's own checker; down needs `down_after` failures in a row (the recheck), counted from
 // the first; a prober that lost its own network calls nothing down and opens a gap; checks
-// reach VictoriaMetrics under the org's own id; a collector gets its monitors in `uptime`.
+// reach VictoriaMetrics under the org's own id; a collector gets its monitors in `uptime`. A
+// new monitor's first check goes out at once as a trial whose result is the monitor's (ADR-311).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
 import type { Resolver } from '../src/lib/egress.js';
@@ -37,8 +38,16 @@ afterEach(async () => {
   ctx = undefined;
 });
 
-async function cloud(now?: () => number) {
-  ctx = await createTestContext(CLOUD, { fetch: offline, resolve, ...(now ? { now } : {}) });
+async function cloud(
+  now?: () => number,
+  uptimeAfter?: (ms: number, fn: () => Promise<void>) => void,
+) {
+  ctx = await createTestContext(CLOUD, {
+    fetch: offline,
+    resolve,
+    ...(now ? { now } : {}),
+    ...(uptimeAfter ? { uptimeAfter } : {}),
+  });
   const c = ctx;
   const res = await c.app.inject({
     method: 'POST',
@@ -279,6 +288,114 @@ describe('Uptime ingest (ADR-290)', () => {
     expect(await c.db.selectFrom('uptime_incidents').selectAll().execute()).toHaveLength(1);
   });
 
+  it("a new monitor's first check goes out at once, as a trial whose result is the monitor's (ADR-311)", async () => {
+    const later: number[] = [];
+    const { c, call, add } = await cloud(undefined, (ms) => later.push(ms));
+    const id = await add('shop.example.org');
+    const work = (await prober(c, 'GET', '/uptime/work')).json();
+    // In the work at its place in the interval (up to 5 minutes away), and now as a trial.
+    expect(work.monitors.map((m: { id: string }) => m.id)).toEqual([id]);
+    expect(work.trials).toEqual([
+      expect.objectContaining({
+        kind: 'http',
+        target: 'https://shop.example.org/',
+        interval_s: 300,
+        down_after: 2,
+      }),
+    ]);
+    const trialId = work.trials[0].id as string;
+    expect(trialId).toMatch(/^trial_/);
+    // Not a trial of the person's to read.
+    expect((await call('GET', `/uptime/trials/${trialId}`)).statusCode).toBe(404);
+    const at = Date.now() - 1_000;
+    const taken = await results(c, [
+      { id: trialId, at_ms: at, ok: true, status: 200, total_ms: 140, dns_ms: 20 },
+    ]);
+    expect(taken.json()).toEqual({ taken: 1, dropped: 0 });
+    const s = await stateOf(c, id);
+    expect(s.state).toBe('up');
+    expect(s.state_since.getTime()).toBe(at);
+    const shown = (await call('GET', `/uptime/monitors/${id}`)).json();
+    expect(shown.lastCheck).toMatchObject({ at, ok: true, status: 200, ms: 120 });
+    // Asked once, answered: no second trial, none tried again, and a late copy is dropped.
+    expect((await prober(c, 'GET', '/uptime/work')).json().trials).toEqual([]);
+    expect(later).toEqual([]);
+    expect(
+      (await results(c, [{ id: trialId, at_ms: at, ok: false, error_kind: 'timeout' }])).json(),
+    ).toEqual({ taken: 0, dropped: 1 });
+    expect((await stateOf(c, id)).state).toBe('up');
+  });
+
+  it('a failed first check is tried again 30 s later, up to down_after times; then it is down', async () => {
+    const later: { ms: number; run: () => Promise<void> }[] = [];
+    const { c, add } = await cloud(undefined, (ms, run) => later.push({ ms, run }));
+    const id = await add('down.example.org');
+    const trial = async () => {
+      const list = (await prober(c, 'GET', '/uptime/work')).json().trials as { id: string }[];
+      expect(list).toHaveLength(1);
+      return list[0]!.id;
+    };
+    const fail = (trialId: string, at: number) => ({
+      id: trialId,
+      at_ms: at,
+      ok: false,
+      error_kind: 'connect',
+      error: 'connection refused',
+    });
+    const t0 = Date.now() - 120_000;
+    // The prober's network was down: it doesn't count, and it is asked again.
+    await results(c, [fail(await trial(), t0 - 30_000)], false);
+    expect((await stateOf(c, id)).state).toBe('waiting');
+    expect(later.map((l) => l.ms)).toEqual([30_000]);
+    await later.shift()!.run();
+    await results(c, [fail(await trial(), t0)]);
+    expect((await stateOf(c, id)).state).toBe('waiting');
+    expect(later.map((l) => l.ms)).toEqual([30_000]);
+    await later.shift()!.run();
+    await results(c, [fail(await trial(), t0 + 30_000)]);
+    const down = await stateOf(c, id);
+    expect(down).toMatchObject({ state: 'down', state_error_kind: 'connect' });
+    expect(down.state_since.getTime()).toBe(t0);
+    // Down: nothing more to try; its checks go on at its place in the interval.
+    expect(later).toEqual([]);
+    // The prober's gaps belong to no org: none left for the tests after this one.
+    await c.db.deleteFrom('uptime_prober_gaps').execute();
+  });
+
+  it('no first check again once the monitor is paused or checked, nor past down_after + 1 tries', async () => {
+    const later: { ms: number; run: () => Promise<void> }[] = [];
+    const { c, call, add } = await cloud(undefined, (ms, run) => later.push({ ms, run }));
+    const trials = async () =>
+      (await prober(c, 'GET', '/uptime/work')).json().trials as { id: string }[];
+    const failed = (trialId: string, networkOk = true) =>
+      results(c, [{ id: trialId, at_ms: Date.now(), ok: false, error_kind: 'timeout' }], networkOk);
+    // Paused before the next try: none asked.
+    const a = await add('shop.example.org');
+    await failed((await trials())[0]!.id);
+    await call('POST', `/uptime/monitors/${a}/pause`);
+    await later.shift()!.run();
+    expect(await trials()).toEqual([]);
+    // Checked at its place in the interval before the next try: none asked.
+    const b = await add('api.example.org');
+    await failed((await trials())[0]!.id);
+    await results(c, [{ id: b, at_ms: Date.now(), ok: true, status: 200, total_ms: 90 }]);
+    expect((await stateOf(c, b)).state).toBe('up');
+    await later.shift()!.run();
+    expect(await trials()).toEqual([]);
+    // The prober's network down at every try: three tries for down_after 2, then none.
+    const d = await add('www.example.org');
+    for (let i = 0; i < 3; i++) {
+      const list = await trials();
+      expect(list).toHaveLength(1);
+      await failed(list[0]!.id, false);
+      if (i < 2) await later.shift()!.run();
+    }
+    expect(later).toEqual([]);
+    expect((await stateOf(c, d)).state).toBe('waiting');
+    // The prober's gaps belong to no org: none left for the tests after this one.
+    await c.db.deleteFrom('uptime_prober_gaps').execute();
+  });
+
   it('a prober that lost its own network calls nothing down, and its time counts as unchecked', async () => {
     const { c, call, add } = await cloud();
     const id = await add('shop.example.org');
@@ -377,6 +494,11 @@ describe('Uptime ingest (ADR-290)', () => {
     expect(config.statusCode).toBe(200);
     expect(config.json().modules.uptime.monitors).toEqual([
       expect.objectContaining({ id: agentId, target: 'http://api.shop.svc:8080/health' }),
+    ]);
+    // Its first check went to this collector only, as a trial (ADR-311).
+    const firstTrials = config.json().modules.uptime.trials as { id: string; target: string }[];
+    expect(firstTrials).toEqual([
+      expect.objectContaining({ target: 'http://api.shop.svc:8080/health' }),
     ]);
     const other = await c.app.inject({
       method: 'GET',

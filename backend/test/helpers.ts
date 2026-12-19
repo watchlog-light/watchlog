@@ -61,6 +61,7 @@ export async function createTestContext(
       | 'serviceReads'
       | 'fetch'
       | 'now'
+      | 'uptimeAfter'
       | 'licenseTest'
       | 'eeModules'
       | 'cimd'
