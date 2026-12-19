@@ -9287,7 +9287,8 @@
         "title": "{name} is connected.",
         "soon": "Its first numbers arrive within a minute.",
         "kubernetes": "We see {nodes} and {containers} so far.",
-        "server": "We see {servers}, {services} and {containers} so far."
+        "server": "We see {servers}, {services} and {containers} so far.",
+        "serverOnly": "We see {servers} and {services} so far."
       }
     },
     "getStarted": {

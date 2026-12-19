@@ -114,7 +114,8 @@ const seeLine = computed(() => {
   const containers = metrics.containers ?? 0;
   if (kind === 'server') {
     const units = (metrics.units ?? 0) + (metrics.processGroups ?? 0);
-    return t('activation.result.connected.server', {
+    // A server without Docker: no "0 containers".
+    return t(`activation.result.connected.${containers ? 'server' : 'serverOnly'}`, {
       servers: t('activation.count.servers', { n: nodes }, nodes),
       services: t('activation.count.services', { n: units }, units),
       containers: t('activation.count.containers', { n: containers }, containers),
