@@ -426,7 +426,8 @@ describe('the first result', () => {
           channelIds: ['c1'],
           state: 'up',
           error: null,
-          lastCheck: { at: Date.now() - 2000, ok: true, ms: 212, status: 200 },
+          // The checkers' times have fractions (ADR-305): the page rounds them.
+          lastCheck: { at: Date.now() - 2000, ok: true, ms: 212.4167, status: 200 },
           ...m,
         },
       ],
@@ -454,6 +455,43 @@ describe('the first result', () => {
     expect(wrapper.get('[data-testid="result-unsure-text"]').text()).toContain(
       "If you sign in with SSH, it's a server.",
     );
+  });
+
+  it('waiting: "Checking", and past 20 s that the first check is on its way', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockFetch({
+      'GET /api/v1/uptime/monitors': {
+        status: 200,
+        body: list({ state: 'waiting', lastCheck: null }),
+      },
+    });
+    const { wrapper } = await open(FirstResultPage, `/welcome/result?monitor=${MONITOR_ID}`);
+    expect(wrapper.get('[data-testid="result-waiting"]').text()).toContain(
+      'Checking shop.example…',
+    );
+    expect(wrapper.find('[data-testid="result-long-wait"]').exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(21_000);
+    await flushPromises();
+    expect(words(wrapper.get('[data-testid="result-long-wait"]').text())).toBe(
+      'This is taking longer than usual. The first check comes within 5 minutes at most, and this page moves on by itself.',
+    );
+  });
+
+  it('waiting after a failed first check: checking once more, not "taking longer"', async () => {
+    mockFetch({
+      'GET /api/v1/uptime/monitors': {
+        status: 200,
+        body: list({
+          state: 'waiting',
+          lastCheck: { at: Date.now() - 2000, ok: false, ms: null, status: 404 },
+        }),
+      },
+    });
+    const { wrapper } = await open(FirstResultPage, `/welcome/result?monitor=${MONITOR_ID}`);
+    expect(wrapper.get('[data-testid="result-recheck"]').text()).toBe(
+      'No answer the first time. Checking once more to be sure…',
+    );
+    expect(wrapper.find('[data-testid="result-title"]').exists()).toBe(false);
   });
 
   it('down: the cross, and "Check the address" first', async () => {
