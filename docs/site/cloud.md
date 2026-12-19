@@ -19,15 +19,23 @@ Signing up needs no card and no company details. You get an organization named a
 
 **Two-factor sign-in** (an authenticator app, TOTP, with 10 recovery codes) is optional for every account and can be turned on in Settings › Security. It is required for the Owners of an organization that pays for Pro.
 
-## The setup wizard
+## Your first minutes
 
-After signup a short wizard connects your first cluster or Server fleet. Its first choice, **A website or API**, needs no install: type an address and WatchLog starts checking it ([Uptime](uptime.md)). For a cluster or fleet:
+Creating a cluster, a fleet or a website check needs a verified email address: the code or link in the email you get after signing up. Then the welcome page asks what to watch first:
 
-1. **Choose** Kubernetes or Servers, and a name.
-2. **Install** with one command, which carries the cluster's token (it starts with `wl_ct_`, and is shown once): Helm or a `kubectl` manifest for Kubernetes, one command, a deb, an rpm or `docker run` for Servers. The `kubectl` manifest is fetched with a separate one-time install code, so the token never appears in a URL.
-3. **Watch it connect.** A checklist ticks, live, as the agents report, the first metrics arrive, eBPF starts and the service map gets its first connection. If no agent has reported after 2 minutes, the wizard shows the checks to run and the common causes, and a way to ask us for help.
+- **A website or an API** needs no install: type an address, **Check it now**, and the first check's answer shows within seconds ([Uptime](uptime.md)).
+- **A Kubernetes cluster** or **Linux servers and Docker**: **Show the command** creates the cluster or fleet with a name you can change later, and shows three steps:
+  1. **Copy the command.** It carries the cluster's token (it starts with `wl_ct_`): Helm for Kubernetes, one shell command for servers. The page links the script, or the chart, so you can read it first.
+  2. **Paste it in a terminal:** where you have `kubectl` access to the cluster, or on the server as root or with sudo.
+  3. **Watch it connect.** The page moves on by itself when the first agent reports. If nothing has connected 2 minutes after you copied the command, it lists the usual causes and a way to ask us for help.
 
-Then add an alert channel (Slack, Telegram or email) and open the dashboard. Everything after that works as in the [Community edition](install.md): the same views, [alerts](alerts.md), [probable cause](probable-cause.md), [logs](logs.md), the applications ([Redis](integrations/redis.md), [PostgreSQL](integrations/postgres.md) and the others) and [MCP](mcp.md).
+  Under the command, **Other ways** opens the full setup for the same cluster or fleet: a `kubectl` manifest without Helm (fetched with a one-time install code, so the token never appears in a URL), a deb, an rpm or `docker run`.
+
+Not at a terminal? **Email the steps** to yourself or to a teammate (a link to the install page, which needs a sign-in, never the command itself), or **Remind me tomorrow**: one email about a day later, only if nothing has connected.
+
+**Take me in, I'll set it up later** opens the app on **Get started**, first in the sidebar until its steps are done: check a website or an API, install the agent, and choose where alerts go. Without Uptime it has the last two.
+
+Everything after that works as in the [Community edition](install.md): the same views, [alerts](alerts.md), [probable cause](probable-cause.md), [logs](logs.md), the applications ([Redis](integrations/redis.md), [PostgreSQL](integrations/postgres.md) and the others) and [MCP](mcp.md).
 
 ## Plans and limits
 

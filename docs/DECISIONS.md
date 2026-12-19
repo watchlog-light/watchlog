@@ -7655,3 +7655,103 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     WatchLog can't show.
 - Consequences: no schema change and no migration (ADR-107). The route's answer changed, which
   ADR-288 allowed: it was never public. The words are in `en.json` (`vitals.story`).
+
+## ADR-311: A new Cloud account's first minutes, and the path each one takes
+
+- Date: 2026-12-19 · Status: accepted (the owner's brief "Activation: welcome flow, Get started
+  tab, admin Paths, two emails, funnel events" and its designs, 2026-12-19). Amends ADR-179 (the
+  funnel and the lifecycle emails).
+- Context: of about nine real Cloud accounts, one or two reached a first result, nobody had
+  copied an install command since 6 December, and no event said where people stopped. The first
+  minutes were a wizard that asked for a kind and a name before showing anything.
+- Decision:
+  - **The first minutes (Cloud).** After the address is verified, an organisation that watches
+    nothing (no cluster or fleet that ever reported, no monitor) lands on `/welcome`: "A website
+    or an API" (an address and "Check it now", only where Uptime is on), "A Kubernetes cluster"
+    and "Linux servers and Docker" ("Show the command", "Email it to a teammate"), "Take me in"
+    and the live demo. "Show the command" creates the cluster or fleet with a name from the
+    organisation's slug (no form) through `POST /clusters`, and opens `/welcome/install`: three
+    numbered steps (copy, paste, watch it connect) that tick as they happen, the amber box after
+    2 minutes with a copied command and nothing connected, and "Not at a terminal right now?"
+    (email the steps, remind me tomorrow). The first result, `/welcome/result`, says the first
+    check's answer (or that the agent connected and what it sees) and offers the other kinds.
+    Inside the app, **Get started** (`/get-started`, first in the sidebar with "n of 3", or "n of
+    2" without Uptime) lists the three steps until all are done, and is the landing page until
+    one of the first two is. No route was renamed; the old wizard stays at `/onboarding`.
+  - **A verified address first (Cloud).** Creating a cluster, a fleet or a monitor answers 403
+    `email-unverified` until the address is verified: `POST /clusters` had no check, which is
+    how one fleet was made without one. The pages ask for the code in place instead of calling.
+    Self-hosted accounts are never asked.
+  - **Events, first-party only.** In `funnel_events` (our database, the organisation and the
+    user, a time and a few named properties): signed up (`signup_completed`), email verified,
+    `welcome_seen`, `start_picked` (website, kubernetes, servers, later, demo),
+    `monitor_created`, `first_check_result` (up, slow or down), `install_page_seen` (kind),
+    install command copied, `script_link_opened`, `steps_emailed` (kind, to self or other),
+    `reminder_requested`, `not_connected_shown`, agent connected (`agent_first_heartbeat`),
+    `get_started_seen`, alert destination added (`alert_channel_connected`), `returned` (a
+    signed-in visit on a later UTC day than the sign-up, once a day), `email_sent` and
+    `email_link_followed` (which email). The server records what reaches it already; the page
+    sends the rest through the existing `POST /api/v1/funnel` allow-list. **Never stored in an
+    event:** the address being checked, a command, a token, a recipient's address or an IP
+    address. No third-party script, no new cookie, nothing on status pages or measurement
+    reports; nothing during a staff support session.
+  - **Where a sign-up came from,** in `users.signup_source` with how the account was made: the
+    referring page's host and path (never its query string, fragment, port or credentials), the
+    site page the button was on, and `utm_source`. The sign-up page reads them from its own
+    address (`ref`, `page`, `utm_source`, which the marketing site's script adds to its "Start
+    free" links when the page loads) and `document.referrer`; nothing is stored in the browser.
+  - **Emails without tracking.** No pixel. Our emails' links carry `?from=<marker>`
+    (`welcome-email`, `nothing-yet-email`, `reminder-email`, `steps-email`); a signed-in page
+    that opens with one records `email_link_followed`. Signed out, the link goes through sign-in
+    and lands on its page.
+  - **Two getting-started emails** replace the welcome and "Need help installing?": "Welcome to
+    WatchLog. The one-minute start." right after the address is verified, and "You haven't added
+    anything yet" about a day later only while nothing is watched, the last email about getting
+    started. Without Uptime, they leave the website part out. The only other one is the reminder
+    a person asks for on the install page, sent about 24 hours later only if that cluster never
+    connected. The first alert explained, the day-3 tips and near the Free limit stay: they
+    follow data, not the start.
+  - **Emailing the steps.** The email holds the three steps and a link to the install page
+    (sign-in required), **never the command**: the install token (`wl_ct_`) can do more than
+    send this cluster's data. It also reads the cluster's integrations configuration (with the
+    integrations' passwords), its log requests, process rules, own-metrics targets and Uptime
+    work. Signed-in, verified users only; 5 a day per organisation and one a day per recipient,
+    the recipient kept only as an HMAC of the address with the server's key. The email names who
+    asked for it and says the recipient won't hear from us again.
+  - **Retention.** Funnel events and the onboarding emails' rows are deleted after 180 days, by a
+    daily task in the alert worker (batches of 5,000). `day7_active` is now recorded only for a
+    cluster whose first heartbeat is 7 to 30 days old, so a deleted event isn't recorded again
+    for an old cluster.
+  - **Admin › Paths,** in the Cloud admin panel through the internal admin API (staff only, the
+    same checks as its other routes): five counters for the period (signed up, verified email,
+    picked a start, first result, came back), each account with its source, how far it got,
+    "Stopped at" as a sentence from its events, last seen and emails; one account's timeline with
+    times, the emails sent and "Write to them" (a mailto: nothing is sent from the panel). Test
+    accounts (`users.test_account`, set from the panel) and accounts with a throwaway address
+    (`users.disposable`, set at sign-up from `assets/disposable-domains.txt`, a maintained list
+    refreshed by `scripts/refresh-disposable-domains.sh`; a flag only, it never refuses a
+    sign-up) are hidden unless shown. Accounts from before this release show "No path recorded".
+    A stay is told only when it is known: a session's last-seen time is refreshed once an hour.
+  - **A Free organisation makes no refused call:** the sidebar no longer asks Free for the Vitals
+    summary (`overview/all`, Pro), so a fresh Free account sees no 403.
+  - **Built differently from the designs, by choice:**
+    - "What it does there" says what the installer really does: Linux installs two services (the
+      agent and the integrations collector) and adds the `watchlog` user to the `docker` group;
+      `--uninstall` removes them. Kubernetes reads with get, list and watch only and never reads
+      Secrets; `helm uninstall` removes it. "Read the script" links the Linux script; on
+      Kubernetes "Read the chart".
+    - On Free, "Continue to WatchLog" after an agent connects opens Overview, as Vitals is Pro.
+    - The alerts step says whether email is already on ("Email to … is already on. Add Slack,
+      Telegram or a webhook.") or nothing sends alerts yet.
+    - The getting-started emails keep their one-click unsubscribe link.
+- Rejected:
+  - Putting the command in the emailed steps: the token reads integration passwords.
+  - A third-party analytics service, or a cookie to carry the referrer from the site.
+  - Refusing throwaway-address sign-ups from the long list: the short list in `checks.ts` still
+    refuses; the long one only flags.
+- Consequences: migration `1799200000000_activation` adds `users.disposable`,
+  `users.test_account`, the `nothing_yet` lifecycle kind and the `onboarding_emails` table (all
+  nullable or defaulted, ADR-107). New routes: `GET /onboarding/start`,
+  `POST /onboarding/email-steps`, `POST /onboarding/remind` and the internal admin API's
+  `GET /internal/admin/paths`, `GET /internal/admin/paths/:id` and
+  `POST /internal/admin/paths/:id/test-account`. Community has none of it.
