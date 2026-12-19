@@ -611,9 +611,11 @@ describe('Vitals: How it spread (the replay, 1.17.0)', () => {
     expect(w.findAll('[data-testid="vitals-story-reached-item"]')).toHaveLength(0);
     // The card keeps its place, unseen and out of reach; the legend too.
     const card = w.get('[data-testid="vitals-card"]').element.parentElement!;
-    expect(card.classList.contains('invisible')).toBe(true);
+    expect(card.classList.contains('opacity-0')).toBe(true);
     expect(card.hasAttribute('inert')).toBe(true);
-    expect(w.get('[data-testid="vitals-legend"]').classes()).toContain('invisible');
+    expect(card.getAttribute('aria-hidden')).toBe('true');
+    expect(w.get('[data-testid="vitals-legend"]').classes()).toContain('opacity-0');
+    expect(w.get('[data-testid="vitals-legend"]').attributes('aria-hidden')).toBe('true');
     // On the map: where it started, as it changed; what it will reach, dim; the rest dimmer.
     expect(mark(w, 1).attributes('data-state')).toBe('changed');
     expect(mark(w, 1).get('[data-testid="vitals-story-tag"]').text()).toBe('Changed');
@@ -669,7 +671,7 @@ describe('Vitals: How it spread (the replay, 1.17.0)', () => {
     expect(w.find('[data-testid="vitals-story"]').exists()).toBe(false);
     expect(w.find('[data-testid="vitals-replay-pill"]').exists()).toBe(false);
     expect(
-      w.get('[data-testid="vitals-card"]').element.parentElement!.classList.contains('invisible'),
+      w.get('[data-testid="vitals-card"]').element.parentElement!.classList.contains('opacity-0'),
     ).toBe(false);
     expect(plugins.router.currentRoute.value.query.replay).toBeUndefined();
   });
