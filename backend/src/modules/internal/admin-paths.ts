@@ -267,13 +267,9 @@ export function pathOf(
     if (start === 'demo') return 'Went to the live demo';
     if (installSeen || clusterMade || start === 'kubernetes' || start === 'servers') {
       if (!installSeen && !clusterMade) return 'Picked a start, never saw the command';
-      if (!copied) {
-        const left =
-          installSeen && a.lastSeenAt ? a.lastSeenAt.getTime() - installSeen.ts.getTime() : null;
-        return left !== null && left < 60_000
-          ? `Left on the install page in ${duration(left)}`
-          : "Didn't copy the command";
-      }
+      // How long the page stayed open isn't known (a session's last-seen time is refreshed
+      // once an hour): no duration is claimed.
+      if (!copied) return "Didn't copy the command";
       if (has(events, 'reminder_requested')) return 'Asked for a reminder, nothing connected';
       if (has(events, 'steps_emailed', ['to', 'other'])) {
         return 'Emailed the steps to someone, nothing connected';
@@ -286,10 +282,12 @@ export function pathOf(
     if (start === 'later') return 'Chose to set it up later';
     const seen = first(events, 'welcome_seen') ?? first(events, 'get_started_seen');
     if (seen) {
-      const stayed = a.lastSeenAt ? a.lastSeenAt.getTime() - seen.ts.getTime() : 0;
-      return stayed < 90_000
-        ? 'Looked around for a minute, picked nothing'
-        : `Looked around for ${duration(stayed)}, picked nothing`;
+      // A stay is only told when it is known: the last time the person was there (the
+      // session's coarse last-seen, or a later step of their own) well after the page.
+      const stayed = lastHere(a, events) - seen.ts.getTime();
+      return stayed > 90_000
+        ? `Looked around for ${duration(stayed)}, picked nothing`
+        : 'Looked around, picked nothing';
     }
     if (!recorded) return 'No path recorded';
     return 'Never saw onboarding';
@@ -328,6 +326,24 @@ const MARKER_LABEL: Record<string, string> = {
 type Entry = Static<typeof TimelineEntry>;
 
 /** The account's timeline: its events with times, and the emails sent. */
+/** Steps that happen without the person there: never their "Left". */
+const SYSTEM_STEPS = new Set([
+  'first_check_result',
+  'agent_first_heartbeat',
+  'first_metrics_received',
+  'first_alert_sent',
+  'email_sent',
+  'mcp_first_call',
+]);
+
+/** When the person was last there: the session's last-seen time or their own last step. */
+function lastHere(a: Pick<PathAccount, 'lastSeenAt'>, events: PathEvent[]): number {
+  const own = events
+    .filter((e) => !SYSTEM_STEPS.has(e.name))
+    .reduce((m, e) => Math.max(m, e.ts.getTime()), 0);
+  return Math.max(a.lastSeenAt?.getTime() ?? 0, own);
+}
+
 export function timelineOf(
   a: PathAccount,
   events: PathEvent[],
@@ -439,7 +455,11 @@ export function timelineOf(
         break;
     }
   }
-  if (a.lastSeenAt && !path.cameBack) add(a.lastSeenAt, 'Left', null, 'plain');
+  // Left: when the person was last there. A session's last-seen time is only refreshed now and
+  // then, so their own last step can be later: whichever is last (never a system step such as
+  // a check's result or an agent connecting, which happen without them).
+  const leftAt = lastHere(a, events);
+  if (leftAt && !path.cameBack) add(new Date(leftAt), 'Left', null, 'plain');
   for (const m of emails) add(m.at, `Email sent: ${m.label}`, null, 'plain');
   out.sort((x, y) => x.t - y.t);
   if (!path.cameBack)
