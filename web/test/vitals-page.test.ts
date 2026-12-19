@@ -593,7 +593,7 @@ describe('Vitals: How it spread (the replay, 1.17.0)', () => {
     const pill = w.get('[data-testid="vitals-replay-pill"]');
     expect(pill.get('[data-testid="vitals-replay-subject"]').text()).toBe(ORIGIN.name);
     expect(pill.get('[data-testid="vitals-replay-span"]').text()).toMatch(
-      /^· \d\d:\d\d(?: [AP]M)? to now$/,
+      /^\d\d:\d\d(?: [AP]M)? to now$/,
     );
     // The header's controls keep their place, unseen.
     expect(w.get('[data-testid="vitals-view"]').classes()).toContain('invisible');

@@ -230,6 +230,16 @@ for (const scheme of ['dark', 'light'] as const)
             `${origin} got a new version`,
           );
           await expect(page.getByTestId('vitals-replay-subject')).toHaveText(origin);
+          // On a phone the times go under the subject, which keeps its line: "orders.service"
+          // was cut to "o…" beside them.
+          const subject = page.getByTestId('vitals-replay-subject');
+          if (width < 640) {
+            const s = (await subject.boundingBox())!;
+            const t = (await page.getByTestId('vitals-replay-span').boundingBox())!;
+            expect(t.y).toBeGreaterThanOrEqual(s.y + s.height - 1);
+          }
+          if (origin.length <= 14)
+            expect(await subject.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
           await page.keyboard.press('ArrowRight');
           await expect(page.getByTestId('vitals-story-title')).toHaveText(story.things[0]!.title);
           if (story.things[1]) {
