@@ -1200,6 +1200,7 @@
       "noMessages": "No messages were sent: no channel was set for this rule, or the alert was silenced.",
       "history": "Earlier episodes",
       "openObject": "Open {name}",
+      "spread": "How it spread",
       "gap": "Alerting was not running {from}–{to}",
       "gapOpen": "Alerting has not been running since {from}",
       "ago": "{d} ago",
@@ -8509,8 +8510,7 @@
     "legend": {
       "critical": "critical",
       "warning": "warning",
-      "healthy": "healthy",
-      "quiet": "no alert then"
+      "healthy": "healthy"
     },
     "card": {
       "label": "The selected problem",
@@ -8598,37 +8598,88 @@
       "everything": "Show everything",
       "refresh": "The map checks again every minute."
     },
-    "replay": {
-      "play": "Play the last 24 hours",
-      "pause": "Pause",
-      "now": "Back to now",
-      "nowShort": "Now",
-      "hoursAgo": "{n} h ago",
-      "handle": "The moment the map shows, in the last 24 hours",
-      "valueNow": "Now: the live map",
-      "value": "{time}: no problem open | {time}: 1 problem open | {time}: {n} problems open",
-      "at": "{time}: no problem open | {time}: 1 problem open | {time}: {n} problems open",
-      "summary": "No alert in the last 24 hours. | 1 alert in the last 24 hours: drag the handle or play it to see the map as it was. | {n} alerts in the last 24 hours: drag the handle or play it to see the map as it was.",
-      "loading": "Loading the last 24 hours…",
-      "error": "The last 24 hours could not be loaded.",
-      "empty": "No alert fired in the last 24 hours: there is nothing to replay.",
-      "truncated": "Only the newest 1,000 alerts of the 24 hours are in the replay.",
-      "note": "The replay shows what alerts recorded. A problem found without an alert (a pod's state, a disk filling) has no past here, and the counts are today's, so they are hidden.",
-      "problems": "no problem then | 1 problem then | {n} problems then",
-      "quiet": "no alert open",
-      "thingLabel": "{name}, {status} then: {problem}. Show its alerts",
-      "yesterday": "Yesterday {time}",
-      "card": {
-        "label": "The map at the moment shown",
-        "quiet": "No alert was open then.",
-        "none": "Nothing had a problem then. | 1 problem was open then: select its circle to see its alerts. | {n} problems were open then: select a circle to see its alerts.",
-        "span": "{from} to {to}",
-        "still": "{from}, still open",
-        "alert": "Open the alert",
-        "more": "Also in the last 24 hours",
-        "openShort": "Open",
-        "openLabel": "Open the alert: {title}",
-        "andMore": "and 1 more alert | and {n} more alerts"
+    "story": {
+      "spread": "How it spread",
+      "gone": "This problem's story can't be shown: it is no longer stored.",
+      "failed": "How this problem spread could not be loaded.",
+      "pill": {
+        "of": "Replay of",
+        "toNow": "· {from} to now",
+        "toThen": "· {from} to {to}",
+        "now": "now",
+        "back": "Back to live",
+        "label": "Replay of {name}, {from} to {to}"
+      },
+      "box": {
+        "label": "How this problem spread, step by step",
+        "play": "Play",
+        "pause": "Pause",
+        "prev": "Previous step",
+        "next": "Next step",
+        "step": "Step {n} of {m} · {time}",
+        "now": "now",
+        "mark": "{time}: {title}"
+      },
+      "reached": {
+        "title": "This problem reached",
+        "footer": "Other open problems are dimmed: nothing links them to this one.",
+        "line": "Reached {n}: {names}",
+        "none": "Nothing reached yet"
+      },
+      "kind": {
+        "change": "Change",
+        "started": "Started here",
+        "reached": "Reached",
+        "now": "Still open",
+        "resolved": "Resolved"
+      },
+      "tag": {
+        "change": "Changed",
+        "started": "Started here"
+      },
+      "change": {
+        "version": "{name} got a new version",
+        "rollout": "{name} rolled out a new revision",
+        "compose": "{name}'s Compose service changed",
+        "recreate": "{name} was recreated",
+        "scale": "{name} was scaled from {from} to {to}",
+        "unit": "{name}'s unit file changed",
+        "restart": "{name} was restarted",
+        "changed": "{name} changed",
+        "whyCause": "{fact}, {before} before the first alert. The first thing that moved.",
+        "why": "The last change to it before the problem started, at {time}: {before} before the first alert."
+      },
+      "started": {
+        "likely": "Probable cause: {headline}. Open the problem for the evidence.",
+        "possible": "Possible cause: {headline}.",
+        "none": "{headline}.",
+        "plain": "The first alert of this problem."
+      },
+      "link": {
+        "calls": "Linked because {caller} calls {callee} (service map)",
+        "callsRate": "Linked because {caller} calls {callee} (service map, {perMin} calls a minute)",
+        "failed": "{pct}% of those calls failed.",
+        "routes": "Linked because {proxy} routes {host} to {target}.",
+        "inside": "Linked because the process group {group} runs inside {unit}.",
+        "sameHost_server": "Linked because it runs on the same server, {host}.",
+        "sameHost_node": "Linked because it runs on the same node, {host}.",
+        "runsOn_server": "Linked because {thing} runs on the server {host}.",
+        "runsOn_node": "Linked because {thing} runs on the node {host}."
+      },
+      "end": {
+        "alone": "Nothing else was affected",
+        "alone_now": "Open for {d}, still open. Open the problem for the evidence.",
+        "alone_resolved": "Resolved after {d}.",
+        "open": "1 thing affected for {d}, still open | {n} things affected for {d}, still open",
+        "clears": "Fixing {name} should clear the others. Open the problem for the evidence.",
+        "evidence": "Each step says what links it. Open the problem for the evidence.",
+        "resolved": "Resolved after {d}",
+        "resolvedWhy": "1 thing was affected. | {n} things were affected."
+      },
+      "duration": {
+        "seconds": "1 second | {n} seconds",
+        "minutes": "1 minute | {n} minutes",
+        "hours": "1 hour | {n} hours"
       }
     },
     "dot": {

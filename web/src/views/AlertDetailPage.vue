@@ -7,6 +7,7 @@ import {
   CircleCheck,
   CircleDot,
   CirclePause,
+  RotateCcw,
   Send,
   UserRound,
 } from '@lucide/vue';
@@ -50,6 +51,7 @@ import { formatDateTime, formatWhen } from '@/lib/format';
 import { RANGE_SECONDS, since } from '@/lib/time';
 import type { Tone } from '@/lib/kube';
 import { type QuietAlert, recordOpened } from '@/lib/quiet-alerts';
+import { useAllClustersStore } from '@/stores/allClusters';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 
@@ -93,6 +95,16 @@ const causeTarget = computed(() => {
   if (a.cluster.id) return { clusterId: a.cluster.id, subject: `alert:${a.id}` };
   const w = monitorWhy.value;
   return w ? { clusterId: w.clusterId, subject: w.subject } : null;
+});
+/**
+ * "How it spread" (1.17.0, ADR-310): Vitals in replay for the problem this alert belongs to, with
+ * the same address scheme as ?problem=. Pro (Vitals' own gate); an alert that fired.
+ */
+const allClusters = useAllClustersStore();
+const spreadLink = computed(() => {
+  const a = page.data.value?.alert;
+  if (!a?.cluster.id || !a.firedAt || allClusters.access !== 'pro') return null;
+  return { name: 'all-clusters', query: { replay: `${a.cluster.id}:alert:${a.id}` } };
 });
 const notFound = computed(
   () => page.error.value instanceof ApiError && page.error.value.status === 404,
@@ -280,6 +292,14 @@ onMounted(() => {
             >
               {{ $t('alerts.detail.openObject', { name: alertTargetName(page.data.value.alert) }) }}
               <ArrowUpRight class="size-3.5" aria-hidden="true" />
+            </RouterLink>
+            <RouterLink
+              v-if="spreadLink"
+              :to="spreadLink"
+              class="inline-flex items-center gap-1 text-13 text-text-muted hover:text-text hover:underline max-lg:min-h-11"
+              data-testid="alert-spread"
+            >
+              <RotateCcw class="size-3.5" aria-hidden="true" />{{ $t('alerts.detail.spread') }}
             </RouterLink>
           </div>
           <p

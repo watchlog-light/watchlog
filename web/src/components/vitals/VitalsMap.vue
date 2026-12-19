@@ -2,7 +2,6 @@
 <script setup lang="ts">
 import {
   Box,
-  Check,
   CircleCheck,
   Clock,
   Cog,
@@ -41,7 +40,6 @@ import { CHAIN_ICON } from '@/components/causes/causeIcons';
 import { subjectLink, type RowKey, type Subject } from '@/lib/all-clusters-board';
 import { stepIcon } from '@/lib/cause-chain';
 import { isStart, startSubject, type CauseStart } from '@/lib/vitals-cause';
-import { cellStatusAt, REPLAY_PREFIX, type ReplayFrame } from '@/lib/vitals-replay';
 import { cachedFacts, factsSummary, loadFacts } from '@/lib/vitals-facts';
 import {
   becauseLine,
@@ -66,6 +64,13 @@ import {
   type Thing,
   type VitalsLayout,
 } from '@/lib/vitals-layout';
+import {
+  reachedAt,
+  spreadPath,
+  storyMarks,
+  type StoryMark,
+  type VitalsStory,
+} from '@/lib/vitals-story';
 
 // Vitals' map (1.14.0, the design cell-map): a root for everything the org runs, one cell per
 // cluster or fleet, each thing that has a problem as a named circle and the healthy ones as
@@ -83,9 +88,12 @@ import {
 // healthy thing gets the page's "Healthy" card. Each dot is a healthy thing the backend names;
 // the last one, "N more healthy", opens Everything on its category. Each cell breathes, beats
 // once when fresh data comes in, and goes still and dim when its agents stop reporting.
-// The replay (step 3) gives it the day's data, laid out once, and a frame: each named thing's
-// state at the moment shown (a thing with no alert open then is quiet), each cell's words and
-// tone then. The count badges are today's, so they are not drawn then.
+// The replay (1.17.0, ADR-310) gives it one problem's story at a step: nothing is laid out or
+// moved again. Only colours and opacity change (what the story doesn't reach dims), its numbered
+// rings, its label over where it started and its dashed spread curves are drawn over the map, the
+// card keeps its place unseen and the step box and "This problem reached" sit over the bottom
+// band, which the live map keeps clear on a tall panel (on a short one a part of the map may be
+// under them, as under the card: dragging it is the only move, and it is the user's).
 // 1.15.3: a problem selected from anywhere but a click on it (Next problem, the card's first
 // load, ?problem= in the address, Back) brings the map there in half a second, eased: its node
 // in the middle of the largest free part of the panel, the node, its label, its category and its
@@ -101,10 +109,10 @@ const props = defineProps<{
   everything?: boolean;
   /** The example under the upgrade card: drawn, never moved or opened. */
   example?: boolean;
-  /** The replay's moment: what each named thing and cell was then. */
-  frame?: ReplayFrame | null;
-  /** The cells' order, by id: the replay keeps today's, so they stay where they were. */
-  order?: string[];
+  /** The replay (1.17.0): a problem's story and the step shown. */
+  story?: { data: VitalsStory; step: number } | null;
+  /** The replay can be shown (Pro): on a tall panel the map keeps its bottom band clear. */
+  band?: boolean;
   /** The healthy thing selected (its subjectKey): the page's card shows it. */
   chosen?: string | null;
   /** The panel is in full screen: the map fills it, whatever its height. */
@@ -147,12 +155,6 @@ const hostsText = computed(() => {
 const problemsText = computed(() =>
   t('vitals.root.problems', { n: props.data.totals.problems }, props.data.totals.problems),
 );
-/** The problems open now, or at the replay's moment (the layout keeps room for the day's). */
-const problemsShown = computed(() =>
-  props.frame
-    ? t('vitals.replay.problems', { n: props.frame.open }, props.frame.open)
-    : problemsText.value,
-);
 /** No agent of it reports (or none ever did): its membrane stops breathing and dims. */
 const silent = (c: AllClustersRow) =>
   c.status === 'waiting' || (c.reporting.total > 0 && c.reporting.live === 0);
@@ -187,32 +189,98 @@ const layout = computed(() =>
       category: (name) => t(`allClusters.board.rows.${name}`),
       more: (n) => t('vitals.thing.more', { n }),
     },
-    { everything: props.everything, order: props.order },
+    { everything: props.everything },
   ),
 );
 const clusterOf = (id: string) => props.data.clusters.find((c) => c.id === id)!;
 
-// --- The replay's moment ------------------------------------------------------------------------
-type Shown = Thing['status'] | 'quiet';
-/** A named thing's state as shown: in the replay, its alerts' at that moment. */
-const statusOf = (th: Thing): Shown =>
-  !props.frame || !th.problemId?.startsWith(REPLAY_PREFIX)
-    ? th.status
-    : (props.frame.status[th.problemId] ?? 'quiet');
-/** A cell's state as shown. */
-const cellStatus = (c: Cell): AllClustersRow['status'] =>
-  props.frame ? cellStatusAt(c, props.frame.cells[c.id]) : c.status;
-/** The words under a nucleus as shown. */
-function subText(c: Cell): string | null {
-  if (!props.frame) return c.sub?.text ?? null;
-  const problems = props.frame.cells[c.id] ?? { critical: 0, warning: 0 };
-  return cellSub({ ...clusterOf(c.id), status: cellStatus(c), problems });
-}
-const rootSubText = computed(() =>
-  props.frame
-    ? `${placesText.value} · ${hostsText.value} · ${problemsShown.value}`
-    : layout.value.root.sub.text,
+const statusOf = (th: Thing): Thing['status'] => th.status;
+const cellStatus = (c: Cell): AllClustersRow['status'] => c.status;
+const subText = (c: Cell): string | null => c.sub?.text ?? null;
+const rootSubText = computed(() => layout.value.root.sub.text);
+
+// --- The replay: one problem's story at a step (1.17.0) ----------------------------------------
+/** The step box's height: the replay's two boxes take a band of it at the bottom. */
+const BAND_H = 176;
+/**
+ * From this panel height the live map keeps that band clear, so the replay hides nothing of what
+ * the map shows and still moves nothing; under it (a laptop's short panel) the map keeps its
+ * readable size and the boxes may lie over its bottom, as the card does.
+ */
+const BAND_MIN_H = 560;
+/** Each numbered thing the map draws, where it is. */
+const marks = computed<StoryMark[]>(() =>
+  props.story ? storyMarks(props.story.data, layout.value, props.data.problems) : [],
 );
+const markOf = computed(() => new Map(marks.value.map((m) => [m.key, m] as const)));
+const storyCell = computed(() => props.story?.data.cluster.id ?? null);
+type MarkState = 'changed' | 'reached' | 'next';
+/**
+ * A numbered thing at the step shown: where it started, as it changed (before its alert); reached
+ * (red); or not reached yet (dim, its number grey).
+ */
+function markState(n: number): MarkState {
+  const st = props.story!;
+  const at = reachedAt(st.data).get(n) ?? Infinity;
+  if (st.step >= at) return 'reached';
+  return n === 1 ? 'changed' : 'next';
+}
+/** How opaque a thing or dot of the map is in the replay: 1 live and for what the story shows. */
+function dimOf(cellId: string, key: string | null): number {
+  if (!props.story) return 1;
+  const m = key ? markOf.value.get(`${cellId}|${key}`) : undefined;
+  if (!m) return 0.28;
+  return markState(m.n) === 'next' ? 0.35 : 1;
+}
+const cellDim = (c: Cell) => (props.story && c.id !== storyCell.value ? 0.3 : 1);
+const MARK_RING: Record<MarkState, string> = {
+  reached: 'stroke-critical',
+  changed: 'stroke-text',
+  next: 'stroke-border-strong',
+};
+const MARK_TEXT: Record<MarkState, string> = {
+  reached: 'fill-critical-text',
+  changed: 'fill-text',
+  next: 'fill-text-muted',
+};
+/** The rings, their numbers and the label over where it started, at the step shown. */
+const markViews = computed(() => {
+  const st = props.story;
+  if (!st) return [];
+  const cur = st.data.steps[st.step]!;
+  const at = reachedAt(st.data);
+  return marks.value.map((m) => {
+    const state = markState(m.n);
+    const r = Math.max(m.circle.r, 10);
+    const tag =
+      m.n === 1 && (cur.kind === 'change' || cur.kind === 'started')
+        ? t(`vitals.story.tag.${cur.kind}`)
+        : null;
+    return {
+      ...m,
+      r,
+      state,
+      // Where it started pulses on its own step; each thing it reached, from its step on.
+      pulse: state === 'reached' && (m.n !== 1 || at.get(1) === st.step),
+      opacity: state === 'next' ? 0.35 : 1,
+      tag,
+      tagW: tag ? tag.length * 7.4 + 12 : 0,
+    };
+  });
+});
+/** The dashed spread curves: dim until their step, then red, their dashes moving. */
+const spreadEdges = computed(() => {
+  const st = props.story;
+  if (!st) return [];
+  const byN = new Map(marks.value.map((m) => [m.n, m] as const));
+  return st.data.steps.flatMap((s, i) => {
+    const l = s.link;
+    const a = l ? byN.get(l.to) : undefined;
+    const b = l ? byN.get(l.from) : undefined;
+    if (!l || !a || !b) return [];
+    return [{ key: `${l.to}-${l.from}-${i}`, d: spreadPath(a.circle, b.circle), on: st.step >= i }];
+  });
+});
 
 // --- Size, zoom and pan ---------------------------------------------------------------------
 const wrap = ref<HTMLDivElement | null>(null);
@@ -367,7 +435,6 @@ const lastSeen = new Map<string, string>();
 watch(
   () => props.data.clusters.map((c) => `${c.id}@${c.reporting.lastSeen ?? ''}`).join(','),
   () => {
-    if (props.frame) return;
     const next = { ...beats.value };
     for (const c of props.data.clusters) {
       const at = c.reporting.lastSeen;
@@ -438,6 +505,8 @@ function covers(): LayoutBox[] {
   const out: LayoutBox[] = [];
   const c = room.value;
   if (cardOver.value && c.h) out.push({ x: 16, y: h - 16 - c.h, w: c.w, h: c.h });
+  if (props.band && cardOver.value && !props.example && h >= BAND_MIN_H)
+    out.push({ x: 16, y: h - 16 - BAND_H, w: w - 32, h: BAND_H });
   const z = zoomSize.value;
   if (!props.example && z.w) out.push({ x: w - 12 - z.w, y: 12, w: z.w, h: z.h });
   const g = legendSize.value;
@@ -799,30 +868,7 @@ onMounted(() => {
     settle();
     travel();
   } else settle();
-  observer = new ResizeObserver(() => {
-    // A banner above the page (the demo's) moves the map's top: the panel follows.
-    measureFill();
-    // In full screen the panel gives the map its height.
-    const fh = props.full ? (wrap.value?.clientHeight ?? 0) : 0;
-    const tall = props.full && !!fh && Math.abs(fh - fullH.value) > 1;
-    if (tall) fullH.value = fh;
-    const w = wrap.value?.clientWidth ?? 0;
-    const cw = cardEl.value?.offsetWidth ?? 0;
-    const ch = cardEl.value?.offsetHeight ?? 0;
-    const wide = !!w && Math.abs(w - width.value) > 1;
-    if (cw !== card.value.w || ch !== card.value.h) card.value = { w: cw, h: ch };
-    // A new width starts over; otherwise the room only grows with a taller card.
-    const least = window.innerHeight < SHORT ? CARD_ROOM_SHORT : CARD_ROOM;
-    const cardH = ch ? Math.max(ch, least) : 0;
-    const keep = wide || cw !== room.value.w ? cardH : Math.max(room.value.h, cardH);
-    const grown = keep !== room.value.h || cw !== room.value.w;
-    if (grown) room.value = { w: cw, h: keep };
-    const pinned = measurePinned();
-    if (wide || grown || pinned || tall) {
-      if (w) width.value = w;
-      void nextTick(() => (resized ? resized() : settle()));
-    }
-  });
+  observer = new ResizeObserver(measure);
   if (wrap.value) observer.observe(wrap.value);
   observer.observe(document.body);
   watch(
@@ -836,6 +882,40 @@ onMounted(() => {
     { immediate: true },
   );
 });
+/** What a new size changes: the panel's height, the card's room, what is pinned over the map. */
+function measure() {
+  // A banner above the page (the demo's) moves the map's top: the panel follows.
+  measureFill();
+  // In full screen the panel gives the map its height.
+  const fh = props.full ? (wrap.value?.clientHeight ?? 0) : 0;
+  const tall = props.full && !!fh && Math.abs(fh - fullH.value) > 1;
+  if (tall) fullH.value = fh;
+  const w = wrap.value?.clientWidth ?? 0;
+  const wide = !!w && Math.abs(w - width.value) > 1;
+  // In the replay nothing moves: the card's room stays as it was (only a new size counts).
+  if (props.story && !wide && !tall) return;
+  const cw = cardEl.value?.offsetWidth ?? 0;
+  const ch = cardEl.value?.offsetHeight ?? 0;
+  if (cw !== card.value.w || ch !== card.value.h) card.value = { w: cw, h: ch };
+  // A new width starts over; otherwise the room only grows with a taller card.
+  const least = window.innerHeight < SHORT ? CARD_ROOM_SHORT : CARD_ROOM;
+  const cardH = ch ? Math.max(ch, least) : 0;
+  const keep = wide || cw !== room.value.w ? cardH : Math.max(room.value.h, cardH);
+  const grown = keep !== room.value.h || cw !== room.value.w;
+  if (grown) room.value = { w: cw, h: keep };
+  const pinned = measurePinned();
+  if (wide || grown || pinned || tall) {
+    if (w) width.value = w;
+    void nextTick(() => (resized ? resized() : settle()));
+  }
+}
+// Out of the replay: what changed under it, if anything, is measured once.
+watch(
+  () => !!props.story,
+  (on) => {
+    if (!on) void nextTick(measure);
+  },
+);
 onBeforeUnmount(() => {
   reducedQuery?.removeEventListener?.('change', onStill);
   document.removeEventListener('visibilitychange', onVisibility);
@@ -965,7 +1045,7 @@ watch(
     void nextTick(() => {
       const byClick = !!key && key === clicked;
       clicked = null;
-      if (key && key !== was && !byClick && !props.frame && !props.chosen && focusView()) {
+      if (key && key !== was && !byClick && !props.story && !props.chosen && focusView()) {
         travel();
         return;
       }
@@ -1028,14 +1108,15 @@ function onFocusOut(e: FocusEvent) {
 
 // --- Clicks: a problem selects itself, a healthy thing gets the "Healthy" card --------------------
 function selectThing(th: Thing) {
-  if (props.example) return;
+  // The replay is a picture of the story: nothing on it selects.
+  if (props.example || props.story) return;
   if (th.problemId) {
     clicked = th.problemId;
     emit('select', th.problemId);
   } else if (th.status === 'healthy' && th.subject) emit('pick', th.subject);
 }
 function pickDot(c: Cell, k: Category, d: Dot) {
-  if (props.example) return;
+  if (props.example || props.story) return;
   if (d.subject) emit('pick', d.subject);
   else if (!props.everything) {
     focusAsked = { cell: c.id, key: k.key };
@@ -1050,7 +1131,7 @@ interface TipView {
   at: { x: number; y: number };
   name: string;
   mono: boolean;
-  status: 'critical' | 'warning' | 'healthy' | 'quiet' | null;
+  status: 'critical' | 'warning' | 'healthy' | null;
   what: string;
   line: string | null;
   hint: string;
@@ -1062,8 +1143,7 @@ let tipTimer: ReturnType<typeof setTimeout> | null = null;
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined ? t(key, values ?? {}) : t(key, values ?? {}, plural);
 const kindTitle = (kind: string) => t(`vitals.thingCard.kindTitle.${kind}`);
-const statusWord = (s: string) =>
-  s === 'quiet' ? t('vitals.replay.quiet') : t(`allClusters.status.${s}`);
+const statusWord = (s: string) => t(`allClusters.status.${s}`);
 /** The tooltip's words for a data-tip id: what it is, from the layout. */
 function tipFor(id: string): Omit<TipView, 'id' | 'at'> | null {
   const [what, a, b, c] = id.split('|');
@@ -1138,7 +1218,7 @@ function tipFor(id: string): Omit<TipView, 'id' | 'at'> | null {
   return {
     name: th.subject.name,
     mono: true,
-    status: shown === 'healthy' ? 'healthy' : shown,
+    status: shown,
     what: `${kindTitle(th.subject.kind)} · ${statusWord(shown)}`,
     line: th.problem,
     hint: t('vitals.tip.details'),
@@ -1276,8 +1356,7 @@ const cause = computed(() => {
   return { cell: cell.id, line, named: null, mark, icon, link, category: k, name: st.name };
 });
 
-const stroke = (s: string) =>
-  s === 'critical' ? 'stroke-critical' : s === 'quiet' ? 'stroke-ok' : 'stroke-warning';
+const stroke = (s: string) => (s === 'critical' ? 'stroke-critical' : 'stroke-warning');
 const tone = (s: string) =>
   s === 'critical' ? 'critical' : s === 'warning' || s === 'waiting' ? 'warning' : 'ok';
 const NUCLEUS_STROKE: Record<string, string> = {
@@ -1289,7 +1368,6 @@ const LINK: Record<string, string> = {
   critical: 'stroke-critical/45',
   warning: 'stroke-warning/45',
   healthy: 'stroke-ok/40',
-  quiet: 'stroke-ok/30',
 };
 const MORE_STROKE: Record<string, string> = {
   critical: 'stroke-critical/60',
@@ -1310,23 +1388,13 @@ function cellLabel(c: Cell): string {
 }
 function categoryLabel(k: Category): string {
   const words = t(`allClusters.board.rows.${k.name}`);
-  const problems = props.frame
-    ? k.things.filter((th) => statusOf(th) === 'critical' || statusOf(th) === 'warning').length
-    : k.problems;
+  const problems = k.problems;
   return problems
     ? t('vitals.category.labelProblems', { name: words, n: k.total, m: problems }, problems)
     : t('vitals.category.label', { name: words, n: k.total });
 }
 function thingLabel(th: Thing): string {
   if (th.more) return t('vitals.thing.moreLabel', { n: th.more });
-  if (props.frame && th.problemId?.startsWith(REPLAY_PREFIX)) {
-    const shown = statusOf(th);
-    return t('vitals.replay.thingLabel', {
-      name: th.subject?.name ?? '',
-      status: shown === 'quiet' ? t('vitals.replay.quiet') : t(`allClusters.status.${shown}`),
-      problem: th.problem ?? '',
-    });
-  }
   return t('vitals.thing.label', {
     name: th.subject?.name ?? '',
     status: t(`allClusters.status.${th.status}`),
@@ -1336,12 +1404,10 @@ function thingLabel(th: Thing): string {
 const THING_ICON: Record<string, Component> = {
   critical: OctagonAlert,
   warning: TriangleAlert,
-  quiet: Check,
 };
 const THING_TEXT: Record<string, string> = {
   critical: 'text-critical-text',
   warning: 'text-warning-text',
-  quiet: 'text-ok-text',
 };
 /** A dot's name and state, or "N more healthy" and where a click takes you. */
 function dotLabel(k: Category, d: Dot): string {
@@ -1359,13 +1425,11 @@ const TIP_ICON: Record<string, Component> = {
   critical: OctagonAlert,
   warning: TriangleAlert,
   healthy: CircleCheck,
-  quiet: Check,
 };
 const TIP_TEXT: Record<string, string> = {
   critical: 'text-critical-text',
   warning: 'text-warning-text',
   healthy: 'text-ok-text',
-  quiet: 'text-ok-text',
 };
 const RIPPLE: Record<string, string> = {
   critical: 'stroke-critical/35',
@@ -1430,6 +1494,8 @@ defineExpose({ fit: refit });
         <g
           v-for="(c, ci) in layout.cells"
           :key="c.id"
+          :class="story && 'vt-fade'"
+          :style="story ? { opacity: cellDim(c) } : undefined"
           :data-cell="c.name"
           data-testid="vitals-cell"
         >
@@ -1520,7 +1586,12 @@ defineExpose({ fit: refit });
             />
           </g>
           <!-- Because: from the selected problem to where its cause starts, dashed and moving. -->
-          <g v-if="cause && cause.cell === c.id" aria-hidden="true" data-testid="vitals-because">
+          <g
+            v-if="cause && cause.cell === c.id"
+            aria-hidden="true"
+            :style="story ? { opacity: 0.3 } : undefined"
+            data-testid="vitals-because"
+          >
             <line
               v-if="cause.mark"
               :x1="cause.category.circle.x"
@@ -1663,7 +1734,6 @@ defineExpose({ fit: refit });
                 aria-hidden="true"
               />
               <circle
-                v-if="!frame"
                 :cx="k.badge.x"
                 :cy="k.badge.y"
                 :r="k.badge.r"
@@ -1671,7 +1741,6 @@ defineExpose({ fit: refit });
                 stroke-width="1"
               />
               <text
-                v-if="!frame"
                 :x="k.badge.x"
                 :y="k.badge.y + 3.5"
                 text-anchor="middle"
@@ -1711,6 +1780,7 @@ defineExpose({ fit: refit });
                   :data-x="d.x"
                   :data-y="d.y"
                   :data-tip="`d|${ci}|${ki}|${di}`"
+                  :style="story ? { opacity: dimOf(c.id, d.key) } : undefined"
                   data-testid="vitals-dot-more"
                   @click="example ? $event.preventDefault() : navigate($event)"
                 >
@@ -1743,6 +1813,8 @@ defineExpose({ fit: refit });
                 :data-y="d.y"
                 :data-tip="`d|${ci}|${ki}|${di}`"
                 :data-selected="isChosen(d.key) || undefined"
+                :class="story && 'vt-fade'"
+                :style="story ? { opacity: dimOf(c.id, d.key) } : undefined"
                 :data-testid="d.subject ? 'vitals-dot' : 'vitals-dot-more'"
                 @click="pickDot(c, k, d)"
                 @keydown.enter.prevent="pickDot(c, k, d)"
@@ -1803,6 +1875,7 @@ defineExpose({ fit: refit });
                   :data-x="th.circle.x"
                   :data-y="th.circle.y"
                   :data-tip="`t|${ci}|${ki}|${ti}`"
+                  :style="story ? { opacity: dimOf(c.id, null) } : undefined"
                   data-testid="vitals-more"
                   @click="example ? $event.preventDefault() : navigate($event)"
                 >
@@ -1851,6 +1924,8 @@ defineExpose({ fit: refit });
                 :data-y="th.circle.y"
                 :data-tip="`t|${ci}|${ki}|${ti}`"
                 :data-selected="isChosen(keyOf(th)) || undefined"
+                :class="story && 'vt-fade'"
+                :style="story ? { opacity: dimOf(c.id, th.key) } : undefined"
                 data-testid="vitals-healthy"
                 @click="selectThing(th)"
                 @keydown.enter.prevent="selectThing(th)"
@@ -1915,6 +1990,8 @@ defineExpose({ fit: refit });
                 :data-status="statusOf(th)"
                 :data-selected="th.problemId === selected || undefined"
                 :data-tip="`t|${ci}|${ki}|${ti}`"
+                :class="story && 'vt-fade'"
+                :style="story ? { opacity: dimOf(c.id, th.key) } : undefined"
                 data-testid="vitals-thing"
                 @click="selectThing(th)"
                 @keydown.enter.prevent="selectThing(th)"
@@ -1926,12 +2003,12 @@ defineExpose({ fit: refit });
                   :cy="th.circle.y"
                   :r="th.circle.r + 9"
                   fill="none"
-                  class="stroke-text/15"
+                  :class="['stroke-text/15', story && 'opacity-0']"
                   stroke-width="5"
                   data-testid="vitals-ring"
                 />
                 <circle
-                  v-if="motion && statusOf(th) === 'critical'"
+                  v-if="motion && !story && statusOf(th) === 'critical'"
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r"
@@ -1947,7 +2024,6 @@ defineExpose({ fit: refit });
                   class="stroke-primary opacity-0 group-focus-visible:opacity-100"
                 />
                 <circle
-                  v-if="statusOf(th) !== 'quiet'"
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r + 3"
@@ -1957,10 +2033,7 @@ defineExpose({ fit: refit });
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r"
-                  :class="[
-                    statusOf(th) === 'quiet' ? 'fill-ok/10' : 'fill-surface-1',
-                    stroke(statusOf(th)),
-                  ]"
+                  :class="['fill-surface-1', stroke(statusOf(th))]"
                   :stroke-width="th.problemId === selected ? 2.5 : 1.5"
                 />
                 <component
@@ -2000,6 +2073,7 @@ defineExpose({ fit: refit });
               stroke-width="1.5"
               stroke-dasharray="3 3"
               aria-hidden="true"
+              :style="story ? { opacity: 0.3 } : undefined"
               data-testid="vitals-start-ring"
             />
             <RouterLink
@@ -2014,6 +2088,7 @@ defineExpose({ fit: refit });
                 :aria-label="$t('vitals.cause.startLabel', { name: cause.name })"
                 :data-x="cause.mark.circle.x"
                 :data-y="cause.mark.circle.y"
+                :style="story ? { opacity: 0.3 } : undefined"
                 data-testid="vitals-start"
                 @click="navigate"
               >
@@ -2060,7 +2135,11 @@ defineExpose({ fit: refit });
                 </text>
               </a>
             </RouterLink>
-            <g aria-hidden="true" data-testid="vitals-because-word">
+            <g
+              aria-hidden="true"
+              :style="story ? { opacity: 0.3 } : undefined"
+              data-testid="vitals-because-word"
+            >
               <rect
                 :x="cause.line.label.box.x"
                 :y="cause.line.label.box.y"
@@ -2083,12 +2162,93 @@ defineExpose({ fit: refit });
           </template>
         </g>
 
+        <!-- The replay's story (1.17.0): its spread curves, then its numbered rings and the label
+             over where it started, drawn over the map; nothing under them moves. -->
+        <g
+          v-if="story"
+          class="pointer-events-none"
+          aria-hidden="true"
+          :data-step="story.step + 1"
+          data-testid="vitals-story"
+        >
+          <path
+            v-for="e in spreadEdges"
+            :key="e.key"
+            :d="e.d"
+            fill="none"
+            stroke-width="2"
+            stroke-dasharray="6 4"
+            stroke-linecap="round"
+            :class="[
+              'vt-stroke',
+              e.on ? 'stroke-critical' : 'stroke-border-strong',
+              e.on && motion && 'vt-spread',
+            ]"
+            :data-on="e.on || undefined"
+            data-testid="vitals-spread"
+          />
+          <g
+            v-for="m in markViews"
+            :key="m.n"
+            class="vt-fade"
+            :style="{ opacity: m.opacity }"
+            :data-n="m.n"
+            :data-state="m.state"
+            data-testid="vitals-story-mark"
+          >
+            <circle
+              v-if="m.pulse && motion"
+              :cx="m.circle.x"
+              :cy="m.circle.y"
+              :r="m.r"
+              class="vt-pulse fill-critical/50"
+              data-testid="vitals-story-pulse"
+            />
+            <circle
+              :cx="m.circle.x"
+              :cy="m.circle.y"
+              :r="m.r"
+              :class="['vt-stroke fill-surface-1', MARK_RING[m.state]]"
+              stroke-width="2"
+            />
+            <text
+              :x="m.circle.x"
+              :y="m.circle.y + 4.5"
+              text-anchor="middle"
+              font-size="13"
+              :class="['font-sans font-bold', MARK_TEXT[m.state]]"
+            >
+              {{ m.n }}
+            </text>
+            <g v-if="m.tag" data-testid="vitals-story-tag">
+              <rect
+                :x="m.circle.x - m.tagW / 2"
+                :y="m.circle.y - m.r - 26"
+                :width="m.tagW"
+                height="17"
+                rx="4"
+                class="fill-text"
+              />
+              <text
+                :x="m.circle.x"
+                :y="m.circle.y - m.r - 13.5"
+                text-anchor="middle"
+                font-size="11"
+                letter-spacing="0.04em"
+                class="fill-bg font-sans font-semibold uppercase"
+              >
+                {{ m.tag }}
+              </text>
+            </g>
+          </g>
+        </g>
+
         <!-- The root: everything you run. It fits the map. -->
         <g
           role="button"
           class="group cursor-pointer outline-none"
           :tabindex="example ? -1 : 0"
-          :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsShown })"
+          :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsText })"
           :data-x="layout.root.circle.x"
           :data-y="layout.root.circle.y"
           data-tip="r"
@@ -2234,7 +2394,10 @@ defineExpose({ fit: refit });
     <!-- The legend. -->
     <ul
       ref="legendEl"
-      class="absolute right-4 bottom-3 z-10 flex gap-4 rounded-control bg-surface-1 px-2 py-1 text-12 text-text-muted max-md:hidden"
+      :class="[
+        'absolute right-4 bottom-3 z-10 flex gap-4 rounded-control bg-surface-1 px-2 py-1 text-12 text-text-muted max-md:hidden',
+        story && 'invisible',
+      ]"
       data-testid="vitals-legend"
     >
       <li class="flex items-center gap-1.5">
@@ -2251,9 +2414,6 @@ defineExpose({ fit: refit });
         <span class="size-2 rounded-full bg-ok" aria-hidden="true" />{{
           $t('vitals.legend.healthy')
         }}
-      </li>
-      <li v-if="frame" class="flex items-center gap-1.5" data-testid="vitals-legend-quiet">
-        <Check class="size-3.5 text-ok-text" aria-hidden="true" />{{ $t('vitals.legend.quiet') }}
       </li>
     </ul>
 
@@ -2288,19 +2448,39 @@ defineExpose({ fit: refit });
 
     <!-- The card, the page's: pinned over the bottom-left corner; it lights up briefly when it
          changes to another thing. -->
+    <!-- In the replay it keeps its place unseen, so the map's room for it never changes. -->
     <div
       v-if="cardOver && $slots.card"
       ref="cardEl"
       :key="`card-${flash}`"
-      :class="['absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]', flash && 'vt-flash']"
+      :class="[
+        'absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]',
+        flash && 'vt-flash',
+        story && 'invisible',
+      ]"
       :data-flash="flash || undefined"
+      :inert="story ? true : undefined"
+      :aria-hidden="story ? 'true' : undefined"
       data-layout-exempt="none"
     >
       <slot name="card" />
     </div>
+    <!-- The replay's two boxes, over the band the live map keeps clear. -->
+    <div
+      v-if="cardOver && story && $slots.replay"
+      class="absolute inset-x-4 bottom-4 z-10 flex items-stretch gap-3"
+      :style="{ height: `${BAND_H}px` }"
+      data-layout-exempt="none"
+      data-testid="vitals-replay"
+    >
+      <slot name="replay" :folded="false" />
+    </div>
   </div>
-  <!-- Narrow: under the map. -->
-  <div v-if="!cardOver && $slots.card" class="p-4 pt-0">
+  <!-- Narrow: under the map; in the replay the step box and one line in its place. -->
+  <div v-if="!cardOver && story && $slots.replay" class="p-4 pt-0" data-testid="vitals-replay">
+    <slot name="replay" :folded="true" />
+  </div>
+  <div v-else-if="!cardOver && $slots.card" class="p-4 pt-0">
     <slot name="card" />
   </div>
 </template>
@@ -2445,13 +2625,36 @@ defineExpose({ fit: refit });
     stroke-dashoffset: -18;
   }
 }
+/* The replay: colours and opacity ease between steps; the spread's dashes move (1.17.0). */
+.vt-fade {
+  transition: opacity 0.5s ease;
+}
+.vt-stroke {
+  transition: stroke 0.5s ease;
+}
+.vt-spread {
+  animation: vt-spread 1s linear infinite;
+}
+.vt-paused .vt-spread {
+  animation-play-state: paused;
+}
+@keyframes vt-spread {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .vt-float,
   .vt-pulse,
   .vt-flow,
   .vt-drift,
-  .vt-ripple {
+  .vt-ripple,
+  .vt-spread {
     animation: none;
+  }
+  .vt-fade,
+  .vt-stroke {
+    transition: none;
   }
 }
 </style>

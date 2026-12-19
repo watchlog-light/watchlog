@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ArrowRight, List, Map as MapIcon, Plus } from '@lucide/vue';
+import { ArrowRight, List, Map as MapIcon, Plus, RotateCcw } from '@lucide/vue';
 import type { AllClusters, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
 import {
   computed,
@@ -9,7 +9,6 @@ import {
   onMounted,
   provide,
   ref,
-  shallowRef,
   watch,
   type ComponentPublicInstance,
 } from 'vue';
@@ -25,28 +24,21 @@ import UptimeDownCard from '@/components/uptime/UptimeDownCard.vue';
 import VitalsAllClear from '@/components/vitals/VitalsAllClear.vue';
 import VitalsCard from '@/components/vitals/VitalsCard.vue';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
-import VitalsReplayBar from '@/components/vitals/VitalsReplayBar.vue';
-import VitalsReplayCard from '@/components/vitals/VitalsReplayCard.vue';
+import VitalsReplayPill from '@/components/vitals/VitalsReplayPill.vue';
+import VitalsStoryBox from '@/components/vitals/VitalsStoryBox.vue';
+import VitalsStoryReached from '@/components/vitals/VitalsStoryReached.vue';
 import VitalsThingCard from '@/components/vitals/VitalsThingCard.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { useStoredChoice } from '@/composables/useStoredChoice';
-import { useVitalsReplay } from '@/composables/useVitalsReplay';
+import { useVitalsStory } from '@/composables/useVitalsStory';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
 import type { Subject } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
-import { vitalsReplay } from '@/lib/flags';
 import { PORTAL_TO } from '@/lib/portal';
 import { causeStart } from '@/lib/vitals-cause';
-import { cellOrder, subjectKey } from '@/lib/vitals-layout';
-import {
-  frameAt,
-  indexReplay,
-  newestOpen,
-  replayData,
-  replayTime,
-  type ReplayFrame,
-} from '@/lib/vitals-replay';
+import { subjectKey } from '@/lib/vitals-layout';
+import { rowOf, storyId, thingName, timeline } from '@/lib/vitals-story';
 import { useAllClustersStore } from '@/stores/allClusters';
 import { useAuthStore } from '@/stores/auth';
 
@@ -60,9 +52,11 @@ import { useAuthStore } from '@/stores/auth';
 // Everything", remembered like Map or List); "Next problem" walks the ranking. With no problem
 // at all, the card says so. Cloud Free and Community see the same page with example data,
 // blurred, under the upgrade card (ADR-201's pattern).
-// Under the map, the replay (step 3): the last 24 hours from the alerts' history. Dragging its
-// handle, or Play, shows the map as it was then, with its own card; at now it is live again.
-// Built, not shipped (ADR-288): off unless the build turns it on (lib/flags.ts).
+// 1.17.0 (ADR-310, amending ADR-288): the replay is the story of one problem. "How it spread" on
+// the card, or ?replay=<id> from an alert page, shows it on the map as it is: the page's data and
+// the map's layout stay frozen, only colours, the numbered rings and the spread curves change, the
+// header's pill says what is replayed, and the step box and "This problem reached" take the card's
+// place. Space plays, ← and → step, Esc and "Back to live" end it.
 // 1.15.3: a link may name the problem the map opens on (?problem=<id>); the problem selected
 // stays in the address, so the page can be shared or reloaded on it. The map's fourth button
 // puts its panel in full screen (or, where a page's element can't be, over the whole window).
@@ -75,7 +69,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useAllClustersStore();
 const auth = useAuthStore();
-const { t, locale } = useI18n();
+const { locale } = useI18n();
 
 const range = computed(() => {
   const n = Number(route.query.range);
@@ -83,11 +77,10 @@ const range = computed(() => {
 });
 
 const page = useLoader(async () => store.fetch(range.value, 'all'));
-// Paused while the tab is hidden, spread by ±20 % (ADR-206); only with the page's own data. The
-// replay's day is asked again with it, unless a moment of it is on the map.
+// Paused while the tab is hidden, spread by ±20 % (ADR-206); only with the page's own data. In
+// the replay the page keeps the data it had: the map must not change under the story.
 const poll = usePolling(() => {
-  if (store.access !== 'pro') return undefined;
-  if (REPLAY && shown.value === 'map' && replay.at.value === null) void replay.load();
+  if (store.access !== 'pro' || story.story.value) return undefined;
   return page.load();
 }, REFRESH_MS);
 watch(range, () => void page.load());
@@ -116,14 +109,16 @@ type View = (typeof VIEWS)[number];
 const userId = (auth.user as { id?: string } | null)?.id ?? '';
 const stored = useStoredChoice<View>(`watchlog.vitals.view.${userId}`, VIEWS, 'map');
 const narrow = (globalThis.innerWidth ?? MAP_MIN_WIDTH) < MAP_MIN_WIDTH;
-/** A link may ask for one: ?view=map or ?view=list. */
-const asked = VIEWS.find((v) => v === route.query.view);
+/** A link may ask for one: ?view=map or ?view=list; ?replay= is shown on the map. */
+const asked =
+  VIEWS.find((v) => v === route.query.view) ??
+  (typeof route.query.replay === 'string' ? 'map' : undefined);
 const view = ref<View>(asked ?? (narrow ? 'list' : stored.value));
 /** The map failed to draw: List for the rest of the visit. */
 const failed = ref(false);
 const shown = computed<View>(() => (failed.value ? 'list' : view.value));
 function choose(v: View) {
-  if (v === 'list') toNow();
+  if (v === 'list') endStory();
   view.value = v;
   stored.value = v;
   failed.value = false;
@@ -162,10 +157,10 @@ watch(
   },
   { immediate: true },
 );
-/** The problem chosen on the page, in the address: a link to the page as it is now. */
-function remember(id: string | null) {
-  if (route.query.problem === (id ?? undefined)) return;
-  void router.replace({ query: { ...route.query, problem: id ?? undefined } });
+/** The problem chosen on the page, or replayed, in the address: a link to the page as it is now. */
+function remember(id: string | null, key: 'problem' | 'replay' = 'problem') {
+  if (route.query[key] === (id ?? undefined)) return;
+  void router.replace({ query: { ...route.query, [key]: id ?? undefined } });
 }
 const problem = computed(() => s.value?.problems.find((p) => p.id === selected.value) ?? null);
 /** A healthy thing clicked on the map (1.14.1): its "Healthy" card instead of the problem's. */
@@ -231,84 +226,83 @@ const things = computed(
     ) ?? 0,
 );
 
-// --- The replay -------------------------------------------------------------------------------
-/** The replay is on in this build. */
-const REPLAY = vitalsReplay();
-const still = ref(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-const replay = useVitalsReplay(still);
+// --- The replay: the story of one problem (1.17.0) ----------------------------------------------
+const story = useVitalsStory();
+const replaying = computed(() => !!story.story.value);
+/** "How it spread": the selected problem's story. */
+async function spread() {
+  const id = problem.value ? storyId(problem.value) : null;
+  if (!id || locked.value) return;
+  thing.value = null;
+  if (await story.open(id)) remember(id, 'replay');
+}
+/** ?replay=<id>: the problem an alert page links to, its row selected, then its story. */
+let linkedStory = typeof route.query.replay === 'string' ? route.query.replay : null;
 watch(
-  () => REPLAY && store.access === 'pro' && shown.value === 'map',
-  (want) => {
-    if (want && !replay.data.value) void replay.load();
+  () => (s.value && !locked.value && shown.value === 'map' ? s.value.problems.length : null),
+  (n) => {
+    const id = linkedStory;
+    if (n === null || !id) return;
+    linkedStory = null;
+    const row = rowOf(s.value!.problems, id);
+    if (row) selected.value = row.id;
+    void story.open(id).then((ok) => {
+      if (!ok) remember(null, 'replay');
+    });
   },
   { immediate: true },
 );
-/** The day, kept to today's clusters and fleets. */
-const index = computed(() =>
-  replay.data.value && s.value && !locked.value
-    ? indexReplay(
-        replay.data.value,
-        s.value.clusters.map((c) => c.id),
-      )
-    : null,
-);
-const replaying = computed(() => replay.at.value !== null && !!index.value);
-/** What the map shows at the moment: replaced only when that changes, so the map redraws then. */
-const frame = shallowRef<ReplayFrame | null>(null);
-watch([() => replay.at.value, index], ([at, ix], [, before]) => {
-  if (at === null || !ix) {
-    frame.value = null;
-    return;
-  }
-  const f = frameAt(ix, at);
-  if (!frame.value || ix !== before || f.sig !== frame.value.sig) frame.value = f;
-});
-/** The day's data for the map: laid out once for the whole day. */
-const replayed = computed(() =>
-  replaying.value && s.value && index.value
-    ? replayData(s.value, index.value, everything.value)
-    : null,
-);
-/** Today's cells in today's order: the replay keeps them where they are. */
-const liveOrder = computed(() => [...(s.value?.clusters ?? [])].sort(cellOrder).map((c) => c.id));
-/** The thing whose alerts the replay's card shows; it follows the newest problem until one is picked. */
-const replaySelected = ref<string | null>(null);
-const follow = ref(true);
-watch(replaying, (on) => {
-  if (!on) return;
-  follow.value = true;
-  const ix = index.value!;
-  replaySelected.value =
-    newestOpen(ix, replay.at.value!) ?? ix.spans.findLast((x) => x.ids.length)?.ids[0] ?? null;
-});
-watch(frame, (f) => {
-  if (!f || !follow.value || !index.value) return;
-  const id = newestOpen(index.value, f.at);
-  if (id) replaySelected.value = id;
-});
-const replayThing = computed(() =>
-  replaySelected.value ? (index.value?.things.get(replaySelected.value) ?? null) : null,
+/** Back to live: the map as it was, the card again; the minute's data comes on the next poll. */
+function endStory() {
+  if (!replaying.value && !story.loading.value) return;
+  story.close();
+  remember(null, 'replay');
+}
+watch(
+  () => story.story.value,
+  (now, was) => {
+    if (!now && was) void page.load();
+  },
 );
 function onSelect(id: string) {
-  if (replaying.value) {
-    replaySelected.value = id;
-    follow.value = false;
-  } else {
-    thing.value = null;
-    selected.value = id;
-    remember(id);
-  }
+  thing.value = null;
+  selected.value = id;
+  remember(id);
 }
 function onPick(subject: Subject) {
-  if (!replaying.value) thing.value = subject;
+  thing.value = subject;
 }
-function toNow() {
-  replay.pause();
-  replay.seek(null);
+/** "14:05", or "12 Dec 14:05" before today. */
+function clock(ms: number): string {
+  const d = new Date(ms);
+  const today = new Date().toDateString() === d.toDateString();
+  return new Intl.DateTimeFormat(locale.value, {
+    ...(today ? {} : { day: 'numeric', month: 'short' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
 }
-/** "14:05", or "Yesterday 14:05". */
-const clock = (ms: number) =>
-  replayTime(ms, Date.now(), locale.value, (time) => t('vitals.replay.yesterday', { time }));
+const pill = computed(() => {
+  const st = story.story.value;
+  if (!st) return null;
+  const line = timeline(st);
+  return {
+    name: thingName(st.things.find((x) => x.n === 1)),
+    from: clock(line.start),
+    to: st.to ? clock(line.end) : null,
+  };
+});
+function onStoryKey(e: KeyboardEvent) {
+  if (story.onKey(e) && e.key === 'Escape') remember(null, 'replay');
+}
+onMounted(() => {
+  document.addEventListener('keydown', onStoryKey, true);
+  document.addEventListener('keyup', story.onKeyUp, true);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onStoryKey, true);
+  document.removeEventListener('keyup', story.onKeyUp, true);
+});
 
 // --- Full screen (1.15.3) ------------------------------------------------------------------------
 const panel = ref<HTMLElement | null>(null);
@@ -377,7 +371,16 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
         </h2>
         <p class="text-14 text-text-muted">{{ $t('allClusters.subtitle') }}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- In the replay its pill lies over the controls, which keep their place unseen. -->
+      <div class="relative flex flex-wrap items-center gap-2">
+        <VitalsReplayPill
+          v-if="pill && !full"
+          class="absolute top-1/2 right-0 z-10 w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-y-1/2 lg:max-w-[min(36rem,calc(100vw-32rem))]"
+          :name="pill.name"
+          :from="pill.from"
+          :to="pill.to"
+          @back="endStory"
+        />
         <div
           v-if="shown === 'list'"
           role="group"
@@ -404,7 +407,11 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           v-if="shown === 'map' && s?.clusters.length"
           role="group"
           :aria-label="$t('vitals.show.label')"
-          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          :class="[
+            'flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13',
+            pill && !full && 'invisible',
+          ]"
+          :inert="(pill && !full) || undefined"
           data-testid="vitals-show"
         >
           <button
@@ -426,7 +433,11 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
         <div
           role="group"
           :aria-label="$t('vitals.view.label')"
-          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          :class="[
+            'flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13',
+            pill && !full && 'invisible',
+          ]"
+          :inert="(pill && !full) || undefined"
           data-testid="vitals-view"
         >
           <button
@@ -494,14 +505,14 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
         >
           <VitalsMap
             v-if="s.clusters.length"
-            :data="replayed ?? s"
-            :selected="replayed ? replaySelected : thing ? null : selected"
-            :chosen="replayed ? null : chosen"
-            :start="replayed || thing ? null : start"
+            :data="s"
+            :selected="thing ? null : selected"
+            :chosen="chosen"
+            :start="thing ? null : start"
             :everything="everything"
             :example="locked"
-            :frame="replayed ? frame : null"
-            :order="replayed ? liveOrder : undefined"
+            :story="story.story.value ? { data: story.story.value, step: story.step.value } : null"
+            :band="!locked"
             :full="full"
             @select="onSelect"
             @pick="onPick"
@@ -510,10 +521,22 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           >
             <!-- In full screen the page's header is hidden: its switch is on the map. -->
             <template v-if="full" #tools>
+              <VitalsReplayPill
+                v-if="pill"
+                class="absolute top-0 left-0 z-10 w-max max-w-[min(36rem,calc(100vw-2rem))] shadow-md"
+                :name="pill.name"
+                :from="pill.from"
+                :to="pill.to"
+                @back="endStory"
+              />
               <div
                 role="group"
                 :aria-label="$t('vitals.show.label')"
-                class="flex gap-0.5 rounded-[10px] border border-border bg-surface-2 p-1 text-13 shadow-md"
+                :class="[
+                  'flex gap-0.5 rounded-[10px] border border-border bg-surface-2 p-1 text-13 shadow-md',
+                  pill && 'invisible',
+                ]"
+                :inert="pill ? true : undefined"
               >
                 <button
                   v-for="v in SHOWS"
@@ -531,16 +554,26 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                 </button>
               </div>
             </template>
-            <template v-if="replayed && frame" #card>
-              <VitalsReplayCard
-                :at="replay.at.value ?? frame.at"
-                :thing="replayThing"
-                :open="frame.open"
-                :time="clock"
-                @now="toNow"
+            <template v-if="story.story.value" #replay="{ folded }">
+              <VitalsStoryBox
+                :class="folded ? 'w-full' : 'flex-[1_1_560px]'"
+                :story="story.story.value"
+                :step="story.step.value"
+                :playing="story.playing.value"
+                :clock="clock"
+                @toggle="story.toggle"
+                @prev="story.prev"
+                @next="story.next"
+                @go="story.go"
+              />
+              <VitalsStoryReached
+                :story="story.story.value"
+                :step="story.step.value"
+                :clock="clock"
+                :folded="folded"
               />
             </template>
-            <template v-else-if="thing" #card>
+            <template v-if="thing" #card>
               <VitalsThingCard :subject="thing" @back="back" />
             </template>
             <template v-else-if="problem" #card>
@@ -551,8 +584,20 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                 :age="age"
                 @open="openSelected"
               >
-                <template v-if="s.problems.length > 1" #actions>
+                <template v-if="(!locked && storyId(problem)) || s.problems.length > 1" #actions>
                   <button
+                    v-if="!locked && storyId(problem)"
+                    type="button"
+                    class="inline-flex min-h-9 items-center gap-2 rounded-control border border-border-strong bg-surface-2 px-3.5 text-14 font-medium text-text hover:border-text-subtle max-lg:min-h-11"
+                    :aria-busy="!!story.loading.value || undefined"
+                    :disabled="!!story.loading.value"
+                    data-testid="vitals-card-spread"
+                    @click="spread"
+                  >
+                    <RotateCcw class="size-4" aria-hidden="true" />{{ $t('vitals.story.spread') }}
+                  </button>
+                  <button
+                    v-if="s.problems.length > 1"
                     type="button"
                     class="inline-flex min-h-9 items-center gap-2 rounded-control border border-border px-4 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
                     data-testid="vitals-card-next"
@@ -560,6 +605,14 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                   >
                     <ArrowRight class="size-4" aria-hidden="true" />{{ $t('vitals.card.next') }}
                   </button>
+                  <p
+                    v-if="story.error.value"
+                    role="alert"
+                    class="basis-full text-13 text-critical-text"
+                    data-testid="vitals-card-spread-error"
+                  >
+                    {{ $t(`vitals.story.${story.error.value}`) }}
+                  </p>
                 </template>
               </VitalsCard>
             </template>
@@ -591,20 +644,6 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               <Plus class="size-4" aria-hidden="true" />{{ $t('nav.addCluster') }}
             </RouterLink>
           </div>
-          <VitalsReplayBar
-            v-if="REPLAY && !locked"
-            :index="index"
-            :at="replaying ? replay.at.value : null"
-            :playing="replay.playing.value"
-            :loading="replay.loading.value"
-            :error="replay.error.value"
-            :open="frame?.open ?? 0"
-            :time="clock"
-            @seek="replay.seek"
-            @play="replay.play"
-            @pause="replay.pause"
-            @retry="replay.load"
-          />
         </section>
         <AllClustersBoard ref="board" :data="s" :range="range" :example="locked" part="follow" />
       </div>
