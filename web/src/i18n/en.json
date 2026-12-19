@@ -9243,6 +9243,8 @@
     "result": {
       "pageTitle": "Your first result",
       "checking": "Checking {host}…",
+      "longWait": "This is taking longer than usual. The first check comes within {every} at most, and this page moves on by itself.",
+      "recheck": "No answer the first time. Checking once more to be sure…",
       "upTitle": "{host} is up.",
       "downTitle": "{host} isn't answering.",
       "upAnswered": "It answered in",

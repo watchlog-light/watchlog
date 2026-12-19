@@ -12,7 +12,7 @@ import WebsiteCheck from '@/components/activation/WebsiteCheck.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import { useOnboardingStatus } from '@/composables/useOnboardingStatus';
 import { mmss, recordEmailLink } from '@/lib/activation';
-import { hostOf, type MonitorList } from '@/lib/uptime';
+import { hostOf, ms, type MonitorList } from '@/lib/uptime';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
 import { usePlanStore } from '@/stores/plan';
@@ -77,6 +77,11 @@ const every = computed(() => {
 });
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 1000);
+/** The first check usually answers in seconds; past 20 s, say it is on its way. */
+const openedAt = Date.now();
+const longWait = computed(() => !checked.value && now.value - openedAt > 20_000);
+/** Waiting after a failed first check: it is checked once more before it reads as down. */
+const recheck = computed(() => !checked.value && monitor.value?.lastCheck?.ok === false);
 onBeforeUnmount(() => {
   clearInterval(clock);
   clearTimeout(timer);
@@ -168,12 +173,20 @@ const PRIMARY =
         <ErrorState v-if="failed" :message="$t('onboarding.watched.error')" @retry="read" />
         <div
           v-else-if="!checked"
-          class="flex items-center gap-2 py-16 text-16 text-text-muted"
+          class="flex flex-col items-center gap-3 py-16 text-text-muted"
           role="status"
           data-testid="result-waiting"
         >
-          <LoaderCircle class="size-5 motion-safe:animate-spin" aria-hidden="true" />
-          {{ $t('activation.result.checking', { host: host || '…' }) }}
+          <span class="flex items-center gap-2 text-16">
+            <LoaderCircle class="size-5 motion-safe:animate-spin" aria-hidden="true" />
+            {{ $t('activation.result.checking', { host: host || '…' }) }}
+          </span>
+          <p v-if="recheck" class="max-w-[440px] text-14" data-testid="result-recheck">
+            {{ $t('activation.result.recheck') }}
+          </p>
+          <p v-else-if="longWait" class="max-w-[440px] text-14" data-testid="result-long-wait">
+            {{ $t('activation.result.longWait', { every }) }}
+          </p>
         </div>
         <template v-else>
           <span
@@ -206,7 +219,8 @@ const PRIMARY =
             </template>
             <template v-else>
               {{ $t('activation.result.upAnswered') }}
-              <b class="text-text">{{ monitor?.lastCheck?.ms ?? '—' }} ms</b>.
+              <b class="text-text">{{ ms(monitor?.lastCheck?.ms) }}</b
+              >.
               {{
                 emailOn
                   ? $t('activation.result.upNextEmail', { every })
