@@ -3,6 +3,7 @@
 // only (and the demo): registered by registerUptime, so Community answers 404. Viewers read;
 // Owners and Admins change. Every read is on the request's connection, under the org (RLS).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import type { Edition } from '../../config.js';
 import { Type, type Static } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
@@ -10,6 +11,7 @@ import { ProblemType, sendProblem } from '../../lib/problem.js';
 import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js';
 import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
+import { refuseUnverified } from '../auth/verified.js';
 import { sendPlanLimit } from '../entitlements/limits.js';
 import { UPTIME_TARGET_LIMITS, uptimePlan, type CloudPlan } from '../entitlements/plans.js';
 import type { EntitlementsService } from '../entitlements/service.js';
@@ -198,6 +200,7 @@ export type UptimeRoutesOptions = {
   entitlements: EntitlementsService | null;
   /** Cloud's rules for Cloud-checked targets; null on the demo (agent checks only). */
   cloudRules: CloudRules | null;
+  edition: Edition;
   now?: () => number;
 };
 
@@ -677,15 +680,9 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
     async (request, reply) => {
       const user = request.user!;
       const orgId = user.org.id;
-      // A verified address before the first monitor (ADR-290): checks run from our server.
-      if (user.account && !user.account.emailVerifiedAt) {
-        return sendProblem(
-          reply,
-          403,
-          'Verify your email address first: open the link we sent you, or send it again from your profile.',
-          ProblemType.emailUnverified,
-        );
-      }
+      // A verified address before the first monitor (ADR-290, ADR-311): checks run from our
+      // server.
+      if (refuseUnverified(reply, user, opts.edition)) return reply;
       const plan = await planOf(orgId);
       const refused = await checkPlan(db, orgId, plan, request.body.intervalS, true);
       if (refused && refused.limit !== 'target') {

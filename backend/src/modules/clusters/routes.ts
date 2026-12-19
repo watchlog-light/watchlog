@@ -6,6 +6,7 @@ import { refuseCluster } from '../entitlements/limits.js';
 import type { Config } from '../../config.js';
 import { isUniqueViolation, type Database } from '../../db/index.js';
 import { ProblemType, sendProblem } from '../../lib/problem.js';
+import { refuseUnverified } from '../auth/verified.js';
 import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import {
@@ -161,6 +162,9 @@ export const clusterRoutes: FastifyPluginAsyncTypebox<{
     },
     async (request, reply) => {
       const { org } = request.user!;
+      // Cloud: a verified address before the first cluster or fleet, as before the first
+      // monitor (ADR-311).
+      if (refuseUnverified(reply, request.user!, config.edition)) return reply;
       // Cloud: a cluster or fleet over the plan answers 409 plan-limit (ADR-177).
       const entitlements = request.server.entitlements;
       if (entitlements && (await refuseCluster(db, entitlements, org.id, reply))) return reply;

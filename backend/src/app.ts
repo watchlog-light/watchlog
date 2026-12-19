@@ -677,6 +677,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
           victoria,
           entitlements,
           cloudRules: uptimeRules,
+          edition: config.edition,
           ...(deps.now ? { now: deps.now } : {}),
         };
         // The status page's settings (ADR-290, slice 3), beside the monitors.
