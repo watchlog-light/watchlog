@@ -15,6 +15,7 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { LINKS } from '@/lib/links';
+import { signupSourceOf } from '@/lib/signup-source';
 import { useAuthStore } from '@/stores/auth';
 
 // Sign up for WatchLog Cloud (ADR-175, Signup.dc.html): GitHub or Google in one click, or
@@ -48,6 +49,8 @@ const closed = computed(
 );
 const min = computed(() => auth.cloud?.passwordMinLength ?? 10);
 /** Where to go once signed up (a claim page, ADR-296): a path of this site only. */
+// Where this sign-up came from (ADR-311): read once, from this page's address and referrer.
+const source = signupSourceOf(window.location.href, document.referrer);
 const redirectTo = computed(() => {
   const r = route.query.redirect;
   return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : undefined;
@@ -134,13 +137,13 @@ async function submit() {
       password: password.value,
       ...(turnstileToken.value ? { turnstileToken: turnstileToken.value } : {}),
       ...(inviteOk.value ? { invite: inviteCode.value } : {}),
+      ...(source ? { source } : {}),
     });
     try {
       const { user } = await api<UserEnvelope>('/me');
       await auth.signedIn(user);
-      // Straight to "Add your first cluster" (SPEC §10.1, ADR-176), or back to the page
-      // that sent here.
-      await router.replace(redirectTo.value ?? { name: 'onboarding' });
+      // Straight to the welcome page (ADR-311), or back to the page that sent here.
+      await router.replace(redirectTo.value ?? { name: 'welcome' });
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) throw err;
       checkEmail.value = true;
@@ -265,7 +268,11 @@ async function submit() {
               {{ $t('cloud.signup.invitedNote', { date: invitedUntil }) }}
             </p>
           </div>
-          <ProviderButtons :invite="inviteOk ? inviteCode : undefined" :next="redirectTo" />
+          <ProviderButtons
+            :invite="inviteOk ? inviteCode : undefined"
+            :next="redirectTo"
+            :source="source"
+          />
           <form
             class="flex flex-col gap-4.5"
             novalidate

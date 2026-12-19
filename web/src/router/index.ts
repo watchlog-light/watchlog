@@ -289,6 +289,26 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/OnboardingPage.vue'),
     meta: { titleKey: 'onboarding.title', cloud: true, bare: true },
   },
+  // Cloud's first minutes (ADR-311): the welcome page after sign-up, the install page behind
+  // "Show the command" (and our emails' links), and the first result. Full pages, no shell.
+  {
+    name: 'welcome',
+    path: '/welcome',
+    component: () => import('@/views/WelcomePage.vue'),
+    meta: { titleKey: 'activation.welcome.pageTitle', cloud: true, bare: true },
+  },
+  {
+    name: 'welcome-install',
+    path: '/welcome/install',
+    component: () => import('@/views/InstallPage.vue'),
+    meta: { titleKey: 'activation.install.pageTitle', cloud: true, bare: true },
+  },
+  {
+    name: 'welcome-result',
+    path: '/welcome/result',
+    component: () => import('@/views/FirstResultPage.vue'),
+    meta: { titleKey: 'activation.result.pageTitle', cloud: true, bare: true },
+  },
   // The links in invites and password resets (ADR-140): open without a session. In Cloud a
   // signed-in user opens the invite too, to join with one click (ADR-175).
   {
@@ -358,6 +378,13 @@ export const routes: RouteRecordRaw[] = [
       })),
       // Vitals (1.14.0), all clusters and fleets (ADR-226): Pro; Cloud Free and Community see
       // the upgrade card. Its old address, /all, still leads there.
+      // Get started (ADR-311): the sidebar's first item until its items are done.
+      {
+        name: 'get-started',
+        path: 'get-started',
+        component: () => import('@/views/GetStartedPage.vue'),
+        meta: { titleKey: 'activation.getStarted.title', cloud: true, org: true },
+      },
       {
         name: 'all-clusters',
         path: 'vitals',
@@ -698,6 +725,11 @@ export interface LandingState {
   readonly offered: boolean;
   /** The org's summary, or null without the page (Free) or on an error. */
   summary(): Promise<{ counts: { all: number } } | null>;
+  /**
+   * Cloud's first minutes (ADR-311): the welcome page not seen yet with nothing watched, or
+   * neither a website checked nor an agent connected. Null where it doesn't apply.
+   */
+  start?(): Promise<{ welcome: boolean; unstarted: boolean } | null>;
 }
 
 /** Public pages a sign-in comes from: arriving from one of them is landing. */
@@ -706,7 +738,8 @@ const SIGN_IN_PAGES = new Set(['login', 'signup', 'demo', 'signin-2fa', 'setup',
 /**
  * Pro orgs with two or more clusters and fleets land on All clusters and fleets (ADR-226):
  * after signing in, or opening the app at its root, never when a link or the sidebar opens
- * Overview inside the app.
+ * Overview inside the app. Before that, Cloud's first minutes (ADR-311): the welcome page
+ * once, then Get started until a website is checked or an agent has connected.
  */
 export function installLandingRule(router: Router, landing: () => LandingState): void {
   router.beforeEach(async (to, from) => {
@@ -714,6 +747,9 @@ export function installLandingRule(router: Router, landing: () => LandingState):
     const arriving = !from.name || SIGN_IN_PAGES.has(String(from.name));
     if (!arriving) return true;
     const l = landing();
+    const first = l.start ? await l.start().catch(() => null) : null;
+    if (first?.welcome) return { name: 'welcome', replace: true };
+    if (first?.unstarted) return { name: 'get-started', replace: true };
     if (!l.offered) return true;
     const s = await l.summary().catch(() => null);
     return s && s.counts.all >= 2 ? { name: 'all-clusters', query: to.query, replace: true } : true;

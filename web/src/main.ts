@@ -12,6 +12,7 @@ import { createAppRouter, GATE_ROUTE } from './router';
 import { useAllClustersStore } from './stores/allClusters';
 import { useAuthStore } from './stores/auth';
 import { useClustersStore } from './stores/clusters';
+import { useStartStore } from './stores/start';
 import { useToastStore } from './stores/toast';
 
 const pinia = createPinia();
@@ -23,6 +24,14 @@ const router = createAppRouter(
   () => ({
     offered: auth().isCloud || auth().demoMode,
     summary: () => useAllClustersStore(pinia).ensure(),
+    start: async () => {
+      const a = auth();
+      if (!a.isCloud || !a.user || !a.canManage) return null;
+      const s = await useStartStore(pinia).ensure();
+      return s
+        ? { welcome: s.welcome, unstarted: !s.items.website?.done && !s.items.agent.done }
+        : null;
+    },
   }),
 );
 

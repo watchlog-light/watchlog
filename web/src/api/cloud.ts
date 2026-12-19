@@ -88,7 +88,46 @@ export type ClientFunnelEvent =
   | 'dashboard_first_view'
   | 'onboarding_dashboard_opened'
   | 'onboarding_help_opened'
-  | 'onboarding_troubleshooting_shown';
+  | 'onboarding_troubleshooting_shown'
+  // Activation (ADR-311): the welcome page, the install page and the Get started tab.
+  | 'welcome_seen'
+  | 'start_picked'
+  | 'install_page_seen'
+  | 'script_link_opened'
+  | 'not_connected_shown'
+  | 'get_started_seen'
+  | 'email_link_followed';
+
+/** What the welcome page offers first (ADR-311). */
+export type StartPick = 'website' | 'kubernetes' | 'servers' | 'later' | 'demo';
+/** The `?from=` marker on our emails' links (ADR-311). */
+export const EMAIL_MARKERS = [
+  'welcome-email',
+  'nothing-yet-email',
+  'reminder-email',
+  'steps-email',
+] as const;
+export type EmailMarker = (typeof EMAIL_MARKERS)[number];
+export type InstallKind = 'kubernetes' | 'server';
+
+/** GET /onboarding/start (ADR-311): the welcome page and the Get started tab. */
+export interface StartState {
+  /** Land on the welcome page: nothing watched yet and this user hasn't seen it. */
+  welcome: boolean;
+  watching: boolean;
+  uptime: boolean;
+  items: {
+    website: { done: boolean } | null;
+    agent: { done: boolean };
+    alerts: { done: boolean; email: boolean };
+  };
+  done: number;
+  total: number;
+  email: string;
+  verified: boolean;
+  /** Made but never connected, newest first. */
+  pending: { id: string; name: string; kind: InstallKind }[];
+}
 
 /** GET /support/current: the support session this browser is in (ADR-179). */
 export interface SupportCurrent {
@@ -209,6 +248,8 @@ export const cloudApi = {
     name?: string;
     turnstileToken?: string;
     invite?: string;
+    /** Where the sign-up came from (ADR-311): hosts and paths are all the server keeps. */
+    source?: { ref?: string; page?: string; utm?: string };
   }) =>
     api<{ accepted: true; verificationSent: boolean }>('/auth/signup', { method: 'POST', body }),
   /** A wave's signup invite: the address it is for (404 `invite-invalid` when not usable). */
@@ -249,6 +290,11 @@ export const cloudApi = {
     api<{ org: unknown }>(`/invites/${encodeURIComponent(token)}/join`, { method: 'POST' }),
   unlink: (provider: Provider) => api<void>(`/auth/identities/${provider}`, { method: 'DELETE' }),
   firstWeek: () => api<FirstWeek>('/onboarding/first-week'),
+  start: () => api<StartState>('/onboarding/start'),
+  emailSteps: (clusterId: string, to: string) =>
+    api<{ sent: true }>('/onboarding/email-steps', { method: 'POST', body: { clusterId, to } }),
+  remind: (clusterId: string) =>
+    api<{ dueAt: string }>('/onboarding/remind', { method: 'POST', body: { clusterId } }),
   dismissFirstWeek: () => api<void>('/onboarding/first-week/dismiss', { method: 'POST' }),
   plan: () => api<PlanInfo>('/plan'),
   billing: () => api<BillingState>('/plan/billing'),
@@ -272,7 +318,7 @@ export function leaveFor(url: string): void {
  */
 export function funnel(
   name: ClientFunnelEvent,
-  props?: { method?: string; kind?: 'kubernetes' | 'server' },
+  props?: { method?: string; kind?: InstallKind; start?: StartPick; which?: EmailMarker },
 ): void {
   void api<void>('/funnel', { method: 'POST', body: props ? { name, props } : { name } }).catch(
     () => {},
@@ -286,10 +332,17 @@ export function oauthStartUrl(
   next?: string,
   /** A signup invite from a wave's link (ADR-173): a new account needs it in invite mode. */
   invite?: string,
+  /** Where a new account came from (ADR-311), kept in the sealed state until the callback. */
+  source?: { ref?: string; page?: string; utm?: string },
 ): string {
   const q = new URLSearchParams({ intent });
   if (next && next.startsWith('/') && !next.startsWith('//')) q.set('next', next);
   if (invite && intent === 'signin') q.set('invite', invite);
+  if (intent === 'signin') {
+    if (source?.ref) q.set('ref', source.ref);
+    if (source?.page) q.set('page', source.page);
+    if (source?.utm) q.set('utm', source.utm);
+  }
   return `/api/v1/auth/oauth/${provider}/start?${q.toString()}`;
 }
 

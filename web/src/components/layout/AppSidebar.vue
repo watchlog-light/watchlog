@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   Globe,
+  ListChecks,
   OctagonAlert,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,6 +38,7 @@ import { useCertsJobsStore } from '@/stores/certsJobs';
 import { useClustersStore } from '@/stores/clusters';
 import { useEgressStore } from '@/stores/egress';
 import { useOpenAlertsStore } from '@/stores/openAlerts';
+import { useStartStore } from '@/stores/start';
 import { usePlanStore } from '@/stores/plan';
 import { ALL, useProblemsStore } from '@/stores/problems';
 import { useUiStore } from '@/stores/ui';
@@ -272,6 +274,31 @@ function linkOf(item: NavItem): RouteLocationRaw {
     : item.path;
 }
 
+// Get started (ADR-311): first, with "n of 3", until its items are done. Cloud, and only for
+// those who can set things up; read again on every page (kept for 30 s).
+const start = useStartStore();
+const startShown = computed(() => auth.isCloud && auth.canManage && !!auth.user && start.open);
+watch(
+  [() => route.name, () => auth.user?.id],
+  () => {
+    // Once all are done the tab is gone for good: nothing more to ask.
+    if (start.state && !start.open) return;
+    if (auth.isCloud && auth.canManage && auth.user) void start.ensure();
+  },
+  { immediate: true },
+);
+const startProgress = computed(() =>
+  start.state
+    ? {
+        text: t('activation.getStarted.short', {
+          done: start.state.done,
+          total: start.state.total,
+        }),
+        sr: t('activation.getStarted.count', { done: start.state.done, total: start.state.total }),
+      }
+    : null,
+);
+
 // What the counts need, read on every page: the scope's own (Everything's or the cluster's),
 // and Uptime's monitors wherever Uptime runs. The organisation's summary (Pro) gives the
 // clusters' and fleets' states in Everything.
@@ -395,6 +422,19 @@ async function signOut() {
       class="flex-1 overflow-y-auto overscroll-contain px-3"
     >
       <ul class="flex flex-col gap-0.5">
+        <li v-if="startShown">
+          <SidebarLink
+            :to="{ name: 'get-started' }"
+            :icon="ListChecks"
+            :label="$t('activation.getStarted.title')"
+            :current="route.name === 'get-started'"
+            :collapsed="collapsed"
+            :drawer="drawer"
+            :title="collapsed ? $t('activation.getStarted.title') : undefined"
+            testid="nav-get-started"
+            :progress="startProgress"
+          />
+        </li>
         <!-- Always on top. -->
         <li v-for="item in top" :key="item.name">
           <SidebarLink

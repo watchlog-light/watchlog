@@ -3,15 +3,16 @@
 import googleUrl from '@/assets/brands/google.svg';
 import { computed } from 'vue';
 import { oauthStartUrl, PROVIDERS, type Provider } from '@/api/cloud';
+import type { SignupSource } from '@/lib/signup-source';
 import { useAuthStore } from '@/stores/auth';
 import GithubMark from './GithubMark.vue';
 
 // "Continue with GitHub / Google" (ADR-175, Signup.dc.html): plain links, since the browser
 // leaves for the provider. Only the providers the backend has turned on are shown.
-const props = defineProps<{ next?: string; invite?: string }>();
+const props = defineProps<{ next?: string; invite?: string; source?: SignupSource }>();
 const auth = useAuthStore();
 const shown = computed(() => PROVIDERS.filter((p) => auth.cloud?.providers[p]));
-const href = (p: Provider) => oauthStartUrl(p, 'signin', props.next, props.invite);
+const href = (p: Provider) => oauthStartUrl(p, 'signin', props.next, props.invite, props.source);
 </script>
 
 <template>

@@ -9069,5 +9069,261 @@
       "rateLimited": "Too many tries. Wait a minute and try again.",
       "unreachable": "WatchLog can't be reached right now. Try again in a moment."
     }
+  },
+  "activation": {
+    "showCommand": "Show the command",
+    "emailTeammate": "Email it to a teammate",
+    "readOnly": "The agent only reads. It never changes anything and never reads Secrets or environment values.",
+    "art": {
+      "running": "running",
+      "missed": "missed its run"
+    },
+    "kind": {
+      "kubernetes": "Kubernetes",
+      "server": "Linux servers",
+      "kubernetesLong": "Kubernetes",
+      "serverLong": "Linux servers and Docker"
+    },
+    "count": {
+      "nodes": "{n} node | {n} nodes",
+      "containers": "{n} container | {n} containers",
+      "servers": "{n} server | {n} servers",
+      "services": "{n} service | {n} services"
+    },
+    "website": {
+      "check": "Check it now"
+    },
+    "welcome": {
+      "pageTitle": "Welcome",
+      "ready": "Your account is ready",
+      "title": "Welcome. What should we watch first?",
+      "titleName": "Welcome, {name}. What should we watch first?",
+      "intro": "Pick one to start. You can add the others any time.",
+      "send": {
+        "me": "Email yourself the steps",
+        "teammate": "Email the steps to a teammate"
+      },
+      "website": {
+        "title": "A website or an API",
+        "tag": "Fastest · no install",
+        "body": "We check it from outside and email you the moment it stops answering."
+      },
+      "agentTag": "One command · 2 min",
+      "kubernetes": {
+        "title": "A Kubernetes cluster",
+        "body": "Every workload, node and job on one living map, with the likely cause of each alert."
+      },
+      "server": {
+        "title": "Linux servers and Docker",
+        "body": "Services, containers, scheduled jobs and certificates, server by server."
+      },
+      "later": "Take me in, I'll set it up later",
+      "demo": "Look around the live demo first"
+    },
+    "email": {
+      "label": "Email address for the steps",
+      "placeholder": "teammate{'@'}example.com",
+      "send": "Email the steps",
+      "remind": "Remind me tomorrow",
+      "which": "Where does it run?",
+      "invalid": "Type an email address.",
+      "sent": "Sent to {to}. The link in it opens the install page after signing in.",
+      "reminded": "We'll email you on {at} if nothing has connected by then."
+    },
+    "install": {
+      "pageTitle": "Install the agent",
+      "back": "Other ways to start",
+      "title": "Three steps, about two minutes.",
+      "intro": {
+        "kubernetes": "One command installs the agent in your cluster and connects it to your account.",
+        "server": "One command installs the agent on your server and connects it to your account."
+      },
+      "state": {
+        "done": "done",
+        "current": "now",
+        "next": "next"
+      },
+      "copy": {
+        "title": "Copy the command",
+        "body": "It already carries the key for your account, so there is nothing to fill in."
+      },
+      "copyButton": "Copy",
+      "copied": "Copied",
+      "making": "Making your command…",
+      "verifyTitle": "Confirm your email address to get the command",
+      "failed": "The command couldn't be made. Try again in a moment.",
+      "forbidden": "Only an owner or admin can get an install command. Ask one of them to send you the steps.",
+      "gone": "This cluster or fleet no longer exists. Start again from the welcome page.",
+      "retry": "Try again",
+      "otherWays": {
+        "kubernetes": "Other ways: kubectl without Helm",
+        "server": "Other ways: Debian or RPM packages, or Docker"
+      },
+      "paste": {
+        "title": {
+          "kubernetes": "Run it where you have kubectl access to the cluster",
+          "server": "Paste it in a terminal on your server"
+        },
+        "body": {
+          "kubernetes": "It needs Helm 3, and kubectl pointed at the cluster you want to watch.",
+          "server": "Run it as root or with sudo, on the Linux server you want to watch."
+        }
+      },
+      "does": {
+        "title": "What it does there",
+        "kubernetes": {
+          "1": "Installs the WatchLog agent in its own namespace: a small pod on each node and two for the whole cluster.",
+          "2": "It only reads. It never changes your workloads and never reads Secrets or environment values.",
+          "3": "Remove it any time with one command: helm uninstall watchlog-agent -n watchlog."
+        },
+        "server": {
+          "1": "Installs two small services, the WatchLog agent and its integrations collector, and starts them.",
+          "2": "It only reads. It never changes anything and never reads environment values. To see containers, it joins the docker group.",
+          "3": "Remove it any time with one command: the same line, with --uninstall in place of the key."
+        },
+        "source": {
+          "kubernetes": "Read the chart before you install it",
+          "server": "Read the script before you run it"
+        }
+      },
+      "watch": {
+        "title": "Watch it connect",
+        "body": "Usually within a minute of the command finishing.",
+        "waiting": {
+          "kubernetes": "Waiting for your cluster...",
+          "server": "Waiting for your first server..."
+        },
+        "nothingToClick": "Nothing to click. This page moves on by itself when it connects.",
+        "heard": "{name} is connected."
+      },
+      "later": {
+        "title": "Not at a terminal right now?",
+        "body": "Send these three steps to yourself or to whoever has access."
+      },
+      "takeMeIn": "Take me in, I'll do this later",
+      "notConnected": {
+        "title": "Nothing has connected yet. It's usually one of these.",
+        "kubernetes": {
+          "1": {
+            "title": "The cluster can't reach us",
+            "body": "Its nodes need outbound HTTPS (port 443) to WatchLog. Check the firewall or proxy."
+          },
+          "2": {
+            "title": "The command stopped early",
+            "body": "Scroll up in the terminal. If helm or kubectl printed an error, copy that line."
+          },
+          "3": {
+            "title": "It went to another cluster",
+            "body": "kubectl installs where its current context points. See which with kubectl config current-context."
+          }
+        },
+        "server": {
+          "1": {
+            "title": "The server can't reach us",
+            "body": "It needs outbound HTTPS (port 443) to WatchLog. Check the firewall or proxy."
+          },
+          "2": {
+            "title": "The command stopped early",
+            "body": "Scroll up in the terminal. If it asked for sudo or printed an error, copy that line."
+          },
+          "3": {
+            "title": "It ran somewhere else",
+            "body": "A laptop or a container won't show up as this server."
+          }
+        },
+        "check": "Check again",
+        "help": "Send me the error, I'll help",
+        "helpWho": "Goes to the person who builds WatchLog.",
+        "still": "Checked just now: still nothing."
+      },
+      "help": {
+        "subject": "WatchLog install: {kind} not connecting"
+      }
+    },
+    "result": {
+      "pageTitle": "Your first result",
+      "checking": "Checking {host}…",
+      "upTitle": "{host} is up.",
+      "downTitle": "{host} isn't answering.",
+      "upAnswered": "It answered in",
+      "upNextEmail": "We'll check it every {every} and email you the moment it stops.",
+      "upNext": "We'll check it every {every} and show it on Uptime the moment it stops.",
+      "downWhy": "The check got: {error}.",
+      "downNext": "We'll keep checking it every {every} and email you when it answers.",
+      "everyMin": "minute | {n} minutes",
+      "everyS": "second | {n} seconds",
+      "slots": "The first twelve checks",
+      "firstNow": "First check, just now",
+      "firstAgo": "First check, a minute ago | First check, {n} minutes ago",
+      "nextIn": "next in {t}",
+      "nextSoon": "next any second",
+      "continue": "Continue to WatchLog",
+      "another": "Add another address first",
+      "fix": "Check the address",
+      "anyway": "Continue anyway",
+      "later": {
+        "kicker": "Later, when you have two minutes",
+        "title": "Next time it goes down, know why.",
+        "body": "Install the agent where {host} runs, and the alert names the cause, like",
+        "example": "“invoices.service exits with code 1 since its last change.”",
+        "where": "Where does it run?",
+        "kubernetes": {
+          "title": "On a Kubernetes cluster",
+          "body": "One Helm command. Workloads, pods, nodes and what talks to what."
+        },
+        "server": {
+          "title": "On Linux servers",
+          "body": "One command per server. Services, containers and scheduled jobs."
+        },
+        "teammate": "Someone else runs it? Email them the steps",
+        "unsure": "Not sure where it runs",
+        "unsureText": "If you deploy with kubectl or Helm, it's a cluster. If you sign in with SSH, it's a server."
+      },
+      "outside": {
+        "title": "Also check it from outside",
+        "body": "Add the address people use. We check it from WatchLog Cloud and email you the moment it stops answering."
+      },
+      "connected": {
+        "title": "{name} is connected.",
+        "soon": "Its first numbers arrive within a minute.",
+        "kubernetes": "We see {nodes} and {containers} so far.",
+        "server": "We see {servers}, {services} and {containers} so far."
+      }
+    },
+    "getStarted": {
+      "title": "Get started",
+      "count": "{done} of {total} done",
+      "short": "{done} of {total}",
+      "intro": "Nothing is being watched yet. Any one of the first two gives you something to look at; this tab disappears when all of them are done.",
+      "introStarted": "You have something to look at. This tab disappears when all of these are done.",
+      "website": {
+        "title": "Check a website or an API",
+        "body": "The quickest start: we check it from outside and email you when it stops answering.",
+        "note": "Nothing to install. First result in about ten seconds."
+      },
+      "agent": {
+        "title": "Install the agent on a server or cluster",
+        "body": "This is what tells you why something broke. One command, about two minutes.",
+        "teammate": "Email the command to a teammate",
+        "note": "Read-only. Never reads Secrets or environment values."
+      },
+      "alerts": {
+        "title": "Choose where alerts go",
+        "body": "Nothing sends alerts yet. Add email, Slack, Telegram or a webhook.",
+        "bodyEmail": "Email to {email} is already on. Add Slack, Telegram or a webhook.",
+        "action": "Choose where alerts go"
+      },
+      "demo": {
+        "badge": "invoices.service is crash-looping",
+        "title": "See it with real faults",
+        "body": "The live demo is a small shop on Kubernetes and one Linux server, breaking on purpose.",
+        "open": "Open the live demo"
+      },
+      "stuck": {
+        "title": "Stuck on something?",
+        "body": "Reply to any email from us. It reaches the person who builds WatchLog, and a 15-minute call to set it up together is fine.",
+        "write": "Or write to"
+      }
+    }
   }
 }

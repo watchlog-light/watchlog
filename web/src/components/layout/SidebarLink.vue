@@ -27,6 +27,8 @@ defineProps<{
   pro?: boolean;
   /** The "Pro" chip's test id: Vitals' has its own. */
   proTestid?: string;
+  /** Get started's "0 of 3" (ADR-311). */
+  progress?: { text: string; sr: string } | null;
 }>();
 </script>
 
@@ -49,7 +51,15 @@ defineProps<{
       <component :is="icon" class="size-4.5 shrink-0" aria-hidden="true" />
       <span :class="collapsed ? 'sr-only' : 'min-w-0 truncate'">{{ label }}</span>
       <span
-        v-if="count && count.n > 0"
+        v-if="progress && !collapsed"
+        data-testid="nav-progress"
+        class="ml-auto flex h-5 items-center rounded-full border border-primary-border px-2 font-mono text-12 whitespace-nowrap text-ok-text"
+      >
+        <span class="sr-only">{{ progress.sr }}</span>
+        <span aria-hidden="true">{{ progress.text }}</span>
+      </span>
+      <span
+        v-else-if="count && count.n > 0"
         :data-testid="count.testid"
         :data-tone="count.tone"
         :class="[

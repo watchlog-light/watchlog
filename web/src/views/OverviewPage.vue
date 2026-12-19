@@ -31,6 +31,7 @@ import { useNamespaceFilter, withQuery } from '@/composables/useNamespaceFilter'
 import { RANGE_SECONDS } from '@/lib/time';
 import { useUiStore } from '@/stores/ui';
 import { useAuthStore } from '@/stores/auth';
+import { useStartStore } from '@/stores/start';
 import { useUptimeStore } from '@/stores/uptime';
 import { useRouter } from 'vue-router';
 import FirstWeekCard from '@/components/onboarding/FirstWeekCard.vue';
@@ -54,6 +55,7 @@ let clock: ReturnType<typeof setInterval> | undefined;
 
 // null: no cluster or fleet exists yet. A Kubernetes cluster first, else a Docker fleet.
 const uptime = useUptimeStore();
+const start = useStartStore();
 /** Going to Uptime or the wizard: no empty page in between. */
 const leaving = ref(false);
 const page = useLoader(async () => {
@@ -67,10 +69,11 @@ const page = useLoader(async () => {
       void router.replace({ name: 'uptime', query: { scope: 'all' } });
       return null;
     }
-    // Cloud: an org with no cluster yet starts in the wizard (ADR-176).
+    // Cloud: an org with nothing yet starts on the welcome page once, then Get started (ADR-311).
     if (auth.isCloud && auth.canManage) {
       leaving.value = true;
-      void router.replace({ name: 'onboarding' });
+      const first = await start.ensure();
+      void router.replace({ name: first?.welcome ? 'welcome' : 'get-started' });
     }
     return null;
   }
