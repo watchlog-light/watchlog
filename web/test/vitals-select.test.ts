@@ -14,6 +14,7 @@ import { clearFactsCache } from '@/lib/vitals-facts';
 import { freeRects } from '@/lib/vitals-layout';
 import VitalsMap from '@/components/vitals/VitalsMap.vue';
 import { useAuthStore } from '@/stores/auth';
+import { usePlanStore } from '@/stores/plan';
 import VitalsPage from '@/views/VitalsPage.vue';
 import { mockFetch, USER, type Routes } from './fetch-mock';
 import { createPlugins } from './helpers';
@@ -129,6 +130,8 @@ async function open(routes: Routes = {}, body: AllClusters = data()) {
   const auth = useAuthStore();
   auth.user = USER;
   auth.cloud = CONFIG;
+  // The plan isn't known here (null): the server's answer decides.
+  usePlanStore().loaded = true;
   const w = mount(VitalsPage, {
     global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
     attachTo: document.body,

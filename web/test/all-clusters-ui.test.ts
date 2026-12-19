@@ -24,6 +24,7 @@ import { arrangeClusters } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { installLandingRule, routes } from '@/router';
 import { useAuthStore } from '@/stores/auth';
+import { usePlanStore } from '@/stores/plan';
 import AllClustersPage from '@/views/VitalsPage.vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { mockFetch, USER, type Routes } from './fetch-mock';
@@ -196,6 +197,8 @@ async function open(
   // Vitals (1.14.0): these tests are of the List, the page as it was; the map has its own.
   localStorage.setItem(`watchlog.vitals.view.${USER.id}`, view);
   auth.cloud = edition === 'community' ? null : CONFIG;
+  // The plan isn't known here (null): the server's answer decides, as these tests check.
+  usePlanStore().loaded = true;
   const w = mount(AllClustersPage, {
     global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
   });

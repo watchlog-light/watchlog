@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CloudConfig } from '@/api/cloud';
 import type { Monitor, MonitorList } from '@/lib/uptime';
 import { useAuthStore } from '@/stores/auth';
+import { useStartStore } from '@/stores/start';
 import OnboardingPage from '@/views/OnboardingPage.vue';
 import { mockFetch, USER } from './fetch-mock';
 import { createPlugins } from './helpers';
@@ -353,9 +354,13 @@ describe('an organisation that watches addresses and has no cluster', () => {
     expect(wrapper.text()).not.toContain('No cluster connected yet');
   });
 
-  it('without a monitor, starts in the wizard as before', async () => {
+  it('without a monitor, starts on the welcome page once, then Get started (ADR-311)', async () => {
     const { default: OverviewPage } = await import('@/views/OverviewPage.vue');
     mockFetch({
+      'GET /api/v1/onboarding/start': [
+        { status: 200, body: { welcome: true } },
+        { status: 200, body: { welcome: false } },
+      ],
       'GET /api/v1/clusters': { status: 200, body: { clusters: [] } },
       'GET /api/v1/uptime/monitors': { status: 200, body: EMPTY },
       'GET /api/v1/alerts/summary': { status: 200, body: { firing: 0, channels: 0 } },
@@ -368,6 +373,10 @@ describe('an organisation that watches addresses and has no cluster', () => {
     auth.uptime = true;
     auth.account = ACCOUNT;
     mount(OverviewPage, { global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] } });
-    await vi.waitFor(() => expect(plugins.router.currentRoute.value.name).toBe('onboarding'));
+    await vi.waitFor(() => expect(plugins.router.currentRoute.value.name).toBe('welcome'));
+    useStartStore().stale();
+    await plugins.router.push('/');
+    mount(OverviewPage, { global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] } });
+    await vi.waitFor(() => expect(plugins.router.currentRoute.value.name).toBe('get-started'));
   });
 });

@@ -595,7 +595,7 @@ describe('the sign-up page', () => {
     const { wrapper, router, auth } = await mountCloud(SignupPage, '/signup');
     await fillAndSubmit(wrapper);
     expect(calls[0]!.body).toEqual({ email: 'sara@acme.dev', password: 'correct-horse-9' });
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/onboarding'));
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/welcome'));
     expect(auth.account?.emailVerified).toBe(false);
   });
 
@@ -809,7 +809,7 @@ describe('the sign-up page in invite waves (ADR-173)', () => {
       password: 'correct-horse-9',
       invite: CODE,
     });
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/onboarding'));
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/welcome'));
   });
 
   it('says when the invite link no longer works, with the waitlist', async () => {
