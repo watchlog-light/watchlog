@@ -76,8 +76,7 @@ const CLUSTER = (kind: 'kubernetes' | 'server') => ({
   ingestFailure: null,
 });
 const INSTALL = {
-  script:
-    "curl -fsSL 'https://ingest.watchlog.io/install.sh' | sudo sh -s -- --token wl_ct_secret",
+  script: "curl -fsSL 'https://ingest.watchlog.io/install.sh' | sudo sh -s -- --token wl_ct_secret",
   helm: 'kubectl create namespace watchlog && \\\nhelm install watchlog-agent oci://… --set token=wl_ct_secret',
   kubectl: 'kubectl apply -f …',
   deb: 'deb …',
@@ -314,9 +313,10 @@ describe('the install page', () => {
       'GET /api/v1/clusters': { status: 200, body: { clusters: [CLUSTER('server')] } },
     });
     const { wrapper, router } = await open(InstallPage, '/welcome/install?kind=server');
-    expect(calls.find((c) => c.path === '/api/v1/clusters' && c.method === 'POST')?.body).toEqual(
-      { name: 'shop-servers', kind: 'server' },
-    );
+    expect(calls.find((c) => c.path === '/api/v1/clusters' && c.method === 'POST')?.body).toEqual({
+      name: 'shop-servers',
+      kind: 'server',
+    });
     expect(router.currentRoute.value.query).toEqual({ id: ID });
     expect(wrapper.get('[data-testid="install-command"]').text()).toContain(
       'sudo sh -s -- --token wl_ct_secret',
