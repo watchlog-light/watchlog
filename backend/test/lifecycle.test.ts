@@ -4,6 +4,7 @@
 // under Row-Level Security), the beta notice only when billing asked, and the one-click
 // unsubscribe.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { lifecycleReplyTo } from '../src/config.js';
 import { newId } from '../src/lib/ids.js';
 import {
   dueKind,
@@ -111,6 +112,18 @@ describe('the texts', () => {
   });
 });
 
+describe('where replies go (ADR-311)', () => {
+  it('a no-reply sender sends replies to the support address; any other keeps its own', () => {
+    const support = 'support@watchlog.test';
+    expect(lifecycleReplyTo('no-reply@watchlog.io', support)).toBe(support);
+    expect(lifecycleReplyTo('WatchLog <No-Reply@watchlog.io>', support)).toBe(support);
+    expect(lifecycleReplyTo('"noreply@watchlog.io"', support)).toBe(support);
+    expect(lifecycleReplyTo('Ada <ada@watchlog.io>', support)).toBe('Ada <ada@watchlog.io>');
+    expect(lifecycleReplyTo('ada@watchlog.io', support)).toBe('ada@watchlog.io');
+    expect(lifecycleReplyTo(undefined, support)).toBeUndefined();
+  });
+});
+
 describe('the unsubscribe token', () => {
   it('is signed for one user and refuses a changed one', () => {
     const id = newId();
@@ -131,20 +144,21 @@ describe('the job (test SMTP)', () => {
     smtp: { transport: TEST_SMTP_URL, from: 'WatchLog <alerts@watchlog.test>' },
     publicUrl: SITE,
   });
-  const job = (now = Date.now(), opts: { from?: string } = { from: FROM }) =>
+  const job = (now = Date.now(), opts: { from?: string; replyTo?: string } = { from: FROM }) =>
     sendLifecycleEmails(
       {
         systemDb: w.owner,
         db: w.appDb,
         secretKey: key,
         from: opts.from,
+        replyTo: opts.replyTo,
         settings,
         log: { info: () => {}, warn: () => {} },
       },
       now,
     );
 
-  async function owner(name: string, createdAgo: number, verified = true) {
+  async function owner(name: string, createdAgo: number, verified = true, fullName?: string) {
     const orgId = newId();
     const userId = newId();
     await w.owner
@@ -156,7 +170,7 @@ describe('the job (test SMTP)', () => {
       .values({
         id: userId,
         email: email(name),
-        name: `${name} Person`,
+        name: fullName ?? `${name} Person`,
         password_hash: 'x',
         created_at: new Date(Date.now() - createdAgo),
         email_verified_at: verified ? new Date() : null,
@@ -174,6 +188,23 @@ describe('the job (test SMTP)', () => {
   }, 120_000);
   afterAll(async () => {
     await w?.close();
+  });
+
+  it('a no-reply sender: replies to the support address, signed by the team; "Hi," without a name', async () => {
+    // The sign-up names an account after its address when it has no name: that isn't one.
+    await owner('plain', 10 * 60_000, true, `plain-${run}`);
+    await job(Date.now(), { from: 'no-reply@watchlog.test', replyTo: 'support@watchlog.test' });
+    const mails = await mailpitMessages(email('plain'));
+    expect(mails).toHaveLength(1);
+    const msg = (await (
+      await fetch(`${TEST_MAILPIT_URL}/api/v1/message/${mails[0]!.ID}`)
+    ).json()) as { From: { Address: string }; ReplyTo: { Address: string }[]; Text: string };
+    expect(msg.From.Address).toBe('no-reply@watchlog.test');
+    expect(msg.ReplyTo[0]!.Address).toBe('support@watchlog.test');
+    expect(msg.Text).toMatch(/^Hi,\s/);
+    expect(msg.Text).toContain('If you get stuck, reply to this email. A person reads it.');
+    expect(msg.Text).toContain('The WatchLog team');
+    expect(msg.Text).not.toContain(`plain-${run}`);
   });
 
   it('sends nothing without the founder address', async () => {
