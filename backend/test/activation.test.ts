@@ -147,7 +147,11 @@ describe('the welcome page and Get started (ADR-311)', () => {
       welcome: true,
       watching: false,
       uptime: true,
-      items: { website: { done: false }, agent: { done: false }, alerts: { done: false } },
+      items: {
+        website: { done: false },
+        agent: { done: false },
+        alerts: { done: false, email: false },
+      },
       done: 0,
       total: 3,
       verified: false,
