@@ -203,7 +203,9 @@ onMounted(async () => {
         <h2 class="text-16 font-semibold">{{ $t('activation.getStarted.stuck.title') }}</h2>
         <p class="text-14 text-text-muted">
           {{ $t('activation.getStarted.stuck.body') }}
-          <template v-if="supportEmail">{{ $t('activation.getStarted.stuck.write') }}</template>
+          <template v-if="supportEmail"
+            >{{ $t('activation.getStarted.stuck.write') }}{{ ' ' }}</template
+          >
           <a
             v-if="supportEmail"
             :href="`mailto:${supportEmail}`"

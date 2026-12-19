@@ -75,6 +75,10 @@ async function send() {
 
 /** The cluster or fleet behind the email, made with a default name (ADR-311). */
 async function make(): Promise<string | null> {
+  if (auth.account && !auth.account.emailVerified) {
+    needsCode.value = true;
+    return null;
+  }
   const s = await start.ensure();
   const r = await startInstall(kind.value, auth.user?.org.slug, s?.pending ?? []);
   if (r.ok) {

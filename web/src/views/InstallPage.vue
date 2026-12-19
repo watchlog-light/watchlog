@@ -56,6 +56,8 @@ async function make() {
   failure.value = '';
   if (id.value) return void (await resume(id.value));
   if (!asked.value) return void (await router.replace({ name: 'welcome' }));
+  // Nothing is made before the address is verified (ADR-311): the code first, no refused call.
+  if (auth.account && !auth.account.emailVerified) return void (phase.value = 'verify');
   const s = await start.ensure();
   const r = await startInstall(asked.value, auth.user?.org.slug, s?.pending ?? []);
   if (r.ok) {

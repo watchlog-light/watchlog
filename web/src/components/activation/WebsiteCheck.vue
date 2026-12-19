@@ -119,7 +119,8 @@ async function verified() {
         placeholder="https://"
         :aria-invalid="!!error"
         :aria-describedby="error ? `${id}-error` : undefined"
-        class="h-11 min-w-0 flex-1 rounded-control border border-border-strong bg-bg px-3 font-mono text-14 text-text placeholder:text-text-subtle focus:border-primary focus:outline-none"
+        :class="inline ? 'min-w-0 flex-1' : 'w-full'"
+        class="h-11 rounded-control border border-border-strong bg-bg px-3 font-mono text-14 text-text placeholder:text-text-subtle focus:border-primary focus:outline-none"
         data-testid="website-input"
       />
       <BaseButton
