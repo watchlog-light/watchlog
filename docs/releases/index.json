@@ -43,6 +43,20 @@
   ],
   "releases": [
     {
+      "version": "1.18.0",
+      "date": "2026-12-19",
+      "kind": "feature",
+      "categories": ["Cloud"],
+      "title": "A new Cloud account's first minutes",
+      "summary": "A welcome page, a three-step install page that moves on by itself when the agent connects, and Get started in the sidebar bring a new Cloud account to its first result in a couple of minutes.",
+      "highlights": [
+        "**A welcome page:** a website, a cluster or servers first",
+        "**Three steps** that tick and move on when the agent connects",
+        "**Get started** keeps the first steps in view"
+      ],
+      "docs": "cloud"
+    },
+    {
       "version": "1.17.0",
       "date": "2026-12-19",
       "kind": "feature",
