@@ -254,6 +254,23 @@ describe('subjects from labels', () => {
       name: 'web',
     });
     expect(s(SRV, { node: 'h1' })).toMatchObject({ kind: 'server', name: 'h1' });
+    // A connection alert names its source as the flows do (1.17.0): the service or the
+    // process group on its server, not the server.
+    const conn = { node: 'h1', dst_kind: 'workload', dst_workload: 'orders.service' };
+    expect(
+      s(
+        SRV,
+        { ...conn, workload_kind: 'Service', workload: 'load.service' },
+        'network.connections.failed',
+      ),
+    ).toMatchObject({ kind: 'unit', name: 'load.service', namespace: 'h1' });
+    expect(
+      s(
+        SRV,
+        { ...conn, workload_kind: 'ProcessGroup', workload: 'load.js' },
+        'network.connections.failed',
+      ),
+    ).toMatchObject({ kind: 'group', name: 'load.js', namespace: 'h1' });
     expect(s(SRV, { service: 'i-ngx' })).toMatchObject({ kind: 'application', type: 'nginx' });
     expect(s(SRV, { node: 'h1', job: 'backup' }, 'job.failed', { jobId: 'j1' })).toMatchObject({
       kind: 'job',
