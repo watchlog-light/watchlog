@@ -7562,3 +7562,87 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     three tries), the compose test (Docker Hub, as `deploy/docker/compose.yaml` names them),
     BuildKit's own image (mirror.gcr.io only) and the backend's runtime base (gcr.io distroless,
     by tag).
+
+## ADR-310: Vitals' replay tells the story of one problem, on a map that doesn't move
+
+- Date: 2026-12-19 · Status: accepted (the owner's approved design "Vitals replay, redesigned:
+  the story of one problem", 2026-12-19, and the brief for 1.17.0). Amends ADR-288 ("The replay
+  is built, not shipped") and ADR-289 (the free part of the panel).
+- Context: 1.14.0 built a replay of the last 24 hours behind the build flag
+  `VITE_VITALS_REPLAY=1` and left it off (ADR-288): Play re-laid the page out, the card changed
+  every second, and 13 to 17 problems open all day told no story. The redesign replays one
+  problem: where it started, what it reached and why each thing is linked, on the live map
+  with nothing moved.
+- Decision:
+  - **One problem, from what WatchLog stores.** `GET /overview/all/replay?problem=<id>` (the
+    route ADR-288 added, kept by its name; `problem` is a Vitals problem's id,
+    `<cluster>:alert:<alert>`) answers its story: 2 to 6 steps, read from the alerts, the
+    service map's flows, Served by's routes, the process groups, Recent changes and the probable
+    cause. No new collection, no schema change.
+    - **Change** (optional): the last change to the problem's subject at most 30 minutes before
+      its first alert: a change step of its probable cause's chain, else Recent changes (a
+      rollout, an image, a scale, a Compose change, a new binary, a unit file, a restart, a
+      change event).
+    - **Started here:** the first alert, with the cause's headline.
+    - **Reached:** one step per thing with an alert that fired after it, before it resolved (or
+      now), and that is linked to it or to a thing reached before. Linked means a service-map
+      edge either way, from the flows of the window (from 15 minutes before the problem) or a
+      connection alert's own labels (`calls`); an Nginx or Traefik on a server that routes a host
+      to the other (`routes`, Served by, ADR-290); a process group inside the other's systemd
+      service (`inside`); the same node or server (`same_host`). Alerts on the same workload, its
+      pods, the same service, process group or container are one thing. Each step carries the
+      fact that links it; nothing else is part of the story. When there are more things than
+      steps, the dependency links come before a shared node or server; the steps stay in time
+      order.
+    - **Now / Resolved:** how many things it reached and for how long. "Fixing `<origin>` should
+      clear the others" only when every thing reached hangs on the origin by calls, routes or
+      inside. With nothing linked: Started here and "Nothing else was affected".
+    - The backend answers codes and facts; the web words them, for Kubernetes (workloads, pods,
+      nodes) and for Server fleets (services, process groups, containers, servers) in each one's
+      vocabulary.
+  - **Access, as ADR-288 kept it.** Pro (Free: 403 `pro-feature`; Community: 404), sessions only,
+    not in `openapi.public.json`, API tokens 403. An id that names no problem of the organisation
+    (another organisation's, or an alert that never fired) is 404; a resolved problem gives its
+    story up to when it resolved.
+  - **The web.**
+    - "How it spread" sits on the Vitals card between "Open the problem" and "Next problem", and
+      on the alert page as a link to `/vitals?replay=<id>`, the same scheme as `?problem=`.
+    - **The layout is frozen.** Entering the replay changes no size and no position: the page
+      stops polling, the map ignores size changes while it plays, and the card stays in its place
+      unseen. Only colours and opacity change, with the story's own marks: numbered rings, a
+      "Changed" or "Started here" tag over the current one, dashed spread curves, the header pill
+      over the page's own controls ("Replay of `<subject>` · `<start>` to now", "Back to live"),
+      and the bottom band, where the step box and "This problem reached" (176 px each) replace
+      the card. A browser spec compares every element of the map at every step with the live
+      page, at 1440 and 390 px, dark and light.
+    - **The band is kept clear** (amends ADR-289): on a panel 560 px high or more, the live map's
+      free part leaves the bottom 176 px to the boxes, so the replay hides nothing the map
+      shows. On a shorter panel the map keeps its readable size and the boxes lie over its
+      bottom, as the card does.
+    - Steps advance every 2.6 s and stop on the last; ← → step, Space plays or pauses, Esc and
+      "Back to live" end it, the timeline's marks jump to their step. The replay opens paused on
+      step 1. Under `prefers-reduced-motion`, no pulse and no moving dashes.
+    - On a phone the step box goes under the map, full width, and "This problem reached" folds
+      into one line under it.
+    - The 24-hour bar, its card, the `VITE_VITALS_REPLAY` flag and the flag module are removed.
+  - **Built differently from the design, by choice:**
+    - The legend is hidden (kept in place) while the replay plays: the boxes take the band it
+      sits in.
+    - "This problem reached" lists at most three rows (where it started and the last two
+      reached); the step box names every step.
+    - Timeline marks closer than 24 px are spread apart, in order, so each can be hit.
+    - The step's title keeps one line and its reason two (the whole text on hover), so the box
+      keeps its height; under 420 px the step's kind is left out and the count may wrap.
+    - Times follow the browser's locale (a 12-hour clock in English).
+  - **The demo** keeps one showcase story each hour: orders' bad release at :25 (Change), orders
+    crash-looping (Started here), demo-load.service cannot reach it (calls) and nginx's upstream
+    with no server answering (routes: nginx routes `shop.demo/orders/` to orders.service), then
+    Resolved after the rollback.
+- Rejected:
+  - A new route: the hidden route was built for this and isn't public, so its answer could
+    change; a route is never renamed.
+  - The 24-hour replay, redrawn: a day of open problems has no order, so it tells no story.
+  - Linking things by time alone, or by a shared namespace or cluster: it would claim causes
+    WatchLog can't show.
+- Consequences: no schema change and no migration (ADR-107). The route's answer changed, which
+  ADR-288 allowed: it was never public. The words are in `en.json` (`vitals.story`).

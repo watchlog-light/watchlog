@@ -1,6 +1,6 @@
 ---
 title: Vitals
-description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first and a line to where its cause starts, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
+description: Every Kubernetes cluster and Linux server fleet on one page in WatchLog Pro. A living map of everything you run with the problem to fix first and a line to where its cause starts, a replay of how one problem spread, or the list of every cluster and fleet as tiles, problems grouped by cause, and What changed across all of them.
 ---
 
 # Vitals
@@ -46,7 +46,8 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   bottom left. The card says the probable cause as the alert page does: its sentence, with the
   cause's own words underlined, and the chain as two chips ("orders because …"). When WatchLog
   only has possible causes, the sentence says so and the card lists them under it (up to two),
-  each with what it is about. Then **Open the problem** and **Next problem**, which selects the
+  each with what it is about. Then **Open the problem**, **How it spread** (see
+  [How it spread](#how-it-spread)) and **Next problem**, which selects the
   next one in the same order and takes the map to it in half a second, in another cluster if
   that's where it is: its circle lands in the middle of the part of the panel the card and the
   buttons leave free, zoomed so that its name, its kind's circle and its cell's middle and name
@@ -61,7 +62,9 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   zoom buttons and the legend stay pinned to the panel, in view at any zoom. The map opens
   fitted, then moves to the first problem as **Next problem** does; with no problem it stays
   fitted, and the fit button always shows everything. A selected circle is never left under the
-  card or the buttons. On a screen narrower than 760 px the card sits under the map.
+  card or the buttons. On a screen narrower than 760 px the card sits under the map. When the
+  panel is at least 560 px high, the map also keeps its bottom band clear for the boxes of
+  [How it spread](#how-it-spread).
 - **Full screen:** the fourth button puts the map's panel in full screen, with the card, **Next
   problem**, the legend, **Problems only / Everything** (top left) and the problem drawer inside
   it. The same button, or Esc, brings it back. The point in the middle of the map stays there and
@@ -119,6 +122,54 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
 Under the map, **Then these** lists the next problems and **What changed** what left its usual
 range, as in the list. The map is drawn from the same answer as the list; if it can't be drawn,
 the page shows the list.
+
+## How it spread
+
+**How it spread** replays one problem: where it started, what it reached, and why each thing is
+part of it. Open it from the problem's card on the map, or from **How it spread** on the problem's
+alert page, which opens `/vitals?replay=` followed by the problem's id (the same address scheme
+as `?problem=`, so you can share it).
+
+- **The story has 2 to 6 steps**, in time order:
+  - **Change**, when there was one: the last change to the problem's subject in the 30 minutes
+    before it started, such as a rollout, a new image, a scale to 0, a new binary, a unit file
+    change or a change event your deploy sent.
+  - **Started here:** its first alert, with the probable cause's sentence.
+  - **Reached**, one step for each thing whose alert fired after it, while it was still open, and
+    that WatchLog can link to it or to a thing it reached before. The step says the link and its
+    fact:
+    - it **calls** the other, or the other calls it, on the service map ("calls orders.service;
+      62% of those calls failed"), from the connections of that time;
+    - an **Nginx or Traefik routes** a host to it on the same server ("nginx routes shop.demo to
+      orders.service"), from [Uptime's Served by](uptime.md);
+    - a **process group runs inside** a systemd service;
+    - it runs on the **same node** (Kubernetes) or the **same server** (Server fleets).
+  - **Still open** or **Resolved:** how many things it reached and for how long. "Fixing
+    orders.service should clear the others" appears only when every thing reached depends on it
+    by calls, routes or running inside it.
+
+  Only facts WatchLog already stores link two things. A problem that started at the same time
+  but has no such link isn't part of the story, and stays dimmed. With nothing linked, the story
+  is **Started here** and "Nothing else was affected".
+
+- **The map doesn't move.** Nothing changes size or place while it plays: only colours, the
+  numbered rings (red once their step has come, grey before), a **Changed** or **Started here**
+  tag over the current one, and a dashed line to each thing reached, which runs once its step
+  comes. Everything else is dimmed. The page header shows **Replay of** the problem's subject, from
+  when it started to now (or to when it resolved), with **Back to live**. At the bottom, the
+  step box and **This problem reached** (the things with their times) take the card's place.
+- **Playing it:** the replay opens on step 1. **Play** shows each step for about 2.6 seconds and
+  stops on the last one. **←** and **→** (the buttons or the keys) move one step, **Space** plays or
+  pauses, and a mark on the timeline jumps to its step. **Esc** or **Back to live** ends it. While it
+  plays the page doesn't refresh; it does once you're back. When your system asks for reduced
+  motion, nothing pulses and the dashes stand still.
+- **On a phone** the step box sits under the map, full width, and **This problem reached** folds
+  into one line under it ("Reached 3: orders.service, demo-load.service, nginx").
+- **Kubernetes and Server fleets alike:** workloads, pods and nodes on a cluster; services,
+  process groups, containers and servers on a fleet, each named as the rest of WatchLog names
+  them.
+
+It is part of Pro, as Vitals is. API tokens can't read it: it is not part of the public API.
 
 ## The list
 
