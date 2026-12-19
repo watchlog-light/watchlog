@@ -3,7 +3,7 @@
 import { RotateCcw } from '@lucide/vue';
 
 // The replay's header pill (1.17.0, ADR-310): "Replay of <subject> · <start> to now" (or to when
-// it resolved) and "Back to live". The page lays it over its own controls, which keep their
+// it resolved) and "Back to live"; on a phone the times go under the subject. The page lays it over its own controls, which keep their
 // place, so the header's size never changes.
 defineProps<{
   name: string;
@@ -24,11 +24,17 @@ defineEmits<{ back: [] }>();
     data-testid="vitals-replay-pill"
   >
     <RotateCcw class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-    <span class="flex min-w-0 items-baseline gap-1.5 text-13">
-      <span class="shrink-0 text-text-muted">{{ $t('vitals.story.pill.of') }}</span>
-      <span class="truncate font-mono text-text" data-testid="vitals-replay-subject">{{
-        name
-      }}</span>
+    <!-- On a phone the times take a second line, so the subject has the first to itself. -->
+    <span
+      class="flex min-w-0 items-baseline gap-1.5 text-13 max-sm:flex-col max-sm:items-start max-sm:gap-0"
+    >
+      <span class="flex max-w-full min-w-0 items-baseline gap-1.5">
+        <span class="shrink-0 text-text-muted">{{ $t('vitals.story.pill.of') }}</span>
+        <span class="truncate font-mono text-text" data-testid="vitals-replay-subject">{{
+          name
+        }}</span>
+        <span class="shrink-0 text-text-muted max-sm:hidden" aria-hidden="true">·</span>
+      </span>
       <span class="shrink-0 text-text-muted" data-testid="vitals-replay-span">{{
         to ? $t('vitals.story.pill.toThen', { from, to }) : $t('vitals.story.pill.toNow', { from })
       }}</span>

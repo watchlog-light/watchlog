@@ -8604,8 +8604,8 @@
       "failed": "How this problem spread could not be loaded.",
       "pill": {
         "of": "Replay of",
-        "toNow": "· {from} to now",
-        "toThen": "· {from} to {to}",
+        "toNow": "{from} to now",
+        "toThen": "{from} to {to}",
         "now": "now",
         "back": "Back to live",
         "label": "Replay of {name}, {from} to {to}"
