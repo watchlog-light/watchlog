@@ -462,6 +462,12 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         victoria: victoria ?? undefined,
         log: app.log,
         notifyCollectors: (clusterId) => collectors.notify(clusterId),
+        onFirstResult: (m, to) =>
+          app.funnel?.emit({
+            name: 'first_check_result',
+            orgId: m.org_id,
+            props: { kind: m.kind, result: to },
+          }),
         ...(deps.now ? { now: deps.now } : {}),
       })
     : null;

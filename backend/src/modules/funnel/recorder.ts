@@ -31,6 +31,8 @@ export function onceKey(e: FunnelEvent): string | null {
       return e.userId ? `user:${e.userId}` : null;
     case 'cluster':
       return e.clusterId ? `cluster:${e.clusterId}` : null;
+    case 'day':
+      return e.userId ? `day:${e.userId}:${(e.at ?? new Date()).toISOString().slice(0, 10)}` : null;
     default:
       return null;
   }

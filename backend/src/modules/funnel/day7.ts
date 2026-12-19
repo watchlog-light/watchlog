@@ -19,8 +19,10 @@ export async function recordDay7Active(
   const rows = await deps.systemDb
     .selectFrom('clusters as c')
     .select(['c.id', 'c.org_id', 'c.kind', 'c.first_seen_at'])
-    // First heartbeat at least 7 days ago, and a heartbeat in the last day.
+    // First heartbeat at least 7 days ago, and a heartbeat in the last day. Not past 30 days:
+    // the events are deleted after 180 (ADR-311), and an old cluster isn't recorded again.
     .where('c.first_seen_at', '<=', new Date(nowMs - 7 * DAY_MS))
+    .where('c.first_seen_at', '>', new Date(nowMs - 30 * DAY_MS))
     .where('c.last_seen_at', '>=', new Date(nowMs - DAY_MS))
     .where(({ not, exists, selectFrom }) =>
       not(

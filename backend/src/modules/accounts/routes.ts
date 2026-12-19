@@ -8,7 +8,8 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { sql } from 'kysely';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
-import type { Config } from '../../config.js';
+import { uptimeOn, type Config } from '../../config.js';
+import { sendLifecycleEmails } from '../lifecycle/job.js';
 import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
 import { hashPassword, MIN_PASSWORD_LENGTH } from '../../lib/passwords.js';
@@ -55,6 +56,7 @@ import {
 } from '../signup-invites/service.js';
 import { existingAccountEmail, mfaLockedEmail, verifyEmail } from '../emails/account.js';
 import { createAccount, createVerifyToken, useVerifyCode, useVerifyToken } from './service.js';
+import { isFlaggedDisposable, signupSource, SignupSourceInput } from './source.js';
 import {
   acceptSecondFactor,
   encryptTotpSecret,
@@ -117,8 +119,32 @@ export interface AccountRouteOptions extends Record<string, unknown> {
 
 export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = async (
   app,
-  { systemDb, config, settings, accounts },
+  { db, systemDb, config, settings, accounts },
 ) => {
+  /**
+   * The welcome email right after the address is verified (ADR-311): the lifecycle job for
+   * this one user, now, with the same claim so it never goes twice. Never waits the answer.
+   */
+  const welcomeNow = (request: FastifyRequest, userId: string) => {
+    if (!config.lifecycleFrom) return;
+    void sendLifecycleEmails(
+      {
+        systemDb,
+        db,
+        secretKey: config.secretKey,
+        from: config.lifecycleFrom,
+        settings: () => settings.alerting(),
+        log: request.log,
+        uptime: uptimeOn(config),
+        demoUrl: config.accounts.sampleUrl ?? null,
+        funnel: app.funnel,
+      },
+      Date.now(),
+      userId,
+    ).catch((err: Error) =>
+      request.log.warn({ err: err.message.slice(0, 200) }, 'welcome email not sent now'),
+    );
+  };
   const key = config.secretKey;
   const site = async (request: FastifyRequest) =>
     (await baseUrl(settings, request)) ?? `${request.protocol}://${request.host}`;
@@ -375,6 +401,8 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
             turnstileToken: TurnstileToken,
             /** The signup invite from the wave's link (`/signup?invite=…`), ADR-173. */
             invite: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+            /** Where the sign-up came from (ADR-311): host and path only are kept. */
+            source: Type.Optional(SignupSourceInput),
           },
           { additionalProperties: false },
         ),
@@ -463,6 +491,8 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
           emailVerified: false,
           method: 'password',
           inviteId: spend,
+          source: signupSource('password', request.body.source),
+          disposable: isFlaggedDisposable(accounts.disposable, email),
         });
       } catch (err) {
         if (!(err instanceof InviteUnavailableError)) throw err;
@@ -531,6 +561,7 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         userId: used.userId,
         orgId: used.orgId,
       });
+      welcomeNow(request, used.userId);
       return { verified: true as const };
     },
   );
@@ -586,6 +617,7 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         userId: user.id,
         orgId: used.orgId,
       });
+      welcomeNow(request, user.id);
       return { verified: true as const };
     },
   );
@@ -1221,6 +1253,10 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
           next: Type.Optional(Type.String({ maxLength: NEXT_MAX_LENGTH })),
           /** A signup invite (ADR-173), kept sealed in the state cookie for a new account. */
           invite: Type.Optional(Type.String({ maxLength: 128 })),
+          /** Where a new account's sign-up came from (ADR-311), sealed in the same cookie. */
+          ref: Type.Optional(Type.String({ maxLength: 512 })),
+          page: Type.Optional(Type.String({ maxLength: 512 })),
+          utm: Type.Optional(Type.String({ maxLength: 128 })),
         }),
         response: { 302: Type.Null(), 401: ProblemSchema, 404: ProblemSchema },
       },
@@ -1241,6 +1277,15 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         userId,
         next: safeNext(request.query.next),
         ...(intent === 'signin' && request.query.invite ? { invite: request.query.invite } : {}),
+        ...(intent === 'signin' && (request.query.ref || request.query.page || request.query.utm)
+          ? {
+              source: {
+                ...(request.query.ref ? { ref: request.query.ref } : {}),
+                ...(request.query.page ? { page: request.query.page } : {}),
+                ...(request.query.utm ? { utm: request.query.utm } : {}),
+              },
+            }
+          : {}),
       });
       reply.setCookie(OAUTH_COOKIE, sealState(key, flow), {
         path: OAUTH_COOKIE_PATH,
@@ -1381,6 +1426,8 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
             method: p,
             identity: { provider: p, providerUserId: profile.id, email },
             inviteId: invite?.id,
+            source: signupSource(p, s.source),
+            disposable: isFlaggedDisposable(accounts.disposable, email),
           });
         } catch (err) {
           if (!(err instanceof InviteUnavailableError)) throw err;
@@ -1393,6 +1440,8 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
           orgId: created.orgId,
           props: { method: p },
         });
+        // The provider verified the address: the welcome goes now.
+        welcomeNow(request, created.userId);
         userId = created.userId;
       }
       if (mfa) {

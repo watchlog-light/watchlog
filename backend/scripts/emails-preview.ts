@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import nodemailer from 'nodemailer';
 import { escapeHtml } from '@watchlog/email';
 import { message, render } from '../src/lib/mail.js';
-import { samples } from '../src/modules/emails/samples.js';
+import { personalSamples, samples } from '../src/modules/emails/samples.js';
 
 const args = process.argv.slice(2);
 const send = !args.includes('--no-send');
@@ -29,7 +29,7 @@ if (send && !LOCAL.has(new URL(smtpUrl).hostname)) {
 }
 
 mkdirSync(out, { recursive: true });
-const list = samples();
+const list = [...samples(), ...personalSamples().map((p) => ({ ...p, edition: 'cloud' as const }))];
 const rows: string[] = [];
 const transport = send ? nodemailer.createTransport(smtpUrl) : null;
 for (const s of list) {

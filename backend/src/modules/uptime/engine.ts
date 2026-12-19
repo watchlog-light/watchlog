@@ -207,6 +207,8 @@ export interface UptimeEngineDeps {
   log: Pick<FastifyBaseLogger, 'warn' | 'info' | 'error'>;
   /** Wakes a cluster's collectors waiting on their configuration. */
   notifyCollectors: (clusterId: string) => void;
+  /** A monitor's first check came back (Cloud's funnel, ADR-311): never the address. */
+  onFirstResult?: (m: Pick<MonitorRow, 'id' | 'org_id' | 'kind'>, to: MonitorState) => void;
   now?: () => number;
 }
 
@@ -446,6 +448,7 @@ export class UptimeEngine {
     const { to, sinceMs } = s.transition;
     const from = m.state as MonitorState;
     const at = new Date(sinceMs);
+    if (from === 'waiting' && to !== 'waiting') this.deps.onFirstResult?.(m, to);
     await this.db.transaction().execute(async (tx) => {
       await tx
         .updateTable('uptime_monitors')

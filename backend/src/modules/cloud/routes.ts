@@ -13,6 +13,7 @@ import { accountRoutes } from '../accounts/routes.js';
 import { billingClient } from '../billing/client.js';
 import { billingRoutes } from '../billing/routes.js';
 import { onboardingCloudRoutes } from '../onboarding/cloud-routes.js';
+import { activationRoutes } from '../onboarding/activation.js';
 import { planRoutes } from '../entitlements/routes.js';
 import { unsubscribeRoutes } from '../lifecycle/unsubscribe.js';
 import { supportRoutes } from '../support/routes.js';
@@ -39,6 +40,13 @@ export interface CloudApiOptions extends CloudRouteOptions {
 export const cloudApiRoutes: FastifyPluginAsync<CloudApiOptions> = async (app, opts) => {
   await app.register(accountRoutes, opts);
   await app.register(onboardingCloudRoutes, { db: opts.db, entitlements: opts.entitlements });
+  // Activation (ADR-311): the welcome page's state, the steps emailed and the reminder.
+  await app.register(activationRoutes, {
+    db: opts.db,
+    systemDb: opts.systemDb,
+    config: opts.config,
+    settings: opts.settings,
+  });
   await app.register(planRoutes, { db: opts.db, entitlements: opts.entitlements });
   // Support mode (ADR-179): entering from the Cloud admin's link, the banner, leaving, and
   // the Owners' list.

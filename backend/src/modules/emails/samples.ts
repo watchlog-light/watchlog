@@ -3,7 +3,7 @@
 // test/emails.test.ts and `pnpm --filter @watchlog/backend emails:preview` render these. The
 // data is made up; names and addresses are example.com and example.org only.
 import type { Edition } from '../../config.js';
-import type { EmailSpec } from '../../lib/mail.js';
+import type { EmailSpec, PersonalEmailSpec } from '../../lib/mail.js';
 import type { MessagePayload } from '../alerts/outbox.js';
 import {
   renderMessage,
@@ -11,7 +11,13 @@ import {
   testPayload,
   type SummaryPayload,
 } from '../alerts/render.js';
-import { lifecycleEmail, type LifecycleKind } from '../lifecycle/texts.js';
+import { lifecycleEmail, type CardKind } from '../lifecycle/texts.js';
+import {
+  nothingYetEmail,
+  reminderEmail,
+  stepsEmail,
+  welcomeStartEmail,
+} from '../lifecycle/start-texts.js';
 import {
   existingAccountEmail,
   inviteEmail,
@@ -188,14 +194,7 @@ function alert(p: MessagePayload, site: string) {
   return alertEmail(p, m, { whatChanged: m.single ? (p.items[0]?.whatChanged ?? null) : null });
 }
 
-const LIFE: LifecycleKind[] = [
-  'welcome',
-  'no_data',
-  'first_alert',
-  'day3_tips',
-  'near_limit',
-  'beta_notice',
-];
+const LIFE: CardKind[] = ['first_alert', 'day3_tips', 'near_limit', 'beta_notice'];
 
 export function samples(): Sample[] {
   const lifeCtx = {
@@ -494,5 +493,87 @@ export function samples(): Sample[] {
       ),
       ...(k === 'beta_notice' ? {} : { unsubscribeUrl: lifeCtx.unsubscribeUrl }),
     })),
+  ];
+}
+
+export interface PersonalSample {
+  name: string;
+  from: string;
+  spec: PersonalEmailSpec;
+  unsubscribeUrl?: string;
+}
+
+/** The getting-started notes (ADR-311), with Uptime on and off. */
+export function personalSamples(): PersonalSample[] {
+  const unsubscribeUrl = `${SAMPLE_SITE}/api/v1/lifecycle/unsubscribe?token=sample`;
+  const start = {
+    site: SAMPLE_SITE,
+    name: 'Mira',
+    signer: 'Mohammad',
+    uptime: true,
+    demoUrl: 'https://demo.watchlog.io',
+    unsubscribeUrl,
+  };
+  return [
+    {
+      name: 'start-welcome',
+      from: 'getting started: welcome, right after verifying (Cloud)',
+      spec: welcomeStartEmail(start),
+      unsubscribeUrl,
+    },
+    {
+      name: 'start-welcome-no-uptime',
+      from: 'getting started: welcome, Uptime off',
+      spec: welcomeStartEmail({ ...start, uptime: false }),
+      unsubscribeUrl,
+    },
+    {
+      name: 'start-nothing-yet',
+      from: 'getting started: nothing watched a day later (Cloud)',
+      spec: nothingYetEmail({ ...start, daysAgo: 1 }),
+      unsubscribeUrl,
+    },
+    {
+      name: 'start-nothing-yet-no-uptime',
+      from: 'getting started: nothing watched, Uptime off',
+      spec: nothingYetEmail({ ...start, uptime: false, daysAgo: 2 }),
+      unsubscribeUrl,
+    },
+    {
+      name: 'start-reminder',
+      from: 'getting started: the reminder asked for (Cloud)',
+      spec: reminderEmail({
+        ...start,
+        kind: 'server',
+        clusterId: 'c1',
+        clusterName: 'my-servers',
+      }),
+    },
+    {
+      name: 'start-steps-teammate',
+      from: 'getting started: the steps, sent to a teammate (Cloud)',
+      spec: stepsEmail({
+        site: SAMPLE_SITE,
+        signer: 'Mohammad',
+        kind: 'kubernetes',
+        clusterId: 'c1',
+        orgName: 'acme',
+        senderEmail: 'sara@acme.example',
+        name: null,
+      }),
+    },
+    {
+      name: 'start-steps-self',
+      from: 'getting started: the steps, sent to themselves (Cloud)',
+      spec: stepsEmail({
+        site: SAMPLE_SITE,
+        signer: 'Mohammad',
+        kind: 'server',
+        clusterId: 'c1',
+        orgName: 'acme',
+        senderEmail: null,
+        name: 'Mira',
+      }),
+    },
   ];
 }

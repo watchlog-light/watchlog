@@ -421,12 +421,139 @@ function text(spec) {
   return `${blocks.join('\n\n')}\n\n-- \n${foot.join('\n')}\n`;
 }
 
+// ------------------------------------------------------------------- personal letters
+
+// The personal layout (ADR-311): a short note from a person, as Cloud's getting-started emails
+// are drawn. No logo, no strip, no title: a greeting, paragraphs whose words may be links,
+// one green button where the writer puts it, the signature and one quiet footer line. The
+// same rules as the card: every value escaped, http(s) links only, a plain-text part.
+
+/** One run of a paragraph: plain text, or a link, bold or italic words. */
+function inlineHtml(run) {
+  if (typeof run === 'string') return esc(run);
+  let inner = esc(run.text);
+  if (run.em) inner = `<em>${inner}</em>`;
+  if (run.strong) inner = `<strong class="wl-title" style="color:${C.title}">${inner}</strong>`;
+  const url = run.url ? safeUrl(run.url) : null;
+  return url
+    ? `<a href="${escapeHtml(url)}" class="wl-link" style="color:${C.link};text-decoration:underline">${inner}</a>`
+    : inner;
+}
+
+function inlineText(run) {
+  if (typeof run === 'string') return line(run);
+  const url = run.url ? safeUrl(run.url) : null;
+  return url ? `${line(run.text)} (${url})` : line(run.text);
+}
+
+function personalHtml(spec) {
+  const rows = [];
+  const p = (inner, top = 16) =>
+    `<tr><td class="wl-body" style="padding:${top}px 0 0;font:16px/1.6 ${FONT};color:${C.body}">${inner}</td></tr>`;
+  if (spec.greeting) rows.push(p(esc(spec.greeting), 0));
+  for (const b of spec.blocks ?? []) {
+    if (b.p) rows.push(p(b.p.map(inlineHtml).join('')));
+    else if (b.button) {
+      const url = safeUrl(b.button.url);
+      if (url) {
+        rows.push(
+          `<tr><td style="padding:16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="wl-btn" style="border-radius:8px;background:${C.button}"><a href="${escapeHtml(url)}" class="wl-btn-a" style="display:inline-block;padding:12px 20px;font:600 16px/20px ${FONT};color:#ffffff;text-decoration:none;border-radius:8px">${esc(b.button.label)}</a></td></tr></table></td></tr>`,
+        );
+      }
+    }
+  }
+  const sig = spec.signature;
+  if (sig) {
+    rows.push(
+      `<tr><td class="wl-body" style="padding:16px 0 0;font:16px/1.5 ${FONT};color:${C.body}">${esc(sig.name)}${
+        sig.line
+          ? `<br><span class="wl-muted" style="color:${C.muted}">${esc(sig.line)}</span>`
+          : ''
+      }</td></tr>`,
+    );
+  }
+  const foot = [];
+  if (spec.footer?.text) foot.push(esc(spec.footer.text));
+  if (spec.footer?.why) foot.push(esc(spec.footer.why));
+  const unsub = spec.footer?.unsubscribeUrl ? safeUrl(spec.footer.unsubscribeUrl) : null;
+  if (unsub) {
+    foot.push(
+      `<a href="${escapeHtml(unsub)}" class="wl-link" style="color:${C.muted}">Unsubscribe from these emails</a>`,
+    );
+  }
+  const footer = foot.length
+    ? `<tr><td style="padding:20px 0 0"><div class="wl-line" style="border-top:1px solid ${C.border};padding-top:12px;font:12px/1.6 ${FONT}"><span class="wl-muted" style="color:${C.muted}">${foot.join('<br>')}</span></div></td></tr>`
+    : '';
+  const pad = '&#847;&zwnj;&nbsp;'.repeat(40);
+  return `<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${esc(spec.subject)}</title>
+<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+body{margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+table{border-collapse:collapse}
+a{color:${C.link}}
+@media (max-width:480px){.wl-pad{padding-left:20px!important;padding-right:20px!important}}
+${darkCss()}
+</style>
+</head>
+<body class="wl-page" style="margin:0;padding:0;background:${C.page}">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px" aria-hidden="true">${esc(spec.preheader)}${pad}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-page" style="background:${C.page}">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="wl-card" style="max-width:600px;background:${C.card};border:1px solid ${C.border};border-radius:12px;border-collapse:separate">
+<tr><td class="wl-pad" style="padding:28px 32px 24px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${rows.join('\n')}
+${footer}
+</table>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+`;
+}
+
+function personalText(spec) {
+  const blocks = [];
+  if (spec.greeting) blocks.push(line(spec.greeting));
+  for (const b of spec.blocks ?? []) {
+    if (b.p) blocks.push(wrap(b.p.map(inlineText).join('')));
+    else if (b.button) {
+      const url = safeUrl(b.button.url);
+      if (url) blocks.push(`${line(b.button.label)}:\n${url}`);
+    }
+  }
+  if (spec.signature) {
+    blocks.push(
+      [line(spec.signature.name), ...(spec.signature.line ? [line(spec.signature.line)] : [])].join(
+        '\n',
+      ),
+    );
+  }
+  const foot = [];
+  if (spec.footer?.text) foot.push(wrap(spec.footer.text));
+  if (spec.footer?.why) foot.push(wrap(spec.footer.why));
+  const unsub = spec.footer?.unsubscribeUrl ? safeUrl(spec.footer.unsubscribeUrl) : null;
+  if (unsub) foot.push(`Unsubscribe: ${unsub}`);
+  return `${blocks.join('\n\n')}\n${foot.length ? `\n-- \n${foot.join('\n')}\n` : ''}`;
+}
+
 /**
  * Renders one email from its parts. `subject` is cleaned for the header; the HTML and the
- * plain text say the same things.
+ * plain text say the same things. `layout: 'personal'` draws a personal note (ADR-311).
  */
 export function renderEmail(spec) {
   const subject = headerText(spec.subject);
   const s = { ...spec, subject };
+  if (spec.layout === 'personal') return { subject, html: personalHtml(s), text: personalText(s) };
   return { subject, html: html(s), text: text(s) };
 }

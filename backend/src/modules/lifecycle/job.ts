@@ -8,6 +8,11 @@
 //     either (or the public address for the links) nothing is sent;
 //   - to the Owners of an org, with a verified address, whose account is under 30 days old
 //     (the getting-started window), about their first org; never after an unsubscribe;
+//   - the getting-started emails (ADR-311) are two personal notes: the welcome right after the
+//     address is verified (the verification also runs this for that one user at once), and
+//     "You haven't added anything yet" a day later only while nothing is watched (no monitor,
+//     no agent ever reported); no other getting-started email but the reminder a user asks
+//     for on the install page, sent about a day later only if that cluster never connected;
 //   - at most one a day per user, each kind once per user (lifecycle_emails' key), claimed
 //     before sending so two workers can't both send it; a failed send releases the claim;
 //   - the beta-to-billing notice only when billing asked for it (beta_notices), to every
@@ -24,7 +29,16 @@ import { PLAN_DEFAULTS } from '../entitlements/plans.js';
 import type { AlertingSettings } from '../settings/service.js';
 import { deliver, render } from '../../lib/mail.js';
 import { whatChangedReadyEmail } from '../emails/notices.js';
-import { lifecycleEmail, type LifecycleKind } from './texts.js';
+import type { FunnelRecorder } from '../funnel/recorder.js';
+import type { EmailMarker } from '../funnel/events.js';
+import { lifecycleEmail, type CardKind, type LifecycleKind } from './texts.js';
+import {
+  nothingYetEmail,
+  reminderEmail,
+  signerOf,
+  welcomeStartEmail,
+  type InstallKind,
+} from './start-texts.js';
 import { unsubscribeUrl } from './unsubscribe.js';
 
 export const LIFECYCLE_EVERY_MS = 10 * 60_000;
@@ -43,7 +57,19 @@ export interface LifecycleDeps {
   from?: string;
   settings: () => Promise<Pick<AlertingSettings, 'smtp' | 'publicUrl'>>;
   log: { info(obj: object, msg: string): void; warn(obj: object, msg: string): void };
+  /** Uptime runs here: the getting-started emails offer a website first (ADR-311). */
+  uptime?: boolean;
+  /** The live demo, named in "You haven't added anything yet". */
+  demoUrl?: string | null;
+  /** Cloud's funnel: email_sent for each getting-started email (ADR-311). */
+  funnel?: FunnelRecorder | null;
 }
+
+/** The marker each getting-started email's links carry, and email_sent's `which`. */
+const MARKER: Partial<Record<LifecycleKind, EmailMarker>> = {
+  welcome: 'welcome-email',
+  nothing_yet: 'nothing-yet-email',
+};
 
 /** What the job knows about one Owner and their org, to pick the email due. */
 export interface Candidate {
@@ -51,6 +77,8 @@ export interface Candidate {
   sentKinds: LifecycleKind[];
   sentToday: boolean;
   hasData: boolean;
+  /** The org has an Uptime monitor (ADR-311: something is watched). */
+  hasMonitor?: boolean;
   /** When the org's first notification went out, if one did. */
   firstAlertAt: Date | null;
   plan: string;
@@ -60,8 +88,9 @@ export interface Candidate {
 
 /**
  * The email due for a candidate now, or null. In order: welcome (first 2 days), the first
- * alert (within 3 days of it), no data after an hour (first week), near the Free node limit
- * (one node from it), the day-3 tips (days 3 to 10, with data).
+ * alert (within 3 days of it), nothing watched yet after a day (first week; not after the
+ * old "Need help installing?", ADR-311), near the Free node limit (one node from it), the
+ * day-3 tips (days 3 to 10, with data).
  */
 export function dueKind(c: Candidate, nowMs: number): LifecycleKind | null {
   if (c.sentToday) return null;
@@ -70,7 +99,10 @@ export function dueKind(c: Candidate, nowMs: number): LifecycleKind | null {
   const due: [LifecycleKind, boolean][] = [
     ['welcome', age < 2 * DAY],
     ['first_alert', !!c.firstAlertAt && nowMs - c.firstAlertAt.getTime() < 3 * DAY],
-    ['no_data', !c.hasData && age >= HOUR && age < 7 * DAY],
+    [
+      'nothing_yet',
+      !c.hasData && !c.hasMonitor && !sent.has('no_data') && age >= DAY && age < 7 * DAY,
+    ],
     [
       'near_limit',
       c.plan === 'free' && c.nodeLimit !== null && c.nodeLimit > 1 && c.nodes >= c.nodeLimit - 1,
@@ -113,14 +145,24 @@ async function release(db: Database, orgId: string, userId: string, kind: Lifecy
   );
 }
 
-/** Sends the emails due; returns how many went out. */
-export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): Promise<number> {
+/**
+ * Sends the emails due; returns how many went out. With `onlyUserId` (the address was just
+ * verified) only that user's getting-started email, at once.
+ */
+export async function sendLifecycleEmails(
+  deps: LifecycleDeps,
+  nowMs: number,
+  onlyUserId?: string,
+): Promise<number> {
   if (!deps.from) return 0;
   const settings = await deps.settings();
   if (!settings.smtp || !settings.publicUrl) return 0;
   const site = settings.publicUrl.replace(/\/+$/, '');
   const smtp = settings.smtp;
   const signature = `${senderName(deps.from)}, WatchLog`;
+  const signer = signerOf(senderName(deps.from));
+  const uptime = deps.uptime ?? false;
+  const demoUrl = deps.demoUrl ?? null;
   const { systemDb, db, log } = deps;
   const now = new Date(nowMs);
   let sent = 0;
@@ -132,7 +174,22 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
     ctx: Parameters<typeof lifecycleEmail>[1],
   ) => {
     if (!(await claim(db, orgId, to.userId, kind))) return;
-    const email = render(lifecycleEmail(kind, ctx), 'cloud');
+    const start = { site, name: to.name, signer, uptime, demoUrl };
+    const unsub = ctx.unsubscribeUrl ? { unsubscribeUrl: ctx.unsubscribeUrl } : {};
+    const spec =
+      kind === 'welcome'
+        ? welcomeStartEmail({ ...start, ...unsub })
+        : kind === 'nothing_yet'
+          ? nothingYetEmail({
+              ...start,
+              ...unsub,
+              daysAgo: Math.max(
+                1,
+                Math.floor((nowMs - (ctx.userCreatedAt?.getTime() ?? nowMs)) / DAY),
+              ),
+            })
+          : lifecycleEmail(kind as CardKind, ctx);
+    const email = render(spec, 'cloud');
     try {
       await deliver(transport(smtp.transport), smtp, {
         from: deps.from,
@@ -142,6 +199,16 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
         ...(ctx.unsubscribeUrl ? { unsubscribeUrl: ctx.unsubscribeUrl } : {}),
       });
       sent++;
+      const which = MARKER[kind];
+      if (which) {
+        await deps.funnel?.record({
+          name: 'email_sent',
+          orgId,
+          userId: to.userId,
+          props: { which },
+          at: new Date(nowMs),
+        });
+      }
     } catch (err) {
       log.warn(
         { kind, userId: to.userId, err: (err as Error).message.slice(0, 200) },
@@ -170,6 +237,7 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
     .where('u.lifecycle_unsubscribed_at', 'is', null)
     .where('o.suspended_at', 'is', null)
     .where('u.created_at', '>', new Date(nowMs - LIFECYCLE_WINDOW_MS))
+    .$if(!!onlyUserId, (q) => q.where('u.id', '=', onlyUserId!))
     .orderBy('u.id')
     .orderBy('m.created_at')
     .execute();
@@ -177,7 +245,7 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
   for (const o of owners) {
     if (seen.has(o.user_id)) continue; // the first org only
     seen.add(o.user_id);
-    const [emails, clusters, alert, nodes, ent] = await Promise.all([
+    const [emails, clusters, alert, nodes, ent, monitor] = await Promise.all([
       systemDb
         .selectFrom('lifecycle_emails')
         .select(['kind', 'sent_at'])
@@ -207,6 +275,12 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
         .select(['plan', 'nodes'])
         .where('org_id', '=', o.org_id)
         .executeTakeFirst(),
+      systemDb
+        .selectFrom('uptime_monitors')
+        .select('id')
+        .where('org_id', '=', o.org_id)
+        .limit(1)
+        .executeTakeFirst(),
     ]);
     const kind = dueKind(
       {
@@ -214,6 +288,7 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
         sentKinds: emails.map((e) => e.kind as LifecycleKind),
         sentToday: emails.some((e) => nowMs - e.sent_at.getTime() < DAY),
         hasData: clusters.some((c) => c.first_seen_at !== null),
+        hasMonitor: !!monitor,
         firstAlertAt: (alert?.at as Date | null | undefined) ?? null,
         plan: ent?.plan ?? 'free',
         nodes: nodes?.n ?? 0,
@@ -222,6 +297,8 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
       nowMs,
     );
     if (!kind) continue;
+    // Just verified: only the welcome goes at once; the rest wait for the job.
+    if (onlyUserId && kind !== 'welcome') continue;
     const to = { userId: o.user_id, email: o.email, name: firstName(o.name, o.email) };
     await send(to, o.org_id, kind, {
       site,
@@ -229,10 +306,94 @@ export async function sendLifecycleEmails(deps: LifecycleDeps, nowMs: number): P
       name: to.name,
       signature,
       unsubscribeUrl: unsubscribeUrl(site, deps.secretKey, o.user_id),
+      userCreatedAt: o.created_at,
       clusterId: clusters[0]?.id ?? null,
       nodes: nodes?.n ?? 0,
       nodeLimit: ent?.nodes ?? PLAN_DEFAULTS.free.nodes ?? undefined,
     });
+  }
+
+  if (onlyUserId) return sent;
+
+  // ---- the reminders users asked for on the install page (ADR-311): due, and only if that
+  // cluster or fleet never connected; one each, claimed by setting sent_at first.
+  const reminders = await systemDb
+    .selectFrom('onboarding_emails as r')
+    .innerJoin('users as u', 'u.id', 'r.user_id')
+    .innerJoin('clusters as c', 'c.id', 'r.cluster_id')
+    .select([
+      'r.id',
+      'r.org_id',
+      'u.id as user_id',
+      'u.email',
+      'u.name',
+      'c.id as cluster_id',
+      'c.name as cluster_name',
+      'c.kind',
+      'c.first_seen_at',
+    ])
+    .where('r.kind', '=', 'reminder')
+    .where('r.sent_at', 'is', null)
+    .where('r.due_at', '<=', now)
+    .where('u.disabled_at', 'is', null)
+    .orderBy('r.due_at')
+    .limit(200)
+    .execute();
+  for (const r of reminders) {
+    // Connected since: nothing to remind of. The row goes; the request stays in the funnel.
+    if (r.first_seen_at) {
+      await withOrg(r.org_id, () =>
+        db.deleteFrom('onboarding_emails').where('id', '=', r.id).execute(),
+      );
+      continue;
+    }
+    const claimed = await withOrg(r.org_id, () =>
+      db
+        .updateTable('onboarding_emails')
+        .set({ sent_at: now })
+        .where('id', '=', r.id)
+        .where('sent_at', 'is', null)
+        .returning('id')
+        .executeTakeFirst(),
+    );
+    if (!claimed) continue;
+    const name = firstName(r.name, r.email);
+    try {
+      await deliver(transport(smtp.transport), smtp, {
+        from: deps.from,
+        replyTo: deps.from,
+        to: r.email,
+        email: render(
+          reminderEmail({
+            site,
+            name,
+            signer,
+            uptime,
+            demoUrl,
+            kind: (r.kind === 'kubernetes' ? 'kubernetes' : 'server') as InstallKind,
+            clusterId: r.cluster_id,
+            clusterName: r.cluster_name,
+          }),
+          'cloud',
+        ),
+      });
+      sent++;
+      await deps.funnel?.record({
+        name: 'email_sent',
+        orgId: r.org_id,
+        userId: r.user_id,
+        props: { which: 'reminder-email' },
+        at: now,
+      });
+    } catch (err) {
+      log.warn(
+        { reminder: r.id, err: (err as Error).message.slice(0, 200) },
+        'reminder email not sent; retrying later',
+      );
+      await withOrg(r.org_id, () =>
+        db.updateTable('onboarding_emails').set({ sent_at: null }).where('id', '=', r.id).execute(),
+      );
+    }
   }
 
   // ---- the beta-to-billing notice: only when billing asked for it, to every Owner.

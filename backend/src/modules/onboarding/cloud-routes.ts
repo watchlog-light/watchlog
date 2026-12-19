@@ -14,7 +14,14 @@ import type { Database } from '../../db/index.js';
 import { isReadOnlyScope } from '../../db/org-context.js';
 import { sendProblem } from '../../lib/problem.js';
 import { requireUser } from '../../plugins/auth.js';
-import { CLIENT_FUNNEL_EVENT_NAMES, type ClientFunnelEvent } from '../funnel/events.js';
+import {
+  CLIENT_FUNNEL_EVENT_NAMES,
+  EMAIL_MARKERS,
+  START_PICKS,
+  type ClientFunnelEvent,
+  type EmailMarker,
+  type StartPick,
+} from '../funnel/events.js';
 import { recordFunnelEvent } from '../funnel/recorder.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { installTarget } from '../clusters/install.js';
@@ -212,6 +219,14 @@ export const onboardingCloudRoutes: FastifyPluginAsyncTypebox<{
                   method: Type.Optional(Type.String({ pattern: '^[a-z]{1,16}$' })),
                   kind: Type.Optional(
                     Type.Union([Type.Literal('kubernetes'), Type.Literal('server')]),
+                  ),
+                  /** start_picked: the start chosen (ADR-311). */
+                  start: Type.Optional(
+                    Type.Unsafe<StartPick>({ type: 'string', enum: [...START_PICKS] }),
+                  ),
+                  /** email_link_followed: the link's marker, `?from=` (ADR-311). */
+                  which: Type.Optional(
+                    Type.Unsafe<EmailMarker>({ type: 'string', enum: [...EMAIL_MARKERS] }),
                   ),
                 },
                 { additionalProperties: false },

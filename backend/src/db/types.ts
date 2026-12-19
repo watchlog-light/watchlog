@@ -736,6 +736,18 @@ export interface Objects {
   updated_at: Generated<Timestamp>;
 }
 
+export interface OnboardingEmails {
+  cluster_id: string | null;
+  created_at: Generated<Timestamp>;
+  due_at: Generated<Timestamp>;
+  id: Generated<string>;
+  kind: string;
+  org_id: string;
+  recipient_hmac: Buffer | null;
+  sent_at: Timestamp | null;
+  user_id: string | null;
+}
+
 export interface OnboardingStates {
   created_at: Generated<Timestamp>;
   dismissed_at: Timestamp | null;
@@ -1116,6 +1128,7 @@ export interface UptimeProberGaps {
 export interface Users {
   created_at: Generated<Timestamp>;
   disabled_at: Timestamp | null;
+  disposable: Generated<boolean>;
   email: string;
   email_verified_at: Timestamp | null;
   id: string;
@@ -1129,6 +1142,7 @@ export interface Users {
   name: string;
   password_hash: string | null;
   signup_source: Json | null;
+  test_account: Generated<boolean>;
   totp_enabled_at: Timestamp | null;
   totp_last_step: Int8 | null;
   totp_secret: string | null;
@@ -1383,6 +1397,7 @@ export interface DB {
   oauth_codes: OauthCodes;
   oauth_tokens: OauthTokens;
   objects: Objects;
+  onboarding_emails: OnboardingEmails;
   onboarding_states: OnboardingStates;
   org_deletions: OrgDeletions;
   orgs: Orgs;

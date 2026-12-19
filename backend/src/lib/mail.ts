@@ -5,10 +5,16 @@
 // thread (Message-ID, In-Reply-To, References). No tracking pixel, no tracked link: the
 // template has no remote image and the links are the dashboard's own.
 import type { Transporter } from 'nodemailer';
-import { headerText, renderEmail, type EmailSpec, type RenderedEmail } from '@watchlog/email';
+import {
+  headerText,
+  renderEmail,
+  type EmailSpec,
+  type PersonalEmailSpec,
+  type RenderedEmail,
+} from '@watchlog/email';
 import type { Edition } from '../config.js';
 
-export type { EmailSpec, RenderedEmail };
+export type { EmailSpec, PersonalEmailSpec, RenderedEmail };
 
 export interface SmtpTarget {
   transport: string | Record<string, unknown>;
@@ -29,7 +35,7 @@ export interface OutgoingMail {
 }
 
 /** Renders a spec for an edition (the footer names Cloud only in Cloud). */
-export function render(spec: EmailSpec, edition: Edition): RenderedEmail {
+export function render(spec: EmailSpec | PersonalEmailSpec, edition: Edition): RenderedEmail {
   return renderEmail({ ...spec, edition });
 }
 

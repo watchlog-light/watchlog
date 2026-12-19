@@ -48,6 +48,8 @@ export interface OAuthState {
   next?: string;
   /** A signup invite for a new account (ADR-173); checked at the callback. */
   invite?: string;
+  /** Where a new account's sign-up came from (ADR-311), as the page sent it. */
+  source?: { ref?: string; page?: string; utm?: string };
   exp: number;
 }
 
@@ -108,7 +110,12 @@ export function safeNext(next: string | undefined): string | undefined {
 export function newFlow(
   provider: Provider,
   intent: OAuthState['intent'],
-  extra: { userId?: string; next?: string; invite?: string } = {},
+  extra: {
+    userId?: string;
+    next?: string;
+    invite?: string;
+    source?: OAuthState['source'];
+  } = {},
   now = Date.now(),
 ): OAuthState {
   return {

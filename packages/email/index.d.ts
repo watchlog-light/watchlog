@@ -78,6 +78,32 @@ export interface EmailSpec {
   edition?: 'cloud' | 'community';
 }
 
+/** A run of a personal email's paragraph: plain text, or a link, bold or italic words. */
+export type EmailInline =
+  string | { text: string; url?: string | null; strong?: boolean; em?: boolean };
+
+export type PersonalBlock = { p: EmailInline[] } | { button: { label: string; url: string } };
+
+/** A short personal note (ADR-311): Cloud's getting-started emails. */
+export interface PersonalEmailSpec {
+  layout: 'personal';
+  subject: string;
+  preheader: string;
+  /** "Hi Mira," */
+  greeting?: string | null;
+  blocks: PersonalBlock[];
+  /** "Mohammad", and an optional second line: "I build WatchLog". */
+  signature?: { name: string; line?: string | null } | null;
+  footer?: {
+    /** The quiet line under the rule: "This is the last email about getting started." */
+    text?: string | null;
+    /** Why the reader got it. */
+    why?: string | null;
+    unsubscribeUrl?: string | null;
+  };
+  edition?: 'cloud' | 'community';
+}
+
 export interface RenderedEmail {
   subject: string;
   html: string;
@@ -85,7 +111,7 @@ export interface RenderedEmail {
 }
 
 export const MAX_HTML_BYTES: number;
-export function renderEmail(spec: EmailSpec): RenderedEmail;
+export function renderEmail(spec: EmailSpec | PersonalEmailSpec): RenderedEmail;
 export function escapeHtml(s: string): string;
 export function headerText(s: string, max?: number): string;
 export function safeUrl(u: string): string | null;

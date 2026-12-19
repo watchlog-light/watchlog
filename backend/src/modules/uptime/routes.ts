@@ -12,6 +12,7 @@ import { authorisedScope, type VictoriaQueryClient } from '../../lib/victoria.js
 import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { refuseUnverified } from '../auth/verified.js';
+import { recordFunnelEvent } from '../funnel/recorder.js';
 import { sendPlanLimit } from '../entitlements/limits.js';
 import { UPTIME_TARGET_LIMITS, uptimePlan, type CloudPlan } from '../entitlements/plans.js';
 import type { EntitlementsService } from '../entitlements/service.js';
@@ -694,6 +695,13 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
       // Its alerts' rules, at once (the alert worker adds them on its next cycle too).
       await ensureDefaultRules(db, orgId, UPTIME_RULES);
       engine.changed([m.checkerClusterId]);
+      // The funnel (ADR-311): the kind and who checks it, never the address.
+      await recordFunnelEvent(request.server, {
+        name: 'monitor_created',
+        userId: user.id,
+        orgId,
+        props: { kind: m.kind, checker: m.checkerClusterId ? 'agent' : 'cloud' },
+      });
       const rows = await loadRows(db, orgId, id);
       return reply.code(201).send((await shown(orgId, rows))[0]!);
     },

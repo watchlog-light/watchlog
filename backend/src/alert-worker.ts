@@ -51,6 +51,7 @@ import type { WorkerTask } from './modules/alerts/worker.js';
 import { FunnelRecorder } from './modules/funnel/recorder.js';
 import { DAY7_EVERY_MS, recordDay7Active } from './modules/funnel/day7.js';
 import { LIFECYCLE_EVERY_MS, sendLifecycleEmails } from './modules/lifecycle/job.js';
+import { deleteOldFunnelRows, FUNNEL_RETENTION_EVERY_MS } from './modules/funnel/retention.js';
 import {
   EGRESS_BACKFILL_EVERY_MS,
   EGRESS_FORGET_EVERY_MS,
@@ -173,6 +174,9 @@ const cloudTasks: WorkerTask[] = funnel
               from: config.lifecycleFrom,
               settings: () => settings.alerting(),
               log,
+              uptime: uptimeOn(config),
+              demoUrl: config.accounts.sampleUrl ?? null,
+              funnel,
             },
             now,
           );
@@ -191,6 +195,15 @@ const cloudTasks: WorkerTask[] = funnel
           };
           await runDeletions({ ...mail, victoria: victoria ?? undefined }, now);
           await runInactivity({ ...mail, invalidate: (id) => entitlements?.invalidate(id) }, now);
+        },
+      },
+      // The funnel's 180 days (ADR-311): older events and onboarding emails are deleted.
+      {
+        name: 'funnel-retention',
+        everyMs: FUNNEL_RETENTION_EVERY_MS,
+        run: async (now) => {
+          const gone = await deleteOldFunnelRows(systemDb, now);
+          if (gone) log.info({ gone }, 'funnel rows past 180 days deleted');
         },
       },
       {

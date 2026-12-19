@@ -204,6 +204,20 @@ export const authRoutes: FastifyPluginAsyncTypebox<{
     },
     async (request) => {
       const t = request.apiToken;
+      // Cloud's funnel (ADR-311): a signed-in visit on a later UTC day than the sign-up, once
+      // a day. Pages ask /me as they open; an API token has no account and counts no visit.
+      const account = request.user!.account;
+      if (account && request.server.funnel) {
+        const now = new Date();
+        if (account.createdAt.toISOString().slice(0, 10) < now.toISOString().slice(0, 10)) {
+          request.server.funnel.emit({
+            name: 'returned',
+            userId: request.user!.id,
+            orgId: request.user!.org.id,
+            at: now,
+          });
+        }
+      }
       return {
         user: request.user!,
         token: t

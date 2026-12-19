@@ -19,7 +19,13 @@ export const proPriceLine = (): string =>
   `${usd(PRO_PRICE.perNodeMonth)} per node (or server) a month, ${usd(PRO_PRICE.minimumMonth)} minimum (the first ${Math.ceil(PRO_PRICE.minimumMonth / PRO_PRICE.perNodeMonth)} nodes); or ${usd(PRO_PRICE.annualPerNode)} per node a year.`;
 
 export type LifecycleKind =
-  'welcome' | 'no_data' | 'first_alert' | 'day3_tips' | 'near_limit' | 'beta_notice';
+  | 'welcome'
+  | 'no_data'
+  | 'nothing_yet'
+  | 'first_alert'
+  | 'day3_tips'
+  | 'near_limit'
+  | 'beta_notice';
 
 export interface LifecycleContext {
   /** The dashboard's address, without a trailing slash. */
@@ -31,6 +37,8 @@ export interface LifecycleContext {
   signature: string;
   /** The one-click unsubscribe link (absent on the beta notice). */
   unsubscribeUrl?: string;
+  /** When the account was made (nothing_yet's "yesterday"). */
+  userCreatedAt?: Date;
   /** no_data: the org's first cluster, if one was made (the install page's checks). */
   clusterId?: string | null;
   /** near_limit: nodes sending now, and the plan's limit. */
@@ -46,47 +54,16 @@ function footer(c: LifecycleContext, why: string): EmailSpec['footer'] {
   return { why, manage: c.unsubscribeUrl ? STOP : null, unsubscribeUrl: c.unsubscribeUrl ?? null };
 }
 
-export function lifecycleEmail(kind: LifecycleKind, c: LifecycleContext): EmailSpec {
+/**
+ * The lifecycle emails drawn as cards. The getting-started ones (welcome, nothing_yet) are
+ * personal notes in start-texts.ts (ADR-311); no_data is no longer sent.
+ */
+export type CardKind = Exclude<LifecycleKind, 'welcome' | 'no_data' | 'nothing_yet'>;
+
+export function lifecycleEmail(kind: CardKind, c: LifecycleContext): EmailSpec {
   const sign = c.signature;
   const why = `You got this because you signed up for WatchLog Cloud and own ${c.orgName}.`;
   switch (kind) {
-    case 'welcome':
-      return {
-        kind: 'info',
-        subject: 'Welcome to WatchLog',
-        preheader: 'One command to install, and your first metrics within a minute.',
-        header: c.orgName,
-        title: `Welcome, ${c.name}`,
-        intro: [
-          `Thanks for signing up. ${c.orgName} is ready.`,
-          'Next, install the agent with the one command on the install page: Helm or kubectl for Kubernetes, or one command for a Linux server. Most show their first metrics within a minute of the agent starting.',
-        ],
-        button: { label: 'Open the install page', url: `${c.site}/onboarding` },
-        note: ['If anything is unclear or broken, reply to this email. I read every reply.'],
-        signature: sign,
-        footer: footer(c, why),
-      };
-    case 'no_data':
-      return {
-        kind: 'info',
-        subject: 'Need help installing WatchLog?',
-        preheader: 'The install page checks the connection live and lists the usual causes.',
-        header: c.orgName,
-        title: 'No data yet',
-        intro: [
-          `${c.orgName} hasn’t received data from an agent yet.`,
-          'The install page checks the connection live. After two minutes without a heartbeat it shows the commands to run and the usual causes: outbound HTTPS blocked, a wrong token, PodSecurity blocking the agent, a kernel without BTF.',
-        ],
-        button: {
-          label: 'Open the install page',
-          url: c.clusterId
-            ? `${c.site}/onboarding?id=${encodeURIComponent(c.clusterId)}`
-            : `${c.site}/onboarding`,
-        },
-        note: ['Stuck? Reply with what you see and I will help you get it running.'],
-        signature: sign,
-        footer: footer(c, why),
-      };
     case 'first_alert':
       return {
         kind: 'info',

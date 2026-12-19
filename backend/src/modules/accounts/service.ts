@@ -8,6 +8,7 @@ import { newId } from '../../lib/ids.js';
 import { randomInt } from 'node:crypto';
 import { randomToken, sha256 } from '../../lib/tokens.js';
 import { spendInvite } from '../signup-invites/service.js';
+import type { SignupSource } from './source.js';
 
 export const VERIFY_TTL_MS = 24 * 3_600_000;
 /** The code in a verification email (ADR-220): 15 minutes, 5 wrong tries. */
@@ -49,6 +50,10 @@ export interface NewAccount {
   identity?: { provider: 'github' | 'google'; providerUserId: string; email: string | null };
   /** The signup invite this account spends (ADR-173); throws InviteUnavailableError if spent. */
   inviteId?: string;
+  /** Where the sign-up came from (ADR-311); `{ method }` when the page sent nothing. */
+  source?: SignupSource;
+  /** The address's domain is on the maintained disposable list (a flag, ADR-311). */
+  disposable?: boolean;
 }
 
 /**
@@ -81,7 +86,8 @@ export async function createAccount(
             name: a.name.slice(0, 100) || orgName,
             password_hash: a.passwordHash,
             email_verified_at: a.emailVerified ? new Date() : null,
-            signup_source: JSON.stringify({ method: a.method }),
+            signup_source: JSON.stringify(a.source ?? { method: a.method }),
+            disposable: a.disposable ?? false,
           })
           .execute();
         if (a.inviteId) await spendInvite(trx, a.inviteId, userId);

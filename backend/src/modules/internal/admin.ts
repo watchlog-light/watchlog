@@ -32,6 +32,7 @@ import { SupportSessionSchema } from '../support/routes.js';
 import { signupAdminRoutes } from '../signup-invites/admin-routes.js';
 import { limitsForPlanChange } from '../entitlements/plans.js';
 import { adminUserRoutes } from './admin-users.js';
+import { adminPathRoutes } from './admin-paths.js';
 import { adminStatusPageRoutes } from './admin-status-pages.js';
 import { adminMeasurementRoutes } from './admin-measurements.js';
 import type { MeasurementsService } from '../measurements/service.js';
@@ -834,6 +835,14 @@ export const adminRoutes: FastifyPluginAsyncTypebox<AdminDeps> = async (app, dep
   // ---------------------------------------------------------------- users (ADR-179, 0.9.9)
 
   adminUserRoutes(app, { systemDb, now });
+
+  // ---------------------------------------------------------------- paths (ADR-311)
+
+  adminPathRoutes(app, {
+    systemDb,
+    now,
+    ...(deps.staffEmails ? { staffEmails: deps.staffEmails } : {}),
+  });
 
   // ---------------------------------------------------------------- status pages (ADR-290)
 
