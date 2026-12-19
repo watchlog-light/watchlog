@@ -6,6 +6,7 @@ import { buildApp, type AppDeps } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { createDb, type Database } from '../src/db/index.js';
 import { newId } from '../src/lib/ids.js';
+import { sha256 } from '../src/lib/tokens.js';
 import { createSession, type Role } from '../src/modules/auth/sessions.js';
 import { SetupState } from '../src/modules/setup/service.js';
 
@@ -85,6 +86,22 @@ export async function closeTestContext(ctx: TestContext): Promise<void> {
 }
 
 /** Runs first-run setup through the API and returns the session cookie value. */
+/**
+ * Cloud: the session's account verified, as its email link would. A Cloud account creates
+ * no cluster, fleet or monitor before (ADR-311).
+ */
+export async function markVerified(db: Database, cookie: string): Promise<void> {
+  await db
+    .updateTable('users')
+    .set({ email_verified_at: new Date() })
+    .where(
+      'id',
+      'in',
+      db.selectFrom('sessions').select('user_id').where('token_hash', '=', sha256(cookie)),
+    )
+    .execute();
+}
+
 export async function setupAdmin(app: FastifyInstance): Promise<string> {
   const res = await app.inject({
     method: 'POST',

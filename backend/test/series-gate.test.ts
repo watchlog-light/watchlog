@@ -12,7 +12,13 @@ import {
 } from '../src/modules/entitlements/series-gate.js';
 import type { Entitlement } from '../src/modules/entitlements/plans.js';
 import { inspectWriteRequest } from '../src/modules/ingest/remote-write.js';
-import { closeTestContext, createTestContext, TEST_VM_URL, type TestContext } from './helpers.js';
+import {
+  closeTestContext,
+  createTestContext,
+  TEST_VM_URL,
+  type TestContext,
+  markVerified,
+} from './helpers.js';
 import { encode, type TestSeries } from './support/remote-write.js';
 
 const RUN = `series-gate-${Date.now()}`;
@@ -194,6 +200,7 @@ describe('a Free org flooding new series', () => {
       });
       expect(res.statusCode, res.body).toBe(201);
       const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+      await markVerified(c.db, cookie);
       const r = await c.app.inject({
         method: 'POST',
         url: '/api/v1/clusters',

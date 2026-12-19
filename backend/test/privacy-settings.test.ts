@@ -10,6 +10,7 @@ import {
   createUserSession,
   setupAdmin,
   type TestContext,
+  markVerified,
 } from './helpers.js';
 
 let ctx: TestContext | undefined;
@@ -142,7 +143,9 @@ describe('privacy settings (Cloud)', () => {
         payload: { email, password: 'a long enough password' },
       });
       expect(res.statusCode, res.body).toBe(201);
-      return client(c, res.cookies.find((x) => x.name === 'wl_session')!.value);
+      const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+      await markVerified(c.db, cookie);
+      return client(c, cookie);
     };
     const a = await signup(`privacy-a-${Date.now()}@acme.example`);
     const b = await signup(`privacy-b-${Date.now()}@other.example`);

@@ -11,7 +11,7 @@ import { evaluateOrg } from '../src/modules/alerts/engine.js';
 import { ensureDefaultRules, lookupEvaluator } from '../src/modules/alerts/rules.js';
 import { UPTIME_RULES, useUptimeWhy } from '../src/modules/uptime/alerts.js';
 import { uptimeProblems } from '../src/modules/uptime/problems.js';
-import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
+import { closeTestContext, createTestContext, type TestContext, markVerified } from './helpers.js';
 
 const MIN = 60_000;
 const NOW = Math.floor(Date.now() / MIN) * MIN;
@@ -46,6 +46,7 @@ async function setup() {
   });
   expect(res.statusCode, res.body).toBe(201);
   const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+  await markVerified(c.db, cookie);
   const read = (url: string) =>
     c.app.inject({ method: 'GET', url: `/api/v1${url}`, cookies: { wl_session: cookie } });
   const orgId = (await read('/me')).json().user.org.id as string;

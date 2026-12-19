@@ -13,6 +13,7 @@ import {
   setupAdmin,
   TEST_VM_URL,
   type TestContext,
+  markVerified,
 } from './helpers.js';
 
 const CLOUD: Partial<Config> = {
@@ -47,7 +48,9 @@ describe('per-org limits (Cloud)', () => {
         payload: { email, password: 'a long enough password' },
       });
       expect(res.statusCode, res.body).toBe(201);
-      return res.cookies.find((x) => x.name === 'wl_session')!.value;
+      const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+      await markVerified(c.db, cookie);
+      return cookie;
     };
     const a = await signup('a@one.example', '10.8.0.1');
     const b = await signup('b@two.example', '10.8.0.2');
@@ -223,6 +226,7 @@ describe('per-org cap on concurrent metric queries (Cloud)', () => {
     });
     expect(res.statusCode, res.body).toBe(201);
     const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+    await markVerified(c.db, cookie);
     const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
       c.app.inject({ method, url: `/api/v1${url}`, cookies: { wl_session: cookie }, payload });
     const cl = await call('POST', '/clusters', { name: 'prod', kind: 'kubernetes' });
@@ -252,6 +256,7 @@ describe('per-org cap on concurrent metric queries (Cloud)', () => {
       });
       expect(res.statusCode, res.body).toBe(201);
       const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+      await markVerified(c.db, cookie);
       const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
         c.app.inject({ method, url: `/api/v1${url}`, cookies: { wl_session: cookie }, payload });
       const orgId = (await call('GET', '/me')).json().user.org.id as string;

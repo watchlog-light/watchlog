@@ -16,7 +16,7 @@ import {
   stableJson,
   type Heartbeat,
 } from '../src/modules/ingest/heartbeat.js';
-import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
+import { closeTestContext, createTestContext, type TestContext, markVerified } from './helpers.js';
 
 const CLOUD: Partial<Config> = {
   edition: 'cloud',
@@ -53,6 +53,7 @@ async function cloud() {
   });
   expect(res.statusCode, res.body).toBe(201);
   const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+  await markVerified(c.db, cookie);
   const call = (method: string, url: string, payload?: object) =>
     c.app.inject({
       method: method as 'GET',

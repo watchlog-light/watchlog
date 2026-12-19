@@ -17,7 +17,13 @@ import {
 } from '../src/modules/onboarding/manifest.js';
 import { onboardingStatus } from '../src/modules/onboarding/status.js';
 import { podMapCertificates } from '../src/modules/onboarding/x509.js';
-import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
+import {
+  closeTestContext,
+  createTestContext,
+  setupAdmin,
+  type TestContext,
+  markVerified,
+} from './helpers.js';
 
 let ctx: TestContext | undefined;
 afterEach(async () => {
@@ -59,6 +65,7 @@ async function cloud(logStream?: { write: (line: string) => void }) {
   });
   expect(res.statusCode, res.body).toBe(201);
   const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+  await markVerified(ctx.db, cookie);
   return { c: ctx, cookie };
 }
 

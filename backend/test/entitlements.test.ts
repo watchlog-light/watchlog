@@ -69,7 +69,14 @@ async function cloud(email = `owner-${Date.now()}@acme.example`) {
       cookies: { wl_session: cookie },
       ...(payload ? { payload } : {}),
     });
-  const orgId = (await call('GET', '/me')).json().user.org.id as string;
+  const me = (await call('GET', '/me')).json().user;
+  // A verified address before the first cluster (ADR-311).
+  await c.db
+    .updateTable('users')
+    .set({ email_verified_at: new Date() })
+    .where('id', '=', me.id)
+    .execute();
+  const orgId = me.org.id as string;
   return { c, call, orgId, email };
 }
 

@@ -354,9 +354,27 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
   await owner
     .insertInto('users')
     .values([
-      { id: ownerId, email: `owner@${label}.test`, name: `${label} Owner`, password_hash: 'x' },
-      { id: adminId, email: `admin@${label}.test`, name: `${label} Admin`, password_hash: 'x' },
-      { id: viewerId, email: `viewer@${label}.test`, name: `${label} Viewer`, password_hash: 'x' },
+      {
+        id: ownerId,
+        email: `owner@${label}.test`,
+        name: `${label} Owner`,
+        password_hash: 'x',
+        email_verified_at: new Date(),
+      },
+      {
+        id: adminId,
+        email: `admin@${label}.test`,
+        name: `${label} Admin`,
+        password_hash: 'x',
+        email_verified_at: new Date(),
+      },
+      {
+        id: viewerId,
+        email: `viewer@${label}.test`,
+        name: `${label} Viewer`,
+        password_hash: 'x',
+        email_verified_at: new Date(),
+      },
     ])
     .execute();
   await owner

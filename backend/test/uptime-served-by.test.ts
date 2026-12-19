@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
 import type { Resolver } from '../src/lib/egress.js';
 import { newId } from '../src/lib/ids.js';
-import { closeTestContext, createTestContext, type TestContext } from './helpers.js';
+import { closeTestContext, createTestContext, type TestContext, markVerified } from './helpers.js';
 
 const CLOUD: Partial<Config> = {
   edition: 'cloud',
@@ -45,6 +45,7 @@ async function setup() {
   });
   expect(res.statusCode, res.body).toBe(201);
   const cookie = res.cookies.find((x) => x.name === 'wl_session')!.value;
+  await markVerified(c.db, cookie);
   const call = (method: string, url: string, payload?: object) =>
     c.app.inject({
       method: method as 'GET',
@@ -439,6 +440,7 @@ describe('Served by suggestions on Server fleets (ADR-290)', () => {
     });
     expect(other.statusCode, other.body).toBe(201);
     const cookie = other.cookies.find((x) => x.name === 'wl_session')!.value;
+    await markVerified(c.db, cookie);
     const as = (method: string, url: string, payload?: object) =>
       c.app.inject({
         method: method as 'GET',

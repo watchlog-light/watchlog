@@ -89,7 +89,13 @@ beforeAll(async () => {
     .execute();
   await w.owner.updateTable('orgs').set({ plan: 'pro' }).where('id', '=', A.orgId).execute();
   // People: A's Owner verified, with 2FA and secrets that must never be read out; A's Admin
-  // signed up with GitHub; B's Viewer signed up 40 days ago and never came back.
+  // signed up with GitHub; B's Viewer signed up 40 days ago and never came back. The seed
+  // verifies everyone to create its clusters (ADR-311); here only A's Owner is.
+  await w.owner
+    .updateTable('users')
+    .set({ email_verified_at: null })
+    .where('id', 'in', [A.ownerId, A.adminId, A.viewerId, B.ownerId, B.adminId, B.viewerId])
+    .execute();
   await user(A.ownerId, {
     email_verified_at: new Date(NOW - DAY),
     totp_enabled_at: new Date(NOW - DAY),
