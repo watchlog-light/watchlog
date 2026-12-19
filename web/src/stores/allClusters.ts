@@ -17,6 +17,7 @@ import {
   type Kind,
 } from '@/lib/all-clusters';
 import { useAuthStore } from './auth';
+import { usePlanStore } from './plan';
 
 const FRESH_MS = 60_000;
 
@@ -31,6 +32,14 @@ export const useAllClustersStore = defineStore('allClusters', () => {
   async function fetch(range = DEFAULT_RANGE, kind: Kind = 'all'): Promise<AllClusters | null> {
     const auth = useAuthStore();
     access.value ??= initialAccess(auth.proOnServer, auth.demoMode);
+    // Cloud: the plan says whether the org has Pro, so a Free org never asks for what it would
+    // be refused (no 403 in the console, ADR-311). Without the plan, asking decides as before.
+    if (auth.isCloud && !auth.demoMode) {
+      const plan = usePlanStore();
+      if (!plan.loaded) await plan.load();
+      if (plan.info && !plan.info.proFeatures) access.value = 'free';
+      else if (plan.info && access.value === 'free') access.value = null;
+    }
     if (access.value === 'community' || access.value === 'free' || access.value === 'ended') {
       return null;
     }
