@@ -233,7 +233,7 @@ export const activationRoutes: FastifyPluginAsyncTypebox<{
       );
       try {
         await deliver(transport(smtp.transport), smtp, {
-          ...(from ? { from, replyTo: from } : {}),
+          ...(from ? { from, replyTo: config.lifecycleReplyTo ?? from } : {}),
           to,
           email,
         });

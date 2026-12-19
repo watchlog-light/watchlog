@@ -55,6 +55,8 @@ export interface LifecycleDeps {
   secretKey: Buffer;
   /** WATCHLOG_LIFECYCLE_FROM. */
   from?: string;
+  /** Where replies go: config.lifecycleReplyTo (the support address for a no-reply sender). */
+  replyTo?: string;
   settings: () => Promise<Pick<AlertingSettings, 'smtp' | 'publicUrl'>>;
   log: { info(obj: object, msg: string): void; warn(obj: object, msg: string): void };
   /** Uptime runs here: the getting-started emails offer a website first (ADR-311). */
@@ -119,8 +121,11 @@ export function senderName(from: string): string {
   return m?.[1]?.trim() || 'WatchLog';
 }
 
-const firstName = (name: string, email: string) =>
-  (name.trim().split(/\s+/)[0] || email.slice(0, email.indexOf('@'))).slice(0, 60);
+/** The first name; none ("Hi,") when the only name is the address's own local part. */
+const firstName = (name: string, email: string) => {
+  const first = name.trim().split(/\s+/)[0] ?? '';
+  return first && first !== email.slice(0, email.indexOf('@')) ? first.slice(0, 60) : '';
+};
 
 /** Claims (user, kind) inside the org; false when it was already claimed or sent. */
 async function claim(db: Database, orgId: string, userId: string, kind: LifecycleKind) {
@@ -193,7 +198,7 @@ export async function sendLifecycleEmails(
     try {
       await deliver(transport(smtp.transport), smtp, {
         from: deps.from,
-        replyTo: deps.from,
+        replyTo: deps.replyTo ?? deps.from,
         to: to.email,
         email,
         ...(ctx.unsubscribeUrl ? { unsubscribeUrl: ctx.unsubscribeUrl } : {}),
@@ -361,7 +366,7 @@ export async function sendLifecycleEmails(
     try {
       await deliver(transport(smtp.transport), smtp, {
         from: deps.from,
-        replyTo: deps.from,
+        replyTo: deps.replyTo ?? deps.from,
         to: r.email,
         email: render(
           reminderEmail({
@@ -494,7 +499,7 @@ export async function sendLifecycleEmails(
     try {
       await deliver(transport(smtp.transport), smtp, {
         from: deps.from,
-        replyTo: deps.from,
+        replyTo: deps.replyTo ?? deps.from,
         to: r.email,
         email,
       });

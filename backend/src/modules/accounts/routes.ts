@@ -133,6 +133,7 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         db,
         secretKey: config.secretKey,
         from: config.lifecycleFrom,
+        replyTo: config.lifecycleReplyTo,
         settings: () => settings.alerting(),
         log: request.log,
         uptime: uptimeOn(config),

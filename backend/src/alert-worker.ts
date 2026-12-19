@@ -172,6 +172,7 @@ const cloudTasks: WorkerTask[] = funnel
               db,
               secretKey: config.secretKey,
               from: config.lifecycleFrom,
+              replyTo: config.lifecycleReplyTo,
               settings: () => settings.alerting(),
               log,
               uptime: uptimeOn(config),

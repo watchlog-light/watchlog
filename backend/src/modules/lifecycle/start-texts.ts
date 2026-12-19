@@ -12,7 +12,7 @@ import type { EmailMarker } from '../funnel/events.js';
 export interface StartContext {
   /** The dashboard's address, without a trailing slash. */
   site: string;
-  /** The first name or the address's local part. */
+  /** The first name; empty when only the address is known ("Hi,"). */
   name: string;
   /** Who signs: the name in WATCHLOG_LIFECYCLE_FROM ("Mohammad"), else null. */
   signer: string | null;
@@ -67,7 +67,7 @@ export function welcomeStartEmail(c: StartContext): PersonalEmailSpec {
     preheader: c.uptime
       ? 'Give it the address of a website or an API: nothing to install.'
       : 'One read-only command puts the agent on a server or a cluster.',
-    greeting: `Hi ${c.name},`,
+    greeting: c.name ? `Hi ${c.name},` : 'Hi,',
     blocks: c.uptime
       ? [
           {
@@ -122,7 +122,7 @@ export function nothingYetEmail(c: StartContext & { daysAgo: number }): Personal
     preheader: c.uptime
       ? 'Two ways to start, whichever fits where you are.'
       : 'One read-only command starts it.',
-    greeting: `Hi ${c.name},`,
+    greeting: c.name ? `Hi ${c.name},` : 'Hi,',
     blocks: c.uptime
       ? [
           {
@@ -209,7 +209,7 @@ export function reminderEmail(
     layout: 'personal',
     subject: 'Your WatchLog install, as you asked',
     preheader: `${c.clusterName} hasn’t connected yet. Three steps, about two minutes.`,
-    greeting: `Hi ${c.name},`,
+    greeting: c.name ? `Hi ${c.name},` : 'Hi,',
     blocks: [
       {
         p: [

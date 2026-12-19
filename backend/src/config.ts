@@ -157,6 +157,11 @@ export interface Config {
    * they come from (`Name <address>`), also their Reply-To. Unset: none are sent.
    */
   lifecycleFrom?: string;
+  /**
+   * Where replies to those emails go (ADR-311: the notes ask people to reply): the sender
+   * itself, or WATCHLOG_SUPPORT_EMAIL when the sender is a no-reply address.
+   */
+  lifecycleReplyTo?: string;
 }
 
 export interface InternalApiConfig {
@@ -732,7 +737,18 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
     victoriaMetricsTiers: tier3 && tier30 ? { '3d': tier3, '30d': tier30 } : undefined,
     billingUrl: billingUrl ? new URL(billingUrl).origin : undefined,
     lifecycleFrom: env.WATCHLOG_LIFECYCLE_FROM?.trim() || undefined,
+    lifecycleReplyTo: lifecycleReplyTo(
+      env.WATCHLOG_LIFECYCLE_FROM?.trim() || undefined,
+      env.WATCHLOG_SUPPORT_EMAIL ?? 'support@watchlog.io',
+    ),
   };
+}
+
+/** A no-reply sender's replies go to the support address; any other sender keeps its own. */
+export function lifecycleReplyTo(from: string | undefined, support: string): string | undefined {
+  if (!from) return undefined;
+  const address = (/<([^>]+)>/.exec(from)?.[1] ?? from).trim().replace(/^"|"$/g, '');
+  return /^no-?reply@/i.test(address) ? support : from;
 }
 
 /** An integer setting within bounds, its default when unset or empty; anything else stops the start. */
