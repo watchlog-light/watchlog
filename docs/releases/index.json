@@ -43,6 +43,15 @@
   ],
   "releases": [
     {
+      "version": "1.18.1",
+      "date": "2026-12-19",
+      "kind": "fix",
+      "categories": ["Cloud"],
+      "title": "A new website check answers in seconds",
+      "summary": "A website or API added to WatchLog Cloud is checked at once, so its first result shows in seconds instead of up to five minutes later, and an address that doesn't answer reads as down after one more try.",
+      "docs": "uptime"
+    },
+    {
       "version": "1.18.0",
       "date": "2026-12-19",
       "kind": "feature",
