@@ -2391,13 +2391,15 @@ defineExpose({ fit: refit });
       </button>
     </div>
 
-    <!-- The legend. -->
+    <!-- The legend. In the replay it keeps its place unseen (opacity, not visibility: the
+         invisible + absolute guard; it stays inside the panel, where it is when shown). -->
     <ul
       ref="legendEl"
       :class="[
         'absolute right-4 bottom-3 z-10 flex gap-4 rounded-control bg-surface-1 px-2 py-1 text-12 text-text-muted max-md:hidden',
-        story && 'invisible',
+        story && 'pointer-events-none opacity-0',
       ]"
+      :aria-hidden="story ? 'true' : undefined"
       data-testid="vitals-legend"
     >
       <li class="flex items-center gap-1.5">
@@ -2448,7 +2450,8 @@ defineExpose({ fit: refit });
 
     <!-- The card, the page's: pinned over the bottom-left corner; it lights up briefly when it
          changes to another thing. -->
-    <!-- In the replay it keeps its place unseen, so the map's room for it never changes. -->
+    <!-- In the replay it keeps its place unseen, so the map's room for it never changes:
+         opacity and inert, not visibility (the invisible + absolute guard). -->
     <div
       v-if="cardOver && $slots.card"
       ref="cardEl"
@@ -2456,7 +2459,7 @@ defineExpose({ fit: refit });
       :class="[
         'absolute bottom-4 left-4 z-10 w-[min(460px,calc(100%-2rem))]',
         flash && 'vt-flash',
-        story && 'invisible',
+        story && 'pointer-events-none opacity-0',
       ]"
       :data-flash="flash || undefined"
       :inert="story ? true : undefined"
