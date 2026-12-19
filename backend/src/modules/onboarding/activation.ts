@@ -46,8 +46,9 @@ const StartSchema = Type.Object({
     website: Type.Union([Item, Type.Null()]),
     /** Install the agent: done once an agent reported. */
     agent: Item,
-    /** Choose where alerts go: done once a channel other than email exists. */
-    alerts: Item,
+    /** Choose where alerts go: done once a channel other than email exists. `email`: an email
+     *  channel exists already (the first monitor makes one), so the item can say so. */
+    alerts: Type.Object({ done: Type.Boolean(), email: Type.Boolean() }),
   }),
   done: Type.Integer(),
   total: Type.Integer(),
@@ -108,6 +109,9 @@ export const activationRoutes: FastifyPluginAsyncTypebox<{
           sql<boolean>`exists (select 1 from alert_channels where org_id = ${orgId} and type <> 'email')`.as(
             'channel',
           ),
+          sql<boolean>`exists (select 1 from alert_channels where org_id = ${orgId} and type = 'email')`.as(
+            'emailChannel',
+          ),
           sql<boolean>`exists (select 1 from funnel_events where org_id = ${orgId}
             and name = 'welcome_seen' and user_id = ${user.id})`.as('seen'),
         ])
@@ -122,7 +126,7 @@ export const activationRoutes: FastifyPluginAsyncTypebox<{
         .execute();
       const website = uptime ? { done: row.monitor } : null;
       const agent = { done: row.reported };
-      const alerts = { done: row.channel };
+      const alerts = { done: row.channel, email: row.emailChannel };
       const list = [website, agent, alerts].filter((i) => i !== null);
       // Never to an org with a cluster, a fleet with a server, or a monitor (ADR-311).
       const watching = row.k8s || row.reported || (uptime && row.monitor);
