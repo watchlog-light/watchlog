@@ -214,6 +214,81 @@ describe('a section from its definition', () => {
   });
 });
 
+describe('a cause that names a workload (1.22.1)', () => {
+  it("opens the workload's page; a cause with an item still opens its drawer", async () => {
+    const causes: PanelOf<'causes'> = {
+      id: 'causes',
+      title: 't',
+      kind: 'causes',
+      span: 1,
+      state: 'ok',
+      items: [
+        {
+          id: 'noServer:shop-api-9898@kubernetes',
+          share: 0.9,
+          title: {
+            key: 'integrations.traefik.page.causes.noServer.title',
+            values: { name: 'shop/api' },
+          },
+          text: {
+            key: 'integrations.traefik.page.causes.noServer.text',
+            values: { name: 'shop/api' },
+          },
+          phrase: 'traefik_entrypoint_requests_total{code="503"}',
+          perMinute: 10,
+          since: null,
+          severity: 'critical',
+          link: { kind: 'workload', id: 'shop/Deployment/api', name: 'api' },
+        },
+        {
+          id: 'backend5xx:shop-cart-80@kubernetes',
+          share: 0.1,
+          title: {
+            key: 'integrations.traefik.page.causes.backend5xx.title',
+            values: { name: 'cart' },
+          },
+          text: {
+            key: 'integrations.traefik.page.causes.backend5xx.text',
+            values: { name: 'cart' },
+          },
+          phrase: 'x',
+          perMinute: 1,
+          since: null,
+          severity: 'warning',
+          link: { kind: 'item', tab: 'service', id: 'shop-cart-80@kubernetes', name: 'cart' },
+        },
+      ],
+    };
+    const def: SectionDef = { kind: 'causes', id: 'causes', titleKey: 'appPage.chart.all' };
+    const page: PageData = { panels: [causes], panel: (k) => panelOf([causes], k) as never };
+    const w = mount(AppSection, {
+      props: {
+        def,
+        index: '03',
+        page,
+        window: WINDOW,
+        type: 'traefik',
+        upCards: [],
+        restCards: [],
+      },
+      ...(await plugins()),
+    });
+    const [api, cart] = w.findAll('[data-testid="cause"]');
+    expect(api!.attributes('disabled')).toBeUndefined();
+    await api!.trigger('click');
+    expect(w.emitted('go')?.[0]).toEqual([
+      { kind: 'workload', id: 'shop/Deployment/api', name: 'api' },
+    ]);
+    expect(w.emitted('open')).toBeUndefined();
+    await cart!.trigger('click');
+    expect(w.emitted('open')?.[0]?.[0]).toEqual({
+      kind: 'item',
+      tab: 'service',
+      id: 'shop-cart-80@kubernetes',
+    });
+  });
+});
+
 describe('the four fixes found on the Nginx page', () => {
   const chart: PanelOf<'chart'> = {
     id: 'chart',
