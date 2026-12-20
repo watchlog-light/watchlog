@@ -5,7 +5,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { en } from '../src/i18n';
+import guideWords from '../src/guide/en.json';
+import { en as appWords, mergeMessages as mergeWords } from '../src/i18n';
+
+// The demo guide's words (ADR-314) ship in its own chunk and join the app's when it loads.
+const guideClashes: string[] = [];
+const en = mergeWords(appWords as never, guideWords as never, '', guideClashes);
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 // $t('a.b'), t('a.b'), titleKey: 'a.b'
@@ -33,6 +38,7 @@ describe('i18n keys', () => {
     const { appMessageFiles, messageClashes, mergeMessages } = await import('../src/i18n');
     expect(Object.keys(appMessageFiles).length).toBeGreaterThanOrEqual(9);
     expect(messageClashes).toEqual([]);
+    expect(guideClashes).toEqual([]);
     const clashes: string[] = [];
     const merged = mergeMessages({ a: { b: 'x' } }, { a: { b: 'y', c: 'z' } }, '', clashes);
     expect(clashes).toEqual(['a.b']);
@@ -53,6 +59,7 @@ describe('i18n keys', () => {
   it('compiles every message (an unescaped @ or | breaks rendering at runtime)', async () => {
     const { createAppI18n } = await import('../src/i18n');
     const i18n = createAppI18n();
+    i18n.global.mergeLocaleMessage('en', guideWords);
     const errors: string[] = [];
     const walk = (node: unknown, path: string) => {
       if (typeof node === 'string') {

@@ -97,6 +97,9 @@ export const ROUTES: Record<string, RouteClass> = {
   // The caller's own theme (ADR-228): about the caller only, no ids.
   'PATCH /api/v1/me/preferences': { kind: 'public', body: { theme: 'light' } },
   'POST /api/v1/demo/session': pub,
+  // The guide's scenarios (ADR-314): demo mode only, 404 elsewhere, for A too; in demo mode it
+  // reads the visitor's own org only (demo-scenarios.test.ts).
+  'GET /api/v1/demo/scenarios': { kind: 'org', control: 'demo mode only: 404 for A too' },
   // A change event from outside (ADR-238): a write-only own-metrics token says whose cluster
   // it is; a session or an API token gets 401 (own-events tests).
   'POST /api/v1/events': pub,

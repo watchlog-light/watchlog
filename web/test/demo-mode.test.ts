@@ -77,12 +77,26 @@ describe('demo entry', () => {
     });
   });
 
-  it('enters at once on /demo', async () => {
-    mockFetch({ 'POST /api/v1/demo/session': { status: 200, body: { user: DEMO_USER } } });
+  it('enters at once on /demo, onto the scenarios (ADR-314)', async () => {
+    mockFetch({
+      'POST /api/v1/demo/session': { status: 200, body: { user: DEMO_USER } },
+      'GET /api/v1/demo/scenarios': { status: 200, body: { scenarios: [] } },
+    });
     const { router } = await mountLogin('/demo', true);
     await flushPromises();
     expect(useAuthStore().user?.email).toBe(DEMO_USER.email);
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'), { timeout: 5000 });
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/scenarios'), {
+      timeout: 5000,
+    });
+  });
+
+  it('/demo?redirect= still leads to that page', async () => {
+    mockFetch({ 'POST /api/v1/demo/session': { status: 200, body: { user: DEMO_USER } } });
+    const { router } = await mountLogin('/demo?redirect=/events', true);
+    await flushPromises();
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/events'), {
+      timeout: 5000,
+    });
   });
 
   it('keeps the sign-in form when the server is not a demo', async () => {
@@ -106,7 +120,7 @@ describe('demo entry', () => {
 describe('demo banner', () => {
   it('links to the install guide', async () => {
     const plugins = await createPlugins('/setup');
-    const wrapper = mount(DemoBanner, { global: { plugins: [plugins.i18n] } });
+    const wrapper = mount(DemoBanner, { global: { plugins: [plugins.router, plugins.i18n] } });
     expect(wrapper.text()).toContain('Live demo');
     expect(wrapper.text()).toContain('real faults running now');
     const link = wrapper.get('[data-testid="demo-install"]');
