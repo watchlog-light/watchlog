@@ -226,8 +226,10 @@ func (t *Tracker) observe(j *Job, o Observation, now time.Time) {
 	prevState, prevStreak := j.State, j.FailedStreak
 	j.Unit, j.Schedule, j.Source, j.Enabled = o.Unit, o.Schedule, o.Source, o.Enabled
 	j.Persistent, j.RandomDelaySec = o.Persistent, o.RandomDelaySec
-	// The next run is owed once its time comes; a new Next is a new debt.
-	if j.Next > 0 && o.Next != j.Next {
+	// The next run is owed once its time comes; a new Next is a new debt. A Next that moves
+	// before its time (systemd draws a timer's RandomizedDelaySec again when it recalculates)
+	// is owed nothing: the old time never came. A timer that stops still owes it (1.19.1).
+	if j.Next > 0 && o.Next != j.Next && (j.Next <= now.Unix() || o.Next == 0) {
 		owe(j, j.Next)
 	}
 	j.Next = o.Next
