@@ -444,11 +444,13 @@ export const METRIC_RULES: DefaultRule[] = [
     severity: 'warning',
     forSeconds: 120,
     condition: { op: '>', value: 0 },
-    evaluator: metricRule({
-      metric: { server: 'process.gone' },
-      scope: (l) => groupScope(l),
-      summary: () => 'no process left',
-    }),
+    evaluator: openWhileGone(
+      metricRule({
+        metric: { server: 'process.gone' },
+        scope: (l) => groupScope(l),
+        summary: () => 'no process left',
+      }),
+    ),
   },
   {
     key: 'server.unit.memory',
@@ -535,6 +537,70 @@ function unitScope(l: Record<string, string>) {
   return l.host && l.unit
     ? { fingerprint: `unit:${l.host}/${l.unit}`, labels: { node: l.host, unit: l.unit } }
     : null;
+}
+
+/**
+ * "Process group gone" stays open while the group has no process (1.22.0, ADR-319). It opens on
+ * the catalog's condition: a group that ran at least 10 minutes of the last hour. That stops
+ * being true about 50 minutes after the group died, the agent stops reporting a gone group
+ * after an hour (GoneKeep) or when it restarts, and neither means the group is back. So an open
+ * alert ends only on evidence: a process of the group again, or its systemd unit no longer
+ * active while the server still reports units (stopped on purpose; a failed unit has its own
+ * alert). A server that stops reporting keeps it open: "Agent not reporting" says why.
+ */
+function openWhileGone(base: RuleEvaluator): RuleEvaluator {
+  return {
+    ...base,
+    async evaluate(ctx) {
+      const out = await base.evaluate(ctx);
+      const seen = new Set(out.map((o) => o.fingerprint));
+      const open = (
+        await ctx.db
+          .selectFrom('alert_states')
+          .select(['fingerprint', 'labels', 'details', 'severity'])
+          .where('rule_id', '=', ctx.rule.id)
+          .where('cluster_id', '=', ctx.cluster.id)
+          .where('state', '=', 'firing')
+          .execute()
+      ).filter((r) => !seen.has(r.fingerprint));
+      if (!open.length) return out;
+      const scope = authorisedScope(ctx.cluster.id);
+      const at = ctx.now / 1000;
+      const [alive, active, reporting] = await Promise.all([
+        ctx.victoria!.query(
+          scope,
+          'max by (host, group) (max_over_time(watchlog_process_group_instances[2m])) > 0',
+          at,
+        ),
+        ctx.victoria!.query(
+          scope,
+          'max by (host, unit) (max_over_time(watchlog_service_state{state="active"}[2m])) > 0',
+          at,
+        ),
+        ctx.victoria!.query(
+          scope,
+          'count by (host) (max_over_time(watchlog_service_state[2m]))',
+          at,
+        ),
+      ]);
+      const key = (...k: (string | undefined)[]) => k.join('\u0000');
+      const back = new Set(alive.map((s) => key(s.labels.host, s.labels.group)));
+      const running = new Set(active.map((s) => key(s.labels.host, s.labels.unit)));
+      const units = new Set(reporting.map((s) => s.labels.host));
+      for (const r of open) {
+        const l = r.labels as Record<string, string>;
+        if (!l.node || !l.group || back.has(key(l.node, l.group))) continue;
+        if (l.unit && units.has(l.node) && !running.has(key(l.node, l.unit))) continue;
+        out.push({
+          fingerprint: r.fingerprint,
+          severity: r.severity as Severity,
+          labels: l,
+          details: r.details as Observation['details'],
+        });
+      }
+      return out;
+    },
+  };
 }
 
 /** One alert per server and process group (its unit, when it has one, as a label). */
