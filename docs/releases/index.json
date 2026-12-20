@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.22.2",
+      "date": "2026-12-20",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "Traefik's Middlewares card counts its own 503s",
+      "summary": "Traefik's Middlewares card counts the 503s Traefik answered itself, the same number as the cause and the alert, instead of 0 when Traefik is read from its metrics alone."
+    },
+    {
       "version": "1.22.1",
       "date": "2026-12-20",
       "kind": "fix",
