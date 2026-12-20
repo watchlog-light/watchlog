@@ -22,6 +22,9 @@ export type SetupStatus = JsonBody<Responses<'/api/v1/setup', 'get'>[200]>;
 export type SetupRequest = RequestBody<'/api/v1/setup', 'post'>;
 export type LoginRequest = RequestBody<'/api/v1/auth/login', 'post'>;
 export type DemoSessionResponse = JsonBody<Responses<'/api/v1/demo/session', 'post'>[200]>;
+/** The demo's scenarios and where each last happened (ADR-314, demo mode only). */
+export type DemoScenarios = JsonBody<Responses<'/api/v1/demo/scenarios', 'get'>[200]>;
+export type DemoScenarioOccurrence = NonNullable<DemoScenarios['scenarios'][number]['occurrence']>;
 export type UserEnvelope = JsonBody<Responses<'/api/v1/me', 'get'>[200]>;
 export type CurrentUser = UserEnvelope['user'];
 

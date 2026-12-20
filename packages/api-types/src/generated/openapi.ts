@@ -1080,6 +1080,97 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/demo/scenarios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The demo's scenarios and where each last happened (demo mode only) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              scenarios: {
+                id: string;
+                /** @description Null when it has neither fired now nor resolved in the last 7 days */
+                occurrence: {
+                  /** Format: uuid */
+                  alertId: string;
+                  /** Format: uuid */
+                  clusterId: string;
+                  /** @description Firing now; otherwise the last resolved one */
+                  firing: boolean;
+                  /** Format: date-time */
+                  firedAt: string;
+                  resolvedAt: string | null;
+                  labels: {
+                    [key: string]: string;
+                  };
+                } | null;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/demo/session': {
     parameters: {
       query?: never;

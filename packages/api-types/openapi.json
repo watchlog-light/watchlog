@@ -2546,6 +2546,167 @@
         }
       }
     },
+    "/api/v1/demo/scenarios": {
+      "get": {
+        "summary": "The demo's scenarios and where each last happened (demo mode only)",
+        "tags": ["auth"],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["scenarios"],
+                  "properties": {
+                    "scenarios": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "occurrence"],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "occurrence": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "alertId",
+                                  "clusterId",
+                                  "firing",
+                                  "firedAt",
+                                  "resolvedAt",
+                                  "labels"
+                                ],
+                                "properties": {
+                                  "alertId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "clusterId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "firing": {
+                                    "type": "boolean",
+                                    "description": "Firing now; otherwise the last resolved one"
+                                  },
+                                  "firedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "resolvedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "labels": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Null when it has neither fired now nor resolved in the last 7 days"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/demo/session": {
       "post": {
         "summary": "Start a read-only session as the demo viewer (demo mode only)",

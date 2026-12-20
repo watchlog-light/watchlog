@@ -1,20 +1,61 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // POST /demo/session: a read-only session without a password, in demo mode only (ADR-122).
-// The session is a signed cookie; nothing is stored per visitor.
+// The session is a signed cookie; nothing is stored per visitor. GET /demo/scenarios: where the
+// guide's scenarios last happened (ADR-314), in demo mode only too.
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
+import { requireUser } from '../../plugins/auth.js';
 import { setDemoCookie } from '../../plugins/demo.js';
 import { ProblemSchema, UserEnvelope } from '../auth/schemas.js';
 import { DEMO_SESSIONS_PER_MINUTE, DEMO_USER_EMAIL } from './constants.js';
+import { scenarioOccurrences } from './scenarios.js';
 import { ensureDemoUser, findDemoUser, type DemoSessions } from './service.js';
+
+const Occurrence = Type.Object({
+  alertId: Type.String({ format: 'uuid' }),
+  clusterId: Type.String({ format: 'uuid' }),
+  firing: Type.Boolean({ description: 'Firing now; otherwise the last resolved one' }),
+  firedAt: Type.String({ format: 'date-time' }),
+  resolvedAt: Type.Union([Type.String({ format: 'date-time' }), Type.Null()]),
+  labels: Type.Record(Type.String(), Type.String()),
+});
+const ScenariosSchema = Type.Object({
+  scenarios: Type.Array(
+    Type.Object({
+      id: Type.String(),
+      occurrence: Type.Union([Occurrence, Type.Null()], {
+        description: 'Null when it has neither fired now nor resolved in the last 7 days',
+      }),
+    }),
+  ),
+});
 
 export const demoRoutes: FastifyPluginAsyncTypebox<{
   /** The demo sign-in runs before the org is known: the owner's connection (ADR-174). */
   systemDb: Database;
+  /** The signed-in org's connection, for the scenarios. */
+  db: Database;
   demoMode: boolean;
   sessions: DemoSessions;
-}> = async (app, { systemDb, demoMode, sessions }) => {
+}> = async (app, { systemDb, db, demoMode, sessions }) => {
+  app.get(
+    '/demo/scenarios',
+    {
+      preHandler: requireUser(),
+      schema: {
+        summary: "The demo's scenarios and where each last happened (demo mode only)",
+        tags: ['auth'],
+        response: { 200: ScenariosSchema, 401: ProblemSchema, 404: ProblemSchema },
+      },
+    },
+    async (request, reply) => {
+      if (!demoMode) return sendProblem(reply, 404, 'This server is not a demo');
+      return { scenarios: await scenarioOccurrences(db, request.user!.org.id) };
+    },
+  );
+
   app.post(
     '/demo/session',
     {

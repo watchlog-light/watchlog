@@ -570,6 +570,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       await api.register(authRoutes, { systemDb });
       await api.register(demoRoutes, {
         systemDb,
+        db: deps.db,
         demoMode: config.demoMode,
         sessions: demoSessions,
       });
