@@ -7992,3 +7992,68 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: Vitals shows more problems where one rule fired on several things (the demo's
   two overlapping access-point pairs are two). The demo's invoices.service goes back to :15, and
   server-release's replay opens orders.service while invoices fails beside it.
+
+## ADR-318: Traefik's page counts the 503s it answers itself from its entrypoints
+
+- Date: 2026-12-20 · Status: accepted (corrects ADR-316's diagnosis of the held `api-503` card)
+- Context: while the demo's api is scaled to 0, the cause says "traefik/traefik answers 503
+  itself (0.4/s)", from the `traefik_no_server_up` finding, but Traefik's page said "0/s turned
+  away" and "Nothing failed in this range". ADR-316 blamed a trusted access-log source with no
+  request counters. Measured on the demo (19:00–19:05 UTC): the log source is read but none of
+  its formats matched, so the page used Traefik's metrics; the entrypoint counted 240 more 503s
+  in those minutes, and there are no `traefik_router_requests_total` series, because router
+  labels are off by default. The page counted Traefik's own 503s only per router, so it counted
+  none. The finding reads the entrypoints' 503s less the services' (a 503 that never reached a
+  service), which is right.
+- Decision:
+  - **One expression for "answered itself" on the metrics path:** the entrypoints' 503s less the
+    services' 503s, over the page's window. The hero, "Why it fails" and the service drawers use
+    it when there is no router series and no usable log source, as the finding does.
+  - **Whose 503s they are:** the service with no server up when there is exactly one (the demo's
+    `shop-cart-80`, api's); otherwise "-", not a guess.
+  - A Traefik with router labels or a usable access log keeps its per-router numbers.
+- Kubernetes and Servers (ADR-124): the same page and expression for Traefik on both. On
+  Servers it has no scale-to-0 story (ADR-316); the 503s are counted the same.
+- ingress-nginx, checked for the same fault: its metrics-only page counts a 503 for a Service
+  with no ready endpoint as "has no endpoints" from `nginx_ingress_controller_requests`, so the
+  page and the finding agree. With its access log read, from ingress-nginx's source and the
+  agent's parser: such a 503 is answered before any upstream is tried, so the line has no
+  upstream and counts under "Nginx itself"; "Why it fails" (from upstream tries) would leave it
+  out. Not reproduced: no ingress-nginx with a read access log was available, and the demo's
+  outage never reaches ingress-nginx. Left open until it is measured.
+- Rejected: making router labels a requirement (off by default; most Traefiks would still say
+  nothing failed).
+- Consequences: the guide's `api-503` card can point at Traefik's page.
+
+## ADR-319: "Process group gone" stays open while the group has no process
+
+- Date: 2026-12-20 · Status: accepted (amends ADR-213's `server.process.gone`)
+- Context: the alert resolved about 50 minutes after a group died, while it was still gone. Its
+  condition, a group with no process that ran at least 10 minutes of the last hour, stops being
+  true 50 minutes after the death, and the agent stops reporting a gone group after an hour
+  (`GoneKeep`) or when it restarts.
+- Decision:
+  - **It opens as before** (so a short job never fires it) and **stays open while the group has
+    no process.** An open alert ends only on evidence: a process of the group in the last 2
+    minutes, or its systemd unit no longer active while the server still reports units (stopped
+    on purpose; a failed unit has its own alert). A group the agent no longer lists, or a server
+    that stopped reporting ("Agent not reporting" says so), keeps it open.
+  - A group with no unit that was retired on purpose is silenced; the docs say so.
+- The other "gone, missing, not reporting" rules, checked for the same timer:
+  - **Uplink down** (Enterprise network monitoring): same fault. It fires only on a port with a
+    learnt link, and links are rebuilt from each device's latest LLDP neighbours and MAC table,
+    every 5 minutes. A port that goes down loses both, so the alert ends at the next inventory
+    while the port is still down (24 hours later for a server behind the port, when the endpoint
+    is forgotten). Left for a fix of its own.
+  - **No timer:** Agent not reporting (the agent rows are never pruned), Scheduled job missed (a
+    run is owed until one starts), Service failed, Node NotReady, Uptime monitor down, Service
+    unreachable, Kafka broker and RabbitMQ node down, MongoDB member down or no primary, MySQL
+    replication stopped, Redis replica disconnected (all read a live gauge).
+  - **Seen only while traffic comes, not a timer:** Nginx upstream with no server answering on
+    its eBPF path and Traefik's 503 path; Kafka consumer group lost and RabbitMQ queue with no
+    consumers need a growing backlog.
+- Kubernetes and Servers (ADR-124): process groups exist only on servers. Kubernetes' nearest
+  rule, "Deployment replicas unavailable", reads the object's state and has no timer.
+- Rejected: keeping a gone group in the agent until it comes back (lost on every agent restart,
+  and only an agent upgrade fixes the alerts already open).
+- Consequences: such an alert can stay open for days; it counts as a problem until it ends.

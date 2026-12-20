@@ -192,7 +192,7 @@ Every Server fleet has these default rules, which you can tune or turn off in **
 | Service crash-looping           | more than 2 crashes or restarts in 10 minutes                                              |
 | Process group crash-looping     | more than 2 failed exits in 10 minutes                                                     |
 | Service / process OOM-killed    | an OOM kill                                                                                |
-| Process group gone              | no process left of a group that ran at least 10 minutes in the last hour                   |
+| Process group gone              | no process left of a group that ran at least 10 minutes in the last hour; see below        |
 | Service near its memory limit   | above 90 % of `MemoryMax` for 5 minutes                                                    |
 | Service CPU-throttled           | throttled more than 25 % of the time at `CPUQuota` for 15 minutes; resolves below 12 %     |
 | Server memory high              | above 90 % for 10 minutes                                                                  |
@@ -202,6 +202,11 @@ Every Server fleet has these default rules, which you can tune or turn off in **
 | Scheduled job failed            | its last run failed (a warning however many fail); a job every 5 minutes or more only at 3 |
 | Scheduled job missed            | a run was due and none started, with the server and the agent up                           |
 | Scheduled job slow              | running, or ran, 3 times its usual duration and 5 minutes more                             |
+
+**Process group gone** stays open while the group has no process, however long that is: also
+after the agent stops listing the group (an hour after it died, or when the agent restarts). It
+ends when a process of the group runs again, or when you stop the group's systemd service. For a
+group with no service that you retired on purpose, silence the alert.
 
 A workload's page answers **why**: likely the release (its executable changed just before
 the first crash), memory (OOM-killed at its limit, or the server ran low), a dependency whose
