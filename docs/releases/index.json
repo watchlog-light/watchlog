@@ -43,6 +43,20 @@
   ],
   "releases": [
     {
+      "version": "1.19.0",
+      "date": "2026-12-20",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "A past alert keeps the cause it had while it fired",
+      "summary": "An alert's page shows the cause WatchLog recorded while the alert was firing, even days later, instead of working it out again from what is running now; Uptime alerts keep the reason their monitor was down.",
+      "highlights": [
+        "**Cause when this was firing** on a resolved alert",
+        "**Last recorded cause** when a firing alert's cause stops showing",
+        "**Old charts** say why they are empty"
+      ],
+      "docs": "probable-cause"
+    },
+    {
       "version": "1.18.1",
       "date": "2026-12-19",
       "kind": "fix",
