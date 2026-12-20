@@ -818,16 +818,22 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
       const clusterId = alert.cluster.id;
       const [likelyCause] =
         causes && wantsCause(request) && clusterId !== null
-          ? await causes.likely(causeReader(app, request), orgId, [
-              {
-                cluster: {
-                  ...alert.cluster,
-                  id: clusterId,
-                  kind: alert.cluster.kind as 'kubernetes' | 'server',
+          ? await causes.likely(
+              causeReader(app, request),
+              orgId,
+              [
+                {
+                  cluster: {
+                    ...alert.cluster,
+                    id: clusterId,
+                    kind: alert.cluster.kind as 'kubernetes' | 'server',
+                  },
+                  subject: { kind: 'alert', id: alert.id },
                 },
-                subject: { kind: 'alert', id: alert.id },
-              },
-            ])
+              ],
+              // The cause the alert's page shows (ADR-313): a resolved one's, as it was kept.
+              { kept: true },
+            )
           : [];
       return {
         alert,

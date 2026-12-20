@@ -15,6 +15,7 @@ import {
   fromRecord,
   notRecorded,
   SURENESS,
+  type AlertRecord,
   type RecordedAnswer,
   type RecordedCauses,
 } from './recorded.js';
@@ -162,6 +163,12 @@ export interface ListJob {
   subject: Subject;
 }
 
+/** How a list's answers are asked: a budget of its own; `kept`, alerts as GET /causes. */
+export interface AnswersOptions {
+  budgetMs?: number;
+  kept?: boolean;
+}
+
 export interface CausesServiceOptions {
   cache?: AnswerCache<CausesAnswer>;
   explainFn?: typeof explain;
@@ -219,15 +226,11 @@ export class CausesService {
     cluster: ClusterRef,
     subject: Subject,
   ): Promise<RecordedAnswer> {
-    const rec =
-      subject.kind === 'alert' && this.recorded
-        ? await this.recorded.alert(orgId, subject.id)
-        : null;
-    if (!rec || rec.clusterId !== cluster.id) return this.live(reader, orgId, cluster, subject);
-    if (rec.state === 'resolved') {
-      return rec.answer ? fromRecord(rec) : notRecorded(rec, cluster, this.now());
+    const rec = await this.record(orgId, { cluster, subject });
+    if (!rec) return this.live(reader, orgId, cluster, subject);
+    if (rec.state === 'resolved' || !rec.answer) {
+      return this.settle(rec, cluster, undefined) ?? this.live(reader, orgId, cluster, subject);
     }
-    if (!rec.answer) return this.live(reader, orgId, cluster, subject);
     let now: CausesAnswer;
     try {
       now = await this.live(reader, orgId, cluster, subject);
@@ -236,6 +239,31 @@ export class CausesService {
       if (err instanceof NotFoundError) return fromRecord(rec);
       throw err;
     }
+    return this.settle(rec, cluster, now)!;
+  }
+
+  /** The alert's record, when the job is an alert of this cluster and answers are kept. */
+  private async record(orgId: string, job: ListJob): Promise<AlertRecord | null> {
+    if (job.subject.kind !== 'alert' || !this.recorded) return null;
+    const rec = await this.recorded.alert(orgId, job.subject.id);
+    return rec && rec.clusterId === job.cluster.id ? rec : null;
+  }
+
+  /**
+   * An alert's answer from its record and the one worked out now (ADR-313): resolved, the kept
+   * one or the line saying none was kept, never today's; firing, the kept one when it was surer
+   * than now's, or when there is none now. Undefined: nothing kept and nothing now.
+   */
+  private settle(
+    rec: AlertRecord,
+    cluster: ClusterRef,
+    now: CausesAnswer | undefined,
+  ): RecordedAnswer | undefined {
+    if (rec.state === 'resolved') {
+      return rec.answer ? fromRecord(rec) : notRecorded(rec, cluster, this.now());
+    }
+    if (!rec.answer) return now;
+    if (!now) return fromRecord(rec);
     return SURENESS[rec.answer.state] > SURENESS[now.state] ? fromRecord(rec) : now;
   }
 
@@ -248,8 +276,9 @@ export class CausesService {
     reader: Reader,
     orgId: string,
     jobs: ListJob[],
+    opts: AnswersOptions = {},
   ): Promise<(LikelyCause | undefined)[]> {
-    return (await this.summaries(reader, orgId, jobs)).map((s) => s?.likely);
+    return (await this.summaries(reader, orgId, jobs, opts)).map((s) => s?.likely);
   }
 
   /**
@@ -260,28 +289,53 @@ export class CausesService {
     reader: Reader,
     orgId: string,
     jobs: ListJob[],
+    opts: AnswersOptions = {},
   ): Promise<(CauseSummary | undefined)[]> {
-    return (await this.answers(reader, orgId, jobs)).map((a) => a && causeSummary(a));
+    return (await this.answers(reader, orgId, jobs, opts)).map((a) => a && causeSummary(a));
   }
 
   /**
    * Each job's whole answer, bounded as `likely` is (undefined: not explained, or not ready
    * within the budget; `budgetMs` overrides the service's). The notifications use it for the
-   * likely cause's chain (ADR-157).
+   * likely cause's chain (ADR-157), and the alert-worker to keep each firing alert's answer,
+   * so by default it is always worked out now. With `kept`, an alert answers as GET /causes
+   * does (ADR-313): a resolved one from what was kept while it fired, never from today's data.
    */
   async answers(
     reader: Reader,
     orgId: string,
     jobs: ListJob[],
-    opts: { budgetMs?: number } = {},
+    opts: AnswersOptions = {},
+  ): Promise<(CausesAnswer | undefined)[]> {
+    if (!opts.kept || !this.recorded) return this.workOut(reader, orgId, jobs, opts.budgetMs);
+    const recs = await Promise.all(jobs.map((j) => this.record(orgId, j)));
+    // A resolved alert is never worked out again: its record says all there is.
+    const now = await this.workOut(
+      reader,
+      orgId,
+      jobs.map((j, i) => (recs[i]?.state === 'resolved' ? null : j)),
+      opts.budgetMs,
+    );
+    return jobs.map((j, i) => {
+      const rec = recs[i];
+      return rec ? this.settle(rec, j.cluster, now[i]) : now[i];
+    });
+  }
+
+  /** Each job's answer worked out now, within the budget; a null job is left out. */
+  private async workOut(
+    reader: Reader,
+    orgId: string,
+    jobs: (ListJob | null)[],
+    budgetMs?: number,
   ): Promise<(CausesAnswer | undefined)[]> {
     const out: (CausesAnswer | undefined)[] = new Array(jobs.length).fill(undefined);
-    const keys = jobs.map((j) => this.key(orgId, j.cluster, j.subject));
-    const unique = [...new Set(keys)].slice(0, this.listMax);
+    const keys = jobs.map((j) => (j ? this.key(orgId, j.cluster, j.subject) : null));
+    const unique = [...new Set(keys.filter((k): k is string => k !== null))].slice(0, this.listMax);
     if (unique.length === 0) return out;
     const shared = memoReader(reader);
     const found = new Map<string, CausesAnswer>();
-    const deadline = Date.now() + (opts.budgetMs ?? this.budgetMs);
+    const deadline = Date.now() + (budgetMs ?? this.budgetMs);
     let next = 0;
     const work = async () => {
       while (next < unique.length) {
@@ -311,7 +365,7 @@ export class CausesService {
       }),
     ]);
     clearTimeout(timer);
-    keys.forEach((k, i) => (out[i] = found.get(k)));
+    keys.forEach((k, i) => (out[i] = k === null ? undefined : found.get(k)));
     return out;
   }
 

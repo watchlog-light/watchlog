@@ -573,7 +573,10 @@ export async function readStory(deps: StoryDeps, problemId: string): Promise<Sto
     readRoutes(db, cluster, places),
     deps.causes && deps.reader
       ? deps.causes
-          .answers(deps.reader, orgId, [{ cluster, subject: { kind: 'alert', id: origin.id } }])
+          // As the alert's page has it (ADR-313): a resolved problem's cause is the one kept.
+          .answers(deps.reader, orgId, [{ cluster, subject: { kind: 'alert', id: origin.id } }], {
+            kept: true,
+          })
           .then((a) => a[0])
           .catch((err: Error) => {
             deps.log.warn({ err: err.message }, 'vitals story: cause failed');
