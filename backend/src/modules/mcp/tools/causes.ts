@@ -14,7 +14,7 @@ import { ClusterArg, defineTool, describe, notFound, summary } from './common.js
 /** What each rule of the catalog means (ADR-150), without any name in it. */
 export const RULE_MEANS: Record<string, string> = {
   dependency_down:
-    'What it calls has nothing ready: scaled to 0, every pod failing, or the container stopped.',
+    'What it calls has nothing ready: scaled to 0, every pod failing, or the container stopped; or it had no pods when the failures began (scaled to 0, then up again).',
   bad_change:
     'A rollout, image change or re-create, of it or of what it calls, came before the problem, and the new version fails or is slower.',
   oom_limit: 'It is OOM-killed when it reaches its own memory limit.',

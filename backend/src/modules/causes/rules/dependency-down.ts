@@ -12,8 +12,14 @@
 //
 // It covers the object rules on the dependency (their cause is a step of its chain), and the
 // caller's dns_nxdomain on Docker (the name that fails is the stopped container's).
+//
+// Scaled to 0 and back (1.21.0, the demo's api): the caller's alert can fire, and its cause be
+// worked out, after the dependency was scaled up again. Its pods are ready now, but its
+// failures began with the scale to 0 and stopped soon after the scale up: it had no pods, which
+// is said in the past ("…was scaled to 0: nothing answered its calls until it was scaled up
+// again"), and connection_refused ("…runs, but nothing accepts connections") stays out.
 import { shortName } from '../checks.js';
-import type { EvMarker, Evidence } from '../evidence.js';
+import type { EvMarker, EvWorkload, Evidence } from '../evidence.js';
 import { workloadObject } from '../resolve.js';
 import type { Match, Rule, RuleCode } from '../rules.js';
 import type { Candidate, Step } from '../types.js';
@@ -36,6 +42,43 @@ function scaledToZero(ev: Evidence): EvMarker | null {
       )
       .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0] ?? null
   );
+}
+
+/** The first scale up from 0 after `zero`, in the window. */
+function scaledUp(ev: Evidence, zero: EvMarker): EvMarker | null {
+  return (
+    ev.changes
+      .filter(
+        (m) =>
+          m.kind === 'scale' &&
+          ev.ownTargets.includes(m.target) &&
+          Number((m.details as { to?: unknown }).to) > 0 &&
+          Date.parse(m.ts) > Date.parse(zero.ts),
+      )
+      .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))[0] ?? null
+  );
+}
+
+/** How long after the scale up failures may go on and still be the scale to 0's. */
+const BACK_MS = 3 * SAME_MS;
+
+/**
+ * A Kubernetes dependency that is ready now, but had no pods when the caller's failures began:
+ * scaled to 0 at or before the start of their run, and failing no later than BACK_MS after its
+ * scale up (the data lags a minute, the new pod takes a few seconds). Null when its pods are not
+ * ready now, when nothing was scaled to 0, or when the failures went on after it came back.
+ */
+export function scaledDownAndBack(ev: Evidence): { zero: EvMarker; up: EvMarker | null } | null {
+  const w = ev.workload;
+  if (ev.platform !== 'kubernetes' || !ev.via || !w || !w.ready) return null;
+  const zero = scaledToZero(ev);
+  if (!zero) return null;
+  const h = ev.via.history;
+  if (h?.troubleSince && Date.parse(h.troubleSince) < Date.parse(zero.ts) - SAME_MS) return null;
+  const up = scaledUp(ev, zero);
+  const failing = (ev.via.edge.failedLastMinute ?? 0) > 0;
+  if (up && failing && h?.end && Date.parse(h.end) - Date.parse(up.ts) > BACK_MS) return null;
+  return { zero, up };
 }
 
 /** The headline from the dependency's own cause, when there is one. */
@@ -62,9 +105,46 @@ function headline(
   return fallback;
 }
 
+/** Scaled to 0 while the caller's failures began, ready again now: it had no pods then. */
+function back(ev: Evidence, w: EvWorkload): Match | null {
+  const was = scaledDownAndBack(ev);
+  if (!was) return null;
+  const name = ev.via!.from;
+  const target = shortName(ev);
+  return {
+    code: 'dependency_down',
+    facts: { name, target, platform: 'kubernetes', ready: w.ready ?? 0, desired: w.desired ?? 0 },
+    since: was.zero.ts,
+    chain: [
+      {
+        object: workloadObject(w.namespace, w.kind, w.name),
+        source: 'kubernetes',
+        code: 'had_no_pods',
+        facts: {},
+        at: was.up?.ts ?? null,
+        since: was.zero.ts,
+        next: 'because',
+      },
+      {
+        object: changeObject(ev, was.zero),
+        source: 'change_marker',
+        code: 'scaled',
+        facts: { from: Number((was.zero.details as { from?: unknown }).from ?? 0), to: 0 },
+        at: was.zero.ts,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: true,
+    headline: { code: 'dependency_down_scaled_back', facts: { name, target } },
+    covers: OWN_CODES as RuleCode[],
+  };
+}
+
 function kube(ev: Evidence): Match | null {
   const w = ev.workload;
-  if (!w || w.ready === null || w.ready > 0) return null;
+  if (!w || w.ready === null) return null;
+  if (w.ready > 0) return back(ev, w);
   const via = ev.via!;
   const name = via.from;
   const target = shortName(ev);

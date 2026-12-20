@@ -3,7 +3,8 @@
 // of an edge the walk followed (`ev.via`), whose connects fail, while the dependency itself
 // runs: Kubernetes, the workload has ready pods; Docker, its containers run. Then nothing
 // accepts connections on that port (a wrong port, a listener on another address, a process
-// that hasn't opened it). A dependency with nothing ready is dependency_down's.
+// that hasn't opened it). A dependency with nothing ready is dependency_down's, and so is one
+// ready again after a scale to 0 that the failures began with (1.21.0): it had no pods then.
 //
 // The agent counts a connect that ends without being established (SYN_SENT → CLOSE): a
 // refusal (RST) or a timeout, which it doesn't tell apart. The words say "fail", and the
@@ -15,6 +16,7 @@ import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { shortName } from '../checks.js';
 import { containerRef } from './common.js';
+import { scaledDownAndBack } from './dependency-down.js';
 
 /** From this share of failed connects, nothing listens (below it, some connects get through). */
 export const REFUSED_RATIO = 0.5;
@@ -33,7 +35,7 @@ export const connectionRefused: Rule = {
     let facts: Step['facts'];
     if (ev.platform === 'kubernetes') {
       const w = ev.workload;
-      if (!w || !w.ready) return null;
+      if (!w || !w.ready || scaledDownAndBack(ev)) return null;
       object = workloadObject(w.namespace, w.kind, w.name);
       facts = { port: e.port, ready: w.ready, n: w.desired ?? w.ready };
     } else {

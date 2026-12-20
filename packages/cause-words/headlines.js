@@ -95,6 +95,8 @@ export const HEADLINES = {
   dependency_down: '{name} fails because {target} is down: none of its pods is ready.',
   dependency_down_scaled:
     '{name} fails because {target} was scaled to 0: nothing answers its calls.',
+  dependency_down_scaled_back:
+    '{name} failed because {target} was scaled to 0: nothing answered its calls until it was scaled up again.',
   dependency_down_oom:
     '{name} fails because {target} is down: it is OOM-killed at its {limit} memory limit.',
   dependency_down_crash:
