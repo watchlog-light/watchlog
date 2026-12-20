@@ -51,14 +51,18 @@ async function setup(key: string, kind: 'kubernetes' | 'server' = 'kubernetes') 
   });
 }
 
-/** Writes one series per label set, a sample every 15 s from A to A + 35 min. */
+/**
+ * Writes one series per label set, a sample every 15 s from A to A + 35 min, or over `span`
+ * (minutes after A; negative: before it).
+ */
 async function write(
   name: string,
   labels: Record<string, string>,
   value: (t: number) => number,
+  span: [number, number] = [0, 35],
 ): Promise<void> {
   const series: TestSeries[] = [];
-  for (let t = A; t <= A + 35 * MIN; t += SCRAPE) {
+  for (let t = A + span[0] * MIN; t <= A + span[1] * MIN; t += SCRAPE) {
     // NaN: no sample (a unit the agent no longer reports).
     if (Number.isNaN(value(t))) continue;
     series.push({
@@ -690,6 +694,72 @@ describe('server rules (ADR-208): trigger and resolve', () => {
     expect((await alerts()).map((a) => [a.state, a.fingerprint])).toEqual([
       ['firing', 'group:app-1/mailer'],
     ]);
+  });
+
+  // 1.22.0 (ADR-319): it resolved about 50 minutes after the group died, when "ran 10 minutes
+  // of the last hour" stopped being true, though the group never came back.
+  it('server.process.gone: stays open while the group has no process, after the hour and after the agent forgets it', async () => {
+    await setup('server.process.gone', 'server');
+    // sync.py ran 15 minutes from A − 70 and died at A − 55. The agent reports it at 0 for an
+    // hour (GoneKeep), so nothing from A + 5; it starts again at A + 25.
+    const labels = { host: 'app-1', unit: '', group: 'sync.py', by: 'script' };
+    const start = A - 70 * MIN;
+    await write(
+      'watchlog_process_group_instances',
+      labels,
+      (t) => (t < start + 15 * MIN ? 1 : t < A + 5 * MIN ? 0 : t >= A + 25 * MIN ? 1 : NaN),
+      [-70, 35],
+    );
+    // The server reports its units all along.
+    await write(
+      'watchlog_service_state',
+      { host: 'app-1', unit: 'ssh.service', state: 'active', sub: 'running' },
+      () => 1,
+      [-70, 35],
+    );
+    const states = async () => (await alerts()).map((a) => [a.state, a.fingerprint]);
+    await evaluate(-53, -50);
+    expect(await states()).toEqual([['firing', 'group:app-1/sync.py']]);
+    // The opening condition no longer holds from about A − 5: still open.
+    await evaluate(-4, -1);
+    expect(await states()).toEqual([['firing', 'group:app-1/sync.py']]);
+    // The agent no longer reports the group: still open.
+    await evaluate(12, 15);
+    expect(await states()).toEqual([['firing', 'group:app-1/sync.py']]);
+    // A process of the group again: resolved.
+    await evaluate(26, 28);
+    expect(await states()).toEqual([['resolved', 'group:app-1/sync.py']]);
+  });
+
+  it('server.process.gone: an open alert ends when its unit is stopped on purpose', async () => {
+    await setup('server.process.gone', 'server');
+    const labels = { host: 'app-1', unit: 'pm2-app.service', group: 'mailer', by: 'pm2' };
+    await write(
+      'watchlog_process_group_instances',
+      labels,
+      (t) => (t < A - 50 * MIN ? 1 : 0),
+      [-70, 35],
+    );
+    // The unit runs until A + 10, then is stopped: the agent no longer lists it.
+    await write(
+      'watchlog_service_state',
+      { host: 'app-1', unit: 'pm2-app.service', state: 'active', sub: 'running' },
+      (t) => (t < A + 10 * MIN ? 1 : NaN),
+      [-70, 35],
+    );
+    await write(
+      'watchlog_service_state',
+      { host: 'app-1', unit: 'ssh.service', state: 'active', sub: 'running' },
+      () => 1,
+      [-70, 35],
+    );
+    const states = async () => (await alerts()).map((a) => [a.state, a.fingerprint]);
+    await evaluate(-48, -45);
+    expect(await states()).toEqual([['firing', 'group:app-1/mailer']]);
+    await evaluate(5, 8);
+    expect(await states()).toEqual([['firing', 'group:app-1/mailer']]);
+    await evaluate(14, 16);
+    expect(await states()).toEqual([['resolved', 'group:app-1/mailer']]);
   });
 });
 
