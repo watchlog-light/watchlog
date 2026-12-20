@@ -8029,6 +8029,12 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   cause ending at the scale to 0, then Traefik's "Why it fails" while the alert is open, whose
   "No server up" opens api while it has no pod. Once the alert has resolved, step 3 says so in
   one line.
+- Amended in 1.22.1 and 1.22.2, two places the first change missed:
+  - **"No server up" opened nothing** (1.22.1): a cause whose link is a workload or a container
+    was a button that only opened drawer links. It now opens that page, as the hero's link does.
+  - **The Middlewares card said "0 answered by Traefik itself"** (1.22.2): on the metrics path it
+    had no query. It now counts, over the page's range, the same own 503s as the cause plus the
+    entrypoints' 429s, which reach no service either.
 
 ## ADR-319: "Process group gone" stays open while the group has no process
 
