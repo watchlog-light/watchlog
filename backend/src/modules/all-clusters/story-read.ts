@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The reads Vitals' story needs (1.17.0, ADR-310), around story.ts's pure rules. Everything is
 // what WatchLog already stores, read for one problem of one cluster or fleet of the org:
-//   - the problem: its alert (the id the page has, `<cluster>:alert:<id>`), and while it fires
-//     the alerts it groups (the same rule in the same place, as the page's problems); its first
-//     alert is where it started;
+//   - the problem: its alert (the id the page has, `<cluster>:alert:<id>`), where it started
+//     (1.22.0, ADR-317: one rule on one thing; 1.9.0 started at the oldest alert of its rule);
 //   - the other alerts of that cluster or fleet that fired in its window, open or resolved;
 //   - where each thing runs: Kubernetes nodes from the pods, a server from the subject, an
 //     application from its target; a process group's systemd service; the server's Served by
@@ -19,14 +18,7 @@ import type { Reader } from '../causes/evidence.js';
 import type { ChangeKind } from '../causes/story.js';
 import type { Step } from '../causes/types.js';
 import { clustersForOrg } from '../clusters/service.js';
-import {
-  alertSubject,
-  isIntegrationCert,
-  ruleOf,
-  type Alert,
-  type ClusterKind,
-  type SubjectContext,
-} from './problems.js';
+import { alertSubject, type Alert, type ClusterKind, type SubjectContext } from './problems.js';
 import { resolvedTitle, type ClusterRef, type Subject } from './service.js';
 import {
   buildStory,
@@ -106,12 +98,6 @@ const asAlert = (r: Row, clusterId: string): Alert => ({
   startedAt: r.started_at,
   firedAt: r.fired_at,
 });
-
-/** The page's problem grouping: an application's alerts are one; else the same rule. */
-function groupKey(a: Alert): string | null {
-  const app = a.labels.service && !isIntegrationCert(a) ? a.labels.service : null;
-  return app ? `app:${app}` : ruleOf({ ruleKey: a.ruleKey, ruleId: a.ruleId });
-}
 
 // --------------------------------------------------------------------------- endpoints
 
@@ -496,32 +482,11 @@ export async function readStory(deps: StoryDeps, problemId: string): Promise<Sto
   const asked = (await base().where('alert_states.id', '=', alertId).executeTakeFirst()) as
     Row | undefined;
   if (!asked?.fired_at) return null;
-  const askedAlert = asAlert(asked, cluster.id);
 
-  // The problem: while it fires, every firing alert it groups (the same rule in the same place,
-  // as the page); its first alert is where it started.
+  // The problem is its own alert (1.22.0, ADR-317): one rule on one thing, so its story starts
+  // where that alert fired, never at another thing's older alert of the same rule.
   const open = asked.state === 'firing' && !asked.resolved_at;
-  let members: Row[] = [asked];
-  if (open) {
-    const key = groupKey(askedAlert);
-    const firing = (await base()
-      .where('alert_states.state', '=', 'firing')
-      .where('alert_states.resolved_at', 'is', null)
-      .where('alert_states.fired_at', 'is not', null)
-      .where('alert_states.silenced', '=', false)
-      .where('alert_states.held', '=', false)
-      .execute()) as Row[];
-    members = firing.filter(
-      (r) => r.id === asked.id || (key && groupKey(asAlert(r, cluster.id)) === key),
-    );
-    if (!members.some((r) => r.id === asked.id)) members.push(asked);
-  }
-  const originRow = members.reduce((a, b) =>
-    b.fired_at!.getTime() < a.fired_at!.getTime() ||
-    (b.fired_at!.getTime() === a.fired_at!.getTime() && b.id < a.id)
-      ? b
-      : a,
-  );
+  const originRow = asked;
   const startMs = originRow.fired_at!.getTime();
   const end = open ? null : (asked.resolved_at?.getTime() ?? nowMs);
   const until = end ?? nowMs;

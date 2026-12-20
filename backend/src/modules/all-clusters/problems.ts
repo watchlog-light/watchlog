@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Problems, not alerts (1.9.0; supersedes ADR-226's 30-minute merge): a problem is one or more
-// firing, unsilenced alerts of the org that have
-//   (a) the same likely cause (rule, code and subject, in the same cluster or fleet), or
-//   (b) the same alert rule (its default key, or the rule itself for a custom rule) in the
-//       same cluster or fleet: two OOM-killed workloads, two missed timers, both nodes above
-//       their memory line; an application's alerts are one problem, since its page writes one
-//       probable-cause sentence for it (the two PostgreSQL alerts of one lock).
-// The summary groups by (b) first; the route works out the likely cause of each group's head;
-// groups whose likely cause is the same are then joined. Object findings with no alert are no
-// problem here, so "N alerts, grouped by cause into M problems" adds up. The page, the API and
-// MCP all read these groups.
+// Problems (1.22.0, ADR-317; 1.9.0 grouped them by rule): a problem is one alert item of its
+// cluster's or fleet's Problems list, one rule on one thing. A pod's health alerts are one item
+// there (ADR-110), so they stay one problem here; two services failing under the same rule are
+// two problems, each with its own cause and its own replay. Nothing is joined by rule,
+// application or cause any more, so each problem's id is its own alert's and the counts agree
+// with the Problems lists (the sidebar), which also count findings with no alert and down
+// monitors. The page, the API and MCP all read these problems.
 import { rank, type FiringAlert, type Problem } from '../overview/problems.js';
 import type { CauseSummary } from '../causes/likely.js';
 import type { ObjectRef } from '../causes/types.js';
@@ -42,11 +38,6 @@ export interface Integration {
   name: string;
   type: string;
   cluster_id: string;
-}
-
-/** The rule's identity: its default key, else the rule itself. */
-export function ruleOf(p: { ruleKey: string | null; ruleId: string | null }): string | null {
-  return p.ruleKey ? `key:${p.ruleKey}` : p.ruleId ? `rule:${p.ruleId}` : null;
 }
 
 const isPodRule = (k: string | null) => rank(k) < rank(null);
@@ -86,61 +77,9 @@ export function unitsOf(cluster: ClusterRef, items: Problem[], alerts: Alert[]):
 const isCritical = (u: Unit) => u.problem.severity === 'critical';
 const sinceOf = (a: Alert) => (a.firedAt ?? a.startedAt).toISOString();
 
-/** (b): the same rule in the same cluster or fleet is one group. Keeps the input's order. */
-export function groupByRule(units: Unit[]): Group[] {
-  const out: Group[] = [];
-  const at = new Map<string, Group>();
-  for (const u of units) {
-    const first = u.alerts[0]!;
-    // An application's alerts share its probable-cause sentence (its page's "Right now"): one
-    // problem per application, whatever the rules. Its certificate is a thing of its own.
-    const app = first.labels.service && !isIntegrationCert(first) ? first.labels.service : null;
-    const rule = app ? `app:${app}` : ruleOf({ ruleKey: first.ruleKey, ruleId: first.ruleId });
-    const key = rule ? `${u.cluster.id}\u0000${rule}` : null;
-    const g = key ? at.get(key) : undefined;
-    if (g) g.units.push(u);
-    else {
-      const n: Group = { units: [u] };
-      out.push(n);
-      if (key) at.set(key, n);
-    }
-  }
-  return out;
-}
-
-/** A sentence's identity: its code and facts, the facts in a stable order. */
-const sentenceKey = (h: { code: string; facts?: Record<string, unknown> }) =>
-  JSON.stringify([h.code, Object.entries(h.facts ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
-
-/**
- * (a): groups with the same likely cause in the same cluster or fleet are joined: the same
- * cause (rule, code and subject), or the same sentence (its headline's code and facts), as two
- * alerts of one failing unit ("fails since its last change", crash-looping and failed) read.
- */
-export function joinByCause(groups: Group[]): Group[] {
-  const out: Group[] = [];
-  const at = new Map<string, Group>();
-  for (const g of groups) {
-    const l = g.cause?.likely;
-    const c = g.units[0]!.cluster.id;
-    const keys = l
-      ? [
-          `${c}\u0000cause\u0000${l.rule}\u0000${l.code}\u0000${l.subject}`,
-          ...(l.headline ? [`${c}\u0000sentence\u0000${sentenceKey(l.headline)}`] : []),
-        ]
-      : [];
-    const key = keys.find((k) => at.has(k)) ?? keys[0] ?? null;
-    const into = key ? at.get(key) : undefined;
-    if (into) {
-      into.units.push(...g.units);
-      for (const k of keys) if (!at.has(k)) at.set(k, into);
-    } else {
-      const n: Group = { units: [...g.units], ...(g.cause ? { cause: g.cause } : {}) };
-      out.push(n);
-      for (const k of keys) at.set(k, n);
-    }
-  }
-  return out;
+/** One problem per alert item, in the input's order (1.22.0: no grouping by rule). */
+export function problemsOf(units: Unit[]): Group[] {
+  return units.map((u) => ({ units: [u] }));
 }
 
 /** Critical first, then the newest (the design's order). */

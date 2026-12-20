@@ -37,10 +37,9 @@ import { problemSubject } from '../causes/likely.js';
 import {
   alertSubject,
   byWorstNewest,
-  groupByRule,
   groupOrder,
   headOf,
-  joinByCause,
+  problemsOf,
   rowOf,
   subjectKey,
   tileRow,
@@ -167,7 +166,13 @@ export interface ClusterRow extends ClusterRef {
   } | null;
   cpu: { now: number | null; points: [number, number | null][] };
   memory: number | null;
+  /** What its Problems list counts: its problems, its findings with no alert, its down monitors. */
   problems: { critical: number; warning: number };
+  /**
+   * Its findings with no alert (its Problems list's object items), counted in `problems` and the
+   * totals. Not in the response: the schema leaves it out.
+   */
+  findings?: { critical: number; warning: number };
   /** What changed in the last 24 hours; null while the cluster is still learning. */
   whatChanged: number | null;
   alerts: number;
@@ -216,7 +221,8 @@ export interface Summary {
   /**
    * Uptime (ADR-290): the monitors not paused, and the down ones. A down monitor also counts
    * in the pills of the clusters it belongs to (linked or checked from there), whose Problems
-   * list it; the problem rows and totals are the clusters' alerts only.
+   * list it, and once in the totals (1.22.0), as the Everything scope's Problems lists it; the
+   * problem rows are the clusters' alerts only.
    */
   uptime: { monitors: number; down: DownMonitor[] };
   housekeeping: {
@@ -562,9 +568,10 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
         bootsOf.set(id, await hostBoots((e) => metric(victoria.query(one, e)), nowMs / 1000));
       }),
   );
-  // Problems (1.9.0): each cluster's alert items as its own Overview builds them (object
-  // findings left out), grouped by rule per cluster, then joined by their likely cause.
+  // Problems (1.22.0, ADR-317): each cluster's alert items as its own Problems list builds them,
+  // one problem each. Its findings with no alert are no row here, but they count (`findings`).
   const units: Unit[] = [];
+  const findings = new Map<string, { critical: number; warning: number }>();
   for (const c of all) {
     const alerts = alertsOf.get(c.id) ?? [];
     const objs = objectsOf.get(c.id) ?? [];
@@ -591,8 +598,11 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             now: nowMs,
           });
     units.push(...unitsOf(refs.get(c.id)!, built.items, alerts));
+    const f = { critical: 0, warning: 0 };
+    for (const p of built.items) if (p.source === 'object') f[p.severity]++;
+    findings.set(c.id, f);
   }
-  let groups = groupByRule(units).sort((x, y) => byWorstNewest(groupOrder(x), groupOrder(y)));
+  const groups = problemsOf(units).sort((x, y) => byWorstNewest(groupOrder(x), groupOrder(y)));
   if (input.explain) {
     // The likely cause of each group's head, the first 20 (an agent that stopped reporting is
     // where it starts: no cause line, ADR-159).
@@ -615,12 +625,12 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       // The rows stand on their own: a failed cause leaves them without the line.
       input.log.warn({ err: (err as Error).message }, 'all-clusters causes failed');
     }
-    groups = joinByCause(groups);
   }
   const integrations = new Map(integrationRows.map((i) => [i.id, i]));
   const ctx = { integrations };
   const problemRows: ProblemRow[] = groups.map((g) => rowOf(g, ctx)).sort(byWorstNewest);
-  // Each cluster's pills count the problems with a member there, and its down monitors.
+  // Each cluster's pills count what its Problems list does: its problems, its findings with no
+  // alert, and its down monitors.
   const perCluster = new Map<string, { critical: number; warning: number }>();
   const count = (clusterId: string, severity: 'critical' | 'warning') => {
     const n = perCluster.get(clusterId) ?? { critical: 0, warning: 0 };
@@ -628,6 +638,10 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     perCluster.set(clusterId, n);
   };
   for (const p of problemRows) for (const pl of p.places) count(pl.cluster.id, p.severity);
+  for (const [id, f] of findings) {
+    for (let i = 0; i < f.critical; i++) count(id, 'critical');
+    for (let i = 0; i < f.warning; i++) count(id, 'warning');
+  }
   const [down, monitors] = await Promise.all([
     downMonitors(db, orgId, refs),
     db
@@ -862,6 +876,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       cpu: { now: lastOf(points), points },
       memory: used != null && total ? used / total : null,
       problems: p,
+      findings: findings.get(c.id) ?? { critical: 0, warning: 0 },
       whatChanged: l && l.learning === false ? (changesPerCluster.get(c.id) ?? 0) : null,
       alerts: alertsPerCluster.get(c.id) ?? 0,
       // Expiring: the stored ones within 14 days, and any certificate with an open problem
@@ -985,7 +1000,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   return {
     range,
     step,
-    ...countsOf(clusterRows, problemRows),
+    ...countsOf(clusterRows, problemRows, down),
     ranges,
     kind: input.kind,
     counts,
@@ -1056,6 +1071,7 @@ export function filterKind(s: Summary, kind: Kind): Summary {
   const has = (c: ClusterRef) => keep.has(c.id);
   const clusters = s.clusters.filter((c) => keep.has(c.id));
   const problems = s.problems.filter((p) => p.places.some((pl) => has(pl.cluster)));
+  const down = s.uptime.down.filter((m) => m.clusters.some(has));
   return {
     ...s,
     kind,
@@ -1066,9 +1082,9 @@ export function filterKind(s: Summary, kind: Kind): Summary {
       notReporting: clusters.reduce((n, c) => n + c.reporting.total - c.reporting.live, 0),
     },
     problems,
-    ...countsOf(clusters, problems),
     // Down monitors of this kind's clusters; those of none show under All only.
-    uptime: { ...s.uptime, down: s.uptime.down.filter((m) => m.clusters.some(has)) },
+    ...countsOf(clusters, problems, down),
+    uptime: { ...s.uptime, down },
     lastResolved: s.lastResolved && has(s.lastResolved.cluster) ? s.lastResolved : null,
     certificatesExpiring: {
       count: clusters.reduce((n, c) => n + c.certificates.expiring, 0),
@@ -1093,21 +1109,28 @@ export function filterKind(s: Summary, kind: Kind): Summary {
 }
 
 /**
- * The page's counts, from the same groups as the rows and the pills: alerts are the problems'
- * members; applications are the integrations' tiles (down: a critical problem; degraded: a
- * warning one and no critical).
+ * The page's counts (1.22.0): problems as the Problems lists count them, so the sidebar's count
+ * agrees: the problem rows, the clusters' findings with no alert, and each down monitor once;
+ * alerts are the rows' members. Applications are the integrations' tiles (down: a critical
+ * problem; degraded: a warning one and no critical).
  */
 export function countsOf(
   clusters: ClusterRow[],
   problems: ProblemRow[],
+  down: readonly unknown[],
 ): Pick<Summary, 'totals' | 'applications'> {
   const apps = clusters.flatMap((c) => c.tiles.applications.items);
+  const of = (severity: 'critical' | 'warning') =>
+    problems.filter((p) => p.severity === severity).length +
+    clusters.reduce((n, c) => n + (c.findings?.[severity] ?? 0), 0);
+  const critical = of('critical') + down.length;
+  const warning = of('warning');
   return {
     totals: {
       alerts: problems.reduce((n, p) => n + p.alerts.length, 0),
-      problems: problems.length,
-      critical: problems.filter((p) => p.severity === 'critical').length,
-      warning: problems.filter((p) => p.severity === 'warning').length,
+      problems: critical + warning,
+      critical,
+      warning,
     },
     applications: {
       total: clusters.reduce((n, c) => n + c.tiles.applications.total, 0),

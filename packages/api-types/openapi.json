@@ -58794,7 +58794,7 @@
       "get": {
         "summary": "All clusters and fleets: what needs attention anywhere (ADR-226)",
         "tags": ["overview", "public"],
-        "description": "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (1.9.0: a problem is one or more firing, unsilenced alerts with the same likely cause, or the same alert rule on the same cluster or fleet; `alerts` lists them, and `totals` counts alerts and problems), critical first, then the newest; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
+        "description": "Every Kubernetes cluster and Server fleet of the org in one answer: each one's status, reporting agents, CPU over the range and memory now, open problems, What changed in the last 24 hours and alerts sent; every open problem in one list (1.22.0: a problem is one alert item of a cluster's or fleet's Problems list, one rule on one thing, so two services failing under one rule are two problems; `alerts` lists its alerts; `totals` counts alerts and problems, the problems as GET /problems/all counts them: also findings with no alert and each down monitor once), critical first, then the newest; What changed's top rows across all of them; and housekeeping (old agents, failing alert channels, clusters with no channel, eBPF off). `range` in seconds: 3600, 21600, 86400 (default), 604800 or 2592000, within the org's retention. `kind`: all (default), kubernetes or server. Pro: 403 `pro-feature` for Cloud orgs without it; a self-hosted Community install answers 404.",
         "parameters": [
           {
             "schema": {
@@ -60663,7 +60663,7 @@
                               }
                             },
                             "minItems": 1,
-                            "description": "The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet"
+                            "description": "The open alerts this problem holds (1.22.0): its own, and a pod's other health alerts, as its cluster's Problems list holds them"
                           },
                           "subject": {
                             "anyOf": [
@@ -60944,11 +60944,11 @@
                               }
                             },
                             "minItems": 1,
-                            "description": "Where it is open: one per cluster or fleet of its alerts (1.9.0: problems group within one cluster or fleet, so one place)"
+                            "description": "Where it is open: the cluster or fleet of its alert (one place)"
                           }
                         }
                       },
-                      "description": "Open problems, critical first, then the newest (1.9.0: grouped by cause)"
+                      "description": "Open problems, critical first, then the newest (1.22.0, ADR-317): one per alert item of a cluster's or fleet's Problems list, one rule on one thing"
                     },
                     "totals": {
                       "type": "object",
@@ -60956,10 +60956,11 @@
                       "properties": {
                         "alerts": {
                           "type": "integer",
-                          "description": "Firing, unsilenced alerts"
+                          "description": "Firing, unsilenced alerts: the problems' alerts"
                         },
                         "problems": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "Open problems as the Problems lists count them: the problems, findings with no alert (GET /problems lists them) and each down monitor once"
                         },
                         "critical": {
                           "type": "integer",
@@ -60970,7 +60971,7 @@
                           "description": "Problems"
                         }
                       },
-                      "description": "The page counts problems everywhere (1.9.0)"
+                      "description": "The page counts problems everywhere (1.22.0): the same count as the sidebar's (GET /problems/all)"
                     },
                     "applications": {
                       "type": "object",

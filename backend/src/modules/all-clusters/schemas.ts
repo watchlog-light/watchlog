@@ -77,7 +77,7 @@ const ProblemRow = Type.Object({
   alerts: Type.Array(ProblemAlert, {
     minItems: 1,
     description:
-      'The open alerts this problem groups (1.9.0): the same likely cause, or the same rule on the same cluster or fleet',
+      "The open alerts this problem holds (1.22.0): its own, and a pod's other health alerts, as its cluster's Problems list holds them",
   }),
   subject: Type.Union([Subject, Type.Null()], {
     description: "What to open first: the likely cause's subject, else the first alert's object",
@@ -88,8 +88,7 @@ const ProblemRow = Type.Object({
   }),
   places: Type.Array(Place, {
     minItems: 1,
-    description:
-      'Where it is open: one per cluster or fleet of its alerts (1.9.0: problems group within one cluster or fleet, so one place)',
+    description: 'Where it is open: the cluster or fleet of its alert (one place)',
   }),
 });
 
@@ -194,16 +193,23 @@ export const AllClustersSchema = Type.Object({
   }),
   clusters: Type.Array(ClusterRow),
   problems: Type.Array(ProblemRow, {
-    description: 'Open problems, critical first, then the newest (1.9.0: grouped by cause)',
+    description:
+      "Open problems, critical first, then the newest (1.22.0, ADR-317): one per alert item of a cluster's or fleet's Problems list, one rule on one thing",
   }),
   totals: Type.Object(
     {
-      alerts: Type.Integer({ description: 'Firing, unsilenced alerts' }),
-      problems: Type.Integer(),
+      alerts: Type.Integer({ description: "Firing, unsilenced alerts: the problems' alerts" }),
+      problems: Type.Integer({
+        description:
+          'Open problems as the Problems lists count them: the problems, findings with no alert (GET /problems lists them) and each down monitor once',
+      }),
       critical: Type.Integer({ description: 'Problems' }),
       warning: Type.Integer({ description: 'Problems' }),
     },
-    { description: 'The page counts problems everywhere (1.9.0)' },
+    {
+      description:
+        "The page counts problems everywhere (1.22.0): the same count as the sidebar's (GET /problems/all)",
+    },
   ),
   applications: Type.Object(
     {

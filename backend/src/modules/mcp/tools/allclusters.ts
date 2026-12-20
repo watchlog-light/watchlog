@@ -107,7 +107,7 @@ export const getAllClustersTool = defineTool({
   name: 'get_all_clusters',
   title: 'All clusters and fleets',
   description: describe(
-    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it groups: a problem is one or more firing alerts with the same likely cause, or the same alert rule on the same cluster or fleet), `totals` (firing alerts, problems, critical and warning problems), `applications` (monitored applications: total, down, degraded), `uptime` (Uptime monitors not paused, and the down ones: name, address, since, what its check found, why when it is linked to what serves it, and where it is checked from), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
+    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it holds: a problem is one alert item of the problems list of a cluster or fleet, one rule on one thing, so two services failing under one rule are two problems, each with its own cause), `totals` (firing alerts; problems, critical and warning, counted as get_problems counts them: also findings with no alert and each down Uptime monitor once), `applications` (monitored applications: total, down, degraded), `uptime` (Uptime monitors not paused, and the down ones: name, address, since, what its check found, why when it is linked to what serves it, and where it is checked from), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
     `\`kind\`: all (default), kubernetes or server. \`range\`: 1h, 6h, 24h (default), 7d or 30d, for CPU and alerts. At most ${MCP_ALL_PROBLEMS} problems; \`truncated\` says when cut. For one problem's evidence use explain_problem or explain_alert with its place's cluster; for one cluster, get_problems. Part of WatchLog Pro: on Free the tool says so.`,
     'Example question: "Is anything wrong in any of our clusters?"',
   ),
@@ -168,10 +168,12 @@ export const getAllClustersTool = defineTool({
           servers: a.hosts.servers,
           notReporting: a.hosts.notReporting,
         },
-        // The page's counts (1.9.0): firing alerts, and the problems they group into.
+        // The page's counts (1.22.0): firing alerts, and the problems as the Problems lists count
+        // them (findings with no alert and down monitors too).
         totals: a.totals,
         applications: a.applications,
-        // Uptime (ADR-290): its alerts have no cluster, so they are not among the problems.
+        // Uptime (ADR-290): its alerts have no cluster, so they are no problem row; the totals
+        // count each down monitor once.
         ...(a.uptime?.monitors
           ? {
               uptime: {
