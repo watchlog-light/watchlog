@@ -168,6 +168,9 @@ function change(r: AllClusters['whatChanged']['rows'][number]) {
 }
 const notReporting = computed(() => props.data.hosts.notReporting);
 const share = computed(() => criticalShare(props.data.totals));
+// Counted with the problems (1.22.0, as the sidebar counts them) but no row here: findings with
+// no alert and down monitors.
+const others = computed(() => Math.max(0, props.data.totals.problems - props.data.problems.length));
 
 // A problem tile's tooltip, as TooltipHint's: display:none until hover or focus (an invisible
 // one still took layout space, and a tile at the right edge of the right-hand panel gave the
@@ -385,9 +388,11 @@ function placeTip(e: Event, id: string) {
             {{
               $t('allClusters.board.across.grouped', {
                 alerts: $t('allClusters.board.across.alerts', { n: data.totals.alerts }),
-                n: data.totals.problems,
               })
             }}
+            <template v-if="others > 0">
+              {{ $t('allClusters.board.across.plus', { n: others }, others) }}</template
+            >
           </p>
         </div>
       </section>

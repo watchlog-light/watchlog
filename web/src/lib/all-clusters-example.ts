@@ -167,7 +167,14 @@ export const EXAMPLE: AllClusters = {
       'OOMKilled: memory hits its 512 MiB limit about 40 s after start.',
       'critical',
       12,
-      [STAGING, PROD],
+      [STAGING],
+    ),
+    problem(
+      'payments-api is crash-looping',
+      'OOMKilled: memory hits its 512 MiB limit about 40 s after start.',
+      'critical',
+      13,
+      [PROD],
     ),
     problem(
       'mail-01 stopped reporting',
@@ -192,7 +199,8 @@ export const EXAMPLE: AllClusters = {
       [SHOP],
     ),
   ],
-  totals: { alerts: 7, problems: 5, critical: 2, warning: 3 },
+  // One problem per alert item (1.22.0): the pills add up to the totals.
+  totals: { alerts: 6, problems: 6, critical: 3, warning: 3 },
   applications: { total: 12, down: 1, degraded: 2 },
   lastResolved: null,
   resolvedThisWeek: 3,

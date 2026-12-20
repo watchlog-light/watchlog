@@ -7380,7 +7380,8 @@
         "critical": "{n} critical",
         "warning": "{n} warning",
         "alerts": "{n} alert | {n} alerts",
-        "grouped": "{alerts}, grouped by cause into {n} problem | {alerts}, grouped by cause into {n} problems"
+        "grouped": "{alerts}, one problem for each rule on each thing",
+        "plus": "Also counted: {n} with no cluster alert, a finding or a down monitor. | Also counted: {n} with no cluster alert, findings or down monitors."
       },
       "clusters": {
         "title": "Your clusters and fleets"
