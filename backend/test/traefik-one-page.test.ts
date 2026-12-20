@@ -10,7 +10,7 @@
 // entrypoint, never on a service), probable cause's link to the backend, and metrics_off.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
-import { changeBefore } from '../src/modules/integrations/pages/traefik-page.js';
+import { causesOf, changeBefore } from '../src/modules/integrations/pages/traefik-page.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import {
   TEST_VM_URL,
@@ -570,5 +570,33 @@ describe('the change the hero names', () => {
     // With none before, one that arrived within two minutes after.
     expect(changeBefore(since, [m(since + 100, 'late')])?.text.values?.title).toBe('late');
     expect(changeBefore(since, [m(since + 300, 'unrelated')])).toBeUndefined();
+  });
+});
+
+describe("Traefik's own 503s with no service down now (ADR-318)", () => {
+  it('are said without a name or a link once the service came back', () => {
+    const t = 1_766_250_000;
+    const panel = causesOf(
+      [
+        {
+          kind: 'noServer',
+          service: '-',
+          count: 240,
+          points: [
+            [t, 0.8],
+            [t + 60, 0],
+          ],
+          phrase: 'traefik_entrypoint_requests_total{code="503"}',
+        },
+      ],
+      [],
+    );
+    expect(panel.items).toHaveLength(1);
+    expect(panel.items[0]).toMatchObject({
+      id: 'noServer:-',
+      share: 1,
+      text: { key: 'integrations.traefik.page.causes.noServer.textAny', values: { n: 240 } },
+    });
+    expect(panel.items[0]!.link).toBeUndefined();
   });
 });

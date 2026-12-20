@@ -257,6 +257,17 @@ describe('each step’s page and region', () => {
       selector: '[data-testid="cause-chart"]',
       missingKey: null,
     });
+    // Traefik's own 503s show while the alert is open; once resolved, the step says so (ADR-318).
+    expect(planStep(def('api-503'), 3, { ...API, firing: true }, null)).toEqual({
+      to: { name: 'application', params: { id: API.labels.service } },
+      selector: '#sec-causes',
+      missingKey: null,
+    });
+    expect(planStep(def('api-503'), 3, API, null)).toEqual({
+      to: null,
+      selector: null,
+      missingKey: 'guide.s.api-503.s3.missing',
+    });
     // Redis's prefixes show only while it is full.
     expect(planStep(def('redis-memory'), 3, REDIS, null)).toMatchObject({
       to: { name: 'application', params: { id: REDIS.labels.service } },
@@ -293,6 +304,11 @@ describe('each step’s page and region', () => {
     const other = answer({ headline: { code: 'app_consumer_crash', facts: {} } });
     expect(causeBodyKey(def('rabbitmq-queue'), other)).toBe('guide.panel.causeOther');
     expect(causeBodyKey(def('rabbitmq-queue'), null)).toBe('guide.panel.causeOther');
+    // Traefik's 503s ending at the scale to 0 (ADR-316); with no scale step, the plain sentence.
+    const scaled = answer({ headline: { code: 'app_no_server_scaled', facts: {} } });
+    expect(causeBodyKey(def('api-503'), scaled)).toBe('guide.s.api-503.s2.body');
+    const plain = answer({ headline: { code: 'app_no_server', facts: {} } });
+    expect(causeBodyKey(def('api-503'), plain)).toBe('guide.panel.causeOther');
   });
 
   it('the address carries the scenario and the step; step 3 with no page stays on the alert', () => {
@@ -343,13 +359,13 @@ describe('the picker', () => {
     return w;
   }
 
-  it('one card per scenario that happened in 7 days: now, or how long ago; five go three across', async () => {
+  it('one card per scenario that happened in 7 days: now, or how long ago; six go three across', async () => {
     const w = await openPicker(SCENARIOS_BODY());
     expect(w.text()).toContain('What do you want to see WatchLog answer?');
     const cards = w.findAll('[data-testid="guide-card"]');
-    // api-503's occurrence comes from the API, but the guide offers no card for it yet (ADR-316).
     expect(cards.map((c) => c.attributes('data-scenario'))).toEqual(SCENARIOS.map((s) => s.id));
-    expect(cards.some((c) => c.attributes('data-scenario') === 'api-503')).toBe(false);
+    expect(cards).toHaveLength(6);
+    expect(w.get('[data-scenario="api-503"]').text()).toContain('The API answers 503.');
     expect(w.get('[data-testid="guide-cards"]').classes()).toContain('lg:grid-cols-3');
     const when = (id: string) =>
       w.get(`[data-scenario="${id}"] [data-testid="guide-card-when"]`).text();
@@ -367,7 +383,7 @@ describe('the picker', () => {
   });
 
   it('hides a scenario with no occurrence in 7 days; four sit two by two', async () => {
-    const w = await openPicker(SCENARIOS_BODY({ 'server-release': null }));
+    const w = await openPicker(SCENARIOS_BODY({ 'server-release': null, 'api-503': null }));
     const ids = w.findAll('[data-testid="guide-card"]').map((c) => c.attributes('data-scenario'));
     expect(ids).toEqual(['rabbitmq-queue', 'postgres-lock', 'crashing-workload', 'redis-memory']);
     expect(w.get('[data-testid="guide-cards"]').classes()).toContain('md:grid-cols-2');
