@@ -8010,7 +8010,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     services' 503s, over the page's window. The hero, "Why it fails" and the service drawers use
     it when there is no router series and no usable log source, as the finding does.
   - **Whose 503s they are:** the service with no server up when there is exactly one (the demo's
-    `shop-cart-80`, api's); otherwise "-", not a guess.
+    `shop-api-9898@kubernetes`, api's); otherwise none, not a guess. With none (the service came
+    back within the range), "Why it fails" says "A service had no server up, so Traefik answered
+    n requests with 503 itself", with no link.
   - A Traefik with router labels or a usable access log keeps its per-router numbers.
 - Kubernetes and Servers (ADR-124): the same page and expression for Traefik on both. On
   Servers it has no scale-to-0 story (ADR-316); the 503s are counted the same.
@@ -8023,7 +8025,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   outage never reaches ingress-nginx. Left open until it is measured.
 - Rejected: making router labels a requirement (off by default; most Traefiks would still say
   nothing failed).
-- Consequences: the guide's `api-503` card can point at Traefik's page.
+- Consequences: the guide's sixth card, `api-503` ("The API answers 503."): the alert, the
+  cause ending at the scale to 0, then Traefik's "Why it fails" while the alert is open, whose
+  "No server up" opens api while it has no pod. Once the alert has resolved, step 3 says so in
+  one line.
 
 ## ADR-319: "Process group gone" stays open while the group has no process
 
