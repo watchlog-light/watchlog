@@ -169,7 +169,7 @@ describe('the demo scenarios (ADR-314)', () => {
     const crash = scenario('crashing-workload');
     await alert(orgId, clusterId, {
       key: crash.rule,
-      labels: { ...crash.labels, pod: 'legacy-importer-1' },
+      labels: { ...crash.labels, pod: 'pricing-1' },
       firedAgo: 9 * DAY,
       resolvedAgo: 8 * DAY,
     });
@@ -186,7 +186,7 @@ describe('the demo scenarios (ADR-314)', () => {
     const other = await createOrgCluster(ctx.db, 'kubernetes', 'theirs');
 
     const crash = scenario('crashing-workload');
-    const labels = { ...crash.labels, pod: 'legacy-importer-1' };
+    const labels = { ...crash.labels, pod: 'pricing-1' };
     const mine = await alert(demoOrg, demoCluster, {
       key: crash.rule,
       labels,

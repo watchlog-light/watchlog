@@ -117,6 +117,15 @@ const HEADLINES: [string, Facts][] = [
     { name: 'mongodb-e2e/mongo', ns: 'shop.events', holder: 'mongodb-e2e/analytics', perMin: 290 },
   ],
   ['app_no_server', { name: 'kube-system/traefik', backend: 'shop/api', answered: 12.5 }],
+  ['app_no_server_scaled', { name: 'traefik/traefik', backend: 'api', answered: 0.3 }],
+  [
+    'app_redis_held',
+    { name: 'shop/redis', prefix: 'session:*', pct: 100, noTtl: 62, evictPerMin: '361' },
+  ],
+  [
+    'app_redis_filling',
+    { name: 'shop/redis', prefix: 'cache:*', pct: 71, from: 12, evictPerMin: '1,204' },
+  ],
   [
     'app_finding_caller',
     {

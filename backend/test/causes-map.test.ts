@@ -17,7 +17,11 @@ import type {
 import { ApiReadError } from '../src/modules/mcp/reader.js';
 import { alertFocus } from '../src/modules/causes/resolve.js';
 import { runRules } from '../src/modules/causes/rules.js';
-import { linksOf, topFinding } from '../src/modules/causes/rules/application-finding.js';
+import {
+  linksOf,
+  throughLink,
+  topFinding,
+} from '../src/modules/causes/rules/application-finding.js';
 import { slowAfterChange } from '../src/modules/causes/rules/bad-change.js';
 import { certificateBad } from '../src/modules/causes/rules/certificate-bad.js';
 import { connectionRefused } from '../src/modules/causes/rules/connection-refused.js';
@@ -783,6 +787,140 @@ describe('application_finding', () => {
     // A collector that can't connect has no findings to trust.
     ev.application!.reason.code = 'unreachable';
     expect(topFinding(ev.application)).toBeNull();
+  });
+});
+
+describe("Redis's keys that fill its memory (1.21.0, the demo's sessions)", () => {
+  const redis = (code: string, facts: Record<string, string | number | null>, type = 'redis') =>
+    evidence('kube-workload-healthy', (e) => {
+      e.focus = { kind: 'application', id: 'r1' };
+      e.application = {
+        id: 'r1',
+        type,
+        name: 'shop/redis',
+        health: 'critical',
+        reason: { code: 'connected', facts: {} },
+        target: {},
+        reasons: [{ severity: 'critical', code, facts }],
+      };
+    });
+  const held = {
+    prefix: 'session:*',
+    pct: 100,
+    from: null,
+    noTtl: 62,
+    evictPerMin: '361',
+    memPct: 100,
+    policy: 'allkeys-lru',
+  };
+
+  it('what fills it is why it evicts: a whole cause, its headline the finding', () => {
+    expect(runRules(redis('prefix_holds_memory', held))).toMatchObject([
+      {
+        rule: 'application_finding',
+        complete: true,
+        headline: {
+          code: 'app_redis_held',
+          facts: {
+            name: 'shop/redis',
+            prefix: 'session:*',
+            pct: 100,
+            noTtl: 62,
+            evictPerMin: '361',
+          },
+        },
+        chain: [{ code: 'app_finding', facts: { finding: 'prefix_holds_memory' } }],
+      },
+    ]);
+    expect(
+      runRules(redis('prefix_fills_memory', { ...held, pct: 71, from: 12, noTtl: null }))[0],
+    ).toMatchObject({
+      complete: true,
+      headline: { code: 'app_redis_filling', facts: { pct: 71, from: 12 } },
+    });
+  });
+
+  it("other findings stay a lead: Redis's memory alone, or another application's", () => {
+    for (const ev of [
+      redis('memory_near_max', { pct: 97, member: null }),
+      redis('prefix_holds_memory', held, 'valkey-like'),
+    ])
+      expect(runRules(ev)).toMatchObject([
+        { rule: 'application_finding', complete: false, headline: { code: 'app_finding' } },
+      ]);
+  });
+});
+
+describe("Traefik's service with no server up (1.21.0, the demo api)", () => {
+  // The demo's api: scaled to 0 at :30:06, Traefik's alert pending at about :30:30, its cause
+  // worked out at :31:30 while api still has no pods; api comes back at :35:06.
+  const marker = (ts: string, from: number, to: number) => ({
+    kind: 'scale',
+    target: 'Deployment/causes-e2e/web',
+    namespace: 'causes-e2e',
+    details: { from, to },
+    ts,
+  });
+  const traefik = (symptomAt: string) =>
+    evidence('kube-workload-healthy', (e) => {
+      e.symptomAt = symptomAt;
+      e.focus = { kind: 'application', id: 't1' };
+      e.application = {
+        id: 't1',
+        type: 'traefik',
+        name: 'traefik/traefik',
+        health: 'critical',
+        reason: { code: 'connected', facts: {} },
+        target: {},
+        reasons: [
+          {
+            severity: 'critical',
+            code: 'no_server_up',
+            facts: { backend: 'causes-e2e/web', service: 'web-80@kubernetes', answered: 0.3 },
+            links: [{ kind: 'workload', id: 'causes-e2e/Deployment/web', name: 'web' }],
+          },
+        ],
+      };
+    });
+  const api = (symptomAt: string, platform: 'kubernetes' | 'server' = 'kubernetes') =>
+    evidence('kube-workload-healthy', (e) => {
+      e.symptomAt = symptomAt;
+      e.platform = platform;
+      e.workload = { ...e.workload!, ready: 0, desired: 0 };
+      e.changes = [
+        marker('2026-11-10T16:50:06.000Z', 1, 0),
+        marker('2026-11-10T16:55:06.000Z', 0, 1),
+      ];
+    });
+  const through = (symptomAt: string, platform?: 'kubernetes' | 'server') => {
+    const ev = traefik(symptomAt);
+    return throughLink(ev, linksOf(ev)[0]!, [], api(symptomAt, platform));
+  };
+
+  it('a backend scaled to 0 with no cause of its own: the scale ends the chain', () => {
+    expect(through('2026-11-10T16:50:30.000Z')).toMatchObject({
+      rule: 'application_finding',
+      complete: true,
+      since: '2026-11-10T16:50:06.000Z',
+      headline: {
+        code: 'app_no_server_scaled',
+        facts: { name: 'traefik/traefik', backend: 'web', answered: 0.3 },
+      },
+      chain: [
+        { code: 'no_server_up', next: 'because' },
+        { code: 'scaled', facts: { from: 1, to: 0 }, at: '2026-11-10T16:50:06.000Z', next: null },
+      ],
+    });
+  });
+
+  it('scaled up again before the 503s began, or on a server: no scale step', () => {
+    for (const c of [
+      through('2026-11-10T16:57:00.000Z'),
+      through('2026-11-10T16:50:30.000Z', 'server'),
+    ]) {
+      expect(c?.headline.code).toBe('app_no_server');
+      expect(c?.chain.map((s) => s.code)).toEqual(['no_server_up', 'backend_no_server']);
+    }
   });
 });
 
