@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import type { PageData, SectionDef } from '@/apps/types';
 import type { DrawerRef } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
+import type { PanelLink } from '@/lib/service-links';
 import CausesList from './CausesList.vue';
 import FlowDiagram from './FlowDiagram.vue';
 import SectionHeader from './SectionHeader.vue';
@@ -26,7 +27,11 @@ const props = defineProps<{
   /** The other cards: the cards section. */
   restCards: Cards;
 }>();
-const emit = defineEmits<{ open: [d: DrawerRef, siblings?: string[]] }>();
+const emit = defineEmits<{
+  open: [d: DrawerRef, siblings?: string[]];
+  /** A cause that names a workload or a container: its page (1.22.1). */
+  go: [l: PanelLink];
+}>();
 
 const flow = computed(() =>
   props.def.kind === 'flow' ? props.page.panel('sankey', props.def.panel) : undefined,
@@ -60,7 +65,10 @@ function openRow(id: string) {
 }
 function openCause(causeId: string) {
   const l = causes.value?.items.find((x) => x.id === causeId)?.link;
-  if (l && l.kind === 'item') emit('open', { kind: 'item', tab: l.tab, id: l.id });
+  if (!l) return;
+  if (l.kind === 'item') emit('open', { kind: 'item', tab: l.tab, id: l.id });
+  // Traefik's "No server up" names the backend (api): it opened nothing before 1.22.1.
+  else if (l.kind === 'workload' || l.kind === 'container') emit('go', l as PanelLink);
 }
 const openView = (tab: string) => emit('open', { kind: 'view', tab });
 const shortKey = computed(() =>

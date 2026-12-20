@@ -556,6 +556,7 @@ watch(drawer, async (d, before) => {
             :up-cards="upCards"
             :rest-cards="restCards"
             @open="open"
+            @go="go"
           />
         </div>
         <AppSection
@@ -568,6 +569,7 @@ watch(drawer, async (d, before) => {
           :up-cards="upCards"
           :rest-cards="restCards"
           @open="open"
+          @go="go"
         />
       </template>
     </template>
