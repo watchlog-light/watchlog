@@ -8,6 +8,7 @@ import StateTimeline from '@/components/alerts/StateTimeline.vue';
 import { createAppI18n } from '@/i18n';
 import { chartAreas, chartMarkers, conditionThresholds, markerLegend } from '@/lib/alert-chart';
 import { formatWhen } from '@/lib/format';
+import { createPlugins } from './helpers';
 
 const i18n = createAppI18n();
 const t = i18n.global.t as (k: string, v?: Record<string, unknown>) => string;
@@ -128,5 +129,61 @@ describe('StateTimeline', () => {
     expect(segs[1]!.attributes('title')).toMatch(/^False /);
     expect(segs.every((s) => s.find('svg').exists())).toBe(true);
     expect(w.get('[data-testid="state-legend"]').text()).toBe('True False');
+  });
+});
+
+describe('an alert older than the metrics store keeps (ADR-313)', () => {
+  const day = 86_400;
+  const nowS = Math.floor(Date.now() / 1000);
+  const memory = (points: [number, number | null][]) => ({
+    id: 'memory' as const,
+    kind: 'line' as const,
+    metric: null,
+    unit: 'bytes',
+    lines: points.length ? [{ name: 'main', points }] : [],
+    thresholds: [],
+    rows: [],
+    more: 0,
+  });
+  const chartAt = (toS: number, panel = memory([]), keptDays: number | null = 7) =>
+    ({
+      window: { from: toS - 3600, to: toS },
+      panels: [panel],
+      markers: [],
+      firing: null,
+      episodes: [],
+      gaps: [],
+      silent: null,
+      keptDays,
+      ruleChanged: null,
+    }) as unknown as AlertChart;
+  async function draw(chart: AlertChart) {
+    const { default: AlertChartView } = await import('@/components/alerts/AlertChart.vue');
+    const plugins = await createPlugins();
+    return mount(AlertChartView, {
+      props: { chart, severity: 'warning', loading: false, error: false },
+      global: {
+        plugins: [plugins.pinia, plugins.router, plugins.i18n],
+        stubs: { TimeSeriesChart: { template: '<div />' } },
+      },
+    });
+  }
+
+  it('says so in one line instead of empty boxes', async () => {
+    const w = await draw(chartAt(nowS - 9 * day));
+    expect(w.get('[data-testid="alert-chart-aged"]').text()).toBe(
+      'Metrics are kept for 7 days here, and this alert is older, so there is nothing left to draw.',
+    );
+    expect(w.find('[data-testid="alert-chart-memory"]').exists()).toBe(false);
+  });
+
+  it('draws the chart when there is data, when it is recent, or when the store says nothing', async () => {
+    const recent = await draw(chartAt(nowS - 2 * day));
+    expect(recent.find('[data-testid="alert-chart-aged"]').exists()).toBe(false);
+    expect(recent.find('[data-testid="alert-chart-memory"]').exists()).toBe(true);
+    const data = await draw(chartAt(nowS - 9 * day, memory([[nowS - 9 * day, 1e6]])));
+    expect(data.find('[data-testid="alert-chart-aged"]').exists()).toBe(false);
+    const unknown = await draw(chartAt(nowS - 9 * day, memory([]), null));
+    expect(unknown.find('[data-testid="alert-chart-aged"]').exists()).toBe(false);
   });
 });

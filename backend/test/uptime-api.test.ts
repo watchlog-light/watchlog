@@ -445,6 +445,47 @@ describe('Uptime API (ADR-290)', () => {
     expect(await c.db.selectFrom('uptime_incidents').selectAll().execute()).toEqual([]);
   });
 
+  it("lists a monitor's incidents up to a time, with the why each was found with (ADR-313)", async () => {
+    const { c, call, orgId } = await cloud();
+    const m = (await call('POST', '/uptime/monitors', http('shop.example.org'))).json();
+    const hour = 3_600_000;
+    const now = Date.now();
+    const why = {
+      state: 'likely',
+      text: 'shop/api has no pod.',
+      headline: { code: 'dependency_down_scaled', facts: { name: 'api' } },
+      subject: 'workload:shop/Deployment/api',
+      clusterId: newId(),
+      chain: [],
+      at: Date.now() - 5 * 3_600_000,
+    };
+    for (const [ago, w] of [
+      [5 * hour, why],
+      [3 * hour, null],
+      [1 * hour, null],
+    ] as const) {
+      await c.db
+        .insertInto('uptime_incidents')
+        .values({
+          id: newId(),
+          org_id: orgId,
+          monitor_id: m.id,
+          kind: 'down',
+          started_at: new Date(now - ago),
+          ended_at: new Date(now - ago + 600_000),
+          why: w ? JSON.stringify(w) : null,
+        })
+        .execute();
+    }
+    const all = (await call('GET', `/uptime/monitors/${m.id}/incidents`)).json();
+    expect(all.incidents).toHaveLength(3);
+    const res = await call('GET', `/uptime/monitors/${m.id}/incidents?days=1&to=${now - 4 * hour}`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().incidents).toMatchObject([
+      { startedAt: now - 5 * hour, why: { text: 'shop/api has no pod.' } },
+    ]);
+  });
+
   it('a monitor paused by the plan resumes only within the limit; one blocked never', async () => {
     const { c, call } = await cloud();
     const ids: string[] = [];

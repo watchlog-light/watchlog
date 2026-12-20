@@ -686,6 +686,86 @@ describe('Uptime in alerts and Problems', () => {
   });
 });
 
+describe('an Uptime alert keeps the Why it had while the monitor was down (ADR-313)', () => {
+  const RESOLVED = {
+    ...DOWN_ALERT,
+    state: 'resolved',
+    resolvedAt: '2026-12-14T14:20:00.000Z',
+  } as Alert;
+  const now = Date.parse('2026-12-16T12:00:00.000Z');
+  const incidents = (why: typeof WHY | null) => ({
+    status: 200,
+    body: {
+      incidents: [
+        {
+          id: 'i2',
+          kind: 'down',
+          startedAt: Date.parse('2026-12-14T14:04:00.000Z'),
+          endedAt: Date.parse('2026-12-14T14:19:00.000Z'),
+          error: { kind: 'timeout', text: null },
+          why,
+        },
+      ],
+      last90d: [],
+      uptime90d: null,
+    },
+  });
+  const incidentsUrl = (a: Alert) =>
+    `GET /api/v1/uptime/monitors/${CHECKOUT.id}/incidents?days=3&to=${a.resolvedAt ? Date.parse(a.resolvedAt) : now}`;
+  async function open(a: Alert, routes: Record<string, { status: number; body?: unknown }>) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    const { calls } = mockFetch({
+      [`GET /api/v1/alerts/${a.id}`]: {
+        status: 200,
+        body: { alert: a, notifications: [], history: [], gaps: [] },
+      },
+      [`GET /api/v1/alerts/${a.id}/chart?range=3600`]: { status: 404 },
+      ...routes,
+    });
+    const { router, i18n, pinia } = await createPlugins(`/alerts/${a.id}`);
+    useAuthStore().user = USER;
+    const w = mount(AlertDetailPage, {
+      global: { plugins: [router, i18n, pinia], stubs: { TimeSeriesChart: true } },
+    });
+    await flushPromises();
+    return { w, calls };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('resolved: the Why its incident kept, never the monitor of now', async () => {
+    const { w, calls } = await open(RESOLVED, { [incidentsUrl(RESOLVED)]: incidents(WHY) });
+    const kept = w.get('[data-testid="alert-kept-why"]');
+    expect(kept.get('h2').text()).toBe('Cause when the monitor was down');
+    expect(w.get('[data-testid="alert-kept-why-line"]').text()).toBe(
+      'checkout-api was OOM-killed when it reached its 512 MiB memory limit.',
+    );
+    expect(w.get('[data-testid="alert-kept-why-at"]').text()).toContain('recorded');
+    // Neither the monitor's Why of now nor a cause worked out from now.
+    expect(calls.some((c) => c.path === `/api/v1/uptime/monitors/${CHECKOUT.id}`)).toBe(false);
+    expect(calls.some((c) => c.path.startsWith('/api/v1/causes'))).toBe(false);
+    w.unmount();
+  });
+
+  it('firing with no Why now: the last one its incident kept', async () => {
+    const { w } = await open(DOWN_ALERT, {
+      [`GET /api/v1/uptime/monitors/${CHECKOUT.id}`]: {
+        status: 200,
+        body: { ...CHECKOUT, why: null },
+      },
+      [incidentsUrl(DOWN_ALERT)]: incidents(WHY),
+    });
+    expect(w.get('[data-testid="alert-kept-why"] h2').text()).toBe('Last recorded cause');
+    w.unmount();
+  });
+
+  it('nothing kept: no card', async () => {
+    const { w } = await open(RESOLVED, { [incidentsUrl(RESOLVED)]: incidents(null) });
+    expect(w.find('[data-testid="alert-kept-why"]').exists()).toBe(false);
+    w.unmount();
+  });
+});
+
 describe('adding a monitor', () => {
   it('sends the check, its checker and what serves it', async () => {
     const created = monitor({ id: '01a18f0e-a6c2-71ef-a7b4-42d765746e09', servedBy: SERVED });

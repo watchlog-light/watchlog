@@ -3,7 +3,7 @@
 // against VictoriaMetrics with fixture series.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
-import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
+import { authorisedScope, retentionDaysOf, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { chartWindow } from '../src/modules/alerts/alert-chart.js';
 import {
   RULE_CHARTS,
@@ -782,6 +782,31 @@ describe('GET /alerts/:id/chart', () => {
 
   it('answers 404 for an unknown alert', async () => {
     expect((await api(`/alerts/${newId()}/chart`)).statusCode).toBe(404);
+  });
+
+  it('says how many days the metrics store keeps, as its own flags say (ADR-313)', async () => {
+    const id = await alertOf('k8s.container.oomkilled', kube, {
+      labels: { ...podLabels('api-1'), container: 'main' },
+      started: -30,
+      resolved: -20,
+    });
+    const flags = await (await fetch(`${TEST_VM_URL}/flags`)).text();
+    const c = await chart(id);
+    expect(c.keptDays).toBe(retentionDaysOf(flags));
+  });
+});
+
+describe("a store's retention, from its flags", () => {
+  it('reads h, d, w, y and months; one month when unset; null when it says nothing', () => {
+    expect(retentionDaysOf('-retentionPeriod="7d"\n-search.disableCache="true"')).toBe(7);
+    expect(retentionDaysOf('-retentionPeriod="15d"')).toBe(15);
+    expect(retentionDaysOf('-retentionPeriod="2w"')).toBe(14);
+    expect(retentionDaysOf('-retentionPeriod="72h"')).toBe(3);
+    expect(retentionDaysOf('-retentionPeriod="1y"')).toBe(365);
+    expect(retentionDaysOf('-retentionPeriod="3"')).toBe(93);
+    expect(retentionDaysOf('-search.disableCache="true"')).toBe(31);
+    expect(retentionDaysOf('')).toBeNull();
+    expect(retentionDaysOf('<html>Not found</html>')).toBeNull();
   });
 });
 

@@ -655,7 +655,13 @@ describe('Server fleet routes', () => {
   it('an alert whose pod, container or application is gone: no clear cause, never a 500 (ADR-287)', async () => {
     await seed();
     const orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
-    const alertOn = async (clusterId: string, rule: string, labels: Record<string, string>) => {
+    // Firing: a resolved alert is answered from the cause kept while it fired (ADR-313).
+    const alertOn = async (
+      clusterId: string,
+      rule: string,
+      labels: Record<string, string>,
+      state: 'firing' | 'resolved' = 'firing',
+    ) => {
       const ruleId = await insertRule(ctx.db, orgId, { rule_key: rule, name: rule });
       const id = newId();
       const at = new Date(Date.now() - 10 * 60_000);
@@ -667,12 +673,12 @@ describe('Server fleet routes', () => {
           rule_id: ruleId,
           cluster_id: clusterId,
           fingerprint: `${rule}:${JSON.stringify(labels)}`,
-          state: 'resolved',
+          state,
           severity: 'critical',
           labels: JSON.stringify(labels),
           started_at: at,
           fired_at: at,
-          resolved_at: new Date(at.getTime() + 60_000),
+          resolved_at: state === 'resolved' ? new Date(at.getTime() + 60_000) : null,
         })
         .execute();
       return [clusterId, id] as const;
@@ -698,6 +704,20 @@ describe('Server fleet routes', () => {
         `${clusterId === kube ? 'kube' : 'fleet'} ${a.object?.kind}`,
       ).toContain('self:self_gone');
     }
+    // Resolved with nothing kept while it fired: one line, never worked out from now.
+    const [, resolvedId] = await alertOn(
+      cluster.id,
+      'docker.container.oomkilled',
+      { node: HOST, container: 'gone-web' },
+      'resolved',
+    );
+    const past = await api(`/causes?cluster=${cluster.id}&subject=alert:${resolvedId}`);
+    expect(past.statusCode, past.body).toBe(200);
+    expect(past.json()).toMatchObject({
+      state: 'none',
+      headline: { code: 'none_not_recorded' },
+      checks: [],
+    });
     // Asked by name, an object that isn't there is a 404 (as the API says), never a 500.
     for (const subject of ['pod:shop/payments-5db46d547d-wmdc7', 'container:app-1/gone-web']) {
       const c = subject.startsWith('pod') ? kube : cluster.id;
@@ -711,6 +731,16 @@ describe('Server fleet routes', () => {
         expect(e.isError, e.text).toBe(false);
         expect(e.data).toMatchObject({ state: 'none' });
       }
+      // The resolved one: the same answer as its page, from what was kept (ADR-313).
+      const kept = await mcp.call('explain_alert', { alertId: resolvedId });
+      expect(kept.isError, kept.text).toBe(false);
+      expect(kept.data).toMatchObject({
+        causes: {
+          state: 'none',
+          headline: { code: 'none_not_recorded' },
+          recorded: { at: null, firing: false },
+        },
+      });
       const miss = await mcp.call('explain_problem', {
         cluster: kube,
         subject: 'pod:shop/payments-5db46d547d-wmdc7',

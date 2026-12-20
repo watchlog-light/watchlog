@@ -24,6 +24,7 @@ import type { Overview } from '@/lib/overview';
 import { mockFetch, type Route } from './fetch-mock';
 import { createPlugins } from './helpers';
 import { createAppI18n } from '@/i18n';
+import { formatWhen } from '@/lib/format';
 import kubeDep from './fixtures/causes/kube-dependency-down.json';
 import dockerDep from './fixtures/causes/docker-dependency-down.json';
 import kubeRabbit from './fixtures/causes/kube-rabbit-consumer-oom.json';
@@ -489,6 +490,63 @@ describe('live answers (captured from the e2e backend)', () => {
     expect(w.get('h2').text()).toBe('Was likely');
     expect(w.find('[data-testid="cause-resolved"]').exists()).toBe(true);
     expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
+  });
+});
+
+describe('kept while the alert fired (ADR-313)', () => {
+  const at = '2026-12-20T07:12:00.000Z';
+  const hm = (iso: string) => formatWhen(iso);
+
+  it.each([
+    ['kind', liveWasKube],
+    ['Docker', liveWasDocker],
+  ])('%s resolved alert: "Cause when this was firing", recorded at its time', async (_, a) => {
+    const { w } = await render({ ...answer(a), recorded: { at, firing: false } });
+    expect(w.get('h2').text()).toBe('Cause when this was firing');
+    expect(w.get('[data-testid="cause-meta"]').text()).toContain(`recorded`);
+    expect(w.get('[data-testid="cause-meta"]').text()).toContain(hm(at));
+    expect(w.find('[data-testid="cause-resolved"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cause-recorded-firing"]').exists()).toBe(false);
+    expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
+  });
+
+  it('a resolved alert with nothing kept: one line, never "No rule explains…"', async () => {
+    const a = answer(liveWasKube);
+    const { w } = await render({
+      ...a,
+      state: 'none',
+      headline: { code: 'none_not_recorded', facts: {} },
+      causes: [],
+      checks: [],
+      recorded: { at: null, firing: false },
+    });
+    expect(w.get('h2').text()).toBe('No cause recorded');
+    expect(w.text()).toContain('No cause was recorded while this alert was firing');
+    expect(w.text()).not.toContain('No rule explains');
+    expect(w.find('[data-testid="cause-checks"]').exists()).toBe(false);
+  });
+
+  it('a firing alert whose cause no longer shows: "Last recorded cause", with when', async () => {
+    const a = answer(kubeDep);
+    const { w } = await render({ ...a, resolvedAt: null, recorded: { at, firing: true } });
+    expect(w.get('h2').text()).toBe('Last recorded cause');
+    expect(w.get('[data-testid="cause-recorded-firing"]').text()).toBe(
+      `Recorded at ${hm(at)}, while this alert was firing. It no longer shows in what WatchLog sees now.`,
+    );
+    expect(w.find('[data-testid="cause-chain"]').exists()).toBe(true);
+  });
+
+  it('Copy as text names it the same way', () => {
+    const i18n = createAppI18n();
+    const t = (k: string, v?: Record<string, unknown>, n?: number) =>
+      n === undefined ? i18n.global.t(k, v ?? {}) : i18n.global.t(k, v ?? {}, n);
+    const text = causesText(
+      { ...answer(liveWasKube), recorded: { at, firing: false } },
+      t,
+      () => '07:12',
+    );
+    expect(text).toContain('Cause when this was firing');
+    expect(text).toContain('Recorded at 07:12, while the alert was firing.');
   });
 });
 
