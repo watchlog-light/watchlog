@@ -425,7 +425,7 @@ const ENTRIES = {
    * Never for processes replaced all the time (more than GONE_MAX_STARTS starts in the hour:
    * a shell loop's `sleep 1`, a command a script runs again and again), which have no process
    * left between two runs, or for PHP-FPM's pools, which start workers only when asked (an
-   * ondemand pool, the status pool): PHP-FPM's master and its unit tell when it stops (1.19.1,
+   * ondemand pool, the status pool): PHP-FPM's master and its unit tell when it stops (1.20.0,
    * the demo's `sleep` and `pool www_status`).
    */
   'process.gone': {

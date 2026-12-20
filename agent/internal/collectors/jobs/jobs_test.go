@@ -133,7 +133,7 @@ func TestARandomDelayOrACatchUpIsNotLate(t *testing.T) {
 
 // systemd moved the next run before its time (a new random delay), and the run came earlier:
 // the old time is owed nothing. Measured on apt-daily-upgrade: next 06:40:26, then 06:28:37,
-// a run at 06:28:37 and next 06:54:45 the day after; it read "missed" for a day (1.19.1).
+// a run at 06:28:37 and next 06:54:45 the day after; it read "missed" for a day (1.20.0).
 func TestANextMovedBeforeItsTimeIsNotOwed(t *testing.T) {
 	tr := &Tracker{Boot: at(0, 0)}
 	yesterday := ok(at(0, 0).Add(-24*time.Hour), 30)
