@@ -50,13 +50,23 @@ const PG = occ({
   labels: { service: '01a1c421-f39f-7587-a355-27bcc2dc2dfc', service_name: 'shop/postgres' },
 });
 const CRASH = occ({
-  alertId: '01a1b86a-f676-77b5-884e-603f4ec1dfb1',
-  firedAt: '2026-11-07T23:51:40.000Z',
-  labels: {
-    namespace: 'shop',
-    pod: 'legacy-importer-76c4c5486b-9xjxq',
-    workload: 'legacy-importer',
-  },
+  alertId: '01a29458-8c86-7678-805d-cd29a6255b80',
+  firing: false,
+  firedAt: '2026-12-20T09:48:00.000Z',
+  resolvedAt: '2026-12-20T09:56:00.000Z',
+  labels: { namespace: 'shop', pod: 'pricing-685f6cd797-xvx65', workload: 'pricing' },
+});
+const API = occ({
+  alertId: '01a2944e-0000-7000-8000-00000000aa03',
+  firing: false,
+  firedAt: '2026-12-20T09:31:28.000Z',
+  resolvedAt: '2026-12-20T09:37:58.000Z',
+  labels: { service: '01a1d459-7a48-70a0-8e07-e3e8da652ba8', service_name: 'traefik/traefik' },
+});
+const REDIS = occ({
+  alertId: '01a2944f-0000-7000-8000-00000000aa04',
+  firedAt: '2026-12-20T09:56:28.000Z',
+  labels: { service: '01a1c421-f37c-7129-b006-6dc9659b039d', service_name: 'shop/redis' },
 });
 const SERVER = occ({
   alertId: '01a292c6-0615-7240-821d-d2e98d99f03f',
@@ -131,6 +141,8 @@ const SCENARIOS_BODY = (over: Partial<Record<string, DemoScenarioOccurrence | nu
       { id: 'postgres-lock', occurrence: PG },
       { id: 'crashing-workload', occurrence: CRASH },
       { id: 'server-release', occurrence: SERVER },
+      { id: 'api-503', occurrence: API },
+      { id: 'redis-memory', occurrence: REDIS },
     ].map((s) => (s.id in over ? { ...s, occurrence: over[s.id] ?? null } : s)),
   }) as DemoScenarios;
 
@@ -239,9 +251,20 @@ describe('each step’s page and region', () => {
       selector: '[data-testid="termination"]',
       missingKey: null,
     });
-    expect(planStep(def('crashing-workload'), 3, CRASH, null)).toMatchObject({
-      to: { name: 'pod', params: { namespace: 'shop', name: CRASH.labels.pod } },
-      selector: '[data-testid="termination"]',
+    // pricing's pod is gone once rolled back: the strip under its alert's cause, either way.
+    expect(planStep(def('crashing-workload'), 3, CRASH, null)).toEqual({
+      to: { name: 'alert', params: { id: CRASH.alertId }, query: { cluster: K8S } },
+      selector: '[data-testid="cause-chart"]',
+      missingKey: null,
+    });
+    // Redis's prefixes show only while it is full.
+    expect(planStep(def('redis-memory'), 3, REDIS, null)).toMatchObject({
+      to: { name: 'application', params: { id: REDIS.labels.service } },
+      selector: '#sec-prefixes',
+    });
+    expect(planStep(def('redis-memory'), 3, { ...REDIS, firing: false }, null)).toMatchObject({
+      to: null,
+      missingKey: 'guide.s.redis-memory.s3.missing',
     });
     expect(planStep(def('server-release'), 3, SERVER, null)).toEqual({
       to: { name: 'all-clusters', query: { replay: `${FLEET}:alert:${SERVER.alertId}` } },
@@ -320,13 +343,14 @@ describe('the picker', () => {
     return w;
   }
 
-  it('one card per scenario that happened in 7 days: now, or how long ago; four sit two by two', async () => {
+  it('one card per scenario that happened in 7 days: now, or how long ago; five go three across', async () => {
     const w = await openPicker(SCENARIOS_BODY());
     expect(w.text()).toContain('What do you want to see WatchLog answer?');
     const cards = w.findAll('[data-testid="guide-card"]');
+    // api-503's occurrence comes from the API, but the guide offers no card for it yet (ADR-316).
     expect(cards.map((c) => c.attributes('data-scenario'))).toEqual(SCENARIOS.map((s) => s.id));
-    expect(w.get('[data-testid="guide-cards"]').classes()).toContain('md:grid-cols-2');
-    expect(w.get('[data-testid="guide-cards"]').classes()).not.toContain('lg:grid-cols-3');
+    expect(cards.some((c) => c.attributes('data-scenario') === 'api-503')).toBe(false);
+    expect(w.get('[data-testid="guide-cards"]').classes()).toContain('lg:grid-cols-3');
     const when = (id: string) =>
       w.get(`[data-scenario="${id}"] [data-testid="guide-card-when"]`).text();
     expect(when('rabbitmq-queue')).toBe('Happening now');
@@ -342,11 +366,13 @@ describe('the picker', () => {
     expect(w.get('[data-testid="guide-look"]').attributes('href')).toBe('/vitals');
   });
 
-  it('hides a scenario with no occurrence in 7 days, and three go three across', async () => {
+  it('hides a scenario with no occurrence in 7 days; four sit two by two', async () => {
     const w = await openPicker(SCENARIOS_BODY({ 'server-release': null }));
     const ids = w.findAll('[data-testid="guide-card"]').map((c) => c.attributes('data-scenario'));
-    expect(ids).toEqual(['rabbitmq-queue', 'postgres-lock', 'crashing-workload']);
-    expect(w.get('[data-testid="guide-cards"]').classes()).toContain('lg:grid-cols-3');
+    expect(ids).toEqual(['rabbitmq-queue', 'postgres-lock', 'crashing-workload', 'redis-memory']);
+    expect(w.get('[data-testid="guide-cards"]').classes()).toContain('md:grid-cols-2');
+    expect(w.get('[data-testid="guide-cards"]').classes()).not.toContain('lg:grid-cols-3');
+    expect(w.get('[data-scenario="redis-memory"]').text()).toContain('Cache');
   });
 
   it('says so when none happened, and when a link named one that did not', async () => {
@@ -355,6 +381,8 @@ describe('the picker', () => {
       'postgres-lock': null,
       'crashing-workload': null,
       'server-release': null,
+      'api-503': null,
+      'redis-memory': null,
     });
     const w = await openPicker(empty, '/scenarios?gone=server-release');
     expect(w.find('[data-testid="guide-card"]').exists()).toBe(false);
