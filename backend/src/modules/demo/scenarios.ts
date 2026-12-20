@@ -26,14 +26,28 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
     labels: { service_name: 'shop/postgres' },
   },
   {
+    // pricing's bad release and its rollback every hour (1.21.0): "since its last change" on
+    // Kubernetes, as server-release tells it on a server.
     id: 'crashing-workload',
     rule: 'k8s.pod.crashloop',
-    labels: { namespace: 'shop', workload: 'legacy-importer' },
+    labels: { namespace: 'shop', workload: 'pricing' },
   },
   {
     id: 'server-release',
     rule: 'server.unit.crashloop',
     labels: { node: 'demo-server', unit: 'orders.service' },
+  },
+  {
+    // api scaled to 0 twice an hour: Traefik answers its calls with 503 itself (1.21.0).
+    id: 'api-503',
+    rule: 'traefik_no_server_up',
+    labels: { service_name: 'traefik/traefik' },
+  },
+  {
+    // Sessions written with no expiry fill Redis twice an hour (1.21.0).
+    id: 'redis-memory',
+    rule: 'redis_memory_high',
+    labels: { service_name: 'shop/redis' },
   },
 ];
 
