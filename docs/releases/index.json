@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.22.1",
+      "date": "2026-12-20",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "A cause that names a workload opens it",
+      "summary": "On an application's page, a cause that names a workload or a container, such as Traefik's \"No server up\", now opens it instead of doing nothing."
+    },
+    {
       "version": "1.22.0",
       "date": "2026-12-20",
       "kind": "feature",
