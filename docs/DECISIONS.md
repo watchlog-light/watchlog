@@ -7907,3 +7907,50 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   kept answer when it was surer). The replay and the alert detail ask with it. The
   notifications and the alert-worker keep asking for the answer of now, which is what they keep.
 - Consequences: a replay of a problem that resolved before 1.19.0 says no cause was recorded.
+
+## ADR-316: Three causes say what they prove, and the guide's Redis scenario
+
+- Date: 2026-12-20 · Status: accepted (adds to ADR-150's rules and ADR-314's scenarios)
+- Context: ADR-314 held two scenarios back until their cause read right. When the demo's api is
+  scaled to 0 and up again, frontend's failed connections were answered "api runs, but nothing
+  accepts connections" (its pods were ready again by the time the alert fired), and Traefik's
+  503s stopped at "api has no pod or container serving Traefik's requests", with the scale
+  marker in the data. Redis's memory alerts read "Nothing proves one cause" while the finding
+  under them proved what fills the memory. And the crashing-workload scenario showed a workload
+  that always crashes, while the brief wanted the "since its last change" story on Kubernetes.
+- Decision:
+  - **A dependency scaled to 0 and back:** ready now, but scaled to 0 at or before the start of
+    the caller's failures, and failing no more than 3 minutes after its scale up, it is
+    dependency_down said in the past ("…was scaled to 0: nothing answered its calls until it was
+    scaled up again"); connection_refused stays out. Failures that began before the scale to 0,
+    or went on after it came back, keep their old answers.
+  - **Traefik's service with no server up** whose backend has no cause of its own, and was scaled
+    to 0 and not up again before the 503s began, ends with the scale step: "traefik/traefik
+    answers 503 itself (0.3/s): api was scaled to 0."
+  - **Redis's prefix that fills its memory** (`prefix_holds_memory`, `prefix_fills_memory`) is a
+    whole cause, not a lead: the keys that fill it are why it is full and evicts. Its headline is
+    the finding: "shop/redis is evicting keys (776 a minute): keys under session:* hold 100% of
+    its memory, and 79% of them never expire."
+  - **Who writes the keys is not named.** Redis doesn't say which client sends which command;
+    the page's "Who uses what" ranks the clients by traffic (the demo's auth-api sends the most
+    and reads nothing back), which hints at the writer but doesn't prove it. The guide points at
+    that list and says what it is.
+  - **The guide:** `redis-memory` (Redis's memory alert; its evidence is "What fills the memory"
+    while it is full). `crashing-workload` follows pricing, which the demo releases broken at :45
+    and rolls back at :55; its evidence is the strip under the alert's cause (the release marker,
+    then the failed runs), since the pod is gone once rolled back. The design's "and who writes
+    them" became "and who sends it the most".
+  - **`api-503` waits.** Its cause reads right, but its evidence, Traefik's own page, counts none
+    of its own 503s on the demo: the access-log source is read (`watchlog_traefik_log_info`) but
+    has no request counters (`watchlog_traefik_answered_total`), and the page trusts it, so "Why
+    it fails" says nothing failed and the hero "0/s turned away" while the finding (from Traefik's
+    metrics) counts them. The backend finds its occurrences already; the card comes once the page
+    counts them.
+- Servers (ADR-124): scaling is Kubernetes-only (a server's units and containers have no
+  replicas); a Docker backend with no server up still leads to its container's own cause. The
+  Redis cause is the same on both.
+- Rejected: naming the client whose connections began just before the memory filled as the
+  writer (timing, not proof); keeping legacy-importer for crashing-workload (it tells "the same
+  exit code again and again", which server-release's story already beats with a cause).
+- Consequences: a Redis alert with a filling prefix is "likely", not "possible", in
+  notifications, MCP and the dashboard.
