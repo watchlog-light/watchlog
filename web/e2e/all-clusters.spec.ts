@@ -43,7 +43,9 @@ for (const width of [1440, 390]) {
     if (edition === 'pro') {
       // 1.9.0: what needs you first, everything at a glance, one tile per thing.
       await expect(page.getByTestId('fix-first')).toContainText('Fix this first');
-      await expect(page.getByTestId('across')).toContainText('grouped by cause into');
+      await expect(page.getByTestId('across')).toContainText(
+        'one problem for each rule on each thing',
+      );
       await expect(page.getByTestId('ac-cluster').first()).toBeVisible();
       await expect(page.getByTestId('ac-tile').first()).toBeVisible();
       await expect(page.locator('[data-testid^="ac-row-"]').first()).toBeVisible();

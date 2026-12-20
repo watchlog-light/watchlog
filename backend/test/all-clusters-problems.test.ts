@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Problems, not alerts (1.9.0): the same rule in one cluster or fleet is one problem, groups
-// with the same likely cause are joined, and a row of tiles shows the ones with a problem, then
-// 6 healthy ones. Pure: no database.
+// Problems (1.22.0, ADR-317): one alert item of a cluster's Problems list is one problem, one
+// rule on one thing (1.9.0 grouped them by rule and joined them by cause); a row of tiles shows
+// the ones with a problem, then 6 healthy ones. Pure: no database.
 import { describe, expect, it } from 'vitest';
 import {
   alertSubject,
-  groupByRule,
-  joinByCause,
+  problemsOf,
   rowOf,
   stepSubject,
   tileRow,
@@ -58,8 +57,8 @@ const item = (a: Alert, title: string): Problem => ({
   ruleKey: a.ruleKey,
 });
 
-describe('grouping', () => {
-  it('the same rule on the same cluster is one problem: two OOM-killed workloads', () => {
+describe('one problem per thing', () => {
+  it('two workloads OOM-killed under one rule are two problems, each with its own row', () => {
     const a = alert(
       { ruleKey: 'k8s.container.oomkilled', labels: { namespace: 'shop', workload: 'api' } },
       30,
@@ -81,15 +80,34 @@ describe('grouping', () => {
       [item(a, 'api OOM'), item(b, 'worker OOM'), item(c, 'web crash')],
       [a, b, c],
     );
-    const groups = groupByRule(units);
-    expect(groups.map((g) => g.units.length)).toEqual([2, 1]);
-    const row = rowOf(groups[0]!, ctx);
-    expect(row.alerts.map((x) => x.id)).toEqual([b.id, a.id]); // critical first
-    expect(row.severity).toBe('critical');
-    expect(row.since).toBe(b.firedAt!.toISOString()); // the newest member
-    expect(row.title).toBe('worker OOM'); // the worst member names it
-    expect(row.places).toHaveLength(1);
-    expect(row.where.map((w) => w.name)).toEqual(['worker', 'api']); // the head's first
+    const rows = problemsOf(units).map((g) => rowOf(g, ctx));
+    expect(rows.map((r) => r.title)).toEqual(['api OOM', 'worker OOM', 'web crash']);
+    // Each row is its own alert's: its id, its time and its thing, never the other's.
+    expect(rows[0]!.id).toBe(`c-k8s:alert:${a.id}`);
+    expect(rows[0]!.alerts.map((x) => x.id)).toEqual([a.id]);
+    expect(rows[0]!.since).toBe(a.firedAt!.toISOString());
+    expect(rows[0]!.where.map((w) => w.name)).toEqual(['api']);
+    expect(rows[1]!.severity).toBe('critical');
+    expect(rows[1]!.where.map((w) => w.name)).toEqual(['worker']);
+  });
+
+  it("a pod's health alerts stay one problem, as on Problems (ADR-110)", () => {
+    const oom = alert(
+      { ruleKey: 'k8s.container.oomkilled', labels: { namespace: 'shop', workload: 'api' } },
+      8,
+    );
+    const crash = alert(
+      { ruleKey: 'k8s.pod.crashloop', labels: { namespace: 'shop', workload: 'api' } },
+      4,
+    );
+    // buildProblems lists the pod once (its most specific alert); unitsOf adds the other.
+    const groups = problemsOf(unitsOf(K8S, [item(oom, 'api OOM')], [oom, crash]));
+    expect(groups).toHaveLength(1);
+    expect(
+      rowOf(groups[0]!, ctx)
+        .alerts.map((x) => x.id)
+        .sort(),
+    ).toEqual([oom.id, crash.id].sort());
   });
 
   it('never across clusters, and silenced alerts and object findings are left out', () => {
@@ -105,10 +123,39 @@ describe('grouping', () => {
       ...unitsOf(K8S, [item(a, 'a'), item(s, 's'), object], [a, s]),
       ...unitsOf(SRV, [item(b, 'b')], [b]),
     ];
-    expect(groupByRule(units)).toHaveLength(2);
+    expect(problemsOf(units)).toHaveLength(2);
   });
 
-  it('two PostgreSQL alerts with one likely cause are one problem with 2 alerts', () => {
+  it('two services failing under one rule on one server are two problems', () => {
+    const orders = alert(
+      {
+        clusterId: SRV.id,
+        ruleKey: 'server.unit.crashloop',
+        labels: { node: 'web-01', unit: 'orders.service' },
+        severity: 'critical',
+      },
+      1,
+    );
+    const invoices = alert(
+      {
+        clusterId: SRV.id,
+        ruleKey: 'server.unit.crashloop',
+        labels: { node: 'web-01', unit: 'invoices.service' },
+        severity: 'critical',
+      },
+      9,
+    );
+    const rows = problemsOf(
+      unitsOf(SRV, [item(orders, 'orders'), item(invoices, 'invoices')], [orders, invoices]),
+    ).map((g) => rowOf(g, ctx));
+    expect(rows.map((r) => r.id)).toEqual([
+      `c-srv:alert:${orders.id}`,
+      `c-srv:alert:${invoices.id}`,
+    ]);
+    expect(rows.map((r) => r.subject?.name)).toEqual(['orders.service', 'invoices.service']);
+  });
+
+  it("an application's two alerts are two problems, each with its cause and its thing", () => {
     const conns = alert(
       {
         clusterId: SRV.id,
@@ -126,12 +173,11 @@ describe('grouping', () => {
       },
       4,
     );
-    const groups = groupByRule(
+    const groups = problemsOf(
       unitsOf(SRV, [item(conns, 'connections'), item(slow, 'slow queries')], [conns, slow]),
     );
-    // One application, one "Right now" sentence: one problem, whatever the rules (1.9.0).
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.units).toHaveLength(2);
+    // One rule on one thing each (1.9.0 made them one problem, whatever the rules).
+    expect(groups).toHaveLength(2);
     const cause: Explained = {
       state: 'likely',
       possible: [],
@@ -158,10 +204,8 @@ describe('grouping', () => {
       ],
     };
     groups[0]!.cause = cause;
-    const joined = joinByCause(groups);
-    expect(joined).toHaveLength(1);
-    const row = rowOf(joined[0]!, ctx);
-    expect(row.alerts).toHaveLength(2);
+    const row = rowOf(groups[0]!, ctx);
+    expect(row.alerts).toHaveLength(1);
     expect(row.title).toBe('connections');
     expect(row.likelyCause?.code).toBe('pg_connections_full');
     expect(row.subject).toMatchObject({
@@ -174,37 +218,7 @@ describe('grouping', () => {
       'application:orders-db',
       'server:pg-02',
     ]);
-    // Two groups with the same likely cause join; a different cause stays apart.
-    const [u1, u2] = groups[0]!.units;
-    expect(
-      joinByCause([
-        { units: [u1!], cause },
-        { units: [u2!], cause },
-      ]),
-    ).toHaveLength(1);
-    expect(
-      joinByCause([
-        { units: [u1!], cause },
-        {
-          units: [u2!],
-          cause: {
-            ...cause,
-            likely: {
-              ...cause.likely!,
-              code: 'other',
-              headline: { code: 'y', facts: {} } as never,
-            },
-          },
-        },
-      ]),
-    ).toHaveLength(2);
-    // Another cause with the same sentence (a unit crash-looping and failed): one problem.
-    expect(
-      joinByCause([
-        { units: [u1!], cause },
-        { units: [u2!], cause: { ...cause, likely: { ...cause.likely!, rule: 'unit-failed' } } },
-      ]),
-    ).toHaveLength(1);
+    expect(rowOf(groups[1]!, ctx)).toMatchObject({ title: 'slow queries' });
   });
 });
 
@@ -305,7 +319,7 @@ describe('a row of tiles', () => {
       ruleKey: 'k8s.container.oomkilled',
       labels: { namespace: 'shop', workload: 'w07' },
     });
-    const rows = groupByRule(
+    const rows = problemsOf(
       unitsOf(K8S, [item(bad, 'w42 crash'), item(warn, 'w07 oom')], [bad, warn]),
     ).map((g) => rowOf(g, ctx));
     const hits = new Map(

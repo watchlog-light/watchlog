@@ -75,7 +75,17 @@ describe('the words', () => {
     expect(h.healthy).toBe(false);
     // Every cluster that isn't healthy (ADR-227): 3 critical and 2 warning.
     expect(h.title).toBe('5 clusters and fleets need attention');
-    expect(h.sub).toBe('3 critical · 2 warning · acme-staging and acme-prod share one problem');
+    // One problem per alert item (1.22.0): none is shared, so the silent server is named.
+    expect(h.sub).toBe('3 critical · 2 warning · office-tools has a silent server');
+    // A problem open in two places (none since 1.9.0) would still be named first.
+    const [staging, prod] = ATTENTION.problems;
+    const shared = {
+      ...ATTENTION,
+      problems: [{ ...staging!, places: [...staging!.places, ...prod!.places] }],
+    };
+    expect(hero(shared, 'all', tr).sub).toBe(
+      '3 critical · 2 warning · acme-staging and acme-prod share one problem',
+    );
   });
 
   it('everything healthy: all N, the hosts reporting, nothing unusual', () => {
@@ -100,7 +110,7 @@ describe('the words', () => {
       })),
     };
     expect(hero(s, 'all', tr).sub).toBe(
-      '3 critical · 2 warning · office-tools: mail-01 stopped reporting',
+      '3 critical · 2 warning · acme-staging: payments-api is crash-looping',
     );
   });
 
@@ -109,7 +119,7 @@ describe('the words', () => {
     expect(t.map((x) => [x.label, x.value, x.sub])).toEqual([
       ['Clusters and fleets', '6', '3 critical · 2 warning · 1 healthy'],
       ['Nodes and servers', '30', '1 not reporting'],
-      ['Open problems', '5', '2 critical · 3 warning'],
+      ['Open problems', '6', '3 critical · 3 warning'],
       ['Alerts sent, 24h', '9', 'Telegram 5 · Slack 3 failed · Email 1'],
       ['Certificates expiring, 14 days', '3', 'acme-prod 1 · acme-staging 1 · office-tools 1'],
       ['Scheduled jobs failing', '3', 'report-builder · backup.service'],
@@ -286,14 +296,15 @@ describe('the page', () => {
     const across = w.get('[data-testid="across"]').text();
     expect(across).toContain('6 clusters and fleets, right now');
     expect(across).toContain('1 down, 2 degraded');
-    expect(across).toContain('7 alerts, grouped by cause into 5 problems');
+    expect(across).toContain('6 alerts, one problem for each rule on each thing');
+    expect(across).not.toContain('Also counted');
     // Problems first: the critical clusters, then the warning ones; at most 4 → all panels.
     const panels = w.findAll('[data-testid="ac-cluster"]');
     expect(panels).toHaveLength(5);
     expect(w.findAll('[data-testid="ac-folded-row"]').map((r) => r.text())).toEqual([
       expect.stringContaining('eu-edge'),
     ]);
-    expect(w.findAll('[data-testid="ac-next"]')).toHaveLength(4);
+    expect(w.findAll('[data-testid="ac-next"]')).toHaveLength(5);
     expect(w.get('[data-testid="ac-next"]').text()).toContain('2');
     expect(w.findAll('[data-testid="ac-change"]')).toHaveLength(2);
     expect(w.get('[data-testid="ac-change"]').text()).toContain('3.4×');

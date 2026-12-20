@@ -278,7 +278,7 @@ describe('Vitals', () => {
     // A category says its count and its problems; a nucleus its kind and state.
     const wl = w.findAll('[data-testid="vitals-category"][data-category="workloads"]')[0]!;
     expect(wl.attributes('aria-label')).toMatch(
-      /^Workloads: \d+, 1 with a problem\. Open the list$/,
+      /^Workloads: \d+, \d+ with a problem\. Open the list$/,
     );
     expect(w.findAll('[data-testid="vitals-nucleus"]')[0]!.attributes('aria-label')).toMatch(
       /, (Kubernetes cluster|Server fleet): .+\. Open its overview$/,

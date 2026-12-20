@@ -231,12 +231,17 @@ describe('Down monitors on All clusters and Vitals (ADR-290)', () => {
     expect(row(prod).problems.critical).toBe(1);
     expect(row(fleet).problems.critical).toBe(1);
     expect(row(staging).problems.critical).toBe(0);
-    // The problem rows are the clusters' alerts only.
+    // The problem rows are the clusters' alerts only; the totals count each down monitor once,
+    // as the Everything scope's Problems (the sidebar) does (1.22.0, ADR-317).
     expect(all.problems).toEqual([]);
+    expect(all.totals).toEqual({ alerts: 0, problems: 3, critical: 3, warning: 0 });
+    const everything = (await read('/problems/all?causes=0')).json().problems;
+    expect(all.totals.problems).toBe(everything.items.length);
 
     // A kind keeps the down monitors of its clusters; one of none shows under All only.
     const servers = (await read('/overview/all?kind=server')).json();
     expect(servers.uptime.down.map((m: { monitorId: string }) => m.monitorId)).toEqual([billing]);
+    expect(servers.totals).toEqual({ alerts: 0, problems: 1, critical: 1, warning: 0 });
   });
 
   it('with no monitors: 0 and none', async () => {

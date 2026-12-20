@@ -564,7 +564,8 @@ describe('Pro: the story of one problem', { timeout: 30_000 }, () => {
     const { c, cookie, orgId } = await cloud({ causes: new CausesService({ explainFn: fake }) });
     const s = await insertCluster(c.db, orgId, 'acme-servers', 'server');
     const r = await rule(c, orgId, 'server.service.crashloop');
-    // Two alerts of the same rule while it fires: one problem, where it started is the first.
+    // Two services under the same rule while both fire: two problems (1.22.0, ADR-317), each
+    // story starting at its own alert.
     const first = await fire(c, orgId, s.id, r, {
       labels: { node: 'web-1', unit: 'orders.service' },
       fired: 10,
@@ -573,7 +574,7 @@ describe('Pro: the story of one problem', { timeout: 30_000 }, () => {
       labels: { node: 'web-1', unit: 'billing.service' },
       fired: 5,
     });
-    const res = await story(c, cookie, `${s.id}:alert:${second}`);
+    const res = await story(c, cookie, `${s.id}:alert:${first}`);
     expect(res.statusCode, res.body).toBe(200);
     const b = res.json();
     expect(asked).toEqual([`alert:${first}`]);
@@ -592,6 +593,13 @@ describe('Pro: the story of one problem', { timeout: 30_000 }, () => {
       state: 'likely',
       headline: { code: 'bad_change_crash', facts: { name: 'orders.service', exitCode: 1 } },
     });
+    // The newer one's story starts at billing.service, never at orders.service's older alert
+    // (1.9.0 grouped them by rule, and its replay opened the other service's release).
+    asked.length = 0;
+    const other = await story(c, cookie, `${s.id}:alert:${second}`);
+    expect(other.statusCode, other.body).toBe(200);
+    expect(asked).toEqual([`alert:${second}`]);
+    expect(other.json().things[0].alertId).toBe(second);
   });
 
   it('a resolved problem: its story up to when it resolved', async () => {
