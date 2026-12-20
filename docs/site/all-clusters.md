@@ -194,8 +194,8 @@ From the top, for the last hour, 6 hours or 24 hours:
   everything is running, with when the last problem resolved.
 - **Across everything:** nodes and servers reporting, the applications WatchLog monitors (and
   how many are down or degraded: with an open critical or warning problem), and the open
-  problems, critical and warning, with how many alerts they hold: "20 alerts, grouped by cause
-  into 14 problems".
+  problems, critical and warning, with how many alerts they hold: "20 alerts, one problem for
+  each rule on each thing". The count is the one the sidebar's **Problems** shows.
 - **Your clusters and fleets:** one panel each, with its critical and warning problems, CPU and
   memory, and a row of tiles for each kind of thing in it:
   - Kubernetes: **Nodes**, **Applications**, **Workloads**, **Jobs**, **Certificates**, and
@@ -218,28 +218,26 @@ A badge is a plain pill with one small coloured icon: an octagon for critical, a
 warning, a circle with a check for healthy. The shape says the state too, so it reads without
 colour.
 
-## Problems, not alerts
+## One problem for each thing
 
-One fault often raises several alerts: a lock that blocks other sessions also makes a query run
-long; two workloads killed for memory in one cluster are one memory problem. The page counts
-**problems**, and says how many alerts they hold. A problem is one or more open alerts that
-have:
+A problem is one rule on one thing: a workload, a service, a queue, an application, a monitor.
+Two services that fail under the same rule are two problems, each with its own probable cause
+and its own replay, so orders.service crash-looping after its release never opens the replay of
+invoices.service failing at the same time. A pod's health alerts (killed for memory, then
+crash-looping) are one problem, as on its cluster's Problems page. An application's alerts are
+one problem each: PostgreSQL's blocked session and its long query both name the lock behind
+them as their cause. (Before 1.22.0 the page joined the alerts of one rule, of one application,
+or with the same cause into one problem.)
 
-- the **same probable cause** (the same sentence: the same cause about the same thing); or
-- the **same alert rule**: two OOM-killed workloads, two missed timers, both nodes above their
-  memory line, two access points that overlap; or
-- the **same application**: its page writes one probable-cause sentence ("Right now") for it, so
-  PostgreSQL's blocked session and its long query are one problem. Its certificate is apart.
-
-Both hold inside one cluster or fleet: a cause names something in its own cluster, so the same
-fault in staging and production is two problems, one in each panel.
+The page counts problems the way the sidebar's **Problems** does, for the same scope: its alerts'
+problems, the findings no alert covers (a pod pending, a volume filling up that no rule watches),
+and each down [Uptime](uptime.md) monitor once. The findings have no card here; they are on each
+cluster's Problems page. A cluster's panel counts the same as its own Problems page, and a down
+monitor counts as critical in the clusters and fleets it is linked to.
 
 The drawer of a problem lists its alerts, where to look, and the button to open it. Silenced
-alerts are left out. Findings no alert covers (a pod pending, a volume filling up that no rule
-watches) stay on each cluster's own Overview.
-
-In WatchLog Cloud, the page also counts your [Uptime](uptime.md) monitors and lists the ones
-down; a down monitor counts as critical in the clusters and fleets it is linked to.
+alerts are left out. A link to a problem from before 1.22.0 still opens: it names the problem's
+worst alert (the oldest of those), which is now a problem of its own.
 
 ## Certificates
 

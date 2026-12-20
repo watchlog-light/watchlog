@@ -7954,3 +7954,41 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   exit code again and again", which server-release's story already beats with a cause).
 - Consequences: a Redis alert with a filling prefix is "likely", not "possible", in
   notifications, MCP and the dashboard.
+
+## ADR-317: A problem is one rule on one thing, and every count of problems agrees
+
+- Date: 2026-12-20 · Status: accepted (supersedes the grouping part of 1.9.0's problems, ADR-310's
+  "the alerts it groups", and ADR-290's "the totals are the clusters' alerts only")
+- Context: since 1.9.0 Vitals made one problem of every open alert of one rule in one cluster or
+  fleet, and of an application's alerts, and joined problems with the same likely cause; the
+  replay started at the problem's oldest alert. On the demo, invoices.service and orders.service
+  failing at the same time were one problem, and orders' replay opened invoices' release. The
+  counts disagreed too: the sidebar's Problems counted its cluster's list (10 on the demo's
+  Kubernetes cluster), the cluster's pills on Vitals the grouped problems (7), and Vitals' totals
+  left out findings with no alert and down monitors (11 against the sidebar's 14 in Everything).
+- Decision:
+  - **A problem is one alert item of its cluster's or fleet's Problems list:** one rule on one
+    thing. Two services, two workloads or two access-point pairs failing under the same rule are
+    two problems, each with its own cause and its own replay. A pod's health alerts stay one item,
+    as on Problems (ADR-110). Nothing is joined by rule, application or cause: PostgreSQL's
+    blocked session and its long query are two problems, both naming the lock.
+  - **The replay starts at the problem's own alert**, never at another thing's older alert.
+  - **Ids and links:** a problem's id is still `<cluster id>:alert:<alert id>`, its own alert's.
+    An old `?problem=` or `?replay=` link named its group's worst (then oldest) alert, which is
+    now a problem of its own, so the link opens that thing.
+  - **Every count of problems is the Problems lists' count:** a cluster's pills on Vitals count
+    its list (its problems, its findings with no alert, its down monitors); Vitals' totals and
+    get_all_clusters' `totals` count what GET /problems/all counts (also findings with no alert,
+    and each down monitor once). The sidebar, the pills, the totals, get_problems and
+    get_all_clusters agree. Findings and monitors get no row on Vitals: a row needs an alert
+    (its schema has `minItems: 1`), and adding them would change the answer's shape.
+  - No route, tool or field is renamed, and no answer changes shape: descriptions and counts do.
+    The board says "{alerts}, one problem for each rule on each thing", and "Also counted: n with
+    no cluster alert…" when findings or monitors are counted.
+- Rejected: one problem per thing whatever the rule (the brief says one rule on one thing, and
+  the Problems lists keep two rules on one thing apart); keeping the join by cause (a count
+  without causes, the sidebar's, could never agree with it, and two services with the same cause
+  would share one replay again); rows for findings (a shape change, asked first).
+- Consequences: Vitals shows more problems where one rule fired on several things (the demo's
+  two overlapping access-point pairs are two). The demo's invoices.service goes back to :15, and
+  server-release's replay opens orders.service while invoices fails beside it.
