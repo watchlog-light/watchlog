@@ -1211,6 +1211,9 @@ export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
     .map((f) => {
       const s = byName.get(f.service);
       const name = s?.label ?? short(f.service);
+      // Traefik's own 503s counted from its entrypoints, with no service down now to give them
+      // to (the service came back within the range): said without a name or a link (ADR-318).
+      const nobody = f.service === '-' && f.kind === 'noServer';
       const minutes = Math.max(
         1,
         ((f.points.length || 1) * ((f.points[1]?.[0] ?? 60) - (f.points[0]?.[0] ?? 0))) / 60,
@@ -1220,7 +1223,7 @@ export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
         share: total > 0 ? f.count / total : 0,
         title: { key: `${C}.${f.kind}.title`, values: { name } },
         text: {
-          key: `${C}.${f.kind}.text`,
+          key: nobody ? `${C}.noServer.textAny` : `${C}.${f.kind}.text`,
           values: {
             name,
             service: short(f.service),
@@ -1239,7 +1242,11 @@ export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
           !(s ? s.down || s.severity === 'critical' : (f.points.at(-1)?.[1] ?? 0) > 0)
             ? 'warning'
             : CAUSE_SEVERITY[f.kind],
-        ...(s?.open ? { link: s.open } : { link: itemLink(TAB.service, f.service, f.service) }),
+        ...(s?.open
+          ? { link: s.open }
+          : nobody
+            ? {}
+            : { link: itemLink(TAB.service, f.service, f.service) }),
       };
     });
   return {
