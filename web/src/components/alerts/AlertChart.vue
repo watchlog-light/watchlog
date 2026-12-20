@@ -39,8 +39,24 @@ const props = defineProps<{
    */
   usage?: 'cpu' | 'memory' | null;
 }>();
+/**
+ * Every panel empty and the whole window older than the metrics store keeps (ADR-313): one
+ * line says why, in place of empty boxes.
+ */
+const aged = computed(() => {
+  const c = props.chart;
+  if (!c?.keptDays || !c.panels.length) return false;
+  const empty = c.panels.every((p) =>
+    p.kind === 'line'
+      ? p.lines.every((l) => l.points.every(([, v]) => v === null))
+      : p.rows.every((r) => !r.segments.length),
+  );
+  return empty && c.window.to < Date.now() / 1000 - c.keptDays * 86_400;
+});
+
 /** The panels drawn: a state strip keeps only the usage chart its cause is about. */
 const panels = computed(() => {
+  if (aged.value) return [];
   const all = props.chart?.panels ?? [];
   if (!all.some((p) => p.kind === 'state')) return all;
   return all.filter((p) => p.kind === 'state' || (!!props.usage && p.id === props.usage));
@@ -134,6 +150,13 @@ const changed = computed(() => {
       data-testid="alert-chart-none"
     >
       {{ $t('alerts.chart.none') }}
+    </p>
+    <p
+      v-else-if="aged && chart"
+      :class="['p-6 text-center text-13 text-text-subtle', frame]"
+      data-testid="alert-chart-aged"
+    >
+      {{ $t('alerts.chart.aged', { n: chart.keptDays }, chart.keptDays ?? 0) }}
     </p>
 
     <template v-for="p in panels" :key="p.id">

@@ -31,6 +31,7 @@ import {
   logsLink,
   mcpTool,
   panelState,
+  panelTitleKey,
   say,
   stepLine,
   stepTime,
@@ -123,9 +124,13 @@ const hidden = computed(() => props.quiet && (nothing.value || (!a.value && !!pa
 
 const checks = computed(() => a.value?.checks ?? []);
 const flowsNodes = computed(() => (a.value?.flowsOff ?? []).map((f) => f.node).join(', '));
+/** Kept while the alert fired (ADR-313): the title says so, the meta says when. */
+const title = computed(() => t(a.value ? panelTitleKey(a.value) : 'causes.panel.title.likely'));
+const recordedAt = computed(() => a.value?.recorded?.at ?? null);
 const meta = computed(() => {
   const x = a.value;
   if (!x) return '';
+  if (recordedAt.value) return t('causes.panel.recordedMeta', { at: time(recordedAt.value) });
   if (x.resolvedAt) return t('causes.panel.resolvedMeta', { at: time(x.resolvedAt) });
   const ago = since(x.checkedAt);
   return ago === '0s' ? t('causes.panel.checkedNow') : t('causes.panel.checked', { ago });
@@ -201,7 +206,7 @@ const BUTTON =
         data-testid="cause-icon"
       />
       <h2 :id="`cause-title-${subject}`" class="text-14 font-semibold text-text">
-        {{ $t(`causes.panel.title.${state ?? 'likely'}`) }}
+        {{ title }}
       </h2>
       <span v-if="meta" class="text-12 text-text-muted" data-testid="cause-meta">{{ meta }}</span>
       <span v-if="a && !compact" class="flex flex-wrap gap-2 @max-xl:w-full @xl:ml-auto">
@@ -418,6 +423,14 @@ const BUTTON =
         >
           <slot name="chart" />
         </div>
+
+        <p
+          v-if="a.recorded?.firing && recordedAt"
+          class="text-13 text-text-muted"
+          data-testid="cause-recorded-firing"
+        >
+          {{ $t('causes.panel.recordedFiring', { time: time(recordedAt) }) }}
+        </p>
 
         <p
           v-if="a.resolvedAt"

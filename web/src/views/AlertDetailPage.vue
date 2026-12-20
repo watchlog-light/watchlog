@@ -40,7 +40,7 @@ import {
   severityTone,
   stateTone,
 } from '@/lib/alerts';
-import type { Monitor, UptimeWhy } from '@/lib/uptime';
+import { whyLine, type Incidents, type Monitor, type UptimeWhy } from '@/lib/uptime';
 import { isAnomalyAlert } from '@/lib/anomaly';
 import { stepIcon, stripMarks } from '@/lib/cause-chain';
 import { causeMarkers, causeUsage, likelyOf, possibleOf, say, stepLine } from '@/lib/causes';
@@ -63,7 +63,7 @@ import { useUiStore } from '@/stores/ui';
 const route = useRoute();
 const ui = useUiStore();
 const canManage = useAuthStore().canManage;
-const { t } = useI18n();
+const { t, te } = useI18n();
 const id = computed(() => String(route.params.id));
 const page = useLoader(() => api<AlertDetail>(`/alerts/${id.value}`));
 // The time-range picker only ever widens the alert's own window.
@@ -76,18 +76,46 @@ const chart = useLoader(() =>
  * without one.
  */
 const monitorWhy = shallowRef<UptimeWhy | null>(null);
+/**
+ * A resolved Uptime alert, or a firing one whose monitor no longer has a Why: the Why its
+ * incident kept while the monitor was down (ADR-313), never the monitor's Why of now.
+ */
+const keptWhy = shallowRef<{ why: UptimeWhy; firing: boolean } | null>(null);
 watch(
   () => page.data.value?.alert,
   async (a) => {
     monitorWhy.value = null;
+    keptWhy.value = null;
     const monitorId = a && !a.cluster.id ? a.labels.monitor_id : undefined;
-    if (!monitorId) return;
+    if (!a || !monitorId) return;
     try {
-      monitorWhy.value = (await api<Monitor>(`/uptime/monitors/${monitorId}`)).why;
+      if (!a.resolvedAt)
+        monitorWhy.value = (await api<Monitor>(`/uptime/monitors/${monitorId}`)).why;
+      if (monitorWhy.value) return;
+      const from = Date.parse(a.startedAt);
+      const to = a.resolvedAt ? Date.parse(a.resolvedAt) : Date.now();
+      const days = Math.min(400, Math.max(1, Math.ceil((Date.now() - from) / 86_400_000) + 1));
+      const { incidents } = await api<Incidents>(
+        `/uptime/monitors/${monitorId}/incidents?days=${days}&to=${to}`,
+      );
+      // Newest first, each begun by the alert's end: the first down one still open at its start.
+      const hit = incidents.find(
+        (i) => i.kind === 'down' && i.why && (i.endedAt ?? Date.now()) >= from - 60_000,
+      );
+      if (hit?.why) keptWhy.value = { why: hit.why, firing: !a.resolvedAt };
     } catch {
       // No panel: the alert's own sentence says what failed.
     }
   },
+);
+const keptWhyLine = computed(() =>
+  keptWhy.value
+    ? whyLine(
+        keptWhy.value.why,
+        (k, v, n) => (n === undefined ? t(k, v ?? {}) : t(k, v ?? {}, n)),
+        (k) => te(k),
+      )
+    : '',
 );
 const causeTarget = computed(() => {
   const a = page.data.value?.alert;
@@ -430,6 +458,28 @@ onMounted(() => {
           />
         </template>
       </CausePanel>
+
+      <!-- An Uptime alert's Why, as its incident kept it while the monitor was down (ADR-313). -->
+      <section
+        v-if="keptWhy && !causeTarget"
+        class="rounded-card border border-border bg-surface-1 px-4 py-4 md:px-8 md:py-6"
+        aria-labelledby="alert-kept-why-title"
+        data-testid="alert-kept-why"
+      >
+        <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h2 id="alert-kept-why-title" class="text-14 font-semibold text-text">
+            {{
+              $t(keptWhy.firing ? 'causes.panel.lastRecordedTitle' : 'alerts.detail.keptWhyTitle')
+            }}
+          </h2>
+          <span class="text-12 text-text-muted" data-testid="alert-kept-why-at">{{
+            $t('causes.panel.recordedMeta', {
+              at: formatWhen(new Date(keptWhy.why.at).toISOString()),
+            })
+          }}</span>
+        </div>
+        <p class="mt-2 text-15 text-text" data-testid="alert-kept-why-line">{{ keptWhyLine }}</p>
+      </section>
 
       <EgressAlertCard
         v-if="isEgressAlert(page.data.value.alert)"

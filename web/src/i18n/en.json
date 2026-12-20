@@ -1209,7 +1209,8 @@
       "related": "Held back under this alert",
       "relatedHint": "They tell the same story, so they send no message while this one is open.",
       "sameCause": "Same cause: also firing",
-      "sameCauseMore": "and {n} more"
+      "sameCauseMore": "and {n} more",
+      "keptWhyTitle": "Cause when the monitor was down"
     },
     "kinds": {
       "firing": "Firing",
@@ -1448,6 +1449,7 @@
       "ruleChangedOther": "Rule changed since this alert",
       "more": "and {n} more | and {n} more",
       "empty": "No data from this object in this window",
+      "aged": "Metrics are kept for {n} day here, and this alert is older, so there is nothing left to draw. | Metrics are kept for {n} days here, and this alert is older, so there is nothing left to draw.",
       "error": "The chart couldn't be loaded",
       "none": "There is no chart for this rule"
     },
@@ -4161,6 +4163,13 @@
         "none": "No clear cause",
         "was": "Was likely"
       },
+      "recordedTitle": {
+        "likely": "Cause when this was firing",
+        "possible": "Possible causes when this was firing",
+        "none": "No clear cause when this was firing"
+      },
+      "notRecordedTitle": "No cause recorded",
+      "lastRecordedTitle": "Last recorded cause",
       "chip": {
         "likely": "Likely",
         "possible": "Possible",
@@ -4170,6 +4179,9 @@
       "checked": "checked {ago} ago",
       "checkedNow": "checked just now",
       "resolvedMeta": "resolved {at}",
+      "recordedMeta": "recorded {at}",
+      "recordedAt": "Recorded at {time}, while the alert was firing.",
+      "recordedFiring": "Recorded at {time}, while this alert was firing. It no longer shows in what WatchLog sees now.",
       "copy": "Copy as text",
       "copyLabel": "Copy the headline and the chain as text",
       "loading": "Checking {name} and what is around it…",

@@ -251,6 +251,19 @@ export function panelState(a: Pick<Causes, 'state' | 'resolvedAt'>): PanelState 
   return a.state;
 }
 
+/**
+ * The panel's title: an alert's answer kept while it fired says so (ADR-313), resolved
+ * ("Cause when this was firing") or still firing with a cause that no longer shows now.
+ */
+export function panelTitleKey(a: Pick<Causes, 'state' | 'resolvedAt' | 'recorded'>): string {
+  const r = a.recorded;
+  if (r && !r.firing) {
+    return r.at ? `causes.panel.recordedTitle.${a.state}` : 'causes.panel.notRecordedTitle';
+  }
+  if (r?.firing) return 'causes.panel.lastRecordedTitle';
+  return `causes.panel.title.${panelState(a)}`;
+}
+
 /** The likely cause, whose chain the panel draws; null when there is none. */
 export const likelyOf = (a: Pick<Causes, 'causes'>) =>
   a.causes.find((c) => c.strength === 'likely') ?? null;
@@ -324,10 +337,9 @@ export function say(t: Translate, l: Line): string {
  * The possible causes follow when none is likely.
  */
 export function causesText(a: Causes, t: Translate, format: (iso: string) => string): string {
-  const state = panelState(a);
   const lines = [
     t('causes.text.header', {
-      state: t(`causes.panel.title.${state}`),
+      state: t(panelTitleKey(a)),
       headline: say(t, headlineLine(a)),
     }),
   ];
@@ -358,6 +370,7 @@ export function causesText(a: Causes, t: Translate, format: (iso: string) => str
       }),
     );
   }
+  if (a.recorded?.at) lines.push(t('causes.panel.recordedAt', { time: format(a.recorded.at) }));
   if (a.resolvedAt) lines.push(t('causes.panel.resolved', { time: format(a.resolvedAt) }));
   lines.push(t('causes.text.footer'));
   return lines.join('\n');
