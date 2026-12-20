@@ -72,6 +72,8 @@ interface Entry {
 
 /** The units cron jobs run under: they stay active while their jobs come and go. */
 const CRON_UNITS = 'cron.service|crond.service|anacron.service|atd.service';
+/** A group started more often than this in the last hour is never "gone" (process.gone). */
+const GONE_MAX_STARTS = 30;
 
 const ENTRIES = {
   'host.cpu.utilization': {
@@ -420,6 +422,11 @@ const ENTRIES = {
    * unit finished (a timer's oneshot, which the agent stops reporting once inactive) ended
    * normally, a failed unit has its own alert, and cron's jobs run under cron.service, which
    * never stops (0.13.0).
+   * Never for processes replaced all the time (more than GONE_MAX_STARTS starts in the hour:
+   * a shell loop's `sleep 1`, a command a script runs again and again), which have no process
+   * left between two runs, or for PHP-FPM's pools, which start workers only when asked (an
+   * ondemand pool, the status pool): PHP-FPM's master and its unit tell when it stops (1.19.1,
+   * the demo's `sleep` and `pool www_status`).
    */
   'process.gone': {
     unit: 'count',
@@ -430,7 +437,9 @@ const ENTRIES = {
       const gone = (extra: string) =>
         `((${groups(extra)} == 0) * 0 + 1 and on (host, unit, group) (sum by (host, unit, group) (sum_over_time((${groups(extra)} > bool 0)[1h:1m])) >= 10))`;
       const running = `max by (host, unit) (watchlog_service_state${s('state="active"')})`;
-      return `(${gone(`unit!="",unit!~"${CRON_UNITS}"`)} and on (host, unit) ${running}) or ${gone('unit=""')}`;
+      const replaced = `sum by (host, unit, group) (increase(watchlog_process_group_starts_total${s()}[1h])) > ${GONE_MAX_STARTS}`;
+      const pools = `max by (host, unit, group) (watchlog_process_group_instances${s('by="php-fpm"', 'group=~"pool .+"')})`;
+      return `((${gone(`unit!="",unit!~"${CRON_UNITS}"`)} and on (host, unit) ${running}) or ${gone('unit=""')}) unless on (host, unit, group) (${replaced} or ${pools})`;
     },
   },
   /** Its executable replaced on disk within the last 10 minutes: a new release. */
