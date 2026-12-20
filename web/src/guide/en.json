@@ -21,7 +21,8 @@
     "tag": {
       "kubernetes": "Kubernetes",
       "database": "Database",
-      "server": "Linux server"
+      "server": "Linux server",
+      "cache": "Cache"
     },
     "panel": {
       "label": "Scenario guide",
@@ -104,21 +105,21 @@
       "crashing-workload": {
         "title": "A workload keeps crashing.",
         "short": "A workload keeps crashing",
-        "sub": "legacy-importer exits every few minutes. See the exit code and its last lines.",
+        "sub": "pricing fails after its new release. See what changed, and when.",
         "s1": {
           "title": "Look at the alert.",
-          "body": "Kubernetes keeps restarting legacy-importer, and every run ends the same way. The alert says it crash-loops, not why."
+          "body": "Kubernetes keeps restarting pricing's new pod, and every run ends the same way. The alert says it crash-loops, not why."
         },
         "s2": {
-          "body": "Nobody ran kubectl. WatchLog read how each run ended and found the same exit code, again and again, at a steady pace.",
-          "try": "Try it: open the pod from the cause."
+          "body": "Nobody ran kubectl. WatchLog saw pricing rolled out to a new revision, and its new pods exit with the same code ever since.",
+          "try": "Try it: open the change from the cause."
         },
         "s3": {
-          "title": "Look at how its last run ended.",
-          "body": "This is the pod's own page: the reason and the exit code of its last run, as Kubernetes reported them.",
-          "try": "Try it: in Logs, further down, switch on “Previous run” and press “Show last lines”: its last lines say why it stopped."
+          "title": "Look at the release and what followed.",
+          "body": "Under the cause, the pod's hour around the alert: the new release, then runs that fail one after another.",
+          "try": "Try it: “How it spread”, at the top, replays it step by step."
         },
-        "evidence": "Evidence: the exit code and its last lines"
+        "evidence": "Evidence: the release and the crashes after it"
       },
       "server-release": {
         "title": "A release broke a service on a server.",
@@ -138,6 +139,26 @@
           "try": "Try it: press play, or step through it with the arrows."
         },
         "evidence": "Evidence: the release and how it spread"
+      },
+      "redis-memory": {
+        "title": "Redis is running out of memory.",
+        "short": "Redis is running out of memory",
+        "sub": "Redis starts evicting. See which keys fill it, and who sends it the most.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "shop/redis is above 90% of its maxmemory, so it has started throwing keys away. The alert says how full it is, not what fills it."
+        },
+        "s2": {
+          "body": "Nobody ran redis-cli. WatchLog sampled Redis's keys by prefix: one prefix holds its memory, and most of its keys never expire.",
+          "try": "Try it: open shop/redis from the cause."
+        },
+        "s3": {
+          "title": "Look at what fills the memory.",
+          "body": "This is Redis's own page. Under “What fills the memory”, its keys by prefix, the largest first, with how many of them have no TTL.",
+          "try": "Try it: “Who uses what”, above, lists the clients by their traffic. Redis doesn't say which client wrote which key.",
+          "missing": "Redis isn't full right now, so its page has no prefix filling the memory to show."
+        },
+        "evidence": "Evidence: the keys that fill it"
       }
     }
   }

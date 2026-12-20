@@ -8,13 +8,13 @@ import type { Causes, DemoScenarioOccurrence } from '@watchlog/api-types';
 import type { RouteLocationRaw } from 'vue-router';
 
 export type ScenarioId =
-  'rabbitmq-queue' | 'postgres-lock' | 'crashing-workload' | 'server-release';
+  'rabbitmq-queue' | 'postgres-lock' | 'crashing-workload' | 'server-release' | 'redis-memory';
 export type ScenarioIcon = 'queue' | 'database' | 'box' | 'server';
 
 export interface ScenarioDef {
   id: ScenarioId;
   icon: ScenarioIcon;
-  tag: 'kubernetes' | 'database' | 'server';
+  tag: 'kubernetes' | 'database' | 'server' | 'cache';
   /** A Server fleet's: its last step speaks of servers, not a cluster (ADR-124). */
   server?: boolean;
   /** The cause headlines its step 2 text describes; another answer gets the plain sentence. */
@@ -40,6 +40,18 @@ export function causePod(a: Causes | null): { namespace: string; name: string } 
   }
   return null;
 }
+
+const alertPage = (o: DemoScenarioOccurrence): RouteLocationRaw => ({
+  name: 'alert',
+  params: { id: o.alertId },
+  query: { cluster: o.clusterId },
+});
+
+/** A region of the occurrence's own alert page. */
+const alertRegion = (o: DemoScenarioOccurrence, selector: string): Target => ({
+  to: alertPage(o),
+  selector,
+});
 
 const podPage = (clusterId: string, namespace: string, name: string): RouteLocationRaw => ({
   name: 'pod',
@@ -79,17 +91,14 @@ export const SCENARIOS: readonly ScenarioDef[] = [
         : null,
   },
   {
+    // pricing's bad release, rolled back ten minutes later (1.21.0): the cause's strip of the
+    // pod's last hour, the release marker and the failed runs after it. The pod itself is gone
+    // once rolled back, so it is the alert page's, firing or not.
     id: 'crashing-workload',
     icon: 'box',
     tag: 'kubernetes',
-    causes: ['crash_exit_every', 'crash_exit'],
-    evidence: (o) =>
-      o.labels.namespace && o.labels.pod
-        ? {
-            to: podPage(o.clusterId, o.labels.namespace, o.labels.pod),
-            selector: '[data-testid="termination"]',
-          }
-        : null,
+    causes: ['bad_change_crash'],
+    evidence: (o) => alertRegion(o, '[data-testid="cause-chart"]'),
   },
   {
     id: 'server-release',
@@ -101,6 +110,20 @@ export const SCENARIOS: readonly ScenarioDef[] = [
       to: { name: 'all-clusters', query: { replay: `${o.clusterId}:alert:${o.alertId}` } },
       selector: '[data-testid="vitals-replay"]',
     }),
+  },
+  {
+    // What fills the memory, while it is full: the key sample by prefix (1.21.0).
+    id: 'redis-memory',
+    icon: 'database',
+    tag: 'cache',
+    causes: ['app_redis_held'],
+    evidence: (o) =>
+      o.labels.service && o.firing
+        ? {
+            to: { name: 'application', params: { id: o.labels.service } },
+            selector: '#sec-prefixes',
+          }
+        : null,
   },
 ];
 
@@ -119,13 +142,7 @@ export interface StepPlan {
 }
 
 /** Scenarios whose step 3 has its own words for "nothing now". */
-const HAS_MISSING = new Set<ScenarioId>(['postgres-lock']);
-
-const alertPage = (o: DemoScenarioOccurrence): RouteLocationRaw => ({
-  name: 'alert',
-  params: { id: o.alertId },
-  query: { cluster: o.clusterId },
-});
+const HAS_MISSING = new Set<ScenarioId>(['postgres-lock', 'redis-memory']);
 
 /** Where a step points, from the occurrence and its answer (null until it is loaded). */
 export function planStep(

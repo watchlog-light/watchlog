@@ -10,7 +10,7 @@ import { loadScenarios, setRun, useGuideWords } from './run';
 import { SCENARIOS, type ScenarioIcon } from './scenarios';
 
 // The demo's first page (ADR-314): what can be followed, each card with where it stands now.
-// A scenario that hasn't happened in 7 days is not offered; four cards sit two by two.
+// A scenario that hasn't happened in 7 days is not offered; five cards sit three across.
 useGuideWords();
 const route = useRoute();
 const ICONS: Record<ScenarioIcon, Component> = {
