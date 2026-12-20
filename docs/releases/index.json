@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.21.0",
+      "date": "2026-12-20",
+      "kind": "feature",
+      "categories": ["Platform", "Applications"],
+      "title": "Causes that say what they prove",
+      "summary": "The probable cause names a scale to 0 behind Traefik's 503s and the keys that fill a full Redis, and no longer says nothing accepts connections when a dependency was scaled to 0 and back; the live demo has one more problem to follow.",
+      "highlights": [
+        "**Traefik's 503s** name a backend scaled to 0 as the cause",
+        "**A full Redis** names the keys that fill it",
+        "**A demo scenario** for Redis running out of memory"
+      ]
+    },
+    {
       "version": "1.20.0",
       "date": "2026-12-20",
       "kind": "feature",
