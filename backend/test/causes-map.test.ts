@@ -378,6 +378,68 @@ describe('dependency_down', () => {
     });
   });
 
+  describe('scaled to 0 and back (1.21.0, the demo api)', () => {
+    // The demo's api: scaled to 0 at :00:06, up at :05:06; frontend's alert fires at :05:28
+    // and its cause is worked out at :06, when api's pod is ready again.
+    const marker = (ts: string, from: number, to: number) => ({
+      kind: 'scale',
+      target: 'Deployment/causes-e2e/web',
+      namespace: 'causes-e2e',
+      details: { from, to },
+      ts,
+    });
+    const back = (h: Partial<EdgeHistory> = {}, failedLastMinute = 12) =>
+      evidence('kube-workload-healthy', (e) => {
+        e.changes = [
+          marker('2026-11-10T16:50:06.000Z', 1, 0),
+          marker('2026-11-10T16:55:06.000Z', 0, 1),
+        ];
+        e.via = via({
+          edge: edge({ failedLastMinute }),
+          history: history({
+            troubleSince: '2026-11-10T16:50:30.000Z',
+            end: '2026-11-10T16:56:00.000Z',
+            ...h,
+          }),
+        });
+      });
+
+    it('ready again: it had no pods while the failures began, said in the past', () => {
+      const ev = back();
+      expect(connectionRefused.match(ev)).toBeNull();
+      expect(dependencyDown.match(ev)).toMatchObject({
+        code: 'dependency_down',
+        complete: true,
+        since: '2026-11-10T16:50:06.000Z',
+        headline: { code: 'dependency_down_scaled_back', facts: { name: 'web', target: 'web' } },
+        chain: [
+          {
+            code: 'had_no_pods',
+            since: '2026-11-10T16:50:06.000Z',
+            at: '2026-11-10T16:55:06.000Z',
+            next: 'because',
+          },
+          { code: 'scaled', facts: { from: 1, to: 0 }, at: '2026-11-10T16:50:06.000Z' },
+        ],
+      });
+      expect(runRules(ev).map((c) => c.rule)).toEqual(['dependency_down']);
+    });
+
+    it('failing long after it came back: nothing accepts connections, as before', () => {
+      const ev = back({ end: '2026-11-10T17:01:30.000Z' });
+      expect(dependencyDown.match(ev)).toBeNull();
+      expect(connectionRefused.match(ev)?.headline.code).toBe('connection_refused');
+      // The failures stopped soon after it came back: still the scale to 0's.
+      expect(dependencyDown.match(back({ end: '2026-11-10T17:01:30.000Z' }, 0))).not.toBeNull();
+    });
+
+    it('failures that began before the scale to 0 are not its', () => {
+      const ev = back({ troubleSince: '2026-11-10T16:40:00.000Z' });
+      expect(dependencyDown.match(ev)).toBeNull();
+      expect(connectionRefused.match(ev)?.headline.code).toBe('connection_refused');
+    });
+  });
+
   it("every pod failing: the dependency's own cause ends the chain, and covers it", () => {
     const ev = evidence('kube-workload-oom', (e) => {
       e.workload = { ...e.workload!, ready: 0, desired: 1 };

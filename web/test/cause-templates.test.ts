@@ -72,6 +72,7 @@ const HEADLINES: [string, Facts][] = [
   // Slice 3: the rules across the map (measured on the kind and Docker e2e demos).
   ['dependency_down', { name: 'web', target: 'api' }],
   ['dependency_down_scaled', { name: 'web', target: 'api' }],
+  ['dependency_down_scaled_back', { name: 'web', target: 'api' }],
   ['dependency_down_oom', { name: 'web', target: 'api', limitBytes: 268435456 }],
   ['dependency_down_crash', { name: 'web', target: 'api', exitCode: 3 }],
   ['dependency_down_change', { name: 'web', target: 'api' }],
@@ -291,6 +292,7 @@ const STEPS: [string, Facts][] = [
   ['edge_gone', {}],
   ['edge_gone_dns', { perMinute: 238 }],
   ['no_pods', {}],
+  ['had_no_pods', {}],
   ['no_ready_pods', { n: 1 }],
   ['no_ready_pods', { n: 3 }],
   ['scaled', { from: 1, to: 0 }],
