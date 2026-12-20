@@ -464,6 +464,83 @@ describe("Traefik's page on one scroll", () => {
     expect(JSON.stringify(urls)).toContain('GET /cart/{id}');
   });
 
+  it("counts the 503s Traefik answers itself with no router labels and no access lines (the demo's)", async () => {
+    // Traefik's metrics without router labels (its default), and a log it reads that has no
+    // access line: the page counted none of its own 503s while the finding said 0.7/s (1.21.0).
+    const k8s = await cluster('bare', 'kubernetes');
+    await service(k8s.id, 'shop', 'cart', 0);
+    await service(k8s.id, 'shop', 'storefront', 2);
+    const id = await traefikApp(k8s, 'traefik-bare');
+    const o = { ...OWNER, workload: 'traefik-bare' };
+    const s = (x: Record<string, string>) => ({
+      service: id,
+      service_type: 'traefik',
+      member: 'm',
+      ...x,
+    });
+    const bad = (i: number) => (i >= DOWN_AT ? (i - DOWN_AT) * 10 : 0);
+    await Promise.all([
+      write(
+        k8s.id,
+        'watchlog_traefik_log_info',
+        { ...o, path: 'stdout and stderr', state: 'reading', log: 'both' },
+        () => 1,
+      ),
+      write(k8s.id, 'watchlog_traefik_format_has', { ...o, var: 'router' }, () => 0),
+      write(
+        k8s.id,
+        'traefik_entrypoint_requests_total',
+        s({ entrypoint: 'web', code: '200' }),
+        (i) => i * 30,
+      ),
+      write(
+        k8s.id,
+        'traefik_entrypoint_requests_total',
+        s({ entrypoint: 'web', code: '503' }),
+        bad,
+      ),
+      write(
+        k8s.id,
+        'traefik_service_requests_total',
+        s({ traefik_service: WEB, code: '200' }),
+        (i) => i * 30,
+      ),
+      write(
+        k8s.id,
+        'traefik_service_requests_total',
+        s({ traefik_service: CART, code: '200' }),
+        (i) => (i < DOWN_AT ? i * 5 : DOWN_AT * 5),
+      ),
+    ]);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+
+    const page = await panels(id, 'page');
+    const hero = kind<Hero>(page, 'hero');
+    expect(hero.sentence.key).toBe('integrations.traefik.page.hero.noServer');
+    expect(hero.sentence.values?.name).toBe('shop-cart-80');
+    // 10 requests every 15 s that no service counts: Traefik answered them itself.
+    expect(hero.cause?.[0]).toMatchObject({
+      key: 'integrations.traefik.page.hero.answers503',
+      values: { rate: '0.7/s' },
+    });
+    const causes = kind<{ items: { id: string; share: number }[]; quiet?: unknown }>(
+      page,
+      'causes',
+    );
+    expect(causes.quiet).toBeFalsy();
+    expect(causes.items[0]!.id).toBe(`noServer:${CART}`);
+    expect(causes.items[0]!.share).toBeCloseTo(1, 2);
+    // The finding under the probable cause says the same rate, from the same expression.
+    const d = (await api('GET', `/applications/${id}`)).json();
+    const none = (d.reasons as { code: string; facts: Record<string, unknown> }[]).find(
+      (r) => r.code === 'no_server_up',
+    )!;
+    expect(none.facts).toMatchObject({ service: CART, answered: 0.7 });
+    // The service's drawer starts with the same cause.
+    const svc = await panels(id, 'service', `&service=${encodeURIComponent(CART)}`);
+    expect(kind<{ items: { id: string }[] }>(svc, 'causes').items[0]!.id).toBe(`noServer:${CART}`);
+  });
+
   it('is calm when every service has a server up', async () => {
     const k8s = await cluster('calm', 'kubernetes');
     await service(k8s.id, 'shop', 'cart', 2);
