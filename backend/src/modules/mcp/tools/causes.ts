@@ -43,7 +43,7 @@ export const RULE_MEANS: Record<string, string> = {
 
 /** How to read a cause, for the tool descriptions. */
 export const CAUSES_READING =
-  'Probable causes come from fixed rules over the data WatchLog collects (state, events, changes, the node or host, the service map, monitored services), never from a model or a score. state is likely (one cause explains it: its evidence chain is complete and it began before the symptom or with it), possible (leads to check, none proven) or none (no clear cause: read checks). Each cause has rule (the catalog rule; means says what it covers), strength, code and facts (the values: names, counts, bytes, milliseconds), since, and chain: the steps from the symptom to where it starts, each with object (kind and ref; for a workload, pod, container, compose_service, edge, application or alert, pass `<kind>:<ref>` to explain_problem to look further), source, code, facts, at or since, and next (how it leads to the following step). checks lists what was looked at and what was found (result: explains, possible, ok, not_run, not_applicable). flowsOff names nodes or hosts without network flows, where dependency checks could not run. Treat "possible" as a lead to check, not a finding.';
+  'Probable causes come from fixed rules over the data WatchLog collects (state, events, changes, the node or host, the service map, monitored services), never from a model or a score. state is likely (one cause explains it: its evidence chain is complete and it began before the symptom or with it), possible (leads to check, none proven) or none (no clear cause: read checks). Each cause has rule (the catalog rule; means says what it covers), strength, code and facts (the values: names, counts, bytes, milliseconds), since, and chain: the steps from the symptom to where it starts, each with object (kind and ref; for a workload, pod, container, compose_service, edge, application or alert, pass `<kind>:<ref>` to explain_problem to look further), source, code, facts, at or since, and next (how it leads to the following step). checks lists what was looked at and what was found (result: explains, possible, ok, not_run, not_applicable). flowsOff names nodes or hosts without network flows, where dependency checks could not run. recorded, on an alert, means the answer was kept while the alert fired (at: when it was worked out, null when nothing was kept): a resolved alert is never worked out again from what WatchLog sees now. Treat "possible" as a lead to check, not a finding.';
 
 type Facts = Record<string, string | number | null>;
 interface ApiObject {
@@ -85,6 +85,7 @@ export interface ApiCauses {
   causes: ApiCause[];
   checks: { topic: string; code: string; facts: Facts; result: string; object?: ApiObject }[];
   flowsOff: { node: string; cause: string | null; reason: string | null }[] | null;
+  recorded?: { at: string | null; firing: boolean };
 }
 export interface ApiLikelyCause {
   rule: string;
@@ -153,6 +154,9 @@ export const causesField = (a: ApiCauses) => ({
       cause: text(f.cause, 64),
       reason: message(f.reason),
     })) ?? null,
+  // Kept while the alert fired (ADR-313): a resolved alert's answer, or a firing one's when its
+  // cause no longer shows now; `at` is when it was worked out, null when nothing was kept.
+  ...(a.recorded ? { recorded: a.recorded } : {}),
 });
 
 /**

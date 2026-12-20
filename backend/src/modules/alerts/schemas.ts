@@ -293,6 +293,14 @@ export const AlertChartSchema = Type.Object({
   episodes: Type.Array(Span),
   gaps: Type.Array(Span),
   silent: Nullable(Span),
+  keptDays: Type.Optional(
+    Nullable(
+      Type.Integer({
+        description:
+          "Days the metrics store keeps samples (ADR-313); null when it can't say. An alert older than that has nothing left to draw.",
+      }),
+    ),
+  ),
   ruleChanged: Nullable(
     Type.Object({
       condition: Nullable(ConditionSchema),

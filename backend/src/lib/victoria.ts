@@ -63,12 +63,53 @@ function single(scope: ClusterScope): void {
 let writesInFlight = 0;
 export const victoriaWritesInFlight = (): number => writesInFlight;
 
+/**
+ * Days a store keeps samples, from its /flags page: `-retentionPeriod` in h, d, w or y, or a
+ * plain number of months (VictoriaMetrics' own unit; 1 month when the flag isn't set). Null
+ * when the page doesn't say.
+ */
+export function retentionDaysOf(flags: string): number | null {
+  if (!/^-\w/m.test(flags)) return null;
+  const m = /^-retentionPeriod="?([0-9.]+)([hdwy]?)"?\s*$/m.exec(flags);
+  if (!m) return 31;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const days = { h: n / 24, d: n, w: n * 7, y: n * 365, '': n * 31 }[
+    m[2] as 'h' | 'd' | 'w' | 'y' | ''
+  ];
+  return Math.max(1, Math.round(days));
+}
+
+/** A store's retention is read again after this long. */
+const RETENTION_EVERY_MS = 3_600_000;
+
 export class VictoriaClient {
+  private kept: { at: number; days: number | null } | null = null;
+
   constructor(
     protected readonly baseUrl: string,
     private readonly timeoutMs = 10_000,
     protected readonly queryTimeoutMs = 15_000,
   ) {}
+
+  /**
+   * How many days this store keeps samples (ADR-313: an alert's chart older than that says so
+   * instead of drawing empty boxes). Read from /flags at most hourly; null when it can't say.
+   */
+  async retentionDays(_clusterId?: string, now = Date.now()): Promise<number | null> {
+    if (this.kept && now - this.kept.at < RETENTION_EVERY_MS) return this.kept.days;
+    let days: number | null = null;
+    try {
+      const res = await fetch(new URL('/flags', this.baseUrl), {
+        signal: AbortSignal.timeout(2_000),
+      });
+      if (res.ok) days = retentionDaysOf(await res.text());
+    } catch {
+      // Unknown: the chart keeps its plain empty line.
+    }
+    this.kept = { at: now, days };
+    return days;
+  }
 
   protected queryUrl(path: string, scope: ClusterScope, params: Record<string, string>): string {
     return this.url(path, scope, params);

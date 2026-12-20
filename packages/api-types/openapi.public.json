@@ -1585,6 +1585,15 @@
                         { "type": "null" }
                       ]
                     },
+                    "keptDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "description": "Days the metrics store keeps samples (ADR-313); null when it can't say. An alert older than that has nothing left to draw."
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "ruleChanged": {
                       "anyOf": [
                         {
@@ -4022,6 +4031,26 @@
                         },
                         { "type": "null" }
                       ]
+                    },
+                    "recorded": {
+                      "type": "object",
+                      "required": ["at", "firing"],
+                      "properties": {
+                        "at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "When this answer was worked out; null: none was kept while it fired"
+                            },
+                            { "type": "null" }
+                          ]
+                        },
+                        "firing": {
+                          "type": "boolean",
+                          "description": "true: the alert still fires and its cause no longer shows now; false: it resolved"
+                        }
+                      },
+                      "description": "An alert's answer as it was kept while the alert fired (ADR-313), not worked out now: a resolved alert's always, a firing alert's when its cause no longer shows"
                     }
                   }
                 }

@@ -73,6 +73,11 @@ export interface AlertChartView {
   episodes: ChartWindow[];
   gaps: ChartWindow[];
   silent: ChartWindow | null;
+  /**
+   * Days the metrics store keeps samples (ADR-313), null when it can't say: an alert older
+   * than that has nothing left to draw, and its page says so in one line.
+   */
+  keptDays: number | null;
   /** The rule now, when it differs from the values this alert was evaluated with. */
   ruleChanged: {
     condition: Condition | null;
@@ -255,5 +260,9 @@ export async function alertChart(
           unit: metric ? metricUnit(metric) : (def?.unit ?? null),
         }
       : null,
+    keptDays:
+      victoria && row.cluster_id
+        ? await victoria.retentionDays(row.cluster_id).catch(() => null)
+        : null,
   };
 }

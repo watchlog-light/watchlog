@@ -11,6 +11,8 @@ export const HEADLINES = {
   none_found:
     'No rule explains what happens to {name}. We checked one thing. | No rule explains what happens to {name}. We checked {n} things; {found} of them found something to look at.',
   none_gone: "{host} no longer reports {name}, so WatchLog couldn't check what happened to it.",
+  none_not_recorded:
+    'No cause was recorded while this alert was firing, and WatchLog never works one out afterwards from what it sees now.',
   none_flows_off:
     "Nothing on {name} itself explains it. Without network flows we couldn't check the services it calls.",
   possible:

@@ -1012,6 +1012,13 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
         params: IdParams,
         querystring: Type.Object({
           days: Type.Optional(Type.Integer({ minimum: 1, maximum: 400 })),
+          to: Type.Optional(
+            Type.Integer({
+              minimum: 0,
+              description:
+                "Unix ms: only incidents that began at or before it, newest first (an alert's page asks for the ones around its own time, ADR-313).",
+            }),
+          ),
         }),
         response: {
           200: Type.Object({
@@ -1046,6 +1053,9 @@ export const uptimeRoutes: FastifyPluginAsyncTypebox<UptimeRoutesOptions> = asyn
         .select(['id', 'kind', 'started_at', 'ended_at', 'error_kind', 'error', 'why'])
         .where('monitor_id', '=', row.id)
         .where('started_at', '>=', new Date(t - days * 86_400_000))
+        .$if(request.query.to !== undefined, (q) =>
+          q.where('started_at', '<=', new Date(request.query.to!)),
+        )
         .orderBy('started_at', 'desc')
         .limit(200)
         .execute();

@@ -14,6 +14,8 @@ import {
   KEEP_BUDGET_MS,
   KEEP_EVERY_MS,
   keepCauses,
+  RECORD_EVERY_MS,
+  recordCauses,
   workerCauses,
   workerChanges,
 } from './modules/alerts/likely-cause.js';
@@ -312,6 +314,15 @@ const worker = new AlertWorker({
         if (cloud || config.demoMode || (await license.configured())) {
           await keepCauses(systemDb, keepWorkOut, log, now);
         }
+      },
+    },
+    // The cause of every firing alert, kept while it fires (ADR-313): what its page shows once
+    // it resolves, on every install.
+    {
+      name: 'record-causes',
+      everyMs: RECORD_EVERY_MS,
+      run: async (now) => {
+        await recordCauses(systemDb, keepWorkOut, log, now);
       },
     },
     // The weekly summary (quiet alerts): Mondays 09:00–09:59 UTC, once per week and channel.

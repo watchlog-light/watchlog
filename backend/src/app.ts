@@ -32,6 +32,7 @@ import { allClustersRoutes } from './modules/all-clusters/routes.js';
 import { whatChangedExists } from './modules/anomaly/gate.js';
 import { anomalyFeedbackRoutes } from './modules/anomaly/feedback.js';
 import { CausesService } from './modules/causes/likely.js';
+import { dbRecorded } from './modules/causes/recorded.js';
 import { kubernetesRoutes } from './modules/kubernetes/routes.js';
 import { overviewRoutes } from './modules/overview/routes.js';
 import { serviceMapRoutes } from './modules/servicemap/routes.js';
@@ -529,7 +530,8 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       : null;
   app.decorate('measurements', measurements);
   // One answer cache for GET /causes and the likelyCause fields (ADR-155).
-  const causes = deps.causes ?? new CausesService();
+  // A resolved alert answers from the cause kept while it fired (ADR-313).
+  const causes = deps.causes ?? new CausesService({ recorded: dbRecorded(deps.db) });
   // Right-sizing (ADR-168): the use over the window, kept an hour per cluster.
   const rightSizing = new RightSizingService(
     deps.db,

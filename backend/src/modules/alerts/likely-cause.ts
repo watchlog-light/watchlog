@@ -16,6 +16,7 @@ import type { Notifications } from '../../db/types.js';
 import { internalCallMark } from '../../lib/internal-call.js';
 import { SERVICE_ORG_HEADER } from '../../plugins/service-identity.js';
 import type { CausesAnswer } from '../causes/engine.js';
+import { keeps } from '../causes/recorded.js';
 import {
   likelyCause,
   NO_CAUSE_HEADER,
@@ -217,6 +218,19 @@ async function workOutAndKeep(
             .where('id', '=', id)
             .where('cause_at', 'is', null)
             .execute();
+          // The whole answer, for the alert's page once it resolves (ADR-313), if none yet.
+          if (a) {
+            await db
+              .updateTable('alert_states')
+              .set({
+                cause_seen: JSON.stringify(a),
+                cause_seen_at: new Date(now),
+                cause_asked_at: new Date(now),
+              })
+              .where('id', '=', id)
+              .where('cause_seen_at', 'is', null)
+              .execute();
+          }
         }),
       );
       log.info(
@@ -285,6 +299,99 @@ export async function keepCauses(
     return rows.length;
   } catch (err) {
     log.warn({ err: (err as Error).message }, 'likely causes could not be kept');
+    return 0;
+  }
+}
+
+/** `recordCauses` runs this often in the alert worker (ADR-313). */
+export const RECORD_EVERY_MS = 60_000;
+/** An alert that fired within RECORD_RECENT_MS is asked again after this long. */
+export const RECORD_FRESH_MS = 5 * 60_000;
+export const RECORD_RECENT_MS = 6 * 3_600_000;
+/** One firing for longer is asked hourly: its cause has had time to show. */
+export const RECORD_STALE_MS = 60 * 60_000;
+/** At most this many alerts a run, across orgs, the least recently asked first. */
+export const RECORD_PER_RUN = 20;
+
+/**
+ * Keeps the cause of firing alerts while they fire (ADR-313): every alert of a cluster or a
+ * fleet that fired at least KEEP_AFTER_MS ago is asked again every RECORD_FRESH_MS (hourly
+ * after RECORD_RECENT_MS), and the answer replaces the kept one when it is at least as sure
+ * (likely over possible over none). The alert's page answers from it once the alert resolves,
+ * and while it fires when the cause no longer shows now (a bad release rolled back before the
+ * alert resolves). On every install: it is what a resolved alert's page shows. Never throws.
+ * Returns how many it asked about.
+ */
+export async function recordCauses(
+  db: Database,
+  workOut: WorkOut,
+  log: CauseLog,
+  now = Date.now(),
+): Promise<number> {
+  try {
+    const rows = await db
+      .selectFrom('alert_states as a')
+      .innerJoin('clusters as c', 'c.id', 'a.cluster_id')
+      .select([
+        'a.id',
+        'a.org_id',
+        'a.cause_seen',
+        'c.id as clusterId',
+        'c.name as clusterName',
+        'c.kind as kind',
+      ])
+      .where('a.state', '=', 'firing')
+      .where('a.fired_at', '<=', new Date(now - KEEP_AFTER_MS))
+      .where((eb) =>
+        eb.or([
+          eb('a.cause_asked_at', 'is', null),
+          eb.and([
+            eb('a.fired_at', '>=', new Date(now - RECORD_RECENT_MS)),
+            eb('a.cause_asked_at', '<=', new Date(now - RECORD_FRESH_MS)),
+          ]),
+          eb('a.cause_asked_at', '<=', new Date(now - RECORD_STALE_MS)),
+        ]),
+      )
+      .orderBy('a.cause_asked_at', (o) => o.asc().nullsFirst())
+      .orderBy('a.fired_at', 'desc')
+      .limit(RECORD_PER_RUN)
+      .execute();
+    if (!rows.length) return 0;
+    const byOrg = new Map<string, typeof rows>();
+    for (const r of rows) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r]);
+    let kept = 0;
+    await Promise.all(
+      [...byOrg.entries()].map(async ([orgId, list]) => {
+        const jobs: ListJob[] = list.map((r) => ({
+          cluster: { id: r.clusterId, name: r.clusterName, kind: r.kind as Platform },
+          subject: { kind: 'alert', id: r.id },
+        }));
+        const answers = await workOut(orgId, jobs).catch((err: Error) => {
+          log.warn({ err: err.message }, 'causes could not be recorded');
+          return jobs.map(() => undefined);
+        });
+        await Promise.all(
+          list.map(async (r, i) => {
+            const a = answers[i];
+            const replace = a !== undefined && keeps(a, r.cause_seen as CausesAnswer | null);
+            if (replace) kept++;
+            await db
+              .updateTable('alert_states')
+              .set({
+                cause_asked_at: new Date(now),
+                ...(replace ? { cause_seen: JSON.stringify(a), cause_seen_at: new Date(now) } : {}),
+              })
+              .where('id', '=', r.id)
+              .where('state', '=', 'firing')
+              .execute();
+          }),
+        );
+      }),
+    );
+    log.info({ alerts: rows.length, kept }, 'causes recorded for firing alerts');
+    return rows.length;
+  } catch (err) {
+    log.warn({ err: (err as Error).message }, 'causes could not be recorded');
     return 0;
   }
 }

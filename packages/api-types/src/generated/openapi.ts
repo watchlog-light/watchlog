@@ -9483,6 +9483,7 @@ export interface paths {
                 from: number;
                 to: number;
               } | null;
+              keptDays?: number | null;
               ruleChanged: {
                 condition: {
                   op: '>' | '<';
@@ -11218,6 +11219,7 @@ export interface paths {
                   from: number;
                   to: number;
                 } | null;
+                keptDays?: number | null;
                 ruleChanged: {
                   condition: {
                     op: '>' | '<';
@@ -18511,6 +18513,12 @@ export interface paths {
                     reason: string | null;
                   }[]
                 | null;
+              /** @description An alert's answer as it was kept while the alert fired (ADR-313), not worked out now: a resolved alert's always, a firing alert's when its cause no longer shows */
+              recorded?: {
+                at: string | null;
+                /** @description true: the alert still fires and its cause no longer shows now; false: it resolved */
+                firing: boolean;
+              };
             };
           };
         };

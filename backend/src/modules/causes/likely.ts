@@ -11,7 +11,14 @@ import { AnswerCache } from './cache.js';
 import { explain, type CausesAnswer } from './engine.js';
 import type { Reader } from './evidence.js';
 import { memoReader } from './gather.js';
-import type { ClusterRef } from './resolve.js';
+import {
+  fromRecord,
+  notRecorded,
+  SURENESS,
+  type RecordedAnswer,
+  type RecordedCauses,
+} from './recorded.js';
+import { NotFoundError, type ClusterRef } from './resolve.js';
 import { formatSubject, type Subject } from './subject.js';
 import type { Facts, ObjectRef, Sentence, Step } from './types.js';
 
@@ -162,6 +169,9 @@ export interface CausesServiceOptions {
   workers?: number;
   slots?: number;
   budgetMs?: number;
+  /** The answers kept with alerts while they fired (ADR-313); without it, always worked out. */
+  recorded?: RecordedCauses;
+  now?: () => number;
 }
 
 export class CausesService {
@@ -172,6 +182,8 @@ export class CausesService {
   private readonly budgetMs: number;
   private free: number;
   private readonly waiting: (() => void)[] = [];
+  private readonly recorded: RecordedCauses | undefined;
+  private readonly now: () => number;
 
   constructor(opts: CausesServiceOptions = {}) {
     this.cache = opts.cache ?? new AnswerCache<CausesAnswer>();
@@ -180,17 +192,51 @@ export class CausesService {
     this.workers = opts.workers ?? LIST_WORKERS;
     this.budgetMs = opts.budgetMs ?? LIST_BUDGET_MS;
     this.free = opts.slots ?? LIST_SLOTS;
+    this.recorded = opts.recorded;
+    this.now = opts.now ?? Date.now;
   }
 
   private key(orgId: string, cluster: ClusterRef, subject: Subject) {
     return `${orgId}\u0000${cluster.id}\u0000${formatSubject(subject)}`;
   }
 
-  /** One subject's answer, kept 15 s (GET /causes, MCP). */
-  answer(reader: Reader, orgId: string, cluster: ClusterRef, subject: Subject) {
+  /** One subject's answer, worked out now and kept 15 s. */
+  private live(reader: Reader, orgId: string, cluster: ClusterRef, subject: Subject) {
     return this.cache.get(this.key(orgId, cluster, subject), () =>
       this.explainFn(reader, cluster, subject),
     );
+  }
+
+  /**
+   * One subject's answer (GET /causes, MCP). An alert of this cluster (ADR-313): resolved, the
+   * answer kept while it fired, or one line saying none was; firing, the answer worked out now
+   * unless an earlier one was surer (its cause no longer shows now), which is then answered
+   * with when it was recorded. Everything else is worked out now.
+   */
+  async answer(
+    reader: Reader,
+    orgId: string,
+    cluster: ClusterRef,
+    subject: Subject,
+  ): Promise<RecordedAnswer> {
+    const rec =
+      subject.kind === 'alert' && this.recorded
+        ? await this.recorded.alert(orgId, subject.id)
+        : null;
+    if (!rec || rec.clusterId !== cluster.id) return this.live(reader, orgId, cluster, subject);
+    if (rec.state === 'resolved') {
+      return rec.answer ? fromRecord(rec) : notRecorded(rec, cluster, this.now());
+    }
+    if (!rec.answer) return this.live(reader, orgId, cluster, subject);
+    let now: CausesAnswer;
+    try {
+      now = await this.live(reader, orgId, cluster, subject);
+    } catch (err) {
+      // What it was about is gone (a pod replaced): the kept answer still says what it was.
+      if (err instanceof NotFoundError) return fromRecord(rec);
+      throw err;
+    }
+    return SURENESS[rec.answer.state] > SURENESS[now.state] ? fromRecord(rec) : now;
   }
 
   /**

@@ -91,6 +91,12 @@ export class TieredVictoriaClient extends VictoriaQueryClient {
     return (await this.resolve(scope.clusterId)) ?? { current: '3d', previous: null };
   }
 
+  /** The org's own tier's (ADR-177); the cluster only says which org, nothing is read of it. */
+  override async retentionDays(clusterId?: string, now = Date.now()) {
+    const tier = clusterId ? ((await this.resolve(clusterId))?.current ?? '3d') : '3d';
+    return this.tiers[tier].retentionDays(clusterId, now);
+  }
+
   override async write(scope: ClusterScope, body: Uint8Array): Promise<void> {
     const p = await this.placement(scope);
     await this.tiers[p.current].write(scope, body);

@@ -157,6 +157,25 @@ export const CausesSchema = Type.Object({
       },
     ),
   ),
+  recorded: Type.Optional(
+    Type.Object(
+      {
+        at: Nullable(
+          Type.String({
+            description: 'When this answer was worked out; null: none was kept while it fired',
+          }),
+        ),
+        firing: Type.Boolean({
+          description:
+            'true: the alert still fires and its cause no longer shows now; false: it resolved',
+        }),
+      },
+      {
+        description:
+          "An alert's answer as it was kept while the alert fired (ADR-313), not worked out now: a resolved alert's always, a firing alert's when its cause no longer shows",
+      },
+    ),
+  ),
 });
 
 /** An answer's first sentence, as a code with facts: GET /causes's `headline`. */
