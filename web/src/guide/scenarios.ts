@@ -8,8 +8,13 @@ import type { Causes, DemoScenarioOccurrence } from '@watchlog/api-types';
 import type { RouteLocationRaw } from 'vue-router';
 
 export type ScenarioId =
-  'rabbitmq-queue' | 'postgres-lock' | 'crashing-workload' | 'server-release' | 'redis-memory';
-export type ScenarioIcon = 'queue' | 'database' | 'box' | 'server';
+  | 'rabbitmq-queue'
+  | 'postgres-lock'
+  | 'crashing-workload'
+  | 'server-release'
+  | 'api-503'
+  | 'redis-memory';
+export type ScenarioIcon = 'queue' | 'database' | 'box' | 'server' | 'globe';
 
 export interface ScenarioDef {
   id: ScenarioId;
@@ -112,6 +117,22 @@ export const SCENARIOS: readonly ScenarioDef[] = [
     }),
   },
   {
+    // api scaled to 0 twice an hour (1.22.0, ADR-318): Traefik answers its calls with 503 itself.
+    // Its page's "Why it fails" counts them while the alert is open, and "No server up" opens
+    // api, scaled to 0. Once it has resolved, the step says so instead.
+    id: 'api-503',
+    icon: 'globe',
+    tag: 'kubernetes',
+    causes: ['app_no_server_scaled'],
+    evidence: (o) =>
+      o.labels.service && o.firing
+        ? {
+            to: { name: 'application', params: { id: o.labels.service } },
+            selector: '#sec-causes',
+          }
+        : null,
+  },
+  {
     // What fills the memory, while it is full: the key sample by prefix (1.21.0).
     id: 'redis-memory',
     icon: 'database',
@@ -142,7 +163,7 @@ export interface StepPlan {
 }
 
 /** Scenarios whose step 3 has its own words for "nothing now". */
-const HAS_MISSING = new Set<ScenarioId>(['postgres-lock', 'redis-memory']);
+const HAS_MISSING = new Set<ScenarioId>(['postgres-lock', 'api-503', 'redis-memory']);
 
 /** Where a step points, from the occurrence and its answer (null until it is loaded). */
 export function planStep(

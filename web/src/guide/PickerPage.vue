@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import type { DemoScenarios } from '@watchlog/api-types';
-import { AlignLeft, ArrowRight, Box, Database, Eye, Server } from '@lucide/vue';
+import { AlignLeft, ArrowRight, Box, Database, Eye, Globe, Server } from '@lucide/vue';
 import { computed, onMounted, ref, type Component } from 'vue';
 import { useRoute } from 'vue-router';
 import { agoShort } from '@/lib/format';
@@ -10,7 +10,7 @@ import { loadScenarios, setRun, useGuideWords } from './run';
 import { SCENARIOS, type ScenarioIcon } from './scenarios';
 
 // The demo's first page (ADR-314): what can be followed, each card with where it stands now.
-// A scenario that hasn't happened in 7 days is not offered; five cards sit three across.
+// A scenario that hasn't happened in 7 days is not offered; six cards sit three across.
 useGuideWords();
 const route = useRoute();
 const ICONS: Record<ScenarioIcon, Component> = {
@@ -18,6 +18,7 @@ const ICONS: Record<ScenarioIcon, Component> = {
   database: Database,
   box: Box,
   server: Server,
+  globe: Globe,
 };
 
 const data = ref<DemoScenarios | null>(null);

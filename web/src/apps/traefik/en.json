@@ -148,6 +148,7 @@
           "noServer": {
             "title": "No server up",
             "text": "{name} has no server up, so Traefik answers 503 itself.",
+            "textAny": "A service had no server up, so Traefik answered {n} requests with 503 itself.",
             "short": "no server up"
           },
           "backend5xx": {

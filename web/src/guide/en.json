@@ -140,6 +140,26 @@
         },
         "evidence": "Evidence: the release and how it spread"
       },
+      "api-503": {
+        "title": "The API answers 503.",
+        "short": "The API answers 503",
+        "sub": "Traefik turns the shop's API calls away with 503. See why, without opening kubectl.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "Traefik, the shop's second way in, answers 503 for the API itself: no server is up behind it. The alert names Traefik, not why."
+        },
+        "s2": {
+          "body": "Nobody ran kubectl. WatchLog followed Traefik's 503s to the service behind them, and to api's Deployment, scaled to 0 just before they began.",
+          "try": "Try it: open api from the cause."
+        },
+        "s3": {
+          "title": "Look at Traefik's own page.",
+          "body": "This is Traefik's page. Under “Why it fails”, the 503s it answered itself, counted from its own metrics, and the service that had no server up.",
+          "try": "Try it: while api has no pod, “No server up” opens it: it was scaled to 0.",
+          "missing": "api is running again right now, so Traefik's page has no 503s of this outage to point at."
+        },
+        "evidence": "Evidence: the 503s Traefik answered itself"
+      },
       "redis-memory": {
         "title": "Redis is running out of memory.",
         "short": "Redis is running out of memory",

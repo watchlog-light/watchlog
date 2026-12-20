@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import type { DemoScenarioOccurrence, DemoScenarios } from '@watchlog/api-types';
-import { AlignLeft, ArrowRight, Box, Database, Server } from '@lucide/vue';
+import { AlignLeft, ArrowRight, Box, Database, Globe, Server } from '@lucide/vue';
 import { computed, onMounted, ref, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { formatWhen } from '@/lib/format';
@@ -20,6 +20,7 @@ const ICONS: Record<ScenarioIcon, Component> = {
   database: Database,
   box: Box,
   server: Server,
+  globe: Globe,
 };
 
 const id = computed(() => String(route.params.id ?? ''));
