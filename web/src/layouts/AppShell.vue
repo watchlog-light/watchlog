@@ -9,7 +9,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui';
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, watch } from 'vue';
 import { usePolling } from '@/composables/usePolling';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -30,6 +30,8 @@ import { useCompact } from '@/composables/useNarrow';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 
+// The demo's guide (ADR-314): its own chunk, loaded only where demo mode is on.
+const GuideHost = defineAsyncComponent(() => import('@/guide/GuideHost.vue'));
 const route = useRoute();
 const { t } = useI18n();
 const title = computed(() => (route.meta.titleKey ? t(route.meta.titleKey) : t('app.name')));
@@ -98,6 +100,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('app-shell'));
         <RouterView />
       </main>
     </div>
+    <GuideHost v-if="auth.demoMode" />
   </div>
   <CommandPalette v-if="auth.user" />
 </template>

@@ -227,6 +227,7 @@
   },
   "demo": {
     "label": "Live demo",
+    "scenarios": "Scenarios",
     "install": "Install yours in 5 minutes",
     "readOnly": "This is a read-only demo. Install WatchLog to try this on your cluster.",
     "sentence": "A small shop on Kubernetes and one Linux server, with real faults running now.",

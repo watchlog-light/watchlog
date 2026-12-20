@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ArrowRight } from '@lucide/vue';
+import { ArrowRight, ListChecks } from '@lucide/vue';
 import { LINKS } from '@/lib/links';
 
 // Read-only demo (ADR-122): on every page, says what the visitor is looking at and where to get
-// their own (1.9.0: one line, no tour, ADR-271). A phone gets the short words.
+// their own (1.9.0: one line, no tour, ADR-271). A phone gets the short words. "Scenarios" opens
+// the guide's picker (ADR-314).
 </script>
 
 <template>
@@ -22,6 +23,13 @@ import { LINKS } from '@/lib/links';
     <span class="text-text-muted sm:hidden"
       ><span aria-hidden="true">· </span>{{ $t('demo.short') }}</span
     >
+    <RouterLink
+      :to="{ name: 'scenarios' }"
+      class="inline-flex items-center gap-1 font-semibold text-link hover:text-primary-hover hover:underline max-lg:min-h-11"
+      data-testid="demo-scenarios"
+    >
+      <ListChecks class="size-4" aria-hidden="true" />{{ $t('demo.scenarios') }}
+    </RouterLink>
     <a
       :href="LINKS.install"
       target="_blank"

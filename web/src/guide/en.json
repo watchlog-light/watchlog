@@ -1,0 +1,144 @@
+{
+  "guide": {
+    "bar": {
+      "live": "Live demo · read-only",
+      "start": "Start free"
+    },
+    "picker": {
+      "title": "What do you want to see WatchLog answer?",
+      "sub": "This is a small shop on Kubernetes and one Linux server. Things break here on purpose. Pick one and follow it from the alert to the cause.",
+      "steps": "4 steps · about a minute",
+      "now": "Happening now",
+      "last": "Last time: {ago}",
+      "follow": "Follow it",
+      "look": "Just let me look around",
+      "again": "You can open this list again any time from the top of the demo.",
+      "none": "None of these happened in the last 7 days, so there is nothing to follow right now.",
+      "gone": "That one hasn't happened in the last 7 days. Pick another.",
+      "loading": "Looking at what happened lately…",
+      "error": "The scenarios could not be loaded. Try again in a moment."
+    },
+    "tag": {
+      "kubernetes": "Kubernetes",
+      "database": "Database",
+      "server": "Linux server"
+    },
+    "panel": {
+      "label": "Scenario guide",
+      "eyebrow": "Scenario",
+      "all": "All scenarios",
+      "leave": "Leave the scenario and look around",
+      "stepOf": "Step {n} of 4",
+      "back": "Back",
+      "next1": "Next: the cause",
+      "next2": "Next: the evidence",
+      "next3": "Next: the last step",
+      "step1": "The alert arrives",
+      "step2": "WatchLog names the cause",
+      "step3": "The evidence behind it",
+      "step4": "The same on your own cluster",
+      "step4Server": "The same on your own servers",
+      "look": "Step {n} · Look here",
+      "lookAt": "Look at “{title}”.",
+      "causeOther": "This is the cause WatchLog names for this alert, with the evidence under it.",
+      "noCause": "WatchLog recorded no cause for this occurrence, so there is nothing to point at here.",
+      "missing": "This page has nothing to show for this step right now.",
+      "finding": "Finding it on the page…",
+      "away": "This step is on another page.",
+      "takeMe": "Take me back",
+      "expand": "Show the step",
+      "collapse": "Hide the step"
+    },
+    "done": {
+      "title": "That was the whole path.",
+      "alertAt": "Alert · {time}",
+      "cause": "Cause named",
+      "body": "Nothing here was set up for this fault. The same agent, one read-only command, does this on your own cluster.",
+      "bodyServer": "Nothing here was set up for this fault. The same agent, one install command, does this on your own servers.",
+      "cta": "Get this on your own cluster",
+      "ctaServer": "Get this on your own servers",
+      "free": "Free, no card. Or {link}, it's open source.",
+      "selfHost": "self-host it",
+      "other": "Or follow another one",
+      "keep": "Keep looking around the demo"
+    },
+    "s": {
+      "rabbitmq-queue": {
+        "title": "A RabbitMQ queue is backing up. Why?",
+        "short": "A RabbitMQ queue is backing up",
+        "sub": "Messages pile up in orders.payments. See which consumer stopped, and what killed it.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "orders.payments keeps growing and nothing reads from it. That is all the alert itself can say; the why comes next."
+        },
+        "s2": {
+          "body": "Nobody opened RabbitMQ's console. WatchLog followed the queue to its consumer and found that consumer being killed for memory.",
+          "try": "Try it: open payments-worker from the cause."
+        },
+        "s3": {
+          "title": "Look at how payments-worker last stopped.",
+          "body": "This is the consumer's own page. Kubernetes killed its container for using more memory than its limit, so nothing was left to read the queue.",
+          "try": "Try it: its containers, further down, show how often it restarted."
+        },
+        "evidence": "Evidence: the consumer and its memory"
+      },
+      "postgres-lock": {
+        "title": "Postgres writes are stuck. Who holds the lock?",
+        "short": "Postgres writes are stuck",
+        "sub": "Sessions wait for minutes. See which workload holds the row, and for how long.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "A session on shop/postgres has waited on a lock for over a minute. The alert knows a write is stuck, not who holds it."
+        },
+        "s2": {
+          "body": "Nobody ran a query by hand. WatchLog asked PostgreSQL who blocks whom and followed the lock to the workload that holds it.",
+          "try": "Try it: open stock-sync from the cause."
+        },
+        "s3": {
+          "title": "Look at who holds the lock.",
+          "body": "This is PostgreSQL's own page. Under “Why it is slow”, it names the workload that holds the lock, how long its transaction has been open, and how many sessions wait on it.",
+          "missing": "Nobody waits on a lock right now, so this page has no blocked session to show."
+        },
+        "evidence": "Evidence: who holds the lock"
+      },
+      "crashing-workload": {
+        "title": "A workload keeps crashing.",
+        "short": "A workload keeps crashing",
+        "sub": "legacy-importer exits every few minutes. See the exit code and its last lines.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "Kubernetes keeps restarting legacy-importer, and every run ends the same way. The alert says it crash-loops, not why."
+        },
+        "s2": {
+          "body": "Nobody ran kubectl. WatchLog read how each run ended and found the same exit code, again and again, at a steady pace.",
+          "try": "Try it: open the pod from the cause."
+        },
+        "s3": {
+          "title": "Look at how its last run ended.",
+          "body": "This is the pod's own page: the reason and the exit code of its last run, as Kubernetes reported them.",
+          "try": "Try it: in Logs, further down, switch on “Previous run” and press “Show last lines”: its last lines say why it stopped."
+        },
+        "evidence": "Evidence: the exit code and its last lines"
+      },
+      "server-release": {
+        "title": "A release broke a service on a server.",
+        "short": "A release broke a service",
+        "sub": "orders.service fails after its new version. Replay how it spreads to nginx, step by step.",
+        "s1": {
+          "title": "Look at the alert.",
+          "body": "orders.service on demo-server keeps exiting, and systemd keeps starting it again. The alert names the service and the server, nothing more."
+        },
+        "s2": {
+          "body": "Nobody logged in to the server. WatchLog saw a new version of the service's program land on disk, and the crashes start right after it.",
+          "try": "Try it: open orders.service from the cause."
+        },
+        "s3": {
+          "title": "Replay how it spread.",
+          "body": "Vitals replays this problem one step at a time: from orders.service to nginx and demo-load, which call it.",
+          "try": "Try it: press play, or step through it with the arrows."
+        },
+        "evidence": "Evidence: the release and how it spread"
+      }
+    }
+  }
+}

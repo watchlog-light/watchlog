@@ -14,6 +14,7 @@ import ModalDialog from '@/components/ui/ModalDialog.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import TextField from '@/components/ui/TextField.vue';
 import AuthCard from '@/layouts/AuthCard.vue';
+import { demoTarget } from '@/lib/demo-entry';
 import { LINKS } from '@/lib/links';
 import { useAuthStore } from '@/stores/auth';
 
@@ -121,6 +122,8 @@ function errorMessage(err: unknown): string {
 }
 
 function afterSignIn() {
+  // The demo (ADR-314): a scenario, a page of this app, or the scenarios' picker.
+  if (route.name === 'demo') return router.replace(demoTarget(route.query));
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/';
   // Only follow same-app paths, never absolute URLs.
   const to = redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/';

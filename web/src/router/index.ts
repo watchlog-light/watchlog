@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { demoTarget } from '@/lib/demo-entry';
 import { takeCheckoutOrigin } from '@/lib/checkout-return';
 import type { Component } from 'vue';
 import type { Restriction } from '@/api/cloud';
@@ -48,6 +49,8 @@ declare module 'vue-router' {
     shared?: boolean;
     /** Uptime's (ADR-290): only where it runs; elsewhere home, or sign-in. */
     uptime?: boolean;
+    /** The read-only demo's guide (ADR-314): only in demo mode; elsewhere home, or sign-in. */
+    demo?: boolean;
   }
 }
 
@@ -347,6 +350,26 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/LoginPage.vue'),
     meta: { titleKey: 'auth.demo.title', public: true },
   },
+  // The demo's guide (ADR-314): its picker, a scenario's start and its last page, outside the
+  // shell. Its pages come in their own chunk, loaded in demo mode only.
+  {
+    name: 'scenarios',
+    path: '/scenarios',
+    component: () => import('@/guide/PickerPage.vue'),
+    meta: { titleKey: 'demo.scenarios', bare: true, demo: true },
+  },
+  {
+    name: 'scenario',
+    path: '/scenarios/:id',
+    component: () => import('@/guide/StartPage.vue'),
+    meta: { titleKey: 'demo.scenarios', bare: true, demo: true },
+  },
+  {
+    name: 'scenario-done',
+    path: '/scenarios/:id/done',
+    component: () => import('@/guide/DonePage.vue'),
+    meta: { titleKey: 'demo.scenarios', bare: true, demo: true },
+  },
   {
     path: '/',
     component: () => import('@/layouts/AppShell.vue'),
@@ -589,6 +612,8 @@ export interface AuthState {
   readonly isCloud?: boolean;
   /** Uptime runs here (ADR-290): Cloud once switched on, and the demo. */
   readonly uptime?: boolean;
+  /** The read-only demo (ADR-122): its guide's pages exist here only (ADR-314). */
+  readonly demoMode?: boolean;
   /** Cloud: the gate the account must pass first. */
   readonly restriction?: Restriction | null;
   ensureLoaded(): Promise<void>;
@@ -618,6 +643,11 @@ export function installAuthGuard(router: Router, auth: () => AuthState): void {
     if (to.meta.cloud && !state.isCloud) return state.user ? { path: '/' } : { name: 'login' };
     if (to.meta.uptime && !state.uptime) return state.user ? { path: '/' } : { name: 'login' };
     if (to.name === 'setup') return state.user ? { path: '/' } : { name: 'login' };
+    // The demo (ADR-314): a visitor already in who opens /demo?scenario= (or ?redirect=) gets
+    // there, not home; the guide's pages exist in demo mode only, and come in through /demo.
+    if (state.demoMode && to.name === 'demo' && state.user) return demoTarget(to.query);
+    if (to.meta.demo && !state.demoMode) return state.user ? { path: '/' } : { name: 'login' };
+    if (to.meta.demo && !state.user) return { name: 'demo', query: { redirect: to.fullPath } };
     if (to.meta.public) {
       return state.user && !(to.meta.anyone && state.isCloud) ? { path: '/' } : true;
     }
