@@ -155,6 +155,11 @@ export const HEADLINES = {
   app_collscan:
     '{name} runs slow collection scans on {ns} ({perMin} a minute): {holder} sends them.',
   app_no_server: '{name} answers 503 itself ({answered}/s): {backend} has no server up.',
+  app_no_server_scaled: '{name} answers 503 itself ({answered}/s): {backend} was scaled to 0.',
+  app_redis_held:
+    '{name} is evicting keys ({evictPerMin} a minute): keys under {prefix} hold {pct}% of its memory, and {noTtl}% of them never expire.',
+  app_redis_filling:
+    '{name} is evicting keys ({evictPerMin} a minute): keys under {prefix} grew from {from}% to {pct}% of its memory in two hours.',
   app_finding_caller:
     "{name}'s calls to {app} fail or slow down, and WatchLog sees a problem on {app}.",
 };

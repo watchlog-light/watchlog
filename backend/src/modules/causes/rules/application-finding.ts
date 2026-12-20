@@ -22,6 +22,7 @@ import { focusObject } from '../resolve.js';
 import type { Match, Rule } from '../rules.js';
 import type { Candidate, Facts, ObjectRef, Step } from '../types.js';
 import { earliest, iso } from './common.js';
+import { scaledStep, stillScaledToZero } from './dependency-down.js';
 import { bestOf, tail } from './own.js';
 
 type Finding = EvApplication['reasons'][number];
@@ -340,12 +341,22 @@ export function throughLink(
               : { code: 'app_group_ended', facts: { group, member: link.name, how } },
     };
   }
-  // Traefik answers 503 itself: the backend's own cause (scaled to 0, crashing, OOM) follows.
+  // Traefik answers 503 itself: the backend's own cause (crashing, OOM, a bad change) follows,
+  // or with none, on Kubernetes, its scale to 0 (1.21.0, the demo's api: "…api was scaled to 0").
   if (f.code === 'no_server_up') {
     const own = bestOf(found, far);
     const backend = link.name;
     const answered = num(f.facts.answered);
     const first = findingStep(ev, a, f, 'because');
+    const zero = own ? null : stillScaledToZero(far);
+    if (zero)
+      return {
+        ...base,
+        facts: { name: a.name, finding: f.code, backend, answered },
+        since: zero.ts,
+        chain: [first, scaledStep(far, zero)],
+        headline: { code: 'app_no_server_scaled', facts: { name: a.name, backend, answered } },
+      };
     const none: Step = {
       object,
       source: 'application',
@@ -441,6 +452,23 @@ export function throughLink(
   return null;
 }
 
+/**
+ * Redis's prefix that fills its memory (1.21.0): the keys that fill it are why it is full and
+ * evicts, a whole cause and not a lead; who writes them, Redis doesn't say.
+ */
+function redisFull(name: string, a: EvApplication, f: Finding): Match['headline'] | null {
+  if (a.type !== 'redis') return null;
+  const { from, noTtl } = f.facts;
+  const prefix = f.facts.prefix ?? null;
+  const pct = f.facts.pct ?? null;
+  const evictPerMin = f.facts.evictPerMin ?? null;
+  if (f.code === 'prefix_fills_memory' && typeof from === 'number')
+    return { code: 'app_redis_filling', facts: { name, prefix, pct, from, evictPerMin } };
+  if (f.code === 'prefix_holds_memory' && typeof noTtl === 'number')
+    return { code: 'app_redis_held', facts: { name, prefix, pct, noTtl, evictPerMin } };
+  return null;
+}
+
 export const applicationFinding: Rule = {
   code: 'application_finding',
   platforms: ['kubernetes', 'server'],
@@ -454,19 +482,22 @@ export const applicationFinding: Rule = {
     if (ev.focus.kind !== 'application' && !via) return null;
     const step = findingStep(ev, a, f, null);
     const facts: Facts = { name: a.name, finding: f.code };
-    if (!via)
+    if (!via) {
+      const full = redisFull(a.name, a, f);
       return {
         code: 'application_finding',
         facts,
         since: step.since,
         chain: [step],
-        // The finding says what is wrong, not why: partial until a link explains it.
-        complete: false,
-        headline: {
+        // The finding says what is wrong, not why: partial until a link explains it. Redis's
+        // keys that fill its memory say why it evicts.
+        complete: full !== null,
+        headline: full ?? {
           code: 'app_finding',
           facts: { ...f.facts, name: a.name, finding: f.code, type: a.type },
         },
       };
+    }
     return {
       code: 'application_finding',
       facts: { ...facts, caller: via.from },

@@ -26,7 +26,7 @@ export const RULE_MEANS: Record<string, string> = {
   network_port:
     'The switch port, uplink or switch a node or server sits behind went down, drops packets or rebooted (from the network module).',
   application_finding:
-    'A monitored service it uses (or the service asked about) has an active finding (facts.finding), followed to the object the finding names when there is one.',
+    "A monitored service it uses (or the service asked about) has an active finding (facts.finding), followed to the object the finding names when there is one; Traefik answering 503 for a backend with no server up leads on to the backend's own cause, or to its scale to 0.",
   certificate_bad:
     'What it calls serves an expired certificate, or one that does not cover a name it is served for, on the port its connections fail or answer errors on (facts.cert).',
   connection_refused:

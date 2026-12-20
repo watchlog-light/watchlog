@@ -18,6 +18,9 @@
 // failures began with the scale to 0 and stopped soon after the scale up: it had no pods, which
 // is said in the past ("…was scaled to 0: nothing answered its calls until it was scaled up
 // again"), and connection_refused ("…runs, but nothing accepts connections") stays out.
+//
+// Traefik's service with no server up (application_finding) ends with the same scale step
+// when its backend has no cause of its own (1.21.0): `stillScaledToZero`, `scaledStep`.
 import { shortName } from '../checks.js';
 import type { EvMarker, EvWorkload, Evidence } from '../evidence.js';
 import { workloadObject } from '../resolve.js';
@@ -57,6 +60,31 @@ function scaledUp(ev: Evidence, zero: EvMarker): EvMarker | null {
       )
       .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))[0] ?? null
   );
+}
+
+/**
+ * Scaled to 0 and not scaled up again before the symptom: the scale marker, else null. On
+ * Kubernetes only (a server's units and containers have no replicas).
+ */
+export function stillScaledToZero(ev: Evidence): EvMarker | null {
+  if (ev.platform !== 'kubernetes') return null;
+  const zero = scaledToZero(ev);
+  if (!zero) return null;
+  const up = scaledUp(ev, zero);
+  return up && Date.parse(up.ts) < Date.parse(ev.symptomAt ?? ev.window.to) ? null : zero;
+}
+
+/** The scale to 0 as a chain's last step: from how many, and when. */
+export function scaledStep(ev: Evidence, zero: EvMarker): Step {
+  return {
+    object: changeObject(ev, zero),
+    source: 'change_marker',
+    code: 'scaled',
+    facts: { from: Number((zero.details as { from?: unknown }).from ?? 0), to: 0 },
+    at: zero.ts,
+    since: null,
+    next: null,
+  };
 }
 
 /** How long after the scale up failures may go on and still be the scale to 0's. */
@@ -125,15 +153,7 @@ function back(ev: Evidence, w: EvWorkload): Match | null {
         since: was.zero.ts,
         next: 'because',
       },
-      {
-        object: changeObject(ev, was.zero),
-        source: 'change_marker',
-        code: 'scaled',
-        facts: { from: Number((was.zero.details as { from?: unknown }).from ?? 0), to: 0 },
-        at: was.zero.ts,
-        since: null,
-        next: null,
-      },
+      scaledStep(ev, was.zero),
     ],
     complete: true,
     headline: { code: 'dependency_down_scaled_back', facts: { name, target } },
@@ -161,24 +181,7 @@ function kube(ev: Evidence): Match | null {
     since,
     next: scale || own ? 'because' : null,
   };
-  const rest: Step[] = scale
-    ? [
-        {
-          object: changeObject(ev, scale),
-          source: 'change_marker',
-          code: 'scaled',
-          facts: {
-            from: Number((scale.details as { from?: unknown }).from ?? 0),
-            to: 0,
-          },
-          at: scale.ts,
-          since: null,
-          next: null,
-        },
-      ]
-    : own
-      ? tail(own.chain, 1)
-      : [];
+  const rest: Step[] = scale ? [scaledStep(ev, scale)] : own ? tail(own.chain, 1) : [];
   return {
     code: 'dependency_down',
     facts: { name, target, platform: 'kubernetes', ready: 0, desired: w.desired ?? 0 },
