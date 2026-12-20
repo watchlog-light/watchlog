@@ -539,6 +539,14 @@ describe("Traefik's page on one scroll", () => {
     // The service's drawer starts with the same cause.
     const svc = await panels(id, 'service', `&service=${encodeURIComponent(CART)}`);
     expect(kind<{ items: { id: string }[] }>(svc, 'causes').items[0]!.id).toBe(`noServer:${CART}`);
+    // The Middlewares card counts the same 503s (about 400 in the range), not 0 (1.22.2).
+    const cards = kind<{ cards: { id: string; text: { values?: Record<string, number> } }[] }>(
+      page,
+      'summaries',
+    );
+    const mw = cards.cards.find((c) => c.id === 'middlewares')!;
+    expect(mw.text.values?.answered).toBeGreaterThan(300);
+    expect(mw.text.values?.answered).toBeLessThan(500);
   });
 
   it('is calm when every service has a server up', async () => {
