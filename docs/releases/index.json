@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.22.0",
+      "date": "2026-12-20",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "One problem for each thing",
+      "summary": "Two things failing under the same rule are two problems, each with its own cause and replay, and every count of problems agrees; Traefik's page counts the 503s it answers itself, and Process group gone stays open while the group has no process.",
+      "highlights": [
+        "**One problem for each thing**, with its own cause and replay",
+        "**Every count of problems** agrees with the sidebar",
+        "**A demo scenario** for the API answering 503"
+      ]
+    },
+    {
       "version": "1.21.0",
       "date": "2026-12-20",
       "kind": "feature",
