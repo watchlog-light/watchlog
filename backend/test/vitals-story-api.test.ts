@@ -616,10 +616,11 @@ describe('Pro: the story of one problem', { timeout: 30_000 }, () => {
       ['started', iso(50)],
       ['resolved', iso(30)],
     ]);
-    // Nothing changed before it: the probable cause says so, and Started here carries it.
+    // Resolved, nothing kept while it fired (ADR-313): Started here says so, never a cause
+    // worked out from today's data.
     expect(b.steps[0].cause).toMatchObject({
       state: 'none',
-      headline: { code: 'none_no_changes' },
+      headline: { code: 'none_not_recorded' },
     });
     expect(b.steps[1]).toEqual({
       kind: 'resolved',
@@ -627,5 +628,18 @@ describe('Pro: the story of one problem', { timeout: 30_000 }, () => {
       thing: null,
       end: { count: 1, seconds: 20 * 60, clears: false },
     });
+    // The cause kept while it fired is the one the replay tells, as the alert's page does.
+    const kept = {
+      state: 'likely',
+      headline: { code: 'crash_exit', facts: { name: 'api', exitCode: 1 } },
+      causes: [],
+    };
+    await c.db
+      .updateTable('alert_states')
+      .set({ cause_seen: JSON.stringify(kept), cause_seen_at: ago(40) })
+      .where('id', '=', a)
+      .execute();
+    const again = (await story(c, cookie, `${k.id}:alert:${a}`)).json();
+    expect(again.steps[0].cause).toEqual({ state: 'likely', headline: kept.headline });
   });
 });

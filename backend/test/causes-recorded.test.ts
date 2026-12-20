@@ -156,6 +156,45 @@ describe('CausesService.answer for an alert (ADR-313)', () => {
       expect(a.recorded).toBeUndefined();
     }
   });
+
+  it("a list asked with `kept` (Vitals' replay, the alert detail) answers as GET /causes", async () => {
+    const kept = await answerOf('kube-dependency-down');
+    const job = { cluster, subject };
+    const resolved = record({
+      state: 'resolved',
+      resolvedAt: '2026-12-20T07:20:00.000Z',
+      answer: kept,
+      at: '2026-12-20T07:12:00.000Z',
+    });
+    // Resolved: the kept answer, nothing worked out from today's data.
+    const r = service(resolved, async () => as(kept, 'none', 'none_found'));
+    const [a] = await r.s.answers(nobody, 'o1', [job], { kept: true });
+    expect(r.asked).toEqual([]);
+    expect(a?.headline).toEqual(kept.headline);
+    expect(a?.resolvedAt).toBe('2026-12-20T07:20:00.000Z');
+    // The summaries the alert detail's likelyCause comes from say the same.
+    const [l] = await r.s.likely(nobody, 'o1', [job], { kept: true });
+    expect(l?.headline).toEqual(kept.headline);
+    // Resolved with nothing kept: the line that says so.
+    const none = service(record({ state: 'resolved', resolvedAt: resolved.resolvedAt }), () => {
+      throw new Error('asked');
+    });
+    const [n] = await none.s.answers(nobody, 'o1', [job], { kept: true });
+    expect(none.asked).toEqual([]);
+    expect(n?.headline.code).toBe('none_not_recorded');
+    // Firing, its cause no longer showing: the surer kept answer, as the alert's page.
+    const firing = service(record({ answer: kept, at: '2026-12-20T07:30:00.000Z' }), async () =>
+      as(kept, 'none', 'none_found'),
+    );
+    const [f] = await firing.s.answers(nobody, 'o1', [job], { kept: true });
+    expect(firing.asked).toEqual(['live']);
+    expect(f?.headline).toEqual(kept.headline);
+    // Without `kept` (the notifications, the alert-worker keeping it): always worked out now.
+    const plain = service(resolved, async () => as(kept, 'none', 'none_found'));
+    const [p] = await plain.s.answers(nobody, 'o1', [job]);
+    expect(plain.asked).toEqual(['live']);
+    expect(p?.headline.code).toBe('none_found');
+  });
 });
 
 describe('recordCauses: the alert-worker keeps the cause while the alert fires (ADR-313)', () => {
