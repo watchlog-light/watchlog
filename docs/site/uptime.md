@@ -119,8 +119,9 @@ Service, a server's service, process group or container, or an application, in a
 clusters and fleets. While the monitor is down, WatchLog asks [probable cause](probable-cause.md)
 about that thing, again each minute, and a likely or possible cause becomes the monitor's
 **Why**: on its row in the list, on its page with the cause panel ("Why it's down"), in the alert
-message and on the incident, which keeps it after it ends. With no link, or no cause found, the
-monitor shows the check's own error.
+message and on the incident, which keeps it after it ends. A resolved alert's page shows that
+kept Why as "Cause when the monitor was down", never the monitor's state now. With no link, or no
+cause found, the monitor shows the check's own error.
 
 The add page suggests the link from the address's host, says where it found it, and picks the
 first suggestion until you pick another or remove it. Anything else can be found by name

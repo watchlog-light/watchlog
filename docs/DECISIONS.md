@@ -7789,3 +7789,54 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   first minutes (a plan's interval is its limit).
 - Consequences: measured with the real prober and a 5-minute monitor: the first result in 1.4 s
   (the page showed it at 3.5 s), and down after a 404 in 32 s. No migration, no new route.
+
+## ADR-313: A past alert keeps the cause it had while it fired
+
+- Date: 2026-12-20 · Status: accepted (the owner's brief for demo scenarios: "Never recompute a
+  resolved alert's cause from today's data"). Amends ADR-148 (the panel), ADR-279 (resolved
+  alerts) and ADR-290 (an Uptime alert's Why) for alert pages.
+- Context: GET /causes worked out a resolved alert's cause again on every visit, over the
+  alert's window but with the objects as they are now. Measured on the live demo: a RabbitMQ
+  consumer OOM-killed an hour ago read "No clear cause" once its pod was replaced, a 3-day-old
+  one "Possible", and the Server fleet's bad release lost its cause at the rollback, 10 minutes
+  before its alert resolved. The answer kept for messages (`alert_states.cause`, ADR-281) is
+  one short sentence, kept only on Cloud, the demo and licensed installs. An Uptime alert asked
+  about its monitor's Why of now, which is empty once the monitor is up. And an alert older
+  than the metrics store keeps showed empty chart boxes that read as "the object sent nothing".
+- Decision:
+  - **The alert-worker keeps the whole answer while an alert fires, on every install.** A new
+    task asks GET /causes's engine about every firing alert of a cluster or fleet: first 30 s
+    after it fired, then every 5 minutes for 6 hours, then hourly (at most 20 a run, the least
+    recently asked first). The answer replaces the kept one when it is at least as sure (likely
+    over possible over none), so a cause that stops showing while the alert still fires is never
+    lost. Three additive columns on `alert_states`: `cause_seen` (the answer), `cause_seen_at`
+    (when it was worked out), `cause_asked_at`. The first answer a message works out seeds it.
+  - **GET /causes answers a resolved alert from what was kept, and never works it out again.**
+    With nothing kept (it resolved before this release, or before the worker asked), it says so
+    in one line: "No cause was recorded while this alert was firing, and WatchLog never works one
+    out afterwards from what it sees now." A firing alert is answered from now, unless the kept
+    answer is surer: then the kept one, so the bad release keeps its cause after the rollback.
+    The answer carries `recorded: {at, firing}`; MCP's explain_alert and explain_problem read
+    GET /causes, so they answer the same way (and pass `recorded` on). No route or tool renamed.
+  - **The panel says so:** "Cause when this was firing" (or "Possible causes…", "No clear
+    cause…"), "recorded 10:12"; on a firing alert "Last recorded cause" with "Recorded at 10:12,
+    while this alert was firing. It no longer shows in what WatchLog sees now."; "No cause
+    recorded" with the one line when nothing was kept. Copy as text uses the same title.
+  - **An Uptime alert keeps its incident's Why.** The incident already kept the last Why it had
+    (ADR-290); a resolved alert's page, and a firing one whose monitor has no Why now, show it as
+    "Cause when the monitor was down" (or "Last recorded cause"), with when it was recorded.
+    GET /uptime/monitors/{id}/incidents takes `to` (unix ms) so the page finds the incidents
+    around its own time.
+  - **An alert older than the metrics store keeps says why its chart is empty.** The chart
+    reply carries `keptDays`, read from the store's own `-retentionPeriod` (its /flags page,
+    hourly; on Cloud the org's tier); when every panel is empty and the whole window is older,
+    the page shows one line: "Metrics are kept for 7 days here, and this alert is older, so
+    there is nothing left to draw." A store that doesn't say keeps the old empty line.
+- Rejected: keeping only the short sentence of ADR-281 (the panel needs the chain and the
+  checks); working a resolved alert out over its window with object history (the engine reads
+  the objects as they are; keeping history for every object is far larger than one answer per
+  alert); asking the worker every 15 s (one answer per 5 minutes is enough to follow a cause,
+  and a run asks 20 at most).
+- Consequences: the kept answer lives as long as the alert (`WATCHLOG_ALERT_RETENTION_DAYS`,
+  90 days by default), a few kilobytes each. Alerts resolved before the release show the
+  "not recorded" line. A migration adds the columns (ADR-107: nothing to do by hand).

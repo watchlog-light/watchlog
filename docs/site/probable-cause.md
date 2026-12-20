@@ -62,7 +62,18 @@ _calls_, _because_, _consumed by_, _looks up_, _after_.
   circle. None is drawn as the answer.
 - **No clear cause:** the symptom and one grey circle with how many checks ran. On a pod or
   container, "Open its logs" goes to its logs.
-- **Was likely** (a resolved alert): the same row, toned down, with when it resolved.
+- **Cause when this was firing** (a resolved alert): the cause WatchLog recorded while the
+  alert was firing, toned down, with when it was recorded and when the alert resolved. A
+  resolved alert's cause is never worked out again from what WatchLog sees now: the pod may be
+  gone, or the release rolled back. An alert that resolved before anything was recorded says
+  so in one line.
+- **Last recorded cause** (an alert still firing whose cause no longer shows, such as a bad
+  release rolled back before the alert resolved): the cause recorded while it fired, with when.
+
+While an alert fires, WatchLog asks for its cause about a minute after it fires, then every 5
+minutes for 6 hours, then hourly, and keeps the surest answer (likely over possible over none).
+This runs on every install. An alert older than the metrics WatchLog keeps says so under its
+chart, in place of empty charts.
 
 Beside a likely cause, a weaker one is listed under the chain as **Also possible**.
 
