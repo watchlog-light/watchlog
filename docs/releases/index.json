@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.20.0",
+      "date": "2026-12-20",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "Follow a problem through the live demo",
+      "summary": "The live demo lets you pick a problem and follow it in four steps, from the alert to its cause and the evidence; Server fleets raise fewer false alarms for processes that never stay and timers whose next run moves.",
+      "highlights": [
+        "**Demo scenarios** you pick and follow in four steps",
+        "**Process group gone** no longer fires for processes that never stay",
+        "**Missed its run** no longer fires when a timer's next run moves"
+      ]
+    },
+    {
       "version": "1.19.0",
       "date": "2026-12-20",
       "kind": "feature",
