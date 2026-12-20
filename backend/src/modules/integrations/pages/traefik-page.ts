@@ -1320,7 +1320,14 @@ async function cardQueries(ctx: PageContext, src: Src): Promise<CardData> {
         : none,
     src.log
       ? instant(ctx, `sum(increase(watchlog_traefik_answered_total{${src.log}}[${R}]))`)
-      : none,
+      : src.metrics
+        ? // No access lines (the demo's): its own 503s as the finding counts them, and the
+          // limits' 429s, which reach no service either. It said 0 here before 1.22.2.
+          instant(
+            ctx,
+            `(${answeredItselfExpr(s, R)}) + (sum(increase(traefik_entrypoint_requests_total{${s},${EP},code="429"}[${R}])) or vector(0))`,
+          )
+        : none,
     src.metrics ? instant(ctx, `sum(traefik_process_resident_memory_bytes{${s}})`) : none,
     src.metrics
       ? instant(ctx, `sum(increase(traefik_process_cpu_seconds_total{${s}}[${W}]) / ${WS})`)
@@ -1359,7 +1366,7 @@ async function cardQueries(ctx: PageContext, src: Src): Promise<CardData> {
     certsSoon: certs.filter((c) => (v([c]) ?? 0) - now < 14 * DAY).length,
     limited: Math.round(v(limited) ?? 0),
     retries: Math.round(v(retries) ?? 0),
-    answered: Math.round(v(answered) ?? 0),
+    answered: Math.max(0, Math.round(v(answered) ?? 0)),
     memory: v(mem),
     cpu: v(cpu),
     started: v(started),
