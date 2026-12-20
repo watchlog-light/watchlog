@@ -683,7 +683,7 @@ function placeTip(e: Event, id: string) {
           </h2>
           <RouterLink
             :to="{ name: 'what-changed' }"
-            class="inline-flex items-center gap-1 text-13 text-info-text hover:underline"
+            class="inline-flex items-center gap-1 text-13 text-info-text hover:underline max-lg:min-h-11"
             data-testid="ac-changes-link"
             >{{ $t('allClusters.board.changes.link', { n: data.whatChanged.total }) }}
             <ArrowRight class="size-3.5" aria-hidden="true"

@@ -18,7 +18,7 @@ const start = computed(() =>
     class="flex items-center gap-3 border-b border-border px-4 py-3 sm:gap-3.5 sm:px-7 sm:py-4"
     data-testid="guide-bar"
   >
-    <RouterLink :to="{ name: 'scenarios' }" class="flex items-center gap-2.5">
+    <RouterLink :to="{ name: 'scenarios' }" class="flex items-center gap-2.5 max-lg:min-h-11">
       <img :src="logoUrl" alt="" class="size-7 shrink-0" />
       <span class="text-16 font-bold tracking-tight text-text">{{ $t('app.name') }}</span>
     </RouterLink>
@@ -30,7 +30,7 @@ const start = computed(() =>
       :href="start"
       target="_blank"
       rel="noopener"
-      class="ml-auto inline-flex min-h-10 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+      class="ml-auto inline-flex min-h-10 items-center rounded-control max-lg:min-h-11 bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
       data-testid="guide-start"
       >{{ $t('guide.bar.start') }}</a
     >
