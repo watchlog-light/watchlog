@@ -7840,3 +7840,70 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the kept answer lives as long as the alert (`WATCHLOG_ALERT_RETENTION_DAYS`,
   90 days by default), a few kilobytes each. Alerts resolved before the release show the
   "not recorded" line. A migration adds the columns (ADR-107: nothing to do by hand).
+
+## ADR-314: The demo's scenarios: pick what you want to see and follow it
+
+- Date: 2026-12-20 · Status: accepted (the owner's brief and designs for demo scenarios,
+  `design/demo-scenarios/` in the notes). Does not bring back ADR-246's tour, which ADR-271
+  removed; it differs from it as below.
+- Context: the demo's first page explains itself (ADR-271, ADR-272), but a visitor who came to
+  see one thing (a crashing workload, a lock, a bad release on a server) has to find it among
+  everything the demo breaks. The tour that ADR-271 removed told one fixed story over the pages,
+  by script, and counted each of its moments through its own routes. Its spotlight could point
+  at a region that had nothing in it at that moment.
+- Decision:
+  - **Four scenarios, each a fault the demo makes on purpose**, found by its alert's rule key and
+    labels: `rabbitmq-queue` (payments-worker OOM-killed, queue orders.payments),
+    `postgres-lock` (stock-sync holds a lock), `crashing-workload` (legacy-importer) and
+    `server-release` (orders.service on demo-server). Each runs on its newest occurrence, the
+    firing one first, else the last resolved within 7 days: 1 the alert, 2 the cause WatchLog
+    named (the alert page's panel, so a resolved one's is the cause kept while it fired,
+    ADR-313), 3 the evidence on its own page (the consumer pod's termination, PostgreSQL's "Why
+    it is slow", the crashing pod's exit and logs, Vitals' replay), 4 a last page.
+  - **One read route, no write route.** `GET /demo/scenarios` (sessions, demo mode only, 404
+    elsewhere) answers each scenario's newest occurrence, or null; it reads the visitor's org
+    only. Progress lives in the address (`?scenario=&step=`) and in sessionStorage; nothing is
+    counted or stored on the server. Entry points: `/demo` (the picker), `/demo?scenario=<id>`,
+    `/demo?redirect=` as before, `/demo?tour=servers` (old links) to `server-release`, and
+    "Scenarios" in the demo's top bar on every page.
+  - **The picker** shows only scenarios that happened in the last 7 days: "Happening now" or
+    "Last time: 12 min ago", "4 steps · about a minute". "Just let me look around" opens Vitals.
+  - **Following one:** a panel at the right (a bottom sheet under 1280 px) with the four steps,
+    the step's words, Back/Next, "All scenarios" and "Leave the scenario and look around". The
+    region the step names gets a green frame, "Step n · Look here"; the rest of the page is
+    dimmed and stays usable. **A step never points at an empty area:** it waits while the page
+    shows it is loading (skeletons, `aria-busy`), and when the region isn't there it says so in
+    one line and offers Next (the lock already released, a cause not recorded). The PostgreSQL
+    step asks again whether the lock is still held before it points at the holder.
+  - **The last page** sums up the path ("Alert · 16:25 → Cause named → Evidence"), and links
+    to the Cloud sign-up with `utm_source=demo` and `page=<demo>/scenarios/<id>` (ADR-311's Paths
+    shows which scenario a sign-up came from), to self-hosting, to the other scenarios and back to
+    the demo. A Server fleet's scenario says "servers" and "one install command" (ADR-124).
+  - **Demo mode only.** The guide is a lazy chunk (`web/src/guide/`) with its own words, loaded
+    only when the session is a demo's; its routes send everyone else home. A normal install's
+    bundle carries none of it.
+- What makes it differ from the tour: it follows what the demo really shows now, never a script;
+  a visitor chooses the story; each step is a real page, with its address; nothing is counted
+  per step (the sign-up's `page` is the only trace); and a step with nothing to show says so
+  instead of framing an empty box.
+- Rejected: a step's own copy of the data (the page is the evidence); faking an occurrence when
+  none happened in 7 days (the card is hidden instead); a route per step to count them (a write
+  route in demo mode, which ADR-122 keeps read-only).
+- Consequences: a scenario the demo stops making disappears from the picker after 7 days. New
+  scenarios need a matcher in `backend/src/modules/demo/scenarios.ts`, a definition in
+  `web/src/guide/scenarios.ts` and their words; the demo kit must keep making the fault.
+
+## ADR-315: Vitals' replay and the alert detail tell a past alert's kept cause
+
+- Date: 2026-12-20 · Status: accepted (amends ADR-310 and ADR-148 as ADR-313 did for the
+  alert's page)
+- Context: ADR-313 made GET /causes answer a resolved alert from the cause kept while it fired.
+  Vitals' replay ("Started here") and GET /alerts/{id}'s `likelyCause` asked the list path,
+  which still worked the cause out from today's data: during the demo's server release, the
+  replay read "No rule explains what happens to orders.service" a minute after the rollback,
+  while the alert's page showed the cause kept while it fired.
+- Decision: the list path takes `kept`, which answers an alert exactly as GET /causes does
+  (resolved: the kept answer or the "not recorded" line, never worked out again; firing: the
+  kept answer when it was surer). The replay and the alert detail ask with it. The
+  notifications and the alert-worker keep asking for the answer of now, which is what they keep.
+- Consequences: a replay of a problem that resolved before 1.19.0 says no cause was recorded.

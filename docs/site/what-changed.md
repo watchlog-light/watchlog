@@ -127,8 +127,8 @@ learned on Free, and the date on it is when What changed would be ready if you u
 starts, so its page lists changes right away. It also has a scenario of its own for What
 changed: every 2 hours, at 50 minutes past every odd hour UTC (01:50, 03:50, … 23:50), `search`'s
 response time drifts from about 10 ms to a second over 20 minutes and back, on the demo cluster
-and on its Server fleet. [Open the live demo](https://demo.watchlog.io/demo) and choose **What
-changed** with the **Last 6 hours** window.
+and on its Server fleet. [Open What changed on the live demo](https://demo.watchlog.io/demo?redirect=/what-changed)
+and choose the **Last 6 hours** window.
 
 ## The What changed page
 
