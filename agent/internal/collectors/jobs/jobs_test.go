@@ -131,6 +131,40 @@ func TestARandomDelayOrACatchUpIsNotLate(t *testing.T) {
 	}
 }
 
+// systemd moved the next run before its time (a new random delay), and the run came earlier:
+// the old time is owed nothing. Measured on apt-daily-upgrade: next 06:40:26, then 06:28:37,
+// a run at 06:28:37 and next 06:54:45 the day after; it read "missed" for a day (1.19.1).
+func TestANextMovedBeforeItsTimeIsNotOwed(t *testing.T) {
+	tr := &Tracker{Boot: at(0, 0)}
+	yesterday := ok(at(0, 0).Add(-24*time.Hour), 30)
+	old := at(6, 40).Add(26 * time.Second)
+	early := at(6, 28).Add(37 * time.Second)
+	tomorrow := at(30, 54).Add(45 * time.Second)
+	tr.Update("timer", []Observation{timerObs(old, yesterday)}, at(6, 20))
+	tr.Update("timer", []Observation{timerObs(early, yesterday)}, at(6, 25))
+	tr.Update("timer", []Observation{timerObs(tomorrow, yesterday, ok(early, 30))}, at(6, 29))
+	tr.Update("timer", []Observation{timerObs(tomorrow, yesterday, ok(early, 30))}, at(6, 45))
+	if j := one(t, tr); j.State == Missed || j.MissedRuns != 0 {
+		t.Fatalf("not missed: %+v", j)
+	}
+	// Seen in one read: from 06:40:26 straight to tomorrow, the run between two reads.
+	tr2 := &Tracker{Boot: at(0, 0)}
+	tr2.Update("timer", []Observation{timerObs(old, yesterday)}, at(6, 20))
+	tr2.Update("timer", []Observation{timerObs(tomorrow, yesterday, ok(early, 30))}, at(6, 30))
+	tr2.Update("timer", []Observation{timerObs(tomorrow, yesterday, ok(early, 30))}, at(6, 50))
+	if j := one(t, tr2); j.State == Missed || j.MissedRuns != 0 {
+		t.Fatalf("not missed, one read: %+v", j)
+	}
+	// A timer stopped before its next run still owes it, once its time has passed.
+	tr3 := &Tracker{Boot: at(0, 0)}
+	tr3.Update("timer", []Observation{timerObs(old, yesterday)}, at(6, 20))
+	tr3.Update("timer", []Observation{timerObs(time.Time{}, yesterday)}, at(6, 25))
+	tr3.Update("timer", []Observation{timerObs(time.Time{}, yesterday)}, at(6, 45))
+	if j := one(t, tr3); j.State != Missed || j.MissedRuns != 1 || j.MissedAt != old.Unix() {
+		t.Fatalf("a stopped timer owes its next run: %+v", j)
+	}
+}
+
 func TestSlowRunningAndFrequent(t *testing.T) {
 	tr := &Tracker{}
 	var runs []Run

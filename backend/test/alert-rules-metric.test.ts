@@ -657,6 +657,40 @@ describe('server rules (ADR-208): trigger and resolve', () => {
       ['firing', 'group:app-1/mailer'],
     ]);
   });
+
+  it('server.process.gone: never for processes replaced all the time, or a PHP-FPM pool (1.19.1)', async () => {
+    await setup('server.process.gone', 'server');
+    const active = (u: string) =>
+      write(
+        'watchlog_service_state',
+        { host: 'app-1', unit: u, state: 'active', sub: 'running' },
+        () => 1,
+      );
+    // A load loop's `sleep 1`: one at a time, a new one at every read, none while curl waits.
+    const loop = { host: 'app-1', unit: 'load.service', group: 'sleep', by: 'exe' };
+    await write('watchlog_process_group_instances', loop, (t) => (t < A + 20 * MIN ? 1 : 0));
+    await write('watchlog_process_group_starts_total', loop, (t) =>
+      Math.floor((Math.min(t, A + 20 * MIN) - A) / 15_000),
+    );
+    await active('load.service');
+    // PHP-FPM's status pool: a worker only while a status request runs.
+    const pool = {
+      host: 'app-1',
+      unit: 'php-fpm.service',
+      group: 'pool www_status',
+      by: 'php-fpm',
+    };
+    await write('watchlog_process_group_instances', pool, (t) => (t < A + 20 * MIN ? 1 : 0));
+    await active('php-fpm.service');
+    // A worker that ran the whole time and died: still gone.
+    const mailer = { host: 'app-1', unit: 'load.service', group: 'mailer', by: 'exe' };
+    await write('watchlog_process_group_instances', mailer, (t) => (t < A + 20 * MIN ? 1 : 0));
+    await write('watchlog_process_group_starts_total', mailer, () => 1);
+    await evaluate(21, 23);
+    expect((await alerts()).map((a) => [a.state, a.fingerprint])).toEqual([
+      ['firing', 'group:app-1/mailer'],
+    ]);
+  });
 });
 
 // ADR-270: CPU throttling resolves below 12 %, about half its 25 % threshold, so throttling that
