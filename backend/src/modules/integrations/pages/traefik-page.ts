@@ -17,7 +17,12 @@ import { lastPoint, rate, sumPoints } from './nginx-page.js';
 import { zoomed } from './one-page.js';
 import { ago } from './owners.js';
 import { instant, one, range, windowOf } from './query.js';
-import { traefikExtra, traefikServices, type TraefikService } from './traefik.js';
+import {
+  answeredItselfExpr,
+  traefikExtra,
+  traefikServices,
+  type TraefikService,
+} from './traefik.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   CausesPanel,
@@ -278,7 +283,7 @@ export function withRouterServices(rows: QuerySeries[], svcOf: Map<string, strin
 
 /** Every service: the flow's numbers, its servers (metrics) and its backend. */
 export async function servicesOf(ctx: PageContext, src: Src, flow: Flow): Promise<Svc[]> {
-  const [meta, p95s, answered] = await Promise.all([
+  const [meta, p95s, answered, itself] = await Promise.all([
     src.metrics ? traefikServices(ctx) : Promise.resolve([] as TraefikService[]),
     src.log
       ? instant(
@@ -296,7 +301,17 @@ export async function servicesOf(ctx: PageContext, src: Src, flow: Flow): Promis
           )
         : Promise.resolve([] as QuerySeries[]),
     answeredOf(ctx, src),
+    // Without router labels (Traefik's default) its own 503s are counted on no service: the
+    // entrypoints' 503s less the services', as the no_server_up finding reads them.
+    !src.log && src.metrics
+      ? instant(ctx, `(${answeredItselfExpr(src.s, W)}) / ${WS}`)
+      : Promise.resolve([] as QuerySeries[]),
   ]);
+  if (!answered.size) {
+    // Each service with no server up answers them (the finding says the same number for each).
+    const n = Math.max(0, v(itself) ?? 0);
+    if (n >= 0.05) for (const m of meta) if (m.down) answered.set(m.name, n);
+  }
   const p95Of = new Map(
     p95s.map((r) => [r.labels.upstream ?? r.labels.traefik_service ?? '', v([r])]),
   );
@@ -1097,7 +1112,7 @@ export async function failuresOf(
   }
   if (!src.metrics) return [];
   const s = src.s;
-  const [rt, rtR, sv, svR] = await Promise.all([
+  const [rt, rtR, sv, svR, ep, epR] = await Promise.all([
     instant(
       ctx,
       `sum by (traefik_service) (increase(traefik_router_requests_total{${s},code="503"}[${R}]))`,
@@ -1114,6 +1129,8 @@ export async function failuresOf(
       ctx,
       `sum by (traefik_service, code) (increase(traefik_service_requests_total{${s},code=~"5.."}[${w.step}s]))`,
     ),
+    instant(ctx, answeredItselfExpr(s, R)),
+    range(ctx, answeredItselfExpr(s, `${w.step}s`)),
   ]);
   const out: Fail[] = [];
   const svc503 = new Map(
@@ -1133,6 +1150,20 @@ export async function failuresOf(
         phrase:
           'traefik_router_requests_total{code="503"} − traefik_service_requests_total{code="503"}',
       });
+  }
+  // No router labels (Traefik's default): its own 503s from its entrypoints, the service with no
+  // server up's when one is down, else Traefik's own row (1.22.0; before, none were counted).
+  const itself = v(ep) ?? 0;
+  if (!rt.length && itself >= 0.5) {
+    const down = (await traefikServices(ctx)).filter((x) => x.down);
+    out.push({
+      kind: 'noServer',
+      service: down.length === 1 ? down[0]!.name : '-',
+      count: itself,
+      points: (epR[0]?.points ?? []).map(([t, y]) => [t, y === null ? null : Math.max(0, y)]),
+      phrase:
+        'traefik_entrypoint_requests_total{code="503"} − traefik_service_requests_total{code="503"}',
+    });
   }
   for (const r of sv) {
     const name = r.labels.traefik_service ?? '-';

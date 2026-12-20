@@ -156,12 +156,18 @@ export function urlHost(url: string): string | null {
 }
 
 /** Requests Traefik answered itself (503 on an entrypoint, none on a service), per second. */
-async function answered(ctx: PageContext, w = '5m'): Promise<number> {
-  const s = one(ctx.row.id);
-  const rows = await instant(
-    ctx,
-    `(sum(rate(traefik_entrypoint_requests_total{${s},code="503"}[${w}])) or vector(0)) - (sum(rate(traefik_service_requests_total{${s},code="503"}[${w}])) or vector(0))`,
-  );
+/**
+ * Requests Traefik answered itself with a 503 over `w` (no server up): its entrypoints' 503s less
+ * its services'. Its metrics count a 503 it answers itself on the entrypoint (and on the router,
+ * only with router labels, off by default), never on the service. The finding and the page read
+ * this one expression (1.22.0), so their numbers agree for the same window.
+ */
+export const answeredItselfExpr = (s: string, w: string) =>
+  `(sum(increase(traefik_entrypoint_requests_total{${s},code="503"}[${w}])) or vector(0)) - (sum(increase(traefik_service_requests_total{${s},code="503"}[${w}])) or vector(0))`;
+
+/** The same, a second, over the last 5 minutes (the page's window, W). */
+async function answered(ctx: PageContext): Promise<number> {
+  const rows = await instant(ctx, `(${answeredItselfExpr(one(ctx.row.id), '5m')}) / 300`);
   return Math.max(0, val(rows) ?? 0);
 }
 
