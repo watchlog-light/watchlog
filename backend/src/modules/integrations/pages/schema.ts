@@ -118,6 +118,18 @@ export const PanelSchema = Type.Union([
     cause: Type.Optional(Type.Array(Text)),
     target: Type.Optional(Type.String()),
     open: Type.Optional(Link),
+    last: Type.Optional(
+      Type.Object(
+        {
+          alert: Type.String({ description: "The alert's id" }),
+          headline: Nullable(Type.Object({ code: Type.String(), facts: Facts })),
+          name: Type.String({ description: "Its rule's name" }),
+          endedAt: Type.Number({ description: 'When it resolved, unix seconds' }),
+          for: Type.Number({ description: 'How long it fired, seconds' }),
+        },
+        { description: 'The newest resolved alert of this Application, on the healthy line' },
+      ),
+    ),
     numbers: Type.Array(
       Type.Object({
         id: Type.String(),

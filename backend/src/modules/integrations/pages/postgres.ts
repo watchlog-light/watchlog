@@ -6,6 +6,7 @@
 // filesystem that holds Docker's data on Docker.
 import { escapeLabelValue } from '../../query/catalog.js';
 import { genericPage } from './generic.js';
+import { ms as usualMs } from './db-page.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
@@ -31,6 +32,9 @@ import {
   statementStats,
   transactionsOf,
   longestIsBlocked,
+  LONG_QUERY,
+  meanFar,
+  meanQuery,
   treeSessions,
   waitsOver,
 } from './db-deep.js';
@@ -45,7 +49,6 @@ const RATE = '2m';
  */
 const connsOf = (s: string) =>
   `(sum(watchlog_postgres_backends{${s}, db=""}) or 0 * max(watchlog_postgres_setting{${s}, name="max_connections"}))`;
-const LONG_QUERY = 300;
 const LAG_LINE = 30;
 
 interface Statement {
@@ -297,14 +300,43 @@ function meanBuckets(list: Statement[]) {
 async function queries(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const ops = ['fetched', 'inserted', 'updated', 'deleted'] as const;
-  const [rows, temp] = await Promise.all([
+  const [rows, temp, stats] = await Promise.all([
     Promise.all(
       ops.map((o) => range(ctx, `sum(rate(watchlog_postgres_tup_${o}_total{${s}}[${RATE}]))`)),
     ),
     range(ctx, `sum(rate(watchlog_postgres_temp_bytes_total{${s}}[${RATE}]))`),
+    statementStats(ctx, PG),
   ]);
   const list = extra(ctx).statements ?? [];
+  // The mean query, which "Right now" gave up for the longest running one (1.24.0, ADR-325):
+  // kept here with what it counts.
+  const { mean, usual } = meanQuery(stats);
   return [
+    {
+      id: 'mean',
+      title: `${P}.meanTitle`,
+      kind: 'stat',
+      span: 2,
+      state: mean === null ? 'empty' : 'ok',
+      note: { key: `${P}.meanNote` },
+      tiles: [
+        {
+          id: 'mean',
+          labelKey: `${P}.mean`,
+          value: mean,
+          unit: 'seconds',
+          ...(usual !== null
+            ? {
+                sub: {
+                  key: 'integrations.postgres.page.n.usually',
+                  values: { usual: usualMs(usual) },
+                },
+              }
+            : {}),
+          ...(meanFar(mean, usual) ? { severity: 'warning' as Severity } : {}),
+        },
+      ],
+    },
     await deep.statementsPanel(ctx),
     {
       id: 'rows',

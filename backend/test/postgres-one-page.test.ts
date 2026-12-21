@@ -4,6 +4,7 @@
 // pairs), then the whole page from series and the collector's status: a lock held by an idle
 // transaction on Kubernetes (the hero, the causes and the drawers name the same holder with the
 // same numbers), the same database on a server, and a calm one.
+import { sql } from 'kysely';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
@@ -22,6 +23,7 @@ import {
   verbOf,
   worstFirst,
 } from '../src/modules/integrations/pages/db-page.js';
+import { longestNumber } from '../src/modules/integrations/pages/postgres-page.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -704,6 +706,15 @@ describe('the PostgreSQL page on one scroll', () => {
     const blocked = hero.numbers.find((n) => n.id === 'blocked')!.value;
     expect(blocked).toBe(8);
     expect(hero.numbers.find((n) => n.id === 'connections')).toMatchObject({ value: 21, of: 100 });
+    // The longest running query is the longest wait (6 minutes), red as the lock alert is; the
+    // numbers that look fine stay white.
+    const sev = Object.fromEntries(
+      (hero.numbers as { id: string; severity?: string }[]).map((n) => [n.id, n.severity ?? '']),
+    );
+    expect(sev).toEqual({ tps: '', longest: 'critical', blocked: 'critical', connections: '' });
+    expect(hero.numbers.find((n) => n.id === 'longest')!.value).toBeGreaterThanOrEqual(330);
+    // No last problem on a broken page.
+    expect((hero as { last?: unknown }).last).toBeUndefined();
 
     // Why it is slow: the lock first, the same holder and the same count, opening the tree.
     const causes = kind(page, 'causes') as unknown as {
@@ -948,10 +959,20 @@ describe('the PostgreSQL page on one scroll', () => {
     const now = await tps(fresh.id);
     expect(now.value).toBeCloseTo(200, -1);
     expect(now.sub).toBeUndefined();
-    const mean = (kind(await panels(fresh.id, 'tab=page'), 'hero') as unknown as Hero).numbers.find(
-      (n) => n.id === 'mean',
-    )!;
-    expect(mean.sub).toBeUndefined();
+    const longest = (
+      kind(await panels(fresh.id, 'tab=page'), 'hero') as unknown as Hero
+    ).numbers.find((n) => n.id === 'longest')!;
+    expect(longest.sub).toBeUndefined();
+    // The mean query stays on the Queries view, without a usual over 20 minutes either.
+    const mean = (await panels(fresh.id, 'tab=queries')).find(
+      (p) => p.id === 'mean',
+    ) as unknown as {
+      kind: string;
+      tiles: { id: string; value: number; sub?: unknown }[];
+    };
+    expect(mean.kind).toBe('stat');
+    expect(mean.tiles[0]!.value).toBeCloseTo(0.001, 4);
+    expect(mean.tiles[0]!.sub).toBeUndefined();
   });
 
   it('is calm when nothing waits: everything answers, the same four numbers, no red', async () => {
@@ -995,11 +1016,218 @@ describe('the PostgreSQL page on one scroll', () => {
       rightNow: Record<string, { severity: string; sentence: { key: string } }>;
     };
     expect(list.rightNow[id]).toEqual({ severity: 'ok', sentence: hero.sentence });
-    expect(hero.numbers.map((n) => n.id)).toEqual(['tps', 'mean', 'blocked', 'connections']);
+    expect(hero.numbers.map((n) => n.id)).toEqual(['tps', 'longest', 'blocked', 'connections']);
     expect(hero.numbers.some((n) => n.severity === 'critical')).toBe(false);
     const causes = kind(page, 'causes') as unknown as { items: { severity: string }[] };
     expect(causes.items.some((x) => x.severity === 'critical')).toBe(false);
     const cards = kind(page, 'summaries') as unknown as { cards: { severity?: string }[] };
     expect(cards.cards.some((c) => c.severity === 'critical')).toBe(false);
+  });
+});
+
+describe('the longest running query, coloured by its own value', () => {
+  // [now, usual, lock waits] → colour: a small number is never red, a long one never white.
+  const cases: [
+    number | null,
+    number | null,
+    { waiting: number; longest: number } | null,
+    string,
+  ][] = [
+    [0.004, 0.003, null, ''],
+    [2, 0.003, null, ''],
+    [45, 0.003, null, 'warning'],
+    [45, 20, null, ''],
+    [400, 300, null, 'warning'],
+    [5, 0.003, { waiting: 3, longest: 5 }, ''],
+    [0.01, 0.003, { waiting: 3, longest: 12 }, 'warning'],
+    [0.01, 0.003, { waiting: 2, longest: 70 }, 'critical'],
+    [null, null, null, ''],
+  ];
+  it.each(cases)('%s s now, usually %s, waits %o: %s', (now, usual, lock, colour) => {
+    const n = longestNumber(now, usual, lock);
+    expect(n.severity ?? '').toBe(colour);
+    // A wait counts: the number is at least the longest wait.
+    if (lock) expect(n.value).toBeGreaterThanOrEqual(lock.longest);
+    if (n.severity === 'critical') expect(n.value).toBeGreaterThan(60);
+    if (n.severity === 'warning') expect(n.value).toBeGreaterThanOrEqual(10);
+    if (n.value !== null && n.value > 300) expect(n.severity).toBeTruthy();
+  });
+});
+
+/** The org of a cluster. */
+const orgOf = async (clusterId: string) =>
+  (
+    await ctx.db
+      .selectFrom('clusters')
+      .select('org_id')
+      .where('id', '=', clusterId)
+      .executeTakeFirstOrThrow()
+  ).org_id;
+
+/** One alert episode of a default rule of the service, fired and resolved minutes ago. */
+async function episode(
+  clusterId: string,
+  serviceId: string,
+  defaultKey: string,
+  firedAgo: number,
+  resolvedAgo: number | null,
+  cause: object | null = null,
+) {
+  const rule = await ctx.db
+    .selectFrom('alert_rules')
+    .select('id')
+    .where('default_key', '=', defaultKey)
+    .where(sql<boolean>`scope->>'service' = ${serviceId}`)
+    .executeTakeFirstOrThrow();
+  const id = newId();
+  await ctx.db
+    .insertInto('alert_states')
+    .values({
+      id,
+      org_id: await orgOf(clusterId),
+      rule_id: rule.id,
+      cluster_id: clusterId,
+      fingerprint: `fp-${id}`,
+      state: resolvedAgo === null ? 'firing' : 'resolved',
+      severity: 'warning',
+      labels: JSON.stringify({ service: serviceId, service_type: 'postgres', member: 'pg-0' }),
+      details: '{}',
+      started_at: new Date(NOW - firedAgo * MIN),
+      fired_at: new Date(NOW - firedAgo * MIN),
+      resolved_at: resolvedAgo === null ? null : new Date(NOW - resolvedAgo * MIN),
+      cause: cause ? JSON.stringify(cause) : null,
+    })
+    .execute();
+  return id;
+}
+
+async function calmApp(kind: 'kubernetes' | 'server', name: string) {
+  const c = await cluster(name, kind);
+  const target =
+    kind === 'kubernetes'
+      ? {
+          kind: 'workload',
+          namespace: 'shop',
+          workload_kind: 'StatefulSet',
+          workload: 'pg',
+          port: 5432,
+        }
+      : {
+          kind: 'native',
+          host: 'db-01',
+          source: 'service',
+          workload: 'postgresql.service',
+          port: 5432,
+        };
+  const id = (
+    await api('POST', '/applications', { clusterId: c.id, type: 'postgres', target })
+  ).json().application.id as string;
+  await status(c.token, kind === 'kubernetes' ? '' : 'db-01', [
+    {
+      id,
+      state: 'ok',
+      service_version: '16.4',
+      members: [{ name: 'pg-0', up: true }],
+      extra: extra(false, '10.0.0.9'),
+    },
+  ]);
+  return { id, c: c.id };
+}
+
+type HeroOf = {
+  severity: string;
+  last?: { alert: string; headline: unknown; name: string; endedAt: number; for: number };
+  numbers: {
+    id: string;
+    value: number | null;
+    severity?: string;
+    sub?: { values: { usual: string } };
+  }[];
+};
+
+describe('what the longest running query usually is', () => {
+  it('leaves out the minutes a lock alert fired, and those its condition held with no alert', async () => {
+    const { id, c } = await calmApp('kubernetes', 'usual-locks');
+    const svc = { service: id, service_type: 'postgres', member: 'pg-0' };
+    // Four locks in the 6 hours before the last 15 minutes (ago, in minutes): the first only in
+    // the metrics (a wait over a minute, the alert's own condition, with no episode), the other
+    // three only as the lock alert's episodes. 600 s queries then, 50 ms otherwise.
+    const byCondition: [number, number] = [20, 60];
+    const byAlert: [number, number][] = [
+      [70, 140],
+      [150, 220],
+      [230, 290],
+    ];
+    const inside = (ago: number, [a, z]: [number, number]) => ago >= a * MIN && ago < z * MIN;
+    await write(
+      c,
+      'watchlog_postgres_backend_max_seconds',
+      { ...svc, state: 'active', wait: '', kind: 'active' },
+      (ago) => (inside(ago, byCondition) || byAlert.some((p) => inside(ago, p)) ? 600 : 0.05),
+    );
+    await write(c, 'watchlog_postgres_longest_block_seconds', svc, (ago) =>
+      inside(ago, byCondition) ? 600 : 0,
+    );
+    await write(c, 'watchlog_postgres_backends', { ...svc, db: '', state: 'active' }, () => 2);
+    await write(c, 'watchlog_postgres_setting', { ...svc, name: 'max_connections' }, () => 100);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    const longest = async () =>
+      (kind(await panels(id, 'tab=page'), 'hero') as unknown as HeroOf).numbers.find(
+        (n) => n.id === 'longest',
+      )!;
+    // Without the episodes, three of the locks pass for usual: 200 of the 320 minutes left.
+    const before = await longest();
+    expect(before.sub?.values.usual).toBe('10 min');
+    // Each episode fired a minute into its lock (the wait passed a minute) and resolved at its end.
+    for (const [a, z] of byAlert) await episode(c, id, 'postgres_blocking', z - 1, a);
+    const after = await longest();
+    expect(after.value).toBeCloseTo(0.05, 3);
+    expect(after.sub?.values.usual).toBe('50 ms');
+    expect(after.severity).toBeUndefined();
+  });
+});
+
+describe("the healthy line's last problem", () => {
+  const headline = {
+    code: 'app_lock_held',
+    facts: { name: 'shop/pg', table: 'stock', holder: 'shop/stock-sync', held: '6 min' },
+  };
+  const cause = { state: 'likely', ms: 90, likely: { code: 'application_finding', headline } };
+
+  for (const platform of ['kubernetes', 'server'] as const)
+    it(`is the newest resolved alert, with its stored headline (${platform})`, async () => {
+      const { id, c } = await calmApp(platform, `last-${platform}`);
+      await story(c, id, false);
+      const page = async (q = '') =>
+        kind(await panels(id, `tab=page${q}`), 'hero') as unknown as HeroOf;
+      // None kept: nothing extra.
+      expect((await page()).last).toBeUndefined();
+      await episode(c, id, 'postgres_long_query', 300, 280);
+      const newest = await episode(c, id, 'postgres_blocking', 50, 30, cause);
+      // Still firing: not a last problem.
+      await episode(c, id, 'postgres_connections_high', 10, null);
+      const hero = await page();
+      expect(hero.severity).toBe('ok');
+      expect(hero.last).toEqual({
+        alert: newest,
+        headline,
+        name: 'PostgreSQL session blocked over 1 minute',
+        endedAt: Math.floor(NOW / 1000) - 30 * 60,
+        for: 20 * 60,
+      });
+      // A dragged window is not "right now".
+      const now = Math.floor(NOW / 1000);
+      expect((await page(`&from=${now - 40 * 60}&to=${now - 20 * 60}`)).last).toBeUndefined();
+    });
+
+  it('names the rule when no cause was stored', async () => {
+    const { id, c } = await calmApp('kubernetes', 'last-no-cause');
+    await story(c, id, false);
+    await episode(c, id, 'postgres_long_query', 90, 60);
+    const hero = kind(await panels(id, 'tab=page'), 'hero') as unknown as HeroOf;
+    expect(hero.last).toMatchObject({
+      headline: null,
+      name: 'PostgreSQL query running over 5 minutes',
+    });
   });
 });

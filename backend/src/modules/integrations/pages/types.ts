@@ -393,6 +393,21 @@ export interface HeroPanel extends Base {
   target?: string;
   /** The workload behind the cause ("Open checkout-api"). */
   open?: Link;
+  /**
+   * On the healthy line (1.24.0, ADR-325): the newest resolved alert of this Application, "Last
+   * problem: <its headline>, 2 h ago, for 20 min", linking to the alert. None kept: absent.
+   */
+  last?: {
+    /** The alert's id, for its page. */
+    alert: string;
+    /** The headline its cause was stored with (causes.headline.<code>), or null: `name` then. */
+    headline: { code: string; facts: Record<string, string | number | null> } | null;
+    /** Its rule's name. */
+    name: string;
+    /** When it resolved (unix seconds) and how long it fired (seconds). */
+    endedAt: number;
+    for: number;
+  };
   numbers: {
     id: string;
     labelKey: string;

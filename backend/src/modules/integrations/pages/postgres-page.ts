@@ -7,6 +7,7 @@
 // drawers. Every number shown twice is read once here (db-page.ts says how).
 import { anyOf } from '../../query/catalog.js';
 import {
+  LONG_QUERY,
   PG,
   clientOf,
   longTxn,
@@ -57,6 +58,7 @@ import * as deep from './postgres-deep.js';
 import type { Owner } from './owners.js';
 import { bytes } from './owners.js';
 import { zoomed } from './one-page.js';
+import { appAlerts } from './last-problem.js';
 import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
 import type {
   CausePanel,
@@ -165,9 +167,130 @@ export interface PgData {
   max: number | null;
   blocked: number;
   longestBlock: number;
+  /** The oldest active query's age now (seconds), lock waits included; null without data. */
+  longestQuery: number | null;
+  /** What it usually is: outside the lock alert's periods (longestUsualOf). */
+  longestUsual: number | null;
   tps: number | null;
   tpsUsual: number | null;
   lockedTable: string | null;
+}
+
+/** The lock alert (the default rule postgres_blocking, ADR-245): a wait over a minute. */
+const LOCK_ALERT_METRIC = 'postgres.blocked.longest';
+const LOCK_ALERT_AT = 60;
+
+/**
+ * When this database's lock alert was firing (unix seconds), within a window: each episode from
+ * 90 s before it fired (its wait had to pass a minute first) to a minute after it resolved (the
+ * writes it held up finish then). Its rules are this database's alerts (appAlerts).
+ */
+export async function lockAlertPeriods(
+  ctx: PageContext,
+  from: number,
+  to: number,
+): Promise<[number, number][]> {
+  const rows = await ctx.db
+    .selectFrom('alert_states as s')
+    .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
+    .select(['s.fired_at', 's.resolved_at'])
+    .where('s.cluster_id', '=', ctx.row.cluster_id)
+    .where('r.metric', '=', LOCK_ALERT_METRIC)
+    .where(appAlerts(ctx))
+    .where('s.fired_at', 'is not', null)
+    .where('s.fired_at', '<', new Date(to * 1000))
+    .where((eb) =>
+      eb.or([eb('s.resolved_at', 'is', null), eb('s.resolved_at', '>', new Date(from * 1000))]),
+    )
+    .execute();
+  const at = (v: Date | string) => Math.floor(new Date(v).getTime() / 1000);
+  return rows.map((r) => [
+    at(r.fired_at as Date) - 90,
+    r.resolved_at ? at(r.resolved_at as Date) + 60 : to,
+  ]);
+}
+
+/** The minutes "usually" needs outside the lock periods: an hour of the six. */
+const LONGEST_USUAL_MINUTES = 60;
+
+/**
+ * What the longest running query usually is: the median, minute by minute, of the 6 hours
+ * before the last 15 minutes (the other numbers' usual), leaving out every minute the lock alert
+ * was firing and every minute its condition held (a wait over a minute), so a database that
+ * locks often doesn't call its waits usual, with the rule on or off. Null with under an hour
+ * left.
+ */
+export async function longestUsualOf(ctx: PageContext, now: number): Promise<number | null> {
+  if (!ctx.vm) return null;
+  const s = one(ctx.row.id);
+  const end = Math.floor((now - 900) / 60) * 60;
+  const start = end - 6 * 3600;
+  const [active, block, periods] = await Promise.all([
+    ctx.vm.queryRange(
+      ctx.scope,
+      `max(watchlog_postgres_backend_max_seconds{${s}, kind="active"})`,
+      start,
+      end,
+      60,
+    ),
+    ctx.vm.queryRange(
+      ctx.scope,
+      `max(watchlog_postgres_longest_block_seconds{${s}})`,
+      start,
+      end,
+      60,
+    ),
+    lockAlertPeriods(ctx, start, end),
+  ]);
+  const waitAt = new Map(pointsOf(block[0]).map(([t, v]) => [t, v ?? 0]));
+  const kept: number[] = [];
+  for (const [t, v] of pointsOf(active[0])) {
+    if (v === null) continue;
+    const wait = waitAt.get(t) ?? 0;
+    if (wait > LOCK_ALERT_AT || periods.some(([a, z]) => t >= a && t <= z)) continue;
+    kept.push(Math.max(v, wait));
+  }
+  if (kept.length < LONGEST_USUAL_MINUTES) return null;
+  kept.sort((a, b) => a - b);
+  const mid = kept.length >> 1;
+  return kept.length % 2 ? kept[mid]! : (kept[mid - 1]! + kept[mid]!) / 2;
+}
+
+/** "84 ms", "1.9 s", "4 min": a usual duration as the number beside it is written. */
+const usualText = (s: number) => (s >= 90 ? duration(s) : ms(s));
+
+/**
+ * The longest running query now and its colour, from its own value only, on the alerts' lines:
+ * red for a lock wait over a minute (the lock alert), yellow for a query over 5 minutes (the
+ * long-query alert), or one of 10 s and more that is 10 times its usual or waits on a lock;
+ * white otherwise. Never a small number in red, never a long one in white.
+ */
+export function longestNumber(
+  longest: number | null,
+  usual: number | null,
+  lock: { waiting: number; longest: number } | null,
+): HeroPanel['numbers'][number] {
+  const value =
+    longest === null && !lock?.waiting ? null : Math.max(longest ?? 0, lock?.longest ?? 0);
+  const waits = !!lock && lock.waiting > 0;
+  const severity: Severity | undefined =
+    value === null
+      ? undefined
+      : waits && lock!.longest > LOCK_ALERT_AT
+        ? 'critical'
+        : value > LONG_QUERY || (value >= 10 && (waits || (usual !== null && value > 10 * usual)))
+          ? 'warning'
+          : undefined;
+  return {
+    id: 'longest',
+    labelKey: `${P}.n.longest`,
+    value,
+    unit: 'seconds',
+    ...(usual !== null && value !== null
+      ? { sub: { key: `${P}.n.usually`, values: { usual: usualText(usual) } } }
+      : {}),
+    ...(severity ? { severity } : {}),
+  };
 }
 
 export async function pgData(ctx: PageContext): Promise<PgData> {
@@ -189,6 +312,8 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     m,
     blocked,
     longestBlock,
+    longestQuery,
+    longestUsual,
     tpsNow,
     tpsUsual,
     lockedRel,
@@ -205,6 +330,8 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="max_connections"})`),
     instant(ctx, `sum(watchlog_postgres_blocked_sessions{${s}})`),
     instant(ctx, `max(watchlog_postgres_longest_block_seconds{${s}})`),
+    instant(ctx, `max(watchlog_postgres_backend_max_seconds{${s}, kind="active"})`),
+    longestUsualOf(ctx, now),
     instant(ctx, tps()),
     usualIf(ctx, tps(' offset 15m', '6h'), `watchlog_postgres_xact_commit_total{${s}}`),
     instant(ctx, `topk(1, max by (table) (watchlog_postgres_locked_relation{${s}}))`),
@@ -247,6 +374,8 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     max: valueOf(m),
     blocked: valueOf(blocked) ?? 0,
     longestBlock: valueOf(longestBlock) ?? 0,
+    longestQuery: valueOf(longestQuery),
+    longestUsual,
     tps: valueOf(tpsNow),
     tpsUsual: valueOf(tpsUsual),
     lockedTable: byName ?? byText ?? null,
@@ -325,21 +454,17 @@ function flagged(d: PgData) {
 
 // ---------------------------------------------------------------------------- the hero
 
+/**
+ * "Right now"'s four numbers (1.24.0, ADR-325): transactions, the longest running query (in
+ * place of the mean query, which counts a statement only once it ends and so reads low during a
+ * lock and high after it: the Queries view keeps it), sessions waiting on a lock, connections.
+ * Each is coloured by its own value: a number that looks fine is never red, and one that doesn't
+ * is never white.
+ */
 function numbers(d: PgData): HeroPanel['numbers'] {
-  let calls = 0;
-  let secs = 0;
-  let callsU = 0;
-  let secsU = 0;
-  for (const st of d.stats.values()) {
-    calls += st.calls;
-    secs += st.seconds;
-    if (st.usual !== null && st.calls > 0) {
-      callsU += st.calls;
-      secsU += st.usual * st.calls;
-    }
-  }
-  const mean = calls > 0 ? secs / calls : null;
-  const usual = callsU > 0 ? secsU / callsU : null;
+  const lock = lockStory(d);
+  const waiting = lock ? lock.waiting : d.blocked;
+  const waitLongest = lock ? lock.longest : d.longestBlock;
   const pctUsed = d.c !== null && d.max ? d.c / d.max : null;
   return [
     {
@@ -355,27 +480,24 @@ function numbers(d: PgData): HeroPanel['numbers'] {
             },
           }
         : {}),
-      ...(d.tps !== null && d.tpsUsual && d.tps < d.tpsUsual * 0.6
+      // Below 60% of a usual of at least 1 a second: a quiet database's 0.2 against 0.5 isn't.
+      ...(d.tps !== null && d.tpsUsual !== null && d.tpsUsual >= 1 && d.tps < d.tpsUsual * 0.6
         ? { severity: 'warning' as Severity }
         : {}),
     },
-    {
-      id: 'mean',
-      labelKey: `${P}.n.mean`,
-      value: mean,
-      unit: 'seconds',
-      ...(usual !== null ? { sub: { key: `${P}.n.usually`, values: { usual: ms(usual) } } } : {}),
-      ...(mean !== null && usual !== null && mean > 3 * usual && mean - usual > 0.005
-        ? { severity: 'warning' as Severity }
-        : {}),
-    },
+    longestNumber(
+      d.longestQuery,
+      d.longestUsual,
+      waiting > 0 ? { waiting, longest: waitLongest } : null,
+    ),
     {
       id: 'blocked',
       labelKey: `${P}.n.blocked`,
-      value: d.blocked,
+      // As many as the lock's sentence says wait (the blocking tree, or the count if larger).
+      value: waiting,
       unit: 'count',
-      ...(d.blocked > 0
-        ? { severity: (d.longestBlock > 60 ? 'critical' : 'warning') as Severity }
+      ...(waiting > 0
+        ? { severity: (waitLongest > LOCK_ALERT_AT ? 'critical' : 'warning') as Severity }
         : {}),
     },
     {

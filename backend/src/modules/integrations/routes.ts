@@ -29,6 +29,7 @@ import {
 import { proFeatures, type ProConfig } from '../license/pro.js';
 import { clientRows } from './pages/rabbitmq-clients.js';
 import { queuePage } from './pages/rabbitmq-queue.js';
+import { withLastProblem } from './pages/last-problem.js';
 import { queueRows } from './pages/rabbitmq-queues.js';
 import { QueueRowSchema } from './pages/schema.js';
 import {
@@ -1072,7 +1073,12 @@ export const applicationRoutes: FastifyPluginAsyncTypebox<{
             : p;
         });
         const filter = tab.filter ? await tab.filter(found.ctx) : null;
-        return { tab: tab.id, range, panels, ...(filter ? { filter } : {}) };
+        // The healthy line's last problem, on the live page (not a dragged window).
+        const shown =
+          from === undefined && to === undefined
+            ? await withLastProblem(found.ctx, panels)
+            : panels;
+        return { tab: tab.id, range, panels: shown, ...(filter ? { filter } : {}) };
       } catch (err) {
         if (err instanceof VictoriaError) return sendProblem(reply, 502, 'Metrics are unavailable');
         throw err;

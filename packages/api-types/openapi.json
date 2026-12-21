@@ -42447,6 +42447,61 @@
                                   }
                                 ]
                               },
+                              "last": {
+                                "type": "object",
+                                "required": ["alert", "headline", "name", "endedAt", "for"],
+                                "properties": {
+                                  "alert": {
+                                    "type": "string",
+                                    "description": "The alert's id"
+                                  },
+                                  "headline": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": ["code", "facts"],
+                                        "properties": {
+                                          "code": {
+                                            "type": "string"
+                                          },
+                                          "facts": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "description": "Its rule's name"
+                                  },
+                                  "endedAt": {
+                                    "type": "number",
+                                    "description": "When it resolved, unix seconds"
+                                  },
+                                  "for": {
+                                    "type": "number",
+                                    "description": "How long it fired, seconds"
+                                  }
+                                },
+                                "description": "The newest resolved alert of this Application, on the healthy line"
+                              },
                               "numbers": {
                                 "type": "array",
                                 "items": {

@@ -15014,6 +15014,23 @@ export interface paths {
                           id: string;
                           name: string;
                         };
+                    /** @description The newest resolved alert of this Application, on the healthy line */
+                    last?: {
+                      /** @description The alert's id */
+                      alert: string;
+                      headline: {
+                        code: string;
+                        facts: {
+                          [key: string]: string | number | null;
+                        };
+                      } | null;
+                      /** @description Its rule's name */
+                      name: string;
+                      /** @description When it resolved, unix seconds */
+                      endedAt: number;
+                      /** @description How long it fired, seconds */
+                      for: number;
+                    };
                     numbers: {
                       id: string;
                       labelKey: string;

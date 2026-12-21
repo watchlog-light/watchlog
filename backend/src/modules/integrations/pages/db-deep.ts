@@ -185,6 +185,40 @@ export interface StatementStats {
   slower: number | null;
 }
 
+/**
+ * A query running longer than this (seconds) is a finding (long_query) and the line of the
+ * default alert "query running over 5 minutes".
+ */
+export const LONG_QUERY = 300;
+
+/**
+ * Every top statement's mean (seconds) now (15 min) and as usual (the 6 h before), weighted by
+ * its calls. A statement counts once it finishes, so one waiting on a lock is in neither until
+ * it ends: during a lock the mean holds only the quick ones, after it the waits.
+ */
+export function meanQuery(stats: Map<string, StatementStats>): {
+  mean: number | null;
+  usual: number | null;
+} {
+  let calls = 0;
+  let secs = 0;
+  let callsU = 0;
+  let secsU = 0;
+  for (const st of stats.values()) {
+    calls += st.calls;
+    secs += st.seconds;
+    if (st.usual !== null && st.calls > 0) {
+      callsU += st.calls;
+      secsU += st.usual * st.calls;
+    }
+  }
+  return { mean: calls > 0 ? secs / calls : null, usual: callsU > 0 ? secsU / callsU : null };
+}
+
+/** The mean is far above its usual: 3 times and 5 ms more (the statements' own rule). */
+export const meanFar = (mean: number | null, usual: number | null) =>
+  mean !== null && usual !== null && mean > 3 * usual && mean - usual > 0.005;
+
 /** "Far slower than its usual": the rule of the finding, the alert and the row's hint. */
 export function slowerOf(
   mean: number | null,
