@@ -13,6 +13,20 @@ export const HEADLINES = {
   none_gone: "{host} no longer reports {name}, so WatchLog couldn't check what happened to it.",
   none_not_recorded:
     'No cause was recorded while this alert was firing, and WatchLog never works one out afterwards from what it sees now.',
+  // ADR-321: at 0 on purpose. A statement, not a cause: a workload scaled to 0 and the callers
+  // whose calls fail since then, when any; on a Server fleet, a service or container stopped,
+  // not failed.
+  scaled_to_zero: '{name} is scaled to 0: it wants no pods, so it runs none.',
+  scaled_to_zero_at: '{name} is scaled to 0 since {time}, so it runs no pods.',
+  scaled_to_zero_change: '{name} is scaled to 0 since {time}, so it runs no pods: “{change}”.',
+  scaled_to_zero_callers:
+    '{name} is scaled to 0: it wants no pods, so it runs none. Calls to it from {callers} fail.',
+  scaled_to_zero_at_callers:
+    '{name} is scaled to 0 since {time}, so it runs no pods. Since then, calls to it from {callers} fail.',
+  scaled_to_zero_change_callers:
+    '{name} is scaled to 0 since {time}, so it runs no pods: “{change}”. Since then, calls to it from {callers} fail.',
+  stopped: "{name} is stopped. It didn't fail.",
+  stopped_at: "{name} is stopped since {time}. It didn't fail.",
   none_flows_off:
     "Nothing on {name} itself explains it. Without network flows we couldn't check the services it calls.",
   possible:

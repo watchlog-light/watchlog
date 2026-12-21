@@ -157,6 +157,35 @@ export const CausesSchema = Type.Object({
       },
     ),
   ),
+  atZero: Type.Optional(
+    Type.Object(
+      {
+        kind: Type.Literal('scaled'),
+        since: Nullable(Type.String({ description: 'When it went to 0; null: not recorded' })),
+        from: Nullable(Type.Integer({ description: 'The replicas it had before (scaled)' })),
+        change: Nullable(
+          Type.Object(
+            { title: Type.String(), source: Nullable(Type.String()) },
+            { description: 'The recorded change that did it (a deploy marker); never guessed' },
+          ),
+        ),
+        callers: Type.Array(
+          Type.Object({
+            object: ObjectRefSchema,
+            via: Type.Union([Type.Literal('edge'), Type.Literal('finding')]),
+            pct: Nullable(Type.Integer()),
+            finding: Nullable(Type.Object({ code: Type.String(), facts: Facts })),
+            since: Nullable(Type.String()),
+          }),
+          { maxItems: 5, description: 'Callers whose calls to it fail since it went to 0' },
+        ),
+      },
+      {
+        description:
+          'ADR-321: the subject is at 0 on purpose (a workload scaled to 0). A statement, not a cause: nothing fires or is counted because of it',
+      },
+    ),
+  ),
   recorded: Type.Optional(
     Type.Object(
       {

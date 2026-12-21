@@ -27,6 +27,7 @@ import { isEgressAlert } from './rules/change-before-egress.js';
 import { linksOf, throughLink, type Link } from './rules/application-finding.js';
 import type { Subject } from './subject.js';
 import type { Candidate, Cause, Check, FlowsOff, ObjectRef, Sentence, State } from './types.js';
+import { atZeroHeadline, scaledToZero, type AtZero } from './at-zero.js';
 import {
   dependenciesOf,
   edgeHistory,
@@ -55,6 +56,11 @@ export interface CausesAnswer {
   causes: Cause[];
   checks: Check[];
   flowsOff: FlowsOff[] | null;
+  /**
+   * ADR-321: the subject is at 0 on purpose (a workload scaled to 0): since when, what did it,
+   * whose calls fail. The headline says it; the state stays what the rules found.
+   */
+  atZero?: AtZero;
 }
 
 export interface EngineOptions {
@@ -168,6 +174,12 @@ export async function explain(
     target.object?.kind === 'application' && ev.application
       ? { ...target.object, name: ev.application.name, type: ev.application.type }
       : target.object;
+  // A workload asked about itself that is scaled to 0 (ADR-321): said so, unless a rule proved
+  // a cause. Not for an alert or an edge, and not for the objects a walk reaches.
+  const atZero =
+    target.focus.kind === 'workload' && !target.alert && !target.edge && ranked.state !== 'likely'
+      ? await scaledToZero(reader, cluster, ev, target.self, now)
+      : null;
   return {
     subject: target.self,
     object,
@@ -177,17 +189,20 @@ export async function explain(
     symptomSince: target.symptomAt,
     resolvedAt: target.resolvedAt,
     window,
-    headline: headline(
-      ranked.state,
-      ranked.kept[0]?.candidate,
-      ranked.causes.length,
-      ev,
-      checks,
-      found.flowsOff,
-    ),
+    headline: atZero
+      ? atZeroHeadline(atZero, shortName(ev))
+      : headline(
+          ranked.state,
+          ranked.kept[0]?.candidate,
+          ranked.causes.length,
+          ev,
+          checks,
+          found.flowsOff,
+        ),
     causes: target.resolvedAt ? ranked.causes.map((c) => closedSteps(c, window.to)) : ranked.causes,
     checks,
     flowsOff: found.flowsOff,
+    ...(atZero ? { atZero } : {}),
   };
 }
 
