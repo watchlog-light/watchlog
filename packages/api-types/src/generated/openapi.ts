@@ -2712,7 +2712,7 @@ export interface paths {
                 stateError: string | null;
                 finishedAt: string | null;
                 stoppedWith?: {
-                  how: 'host' | 'docker';
+                  how: 'host' | 'docker' | 'stop';
                   at: string;
                 };
                 healthDetail: {
@@ -2893,6 +2893,7 @@ export interface paths {
                 changedAt: number | null;
                 expected: number | null;
                 parent: string | null;
+                stoppedAt?: number;
               } & {
                 server: string;
                 cpuSeries: (number | null)[][];
@@ -3154,6 +3155,7 @@ export interface paths {
                 changedAt: number | null;
                 expected: number | null;
                 parent: string | null;
+                stoppedAt?: number;
               }[];
             };
           };
@@ -3266,6 +3268,7 @@ export interface paths {
                 changedAt: number | null;
                 expected: number | null;
                 parent: string | null;
+                stoppedAt?: number;
               };
               server: string;
               related: {
@@ -3302,6 +3305,7 @@ export interface paths {
                 changedAt: number | null;
                 expected: number | null;
                 parent: string | null;
+                stoppedAt?: number;
               }[];
               usage: {
                 threads: number | null;
@@ -18604,6 +18608,57 @@ export interface paths {
                     reason: string | null;
                   }[]
                 | null;
+              /** @description ADR-321: the subject is at 0 on purpose (a workload scaled to 0). A statement, not a cause: nothing fires or is counted because of it */
+              atZero?: {
+                /** @enum {string} */
+                kind: 'scaled';
+                since: string | null;
+                from: number | null;
+                change: {
+                  title: string;
+                  source: string | null;
+                } | null;
+                /** @description Callers whose calls to it fail since it went to 0 */
+                callers: {
+                  /** @description What a step or check is about, and where it links to */
+                  object: {
+                    kind:
+                      | 'pod'
+                      | 'workload'
+                      | 'container'
+                      | 'compose_service'
+                      | 'edge'
+                      | 'application'
+                      | 'alert'
+                      | 'node'
+                      | 'host'
+                      | 'change'
+                      | 'cluster';
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    ref: string;
+                    name: string;
+                    platform: 'kubernetes' | 'server';
+                    workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
+                    host?: string;
+                    /** @description An application: postgres, redis, rabbitmq… */
+                    type?: string;
+                    /** @description An application whose server is another product of its type: mariadb, valkey */
+                    product?: string;
+                  };
+                  via: 'edge' | 'finding';
+                  pct: number | null;
+                  finding: {
+                    code: string;
+                    /** @description The sentence's values; every placeholder of the code's sentence is here */
+                    facts: {
+                      [key: string]: string | number | null;
+                    };
+                  } | null;
+                  since: string | null;
+                }[];
+              };
               /** @description An alert's answer as it was kept while the alert fired (ADR-313), not worked out now: a resolved alert's always, a firing alert's when its cause no longer shows */
               recorded?: {
                 at: string | null;

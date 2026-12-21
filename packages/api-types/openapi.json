@@ -6926,6 +6926,10 @@
                                   {
                                     "type": "string",
                                     "enum": ["docker"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["stop"]
                                   }
                                 ]
                               },
@@ -7764,6 +7768,9 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "stoppedAt": {
+                                "type": "integer"
                               }
                             }
                           },
@@ -8766,6 +8773,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "stoppedAt": {
+                            "type": "integer"
                           }
                         }
                       }
@@ -9166,6 +9176,9 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "stoppedAt": {
+                          "type": "integer"
                         }
                       }
                     },
@@ -9434,6 +9447,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "stoppedAt": {
+                            "type": "integer"
                           }
                         }
                       }
@@ -55597,6 +55613,234 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "atZero": {
+                      "type": "object",
+                      "required": ["kind", "since", "from", "change", "callers"],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["scaled"]
+                        },
+                        "since": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "When it went to 0; null: not recorded"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "from": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "description": "The replicas it had before (scaled)"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": ["title", "source"],
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "description": "The recorded change that did it (a deploy marker); never guessed"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "callers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["object", "via", "pct", "finding", "since"],
+                            "properties": {
+                              "object": {
+                                "type": "object",
+                                "required": ["kind", "ref", "name", "platform"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["pod"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["workload"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["container"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["compose_service"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["edge"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["application"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["alert"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["node"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["host"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["change"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["cluster"]
+                                      }
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "platform": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["kubernetes"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["server"]
+                                      }
+                                    ]
+                                  },
+                                  "workloadKind": {
+                                    "type": "string"
+                                  },
+                                  "workload": {
+                                    "type": "string",
+                                    "description": "A pod: the name of the workload that owns it, when known"
+                                  },
+                                  "host": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "description": "An application: postgres, redis, rabbitmq…"
+                                  },
+                                  "product": {
+                                    "type": "string",
+                                    "description": "An application whose server is another product of its type: mariadb, valkey"
+                                  }
+                                },
+                                "description": "What a step or check is about, and where it links to"
+                              },
+                              "via": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["edge"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["finding"]
+                                  }
+                                ]
+                              },
+                              "pct": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "finding": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["code", "facts"],
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "facts": {
+                                        "type": "object",
+                                        "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "since": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "maxItems": 5,
+                          "description": "Callers whose calls to it fail since it went to 0"
+                        }
+                      },
+                      "description": "ADR-321: the subject is at 0 on purpose (a workload scaled to 0). A statement, not a cause: nothing fires or is counted because of it"
                     },
                     "recorded": {
                       "type": "object",
