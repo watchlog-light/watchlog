@@ -114,7 +114,7 @@
           "endedThenLost": "{name}, its last member, was {how} at {at}; the group emptied at {lostAt}.",
           "lostNoTime": "{name}, its last member, was {how}.",
           "lastMember": "Its last member was {name}.",
-          "waiting": "{lag} messages wait, {perMin} more a minute.",
+          "waiting": "{lag} message waits, {perMin} more a minute. | {lag} messages wait, {perMin} more a minute.",
           "healthyLineOne": "One group, {name}, reads {out} of the {in} coming in, and is {behind} behind."
         },
         "n": {

@@ -72,8 +72,8 @@
           "noServer": "Service {name} has no server up.",
           "noServerMany": "Service {name} and {n} more have no server up.",
           "answers503": "Traefik answers 503 for {name} itself: {rate} turned away.",
-          "backendReady": "Its backend {name} has {ready} pods ready.",
-          "serversUp": "{up} of {of} servers of {name} pass the health check.",
+          "backendReady": "Its backend {name} has {ready} pod ready. | Its backend {name} has {ready} pods ready.",
+          "serversUp": "{up} of {of} server of {name} passes the health check. | {up} of {of} servers of {name} pass the health check.",
           "failing": "{pct}% of requests fail.",
           "why": {
             "noServer": "{name} has no server up ({share}% of the failures).",
@@ -84,11 +84,11 @@
           },
           "since": "Since {at}.",
           "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
-          "cert": "The certificate for {name} expires in {days} days.",
+          "cert": "The certificate for {name} expires in {days} day. | The certificate for {name} expires in {days} days.",
           "reloadFailed": "Traefik's last configuration reload failed ({at}).",
           "healthy": "Everything is answering.",
           "healthyLine": "Every service has a server up, and nothing answers 5xx to speak of.",
-          "healthyNoChecks": "{n} services answer, and nothing answers 5xx to speak of."
+          "healthyNoChecks": "{n} service answers, and nothing answers 5xx to speak of. | {n} services answer, and nothing answers 5xx to speak of."
         },
         "chart": {
           "title": "Traffic",

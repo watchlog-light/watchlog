@@ -529,7 +529,7 @@
             "refuses": "It has {n} of {of} servers refusing connections.",
             "timesOut": "It has {n} of {of} servers timing out.",
             "fails": "It has {n} of {of} servers failing.",
-            "none": "None of its {of} servers answers."
+            "none": "Its one server doesn’t answer. | None of its {of} servers answers."
           },
           "slow": "Requests take {p95} at p95, usually {usual}.",
           "healthy": "Everything is answering.",

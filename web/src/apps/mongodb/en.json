@@ -311,11 +311,11 @@
           "ok": "Everything is answering.",
           "okLine": "{rate} operations a second, the cache {cache} full.",
           "okRate": "{rate} operations a second.",
-          "okMembers": "{rate} operations a second, the cache {cache} full, {up} of {n} members up.",
+          "okMembers": "{rate} operations a second, the cache {cache} full, {up} of {n} member up. | {rate} operations a second, the cache {cache} full, {up} of {n} members up.",
           "slower": "Reads are {word} times slower than usual.",
           "scanning": "One query reads a whole collection.",
-          "scan": "{name} scans all of {ns} {perMin} times a minute.",
-          "scanSince": "{name} scans all of {ns} {perMin} times a minute since {at}.",
+          "scan": "{name} scans all of {ns} once a minute. | {name} scans all of {ns} {perMin} times a minute.",
+          "scanSince": "{name} scans all of {ns} once a minute since {at}. | {name} scans all of {ns} {perMin} times a minute since {at}.",
           "fills": "The scans fill the cache and slow every other service.",
           "noPrimary": "The replica set has no primary.",
           "memberDown": "A member of the replica set is down.",
@@ -326,7 +326,7 @@
             "lag": "A member is {duration} behind.",
             "oplog": "The oplog covers only {duration}.",
             "waits": "Operations mostly wait on {wait}.",
-            "queued": "{n} operations wait for a ticket.",
+            "queued": "{n} operation waits for a ticket. | {n} operations wait for a ticket.",
             "transaction": "A transaction is held open.",
             "other": "Something needs a look."
           }

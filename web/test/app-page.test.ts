@@ -317,13 +317,54 @@ const hero = (severity: 'ok' | 'critical'): PanelOf<'hero'> => ({
   ],
 });
 
+const lockHero = (n: number): PanelOf<'hero'> => ({
+  id: 'hero',
+  title: 't',
+  kind: 'hero',
+  span: 2,
+  state: 'ok',
+  severity: 'critical',
+  sentence: { key: 'integrations.postgres.page.hero.lock' },
+  since: Math.floor(Date.now() / 1000) - 300,
+  cause: [
+    {
+      key: 'integrations.postgres.page.hero.lockIdle',
+      values: { name: 'stock-sync', table: 'stock', held: '5 min', at: 1_700_000_000 },
+    },
+    { key: 'integrations.postgres.page.hero.lockWaiting', values: { n, longest: '5 min' } },
+    {
+      key: 'integrations.postgres.page.hero.afterRollout',
+      values: { name: 'stock-sync', changeAt: 1_700_000_000 },
+    },
+  ],
+  target: 'causes',
+  open: { kind: 'workload' as const, id: 'shop/Deployment/stock-sync', name: 'stock-sync' },
+  numbers: [
+    {
+      id: 'tps',
+      labelKey: 'integrations.postgres.page.n.tps',
+      value: 6,
+      unit: 'per_second',
+      sub: { key: 'integrations.postgres.page.n.usually', values: { usual: '6' } },
+    },
+    {
+      id: 'blocked',
+      labelKey: 'integrations.postgres.page.n.blocked',
+      value: n,
+      unit: 'count',
+      severity: 'critical',
+    },
+  ],
+});
+
 describe('the hero', () => {
-  it('broken: the sentence, the cause with its name bold, the two buttons, four numbers', async () => {
+  it('broken: the sentence, a one-part cause at full width with its name bold, the two buttons, four numbers', async () => {
     const w = mount(StatusHero, { props: { panel: hero('critical') }, ...(await plugins()) });
     expect(w.get('[data-testid="hero"]').attributes('data-state')).toBe('broken');
     expect(w.get('[data-testid="hero-sentence"]').text()).toBe('6.2% of requests are failing.');
     expect(w.get('b').text()).toBe('checkout-api');
     expect(w.text()).toContain('sends 91% of the errors');
+    expect(w.find('[data-testid="hero-cards"]').exists()).toBe(false);
     expect(w.findAll('dd').map((d) => d.text().replace(/\s+/g, ' '))).toEqual([
       '2,840',
       '6.2%',
@@ -335,11 +376,38 @@ describe('the hero', () => {
     await w.get('[data-testid="hero-open"]').trigger('click');
     expect(w.emitted('open')).toHaveLength(1);
   });
-  it('healthy: the same panel, calm, no "See what broke"', async () => {
+  it('a lock: since when, then what happens, its effect and when it began as three facts', async () => {
+    const w = mount(StatusHero, { props: { panel: lockHero(1) }, ...(await plugins()) });
+    expect(w.get('[data-testid="hero-since"]').text()).toMatch(/^since \d\d:\d\d · 5 min$/);
+    const what = w.get('[data-testid="hero-card-what"]').text();
+    expect(what).toContain('What happens');
+    expect(what).toContain('stock-sync holds a row lock on stock');
+    expect(what).toContain('Its transaction has been open 5 min, idle since');
+    // The name is said once: the detail line has no {name}.
+    expect(what.match(/stock-sync/g)).toHaveLength(1);
+    // One session: singular.
+    expect(w.get('[data-testid="hero-card-effect"]').text()).toContain(
+      '1 session waits on it, for 5 min.',
+    );
+    expect(w.get('[data-testid="hero-card-when"]').text()).toContain(
+      'It began after stock-sync rolled out at',
+    );
+    // The numbers sit in their own strip, each with its usual value.
+    expect(w.get('[data-testid="hero-usual-tps"]').text()).toBe('usually 6');
+    expect(w.get('[data-testid="hero-numbers"]').text()).not.toContain('session');
+  });
+  it('more sessions: plural', async () => {
+    const w = mount(StatusHero, { props: { panel: lockHero(3) }, ...(await plugins()) });
+    expect(w.get('[data-testid="hero-card-effect"]').text()).toContain(
+      '3 sessions wait on it, the longest for 5 min.',
+    );
+  });
+  it('healthy: one line, no "See what broke", the same numbers', async () => {
     const w = mount(StatusHero, { props: { panel: hero('ok') }, ...(await plugins()) });
     expect(w.get('[data-testid="hero"]').attributes('data-state')).toBe('healthy');
     expect(w.get('[data-testid="hero-sentence"]').text()).toBe('Everything is answering.');
     expect(w.find('[data-testid="see-what-broke"]').exists()).toBe(false);
+    expect(w.find('[data-testid="hero-cards"]').exists()).toBe(false);
     expect(w.findAll('dd')).toHaveLength(4);
   });
 });

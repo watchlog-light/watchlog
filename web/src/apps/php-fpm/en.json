@@ -56,10 +56,10 @@
           },
           "outOfWorkers": "Pool {name} has run out of workers.",
           "nearlyOut": "Pool {name} is nearly out of workers.",
-          "allBusy": "{busy} of {of} workers are busy and {queue} requests wait for one.",
-          "allBusyNoQueue": "{busy} of {of} workers are busy.",
-          "hold": "Its workers hold {n} connections to {name}.",
-          "holdFull": "Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
+          "allBusy": "{busy} of {of} worker is busy; {queue} waiting for one. | {busy} of {of} workers are busy; {queue} waiting for one.",
+          "allBusyNoQueue": "{busy} of {of} worker is busy. | {busy} of {of} workers are busy.",
+          "hold": "Its workers hold {n} connection to {name}. | Its workers hold {n} connections to {name}.",
+          "holdFull": "Its workers hold {n} connection to {name}, which is at its limit ({used} of {max}). | Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
           "why": {
             "database": "Slow requests wait in {fn} on the database {name}.",
             "databaseAny": "Slow requests wait in {fn} on a database.",
@@ -73,10 +73,10 @@
           },
           "since": "Since {at}.",
           "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
-          "terminated": "{n} requests ran past request_terminate_timeout and were stopped.",
-          "crashed": "{n} workers were killed or crashed.",
+          "terminated": "{n} request ran past request_terminate_timeout and was stopped. | {n} requests ran past request_terminate_timeout and were stopped.",
+          "crashed": "{n} worker was killed or crashed. | {n} workers were killed or crashed.",
           "healthy": "Everything is answering.",
-          "healthyLine": "{busy} of {of} workers busy, none waiting.",
+          "healthyLine": "{busy} of {of} worker busy, none waiting. | {busy} of {of} workers busy, none waiting.",
           "noData": "No data from PHP-FPM yet: Setup says what is read."
         },
         "chart": {

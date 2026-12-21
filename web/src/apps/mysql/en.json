@@ -132,11 +132,11 @@
           "lock": "Writes are waiting on a lock.",
           "lockIdle": "{name} holds a row lock on {table} in a transaction open for {held}, idle since {at}.",
           "lockHeld": "{name} holds a row lock on {table} in a transaction open for {held}.",
-          "lockWaiting": "{n} sessions wait on it, the longest for {longest}.",
+          "lockWaiting": "{n} session waits on it, for {longest}. | {n} sessions wait on it, the longest for {longest}.",
           "after": "It began after “{change}” at {changeAt}.",
           "afterRollout": "It began after {name} rolled out at {changeAt}.",
           "connections": "Connections are almost used up.",
-          "leak": "{name} keeps {n} connections open and asleep for {idle}: {pct}% of max_connections are taken.",
+          "leak": "{name} keeps {n} connection open and asleep for {idle}: {pct}% of max_connections are taken. | {name} keeps {n} connections open and asleep for {idle}: {pct}% of max_connections are taken.",
           "near": "{pct}% of max_connections are taken; most by {top}.",
           "slower": "One query became {word} times slower.",
           "slowerSince": "{name} takes {mean} since {at}, usually {usual}.",
@@ -152,6 +152,12 @@
             "deadlocks": "Transactions deadlock.",
             "vacuum": "Something needs a look.",
             "other": "Something needs a look."
+          },
+          "card": {
+            "lockIdle": "{name} holds a row lock on {table}",
+            "lockIdleDetail": "Its transaction has been open {held}, idle since {at}.",
+            "lockHeld": "{name} holds a row lock on {table}",
+            "lockHeldDetail": "Its transaction has been open {held}."
           }
         },
         "n": {

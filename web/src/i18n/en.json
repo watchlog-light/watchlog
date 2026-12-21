@@ -8431,7 +8431,13 @@
       "label": "Status right now",
       "now": "Right now",
       "see": "See what broke",
-      "open": "Open {name}"
+      "open": "Open {name}",
+      "since": "since {at} · {for}",
+      "part": {
+        "what": "What happens",
+        "effect": "Its effect",
+        "when": "When it began"
+      }
     },
     "chart": {
       "views": "Chart views",

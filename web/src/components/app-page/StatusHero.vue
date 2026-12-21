@@ -2,123 +2,272 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { bigNumber, sevText, textValues, pluralOf } from '@/lib/app-page';
+import { bigNumber, clock, sevText, textValues } from '@/lib/app-page';
+import { formatDuration } from '@/lib/units';
 import type { PanelOf } from '@/lib/panels';
 
-// The status at the top of an application page (1.6, ADR-252; the design NginxNew): "Right
-// now", one sentence in plain words, the cause, "See what broke" and the workload behind it,
-// and four large numbers. Red-tinted when there is a finding; the same panel, calm, when not.
+// The status at the top of an application page (1.6, ADR-252; 1.23.1 the design
+// right-now-box), one component for every application. With a problem: "Right now", since
+// when, the buttons; the sentence at full width; the cause as up to three facts side by side
+// (what happens and who causes it, its effect, when it began); the numbers in their own strip
+// at the bottom. Healthy: one line, then the same numbers. Text and numbers never share a row,
+// so nothing in the box takes its width from a sibling.
 const props = defineProps<{ panel: PanelOf<'hero'> }>();
 const emit = defineEmits<{ see: [target: string]; open: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const broken = computed(
   () => props.panel.severity === 'critical' || props.panel.severity === 'warning',
 );
+
+type Part = 'what' | 'effect' | 'when';
+// A cause line's part, by its key after "hero.": the same names across applications. Any other
+// line says what happens or who causes it.
+const EFFECT = new Set([
+  'lockWaiting',
+  'fills',
+  'waiting',
+  'watermark',
+  'answers503',
+  'allBusy',
+  'allBusyNoQueue',
+  'evicted',
+  'evictedSince',
+]);
+const WHEN = new Set(['after', 'afterRollout', 'since', 'sinceAfter', 'lastConsumer']);
+const leafOf = (key: string) => {
+  const i = key.indexOf('.hero.');
+  return i < 0 ? '' : key.slice(i + 6);
+};
+const partOf = (key: string): Part =>
+  EFFECT.has(leafOf(key)) ? 'effect' : WHEN.has(leafOf(key)) ? 'when' : 'what';
+
+/**
+ * The count a line's wording follows ("1 session waits | 2 sessions wait"): the first of its
+ * counts, and only exactly 1 reads singular (0.5 keys a minute are plural).
+ */
+const COUNTS = ['n', 'count', 'instances', 'ready', 'days', 'lag', 'perMin', 'of'];
+function countOf(values: Record<string, unknown> | undefined): number {
+  const k = COUNTS.find((c) => values?.[c] !== undefined && values?.[c] !== null);
+  return k && Number(values![k]) === 1 ? 1 : 2;
+}
+
 const MARK = '\u0000';
-/** The cause's lines, each split around its bold name. */
-const cause = computed(() =>
+type Line = { before: string; name: string | null; after: string };
+/** A text split around its bold name. */
+function lineOf(key: string, values: Record<string, unknown> | undefined): Line {
+  const v = textValues(values);
+  const name = typeof v.name === 'string' ? v.name : null;
+  const s = t(key, { ...v, ...(name ? { name: MARK } : {}) }, countOf(values));
+  // A text without {name} (a card's detail line) has no name to draw.
+  if (!name || !s.includes(MARK)) return { before: s, name: null, after: '' };
+  const [before, after] = s.split(MARK);
+  return { before: before ?? '', name, after: after ?? '' };
+}
+
+/** The cause's lines, each with its part; a line may have a shorter form for a card. */
+const lines = computed(() =>
   (props.panel.cause ?? []).map((c) => {
-    const v = textValues(c.values);
-    const name = typeof v.name === 'string' ? v.name : null;
-    const s = t(c.key, { ...v, ...(name ? { name: MARK } : {}) }, pluralOf(v));
-    const [before, after] = name ? s.split(MARK) : [s, ''];
-    return { before: before ?? '', name, after: after ?? '' };
+    const leaf = leafOf(c.key);
+    const card = leaf ? `${c.key.slice(0, -leaf.length)}card.${leaf}` : '';
+    const short = card && te(card);
+    return {
+      part: partOf(c.key),
+      text: lineOf(c.key, c.values),
+      bold: short ? lineOf(card, c.values) : null,
+      detail: short && te(`${card}Detail`) ? lineOf(`${card}Detail`, c.values) : null,
+    };
   }),
 );
+
+/** Up to three facts, in the order what, effect, when; a part with no line is left out. */
+const cards = computed(() => {
+  const out: { part: Part; bold: Line; quiet: Line[] }[] = [];
+  for (const part of ['what', 'effect', 'when'] as const) {
+    const mine = lines.value.filter((l) => l.part === part);
+    if (!mine.length) continue;
+    const [first, ...rest] = mine;
+    out.push({
+      part,
+      bold: first!.bold ?? first!.text,
+      quiet: [...(first!.bold && first!.detail ? [first!.detail] : []), ...rest.map((l) => l.text)],
+    });
+  }
+  // A cause of one part only is a sentence, said at full width.
+  return out.length > 1 ? out : [];
+});
+
 const sentence = computed(() =>
   t(
     props.panel.sentence.key,
     textValues(props.panel.sentence.values),
-    pluralOf(props.panel.sentence.values),
+    countOf(props.panel.sentence.values),
   ),
+);
+
+/** "since 12:35 · 5 min": the page's own start, else the "since" a cause line gives. */
+const since = computed(() => {
+  let at: number | null = typeof props.panel.since === 'number' ? props.panel.since : null;
+  if (at === null)
+    for (const c of props.panel.cause ?? []) {
+      const leaf = leafOf(c.key);
+      if ((leaf === 'since' || leaf === 'sinceAfter' || /Since$/.test(leaf)) && c.values) {
+        const v = c.values.at;
+        if (typeof v === 'number') {
+          at = v;
+          break;
+        }
+      }
+    }
+  if (at === null) return null;
+  const now = Date.now() / 1000;
+  return t('appPage.hero.since', { at: clock(at), for: formatDuration(Math.max(60, now - at)) });
+});
+const buttons = computed(() => !!props.panel.open || (broken.value && !!props.panel.target));
+const hairline = computed(() =>
+  broken.value ? 'border-page-hero-hairline' : 'border-page-hairline',
 );
 </script>
 
 <template>
   <section
     :class="[
-      'flex items-center gap-5 rounded-[22px] px-[30px] py-7 max-lg:flex-col max-lg:items-stretch max-md:px-5 max-md:py-6',
+      'flex flex-col overflow-hidden rounded-[22px]',
       broken ? 'app-hero-broken' : 'bg-page-panel shadow-page-panel',
     ]"
     :aria-label="$t('appPage.hero.label')"
     data-testid="hero"
     :data-state="broken ? 'broken' : 'healthy'"
   >
-    <div class="flex min-w-0 flex-auto flex-col gap-2.5">
-      <span
-        :class="[
-          'text-12 font-semibold tracking-[0.1em] uppercase',
-          broken ? 'text-page-red-text' : 'text-page-green-text',
-        ]"
-        >{{ $t('appPage.hero.now') }}</span
-      >
+    <div v-if="broken" class="flex flex-col gap-4 px-[30px] py-6 max-md:px-5 max-md:py-5">
+      <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
+        <span
+          class="inline-flex items-center gap-2 text-12 font-semibold tracking-[0.1em] text-page-red-text uppercase"
+          ><span class="size-2 shrink-0 rounded-full bg-current" aria-hidden="true" />{{
+            $t('appPage.hero.now')
+          }}</span
+        >
+        <span v-if="since" class="text-13 text-page-muted" data-testid="hero-since">{{
+          since
+        }}</span>
+        <div v-if="buttons" class="ml-auto flex flex-wrap gap-2.5">
+          <button
+            v-if="panel.target"
+            type="button"
+            class="app-cta"
+            data-testid="see-what-broke"
+            @click="emit('see', panel.target!)"
+          >
+            {{ $t('appPage.hero.see') }}
+          </button>
+          <button
+            v-if="panel.open"
+            type="button"
+            class="app-secondary"
+            data-testid="hero-open"
+            @click="emit('open')"
+          >
+            {{ $t('appPage.hero.open', { name: panel.open.name }) }}
+          </button>
+        </div>
+      </div>
       <p
-        class="text-[34px] leading-[1.15] font-bold tracking-[-0.02em] text-page-text max-md:text-[26px]"
+        class="text-[30px] leading-[1.2] font-bold tracking-[-0.02em] text-page-text max-md:text-24"
         data-testid="hero-sentence"
       >
         {{ sentence }}
       </p>
-      <p v-if="cause.length" class="max-w-[640px] text-16 leading-normal text-page-body">
-        <template v-for="(c, i) in cause" :key="i"
-          >{{ i ? ' ' : '' }}{{ c.before
-          }}<b v-if="c.name" class="font-bold text-page-strong">{{ c.name }}</b
-          >{{ c.after }}</template
+      <ul v-if="cards.length" class="flex flex-wrap items-stretch gap-3" data-testid="hero-cards">
+        <li
+          v-for="c in cards"
+          :key="c.part"
+          class="flex min-w-0 flex-[1_1_220px] flex-col gap-1 rounded-xl border border-page-hero-hairline bg-page-bg px-4 py-3.5"
+          :data-testid="`hero-card-${c.part}`"
+        >
+          <span class="text-11 font-semibold tracking-[0.12em] text-page-muted uppercase">{{
+            $t(`appPage.hero.part.${c.part}`)
+          }}</span>
+          <span class="text-[15px] leading-snug font-semibold text-page-strong"
+            >{{ c.bold.before }}{{ c.bold.name }}{{ c.bold.after }}</span
+          >
+          <span v-for="(q, i) in c.quiet" :key="i" class="text-13 leading-normal text-page-muted"
+            >{{ q.before }}<b v-if="q.name" class="font-semibold text-page-body">{{ q.name }}</b
+            >{{ q.after }}</span
+          >
+        </li>
+      </ul>
+      <p v-else-if="lines.length" class="text-16 leading-normal text-page-body">
+        <template v-for="(l, i) in lines" :key="i"
+          >{{ i ? ' ' : '' }}{{ l.text.before
+          }}<b v-if="l.text.name" class="font-bold text-page-strong">{{ l.text.name }}</b
+          >{{ l.text.after }}</template
         >
       </p>
-      <div v-if="panel.target || panel.open" class="mt-1.5 flex flex-wrap gap-2.5">
-        <button
-          v-if="panel.target && broken"
-          type="button"
-          class="app-cta"
-          data-testid="see-what-broke"
-          @click="emit('see', panel.target!)"
-        >
-          {{ $t('appPage.hero.see') }}
-        </button>
-        <button
-          v-if="panel.open"
-          type="button"
-          class="app-secondary"
-          data-testid="hero-open"
-          @click="emit('open')"
-        >
-          {{ $t('appPage.hero.open', { name: panel.open.name }) }}
-        </button>
-      </div>
     </div>
+    <div v-else class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-[30px] py-5 max-md:px-5">
+      <span
+        class="inline-flex items-center gap-2 text-12 font-semibold tracking-[0.1em] text-page-green-text uppercase"
+        ><span class="size-2 shrink-0 rounded-full bg-current" aria-hidden="true" />{{
+          $t('appPage.hero.now')
+        }}</span
+      >
+      <p class="text-20 font-bold tracking-[-0.01em] text-page-text" data-testid="hero-sentence">
+        {{ sentence }}
+      </p>
+      <p v-if="lines.length" class="text-14 text-page-muted">
+        <template v-for="(l, i) in lines" :key="i"
+          >{{ i ? ' ' : '' }}{{ l.text.before }}{{ l.text.name }}{{ l.text.after }}</template
+        >
+      </p>
+      <button
+        v-if="panel.open"
+        type="button"
+        class="app-secondary ml-auto"
+        data-testid="hero-open"
+        @click="emit('open')"
+      >
+        {{ $t('appPage.hero.open', { name: panel.open.name }) }}
+      </button>
+    </div>
+    <!-- The numbers: their own strip, four in a row, two by two on a phone. -->
     <dl
-      class="flex shrink-0 max-lg:mt-2 max-md:grid max-md:grid-cols-2 max-md:gap-y-5"
+      v-if="panel.numbers.length"
+      :class="[
+        'grid grid-cols-2 border-t md:auto-cols-fr md:grid-flow-col md:grid-cols-none',
+        hairline,
+      ]"
       data-testid="hero-numbers"
     >
       <div
         v-for="(n, i) in panel.numbers"
         :key="n.id"
         :class="[
-          'flex flex-col gap-0.5 border-l px-[26px] max-md:px-4',
-          broken ? 'border-page-hero-hairline' : 'border-page-hairline',
-          i % 2 === 0 ? 'max-md:border-l-0 max-md:pl-0' : '',
-          i === 0 ? 'max-lg:border-l-0 max-lg:pl-0' : '',
+          'flex min-w-0 flex-col gap-0.5 px-[22px] py-4 max-md:px-4',
+          hairline,
+          i > 0 ? 'md:border-l' : '',
+          i % 2 === 1 ? 'max-md:border-l' : '',
+          i >= 2 ? 'max-md:border-t' : '',
         ]"
         :data-testid="`hero-number-${n.id}`"
       >
-        <!-- A long label ("transactions/s · usually 51") wraps rather than squeezing the
-             sentence until its buttons stack. -->
-        <dt class="order-2 max-w-[10.5rem] text-13 leading-snug text-page-muted max-lg:max-w-none">
+        <dt class="order-2 text-13 leading-snug text-page-body">
           {{ $t(n.labelKey)
-          }}<template v-if="n.sub">
-            · {{ $t(n.sub.key, textValues(n.sub.values), pluralOf(n.sub.values)) }}</template
+          }}<span
+            v-if="n.sub"
+            class="block text-12 text-page-faint"
+            :data-testid="`hero-usual-${n.id}`"
+            >{{ $t(n.sub.key, textValues(n.sub.values), countOf(n.sub.values)) }}</span
           >
         </dt>
         <dd
-          class="order-1 text-[38px] leading-[1.2] font-bold tracking-[-0.02em] tabular-nums max-md:text-[32px]"
+          class="order-1 text-[30px] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums max-md:text-26"
           :style="{ color: sevText(n.severity) }"
         >
           {{ bigNumber(n.value, n.unit).n
-          }}<span v-if="bigNumber(n.value, n.unit).u" class="text-20">{{
+          }}<span v-if="bigNumber(n.value, n.unit).u" class="text-16 font-medium text-page-muted">{{
             bigNumber(n.value, n.unit).u
           }}</span
-          ><span v-if="n.of" class="text-20 text-page-muted"> / {{ n.of }}</span>
+          ><span v-if="n.of" class="text-16 font-medium text-page-muted"> / {{ n.of }}</span>
         </dd>
       </div>
     </dl>
