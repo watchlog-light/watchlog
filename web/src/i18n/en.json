@@ -8433,6 +8433,7 @@
       "see": "See what broke",
       "open": "Open {name}",
       "since": "since {at} · {for}",
+      "last": "Last problem: {what}, {ago} ago, for {for}",
       "part": {
         "what": "What happens",
         "effect": "Its effect",

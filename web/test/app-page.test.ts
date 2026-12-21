@@ -409,6 +409,56 @@ describe('the hero', () => {
     expect(w.find('[data-testid="see-what-broke"]').exists()).toBe(false);
     expect(w.find('[data-testid="hero-cards"]').exists()).toBe(false);
     expect(w.findAll('dd')).toHaveLength(4);
+    expect(w.find('[data-testid="hero-last"]').exists()).toBe(false);
+  });
+
+  const last = (headline: boolean): NonNullable<PanelOf<'hero'>['last']> => ({
+    alert: '01a29aa8-7c4c-7041-bb08-e71cbf0bdab4',
+    headline: headline
+      ? {
+          code: 'app_lock_held',
+          facts: {
+            name: 'shop/postgres',
+            table: 'stock',
+            holder: 'shop/stock-sync',
+            held: '6 min',
+          },
+        }
+      : null,
+    name: 'PostgreSQL session blocked over 1 minute',
+    endedAt: Math.floor(Date.now() / 1000) - 2 * 3600,
+    for: 20 * 60,
+  });
+
+  it('healthy, with a problem kept: its headline, how long ago, for how long, to the alert', async () => {
+    const w = mount(StatusHero, {
+      props: { panel: { ...hero('ok'), last: last(true) } },
+      ...(await plugins()),
+    });
+    expect(w.get('[data-testid="hero-last"]').text()).toBe(
+      "Last problem: shop/postgres's writes wait on a row lock in stock: shop/stock-sync holds it, its transaction open for 6 min, 2 h ago, for 20 min",
+    );
+    expect(w.get('[data-testid="hero-last-link"]').attributes('href')).toBe(
+      '/alerts/01a29aa8-7c4c-7041-bb08-e71cbf0bdab4',
+    );
+  });
+
+  it('healthy, a problem kept without a cause: its rule’s name', async () => {
+    const w = mount(StatusHero, {
+      props: { panel: { ...hero('ok'), last: last(false) } },
+      ...(await plugins()),
+    });
+    expect(w.get('[data-testid="hero-last-link"]').text()).toBe(
+      'PostgreSQL session blocked over 1 minute',
+    );
+  });
+
+  it('broken: no last problem, even when one is sent', async () => {
+    const w = mount(StatusHero, {
+      props: { panel: { ...hero('critical'), last: last(true) } },
+      ...(await plugins()),
+    });
+    expect(w.find('[data-testid="hero-last"]').exists()).toBe(false);
   });
 });
 

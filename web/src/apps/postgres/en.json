@@ -47,6 +47,9 @@
         "noSessions": "PostgreSQL {version} doesn't count sessions (14+). The service map shows the connection rate into its port.",
         "rows": "Rows by operation",
         "duration": "Query duration",
+        "meanTitle": "Mean query",
+        "meanNote": "statements that finished in the last 15 minutes: one waiting on a lock counts only once it ends",
+        "mean": "mean query",
         "byStatementMean": "by statement mean: PostgreSQL keeps no per-execution histogram",
         "temp": "Temporary files written",
         "topQueries": "Top queries by total time",
@@ -173,6 +176,7 @@
           "tps": "transactions a second",
           "usually": "usually {usual}",
           "mean": "mean query",
+          "longest": "longest running query now",
           "blocked": "waiting on a lock",
           "connections": "connections"
         },

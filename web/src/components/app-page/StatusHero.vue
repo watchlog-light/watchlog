@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { bigNumber, clock, sevText, textValues } from '@/lib/app-page';
+import { headlineLine } from '@/lib/causes';
 import { formatDuration } from '@/lib/units';
 import type { PanelOf } from '@/lib/panels';
 
@@ -10,8 +11,9 @@ import type { PanelOf } from '@/lib/panels';
 // right-now-box), one component for every application. With a problem: "Right now", since
 // when, the buttons; the sentence at full width; the cause as up to three facts side by side
 // (what happens and who causes it, its effect, when it began); the numbers in their own strip
-// at the bottom. Healthy: one line, then the same numbers. Text and numbers never share a row,
-// so nothing in the box takes its width from a sibling.
+// at the bottom. Healthy: one line, the last problem under it when one is kept (1.24.0), then
+// the same numbers. Text and numbers never share a row, so nothing in the box takes its width
+// from a sibling.
 const props = defineProps<{ panel: PanelOf<'hero'> }>();
 const emit = defineEmits<{ see: [target: string]; open: [] }>();
 const { t, te } = useI18n();
@@ -124,6 +126,28 @@ const since = computed(() => {
   return t('appPage.hero.since', { at: clock(at), for: formatDuration(Math.max(60, now - at)) });
 });
 const buttons = computed(() => !!props.panel.open || (broken.value && !!props.panel.target));
+
+/**
+ * "Last problem: <its headline>, 2 h ago, for 20 min" (1.24.0, ADR-325): the newest resolved
+ * alert of this Application, its headline as stored when it fired (its rule's name without
+ * one), linking to the alert.
+ */
+const last = computed(() => {
+  const l = props.panel.last;
+  if (!l || broken.value) return null;
+  let what = l.name;
+  if (l.headline) {
+    const h = headlineLine({ headline: l.headline });
+    what = h.plural === undefined ? t(h.key, h.values) : t(h.key, h.values, h.plural);
+  }
+  const now = Date.now() / 1000;
+  return {
+    alert: l.alert,
+    what: what.replace(/\.\s*$/, ''),
+    ago: formatDuration(Math.max(60, now - l.endedAt)),
+    for: formatDuration(Math.max(1, l.for)),
+  };
+});
 const hairline = computed(() =>
   broken.value ? 'border-page-hero-hairline' : 'border-page-hairline',
 );
@@ -228,6 +252,25 @@ const hairline = computed(() =>
       >
         {{ $t('appPage.hero.open', { name: panel.open.name }) }}
       </button>
+      <i18n-t
+        v-if="last"
+        keypath="appPage.hero.last"
+        tag="p"
+        scope="global"
+        class="basis-full text-13 leading-normal text-page-muted"
+        data-testid="hero-last"
+      >
+        <template #what
+          ><RouterLink
+            :to="{ name: 'alert', params: { id: last.alert } }"
+            class="text-page-body underline decoration-page-hairline underline-offset-2 hover:decoration-current"
+            data-testid="hero-last-link"
+            >{{ last.what }}</RouterLink
+          ></template
+        >
+        <template #ago>{{ last.ago }}</template>
+        <template #for>{{ last.for }}</template>
+      </i18n-t>
     </div>
     <!-- The numbers: their own strip, four in a row, two by two on a phone. -->
     <dl
