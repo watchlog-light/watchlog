@@ -361,6 +361,12 @@ func (a *Agg) Add(r *Record, w float64, now time.Time, site string) {
 			}
 		}
 		a.add("watchlog_nginx_pattern_upstream_seconds_sum", inBackend*w, "site", st, "pattern", pat, "upstream", up)
+	} else if !a.Traefik && r.Upstream != "" {
+		// Nginx answered for an upstream it never tried (1.23.0): ingress-nginx's 503 for a
+		// Service with no endpoint names the upstream ($proxy_upstream_name) and logs no
+		// address, so no try counted it and "Why it fails" missed it. Counted by upstream and
+		// code; the flow below still says Nginx answered it.
+		a.add("watchlog_nginx_answered_total", w, "upstream", a.ups.key(r.Upstream, w), "code", code)
 	}
 	// Which upstream answers each site (1.6, the page's flow): "-" when Nginx answered
 	// itself (cache, static files, redirects, its own 4xx). Bounded by the site and upstream
