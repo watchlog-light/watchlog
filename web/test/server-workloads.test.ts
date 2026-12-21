@@ -302,6 +302,49 @@ describe("a workload's charts", () => {
     ]);
   });
 
+  // ADR-321: stopped is not failed. A service that was stopped (the API answers it from its
+  // "Stopped" event) and a container a docker stop ended say since when, with no problem pill.
+  it('a stopped service and a container someone stopped: "stopped since", never failed', async () => {
+    const at = Math.floor(Date.parse('2026-12-21T06:09:31Z') / 1000);
+    const svc = w({
+      id: 'service:reports.service',
+      source: 'service',
+      state: 'inactive · dead',
+      instances: 0,
+      stoppedAt: at,
+    });
+    const { wrapper } = await page('service:reports.service', svc, {});
+    const line = wrapper.get('[data-testid=workload-stopped]').text();
+    expect(line).toMatch(/^reports\.service is stopped since .+\. It didn't fail\.$/);
+    expect(wrapper.get('[data-testid=workload-stopped-pill]').text()).toBe('Stopped');
+    expect(wrapper.text()).not.toMatch(/fail(ed|ing)\b/i);
+    expect(wrapper.find('[data-testid=cause-card]').exists()).toBe(false);
+    wrapper.unmount();
+
+    const ctr = w({
+      id: 'container:worker',
+      source: 'container',
+      state: 'exited',
+      lastExitCode: 137,
+      stoppedAt: at,
+    });
+    const c = await page('container:worker', ctr, {});
+    expect(c.wrapper.get('[data-testid=workload-stopped]').text()).toMatch(
+      /^worker is stopped since .+\. It didn't fail\.$/,
+    );
+    c.wrapper.unmount();
+
+    // A problem wins: a container that exited by itself is no "stopped" statement.
+    const bad = w({
+      id: 'container:crasher',
+      source: 'container',
+      state: 'exited',
+      problem: { kind: 'exited', severity: 'warning', code: 1 },
+    });
+    const b = await page('container:crasher', bad, {});
+    expect(b.wrapper.find('[data-testid=workload-stopped]').exists()).toBe(false);
+  });
+
   it('a container: a link to its own page instead of charts', async () => {
     const c = FLEET_WORKLOADS.find((x) => x.id === 'container:app-redis-1')!;
     mockFetch({

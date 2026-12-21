@@ -801,3 +801,92 @@ describe('a step under an application names the product the collector found', ()
     expect(app('postgres')).toBe('PostgreSQL');
   });
 });
+
+describe('a workload at 0 on purpose (ADR-321)', () => {
+  it('says it is scaled to 0, how, and links the callers whose calls fail', async () => {
+    const at = '2026-12-21T06:00:03.730Z';
+    const a = answer(kubeDep);
+    const { w } = await render({
+      ...a,
+      subject: {
+        kind: 'workload',
+        ref: 'shop/Deployment/api',
+        name: 'shop/api',
+        platform: 'kubernetes',
+      },
+      object: {
+        kind: 'workload',
+        ref: 'shop/Deployment/api',
+        name: 'shop/api',
+        platform: 'kubernetes',
+      },
+      state: 'none',
+      causes: [],
+      headline: {
+        code: 'scaled_to_zero_change_callers',
+        facts: {
+          name: 'api',
+          at,
+          replicas: 1,
+          change: 'Scaled api to 0 for a maintenance window',
+          source: 'demo scripts',
+          callers: 'traefik/traefik, shop/frontend',
+          n: 2,
+        },
+      },
+      atZero: {
+        kind: 'scaled',
+        since: at,
+        from: 1,
+        change: { title: 'Scaled api to 0 for a maintenance window', source: 'demo scripts' },
+        callers: [
+          {
+            object: {
+              kind: 'application',
+              ref: 'app-1',
+              name: 'traefik/traefik',
+              platform: 'kubernetes',
+            },
+            via: 'finding',
+            pct: null,
+            finding: {
+              code: 'no_server_up',
+              facts: { service: 'shop-api-9898@kubernetes', backend: 'shop/api', answered: 0.4 },
+            },
+            since: null,
+          },
+          {
+            object: {
+              kind: 'workload',
+              ref: 'shop/Deployment/frontend',
+              name: 'shop/frontend',
+              platform: 'kubernetes',
+            },
+            via: 'edge',
+            pct: 11,
+            finding: null,
+            since: at,
+          },
+        ],
+      },
+    });
+    expect(w.get('h2').text()).toBe('Scaled to 0');
+    expect(w.get('[data-testid="cause-headline"]').text()).toBe(
+      `api is scaled to 0 since ${formatWhen(at)}, so it runs no pods: “Scaled api to 0 for a maintenance window”. Since then, calls to it from traefik/traefik, shop/frontend fail.`,
+    );
+    const z = w.get('[data-testid="cause-at-zero"]');
+    expect(z.text()).toContain(`Scaled from 1 to 0 at ${formatWhen(at)}.`);
+    expect(z.text()).toContain('Recorded by demo scripts.');
+    const callers = w.findAll('[data-testid="cause-caller"]');
+    expect(callers.map((c) => c.get('a').attributes('href'))).toEqual([
+      '/applications/app-1',
+      expect.stringContaining('wname=frontend'),
+    ]);
+    expect(callers[0]!.text()).toContain(
+      'shop/api has no server up, so Traefik answers 0.4 requests a second itself with 503',
+    );
+    expect(callers[1]!.text()).toContain('11% of its calls to it fail');
+    expect(w.text()).not.toContain('No rule explains');
+    expect(w.text()).not.toMatch(/causes\.|\{\w+\}|undefined|null/);
+  });
+});

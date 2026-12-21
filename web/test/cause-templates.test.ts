@@ -30,6 +30,39 @@ const HEADLINES: [string, Facts][] = [
   // ADR-313: a resolved alert with no answer kept while it fired.
   ['none_not_recorded', {}],
   ['possible', { name: 'checkout', n: 2 }],
+  // ADR-321: at 0 on purpose, as at-zero.ts sends them (measured on the demo's api outage).
+  ['scaled_to_zero', { name: 'api', replicas: null, change: null, source: null }],
+  ['scaled_to_zero_at', { name: 'api', at: '2026-12-21T06:00:01.000Z', replicas: 1 }],
+  [
+    'scaled_to_zero_change',
+    {
+      name: 'api',
+      at: '2026-12-21T06:00:01.000Z',
+      replicas: 1,
+      change: 'Scaled api to 0 for a maintenance window',
+      source: 'demo scripts',
+    },
+  ],
+  ['scaled_to_zero_callers', { name: 'api', callers: 'traefik/traefik, shop/frontend', n: 2 }],
+  [
+    'scaled_to_zero_at_callers',
+    { name: 'api', at: '2026-12-21T06:00:01.000Z', callers: 'traefik/traefik', n: 1 },
+  ],
+  [
+    'scaled_to_zero_change_callers',
+    {
+      name: 'api',
+      at: '2026-12-21T06:00:01.000Z',
+      replicas: 1,
+      change: 'Scaled api to 0 for a maintenance window',
+      source: 'demo scripts',
+      callers: 'traefik/traefik, shop/frontend',
+      n: 2,
+    },
+  ],
+  // On a Server fleet's workload page (ServerWorkloadPage.vue).
+  ['stopped', { name: 'reports.service' }],
+  ['stopped_at', { name: 'reports.service', at: '2026-12-21T06:09:31.000Z' }],
   // Slice 2: the rules on the object itself (facts as rules/*.ts send them, measured live).
   ['oom_limit', { name: 'causes-e2e-hog-1', limitBytes: 50331648, n: 16 }],
   ['oom_limit', { name: 'causes-e2e-hog-1', limitBytes: 50331648, n: 1 }],
@@ -525,8 +558,16 @@ describe('cause sentences', () => {
     const has = (k: string) => i18n.te(k, 'en');
     const missing: string[] = [];
     for (const [code, facts] of HEADLINES) {
-      // Not a likely cause: nothing to underline (ADR-286).
-      if (code === 'app_finding' || code === 'possible' || code.startsWith('none_')) continue;
+      // Not a likely cause: nothing to underline (ADR-286). At 0 on purpose is a statement
+      // (state none, ADR-321).
+      if (
+        code === 'app_finding' ||
+        code === 'possible' ||
+        code.startsWith('none_') ||
+        code.startsWith('scaled_to_zero') ||
+        code.startsWith('stopped')
+      )
+        continue;
       const forms = typeof facts.n === 'number' ? [1, 2, facts.n] : [undefined];
       for (const n of forms) {
         const f = n === undefined ? facts : { ...facts, n };

@@ -438,7 +438,10 @@ describe('the last step', () => {
     expect(w.get('[data-testid="guide-done-path"]').text()).toContain(
       'Evidence: the consumer and its memory',
     );
-    expect(w.get('[data-testid="guide-done-path"]').text()).toMatch(/Alert · \d\d:\d\d/);
+    // The alert's time; with its date on a later day than the fixture's (formatWhen).
+    expect(w.get('[data-testid="guide-done-path"]').text()).toMatch(
+      /Alert · (?:[A-Z][a-z]{2} \d{1,2}, )?\d\d:\d\d/,
+    );
     const signup = w.get('[data-testid="guide-signup"]');
     expect(signup.text()).toContain('Get this on your own cluster');
     const href = new URL(signup.attributes('href')!);
