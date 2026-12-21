@@ -82,6 +82,9 @@ func ToEventRecord(e docker.Event, host string) (EventRecord, bool) {
 			r.Reason, r.Message = "Created", "Created from image "+a["image"]
 		case action == "start":
 			r.Reason, r.Message = "Started", "Started"
+		case action == "stop":
+			// Someone stopped it; its exit (often 137 or 143) follows as "Died" (ADR-321).
+			r.Reason, r.Message = "Stopped", "Stopped"
 		case action == "die":
 			code, _ := strconv.Atoi(a["exitCode"])
 			r.Reason, r.Message = "Exited", fmt.Sprintf("Exited with code %d", code)

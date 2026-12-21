@@ -306,7 +306,10 @@ type Event struct {
 
 // EventActions are the container and image events WatchLog listens to. Healthcheck
 // exec_* events fire every few seconds (measured) and are filtered out by the daemon.
-var EventActions = []string{"create", "start", "die", "oom", "restart", "destroy", "health_status", "pull"}
+// "stop" is sent only when someone stops it (docker stop, Compose's stop, the API: kill,
+// stop, then die, measured on Docker 27), never when its process ends by itself: what
+// tells a container stopped on purpose from one that failed (1.23.0, ADR-321).
+var EventActions = []string{"create", "start", "stop", "die", "oom", "restart", "destroy", "health_status", "pull"}
 
 // Events streams container events until ctx is cancelled or the stream ends.
 func (c *Client) Events(ctx context.Context, since time.Time, fn func(Event)) error {
