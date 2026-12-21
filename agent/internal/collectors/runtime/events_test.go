@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,6 +64,40 @@ func TestToEventRecordFromRealEvents(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("records:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A container someone stopped (docker stop -t 1, captured from Docker 27: create, start,
+// kill, kill, stop, die) says "Stopped" before its exit, so the backend can tell it from one
+// whose process ended by itself, which sends die alone (ADR-321).
+func TestStopIsRecordedBeforeItsExit(t *testing.T) {
+	f, err := os.Open(filepath.Join("..", "..", "docker", "testdata", "docker-27", "events-stop.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var got []string
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var e docker.Event
+		if err := json.Unmarshal(sc.Bytes(), &e); err != nil {
+			t.Fatal(err)
+		}
+		if r, ok := ToEventRecord(e, "h1"); ok {
+			got = append(got, strings.Join([]string{r.Type, r.Reason, r.Involved.Name, r.Message}, "|"))
+		}
+	}
+	want := []string{
+		"Normal|Created|wl-evt-stop|Created from image postgres:16-alpine",
+		"Normal|Started|wl-evt-stop|Started",
+		"Normal|Stopped|wl-evt-stop|Stopped",
+		"Warning|Died|wl-evt-stop|Exited with code 137 (killed)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("records:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !slices.Contains(docker.EventActions, "stop") {
+		t.Fatal("the agent doesn't ask Docker for stop events")
 	}
 }
 

@@ -301,3 +301,38 @@ func TestExtraWithAutoWorkersBeforeAScan(t *testing.T) {
 		masters: []Master{{Pid: 4242}}, cfg: &conf.Config{Hash: "0123456789abcdef", WorkerProcesses: 0, WorkerConnections: 768}}
 	_ = c.extra(in, time.Now())
 }
+
+// ingress-nginx's 503 for a Service with no endpoint names its upstream and logs no address
+// (lines from ingress-nginx v1.12.1 on kind, 1.23.0): counted for that upstream as answered
+// by Nginx itself, never as a request to it; the flow still says Nginx answered.
+func TestIngressNoEndpointCountedForItsUpstream(t *testing.T) {
+	ls := lines(t, "ingress-noendpoints.txt")
+	p, n := Detect(ls)
+	if p == nil || p.Name() != "ingress-nginx" || n != len(ls) {
+		t.Fatalf("detect %v %d", p, n)
+	}
+	a := NewAgg()
+	var r Record
+	for _, l := range ls {
+		if !p.Parse(l, &r) {
+			t.Fatalf("not parsed: %s", l)
+		}
+		a.Add(&r, 1, time.Time{}, "")
+	}
+	got := last(a.Flush(time.Now()))
+	if g := sum(got, "watchlog_nginx_answered_total", `upstream="nginx-e2e-cart-9898"`); g != 3 {
+		t.Errorf("answered for cart: %v, want 3", g)
+	}
+	if g := sum(got, "watchlog_nginx_answered_total", `code="503"`); g != 3 {
+		t.Errorf("answered 503s: %v, want 3", g)
+	}
+	if g := sum(got, "watchlog_nginx_upstream_requests_total", `upstream="nginx-e2e-cart-9898"`); g != 0 {
+		t.Errorf("requests to cart: %v, want 0 (never tried)", g)
+	}
+	if g := sum(got, "watchlog_nginx_upstream_requests_total", `upstream="ngx-web-80"`); g != 1 {
+		t.Errorf("requests to web: %v, want 1", g)
+	}
+	if g := sum(got, "watchlog_nginx_site_upstream_requests_total", `upstream="-"`); g != 3 {
+		t.Errorf("flow to Nginx itself: %v, want 3", g)
+	}
+}
