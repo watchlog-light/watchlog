@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @vitest-environment node
-// The dashboard sends nothing to third parties (ADR-119): Microsoft Clarity runs on the
-// marketing site only, with consent. Fails if "clarity" appears anywhere in web/
-// (sources, index.html, public/, configs, tests), except in this file.
+// The dashboard sends nothing to third parties (ADR-119, ADR-324): the marketing site's
+// analytics (Google Analytics 4, Microsoft Clarity before it) run there only, with consent.
+// Fails if Clarity or a Google tag appears anywhere in web/ (sources, index.html, public/,
+// configs, tests), except in this file.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ const SKIP = new Set([
   'screenshots',
   '.auth',
 ]);
-const FORBIDDEN = /clarity/i;
+const FORBIDDEN = /clarity|googletagmanager|google-analytics|gtag\(/i;
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
