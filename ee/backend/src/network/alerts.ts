@@ -122,6 +122,49 @@ function linkedPorts(ctx: Ctx): Promise<Map<string, { kind: 'device' | 'host'; t
   });
 }
 
+/**
+ * ADR-320: an "Uplink down" that fired stays open while its port is still down. The link it
+ * named is rebuilt from each device's LLDP and MAC tables at every inventory, and a down port
+ * has no neighbour to report, so the link (and with it the alert) went at the next inventory
+ * while the port was still down. It ends when the port is up again, when someone shuts it
+ * (admin down: on purpose), when the port or its device is gone, or while the device is
+ * unreachable (that alert says it, ADR-229).
+ */
+async function stillDown(
+  ctx: Ctx,
+  out: Observation[],
+  down: { device_id: string; name: string; changed_at: Date | null }[],
+  byId: Map<string, Dev>,
+): Promise<Observation[]> {
+  const seen = new Set(out.map((o) => o.fingerprint));
+  const open = (
+    await ctx.db
+      .selectFrom('alert_states')
+      .select(['fingerprint', 'labels', 'details'])
+      .where('rule_id', '=', ctx.rule.id)
+      .where('cluster_id', '=', ctx.cluster.id)
+      .where('state', '=', 'firing')
+      .execute()
+  ).filter((r: { fingerprint: string }) => !seen.has(r.fingerprint));
+  if (!open.length) return [];
+  const isDown = new Map(down.map((i) => [`${i.device_id}/${i.name}`, i]));
+  const held: Observation[] = [];
+  for (const r of open as { fingerprint: string; labels: unknown; details: unknown }[]) {
+    const l = r.labels as Record<string, string>;
+    const d = l.device_id ? byId.get(l.device_id) : undefined;
+    const i = d && l.port ? isDown.get(`${d.id}/${l.port}`) : undefined;
+    if (!d || !i) continue;
+    held.push({
+      fingerprint: r.fingerprint,
+      severity: 'critical',
+      labels: labels(d, l.port),
+      details: r.details as Observation['details'],
+      ...(i.changed_at ? { since: new Date(i.changed_at).getTime() } : {}),
+    });
+  }
+  return held;
+}
+
 export const labels = (d: Dev, port?: string) => ({
   device_id: d.id,
   device: d.name,
@@ -255,23 +298,26 @@ export function networkRules(host: EeHost): EeAlertRule[] {
             .where('oper_up', '=', false)
             .execute();
           const byId = new Map(devs.map((d) => [d.id, d]));
-          return down.flatMap((i: { device_id: string; name: string; changed_at: Date | null }) => {
-            const l = linked.get(`${i.device_id}/${i.name}`);
-            const d = byId.get(i.device_id);
-            if (!l || !d) return [];
-            return [
-              {
-                fingerprint: `net:${d.id}/${i.name}:down`,
-                severity: 'critical' as const,
-                labels: labels(d, i.name),
-                details: {
-                  title: `${d.name} · ${i.name} is down`,
-                  why: l.kind === 'host' ? `${l.to} is behind it` : `the link to ${l.to}`,
+          const out: Observation[] = down.flatMap(
+            (i: { device_id: string; name: string; changed_at: Date | null }) => {
+              const l = linked.get(`${i.device_id}/${i.name}`);
+              const d = byId.get(i.device_id);
+              if (!l || !d) return [];
+              return [
+                {
+                  fingerprint: `net:${d.id}/${i.name}:down`,
+                  severity: 'critical' as const,
+                  labels: labels(d, i.name),
+                  details: {
+                    title: `${d.name} · ${i.name} is down`,
+                    why: l.kind === 'host' ? `${l.to} is behind it` : `the link to ${l.to}`,
+                  },
+                  ...(i.changed_at ? { since: new Date(i.changed_at).getTime() } : {}),
                 },
-                ...(i.changed_at ? { since: new Date(i.changed_at).getTime() } : {}),
-              },
-            ];
-          });
+              ];
+            },
+          );
+          return [...out, ...(await stillDown(ctx, out, down, byId))];
         },
       },
     },
