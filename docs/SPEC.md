@@ -1206,7 +1206,7 @@ Built with Nuxt 4 in static mode, dark theme only (§11), English only. The mark
 ## 9.3 SEO and analytics
 
 - Each page: unique `<title>`, meta description, Open Graph image (dark, green accent), JSON-LD (`SoftwareApplication`, `FAQPage`).
-- Site analytics: Microsoft Clarity on the marketing site only, loaded only after the visitor accepts, form fields masked, never on token pages; never in the product (ADR-119). UTM parameters captured into `users.signup_source` on signup.
+- Site analytics: Google Analytics 4 on the marketing site only (ADR-324; Microsoft Clarity until 2026-12-21), loaded only after the visitor accepts, never on token pages; never in the product (ADR-119). UTM parameters captured into `users.signup_source` on signup.
 
 # 10. Signup and onboarding — Cloud (shipped in 0.6.0; ADR-175, ADR-176, ADR-179)
 

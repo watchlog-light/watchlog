@@ -8148,3 +8148,48 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   server no upstream name matches a Service, so its page reads as before.
 - Consequences: agents before 1.23.0 still leave these 503s out; the metrics page (no access log)
   already named the Service (1.22.0).
+
+## ADR-323: The Application page's "Right now" box: text and numbers never share a row
+
+- Date: 2026-12-21 · Status: accepted (maintainer, 2026-12-21; the design app-hero/right-now-box)
+- Context: on an Application page the box put the cause sentence and the four numbers in one
+  row. The numbers kept their width and squeezed the sentence into a column one word wide, so
+  PostgreSQL's lock box on the demo grew over 1000 px tall.
+- Decision: one component for every Application kind. With a problem: a top row ("Right now",
+  "since <time> · <duration>" when the page knows the start, the buttons, which wrap under), the
+  sentence at full width, then up to three fact cards that wrap: what happens and who causes
+  it, its effect, when it began. Each card is built from a line the cause already has, by its
+  key (`lockWaiting`, `fills`, `answers503`, … are the effect; `after`, `afterRollout`, `since`,
+  `sinceAfter`, `lastConsumer` say when; any other says what), and a part with no line has no
+  card. A cause of one part stays a sentence at full width. The numbers sit in their own strip
+  at the bottom, each with its "usually" line, two by two on a phone. Healthy: one line, then
+  the same numbers. Nothing in the box takes its width from a sibling. The box picks the
+  singular only for a count of exactly 1. The hero panel gets `since` (unix seconds) where a
+  page knows when the trouble began: PostgreSQL's and MariaDB/MySQL's lock (the longest wait's
+  start); other kinds' "since" lines give it in the box.
+- Kubernetes and Servers (ADR-124): the box is the same component for an Application on a
+  cluster and on a server.
+- Consequences: the healthy box doesn't name the last problem yet: findings are worked out from
+  the metrics and no history of past ones is kept to name it from.
+
+## ADR-324: Google Analytics 4 replaces Clarity on the marketing site; still nothing in the product
+
+- Date: 2026-12-21 · Status: accepted (maintainer, 2026-12-21; amends ADR-119; the design
+  site-cookie/analytics-banner)
+- Context: the maintainer wants Google Analytics on watchlog.io, with a clearer consent banner,
+  and was asked about Cloud: GTM in the signed-in dashboard could run any script set in Google's
+  console with a customer's session.
+- Decision:
+  - **Site:** Google Analytics 4 on watchlog.io's marketing and docs pages, under ADR-119's rules
+    (only after Accept, only on the canonical host, never on the waitlist pages or a URL with a
+    token). Consent mode's defaults are queued first: analytics granted, ad storage, ad user data
+    and ad personalisation denied; Google signals off. Decline after an Accept stops it and
+    deletes `_ga` and `_ga_*`. The CSP adds Google's GA4 hosts. Clarity is off: the banner names
+    Google Analytics alone.
+  - **Banner:** a labelled, non-modal dialog that traps no focus: a raised card in the bottom
+    left corner, a sheet at the bottom on a phone. Decline and Accept are the same size; ignoring
+    it is no consent. "Cookie settings" in the footer opens it again.
+  - **Product:** unchanged. The dashboard, Cloud, the demo, status pages and measurement reports
+    load no analytics. `web/test/no-analytics-guard.test.ts` now also fails on a Google tag in
+    `web/`.
+- Consequences: Cloud has no analytics until the maintainer decides where they may load.
