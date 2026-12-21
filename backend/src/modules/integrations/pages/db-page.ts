@@ -106,6 +106,8 @@ export interface HeroInput {
   severity: Severity;
   /** The sentence's key under <words>.hero (e.g. "lock"), and its values. */
   sentence: Text;
+  /** When the trouble began (unix seconds). */
+  since?: number;
   cause?: Text[];
   target?: string;
   open?: Link;
@@ -121,6 +123,7 @@ export function heroPanel(h: HeroInput): HeroPanel {
     state: 'ok',
     severity: h.severity,
     sentence: h.sentence,
+    ...(h.since !== undefined ? { since: h.since } : {}),
     ...(h.cause?.length ? { cause: h.cause } : {}),
     ...(h.target ? { target: h.target } : {}),
     ...(h.open ? { open: shortLink(h.open) } : {}),

@@ -385,6 +385,8 @@ export interface HeroPanel extends Base {
   /** ok: the calm panel; warning or critical: the tinted one. */
   severity: Severity;
   sentence: Text;
+  /** When the trouble began (unix seconds), when the page knows it: "since 12:35 · 5 min". */
+  since?: number;
   /** The cause in a line or two; a value named `name` is drawn bold, `at` as a clock time. */
   cause?: Text[];
   /** The section "See what broke" scrolls to. */

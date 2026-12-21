@@ -42272,6 +42272,9 @@
                                   }
                                 }
                               },
+                              "since": {
+                                "type": "number"
+                              },
                               "cause": {
                                 "type": "array",
                                 "items": {

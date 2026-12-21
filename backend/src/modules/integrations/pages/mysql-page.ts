@@ -440,6 +440,8 @@ export function myHero(d: MyData, markers: Marker[]): HeroPanel {
       e: E,
       severity: lock.longest > 60 || lockReason.severity === 'critical' ? 'critical' : 'warning',
       sentence: { key: `${P}.hero.lock` },
+      // The longest wait began when the writes started to wait.
+      since: Math.round(d.now - lock.longest),
       cause,
       target: 'causes',
       ...(workloadLink(lock.holder) ? { open: workloadLink(lock.holder)! } : {}),

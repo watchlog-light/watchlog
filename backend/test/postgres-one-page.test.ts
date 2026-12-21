@@ -657,6 +657,7 @@ describe('the PostgreSQL page on one scroll', () => {
       open: { kind: string; id: string };
       numbers: { id: string; value: number; of?: number }[];
       target: string;
+      since: number;
     };
     expect(hero.severity).toBe('critical');
     expect(hero.sentence.key).toBe('integrations.postgres.page.hero.lock');
@@ -666,6 +667,9 @@ describe('the PostgreSQL page on one scroll', () => {
     });
     expect(hero.open).toMatchObject({ kind: 'workload', id: 'shop/Deployment/inventory-sync' });
     expect(hero.target).toBe('causes');
+    // Since when: the longest wait's start, minutes ago.
+    expect(hero.since).toBeGreaterThan(Math.floor(NOW / 1000) - 15 * 60);
+    expect(hero.since).toBeLessThan(Math.floor(NOW / 1000) - 60);
     // The Applications list says the same "Right now" as the page's hero.
     const list = (await api('GET', '/applications/right-now')).json() as {
       rightNow: Record<string, unknown>;

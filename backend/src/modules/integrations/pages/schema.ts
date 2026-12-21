@@ -114,6 +114,7 @@ export const PanelSchema = Type.Union([
     kind: Type.Literal('hero'),
     severity: Severity,
     sentence: Text,
+    since: Type.Optional(Type.Number()),
     cause: Type.Optional(Type.Array(Text)),
     target: Type.Optional(Type.String()),
     open: Type.Optional(Link),
