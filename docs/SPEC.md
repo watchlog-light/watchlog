@@ -537,6 +537,12 @@ are in `docs/dev/application-page.md`. **In 1.7.0 all nine are on it** (PostgreS
 MariaDB, MongoDB, Redis, RabbitMQ, Kafka, Traefik, PHP-FPM, Nginx with and without its logs;
 ADR-255 to ADR-257, ADR-259), every earlier tab a drawer, and the Applications list shows each
 connected service's "Right now" sentence (`GET /applications/right-now`, ADR-258).
+A number in "Right now" is coloured by its own value only, never red when it looks fine and
+never white when it doesn't; PostgreSQL's shows the longest running query now in place of the
+mean query (which stays on its Queries view), its usual without the minutes a lock alert was
+firing; a healthy box names the Application's newest resolved alert ("Last problem: <its
+headline>, 2 h ago, for 20 min", linking to it), and nothing when none is kept (1.24.0,
+ADR-325).
 
 | View (a drawer since 1.6) | Panels and sources |
 |---|---|

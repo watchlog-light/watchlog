@@ -97,7 +97,11 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
    value `name`, the time as `at`: since when and why), `target` (the section that "See what
    broke" scrolls to, by its id), `open` (the workload behind it: "Open checkout-api") and four
    `numbers` (each with its unit, an optional "of" and "usually …"). A healthy page has the same
-   four numbers and no red.
+   four numbers and no red. A number's `severity` follows its own value only, so a number that
+   looks fine is never coloured and one that doesn't is never white (ADR-325). On a healthy page
+   the route adds `last`, the newest resolved alert of the Application (its stored headline, when
+   it ended, how long it fired), which the box shows as "Last problem: …" with a link to the
+   alert; a page defines nothing for it.
 3. **The chart** (`chart`). It has `views`, each with its unit, series (`stacked`, `gradient`,
    `right` for a line on its own scale; units as in `Unit`, `bytes` in B to TB; named by `nameKey`, or by `name` when the data names it: a
    queue, a consumer group), `totalKey` for the tooltip's total and `emptyKey` for

@@ -8193,3 +8193,50 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     load no analytics. `web/test/no-analytics-guard.test.ts` now also fails on a Google tag in
     `web/`.
 - Consequences: Cloud has no analytics until the maintainer decides where they may load.
+
+## ADR-325: "Right now" tells the truth: the longest running query, colours by value, the last problem
+
+- Date: 2026-12-21 · Status: accepted (maintainer's brief "Four follow-ups from your 1.23.1
+  report", 2026-12-21; refines ADR-323)
+- Context: PostgreSQL's "Right now" showed the mean query time against its usual. pg_stat_statements
+  counts a statement when it finishes, and its time includes a lock wait: during a lock only the
+  quick statements finish, so the mean read about 1 ms while writes waited; afterwards the waits
+  finished with minutes each and made "usually" 150 to 250 ms on the demo for hours. A number's
+  colour could also disagree with its value (the waiting count read 0 while the sentence said one
+  session waits). And a healthy box said nothing of the last trouble, though every resolved alert
+  keeps the cause stored when it fired (1.19.0).
+- Decision:
+  - **The longest running query now** replaces the mean in PostgreSQL's box: the oldest active
+    query's age (`watchlog_postgres_backend_max_seconds{kind="active"}`, a query waiting on a lock
+    included) or the longest lock wait, whichever is longer. Kubernetes and Server fleets alike:
+    the same collector reports it for both.
+  - **Its usual** is the median, minute by minute, of the 6 hours before the last 15 minutes,
+    leaving out every minute a lock alert was firing (episodes of a rule on
+    `postgres.blocked.longest` scoped to the database, or to every PostgreSQL with the episode's
+    labels naming it; from 90 s before it fired to a minute after it resolved) and every minute
+    the alert's own condition held (a wait over a minute), so it holds with the rule off too.
+    Under an hour of minutes left, no usual is said.
+  - **Colours by the number's own value**, on the alerts' lines: the longest query is red for a
+    lock wait over a minute (the lock alert), yellow over 5 minutes (the long-query alert) or from
+    10 s when it is ten times its usual or a session waits on a lock, white otherwise. The waiting
+    count is the lock sentence's count. Transactions turn yellow only below 60% of a usual of at
+    least 1 a second. Connections are unchanged (90% and 97% of `max_connections`).
+  - **The mean query stays on the Queries view**, with its usual and a note that a statement
+    waiting on a lock counts only once it ends.
+  - **"Last problem"** on a healthy box, every Application type: the newest resolved alert of the
+    Application (its rules, scoped to it or to its type with the episode's labels naming it):
+    "Last problem: <the headline stored with its cause>, <n> ago, for <duration>", the rule's name
+    when no cause was stored, "ago" from when it resolved, "for" from when it fired to when it
+    resolved, linking to the alert. Only on the live page, not a dragged window. None kept (alerts
+    are kept for the alert retention): nothing extra. `last` on the hero panel; the panels route
+    adds it, so a page defines nothing.
+  - **Red things stay visible.** The site's browser tests run on every Site run, not only the
+    manual one (two failed for two days after a site.js change on 2026-12-19); a failed run is
+    GitHub's email to whoever pushed, which is where a failed release shows up too. The weekly
+    "Refresh pinned digests" job is credited to the maintainer, so its failure goes to the same
+    inbox; it failed on 2026-12-21 because "Allow GitHub Actions to create and approve pull
+    requests" is off (ADR-309 says it must be on). Its pull request was opened by hand and merged
+    after CI; the setting is the maintainer's to change.
+- Consequences: MySQL's and MongoDB's boxes keep their numbers for now. The Applications list's
+  sentence is unchanged. A healthy box makes one more query (alert states of this Application,
+  newest first, by rule).
