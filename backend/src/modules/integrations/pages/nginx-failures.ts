@@ -9,6 +9,13 @@
 // never in the error log, so the error log alone missed the demo's bad release; and a timed-out
 // try that Nginx retried on another server costs time but no failed request, so the error log
 // alone overstated it.
+//
+// ingress-nginx answers a request for a Service with no ready endpoint itself, with a 503: the
+// access log names the upstream ($proxy_upstream_name, `<namespace>-<service>-<port>`) and no
+// address, so no try counts it. 1.23.0 agents count those requests by upstream and code
+// (watchlog_nginx_answered_total); a 503 there whose Service has no ready endpoint now is
+// "noEndpoints", as Traefik's page counts its own 503s (ADR-318, ADR-322). Measured on kind
+// with ingress-nginx 1.12.1 and a Deployment scaled to 0.
 import type { LogSel } from './nginx-logs.js';
 import { instant, range } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
@@ -24,6 +31,7 @@ export type FailureKind =
   | 'broken'
   | 'failed'
   | 'noLive'
+  | 'noEndpoints'
   | 'limit'
   | 'capacity'
   | 'client'
@@ -52,6 +60,7 @@ const SEVERITY: Record<FailureKind, Severity> = {
   refused: 'critical',
   unreachable: 'critical',
   noLive: 'critical',
+  noEndpoints: 'critical',
   broken: 'warning',
   failed: 'warning',
   limit: 'warning',
@@ -68,6 +77,7 @@ const PHRASE: Record<FailureKind, string> = {
   broken: 'upstream_reset',
   failed: 'upstream_closed',
   noLive: 'no_live_upstreams',
+  noEndpoints: 'no_endpoints',
   limit: 'limit_req',
   capacity: 'worker_connections',
   client: 'body_too_large',
@@ -98,13 +108,65 @@ export interface FailureData {
   first: QuerySeries[];
   info: QuerySeries[];
   c504: QuerySeries[];
+  /** 503s Nginx answered for an upstream it never tried, by upstream (1.23.0 agents). */
+  answered?: QuerySeries[];
+  answeredFirst?: QuerySeries[];
+  /** The upstreams whose Service has no ready endpoint now: its `namespace/name`, its workload. */
+  empty?: Map<string, { service: string; backend: string }>;
+}
+
+/**
+ * The Services behind ingress-nginx's upstream names (`<namespace>-<service>-<port>`, the port
+ * as its number or its name) that have no ready endpoint now. Names that match no Service, or
+ * a Service with endpoints (a 503 a limit answered), are left out.
+ */
+export async function emptyServices(
+  ctx: PageContext,
+  names: string[],
+): Promise<Map<string, { service: string; backend: string }>> {
+  const out = new Map<string, { service: string; backend: string }>();
+  const wanted = new Set(names.filter(Boolean));
+  if (!wanted.size) return out;
+  const namespaces = new Set<string>();
+  for (const n of wanted) {
+    const parts = n.split('-');
+    for (let i = 1; i < parts.length - 1; i++) namespaces.add(parts.slice(0, i).join('-'));
+  }
+  if (!namespaces.size) return out;
+  const rows = await ctx.db
+    .selectFrom('objects')
+    .select(['namespace', 'name', 'spec_summary', 'status_summary'])
+    .where('cluster_id', '=', ctx.row.cluster_id)
+    .where('kind', '=', 'Service')
+    .where('deleted_at', 'is', null)
+    .where('namespace', 'in', [...namespaces])
+    .execute();
+  for (const r of rows) {
+    const spec = (r.spec_summary ?? {}) as { ports?: { name?: string; port?: number }[] };
+    const st = (r.status_summary ?? {}) as {
+      ready_endpoints?: number;
+      workloads?: { name: string }[];
+    };
+    if ((st.ready_endpoints ?? 0) > 0) continue;
+    for (const p of spec.ports ?? [])
+      for (const port of [p.port, p.name]) {
+        const name = `${r.namespace}-${r.name}-${port}`;
+        if (port !== undefined && port !== '' && wanted.has(name))
+          out.set(name, {
+            service: `${r.namespace}/${r.name}`,
+            backend: st.workloads?.[0]?.name ?? '',
+          });
+      }
+  }
+  return out;
 }
 
 export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<FailureData> {
   const O = sel.owner;
   const R = `${ctx.range}s`;
   const T = `watchlog_nginx_upstream_server_tries_total{${O},outcome=~"5xx|timeout|failed|no_live"}`;
-  const [tries, connect, own, first, info, c504] = await Promise.all([
+  const A = `watchlog_nginx_answered_total{${O},code="503"}`;
+  const [tries, connect, own, first, info, c504, answered, answeredFirst] = await Promise.all([
     instant(ctx, `sum by (upstream, server, outcome) (increase(${T}[${R}])) > 0`),
     instant(
       ctx,
@@ -121,8 +183,16 @@ export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<Fai
       `max by (upstream, server, dst_workload) (last_over_time(watchlog_nginx_upstream_server_info{${O}}[1h]))`,
     ),
     instant(ctx, `sum(increase(watchlog_nginx_requests_total{${sel.L},code="504"}[${R}]))`),
+    instant(ctx, `sum by (upstream) (increase(${A}[${R}])) > 0`),
+    range(ctx, `sum by (upstream) (increase(${A}[2m]))`),
   ]);
-  return { tries, connect, own, first, info, c504 };
+  const empty = answered.length
+    ? await emptyServices(
+        ctx,
+        answered.map((r) => r.labels.upstream ?? ''),
+      )
+    : new Map<string, { service: string; backend: string }>();
+  return { tries, connect, own, first, info, c504, answered, answeredFirst, empty };
 }
 
 /**
@@ -193,6 +263,24 @@ export function failures(d: FailureData): Failure[] {
       since: first.get(`${up}\u0000${server}\u0000${outcome}`) ?? null,
       // Most timed-out tries were answered by another server: fewer 504s than timeouts.
       retried: kind === 'timeout' && c504 < timeouts / 2,
+    });
+  }
+  // Nginx's own 503 for a Service with no ready endpoint (ingress-nginx; no try counted it).
+  for (const r of d.answered ?? []) {
+    const up = r.labels.upstream ?? '';
+    const svc = d.empty?.get(up);
+    const count = r.points[0]?.[1] ?? 0;
+    if (!svc || count <= 0) continue;
+    const points = d.answeredFirst?.find((x) => x.labels.upstream === up)?.points;
+    out.push({
+      kind: 'noEndpoints',
+      upstream: up,
+      server: svc.service,
+      backend: svc.backend,
+      zone: '',
+      count,
+      since: points ? episodeStart(points) : null,
+      retried: false,
     });
   }
   const own = new Map<string, Omit<Failure, 'share'>>();
