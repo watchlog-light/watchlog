@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.23.0",
+      "date": "2026-12-21",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "Scaled to 0 is not a failure",
+      "summary": "A workload scaled to 0 and a stopped service or container say so on their page, with since when, the change and the callers that fail, and nothing new alerts; ingress-nginx's own 503s are in Why it fails, and Uplink down stays open while its port is down.",
+      "highlights": [
+        "**Scaled to 0** on a workload's page, with the change and the callers that fail",
+        "**Stopped since** for a stopped service or container, never an Exited problem",
+        "**ingress-nginx's own 503s** in Why it fails"
+      ]
+    },
+    {
       "version": "1.22.2",
       "date": "2026-12-20",
       "kind": "fix",
