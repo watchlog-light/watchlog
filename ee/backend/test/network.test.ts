@@ -5,6 +5,7 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../../../backend/src/config.js';
+import { newId } from '../../../backend/src/lib/ids.js';
 import { moduleRules } from '../../../backend/src/modules/alerts/module-rules.js';
 import { currentDevices } from '../../../backend/src/modules/license/units.js';
 import {
@@ -371,6 +372,72 @@ describe('a network polled from a cluster', () => {
     const uplink = await evalCtx('network.uplink.down');
     expect(uplink.map((o) => o.labels.port)).toEqual(['Gi1/0/14']);
     expect(uplink[0]!.details.why).toBe('db-1 is behind it');
+
+    // ADR-320: the uplink to core-1 goes down, and the next inventory has no neighbour on it,
+    // so the link is rebuilt away. The alert that fired stays open while the port is down; it
+    // ends once the port is up again, or shut on purpose.
+    const uplinkDown = (te: object) => [port('Gi1/0/14', true), port('Gi1/0/15', true), te];
+    await ingest('POST', '/network/report', report(1.2, uplinkDown(port('Te1/1/1', false)), false));
+    memo.clear();
+    const fired = await evalCtx('network.uplink.down');
+    expect(fired.map((o) => `${o.labels.port}: ${o.details.why}`)).toEqual([
+      'Te1/1/1: the link to core-1 · Ethernet1/48',
+    ]);
+    const ruleRow = await ctx!.db
+      .selectFrom('alert_rules')
+      .select(['id', 'org_id'])
+      .where('rule_key', '=', 'network.uplink.down')
+      .executeTakeFirstOrThrow();
+    const fire = () =>
+      ctx!.db
+        .insertInto('alert_states')
+        .values({
+          id: newId(),
+          org_id: ruleRow.org_id,
+          rule_id: ruleRow.id,
+          cluster_id: clusterId,
+          fingerprint: fired[0]!.fingerprint,
+          state: 'firing',
+          severity: 'critical',
+          labels: JSON.stringify(fired[0]!.labels),
+          details: JSON.stringify(fired[0]!.details),
+          started_at: new Date(NOW),
+          fired_at: new Date(NOW),
+        })
+        .execute();
+    await fire();
+    const rebuilt = report(1.4, uplinkDown(port('Te1/1/1', false)), true);
+    const noNeighbour = {
+      ...rebuilt,
+      devices: rebuilt.devices.map((d) => {
+        const x = d as typeof d & { inventory: { neighbours: unknown[] } };
+        return { ...x, inventory: { ...x.inventory, neighbours: [] } };
+      }),
+    };
+    expect((await ingest('POST', '/network/report', noNeighbour)).statusCode).toBe(204);
+    expect((await call('GET', '/network/map')).json().links).toHaveLength(0);
+    memo.clear();
+    expect(
+      (await evalCtx('network.uplink.down')).map((o) => `${o.labels.port}: ${o.details.why}`),
+    ).toEqual(['Te1/1/1: the link to core-1 · Ethernet1/48']);
+    // Shut on purpose (admin down): it ends.
+    await ingest(
+      'POST',
+      '/network/report',
+      report(1.5, uplinkDown(port('Te1/1/1', false, { adminUp: false })), false),
+    );
+    memo.clear();
+    expect((await evalCtx('network.uplink.down')).map((o) => o.labels.port)).toEqual([]);
+    // Down again, then up: it ends.
+    await ingest('POST', '/network/report', report(1.6, uplinkDown(port('Te1/1/1', false)), false));
+    memo.clear();
+    expect((await evalCtx('network.uplink.down')).map((o) => o.labels.port)).toEqual(['Te1/1/1']);
+    await ingest('POST', '/network/report', report(1.8, uplinkDown(port('Te1/1/1', true)), false));
+    memo.clear();
+    expect((await evalCtx('network.uplink.down')).map((o) => o.labels.port)).toEqual([]);
+    await ctx!.db.deleteFrom('alert_states').where('rule_id', '=', ruleRow.id).execute();
+    // The link back for what follows (the inventory with both neighbours).
+    await ingest('POST', '/network/report', report(1.9, ok, true));
 
     // A reboot and a lost stack member.
     await ingest('POST', '/network/report', {

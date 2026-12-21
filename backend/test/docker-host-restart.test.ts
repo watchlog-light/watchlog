@@ -85,6 +85,46 @@ describe('stoppedWithHost', () => {
   });
 });
 
+// ADR-321: someone stopped it. Measured on Docker 27 (docker stop -t 1): kill 06:09:30.04,
+// kill 06:09:31.06, stop 06:09:31.14, die (exit 137) 06:09:31.15. 1.23.0 agents send the stop
+// as a "Stopped" event; its latest one comes in `stops`.
+describe('a container someone stopped (ADR-321)', () => {
+  // In whole seconds, as docker/stops.ts reads it from the stored event.
+  const STOP = Math.floor(s('2026-12-21T06:09:31.141Z'));
+  const k = 'docker-01\u0000wl-evt-stop';
+
+  it('its stop at its finish says why it exited 137: no host, no failure', () => {
+    const got = stoppedWithHost(
+      [row('wl-evt-stop', exited(137, '2026-12-21T06:09:31.146Z'))],
+      new Map(),
+      new Map([[k, STOP]]),
+    );
+    expect(got.get(k)).toEqual({ how: 'stop', at: '2026-12-21T06:09:31.000Z' });
+    const now = Date.parse('2026-12-21T06:20:00Z');
+    const st = exited(137, '2026-12-21T06:09:31.146Z');
+    expect(dockerProblem(st, now)?.ruleKey).toBe('docker.container.exited');
+    expect(dockerProblem(st, now, null, got.get(k))).toBeNull();
+  });
+
+  it('a stop long before its last exit is not why it exited: started again, then failed', () => {
+    const got = stoppedWithHost(
+      [row('wl-evt-stop', exited(1, '2026-12-21T07:30:00Z'))],
+      new Map(),
+      new Map([[k, STOP]]),
+    );
+    expect(got.size).toBe(0);
+  });
+
+  it('a running container is never judged by an old stop', () => {
+    const got = stoppedWithHost(
+      [row('wl-evt-stop', { state: 'running', finished_at: '2026-12-21T06:09:31.146Z' })],
+      new Map(),
+      new Map([[k, STOP]]),
+    );
+    expect(got.size).toBe(0);
+  });
+});
+
 describe('hostBoots', () => {
   it('reads the boot, then the last report before it; old boots are left out', async () => {
     const now = s('2026-11-11T09:00:00Z');

@@ -191,6 +191,107 @@ describe('Docker overview API', () => {
   let ctx: TestContext;
   afterEach(() => closeTestContext(ctx));
 
+  // ADR-321: a container someone stopped (docker stop: "Stopped" just before its exit 137,
+  // measured on Docker 27) is no problem anywhere its fleet's problems are built; one whose
+  // process ended by itself with the same code still is.
+  it('a container someone stopped is no problem; one that exited by itself is (ADR-321)', async () => {
+    ctx = await createTestContext();
+    const cookie = await setupAdmin(ctx.app);
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/clusters',
+      cookies: { wl_session: cookie },
+      payload: { name: 'fleet', kind: 'server' },
+    });
+    const id = res.json().cluster.id as string;
+    const auth = { authorization: `Bearer ${res.json().token.value}`, 'x-watchlog-agent': 'h1' };
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/heartbeat',
+      headers: auth,
+      payload: { agent_version: 'dev', mode: 'docker', node: 'h1', capabilities: {}, series: 10 },
+    });
+    const stop = new Date(Date.now() - 5 * 60_000);
+    const finished = new Date(stop.getTime() + 5).toISOString();
+    const exited = (n: string, name: string) => ({
+      id: n.repeat(64),
+      name,
+      image: 'busybox:1.37',
+      state: 'exited',
+      status: 'Exited (137)',
+      restart_count: 0,
+      exit_code: 137,
+      oom_killed: false,
+      created_at: 1793400000,
+      finished_at: finished,
+    });
+    const snap = await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/objects',
+      headers: { ...auth, 'content-type': 'application/json', 'content-encoding': 'gzip' },
+      payload: gzipSync(
+        JSON.stringify({
+          kind: 'snapshot',
+          source: 'docker',
+          node: 'h1',
+          inventory: {
+            host: {
+              docker_version: '27.4.0',
+              api_version: '1.47',
+              os: 'linux',
+              arch: 'arm64',
+              kernel_version: '6.8',
+            },
+            containers: [exited('a', 'worker'), exited('b', 'crasher')],
+          },
+        }),
+      ),
+    });
+    expect(snap.statusCode, snap.body).toBe(204);
+    const ev = (name: string, reason: string, type: string, at: Date) => ({
+      uid: `${name}:${reason}`,
+      host: 'h1',
+      involved: { kind: 'Container', name },
+      type,
+      reason,
+      message: reason,
+      count: 1,
+      first_ts: at.toISOString(),
+      last_ts: at.toISOString(),
+    });
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/events',
+      headers: auth,
+      payload: {
+        events: [
+          ev('worker', 'Stopped', 'Normal', stop),
+          ev('worker', 'Died', 'Warning', stop),
+          ev('crasher', 'Died', 'Warning', stop),
+        ],
+      },
+    });
+    const get = (url: string) =>
+      ctx.app.inject({ method: 'GET', url: `/api/v1${url}`, cookies: { wl_session: cookie } });
+    const names = (items: { title: string }[]) => items.map((p) => p.title).join(' | ');
+
+    const problems = (await get(`/problems?cluster=${id}&causes=0`)).json().problems.items;
+    expect(names(problems)).toContain('crasher');
+    expect(names(problems)).not.toContain('worker');
+    const overview = (await get(`/clusters/${id}/overview`)).json();
+    expect(names(overview.problems.items)).toContain('crasher');
+    expect(names(overview.problems.items)).not.toContain('worker');
+    const list = (await get(`/clusters/${id}/docker/containers`)).json().containers as {
+      name: string;
+      problem: unknown;
+      stoppedWith?: { how: string };
+    }[];
+    const worker = list.find((c) => c.name === 'worker')!;
+    expect(worker.problem ?? null).toBeNull();
+    expect(worker.stoppedWith).toMatchObject({ how: 'stop' });
+    expect(list.find((c) => c.name === 'crasher')!.problem).toBeTruthy();
+  });
+
   it('counts containers, lists their problems, events and changes', async () => {
     ctx = await createTestContext();
     const cookie = await setupAdmin(ctx.app);

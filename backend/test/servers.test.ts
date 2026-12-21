@@ -482,6 +482,113 @@ describe('Server fleet routes', () => {
     await fetch(`${TEST_VM_URL}/internal/force_flush`);
   }
 
+  // ADR-321: stopped is not failed. A service that was stopped leaves the agent's list and
+  // leaves "Stopped" behind; a container a docker stop ended (1.23.0 agents: "Stopped" just
+  // before its exit 137, measured on Docker 27). Both say "stopped since", neither counts.
+  it('a stopped service and a container someone stopped say since when, and are no problem (ADR-321)', async () => {
+    await seed();
+    const h = { authorization: `Bearer ${cluster.token}`, 'x-watchlog-agent': HOST };
+    const stop = new Date(Date.now() - 5 * 60_000);
+    const ev = (kind: string, name: string, reason: string, at: Date, type = 'Normal') => ({
+      uid: `${name}:${reason}:${at.getTime()}`,
+      host: HOST,
+      involved: { kind, name },
+      type,
+      reason,
+      message: reason.toLowerCase(),
+      count: 1,
+      first_ts: at.toISOString(),
+      last_ts: at.toISOString(),
+    });
+    const earlier = new Date(stop.getTime() - 3600_000);
+    const posted = await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/events',
+      headers: h,
+      payload: {
+        events: [
+          ev('Service', 'reports.service', 'Started', earlier),
+          ev('Service', 'reports.service', 'Stopped', stop),
+          // Stopped once, then failed: its newest event says it failed.
+          ev('Service', 'mailer.service', 'Stopped', earlier),
+          ev('Service', 'mailer.service', 'Failed', stop, 'Warning'),
+          ev('Container', 'worker', 'Stopped', stop),
+          ev('Container', 'worker', 'Died', new Date(stop.getTime() + 5), 'Warning'),
+          // Exited by itself: no stop came with its exit.
+          ev('Container', 'crasher', 'Died', stop, 'Warning'),
+        ],
+      },
+    });
+    expect(posted.statusCode, posted.body).toBeLessThan(300);
+    const exited = (name: string) => ({
+      id: (name === 'worker' ? 'a' : 'b').repeat(64),
+      name,
+      image: 'busybox:1.37',
+      state: 'exited',
+      status: 'Exited (137)',
+      restart_count: 0,
+      exit_code: 137,
+      oom_killed: false,
+      created_at: 1793400000,
+      finished_at: new Date(stop.getTime() + 5).toISOString(),
+    });
+    const o = await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/objects',
+      headers: { ...h, 'content-type': 'application/json', 'content-encoding': 'gzip' },
+      payload: gzipSync(
+        JSON.stringify({
+          kind: 'snapshot',
+          source: 'docker',
+          node: HOST,
+          inventory: {
+            host: {
+              docker_version: '27.4.0',
+              api_version: '1.47',
+              os: 'linux',
+              arch: 'arm64',
+              kernel_version: '6.1.0',
+            },
+            containers: [exited('worker'), exited('crasher')],
+          },
+        }),
+      ),
+    });
+    expect(o.statusCode, o.body).toBe(204);
+
+    const page = await api(
+      `/clusters/${cluster.id}/servers/${HOST}/workloads/service:reports.service`,
+    );
+    expect(page.statusCode, page.body).toBe(200);
+    expect(page.json().workload).toMatchObject({
+      id: 'service:reports.service',
+      state: 'inactive · dead',
+      problem: null,
+      stoppedAt: Math.floor(stop.getTime() / 1000),
+    });
+    expect(page.json().events[0]).toMatchObject({ reason: 'Stopped' });
+    // A unit whose newest event is a failure, or one never seen, is not "stopped".
+    for (const unit of ['mailer.service', 'never.service'])
+      expect(
+        (await api(`/clusters/${cluster.id}/servers/${HOST}/workloads/service:${unit}`)).statusCode,
+      ).toBe(404);
+
+    const list = (await api(`/clusters/${cluster.id}/servers/${HOST}/workloads`)).json()
+      .workloads as { id: string; problem: { kind: string } | null; stoppedAt?: number }[];
+    const of = (id: string) => list.find((w) => w.id === id)!;
+    expect(of('container:worker')).toMatchObject({
+      problem: null,
+      stoppedAt: Math.floor(stop.getTime() / 1000),
+    });
+    expect(of('container:crasher').problem).toMatchObject({ kind: 'exited' });
+    expect(of('container:crasher').stoppedAt).toBeUndefined();
+    // Not listed: a stopped service is no workload of the server's list.
+    expect(list.some((w) => w.id === 'service:reports.service')).toBe(false);
+
+    const one = await api(`/clusters/${cluster.id}/servers/${HOST}/workloads/container:worker`);
+    expect(one.json().workload.stoppedAt).toBe(Math.floor(stop.getTime() / 1000));
+  });
+
   it('lists the servers with their facts, workloads and problems', async () => {
     await seed();
     const res = await api(`/clusters/${cluster.id}/servers`);

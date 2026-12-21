@@ -323,6 +323,71 @@ describe('why it fails: one source for the hero, the section and the drawers (1.
       ]),
     ).toBeNull();
   });
+  // ADR-322: ingress-nginx answers a Service with no ready endpoint itself (measured on kind,
+  // ingress-nginx 1.12.1, cart scaled to 0): 503, the upstream named, no address, so no try.
+  it('counts Nginx’s own 503s for a Service with no ready endpoint, never one with endpoints', () => {
+    const answered = [
+      series({ upstream: 'nginx-e2e-cart-9898' }, 270),
+      // A Service with endpoints: a limit answered these, and the error log counts them.
+      series({ upstream: 'shop-api-80' }, 30),
+    ];
+    const list = failures({
+      ...demo,
+      answered,
+      answeredFirst: [
+        {
+          labels: { upstream: 'nginx-e2e-cart-9898' },
+          points: [
+            [1_800_000_240, 0],
+            [1_800_000_300, 18],
+            [1_800_000_360, 18],
+          ] as [number, number][],
+        },
+      ],
+      empty: new Map([['nginx-e2e-cart-9898', { service: 'nginx-e2e/cart', backend: 'cart' }]]),
+    });
+    const mine = list.find((f) => f.kind === 'noEndpoints')!;
+    expect(mine).toMatchObject({
+      upstream: 'nginx-e2e-cart-9898',
+      server: 'nginx-e2e/cart',
+      backend: 'cart',
+      count: 270,
+      since: 1_800_000_300,
+    });
+    expect(list.filter((f) => f.kind === 'noEndpoints')).toHaveLength(1);
+    const item = failuresPanel(list, 15).items.find((i) => i.id.startsWith('noEndpoints'))!;
+    expect(item).toMatchObject({
+      severity: 'critical',
+      title: { key: 'integrations.nginx.page.causes.noEndpoints.title' },
+      text: {
+        key: 'integrations.nginx.page.causes.noEndpoints.backend',
+        values: { upstream: 'nginx-e2e-cart-9898', server: 'nginx-e2e/cart', backend: 'cart' },
+      },
+      phrase: 'integrations.nginx.page.causes.phrase.no_endpoints',
+      link: { kind: 'item', tab: 'upstream', id: 'nginx-e2e-cart-9898' },
+    });
+    // The hero says it, and the change a script reported that did it (an external marker).
+    const scaled = {
+      at: 1_800_000_290,
+      kind: 'rollout' as const,
+      text: { key: 'x', values: { title: 'Scaled cart to 0 for a maintenance window', at: 1 } },
+    };
+    expect(whyLine(mine, [scaled])).toEqual([
+      {
+        key: 'integrations.nginx.page.hero.why.noEndpoints',
+        values: { server: 'nginx-e2e/cart', backend: 'cart', share: expect.any(Number) },
+      },
+      {
+        key: 'integrations.nginx.page.hero.sinceAfter',
+        values: {
+          at: 1_800_000_300,
+          change: 'Scaled cart to 0 for a maintenance window',
+          changeAt: 1_800_000_290,
+        },
+      },
+    ]);
+  });
+
   it('says one calm line when nothing failed', () => {
     const p = failuresPanel(failures({ ...demo, tries: [], first: [] }), 15);
     expect(p.items).toEqual([]);
@@ -514,6 +579,98 @@ async function scenario(clusterId: string, owner: Record<string, string>, ns: st
 type AnyPanel = { id: string; kind: string; state: string; [k: string]: unknown };
 
 describe('the page from the logs', () => {
+  // ADR-322, from the kind run (ingress-nginx 1.12.1, nginx-e2e/cart scaled to 0): a 1.23.0
+  // agent counts the 503s Nginx answered for nginx-e2e-cart-9898 without a try. shop/api's
+  // 503s came from a limit while it had pods: the error log's, never "no endpoint".
+  it('on Kubernetes: ingress-nginx’s own 503s for a Service with no ready endpoint are in "Why it fails"', async () => {
+    const c = (await api('POST', '/clusters', { name: 'c-ingress', kind: 'kubernetes' })).json();
+    const clusterId = c.cluster.id as string;
+    const owner = {
+      namespace: 'ingress-nginx',
+      workload_kind: 'Deployment',
+      workload: 'ingress-nginx-controller',
+    };
+    const id = (
+      await api('POST', '/applications', {
+        clusterId,
+        type: 'nginx',
+        target: { kind: 'workload', ...owner, port: 80 },
+      })
+    ).json().application.id as string;
+    const orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
+    const service = (ns: string, name: string, port: number, ready: number, workload?: string) =>
+      ctx.db
+        .insertInto('objects')
+        .values({
+          id: newId(),
+          org_id: orgId,
+          cluster_id: clusterId,
+          source: 'kubernetes',
+          kind: 'Service',
+          namespace: ns,
+          name,
+          uid: newId(),
+          spec_summary: JSON.stringify({ ports: [{ name: 'http', port, protocol: 'TCP' }] }),
+          status_summary: JSON.stringify({
+            ready_endpoints: ready,
+            workloads: workload ? [{ kind: 'Deployment', name: workload }] : [],
+          }),
+        })
+        .execute();
+    await service('nginx-e2e', 'cart', 9898, 0);
+    await service('shop', 'api', 80, 2, 'api');
+    const out: TestSeries[] = [];
+    const counter = (name: string, labels: Record<string, string>, perSec: number) => {
+      let v = 0;
+      for (let t = NOW - 30 * MIN; t <= NOW; t += 15_000) {
+        v += perSec * 15;
+        out.push({
+          labels: { __name__: name, run: RUN, ...owner, ...labels },
+          value: v,
+          timestampMs: t,
+        });
+      }
+    };
+    counter('watchlog_nginx_requests_total', { site: 'shop.e2e', code: '200' }, 10);
+    counter('watchlog_nginx_requests_total', { site: 'shop.e2e', code: '503' }, 3);
+    counter(
+      'watchlog_nginx_site_upstream_requests_total',
+      { site: 'shop.e2e', upstream: 'shop-api-80', class: 'ok' },
+      10,
+    );
+    counter(
+      'watchlog_nginx_site_upstream_requests_total',
+      { site: 'shop.e2e', upstream: '-', class: '5xx' },
+      3,
+    );
+    counter(
+      'watchlog_nginx_upstream_server_tries_total',
+      { upstream: 'shop-api-80', server: '10.244.0.9:80', outcome: 'ok' },
+      10,
+    );
+    counter('watchlog_nginx_answered_total', { upstream: 'nginx-e2e-cart-9898', code: '503' }, 2);
+    counter('watchlog_nginx_answered_total', { upstream: 'shop-api-80', code: '503' }, 1);
+    counter('watchlog_nginx_answered_total', { upstream: 'shop-api-80', code: '308' }, 1);
+    await vm.write(authorisedScope(clusterId), encode(out));
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+
+    const res = await api('GET', `/applications/${id}/panels?tab=page`);
+    expect(res.statusCode, res.body).toBe(200);
+    const causes = (res.json().panels as AnyPanel[]).find((p) => p.kind === 'causes')!;
+    const items = causes.items as {
+      id: string;
+      title: { key: string };
+      text: { values?: object };
+    }[];
+    expect(items.map((i) => i.title.key)).toEqual([
+      'integrations.nginx.page.causes.noEndpoints.title',
+    ]);
+    expect(items[0]!.text.values).toMatchObject({
+      upstream: 'nginx-e2e-cart-9898',
+      server: 'nginx-e2e/cart',
+    });
+  });
+
   it.each([
     ['Kubernetes', 'kubernetes' as const],
     ['a server', 'server' as const],

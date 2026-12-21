@@ -318,6 +318,10 @@ describe('crash_exit', () => {
     expect(m.chain.map((x) => x.code)).toEqual(['stopped_with_host', 'host_rebooted']);
     ev.containers[0]!.stoppedWith = { how: 'docker', at: '2026-11-11T10:00:01.000Z' };
     expect(nodeOrHost.match(ev)!.headline.code).toBe('node_or_host_docker_restarted');
+    // Someone stopped it (docker stop, ADR-321): no host's doing, and no crash either.
+    ev.containers[0]!.stoppedWith = { how: 'stop', at: '2026-11-11T10:00:01.000Z' };
+    expect(nodeOrHost.match(ev)).toBeNull();
+    expect(crashExit.match(ev)).toBeNull();
   });
 
   it('a pod its node’s reboot restarted (Unknown, 255, at the Rebooted event) reads so on kind', () => {

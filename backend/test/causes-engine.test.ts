@@ -182,3 +182,151 @@ describe('walk', () => {
     expect(c.chain.map((s) => s.code)).toEqual(['edge_failed', 's1', 's2']);
   });
 });
+
+describe('a workload at 0 on purpose (ADR-321)', () => {
+  const TRAEFIK = '00000000-0000-4000-8000-0000000000aa';
+  /** api scaled to 0 at 10:00:12 by a deploy; Traefik's finding names it; web calls it. */
+  function atZero(opts: { change: boolean; failing: boolean; finding: boolean }): Reader {
+    const base = api(opts.failing);
+    return {
+      async get<T>(
+        path: string,
+        query: Record<string, string | number | boolean | null | undefined> = {},
+      ) {
+        if (path === `/clusters/${CLUSTER.id}/workloads`) {
+          const r = await base.get<{ workloads: { name: string; desired: number | null }[] }>(
+            path,
+            query,
+          );
+          return {
+            workloads: r.workloads.map((w) => (w.name === 'api' ? { ...w, desired: 0 } : w)),
+          } as T;
+        }
+        if (path === `/clusters/${CLUSTER.id}/change-markers`) {
+          const r = await base.get<{ markers: object[] }>(path, query);
+          return {
+            markers: [
+              ...r.markers,
+              ...(opts.change
+                ? [
+                    {
+                      kind: 'external',
+                      target: 'Deployment/causes-e2e/api',
+                      namespace: 'causes-e2e',
+                      details: {
+                        what: 'deploy',
+                        title: 'Scaled api to 0 for a maintenance window',
+                        source: 'demo scripts',
+                      },
+                      ts: '2026-11-10T10:00:11.000Z',
+                    },
+                  ]
+                : []),
+            ],
+          } as T;
+        }
+        if (path === '/applications')
+          return {
+            applications: [
+              {
+                id: TRAEFIK,
+                name: 'traefik/traefik',
+                health: opts.finding ? 'critical' : 'ok',
+                cluster: { id: CLUSTER.id },
+                target: {
+                  kind: 'workload',
+                  namespace: 'traefik',
+                  workload_kind: 'Deployment',
+                  workload: 'traefik',
+                },
+              },
+            ],
+          } as T;
+        if (path === `/applications/${TRAEFIK}`)
+          return {
+            application: { id: TRAEFIK, type: 'traefik', name: 'traefik/traefik' },
+            reasons: [
+              {
+                severity: 'critical',
+                code: 'no_server_up',
+                facts: {
+                  service: 'causes-e2e-api-9898@kubernetes',
+                  backend: 'causes-e2e/api',
+                  answered: 0.4,
+                },
+                links: [{ kind: 'workload', id: 'causes-e2e/Deployment/api', name: 'api' }],
+              },
+            ],
+          } as T;
+        return base.get<T>(path, query);
+      },
+    };
+  }
+
+  it('says it is scaled to 0, since when, the change that did it, and whose calls fail', async () => {
+    const a = await explain(
+      atZero({ change: true, failing: true, finding: true }),
+      CLUSTER,
+      parseSubject('workload:causes-e2e/api'),
+      { rules: [], now: NOW },
+    );
+    // A statement, not a cause: the state stays the rules' (nothing counted because of it).
+    expect(a.state).toBe('none');
+    expect(a.causes).toEqual([]);
+    expect(a.headline).toEqual({
+      code: 'scaled_to_zero_change_callers',
+      facts: {
+        name: 'api',
+        at: '2026-11-10T10:00:12.000Z',
+        replicas: 1,
+        change: 'Scaled api to 0 for a maintenance window',
+        source: 'demo scripts',
+        callers: 'traefik/traefik, causes-e2e/web',
+        n: 2,
+      },
+    });
+    expect(a.atZero).toMatchObject({
+      kind: 'scaled',
+      since: '2026-11-10T10:00:12.000Z',
+      from: 1,
+      change: { title: 'Scaled api to 0 for a maintenance window', source: 'demo scripts' },
+      callers: [
+        {
+          object: { kind: 'application', ref: TRAEFIK, name: 'traefik/traefik' },
+          via: 'finding',
+          finding: { code: 'no_server_up' },
+        },
+        {
+          object: { kind: 'workload', ref: 'causes-e2e/Deployment/web' },
+          via: 'edge',
+          pct: 38,
+        },
+      ],
+    });
+  });
+
+  it('with no failing caller and no recorded change, just says it is scaled to 0', async () => {
+    const a = await explain(
+      atZero({ change: false, failing: false, finding: false }),
+      CLUSTER,
+      parseSubject('workload:causes-e2e/api'),
+      { rules: [], now: NOW },
+    );
+    expect(a.headline).toEqual({
+      code: 'scaled_to_zero_at',
+      facts: { name: 'api', at: '2026-11-10T10:00:12.000Z', replicas: 1 },
+    });
+    expect(a.atZero).toMatchObject({ change: null, callers: [] });
+  });
+
+  it("a caller's own answer keeps its wording, with no statement of its own", async () => {
+    const web = await explain(
+      atZero({ change: true, failing: true, finding: true }),
+      CLUSTER,
+      parseSubject('workload:causes-e2e/web'),
+      { rules: [apiDown], now: NOW },
+    );
+    expect(web.headline.code).toBe('dependency_down');
+    expect(web.atZero).toBeUndefined();
+  });
+});
