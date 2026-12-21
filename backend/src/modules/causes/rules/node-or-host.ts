@@ -615,11 +615,14 @@ function dockerStrained(ev: Evidence, name: string): Match | null {
   return null;
 }
 
-/** A container its host's reboot or its daemon's restart stopped, still stopped. */
+/**
+ * A container its host's reboot or its daemon's restart stopped, still stopped. One someone
+ * stopped (docker stop, ADR-321) is no host's doing.
+ */
 function hostRestarted(ev: Evidence, name: string): Match | null {
   for (const c of ev.containers) {
     const w = c.stoppedWith;
-    if (!w || c.state === 'running' || c.state === 'restarting') continue;
+    if (!w || w.how === 'stop' || c.state === 'running' || c.state === 'restarting') continue;
     const stopped: Step = {
       object: containerRef(c),
       source: 'docker',

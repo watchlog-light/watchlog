@@ -23,9 +23,12 @@ export interface HostBoot {
   downAt: number | null;
 }
 
-/** Why a container stopped: its host rebooted, or its Docker daemon restarted, at `at`. */
+/**
+ * Why a container stopped: its host rebooted, its Docker daemon restarted, or someone stopped
+ * it (`stop`: docker stop, ADR-321), at `at`.
+ */
 export interface StoppedWithHost {
-  how: 'host' | 'docker';
+  how: 'host' | 'docker' | 'stop';
   at: string;
 }
 
@@ -39,6 +42,8 @@ export const AFTER_BOOT_S = 120;
 export const DAEMON_GROUP_S = 10;
 /** …on at least this many other containers of the host. */
 export const DAEMON_GROUP_MIN = 2;
+/** A "Stopped" event this close to a container's finish is the stop that ended it (ADR-321). */
+export const STOP_MATCH_S = 60;
 /** Exit code Docker gives a container it found dead when it started. */
 export const DEAD_AT_START = 255;
 
@@ -93,7 +98,8 @@ const finishedS = (st: Status) => {
 };
 
 /**
- * The stopped containers whose stop came with their host's reboot or their daemon's
+ * The stopped containers whose stop came with their host's reboot, their daemon's restart or
+ * someone's docker stop (ADR-321),
  * restart, keyed `host\u0000name`. Running containers are left out: their finish time (sent
  * since the 1.11 agent) is their last run's, and Docker's starts at boot add no restart
  * (their restart count stays), so no rule reads them as a crash.
@@ -101,6 +107,8 @@ const finishedS = (st: Status) => {
 export function stoppedWithHost(
   rows: Row[],
   boots: Map<string, HostBoot>,
+  /** Each container's latest "Stopped" event (docker/stops.ts), Unix seconds (ADR-321). */
+  stops: Map<string, number> = new Map(),
 ): Map<string, StoppedWithHost> {
   const out = new Map<string, StoppedWithHost>();
   const byHost = new Map<string, { row: Row; st: Status; at: number }[]>();
@@ -125,6 +133,13 @@ export function stoppedWithHost(
           out.set(key, { how: 'host', at: new Date(boot.bootAt * 1000).toISOString() });
           continue;
         }
+      }
+      // Someone stopped it (docker stop): its "Stopped" event came with its finish. Its exit
+      // code (137, 143, 0) is how its process took the stop, not a failure (ADR-321).
+      const stop = stops.get(key);
+      if (stop !== undefined && Math.abs(stop - at) <= STOP_MATCH_S) {
+        out.set(key, { how: 'stop', at: new Date(stop * 1000).toISOString() });
+        continue;
       }
       if (dead) {
         const others = list.filter(

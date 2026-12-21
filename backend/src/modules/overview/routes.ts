@@ -721,7 +721,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     const memUsed = `sum(watchlog_node_memory_bytes{state="total"}) - sum(watchlog_node_memory_bytes{state="available"})`;
     const [
       // Problems: built as GET /problems and All clusters build them.
-      { agents, alerts, containers, liveHosts, boots, problems },
+      { agents, alerts, containers, liveHosts, boots, stops, problems },
       [alerting, hostRows, inRange, recent, eventRows],
       instantR,
       rangeR,
@@ -822,8 +822,9 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       ...new Set([...hostAgents.map((a) => a.node), ...containers.map((c) => c.node)]),
     ].sort();
     const reporting = liveHosts.size;
-    // Containers their host's reboot or their daemon's restart stopped (ADR-159).
-    const withHost = stoppedWithHost(containers, boots);
+    // Containers their host's reboot, their daemon's restart (ADR-159) or a docker stop
+    // (ADR-321) stopped.
+    const withHost = stoppedWithHost(containers, boots, stops);
     // Docker: running, stopped (as "pending") and unhealthy (as "failed").
     const counts = { running: 0, pending: 0, failed: 0, total: containers.length };
     const perHost = new Map<string, number>();

@@ -70,12 +70,14 @@ export function serverProblems(input: {
   liveHosts: Set<string>;
   /** Recent host reboots (docker/host-restart.ts's hostBoots). */
   boots: Map<string, HostBoot>;
+  /** Each container's latest docker stop (docker/stops.ts), `host\u0000name` (ADR-321). */
+  stops?: Map<string, number>;
   clusterName: string;
   now: number;
   /** Down monitors that belong here (uptime/problems.ts). */
   uptime?: Problem[];
 }): Problems {
-  const withHost = stoppedWithHost(input.containers as never, input.boots);
+  const withHost = stoppedWithHost(input.containers as never, input.boots, input.stops);
   return buildProblems({
     alerts: input.alerts,
     attention: [],

@@ -3,6 +3,7 @@
 // one page, from data WatchLog already stores. Database reads are one query per table for the
 // whole org, and metrics one VictoriaMetrics query per metric grouped by `cluster_id`
 // (clustersForOrg's scope), so the answer costs the same for 2 clusters or 50.
+import { containerStops } from '../docker/stops.js';
 import { updateAvailable } from '../clusters/agent-update.js';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
@@ -361,6 +362,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
           .where('deleted_at', 'is', null)
           .execute()
       : [],
+    // Containers someone stopped (docker stop, ADR-321): no problem, as on each fleet's own.
+    containerStops(db, serverIds, nowMs),
     scope && input.victoria && kubeIds.length
       ? metric(
           input.victoria.query(
@@ -531,7 +534,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
 
   // Problems: each cluster's firing alerts as its own Overview lists them, then merged.
   const alertsOf = byCluster(alertRows.map((a) => ({ ...a, cluster_id: a.clusterId })));
-  const [kubeObjects, containerRows, pvcSeries, bootSeries] = await extras;
+  const [kubeObjects, containerRows, stopsOf, pvcSeries, bootSeries] = await extras;
   const objectsOf = byCluster(kubeObjects);
   const containersOf = byCluster(containerRows);
   const pvcOf = new Map<string, PvcUsage[]>();
@@ -586,6 +589,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
                 .map((a) => a.node),
             ),
             boots: bootsOf.get(c.id) ?? new Map(),
+            stops: stopsOf.get(c.id),
             clusterName: c.name,
             now: nowMs,
           })

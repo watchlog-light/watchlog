@@ -158,7 +158,7 @@ export interface EvContainer {
   startedAt: string | null;
   finishedAt: string | null;
   /** Stopped by its host's reboot or its daemon's restart (the containers API, ADR-159). */
-  stoppedWith?: { how: 'host' | 'docker'; at: string };
+  stoppedWith?: { how: 'host' | 'docker' | 'stop'; at: string };
   composeProject: string | null;
   composeService: string | null;
   cpuLimitCores: number | null;

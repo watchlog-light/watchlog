@@ -11,6 +11,7 @@ import { CLUSTER_STALE_MS, clusterForOrg } from '../clusters/service.js';
 import { alertText } from '../alerts/text.js';
 import { FAILING, dockerProblem } from '../overview/docker-problems.js';
 import { hostBoots, stoppedWithHost, type HostBoot } from './host-restart.js';
+import { containerStops } from './stops.js';
 import { watchlogComponents } from '../servicemap/graph.js';
 import { firingAlerts } from '../overview/problems.js';
 import { sparkStep } from '../overview/step.js';
@@ -109,12 +110,13 @@ const ContainerSchema = Type.Object({
   stateError: NullableString,
   finishedAt: NullableString,
   /**
-   * Stopped by its host's reboot (`host`, `at` the boot) or its Docker daemon's restart
-   * (`docker`, `at` the stop), not by its own process (ADR-159); absent otherwise.
+   * Stopped by its host's reboot (`host`, `at` the boot), its Docker daemon's restart
+   * (`docker`, `at` the stop) or someone's docker stop (`stop`, `at` the stop, 1.23.0
+   * agents), not by its own process (ADR-159, ADR-321); absent otherwise.
    */
   stoppedWith: Type.Optional(
     Type.Object({
-      how: Type.Union([Type.Literal('host'), Type.Literal('docker')]),
+      how: Type.Union([Type.Literal('host'), Type.Literal('docker'), Type.Literal('stop')]),
       at: Type.String(),
     }),
   ),
@@ -345,7 +347,11 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
           ? hostBoots((e) => instant(cluster.scope, [e]).then((r) => r[0] ?? []), now / 1000)
           : new Map<string, HostBoot>(),
       ]);
-      const withHost = stoppedWithHost(containerRows, boots);
+      const withHost = stoppedWithHost(
+        containerRows,
+        boots,
+        (await containerStops(db, [cluster.id])).get(cluster.id),
+      );
       const cpuBy = byLabels(cpu!, 'host');
       const memBy = byLabels(mem!, 'host');
       const diskBy = byLabels(disk!, 'host');
@@ -590,7 +596,11 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
           nowLimitBy.get(key) ?? (stopped.has(key) ? lastLimitBy.get(key) : undefined),
       };
 
-      const withHost = stoppedWithHost(rows, boots);
+      const withHost = stoppedWithHost(
+        rows,
+        boots,
+        (await containerStops(db, [cluster.id])).get(cluster.id),
+      );
       const containers = rows.map((r) => {
         const spec = r.spec_summary as ContainerSpec;
         const st = r.status_summary as ContainerStatus;

@@ -2,6 +2,7 @@
 // A server's workloads (ADR-207): its systemd services, process groups and containers, as one
 // list with the same fields, from the agent's series (ADR-208) and the container objects.
 import type { QuerySeries } from '../../lib/victoria.js';
+import { STOP_MATCH_S } from '../docker/host-restart.js';
 
 export type WorkloadSource = 'service' | 'process' | 'container';
 
@@ -50,6 +51,12 @@ export interface Workload {
    * Compose project (`compose:<project>`); null at the top.
    */
   parent: string | null;
+  /**
+   * When someone stopped it, Unix seconds (ADR-321): a container a docker stop ended (1.23.0
+   * agents), or a service that was stopped and so is no longer reported (its page only).
+   * Absent when it runs, failed or ended by itself.
+   */
+  stoppedAt?: number;
 }
 
 export interface WorkloadProblem {
@@ -143,6 +150,7 @@ export interface ContainerRow {
     exit_code?: number;
     oom_killed?: boolean;
     restarting?: boolean;
+    finished_at?: string;
   };
   memoryBytes: number | null;
   memoryLimitBytes: number | null;
@@ -162,10 +170,26 @@ function index(series: QuerySeries[], ...labels: string[]): Map<string, number |
   return out;
 }
 
-/** Every server's workloads, by server name. */
+/**
+ * When a docker stop ended this container (ADR-321): exited, with its latest "Stopped" event
+ * (docker/stops.ts) at its finish. Unix seconds, else null.
+ */
+export function containerStoppedAt(st: ContainerRow['status'], stop: number | undefined) {
+  if (stop === undefined || (st.state !== 'exited' && st.state !== 'dead')) return null;
+  const finished = Date.parse(st.finished_at ?? '') / 1000;
+  return Number.isFinite(finished) && finished > 0 && Math.abs(stop - finished) <= STOP_MATCH_S
+    ? stop
+    : null;
+}
+
+/**
+ * Every server's workloads, by server name. `stops`: each container's latest docker stop,
+ * keyed `host\u0000name` (ADR-321).
+ */
 export function assembleWorkloads(
   s: WorkloadSeries,
   containers: ContainerRow[],
+  stops: Map<string, number> = new Map(),
 ): Map<string, Workload[]> {
   const out = new Map<string, Workload[]>();
   const push = (host: string, w: Workload) => {
@@ -325,13 +349,15 @@ export function assembleWorkloads(
     const st = c.status;
     const k = key(c.node, c.name);
     const state = [st.state ?? 'unknown', st.health].filter(Boolean).join(' · ');
+    // Someone stopped it (docker stop): its exit code is how it took the stop (ADR-321).
+    const stoppedAt = containerStoppedAt(st, stops.get(`${c.node}\u0000${c.name}`));
     const problem: WorkloadProblem | null = st.oom_killed
       ? { kind: 'oom_killed', severity: 'critical', code: st.exit_code ?? null }
       : st.restarting || st.state === 'restarting'
         ? { kind: 'restarting', severity: 'critical', code: st.exit_code ?? null }
         : st.health === 'unhealthy'
           ? { kind: 'unhealthy', severity: 'warning', code: null }
-          : st.state === 'exited' && (st.exit_code ?? 0) !== 0
+          : st.state === 'exited' && (st.exit_code ?? 0) !== 0 && stoppedAt === null
             ? { kind: 'exited', severity: 'warning', code: st.exit_code ?? null }
             : null;
     push(c.node, {
@@ -356,6 +382,7 @@ export function assembleWorkloads(
       changedAt: null,
       expected: null,
       parent: c.compose ? `compose:${c.compose}` : null,
+      ...(stoppedAt !== null ? { stoppedAt } : {}),
     });
   }
   for (const [host, list] of out) {

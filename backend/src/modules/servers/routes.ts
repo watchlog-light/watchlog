@@ -2,6 +2,8 @@
 // Server fleets (ADR-207): the servers, one server with its workloads, and one workload
 // (a systemd service, a process group or a container). Read-only and bounded: every query
 // is scoped to the cluster, and to the server where one is named.
+import { containerStops } from '../docker/stops.js';
+import { serviceStoppedAt, stoppedService } from './stopped.js';
 import { installMethodOf, updateAvailable } from '../clusters/agent-update.js';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type, type Static } from 'typebox';
@@ -114,6 +116,11 @@ const WorkloadS = Type.Object({
   expected: N,
   /** Nested under: `service:<unit>`, `process:pm2`, `process:supervisord` or `compose:<project>`. */
   parent: S,
+  /**
+   * When someone stopped it, Unix seconds (ADR-321): a container a docker stop ended, or (its
+   * page only) a service that was stopped. Absent when it runs, failed or ended by itself.
+   */
+  stoppedAt: Type.Optional(Type.Integer()),
 });
 
 const ServerS = Type.Object({
@@ -351,7 +358,11 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         image: spec.image ?? null,
       };
     });
-    return assembleWorkloads(series, containers);
+    return assembleWorkloads(
+      series,
+      containers,
+      (await containerStops(db, [clusterId])).get(clusterId),
+    );
   }
 
   /** The servers of a fleet with their header facts and usage. */
@@ -910,7 +921,14 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         );
       const name = request.params.server;
       const list = (await workloads(cluster.id, cluster.scope, name)).get(name) ?? [];
-      const workload = list.find((w) => w.id === request.params.workload);
+      // A service that was stopped is no longer listed: its page says since when (ADR-321).
+      const stoppedAt =
+        ref.source === 'service' && !list.some((w) => w.id === request.params.workload)
+          ? await serviceStoppedAt(db, cluster.id, name, ref.name)
+          : null;
+      const workload =
+        list.find((w) => w.id === request.params.workload) ??
+        (stoppedAt !== null ? stoppedService(ref.name, stoppedAt) : undefined);
       if (!workload) return sendProblem(reply, 404, 'Workload not found');
 
       const h = `host="${escapeLabelValue(name)}"`;

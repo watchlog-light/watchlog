@@ -5,6 +5,7 @@
 // Server fleets: the firing alerts (services, process groups and containers alike), the
 // containers, the hosts reporting now and the recent host boots. `addCauses` adds each
 // problem's probable cause the same way for both routes.
+import { containerStops } from '../docker/stops.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Database } from '../../db/index.js';
 import type { QuerySeries } from '../../lib/victoria.js';
@@ -102,7 +103,7 @@ export async function serverProblemInput(
   cluster: { id: string; name: string; orgId?: string },
   nowMs: number,
 ) {
-  const [agents, alerts, containers, boots, uptime] = await Promise.all([
+  const [agents, alerts, containers, boots, uptime, stopsOf] = await Promise.all([
     agentRows(db, cluster.id),
     firingAlerts(db, cluster.id),
     db
@@ -114,7 +115,9 @@ export async function serverProblemInput(
       .execute(),
     hostBoots(instant, nowMs / 1000),
     cluster.orgId ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
+    containerStops(db, [cluster.id], nowMs),
   ]);
+  const stops = stopsOf.get(cluster.id) ?? new Map<string, number>();
   const liveHosts = new Set(
     agents
       .filter((a) => a.mode === 'docker' && nowMs - a.last_seen_at.getTime() <= CLUSTER_STALE_MS)
@@ -125,11 +128,12 @@ export async function serverProblemInput(
     containers,
     liveHosts,
     boots,
+    stops,
     clusterName: cluster.name,
     now: nowMs,
     uptime,
   });
-  return { agents, alerts, containers, liveHosts, boots, problems };
+  return { agents, alerts, containers, liveHosts, boots, stops, problems };
 }
 
 /** A cluster's or fleet's problems alone: what its Overview's `problems` is. */
