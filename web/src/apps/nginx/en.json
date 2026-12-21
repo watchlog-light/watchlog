@@ -542,7 +542,8 @@
             "unreachable": "{backend} on {server} can't be reached ({share}% of the failures)",
             "broken": "{backend} on {server} breaks off its answers ({share}% of the failures)",
             "failed": "Connections to {backend} on {server} fail ({share}% of the failures)",
-            "noLive": "No server of it answers ({share}% of the failures)"
+            "noLive": "No server of it answers ({share}% of the failures)",
+            "noEndpoints": "{server} has no ready endpoint, so Nginx answers 503 itself ({share}% of the failures)"
           },
           "since": "since {at}.",
           "sinceAfter": "since {at}, after “{change}” at {changeAt}."
@@ -696,7 +697,8 @@
             "ssl_handshake": "SSL handshake failed",
             "emerg": "[emerg]",
             "alert": "[alert]",
-            "answers5xx": "the backend's own 5xx, in the access log"
+            "answers5xx": "the backend's own 5xx, in the access log",
+            "no_endpoints": "503 · no ready endpoints"
           },
           "answers5xx": {
             "title": "A backend answers with an error itself",
@@ -721,6 +723,14 @@
             "plain": "Every server of an upstream is down.",
             "zone": "Every server of an upstream is down.",
             "short": "upstreams with no live server"
+          },
+          "noEndpoints": {
+            "title": "A Service has no ready endpoint",
+            "backend": "{server} has no pod ready ({backend}): Nginx answers {upstream} itself with 503.",
+            "text": "{server} has no ready endpoint: Nginx answers {upstream} itself with 503.",
+            "plain": "A Service has no ready endpoint: Nginx answers 503 itself.",
+            "zone": "A Service has no ready endpoint: Nginx answers 503 itself.",
+            "short": "Services with no ready endpoint"
           }
         },
         "card": {

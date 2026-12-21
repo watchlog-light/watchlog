@@ -4163,7 +4163,17 @@
         "likely": "Likely cause",
         "possible": "Possible causes",
         "none": "No clear cause",
-        "was": "Was likely"
+        "was": "Was likely",
+        "scaled": "Scaled to 0"
+      },
+      "atZero": {
+        "scaledFrom": "Scaled from {from} to 0 at {time}.",
+        "scaledAt": "Scaled to 0 at {time}.",
+        "source": "Recorded by {source}.",
+        "callers": "Calls that fail since then",
+        "edge": "{pct}% of its calls to it fail",
+        "edgeAny": "its calls to it fail",
+        "since": "since {time}"
       },
       "recordedTitle": {
         "likely": "Cause when this was firing",
@@ -6599,6 +6609,7 @@
       "processAlone": "A process group started outside systemd on {server}.",
       "byRule": "Grouped by: {rule}.",
       "crashSince": "Crash-looping since {t}",
+      "stopped": "Stopped",
       "alertRules": "Alert rules",
       "groupingRule": "Grouping rule",
       "tiles": {

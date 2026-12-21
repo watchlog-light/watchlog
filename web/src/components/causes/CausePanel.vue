@@ -22,7 +22,9 @@ import { useCopy } from '@/composables/useCopy';
 import { useLoader } from '@/composables/useLoader';
 import { duration } from '@/lib/alerts';
 import { answerChain, stepIcon } from '@/lib/cause-chain';
+import { reasonLine } from '@/lib/applications';
 import {
+  atZeroLines,
   causeLine,
   causesText,
   headlineLine,
@@ -30,6 +32,7 @@ import {
   likelyOf,
   logsLink,
   mcpTool,
+  objectLink,
   panelState,
   panelTitleKey,
   say,
@@ -79,6 +82,24 @@ const a = computed(() => page.data.value ?? null);
 const state = computed(() => (a.value ? panelState(a.value) : null));
 const top = computed(() => (a.value ? likelyOf(a.value) : null));
 const time = (iso: string) => formatWhen(iso);
+
+// At 0 on purpose (ADR-321): how it went to 0, and the callers whose calls fail since then.
+type Caller = NonNullable<Causes['atZero']>['callers'][number];
+const zeroLines = computed(() => (a.value?.atZero ? atZeroLines(a.value.atZero, time) : []));
+/** What fails for a caller: its application's own sentence, or its share of failed calls. */
+function callerLine(c: Caller): string {
+  if (c.via === 'finding' && c.finding && a.value) {
+    const l = reasonLine(
+      { severity: 'critical', code: c.finding.code, facts: c.finding.facts },
+      a.value.cluster,
+      time,
+    );
+    return tr(l.key, l.values);
+  }
+  return c.pct !== null
+    ? t('causes.panel.atZero.edge', { pct: c.pct })
+    : t('causes.panel.atZero.edgeAny');
+}
 const chain = computed(() => (a.value ? answerChain(a.value, time) : { nodes: [], links: [] }));
 /** The headline, and its cause's own words to underline when the sentence has them. */
 const headline = computed(() => (a.value ? say(tr, headlineLine(a.value)) : ''));
@@ -340,6 +361,37 @@ const BUTTON =
           >
           <template v-else>{{ headline }}</template>
         </p>
+
+        <!-- At 0 on purpose (ADR-321): how, and whose calls fail since then, linked. -->
+        <div v-if="a.atZero" class="flex flex-col gap-2.5" data-testid="cause-at-zero">
+          <p v-for="(l, i) in zeroLines" :key="i" class="text-13 text-text-muted">
+            {{ $t(l.key, l.values) }}
+          </p>
+          <div v-if="a.atZero.callers.length" class="flex flex-col gap-1.5">
+            <p class="text-12 font-medium text-text-muted">
+              {{ $t('causes.panel.atZero.callers') }}
+            </p>
+            <ul class="flex flex-col gap-1.5">
+              <li
+                v-for="c in a.atZero.callers"
+                :key="c.object.ref"
+                class="text-13 leading-snug text-text"
+                data-testid="cause-caller"
+              >
+                <RouterLink
+                  v-if="objectLink(c.object, clusterId)"
+                  :to="objectLink(c.object, clusterId)!"
+                  class="font-medium underline hover:text-primary"
+                  >{{ c.object.name }}</RouterLink
+                ><span v-else class="font-medium">{{ c.object.name }}</span
+                ><span class="text-text-muted"> · {{ callerLine(c) }}</span
+                ><span v-if="c.since" class="font-mono text-12 text-text-muted tabular">
+                  · {{ $t('causes.panel.atZero.since', { time: time(c.since) }) }}</span
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
 
         <!-- Compact: the likely cause's steps as a short list. -->
         <ol

@@ -19,6 +19,7 @@ import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
 import { checksNode, type Chain, type ChainIcon } from '@/lib/cause-chain';
 import { splitPhrase } from '@/lib/causes';
+import { formatWhen } from '@/lib/format';
 import { formatCores } from '@/lib/resources';
 import { portsText, timelineBars, workloadLink } from '@/lib/servers';
 import { formatBytes, formatValue } from '@/lib/units';
@@ -46,6 +47,17 @@ const w = computed(() => d.value?.workload);
 
 const clock = (unix: number) =>
   new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// Stopped on purpose (ADR-321): a service that was stopped, a container a docker stop ended.
+// A statement, not a problem: "stopped since <time>", never "failed" or "not found".
+const stoppedLine = computed(() => {
+  const x = w.value;
+  if (!x?.stoppedAt || x.problem) return '';
+  return t('causes.headline.stopped_at', {
+    name: x.name,
+    time: formatWhen(new Date(x.stoppedAt * 1000).toISOString()),
+  });
+});
 
 const describe = computed(() => {
   const x = w.value;
@@ -334,6 +346,12 @@ onMounted(() => {
           <h2 class="font-mono text-24 font-semibold text-text">{{ w.name }}</h2>
           <SourceChip :source="w.source" :label="$t(`servers.source.${w.source}`)" />
           <TonePill
+            v-if="stoppedLine"
+            tone="neutral"
+            :label="$t('servers.workload.stopped')"
+            data-testid="workload-stopped-pill"
+          />
+          <TonePill
             v-if="w.problem"
             :tone="w.problem.severity"
             :label="
@@ -363,6 +381,14 @@ onMounted(() => {
         >
       </div>
     </header>
+
+    <section
+      v-if="stoppedLine"
+      class="rounded-card border border-border bg-surface-1 px-8 py-6 max-md:px-4 max-md:py-4"
+      data-testid="workload-stopped"
+    >
+      <p class="text-15 text-text">{{ stoppedLine }}</p>
+    </section>
 
     <section
       v-if="showCause && w && cause"

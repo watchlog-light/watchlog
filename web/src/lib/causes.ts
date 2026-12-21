@@ -255,13 +255,37 @@ export function panelState(a: Pick<Causes, 'state' | 'resolvedAt'>): PanelState 
  * The panel's title: an alert's answer kept while it fired says so (ADR-313), resolved
  * ("Cause when this was firing") or still firing with a cause that no longer shows now.
  */
-export function panelTitleKey(a: Pick<Causes, 'state' | 'resolvedAt' | 'recorded'>): string {
+export function panelTitleKey(
+  a: Pick<Causes, 'state' | 'resolvedAt' | 'recorded'> & { atZero?: Causes['atZero'] },
+): string {
   const r = a.recorded;
   if (r && !r.firing) {
     return r.at ? `causes.panel.recordedTitle.${a.state}` : 'causes.panel.notRecordedTitle';
   }
   if (r?.firing) return 'causes.panel.lastRecordedTitle';
+  // At 0 on purpose (ADR-321): what it is, not "No clear cause".
+  if (a.atZero) return 'causes.panel.title.scaled';
   return `causes.panel.title.${panelState(a)}`;
+}
+
+/** Something at 0 on purpose (ADR-321): how it went to 0, and who fails because of it. */
+export function atZeroLines(
+  z: NonNullable<Causes['atZero']>,
+  format: (iso: string) => string,
+): { key: string; values: Record<string, unknown> }[] {
+  const out: { key: string; values: Record<string, unknown> }[] = [];
+  if (z.since)
+    out.push(
+      z.from !== null
+        ? {
+            key: 'causes.panel.atZero.scaledFrom',
+            values: { from: z.from, time: format(z.since) },
+          }
+        : { key: 'causes.panel.atZero.scaledAt', values: { time: format(z.since) } },
+    );
+  if (z.change?.source)
+    out.push({ key: 'causes.panel.atZero.source', values: { source: z.change.source } });
+  return out;
 }
 
 /** The likely cause, whose chain the panel draws; null when there is none. */
