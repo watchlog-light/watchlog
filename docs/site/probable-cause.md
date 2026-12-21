@@ -39,11 +39,34 @@ There are no percentages: a cause is either proven by the data or it isn't.
 A cause always adds a fact the problem doesn't already state. A container that exited once and
 stays stopped, or a pod with one exit that runs again, is "No clear cause": the exit is the
 problem itself. A restart caused by a node's or a host's reboot, or by the Docker daemon's
-restart, is not a crash: the node or host is the cause.
+restart, is not a crash: the node or host is the cause. A container someone stopped is neither
+(see "At 0 on purpose" below).
 
 An old alert whose object is gone (a pod, container, service, process group or monitored
 application that is no longer in the inventory) is also "No clear cause": "app-1 no longer
 reports invoices.service, so WatchLog couldn't check what happened to it."
+
+### At 0 on purpose
+
+A workload whose desired replicas are 0 isn't broken: someone or something scaled it there
+(staging, a maintenance window, an autoscaler that scales to zero). Its page says so in place of
+"No clear cause", under the title **Scaled to 0**: since when, the change that did it when one was
+recorded (a deploy your scripts report to `POST /api/v1/events`, with who sent it), and, when calls
+to it fail since then, the callers that fail, each linked: "api is scaled to 0 since 10:00, so it
+runs no pods: “Scaled api to 0 for a maintenance window”. Since then, calls to it from
+traefik/traefik, shop/frontend fail." Nothing is guessed: no change is named unless one was
+recorded within two minutes of the scale-down. It is a statement, not an alert or a problem:
+nothing fires and nothing is counted because of it. The callers' own causes ("web fails because
+api was scaled to 0", Traefik's "No server up") keep their words and open this page.
+
+On a Server fleet, a service that was stopped (`systemctl stop`) is no longer one of the
+server's workloads, and its page says "reports.service is stopped since 10:00. It didn't fail."
+instead of "not found". A container someone stopped (`docker stop`, Compose's `stop`) says the
+same and is no problem, whatever code it exited with (137 and 143 are how a process takes a
+stop). WatchLog tells it from a crash by Docker's own "stop" event, which agents send from 1.23.0
+on; a container whose process ended by itself sends none. A process group whose service was
+stopped keeps its "gone" mark for its last 10 minutes on the list; "Process group gone" never
+fires for it. Callers aren't named on Server fleets yet.
 
 ## How the answer looks
 

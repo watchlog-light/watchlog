@@ -8068,3 +8068,83 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Rejected: keeping a gone group in the agent until it comes back (lost on every agent restart,
   and only an agent upgrade fixes the alerts already open).
 - Consequences: such an alert can stay open for days; it counts as a problem until it ends.
+
+## ADR-320: "Uplink down" stays open while its port is down
+
+- Date: 2026-12-21 · Status: accepted (amends the network rules' `network.uplink.down`; the fault
+  ADR-319 found and left for a fix of its own)
+- Context: the alert fires only on a port with a learnt link, and links are rebuilt from each
+  device's LLDP neighbours and MAC table at every inventory (5 minutes). A port that goes down
+  loses both, so its link went at the next inventory and the alert resolved while the port was
+  still down (a day later for a WatchLog server behind it, when its endpoint was forgotten).
+- Decision: **it opens as before** (a linked port goes down) and **an open alert stays open while
+  its port is still down**, with the link it named when it fired. It ends on evidence only: the
+  port up again, the port shut on purpose (admin down), the port or its device gone, or the
+  device unreachable (ADR-229: "Network device unreachable" is the alert then). Its `since` stays
+  the port's last change.
+- Kubernetes and Servers (ADR-124): network devices belong to neither; a server or node behind the
+  port is what the alert names, the same on both.
+- Rejected: keeping links whose port is down in `network_links` (the map would draw links that
+  carry nothing, and every other reader of the table would have to know).
+- Consequences: such an alert can stay open for days and counts as a problem until it ends; a
+  port that is down for good is shut, or its alert silenced.
+
+## ADR-321: At 0 on purpose is a statement, not a cause, an alert or a problem
+
+- Date: 2026-12-21 · Status: accepted (adds to ADR-148's answer; amends ADR-159's
+  `stoppedWith`)
+- Context: during the demo's api outage, api's own page said "No rule explains…" while its callers'
+  causes (frontend's "a dependency is down", Traefik's "No server up") said api was scaled to 0.
+  The page their links open disagreed with them.
+- Decision:
+  - **Kubernetes:** a workload whose desired replicas are 0, with no likely cause and not asked
+    about through an alert, gets `atZero` in GET /causes and a headline in its place
+    (`scaled_to_zero…`): since when (the scale-down's change marker, else its last scale marker in
+    7 days), the change that did it when an external change was recorded for the same workload
+    within 2 minutes of the scale-down (its title and `source`: who sent it, never guessed), and
+    the callers whose calls to it fail since then: a monitored application whose finding links it
+    (Traefik's `no_server_up`), or a service-map edge with failing calls whose trouble began at
+    the scale-down or after; at most 5, each linked. `state` stays `none`: nothing is a cause,
+    nothing fires, nothing is counted. The panel's title is "Scaled to 0".
+  - **Server fleets:** a service that was stopped is no longer reported by the agent (only
+    running, starting and failed units are workloads), so its page answered 404. Its page now
+    answers from its newest stored event of 7 days when that is "Stopped": `stoppedAt`, state
+    `inactive · dead`, no problem, still not on the list. A container someone stopped: 1.23.0
+    agents ask Docker for its `stop` event (sent for docker stop, Compose's stop and the API;
+    measured on Docker 27: kill, stop, then die with 137; a process that ends by itself sends die
+    alone) and store it as "Stopped". A container whose exit came within 60 s of its latest
+    "Stopped" is stopped on purpose: `stoppedAt` on its workload, `stoppedWith.how: stop` on the
+    container, and no "exited" problem wherever the fleet's problems are built (the list, the
+    overview, Problems, All clusters). Its page says "stopped since <time>. It didn't fail."
+  - **Process groups** keep their marks: a group whose service was stopped is "gone" for its last
+    10 minutes on the list, and "Process group gone" never fires for it (its condition needs the
+    unit active, ADR-319). Changing the mark would change the demo fleet's counts, whose chaos
+    services stop every few minutes.
+  - **Callers on Server fleets** are not named yet: a stopped service has no listener, and how
+    its callers' failed connections are attributed was not measured. Pending review.
+- Kubernetes and Servers (ADR-124): both, each in its own words; the gaps above are why.
+- Rejected: a cause rule (a deliberate state isn't a cause, and a rule would rank and count);
+  a new alert or problem (scaling to 0 is normal: staging, autoscalers that scale to zero);
+  guessing who scaled it from the actor of a Kubernetes event (not recorded).
+- Consequences: the callers' causes keep their words and link to a page that agrees. A container
+  that agents before 1.23.0 saw stopped keeps its "exited" problem until it runs again.
+
+## ADR-322: ingress-nginx's own 503s are in "Why it fails" when its access log is read
+
+- Date: 2026-12-21 · Status: accepted (the log page's ADR-318: Traefik counts the 503s it answers
+  itself)
+- Context: tested for real on kind (ingress-nginx 1.12.1, a Deployment scaled to 0 behind a
+  Service and an Ingress): ingress-nginx answers 503 itself and logs the upstream
+  (`$proxy_upstream_name`, `nginx-e2e-cart-9898`) with no address (`[] - - - -`). No try is logged,
+  so the agent counted the request only as "Nginx answered" and "Why it fails" left it out.
+- Decision: 1.23.0 agents count requests Nginx answered for an upstream it never tried by
+  upstream and code (`watchlog_nginx_answered_total`). The log page reads their 503s by upstream,
+  matches the upstream to its Service (`<namespace>-<service>-<port>`, the port as number or
+  name) and counts them as "A Service has no ready endpoint" only while that Service has none, so
+  a 503 a limit answered for a Service with pods stays with Nginx's own refusals (the error log).
+  The hero, "Why it fails" and the upstream's drawer say the same thing with the same shares,
+  as for every other failure.
+- Kubernetes and Servers (ADR-124): ingress-nginx and its Services exist only on Kubernetes. On a
+  server no upstream name matches a Service, so its page reads as before.
+- Consequences: agents before 1.23.0 still leave these 503s out; the metrics page (no access log)
+  already named the Service (1.22.0).

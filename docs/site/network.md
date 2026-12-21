@@ -425,6 +425,11 @@ unreachable".
 | UPS battery needs replacing              | the UPS says so                                                                                                                                                              |
 | UPS overload                             | load over 90% (critical at 100%), for 2 minutes                                                                                                                              |
 
+"Uplink down" stays open while its port is down, even once the device no longer reports what was
+behind the port (a down port loses its neighbours). It ends when the port is up again, when
+someone shuts it (admin down), or when the port or its device is gone. It also ends while the
+device can't be reached: "Network device unreachable" is the alert then.
+
 ## Updating the collector
 
 A poller's collector is updated with its agent:

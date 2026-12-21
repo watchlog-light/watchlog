@@ -155,7 +155,11 @@ The page is one scroll (1.6), top to bottom:
   refused or reset, no live server, and Nginx's own refusals (limits, worker_connections, TLS,
   bodies too large). Each with its share of all the failures, in plain words, with the log's
   phrase under it ("connect() failed (111) · 2,460 a minute · since 14:02"). The hero, this
-  section and the drawers say the same thing with the same shares. When a change that names the
+  section and the drawers say the same thing with the same shares. ingress-nginx's own 503s
+  for a Service with no ready endpoint (scaled to 0, every pod failing) are here too, as
+  "A Service has no ready endpoint" with the Service's name: the access log names the upstream
+  and no address, and 1.23.0 agents count them by upstream. A 503 for a Service that has pods
+  (a limit) stays with Nginx's own refusals. When a change that names the
   failing upstream (a rollout, or a deploy or restart your scripts report to `POST
 /api/v1/events`) came just before, the hero names it.
 - **Everything else:** Clients, Cache (only when there is one), Nginx itself and Certificates,

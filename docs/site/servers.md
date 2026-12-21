@@ -148,6 +148,10 @@ A workload's page has its charts over the top bar's time range: CPU and memory a
 limits, instances, threads and open files (a process group) or tasks and disk I/O (a
 service), and its exits, starts, restarts and OOM kills with its releases marked.
 
+A service that was stopped leaves the list; its page stays and says "stopped since 10:00. It
+didn't fail." A container someone stopped (`docker stop`) says the same and is no problem,
+whatever code it exited with ([At 0 on purpose](probable-cause.md#at-0-on-purpose)).
+
 ## Crashes, exits and OOM kills
 
 WatchLog sees every process exit from the kernel (eBPF, `sched_process_exit`): its exit code
