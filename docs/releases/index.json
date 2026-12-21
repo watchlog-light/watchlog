@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.24.0",
+      "date": "2026-12-21",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "\"Right now\" says the last problem",
+      "summary": "A healthy Application's box names its newest resolved alert, with how long ago and for how long; PostgreSQL's box shows the longest running query now in place of the mean, and every number is coloured by its own value.",
+      "highlights": [
+        "**Last problem** under a healthy \"Right now\", linking to the alert",
+        "**PostgreSQL's longest running query now**, its usual without lock alerts",
+        "**Colours by value:** never a small number in red"
+      ]
+    },
+    {
       "version": "1.23.1",
       "date": "2026-12-21",
       "kind": "fix",
