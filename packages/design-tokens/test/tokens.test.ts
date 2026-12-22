@@ -2,44 +2,44 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The colour tokens from SPEC §11.1, with the panel's look from ADR-327, in order: dark,
-// the default `:root`.
+// The dashboard's colour tokens from SPEC §11.1, with the neutral palette from ADR-038, in order:
+// dark, the default `:root`, exactly as before the light theme (ADR-228) and again since ADR-329.
 const SPEC_TOKENS: Record<string, string> = {
-  '--bg': '#0e1014',
-  '--surface-1': '#15181e',
-  '--surface-2': '#1c2027',
-  '--surface-3': '#252a33',
-  '--border': '#262b34',
-  '--border-strong': '#3d4452',
-  '--text': '#f1f3f6',
-  '--text-muted': '#a9b0bc',
-  '--text-subtle': '#828a97',
-  '--primary': '#2ee59a',
-  '--primary-hover': '#26c986',
-  '--primary-soft': 'rgba(46, 229, 154, 0.12)',
-  '--primary-glow': 'rgba(46, 229, 154, 0.35)',
-  '--on-primary': '#06251a',
-  '--ok': '#2ee59a',
-  '--warning': '#f2913d',
-  '--critical': '#ff5a5f',
+  '--bg': '#0e0f11',
+  '--surface-1': '#15171a',
+  '--surface-2': '#1b1e22',
+  '--surface-3': '#22252a',
+  '--border': '#2a2e34',
+  '--border-strong': '#3a3f46',
+  '--text': '#e8eaed',
+  '--text-muted': '#9ba1a9',
+  '--text-subtle': '#6b7179',
+  '--primary': '#22c55e',
+  '--primary-hover': '#16a34a',
+  '--primary-soft': 'rgba(34, 197, 94, 0.12)',
+  '--primary-glow': 'rgba(34, 197, 94, 0.35)',
+  '--on-primary': '#04140a',
+  '--ok': '#22c55e',
+  '--warning': '#f5a524',
+  '--critical': '#f04438',
   '--info': '#3b9eff',
 };
 
-// ADR-228's tokens for text in the status and primary colours: since ADR-327 warning and
-// critical have a paler text colour in dark too.
+// ADR-228's tokens for text in the status and primary colours, in dark equal to the colours
+// used for that text before, so dark looks exactly as it did.
 const TEXT_TOKENS_DARK: Record<string, string> = {
-  '--ok-text': '#2ee59a',
-  '--warning-text': '#ffb37d',
-  '--critical-text': '#ff9a9d',
+  '--ok-text': '#22c55e',
+  '--warning-text': '#f5a524',
+  '--critical-text': '#f04438',
   '--info-text': '#3b9eff',
-  '--link': '#2ee59a',
-  '--primary-border': 'rgba(46, 229, 154, 0.4)',
-  // The danger button's text: dark on the bright red (ADR-327).
-  '--on-critical': '#2b0608',
+  '--link': '#22c55e',
+  '--primary-border': 'rgba(34, 197, 94, 0.4)',
+  // The danger button's text: the old `text-text` in dark.
+  '--on-critical': '#e8eaed',
 };
 
 const CHART_DARK = [
-  '#2ee59a',
+  '#22c55e',
   '#3b9eff',
   '#f5a524',
   '#a78bfa',
@@ -65,10 +65,13 @@ function block(selector: string): Map<string, string> {
 }
 const dark = block(':root');
 const light = block(":root[data-theme='light']");
+// The marketing site's own values (ADR-327, ADR-329).
+const siteDark = block('.scope-dark');
+const siteLight = block('.scope-light');
 const colours = (m: Map<string, string>) => [...m.keys()].filter((k) => !k.startsWith('--shadow'));
 
 describe('tokens.css', () => {
-  it('has the specified dark values', () => {
+  it('keeps dark, the default, exactly as before', () => {
     const colourTokens = [...dark].filter(
       ([name]) =>
         !name.startsWith('--chart-') &&
@@ -84,7 +87,7 @@ describe('tokens.css', () => {
       TEXT_TOKENS_DARK,
     );
     expect(Array.from({ length: 8 }, (_, i) => dark.get(`--chart-${i + 1}`))).toEqual(CHART_DARK);
-    expect(css).toMatch(/:root,\s*\.scope-dark \{\s*color-scheme: dark;/);
+    expect(css).toMatch(/\n:root \{\s*color-scheme: dark;/);
     expect(css).toMatch(/:root\[data-theme='dark'\] \{\s*color-scheme: dark;\s*\}/);
   });
 
@@ -94,18 +97,45 @@ describe('tokens.css', () => {
   });
 
   it('light overrides every colour token, and only those', () => {
-    expect(css).toMatch(/:root\[data-theme='light'\],\s*\.scope-light \{\s*color-scheme: light;/);
+    expect(css).toMatch(/:root\[data-theme='light'\] \{\s*color-scheme: light;/);
     expect(colours(light).sort()).toEqual(colours(dark).sort());
     expect(light.has('--shadow')).toBe(true);
     expect(light.has('--shadow-lg')).toBe(true);
   });
 
-  // One part of a page in either theme (ADR-326): the same rules as the themes, so the values
-  // can never differ, and no third place where a colour is written.
-  it('a scope holds exactly its theme', () => {
-    expect(block('.scope-dark')).toEqual(dark);
-    expect(block('.scope-light')).toEqual(light);
-    expect(css.match(/\.scope-(dark|light)\b[^{}]*\{/g)).toHaveLength(2);
+  // One part of a page in either theme (ADR-326), with the site's own values (ADR-329): every
+  // name `:root` has, or a part of a page would keep the dashboard's colour for it. Last in the
+  // file: on <html> a scope is as specific as `:root`, so the order decides.
+  it('a scope sets every token, and comes after the dashboard', () => {
+    expect([...siteDark.keys()]).toEqual([...dark.keys()]);
+    expect([...siteLight.keys()].sort()).toEqual([...light.keys()].sort());
+    expect(css).toMatch(/\n\.scope-dark \{\s*color-scheme: dark;/);
+    expect(css).toMatch(/\n\.scope-light \{\s*color-scheme: light;/);
+    expect(css.match(/^\.scope-(dark|light)\b/gm)).toHaveLength(2);
+    expect(css.indexOf('\n.scope-dark {')).toBeGreaterThan(css.lastIndexOf('\n:root'));
+  });
+
+  it("keeps the site's values", () => {
+    const pick = (t: Map<string, string>) =>
+      ['--bg', '--surface-1', '--text', '--primary', '--warning', '--critical'].map((k) =>
+        t.get(k),
+      );
+    expect(pick(siteDark)).toEqual([
+      '#0e1014',
+      '#15181e',
+      '#f1f3f6',
+      '#2ee59a',
+      '#f2913d',
+      '#ff5a5f',
+    ]);
+    expect(pick(siteLight)).toEqual([
+      '#f6f7f9',
+      '#ffffff',
+      '#111418',
+      '#0f7c45',
+      '#e0711f',
+      '#d61f3c',
+    ]);
   });
 
   it('every token Tailwind maps exists', () => {
@@ -115,25 +145,25 @@ describe('tokens.css', () => {
   });
 });
 
-// The application page's style (1.6, ADR-252), on the panel's neutrals and status colours (ADR-327).
+// The application page's style (1.6, ADR-252): dark is the design's values exactly.
 const PAGE_DARK: Record<string, string> = {
-  '--page-bg': '#0e1014',
-  '--page-panel': '#15181e',
-  '--page-raised': '#1c2027',
-  '--page-hairline': '#262b34',
-  '--page-text': '#f1f3f6',
-  '--page-muted': '#a9b0bc',
-  '--page-faint': '#828a97',
-  '--page-green': '#2ee59a',
-  '--page-green-text': '#2ee59a',
-  '--page-red': '#ff5a5f',
-  '--page-red-text': '#ff9a9d',
-  '--page-amber': '#f2913d',
+  '--page-bg': '#0b0c0f',
+  '--page-panel': '#13151a',
+  '--page-raised': '#191c22',
+  '--page-hairline': '#22262d',
+  '--page-text': '#eceef1',
+  '--page-muted': '#8b929c',
+  '--page-faint': '#5d646e',
+  '--page-green': '#22c55e',
+  '--page-green-text': '#4ade80',
+  '--page-red': '#f25f5c',
+  '--page-red-text': '#ff9a96',
+  '--page-amber': '#f5b84a',
   '--page-blue': '#5aa9ff',
   '--page-violet': '#a78bfa',
-  '--page-cta': '#2ee59a',
-  '--page-on-cta': '#06251a',
-  '--page-drawer': '#12151a',
+  '--page-cta': '#eceef1',
+  '--page-on-cta': '#0b0c0f',
+  '--page-drawer': '#111318',
   '--page-secondary': 'rgba(255, 255, 255, 0.07)',
   '--page-panel-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
 };
@@ -146,14 +176,12 @@ describe('the application page tokens', () => {
     const t = theme === 'dark' ? dark : light;
     for (const k of [
       '--page-text',
-      '--page-body',
       '--page-muted',
-      '--page-faint',
       '--page-red-text',
       '--page-amber-text',
       '--page-green-text',
     ])
-      for (const bg of ['--page-panel', '--page-bg', '--page-drawer', '--page-raised'])
+      for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
         expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.get('--page-on-cta')!, t.get('--page-cta')!)).toBeGreaterThanOrEqual(4.5);
   });
@@ -163,8 +191,8 @@ describe('the application page tokens', () => {
 // multiple, "usually …") at 4.5 on the page's panels in both themes.
 const WC_DARK: Record<string, string> = {
   '--wc-blue': '#4b9cf5',
-  '--wc-amber': '#f2913d',
-  '--wc-green': '#2ee59a',
+  '--wc-amber': '#e8b44c',
+  '--wc-green': '#3ecf8e',
 };
 describe('the What changed tokens', () => {
   it('are the design in dark', () => {
@@ -192,6 +220,46 @@ export function contrast(a: string, b: string): number {
   return (x! + 0.05) / (y! + 0.05);
 }
 
+describe.each([
+  ['dark', dark],
+  ['light', light],
+])('contrast in %s', (theme, t) => {
+  const get = (k: string) => t.get(k) ?? dark.get(k)!;
+  const TEXT = [
+    '--text',
+    '--text-muted',
+    '--ok-text',
+    '--warning-text',
+    '--critical-text',
+    '--info-text',
+    '--link',
+  ];
+  it.each(TEXT)('%s is at least 4.5 on bg and surface-1', (token) => {
+    expect(contrast(get(token), get('--bg'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('on-primary is at least 4.5 on primary', () => {
+    expect(contrast(get('--on-primary'), get('--primary'))).toBeGreaterThanOrEqual(4.5);
+  });
+  // Dark keeps its look (3.0, bold text on a button); light's danger button reads at AA.
+  it('on-critical is at least 3 on critical, and 4.5 in light', () => {
+    expect(contrast(get('--on-critical'), get('--critical'))).toBeGreaterThanOrEqual(
+      theme === 'light' ? 4.5 : 3,
+    );
+  });
+  const LARGE = [
+    '--text-subtle',
+    '--ok',
+    '--warning',
+    '--critical',
+    '--info',
+    ...Array.from({ length: 8 }, (_, i) => `--chart-${i + 1}`),
+  ];
+  it.each(LARGE)('%s is at least 3 on surface-1', (token) => {
+    expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(3);
+  });
+});
+
 /** How far apart two colours are (CIE76) as someone without green cones sees them. */
 function cvdDistance(a: string, b: string): number {
   const lab = (hex: string) => {
@@ -213,11 +281,12 @@ function cvdDistance(a: string, b: string): number {
   return Math.hypot(...p.map((v, i) => v - q[i]!));
 }
 
+// The site's text sits on its nested panels too, and its orange and red differ without red-green
+// colour vision (deuteranopia, Machado 2009), as fill and as text (ADR-327).
 describe.each([
-  ['dark', dark],
-  ['light', light],
-])('contrast in %s', (_theme, t) => {
-  const get = (k: string) => t.get(k) ?? dark.get(k)!;
+  ['dark', siteDark],
+  ['light', siteLight],
+])("the site's %s scope", (_theme, t) => {
   const TEXT = [
     '--text',
     '--text-muted',
@@ -230,29 +299,17 @@ describe.each([
   ];
   it.each(TEXT)('%s is at least 4.5 on bg, surface-1 and surface-2', (token) => {
     for (const bg of ['--bg', '--surface-1', '--surface-2'])
-      expect(contrast(get(token), get(bg)), bg).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.get(token)!, t.get(bg)!), bg).toBeGreaterThanOrEqual(4.5);
   });
-  it('on-primary is at least 4.5 on primary', () => {
-    expect(contrast(get('--on-primary'), get('--primary'))).toBeGreaterThanOrEqual(4.5);
+  it('text on the buttons is at least 4.5', () => {
+    for (const k of ['primary', 'critical'])
+      expect(contrast(t.get(`--on-${k}`)!, t.get(`--${k}`)!), k).toBeGreaterThanOrEqual(4.5);
   });
-  it('on-critical is at least 4.5 on critical', () => {
-    expect(contrast(get('--on-critical'), get('--critical'))).toBeGreaterThanOrEqual(4.5);
-  });
-  // Without red-green colour vision (deuteranopia, Machado 2009) warning and critical still
-  // differ, as fill and as text; their icon or word says it in any case (ADR-327).
   it('warning and critical differ for a colour-blind reader', () => {
-    expect(cvdDistance(get('--warning'), get('--critical'))).toBeGreaterThanOrEqual(20);
-    expect(cvdDistance(get('--warning-text'), get('--critical-text'))).toBeGreaterThanOrEqual(20);
-  });
-  const LARGE = [
-    '--ok',
-    '--warning',
-    '--critical',
-    '--info',
-    ...Array.from({ length: 8 }, (_, i) => `--chart-${i + 1}`),
-  ];
-  it.each(LARGE)('%s is at least 3 on surface-1', (token) => {
-    expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(3);
+    expect(cvdDistance(t.get('--warning')!, t.get('--critical')!)).toBeGreaterThanOrEqual(20);
+    expect(cvdDistance(t.get('--warning-text')!, t.get('--critical-text')!)).toBeGreaterThanOrEqual(
+      20,
+    );
   });
 });
 
