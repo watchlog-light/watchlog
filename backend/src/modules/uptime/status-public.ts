@@ -108,10 +108,8 @@ export function loadAssets(): { css: string; js: string; favicons: Record<Public
 
 /** A dot in each state's colour, from the dark theme's tokens: the tab's icon (S3-6). */
 export function favicons(tokens: string): Record<PublicState, string> {
-  const root = tokens.slice(
-    tokens.indexOf(':root {'),
-    tokens.indexOf('\n}', tokens.indexOf(':root {')),
-  );
+  // Dark's rule: `:root`, which since ADR-326 shares it with `.scope-dark`.
+  const root = /(?:^|\n):root\s*[,{][^}]*/.exec(tokens)?.[0] ?? '';
   const token = (name: string) =>
     new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{3,8})\\s*;`).exec(root)?.[1] ?? 'currentColor';
   const dot = (fill: string) =>
@@ -129,11 +127,12 @@ export function favicons(tokens: string): Record<PublicState, string> {
  * block (the dashboard's `[data-theme='light']`) applies under prefers-color-scheme: light.
  */
 export function statusTokens(tokens: string): string {
-  const open = ":root[data-theme='light'] {";
-  const start = tokens.indexOf(open);
-  if (start < 0) return tokens;
+  // The rule may name more selectors after the first (`.scope-light`, ADR-326).
+  const open = /:root\[data-theme='light'\][^{}]*\{/.exec(tokens);
+  if (!open) return tokens;
+  const start = open.index;
   const end = tokens.indexOf('\n}', start);
-  const body = tokens.slice(start + open.length, end);
+  const body = tokens.slice(start + open[0].length, end);
   return `${tokens.slice(0, start)}@media (prefers-color-scheme: light) {\n  :root {${body}\n  }\n}${tokens.slice(end + 2)}`;
 }
 
