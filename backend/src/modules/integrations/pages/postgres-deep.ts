@@ -33,6 +33,7 @@ import {
   waitsChart,
   waitsOver,
   WAITS,
+  pgBackendMax,
 } from './db-deep.js';
 import { ago, bytes } from './owners.js';
 import { instant, one, pointsOf, range, valueOf } from './query.js';
@@ -124,7 +125,7 @@ export async function overview(
     instant(ctx, `sum(watchlog_postgres_backends{${s}, db="", state="idle"})`),
     instant(ctx, `sum(rate(watchlog_postgres_xact_commit_total{${s}}[${RATE}]))`),
     instant(ctx, `sum(rate(watchlog_postgres_xact_rollback_total{${s}}[${RATE}]))`),
-    instant(ctx, `max(watchlog_postgres_backend_max_seconds{${s}, kind="active"})`),
+    instant(ctx, pgBackendMax(s, 'active')),
     instant(ctx, `sum(rate(watchlog_postgres_blks_read_total{${s}}[${RATE}]))`),
     instant(ctx, `sum(rate(watchlog_postgres_blks_hit_total{${s}}[15m]))`),
     instant(ctx, `sum(rate(watchlog_postgres_blks_read_total{${s}}[15m]))`),

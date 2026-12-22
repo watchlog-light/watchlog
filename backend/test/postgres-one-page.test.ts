@@ -1171,6 +1171,8 @@ describe('what the longest running query usually is', () => {
     await write(c, 'watchlog_postgres_backends', { ...svc, db: '', state: 'active' }, () => 2);
     await write(c, 'watchlog_postgres_setting', { ...svc, name: 'max_connections' }, () => 100);
     await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    // At the time of the last report: the live value reads only the last 45 s.
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW + 5_000 });
     const longest = async () =>
       (kind(await panels(id, 'tab=page'), 'hero') as unknown as HeroOf).numbers.find(
         (n) => n.id === 'longest',
@@ -1185,6 +1187,45 @@ describe('what the longest running query usually is', () => {
     expect(after.sub?.values.usual).toBe('50 ms');
     expect(after.severity).toBeUndefined();
   });
+});
+
+describe('the longest running query now', () => {
+  for (const platform of ['kubernetes', 'server'] as const)
+    it(`reads only the groups reported now: the waits of a lock that ended 3 minutes ago are gone (${platform})`, async () => {
+      const { id, c } = await calmApp(platform, `longest-stale-${platform}`);
+      const svc = { service: id, service_type: 'postgres', member: 'pg-0', kind: 'active' };
+      await write(
+        c,
+        'watchlog_postgres_backend_max_seconds',
+        { ...svc, state: 'active', wait: '' },
+        () => 0.05,
+      );
+      // The writes that waited on the lock: their group is reported until the lock ends, 3 minutes
+      // ago, aged 20 minutes by then, and never again.
+      const series: TestSeries[] = [];
+      for (let t = NOW - 23 * MIN; t <= NOW - 3 * MIN; t += 15_000)
+        series.push({
+          labels: {
+            __name__: 'watchlog_postgres_backend_max_seconds',
+            run: RUN,
+            ...svc,
+            state: 'active',
+            wait: 'Lock',
+          },
+          value: (t - (NOW - 23 * MIN)) / 1000,
+          timestampMs: t,
+        });
+      await vm.write(authorisedScope(c), encode(series));
+      await write(c, 'watchlog_postgres_backends', { ...svc, db: '', state: 'active' }, () => 2);
+      await fetch(`${TEST_VM_URL}/internal/force_flush`);
+      // The page at the time of the last report, so VictoriaMetrics' own lookback is what is tested.
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW + 5_000 });
+      const longest = (
+        kind(await panels(id, 'tab=page'), 'hero') as unknown as HeroOf
+      ).numbers.find((n) => n.id === 'longest')!;
+      expect(longest.value).toBeCloseTo(0.05, 3);
+      expect(longest.severity).toBeUndefined();
+    });
 });
 
 describe("the healthy line's last problem", () => {

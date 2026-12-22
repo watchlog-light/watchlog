@@ -192,6 +192,15 @@ export interface StatementStats {
 export const LONG_QUERY = 300;
 
 /**
+ * PostgreSQL's oldest session of a kind (active, idle_in_transaction), from the groups reported in
+ * the last 45 s only (three of the collector's 15 s reports). A group of sessions that is gone,
+ * such as the writes that waited on a lock, stops being reported, and the plain lookback would
+ * keep its last age for 5 minutes (1.24.1: "20 min" for three minutes after the demo's lock ended).
+ */
+export const pgBackendMax = (s: string, kind: 'active' | 'idle_in_transaction') =>
+  `max(last_over_time(watchlog_postgres_backend_max_seconds{${s}, kind="${kind}"}[45s]))`;
+
+/**
  * Every top statement's mean (seconds) now (15 min) and as usual (the 6 h before), weighted by
  * its calls. A statement counts once it finishes, so one waiting on a lock is in neither until
  * it ends: during a lock the mean holds only the quick ones, after it the waits.

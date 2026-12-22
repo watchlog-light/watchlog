@@ -37,6 +37,7 @@ import {
   meanQuery,
   treeSessions,
   waitsOver,
+  pgBackendMax,
 } from './db-deep.js';
 
 const P = 'integrations.postgres.panels';
@@ -754,8 +755,8 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
   ] = await Promise.all([
     instant(ctx, connsOf(s)),
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="max_connections"})`),
-    instant(ctx, `max(watchlog_postgres_backend_max_seconds{${s}, kind="active"})`),
-    instant(ctx, `max(watchlog_postgres_backend_max_seconds{${s}, kind="idle_in_transaction"})`),
+    instant(ctx, pgBackendMax(s, 'active')),
+    instant(ctx, pgBackendMax(s, 'idle_in_transaction')),
     instant(ctx, `sum(watchlog_postgres_backends{${s}, db="", state=~"idle in transaction.*"})`),
     instant(ctx, `max(watchlog_postgres_lock_waits{${s}})`),
     instant(ctx, `sum(increase(watchlog_postgres_deadlocks_total{${s}}[15m]))`),
