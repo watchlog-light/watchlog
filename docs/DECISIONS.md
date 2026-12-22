@@ -8260,7 +8260,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 
 ## ADR-327: The panel's new look: a floating menu and top bar, one charcoal, one green, Onest titles
 
-- Date: 2026-12-22 · Status: accepted (owner's brief and designs, 2026-12-22); amends ADR-038's
+- Date: 2026-12-22 · Status: superseded by ADR-329 for the dashboard (2026-12-22; was
+  accepted: owner's brief and designs, 2026-12-22); amended ADR-038's
   neutrals and active menu item, ADR-228's values, ADR-252's own page colours and white button,
   and SPEC §11
 - Context: the dashboard, its application pages and What changed each had their own dark greys,
@@ -8334,3 +8335,25 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     is stored for it: it reads the change markers.
 - Consequences: a new scene is one drawing, its text and its commands. A systemd service is never the
   consumer or the holder yet, because flows name workloads and containers; its commands are ready.
+
+## ADR-329: The dashboard goes back to its previous look; the marketing site keeps the new one
+
+- Date: 2026-12-22 · Status: accepted (owner's decision, 2026-12-22); supersedes ADR-327 for the
+  dashboard and the public status pages, and ADR-326's "a scope holds exactly its theme"
+- Context: 1.25.0 gave the dashboard the marketing site's new look. After using it, the owner prefers
+  the previous look for daily use. The site keeps the new one, and both read `tokens.css`.
+- Decision:
+  - **The dashboard looks as in 1.24.2, dark and light:** its colours, the attached full-height menu
+    and top bar, the shapes of cards, buttons, badges and filters (6 and 10 px), and titles in
+    Inter. ADR-038, ADR-228, ADR-252 and SPEC §11 apply again as they were.
+  - **Two sets of values in one file.** `:root` and `:root[data-theme='light']` are the dashboard's.
+    `.scope-dark` and `.scope-light` are the site's, with ADR-327's values. Each scope sets every
+    token, and both come last in the file, so on `<html>` they win over `:root`. Tests hold the
+    names together and each set to its own contrast.
+  - **What stays from ADR-327:** an alert's own chart never draws the problem in green, and the
+    status pages accept a rule that names more than one selector. They read the dashboard's set, and
+    the site's is cut out of their CSS.
+  - **ADR-328's scenes and "What to do" stay**, drawn with the dashboard's colours and shapes.
+- Consequences: the site and the dashboard no longer share their colours, so a change to one is not a
+  change to the other. A page of the site has a scope on `<html>` or it gets the dashboard's colours.
+  The README's and the docs' screenshots match the dashboard again.

@@ -1274,49 +1274,48 @@ An internal admin page (`/admin/funnel` in the Cloud admin, which grows from the
 
 # 11. Design system: dark and light
 
-The marketing site is dark only (§9). The dashboard has a dark and a light theme (0.12.0, ADR-228): each user picks **System** (the default: it follows the computer's setting, live), **Light** or **Dark** in the account menu, never in the sidebar. The choice is saved on the user and kept in the browser, so the first paint is already in the right theme. Both themes got the panel's look of 1.25.0 (ADR-327). All colours come from CSS custom properties (tokens), so the light theme is a second block of values in `tokens.css` (`:root[data-theme='light']`), not a second set of components.
+The marketing site has its own values for the same tokens (`.scope-dark`, `.scope-light`; ADR-326, ADR-329); the table below is the dashboard's. The dashboard has a dark and a light theme (0.12.0, ADR-228): each user picks **System** (the default: it follows the computer's setting, live), **Light** or **Dark** in the account menu, never in the sidebar. The choice is saved on the user and kept in the browser, so the first paint is already in the right theme. Dark looks exactly as before 0.12.0. All colours come from CSS custom properties (tokens), so the light theme is a second block of values in `tokens.css` (`:root[data-theme='light']`), not a second set of components.
 
 ## 11.1 Colour tokens
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `--bg` | `#0E1014` | `#F6F7F9` | Page background |
-| `--surface-1` | `#15181E` | `#FFFFFF` | Cards, panels |
-| `--surface-2` | `#1C2027` | `#F1F3F5` | Hover, nested panels, table header |
-| `--surface-3` | `#252A33` | `#E6E9ED` | Inputs, active rows |
-| `--border` | `#262B34` | `#E2E5E9` | Borders, dividers |
-| `--border-strong` | `#3D4452` | `#C4CAD1` | Focused inputs, separators |
-| `--text` | `#F1F3F6` | `#111418` | Primary text |
-| `--text-muted` | `#A9B0BC` | `#5B6470` | Secondary text, labels |
-| `--text-subtle` | `#828A97` | `#666E79` | Placeholders, disabled |
-| `--primary` | `#2EE59A` | `#0F7C45` | Brand green: primary buttons, active nav, focus ring |
-| `--primary-hover` | `#26C986` | `#0B6337` | Primary hover / pressed |
-| `--primary-soft` | `rgba(46,229,154,0.12)` | `rgba(15,124,69,0.1)` | Selected backgrounds, badges |
-| `--primary-glow` | `rgba(46,229,154,0.35)` | `rgba(15,124,69,0.28)` | Hero glow (site only), focus halo |
-| `--primary-border` | `rgba(46,229,154,0.4)` | `rgba(15,124,69,0.35)` | Borders in the brand colour |
-| `--on-primary` | `#06251A` | `#FFFFFF` | Text on green buttons |
-| `--on-critical` | `#2B0608` | `#FFFFFF` | Text on the red (danger) button |
-| `--ok` | `#2EE59A` | `#14915A` | Healthy status: dots, bars, borders, chart fills |
-| `--warning` | `#F2913D` | `#E0711F` | Warning (fills) |
-| `--critical` | `#FF5A5F` | `#D61F3C` | Critical / error (fills) |
+| `--bg` | `#0E0F11` | `#F6F7F9` | Page background |
+| `--surface-1` | `#15171A` | `#FFFFFF` | Cards, panels |
+| `--surface-2` | `#1B1E22` | `#F1F3F5` | Hover, nested panels, table header |
+| `--surface-3` | `#22252A` | `#E6E9ED` | Inputs, active rows |
+| `--border` | `#2A2E34` | `#E2E5E9` | Borders, dividers |
+| `--border-strong` | `#3A3F46` | `#C4CAD1` | Focused inputs, separators |
+| `--text` | `#E8EAED` | `#111418` | Primary text |
+| `--text-muted` | `#9BA1A9` | `#5B6470` | Secondary text, labels |
+| `--text-subtle` | `#6B7179` | `#6B7480` | Placeholders, disabled |
+| `--primary` | `#22C55E` | `#15803D` | Brand green: primary buttons, active nav, focus ring |
+| `--primary-hover` | `#16A34A` | `#166534` | Primary hover / pressed |
+| `--primary-soft` | `rgba(34,197,94,0.12)` | `rgba(21,128,61,0.10)` | Selected backgrounds, badges |
+| `--primary-glow` | `rgba(34,197,94,0.35)` | `rgba(21,128,61,0.28)` | Hero glow (site only), focus halo |
+| `--primary-border` | `rgba(34,197,94,0.40)` | `rgba(21,128,61,0.35)` | Borders in the brand colour |
+| `--on-primary` | `#04140A` | `#FFFFFF` | Text on green buttons |
+| `--on-critical` | `#E8EAED` | `#FFFFFF` | Text on the red (danger) button |
+| `--ok` | `#22C55E` | `#16A34A` | Healthy status: dots, bars, borders, chart fills |
+| `--warning` | `#F5A524` | `#D97706` | Warning (fills) |
+| `--critical` | `#F04438` | `#DC2626` | Critical / error (fills) |
 | `--info` | `#3B9EFF` | `#2563EB` | Informational (fills) |
-| `--ok-text` | `#2EE59A` | `#0F7C45` | Healthy status as text |
-| `--warning-text` | `#FFB37D` | `#A3480A` | Warning as text |
-| `--critical-text` | `#FF9A9D` | `#B0103A` | Critical / error as text |
+| `--ok-text` | `#22C55E` | `#15803D` | Healthy status as text |
+| `--warning-text` | `#F5A524` | `#92400E` | Warning as text |
+| `--critical-text` | `#F04438` | `#B91C1C` | Critical / error as text |
 | `--info-text` | `#3B9EFF` | `#1D4ED8` | Informational as text |
-| `--link` | `#2EE59A` | `#0F7C45` | Links and other text in the brand colour |
+| `--link` | `#22C55E` | `#15803D` | Links and other text in the brand colour |
 | `--shadow` | faint | faint | The selected segment of a segmented control |
 | `--shadow-lg` | soft | soft | Menus and popovers |
 
-**Text vs fill (ADR-228):** the status colours are bright enough for text on a dark surface but not on white, so text uses the `*-text` tokens and `--link` (WCAG AA, 4.5:1 on `--bg`, `--surface-1` and `--surface-2` in both themes, `--text-subtle` included; `packages/design-tokens/test/tokens.test.ts` checks every pair), and dots, bars, borders and chart series keep the base tokens. In dark, warning and critical have a paler text colour; the others are the same value (ADR-327).
+**Text vs fill (ADR-228):** the status colours are bright enough for text on a dark surface but not on white, so text uses the `*-text` tokens and `--link` (WCAG AA, 4.5:1 on `--bg` and `--surface-1` in both themes; `packages/design-tokens/test/tokens.test.ts` checks every pair), and dots, bars, borders and chart series keep the base tokens. In dark both are the same value.
 
-**Status vs brand:** because the brand colour is green and "healthy" is green, status MUST never rely on colour alone — always pair with an icon and label (✓ Healthy, ▲ Warning, ✕ Critical). A series that shows a problem is never green: neutral before it starts, the warning or critical colour from then on (ADR-327).
+**Status vs brand:** because the brand colour is green and "healthy" is green, status MUST never rely on colour alone — always pair with an icon and label (✓ Healthy, ▲ Warning, ✕ Critical). On an alert's own chart the problem is never green: neutral before it starts, the warning or critical colour from then on (ADR-327).
 
-**Chart palette** (series order, tested on `--surface-1`): dark `#2EE59A`, `#3B9EFF`, `#F5A524`, `#A78BFA`, `#2DD4BF`, `#F472B6`, `#FB923C`, `#94A3B8`; light `#0F7C45`, `#2563EB`, `#D97706`, `#7C3AED`, `#0D9488`, `#DB2777`, `#EA580C`, `#64748B`. Grid lines `--border`, axis labels `--text-muted`. Charts and the service map read the tokens when they draw and draw again when the theme changes.
+**Chart palette** (series order, tested on `--surface-1`): dark `#22C55E`, `#3B9EFF`, `#F5A524`, `#A78BFA`, `#2DD4BF`, `#F472B6`, `#FB923C`, `#94A3B8`; light `#16A34A`, `#2563EB`, `#D97706`, `#7C3AED`, `#0D9488`, `#DB2777`, `#EA580C`, `#64748B`. Grid lines `--border`, axis labels `--text-muted`. Charts and the service map read the tokens when they draw and draw again when the theme changes.
 
 ## 11.2 Typography
 
-- Titles: **Onest** (variable, the latin file, self-hosted; `font-title`): page titles, card titles and the cause's sentence only (ADR-327).
 - UI: **Inter** (variable), 14 px base in the app, 16 px on the site.
 - Code and metric values: **JetBrains Mono**, tabular numbers (`font-variant-numeric: tabular-nums`) everywhere numbers update.
 - Scale: 12 / 13 / 14 / 16 / 20 / 24 / 32 / 48 / 64 px. Headings 600 weight, body 400.
@@ -1324,11 +1323,11 @@ The marketing site is dark only (§9). The dashboard has a dark and a light them
 
 ## 11.3 Layout and components
 
-- App shell (ADR-327): from 1024 px the menu and the top bar float on `--surface-1`, 12 px from the window's edges and from each other: the menu (240 px, collapsible to 64 px, radius 26) with the cluster switcher at its top and the account box at its bottom, scrolling inside when it is taller; the top bar, a pill, with time range, namespace filter, search (the ⌘K command palette).
+- App shell: left sidebar (240 px, collapsible to 64 px) with cluster switcher at top; top bar with time range, namespace filter, search (the ⌘K command palette).
 - **Navigation (0.13.0, ADR-230; Problems and Alerts in Investigate since 1.12.0, ADR-278):** All clusters and fleets, Overview, Nodes (Servers), Workloads with no label; then **Running here** (Applications, Certificates, Scheduled jobs) and **Investigate** (Problems with its open count, Alerts, Events, What changed, Service map, Egress), each under a micro-label; Settings after a divider. Certificates and Scheduled jobs carry a badge with the number of items that need a look and an accessible name: amber for certificates expiring within 14 days; red for an expired one, one under 3 days, a certificate problem, or a job failing, missed or slow. The collapsed rail shows a dot; the phone drawer shows the same groups.
 - **⌘K command palette (v0.5, shipped in 0.5.0; ADR-169):** ⌘K / Ctrl+K, `/` outside a field (on list pages `/` focuses the page's filter), or the top bar's search button. Finds pages, clusters and Docker fleets, and the selected cluster's workloads, pods and nodes (Kubernetes), hosts, containers and Compose projects (Docker), applications, certificates and scheduled jobs (0.10; from 0.13.0 with their icon and a status line: "expires in 9 days · Ingress shop/api", "Failing · every hour at :40") (`GET /clusters/:id/search`: letters in order, one typo as a fallback, exact and prefix matches first, 8 per kind; groups ordered by their best match). The last five picks show before typing. A modal dialog with an ARIA combobox and a grouped listbox (Reka UI): ↑ ↓, Enter, Esc returns focus; the result count in a live region; full screen on phones, 44 px targets. Read-only navigation.
 - Phones and tablets (ADR-120): below 1024 px the sidebar is an off-canvas drawer and the cluster switcher sits in the top bar; below 768 px the cluster, filters and time range share one sheet, wide tables become cards and pickers open as sheets. Touch targets are at least 44 px; no page scrolls sideways.
-- Radius (ADR-327): cards 22 px, boxes inside a card 18, code 14, fields, rows and menu items 12; buttons, badges and filters are pills. One main button per view is green. Spacing scale 4 px base.
+- Radius: 6 px (inputs, buttons), 10 px (cards). Spacing scale 4 px base.
 - Components (built in `web/src/components/ui`, Tailwind-based, no heavy UI kit): Button (primary / secondary / ghost / danger), Input, Select, Combobox, Tabs, Table (virtualised for > 500 rows), Card, StatTile, Badge/StatusPill, Tooltip, Drawer, Modal, Toast, EmptyState, CodeBlock with copy, TimeRangePicker, Sparkline, TimeSeriesChart (ECharts), ServiceMapGraph (ECharts graph or Cytoscape.js — decide in Phase 4).
 - Empty states always explain what to do next, never just "No data".
 - Accessibility: WCAG AA contrast on all text tokens, visible focus ring (`2px solid var(--primary)`; no glow in the app), full keyboard navigation.
