@@ -6,7 +6,13 @@ import type { AlertChart } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
 import StateTimeline from '@/components/alerts/StateTimeline.vue';
 import { createAppI18n } from '@/i18n';
-import { chartAreas, chartMarkers, conditionThresholds, markerLegend } from '@/lib/alert-chart';
+import {
+  chartAreas,
+  chartMarkers,
+  conditionThresholds,
+  markerLegend,
+  panelSeries,
+} from '@/lib/alert-chart';
 import { formatWhen } from '@/lib/format';
 import { createPlugins } from './helpers';
 
@@ -185,5 +191,36 @@ describe('an alert older than the metrics store keeps (ADR-313)', () => {
     expect(data.find('[data-testid="alert-chart-aged"]').exists()).toBe(false);
     const unknown = await draw(chartAt(nowS - 9 * day, memory([]), null));
     expect(unknown.find('[data-testid="alert-chart-aged"]').exists()).toBe(false);
+  });
+});
+
+// Green means healthy (ADR-327): an alert's line is neutral until its problem starts.
+describe('the colour of a problem', () => {
+  const line = (name: string) => ({ name, points: [[at('21:00'), 1]] });
+  const panel = (...names: string[]) =>
+    ({ id: 'metric', kind: 'line', lines: names.map(line), rows: [], thresholds: [] }) as never;
+  const chart = (over: boolean) =>
+    ({
+      markers: [
+        { ts: at('21:12'), kind: 'started' },
+        { ts: at('21:17'), kind: 'fired' },
+        ...(over ? [{ ts: at('21:44'), kind: 'resolved' }] : []),
+      ],
+      firing: { from: at('21:17'), to: at('21:44') },
+    }) as AlertChart;
+
+  it('starts with the condition and goes on while the alert fires', () => {
+    const [s] = panelSeries(panel('orders'), t, { chart: chart(false), severity: 'warning' });
+    expect(s!.problem).toEqual({ from: at('21:12'), to: null, colorToken: '--warning' });
+    expect(s!.colorToken).toBe('--text-subtle');
+  });
+  it('ends when the alert resolved', () => {
+    const [s] = panelSeries(panel('orders'), t, { chart: chart(true), severity: 'critical' });
+    expect(s!.problem).toEqual({ from: at('21:12'), to: at('21:44'), colorToken: '--critical' });
+  });
+  it('never draws several lines in the palette’s green', () => {
+    const lines = panelSeries(panel('a', 'b'), t, { chart: chart(false), severity: 'warning' });
+    expect(lines.map((s) => s.colorToken)).toEqual(['--chart-2', '--chart-3']);
+    expect(lines.every((s) => !s.problem)).toBe(true);
   });
 });

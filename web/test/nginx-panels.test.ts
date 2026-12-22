@@ -360,7 +360,7 @@ describe('the notes under a calm hero', () => {
     const w = await notesWith('ok');
     const note = w.get('[data-testid="notes"] span');
     expect(note.text()).toContain('Redis needs no password');
-    expect(note.classes()).toContain('text-page-amber');
+    expect(note.classes()).toContain('text-page-amber-text');
     w.unmount();
   });
   it('leaves it out beside a broken hero', async () => {

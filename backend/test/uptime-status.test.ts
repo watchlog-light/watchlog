@@ -873,6 +873,12 @@ describe('the public snapshot schema', () => {
     expect(css).toBe(
       ':root {\n  --bg: #000;\n}\n@media (prefers-color-scheme: light) {\n  :root {\n  --bg: #fff;\n  }\n}\n',
     );
+    // A rule that names a scope too (ADR-326), as tokens.css does.
+    expect(
+      statusTokens(
+        ":root,\n.scope-dark {\n  --bg: #000;\n}\n:root[data-theme='light'],\n.scope-light {\n  --bg: #fff;\n}\n",
+      ),
+    ).toContain('@media (prefers-color-scheme: light) {\n  :root {\n  --bg: #fff;\n  }\n}');
   });
 });
 
