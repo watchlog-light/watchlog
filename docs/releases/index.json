@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.24.2",
+      "date": "2026-12-22",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "PostgreSQL's longest query says its usual again",
+      "summary": "On a PostgreSQL Application page, \"longest running query now\" shows its usual value again on a quiet database; the live number still clears when a lock ends."
+    },
+    {
       "version": "1.24.1",
       "date": "2026-12-22",
       "kind": "fix",
