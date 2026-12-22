@@ -1,0 +1,138 @@
+{
+  "subject": {
+    "kind": "alert",
+    "ref": "01a29d01-8247-7438-855d-59994b20d75e",
+    "name": "PostgreSQL session blocked over 1 minute",
+    "platform": "kubernetes"
+  },
+  "object": {
+    "kind": "application",
+    "ref": "01a1c421-f39f-7587-a355-27bcc2dc2dfc",
+    "name": "shop/postgres",
+    "platform": "kubernetes",
+    "type": "postgres"
+  },
+  "cluster": {
+    "id": "01a1b869-739a-7082-aa66-1f7ce7fcbc32",
+    "name": "sample-cluster",
+    "kind": "kubernetes"
+  },
+  "state": "likely",
+  "checkedAt": "2026-12-22T09:23:34.874Z",
+  "symptomSince": "2026-12-22T09:07:31.392Z",
+  "resolvedAt": "2026-12-22T09:26:31.399Z",
+  "window": {
+    "from": "2026-12-22T08:07:31.392Z",
+    "to": "2026-12-22T09:23:34.874Z"
+  },
+  "headline": {
+    "code": "app_lock_held",
+    "facts": {
+      "held": "18 min",
+      "name": "shop/postgres",
+      "table": "stock",
+      "holder": "shop/stock-sync"
+    }
+  },
+  "causes": [
+    {
+      "rule": "application_finding",
+      "strength": "likely",
+      "code": "application_finding",
+      "facts": {
+        "held": "18 min",
+        "name": "shop/postgres",
+        "table": "stock",
+        "holder": "shop/stock-sync",
+        "finding": "lock_waits"
+      },
+      "since": null,
+      "chain": [
+        {
+          "object": {
+            "kind": "application",
+            "ref": "01a1c421-f39f-7587-a355-27bcc2dc2dfc",
+            "name": "shop/postgres",
+            "platform": "kubernetes",
+            "type": "postgres"
+          },
+          "source": "application",
+          "code": "lock_waits",
+          "facts": {
+            "n": 1,
+            "table": "stock",
+            "duration": "18 min"
+          },
+          "at": null,
+          "since": null,
+          "next": "because"
+        },
+        {
+          "object": {
+            "kind": "workload",
+            "ref": "shop/Deployment/stock-sync",
+            "name": "shop/stock-sync",
+            "platform": "kubernetes",
+            "workloadKind": "Deployment"
+          },
+          "source": "application",
+          "code": "holds_lock",
+          "facts": {
+            "held": "18 min",
+            "table": "stock"
+          },
+          "at": null,
+          "since": null,
+          "next": null
+        }
+      ],
+      "scene": {
+        "kind": "row_lock",
+        "app": {
+          "runtime": "kubernetes",
+          "namespace": "shop",
+          "kind": "StatefulSet",
+          "name": "postgres",
+          "container": null
+        },
+        "root": {
+          "runtime": "kubernetes",
+          "namespace": "shop",
+          "kind": "Deployment",
+          "name": "stock-sync",
+          "container": null
+        },
+        "publisher": null,
+        "vhost": null,
+        "waiter": "shop/api",
+        "pid": 4711,
+        "idle": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "topic": "application",
+      "code": "application_findings",
+      "facts": {
+        "n": 4,
+        "name": "shop/postgres"
+      },
+      "result": "explains"
+    },
+    {
+      "topic": "changes",
+      "code": "changes_cluster",
+      "facts": {
+        "n": 33,
+        "minutes": 60
+      },
+      "result": "possible"
+    }
+  ],
+  "flowsOff": null,
+  "recorded": {
+    "at": "2026-12-22T09:23:34.872Z",
+    "firing": false
+  }
+}

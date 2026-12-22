@@ -1,0 +1,143 @@
+{
+  "subject": {
+    "kind": "alert",
+    "ref": "01a29cea-9b83-7595-84b4-eeda37c9ba92",
+    "name": "RabbitMQ queue growing with no consumers",
+    "platform": "kubernetes"
+  },
+  "object": {
+    "kind": "application",
+    "ref": "01a1c422-de20-70fe-b947-ff853a1615f1",
+    "name": "shop/rabbitmq",
+    "platform": "kubernetes",
+    "type": "rabbitmq"
+  },
+  "cluster": {
+    "id": "01a1b869-739a-7082-aa66-1f7ce7fcbc32",
+    "name": "sample-cluster",
+    "kind": "kubernetes"
+  },
+  "state": "likely",
+  "checkedAt": "2026-12-22T08:59:33.085Z",
+  "symptomSince": "2026-12-22T08:47:30.588Z",
+  "resolvedAt": "2026-12-22T09:03:01.390Z",
+  "window": {
+    "from": "2026-12-22T07:47:30.588Z",
+    "to": "2026-12-22T08:59:33.085Z"
+  },
+  "headline": {
+    "code": "app_consumer_oom",
+    "facts": {
+      "queue": "orders.payments",
+      "consumer": "shop/payments-worker",
+      "limitBytes": 268435456
+    }
+  },
+  "causes": [
+    {
+      "rule": "application_finding",
+      "strength": "likely",
+      "code": "application_finding",
+      "facts": {
+        "how": "OOMKilled",
+        "name": "shop/rabbitmq",
+        "queue": "orders.payments",
+        "finding": "queue_no_consumers",
+        "consumer": "shop/payments-worker"
+      },
+      "since": "2026-12-22T08:12:15.000Z",
+      "chain": [
+        {
+          "object": {
+            "kind": "application",
+            "ref": "01a1c422-de20-70fe-b947-ff853a1615f1",
+            "name": "shop/rabbitmq",
+            "platform": "kubernetes",
+            "type": "rabbitmq"
+          },
+          "source": "application",
+          "code": "queue_no_consumers",
+          "facts": {
+            "queue": "orders.payments",
+            "ready": 2058,
+            "perMin": 121
+          },
+          "at": null,
+          "since": "2026-12-22T08:42:30.000Z",
+          "next": "consumed_by"
+        },
+        {
+          "object": {
+            "kind": "pod",
+            "ref": "shop/payments-worker-5db46d547d-wmdc7",
+            "name": "payments-worker-5db46d547d-wmdc7",
+            "platform": "kubernetes",
+            "workload": "payments-worker"
+          },
+          "source": "kubernetes",
+          "code": "oom_killed_restarts",
+          "facts": {
+            "n": 2,
+            "container": "payments-worker",
+            "limitBytes": 268435456
+          },
+          "at": "2026-12-22T08:41:52Z",
+          "since": null,
+          "next": null
+        }
+      ],
+      "scene": {
+        "kind": "queue_consumer_oom",
+        "app": {
+          "runtime": "kubernetes",
+          "namespace": "shop",
+          "kind": "StatefulSet",
+          "name": "rabbitmq",
+          "container": null
+        },
+        "root": {
+          "runtime": "kubernetes",
+          "namespace": "shop",
+          "kind": "Deployment",
+          "name": "payments-worker",
+          "container": "payments-worker"
+        },
+        "publisher": {
+          "kind": "workload",
+          "ref": "shop/Deployment/payments-publisher",
+          "name": "shop/payments-publisher",
+          "platform": "kubernetes"
+        },
+        "vhost": "/",
+        "waiter": null,
+        "pid": null,
+        "idle": null
+      }
+    }
+  ],
+  "checks": [
+    {
+      "topic": "application",
+      "code": "application_findings",
+      "facts": {
+        "n": 1,
+        "name": "shop/rabbitmq"
+      },
+      "result": "explains"
+    },
+    {
+      "topic": "changes",
+      "code": "changes_cluster",
+      "facts": {
+        "n": 30,
+        "minutes": 60
+      },
+      "result": "possible"
+    }
+  ],
+  "flowsOff": null,
+  "recorded": {
+    "at": "2026-12-22T08:59:33.084Z",
+    "firing": false
+  }
+}
