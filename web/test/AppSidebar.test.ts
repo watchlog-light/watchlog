@@ -33,12 +33,11 @@ describe('AppSidebar', () => {
     ]);
     const active = wrapper.get('nav a[aria-current="page"]');
     expect(active.text()).toBe('Nodes');
-    // ADR-327: a rounded neutral background and a green icon; no bar, no green text.
+    // ADR-038: neutral active item with a primary bar, no green background or text.
     expect(active.classes()).toEqual(
-      expect.arrayContaining(['bg-surface-3', 'rounded-control', 'text-text']),
+      expect.arrayContaining(['bg-surface-2', 'text-text', 'before:bg-primary']),
     );
-    expect(active.classes().some((c) => /^(before:)?(bg|text)-primary/.test(c))).toBe(false);
-    expect(active.get('svg').classes()).toContain('text-link');
+    expect(active.classes().some((c) => /^(bg|text)-primary/.test(c))).toBe(false);
 
     const sidebar = wrapper.get('[data-testid="sidebar"]');
     expect(sidebar.classes()).toContain('w-60');

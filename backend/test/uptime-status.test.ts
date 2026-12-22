@@ -879,6 +879,12 @@ describe('the public snapshot schema', () => {
         ":root,\n.scope-dark {\n  --bg: #000;\n}\n:root[data-theme='light'],\n.scope-light {\n  --bg: #fff;\n}\n",
       ),
     ).toContain('@media (prefers-color-scheme: light) {\n  :root {\n  --bg: #fff;\n  }\n}');
+    // The marketing site's own values (ADR-329) don't reach a status page.
+    expect(
+      statusTokens(
+        ":root {\n  --bg: #000;\n}\n:root[data-theme='light'] {\n  --bg: #fff;\n}\n\n/* The site. */\n.scope-dark {\n  --bg: #111;\n}\n\n.scope-light {\n  --bg: #eee;\n}\n",
+      ),
+    ).toBe(css);
   });
 });
 
