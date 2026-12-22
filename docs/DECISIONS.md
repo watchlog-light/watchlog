@@ -8257,3 +8257,45 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   variables and `color-scheme` only, so whoever uses one sets `color` and `background` on it. A
   variable computed from the tokens on `:root` keeps `:root`'s colours, so it is computed again
   in each scope. The `light:` variant in `theme.css` still means the page's theme, not a scope.
+
+## ADR-327: The panel's new look: a floating menu and top bar, one charcoal, one green, Onest titles
+
+- Date: 2026-12-22 · Status: accepted (owner's brief and designs, 2026-12-22); amends ADR-038's
+  neutrals and active menu item, ADR-228's values, ADR-252's own page colours and white button,
+  and SPEC §11
+- Context: the dashboard, its application pages and What changed each had their own dark greys,
+  greens and ambers, none of them the ones the marketing site is moving to. Amber and the old red
+  were close for a colour-blind reader, and an alert's own chart drew the problem in green.
+- Decision:
+  - **One set of values.** Dark: `--bg #0E1014`, surfaces `#15181E`, `#1C2027`, `#252A33`, green
+    `#2EE59A`, orange `#F2913D`, red `#FF5A5F`, with paler text colours for orange and red. The
+    `--page-*` and `--wc-*` tokens take the same neutrals, green, orange and red; blue and violet
+    stay. Light keeps its neutrals; its green is `#0F7C45` and its orange `#E0711F`.
+  - **Contrast.** Every text token, `--text-subtle` included, is at least 4.5:1 on `--bg`,
+    `--surface-1` and `--surface-2` in both themes. That moved light's `--text-subtle` from
+    `#6B7480` to `#666E79`. Text on the red button is dark in dark.
+  - **Warning and critical** differ without red-green colour vision, as fill and as text; a test
+    measures it. Light's red moved towards crimson for it (`#D61F3C`, text `#B0103A`): the old one
+    read the same as the new orange. The icon or word stays the rule.
+  - **Green has one meaning:** healthy, the main action, links. An alert's line is neutral until
+    the condition starts and after it ends, and has the severity's colour in between. Several lines
+    in an alert's chart use the palette without its green. Other charts keep the palette;
+    `--chart-1` is the new green.
+  - **The frame.** From 1024 px the menu and the top bar float: 12 px from the edges and from each
+    other. The content pane still is the only thing that scrolls, so both stay where they are, and
+    it runs on to the window's right and bottom edges. The current page has a rounded
+    `--surface-3` background and a green icon; the bar at its side is gone. Below 1024 px the menu
+    stays a drawer.
+  - **Shapes.** Tokens in `theme.css`: cards 22 px, boxes inside a card 18, code 14, fields and rows
+    12, the menu 26. Buttons, badges and a bar's filters are pills; one main button per view is
+    green, the others are on `--surface-3`.
+  - **Onest** for page titles, card titles and the cause's sentence: one variable latin file, from
+    our own server (`@fontsource-variable/onest`, OFL). Everything else stays in Inter and
+    JetBrains Mono.
+- Public pages: status pages and private measurement reports read these tokens and take the new
+  colours; their layout, CSP and lack of cookies don't change. ADR-326 had changed the selectors
+  they are cut from, which left them without a light theme and their favicons without a colour;
+  the parser now accepts a rule that names more than one selector. Emails have their own palette
+  and don't change.
+- Consequences: a page never sets its own greys. The README's and the docs' screenshots show the
+  old look until they are taken again.
