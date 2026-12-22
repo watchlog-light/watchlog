@@ -9,6 +9,7 @@
 // unacked messages; dead letters; and the plugin check. The tabs are in rabbitmq-tabs.ts,
 // the queue's page in rabbitmq-queue.ts.
 import { genericPage } from './generic.js';
+import { publisherOf } from './client-role.js';
 import { destination, ownComponents, SOURCE } from './connected.js';
 import { ago } from './owners.js';
 import { lostAtOf } from './queue-clients.js';
@@ -297,10 +298,11 @@ async function reasons(input: PageContext): Promise<Reason[]> {
     const top = [...idle].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))[0]!;
     const q = `vhost="${esc(top.labels.vhost ?? '/')}",queue="${esc(top.labels.queue ?? '')}"`;
     const lostAt = await lastConsumedAt(ctx, q);
-    const [ended, growth, eta] = await Promise.all([
+    const [ended, growth, eta, publisher] = await Promise.all([
       endedClients(ctx, lostAt),
       queueGrowth(ctx),
       watermarkIn(ctx),
+      publisherOf(ctx),
     ]);
     const first = ended[0];
     const grows = (growth.get(queueName(top.labels)) ?? 0) > 0;
@@ -324,6 +326,11 @@ async function reasons(input: PageContext): Promise<Reason[]> {
         consumer: first?.name ?? null,
         how: first?.how ?? null,
         when: first?.at ? ago(first.at, ctx.now) : null,
+        // The broker's one publisher (ADR-328), in the facts and not in `links`: those name
+        // where the cause goes on.
+        publisher: publisher?.name ?? null,
+        publisherKind: publisher?.kind ?? null,
+        publisherRef: publisher?.ref ?? null,
       },
       links: ended.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
     });

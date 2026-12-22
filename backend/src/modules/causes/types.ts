@@ -77,6 +77,42 @@ export interface Step extends Sentence {
   next: Connector | null;
 }
 
+/** Where something runs, as a command names it (ADR-328). `host` is a server without a container. */
+export type Place =
+  | {
+      runtime: 'kubernetes';
+      namespace: string;
+      kind: string;
+      name: string;
+      container: string | null;
+    }
+  | {
+      runtime: 'docker';
+      host: string;
+      container: string | null;
+      project: string | null;
+      service: string | null;
+    }
+  | { runtime: 'host'; host: string; unit: string | null };
+
+/** A cause the alert page draws as a scene, with what its commands need (ADR-328). */
+export interface Scene {
+  kind: 'queue_consumer_oom' | 'row_lock';
+  /** Where the broker or the database runs; null when only its address is known. */
+  app: Place | null;
+  /** Where the consumer or the lock's holder runs. */
+  root: Place | null;
+  /** RabbitMQ: the one client that publishes; null when none or several do. */
+  publisher: ObjectRef | null;
+  /** RabbitMQ: the queue's virtual host. */
+  vhost: string | null;
+  /** PostgreSQL: who waits, when it is one client. */
+  waiter: string | null;
+  /** PostgreSQL: the holder's session id, and whether it is idle in its transaction. */
+  pid: number | null;
+  idle: boolean | null;
+}
+
 /** What a rule found, before ranking gives it a strength. */
 export interface Candidate extends Sentence {
   /** The rule's code (ADR-150). */
@@ -98,6 +134,7 @@ export interface Candidate extends Sentence {
    * lookups covers dns_nxdomain). Not part of the answer.
    */
   coversCaller?: string[];
+  scene?: Scene;
 }
 
 export interface Cause extends Sentence {
@@ -105,6 +142,8 @@ export interface Cause extends Sentence {
   strength: Strength;
   since: string | null;
   chain: Step[];
+  /** Only a likely cause with a scene (ADR-328). */
+  scene?: Scene;
 }
 
 /** What was looked at; the "what" of a check line. */

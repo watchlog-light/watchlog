@@ -18568,6 +18568,92 @@ export interface paths {
                   since: string | null;
                   next: ('calls' | 'because' | 'consumed_by' | 'looks_up' | 'after') | null;
                 }[];
+                /** @description ADR-328: what the alert page draws this cause from. app: where the broker or database runs; root: where the consumer or the lock holder runs; null: not known */
+                scene?: {
+                  kind: 'queue_consumer_oom' | 'row_lock';
+                  app:
+                    | (
+                        | {
+                            /** @enum {string} */
+                            runtime: 'kubernetes';
+                            namespace: string;
+                            kind: string;
+                            name: string;
+                            container: string | null;
+                          }
+                        | {
+                            /** @enum {string} */
+                            runtime: 'docker';
+                            host: string;
+                            container: string | null;
+                            project: string | null;
+                            service: string | null;
+                          }
+                        | {
+                            /** @enum {string} */
+                            runtime: 'host';
+                            host: string;
+                            unit: string | null;
+                          }
+                      )
+                    | null;
+                  root:
+                    | (
+                        | {
+                            /** @enum {string} */
+                            runtime: 'kubernetes';
+                            namespace: string;
+                            kind: string;
+                            name: string;
+                            container: string | null;
+                          }
+                        | {
+                            /** @enum {string} */
+                            runtime: 'docker';
+                            host: string;
+                            container: string | null;
+                            project: string | null;
+                            service: string | null;
+                          }
+                        | {
+                            /** @enum {string} */
+                            runtime: 'host';
+                            host: string;
+                            unit: string | null;
+                          }
+                      )
+                    | null;
+                  publisher: {
+                    kind:
+                      | 'pod'
+                      | 'workload'
+                      | 'container'
+                      | 'compose_service'
+                      | 'edge'
+                      | 'application'
+                      | 'alert'
+                      | 'node'
+                      | 'host'
+                      | 'change'
+                      | 'cluster';
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    ref: string;
+                    name: string;
+                    platform: 'kubernetes' | 'server';
+                    workloadKind?: string;
+                    /** @description A pod: the name of the workload that owns it, when known */
+                    workload?: string;
+                    host?: string;
+                    /** @description An application: postgres, redis, rabbitmq… */
+                    type?: string;
+                    /** @description An application whose server is another product of its type: mariadb, valkey */
+                    product?: string;
+                  } | null;
+                  vhost: string | null;
+                  waiter: string | null;
+                  pid: number | null;
+                  idle: boolean | null;
+                };
               }[];
               /** @description What we checked */
               checks: {

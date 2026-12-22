@@ -55433,6 +55433,421 @@
                             },
                             "maxItems": 3,
                             "description": "The evidence chain: the symptom first, where it starts last"
+                          },
+                          "scene": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "app",
+                              "root",
+                              "publisher",
+                              "vhost",
+                              "waiter",
+                              "pid",
+                              "idle"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["queue_consumer_oom"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["row_lock"]
+                                  }
+                                ]
+                              },
+                              "app": {
+                                "anyOf": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "runtime",
+                                          "namespace",
+                                          "kind",
+                                          "name",
+                                          "container"
+                                        ],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["kubernetes"]
+                                          },
+                                          "namespace": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "container": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "runtime",
+                                          "host",
+                                          "container",
+                                          "project",
+                                          "service"
+                                        ],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["docker"]
+                                          },
+                                          "host": {
+                                            "type": "string"
+                                          },
+                                          "container": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "project": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its Compose project"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "service": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its Compose service"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": ["runtime", "host", "unit"],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["host"]
+                                          },
+                                          "host": {
+                                            "type": "string"
+                                          },
+                                          "unit": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its systemd service, when it has one"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "Where it runs, as a command names it"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "root": {
+                                "anyOf": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "runtime",
+                                          "namespace",
+                                          "kind",
+                                          "name",
+                                          "container"
+                                        ],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["kubernetes"]
+                                          },
+                                          "namespace": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "container": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "runtime",
+                                          "host",
+                                          "container",
+                                          "project",
+                                          "service"
+                                        ],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["docker"]
+                                          },
+                                          "host": {
+                                            "type": "string"
+                                          },
+                                          "container": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "project": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its Compose project"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "service": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its Compose service"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": ["runtime", "host", "unit"],
+                                        "properties": {
+                                          "runtime": {
+                                            "type": "string",
+                                            "enum": ["host"]
+                                          },
+                                          "host": {
+                                            "type": "string"
+                                          },
+                                          "unit": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "description": "Its systemd service, when it has one"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "Where it runs, as a command names it"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "publisher": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["kind", "ref", "name", "platform"],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["pod"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["workload"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["container"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["compose_service"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["edge"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["application"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["alert"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["node"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["host"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["change"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["cluster"]
+                                          }
+                                        ]
+                                      },
+                                      "ref": {
+                                        "type": "string",
+                                        "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "platform": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["kubernetes"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["server"]
+                                          }
+                                        ]
+                                      },
+                                      "workloadKind": {
+                                        "type": "string"
+                                      },
+                                      "workload": {
+                                        "type": "string",
+                                        "description": "A pod: the name of the workload that owns it, when known"
+                                      },
+                                      "host": {
+                                        "type": "string"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "description": "An application: postgres, redis, rabbitmq…"
+                                      },
+                                      "product": {
+                                        "type": "string",
+                                        "description": "An application whose server is another product of its type: mariadb, valkey"
+                                      }
+                                    },
+                                    "description": "What a step or check is about, and where it links to"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "vhost": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "RabbitMQ: the queue's virtual host"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "waiter": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "PostgreSQL: who waits, when it is one client"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "pid": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "description": "PostgreSQL: the lock holder's session id"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "idle": {
+                                "anyOf": [
+                                  {
+                                    "type": "boolean",
+                                    "description": "PostgreSQL: whether the holder is idle in its transaction"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "description": "ADR-328: what the alert page draws this cause from. app: where the broker or database runs; root: where the consumer or the lock holder runs; null: not known"
                           }
                         }
                       },

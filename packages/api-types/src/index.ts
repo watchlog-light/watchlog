@@ -247,6 +247,9 @@ export type Cause = Causes['causes'][number];
 export type CauseStep = Cause['chain'][number];
 export type CauseCheck = Causes['checks'][number];
 export type CauseObject = Causes['subject'];
+/** What the alert page draws a cause from (ADR-328). */
+export type CauseScene = NonNullable<Cause['scene']>;
+export type ScenePlace = NonNullable<CauseScene['app']>;
 /** The short likely cause on the alert detail, a problem and an application (ADR-148). */
 export type LikelyCause = NonNullable<AlertDetail['likelyCause']>;
 /** A possible cause on a Needs-attention problem with no likely one (ADR-156). */

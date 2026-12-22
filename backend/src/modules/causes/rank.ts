@@ -69,6 +69,7 @@ export function rank(
       facts: c.facts,
       since: c.since,
       chain: c.chain.slice(0, 3),
+      ...(i === 0 && likely && c.scene ? { scene: c.scene } : {}),
     },
   }));
   return {

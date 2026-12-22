@@ -79,6 +79,50 @@ export const StepSchema = Type.Object({
   ),
 });
 
+const PlaceSchema = Type.Union(
+  [
+    Type.Object({
+      runtime: Type.Literal('kubernetes'),
+      namespace: Type.String(),
+      kind: Type.String(),
+      name: Type.String(),
+      container: Nullable(Type.String()),
+    }),
+    Type.Object({
+      runtime: Type.Literal('docker'),
+      host: Type.String(),
+      container: Nullable(Type.String()),
+      project: Nullable(Type.String({ description: 'Its Compose project' })),
+      service: Nullable(Type.String({ description: 'Its Compose service' })),
+    }),
+    Type.Object({
+      runtime: Type.Literal('host'),
+      host: Type.String(),
+      unit: Nullable(Type.String({ description: 'Its systemd service, when it has one' })),
+    }),
+  ],
+  { description: 'Where it runs, as a command names it' },
+);
+
+export const SceneSchema = Type.Object(
+  {
+    kind: Type.Union([Type.Literal('queue_consumer_oom'), Type.Literal('row_lock')]),
+    app: Nullable(PlaceSchema),
+    root: Nullable(PlaceSchema),
+    publisher: Nullable(ObjectRefSchema),
+    vhost: Nullable(Type.String({ description: "RabbitMQ: the queue's virtual host" })),
+    waiter: Nullable(Type.String({ description: 'PostgreSQL: who waits, when it is one client' })),
+    pid: Nullable(Type.Integer({ description: "PostgreSQL: the lock holder's session id" })),
+    idle: Nullable(
+      Type.Boolean({ description: 'PostgreSQL: whether the holder is idle in its transaction' }),
+    ),
+  },
+  {
+    description:
+      'ADR-328: what the alert page draws this cause from. app: where the broker or database runs; root: where the consumer or the lock holder runs; null: not known',
+  },
+);
+
 const CauseSchema = Type.Object({
   rule: Type.String({ description: 'The catalog rule (ADR-150), e.g. oom_limit' }),
   strength: Type.Union([Type.Literal('likely'), Type.Literal('possible')]),
@@ -89,6 +133,7 @@ const CauseSchema = Type.Object({
     maxItems: 3,
     description: 'The evidence chain: the symptom first, where it starts last',
   }),
+  scene: Type.Optional(SceneSchema),
 });
 
 export const CheckSchema = Type.Object({

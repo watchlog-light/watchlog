@@ -820,6 +820,9 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
       (t) => !t.blockedBy.length && tree.some((o) => o.blockedBy.includes(t.id)),
     );
     const pair = pairs[0];
+    const waiters = new Set(
+      tree.filter((t) => t.blockedBy.length).map((t) => clientOf(owners, t.addr, t.app).name),
+    );
     const holderAddr = root?.addr ?? pair?.blocking ?? '';
     const holder = root
       ? clientOf(owners, root.addr, root.app)
@@ -854,6 +857,10 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
         // The sentence's word for it, as MySQL's facts name it.
         duration: duration(longest),
         table,
+        // The holder's session id, for the statement that ends it (ADR-328), and who waits
+        // when it is one client. null: a collector before 1.2 sends neither.
+        pid: (root && Number(root.id)) || null,
+        waiter: waiters.size === 1 ? [...waiters][0]! : null,
       },
       ...(holder?.link && (holder.link.kind === 'workload' || holder.link.kind === 'container')
         ? { links: [{ kind: holder.link.kind, id: holder.link.id, name: holder.link.name }] }

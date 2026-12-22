@@ -4,27 +4,14 @@
 // connections it opened, the bytes each way now, and how it ended when it did. Its role is a
 // guess from the traffic's direction ("Mostly publishes"), given only when one way clearly
 // dominates; RabbitMQ's metrics don't say which client publishes to or consumes which queue.
+import { mostlyOf } from './client-role.js';
 import { destination, isServiceItself, ownComponents, SOURCE } from './connected.js';
 import { endedOf } from './rabbitmq.js';
 import type { ClientsPanel, PageContext, Severity, Text } from './types.js';
 
+export { DOMINANT, mostlyOf, ROLE_MIN_BYTES } from './client-role.js';
+
 type Row = ClientsPanel['rows'][number];
-
-/** One way at least this many times the other, over the day, names a role. */
-export const DOMINANT = 4;
-/** Too little traffic over the day to tell anything from its direction (bytes). */
-export const ROLE_MIN_BYTES = 64 * 1024;
-
-/**
- * A client's role from 24 hours of bytes each way: it sends far more than it receives
- * (publishes), or the other way round (consumes); null when neither clearly dominates.
- */
-export function mostlyOf(sent: number, received: number): Row['mostly'] {
-  if (sent + received < ROLE_MIN_BYTES) return null;
-  if (sent >= DOMINANT * received) return 'publishes';
-  if (received >= DOMINANT * sent) return 'consumes';
-  return null;
-}
 
 /**
  * A client's state (1.1.1): gone only when it ended and nothing of it is connected now. A

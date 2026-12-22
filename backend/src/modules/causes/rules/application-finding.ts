@@ -21,6 +21,7 @@ import type { EvApplication, Evidence } from '../evidence.js';
 import { focusObject } from '../resolve.js';
 import type { Match, Rule } from '../rules.js';
 import type { Candidate, Facts, ObjectRef, Step } from '../types.js';
+import { lockScene, queueScene } from '../scene.js';
 import { earliest, iso } from './common.js';
 import { scaledStep, stillScaledToZero } from './dependency-down.js';
 import { bestOf, tail } from './own.js';
@@ -283,9 +284,11 @@ export function throughLink(
     };
     const facts: Facts = { name: a.name, finding: f.code, queue, consumer: link.name, how };
     const of = own?.facts ?? {};
+    const oom = own?.rule === 'oom_limit' && typeof of.limitBytes === 'number';
     return {
       ...base,
       facts,
+      ...(oom ? { scene: queueScene(ev, f.facts, far, own.chain.at(-1)?.facts ?? {}) } : {}),
       since: own?.since ?? first.since,
       chain: own ? [first, ...tail(own.chain, 2)] : [first, ended],
       headline:
@@ -382,6 +385,7 @@ export function throughLink(
     return {
       ...base,
       facts: { name: a.name, finding: f.code, holder: link.name, table, held },
+      ...(a.type === 'postgres' ? { scene: lockScene(ev, f.facts, far) } : {}),
       since: first.since,
       chain: [
         first,
