@@ -239,6 +239,8 @@ jobs:
         run: node --test scripts/release/releases-index.test.mjs
       - name: Telegram announcement of a release (ADR-282)
         run: node --test scripts/release/telegram-notify.test.mjs
+      - name: Chart push retries
+        run: node --test scripts/release/push-charts.test.mjs
       - name: Helm charts lint and render
         run: |
           helm lint --strict deploy/helm/watchlog-agent \

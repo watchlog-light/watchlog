@@ -424,11 +424,14 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       DRYRUN: ${{ needs.check.outputs.dryrun }}
     steps:
-      # Only the local actions (the cosign step); nothing here builds from the source. First:
-      # checkout cleans the workspace, which would delete the downloaded artifacts.
+      # Only the local actions (the cosign step) and the release scripts; nothing here builds
+      # from the source. First: checkout cleans the workspace, which would delete the
+      # downloaded artifacts.
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            scripts/release
       - uses: actions/download-artifact@v4
         with:
           pattern: digests-*
@@ -483,14 +486,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for tgz in charts/*.tgz; do
-            out=$(helm push "$tgz" "oci://$REGISTRY/charts" 2>&1)
-            echo "$out"
-            ref=$(sed -nE 's/^Pushed: ([^ ]+):.*/\1/p' <<<"$out")
-            digest=$(sed -nE 's/^Digest: (sha256:[0-9a-f]+).*/\1/p' <<<"$out")
-            if [ -z "$ref" ] || [ -z "$digest" ]; then echo "no digest for $tgz"; exit 1; fi
-            cosign sign --yes "$ref@$digest"
-          done
+          scripts/release/push-charts.sh charts "oci://$REGISTRY/charts"
 
   servers:
     name: Server install (tarballs, deb, rpm)
