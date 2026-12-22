@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.25.0",
+      "date": "2026-12-22",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "A new look, with a floating menu and clearer colours",
+      "summary": "The menu and the top bar float, every page shares one set of colours in dark and light, and an alert's chart turns orange or red from when the problem starts.",
+      "highlights": [
+        "**A floating menu and top bar**, with rounder cards and buttons",
+        "**One set of colours** on every page: green is healthy, orange warning, red critical",
+        "**An alert's chart** is grey before the problem, orange or red from then on"
+      ]
+    },
+    {
       "version": "1.24.2",
       "date": "2026-12-22",
       "kind": "fix",
