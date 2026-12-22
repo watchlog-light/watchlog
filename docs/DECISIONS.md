@@ -8299,3 +8299,38 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   and don't change.
 - Consequences: a page never sets its own greys. The README's and the docs' screenshots show the
   old look until they are taken again.
+
+## ADR-328: The alert page draws two causes as a scene and says what to do
+
+- Date: 2026-12-22 · Status: accepted (owner's brief and designs, 2026-12-22); adds to ADR-278 and
+  ADR-286
+- Context: the chain of circles says why something broke, but not what to do next, and a queue that
+  fills up looks the same in it as a lock.
+- Decision:
+  - **A scene per cause.** A likely cause may carry `scene` (GET /causes, optional): what kind it is
+    and where its parts run. Two have one: a RabbitMQ queue whose consumer was OOM-killed
+    (`app_consumer_oom`) and a PostgreSQL row lock (`app_lock_held`, `app_lock_held_any`). The alert
+    page draws it; possible and unclear answers, every other cause and every other page keep the
+    chain. MySQL's lock keeps it too: its commands are others.
+  - **Only what the answer says.** The publisher is named only when exactly one client of the broker
+    publishes, by the direction of its traffic: RabbitMQ doesn't say who fills a queue. With nothing
+    coming in, no publisher is drawn. One envelope is a round number of messages, said under it.
+  - **It moves only while the alert fires with this cause**, by transform and opacity, never over a
+    shape or a text, paused off screen and still under `prefers-reduced-motion`. The drawing is
+    hidden from screen readers: names, facts and links are text.
+  - **What to do:** at most two steps, each a command with the real names and Copy, for where the
+    thing runs: Kubernetes, Docker (and its Compose file) or systemd. WatchLog never runs one, and the
+    section says so. Names are quoted for the shell or YAML they go into. No Secret and no
+    environment value is read or shown.
+    - Memory: twice the limit, as a first step. Docker gets `--memory-swap` with it, because it refuses
+      a limit above the old swap one. Then whether a prefetch is set.
+    - A lock: its session is ended only when it is known to be idle in its transaction, and the
+      statement checks that again, since an id can be another session's by then. The agent doesn't
+      send the role, so that statement returns it, and the next one has a placeholder PostgreSQL
+      refuses as it stands. At work or not known: a query to look, nothing that ends it.
+  - **How it ended:** a recorded change to the object the cause starts at, between firing and
+    resolving, is named as "This changed just before it ended", with that it proves nothing. Without
+    one, that it cleared without, and how often that happened among the last ten episodes. Nothing
+    is stored for it: it reads the change markers.
+- Consequences: a new scene is one drawing, its text and its commands. A systemd service is never the
+  consumer or the holder yet, because flows name workloads and containers; its commands are ready.

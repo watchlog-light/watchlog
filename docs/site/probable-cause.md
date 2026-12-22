@@ -109,6 +109,31 @@ On the alert page the alert's chart sits in the same card, under the chain, with
 moments marked on it. **Ask your AI** in the card's header shows the MCP call that gives the same
 answer (`explain_alert` or `explain_problem`).
 
+### Two causes drawn, with what to do
+
+On the alert page, two likely causes are drawn as what they are, in place of the circles:
+
+- **A RabbitMQ queue that lost its consumer to an OOM kill:** who publishes, the queue filled to
+  scale (the line under it says how many messages one envelope is), the cut link and the consumer.
+  The publisher is named only when a single client publishes to the broker.
+- **A PostgreSQL session blocked by a row lock:** who waits, the table with one locked row, and who
+  holds it.
+
+It moves only while the alert fires. Under it, **What to do** gives at most two steps, each with a
+command that has your names filled in and a Copy button, for where it runs: Kubernetes, Docker (the
+container or its Compose file) or a systemd service. **WatchLog only reads. You run these.** Read a
+command before you run it:
+
+- Doubling a memory limit is a first step, not a measured need. On Kubernetes it restarts the pods.
+  A limit that Helm, GitOps or a Compose file manages has to be changed there too.
+- Ending a PostgreSQL session rolls back what it hasn't committed. WatchLog suggests it only when the
+  session sits idle in its transaction; otherwise you get a query to look first.
+
+Beside the steps you see what shows that they worked, and how often the alert has fired before. When
+the alert has resolved, the page names a recorded change to the object where it started, between
+firing and resolving, as **This changed just before it ended**. It doesn't say that the change
+fixed it. Without such a change it says so.
+
 For an alert on a state (a failed service, a crash loop, a process group that is gone, a
 container that keeps restarting), a thin **state strip** takes the chart's place: the last hour,
 or the range you pick, with running and failed stretches, a tick at each restart, the cause's
