@@ -1189,6 +1189,36 @@ describe('what the longest running query usually is', () => {
   });
 });
 
+describe('the usual of a quiet database', () => {
+  it('has one, though its sessions are seen only now and then', async () => {
+    const { id, c } = await calmApp('kubernetes', 'quiet-usual');
+    const svc = { service: id, service_type: 'postgres', member: 'pg-0', kind: 'active' };
+    // A session is caught running every 10 minutes, a few milliseconds old (the demo outside its
+    // locks: a group is reported only while a session exists).
+    const series: TestSeries[] = [];
+    for (let t = NOW - 7 * 60 * MIN; t <= NOW; t += 10 * MIN)
+      series.push({
+        labels: {
+          __name__: 'watchlog_postgres_backend_max_seconds',
+          run: RUN,
+          ...svc,
+          state: 'active',
+          wait: '',
+        },
+        value: 0.003,
+        timestampMs: t,
+      });
+    await vm.write(authorisedScope(c), encode(series));
+    await write(c, 'watchlog_postgres_backends', { ...svc, db: '', state: 'active' }, () => 1);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW + 5_000 });
+    const longest = (kind(await panels(id, 'tab=page'), 'hero') as unknown as HeroOf).numbers.find(
+      (n) => n.id === 'longest',
+    )!;
+    expect(longest.sub?.values.usual).toBe('3 ms');
+  });
+});
+
 describe('the longest running query now', () => {
   for (const platform of ['kubernetes', 'server'] as const)
     it(`reads only the groups reported now: the waits of a lock that ended 3 minutes ago are gone (${platform})`, async () => {

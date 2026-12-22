@@ -192,14 +192,16 @@ export interface StatementStats {
 export const LONG_QUERY = 300;
 
 /**
- * PostgreSQL's oldest session of a kind (active, idle_in_transaction), from the groups reported in
- * the last 45 s only (three of the collector's 15 s reports). A group of sessions that is gone,
- * such as the writes that waited on a lock, stops being reported, and the plain lookback would
- * keep its last age for 5 minutes (1.24.1: "20 min" for three minutes after the demo's lock ended).
- * A range query passes its step as the window, so each step reads the samples since the last one.
+ * PostgreSQL's oldest session of a kind (active, idle_in_transaction) now, from the groups
+ * reported in the last 45 s only (three of the collector's 15 s reports). A group of sessions that
+ * is gone, such as the writes that waited on a lock, stops being reported, and an instant query's
+ * plain lookback would keep its last age for 5 minutes (1.24.1: "20 min" for three minutes after
+ * the demo's lock ended). For instant queries only: a range query detects such gaps itself, and a
+ * window there would leave a quiet database, whose groups are seen now and then, without a
+ * usual (1.24.2).
  */
-export const pgBackendMax = (s: string, kind: 'active' | 'idle_in_transaction', window = '45s') =>
-  `max(last_over_time(watchlog_postgres_backend_max_seconds{${s}, kind="${kind}"}[${window}]))`;
+export const pgBackendMax = (s: string, kind: 'active' | 'idle_in_transaction') =>
+  `max(last_over_time(watchlog_postgres_backend_max_seconds{${s}, kind="${kind}"}[45s]))`;
 
 /**
  * Every top statement's mean (seconds) now (15 min) and as usual (the 6 h before), weighted by

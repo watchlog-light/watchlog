@@ -227,7 +227,14 @@ export async function longestUsualOf(ctx: PageContext, now: number): Promise<num
   const end = Math.floor((now - 900) / 60) * 60;
   const start = end - 6 * 3600;
   const [active, block, periods] = await Promise.all([
-    ctx.vm.queryRange(ctx.scope, pgBackendMax(s, 'active', '60s'), start, end, 60),
+    // The plain series: see pgBackendMax for why the range query takes no window.
+    ctx.vm.queryRange(
+      ctx.scope,
+      `max(watchlog_postgres_backend_max_seconds{${s}, kind="active"})`,
+      start,
+      end,
+      60,
+    ),
     ctx.vm.queryRange(
       ctx.scope,
       `max(watchlog_postgres_longest_block_seconds{${s}})`,
