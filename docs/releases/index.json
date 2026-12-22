@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.26.1",
+      "date": "2026-12-22",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "An open alert's chart shows its line again",
+      "summary": "The chart on the page of an alert that is still open draws its line again, grey before the problem and orange or red since it started. It was missing in 1.25.0 and 1.26.0."
+    },
+    {
       "version": "1.26.0",
       "date": "2026-12-22",
       "kind": "feature",
