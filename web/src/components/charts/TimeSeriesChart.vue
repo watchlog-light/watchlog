@@ -25,6 +25,7 @@ import { breakGaps } from '@/lib/chart-gaps';
 import { rangeWindow } from '@/lib/time';
 import { yScale } from '@/lib/chart-scale';
 import { formatTick, formatValue, type Unit } from '@/lib/units';
+import { problemMap } from '@/lib/problem-line';
 import { useUiStore } from '@/stores/ui';
 
 use([
@@ -276,26 +277,11 @@ function decorations() {
 
 /** A problem's line changes colour with time: one map per series, over the time axis. */
 function problemMaps() {
-  return props.series.flatMap((s, i) => {
-    const p = s.problem;
-    if (!p) return [];
-    const from = p.from * 1000;
-    const quiet = token('--text-subtle');
-    const loud = token(p.colorToken);
-    return [
-      {
-        type: 'piecewise',
-        show: false,
-        dimension: 0,
-        seriesIndex: i,
-        pieces: [
-          { lt: from, color: quiet },
-          p.to === null ? { gte: from, color: loud } : { gte: from, lte: p.to * 1000, color: loud },
-          ...(p.to === null ? [] : [{ gt: p.to * 1000, color: quiet }]),
-        ],
-      },
-    ];
-  });
+  return props.series.flatMap((s, i) =>
+    s.problem
+      ? [problemMap(i, s.problem, token('--text-subtle'), token(s.problem.colorToken))]
+      : [],
+  );
 }
 
 /** The usual band: its low edge, then its height stacked on it, shaded in a neutral token. */
