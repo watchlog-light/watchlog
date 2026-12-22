@@ -8357,3 +8357,36 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the site and the dashboard no longer share their colours, so a change to one is not a
   change to the other. A page of the site has a scope on `<html>` or it gets the dashboard's colours.
   The README's and the docs' screenshots match the dashboard again.
+
+## ADR-330: Pages are laid out for the room they have, and something scaled to 0 is neutral
+
+- Date: 2026-12-22 · Status: accepted. The look of ADR-329 stays
+- Context: on the live demo the service map was one tall column shrunk until its names were a few
+  pixels high, the Workloads table squeezed its Image column, Vitals cut the selected cluster off, and
+  the scenario guide, which takes 348 px beside the page, made all of it worse. A workload at 0/0 had
+  the green dot of a healthy one while it was the cause of a critical alert.
+- Decision:
+  - **Widths are measured on the content pane, not the window.** The guide and the menu change the
+    pane and not the window, so these pages use the pane's width or container queries.
+  - **The service map is laid out for its frame's shape:** a box for each namespace, columns by call
+    depth, wrapped and packed so that the scale is the largest possible. Names are never drawn under
+    about 11 px when the page opens. If that leaves something out, it opens at the connections that
+    need attention, and "Fit to screen" shows all. Buttons and the caption are outside the drawing.
+    Positions a person dragged are kept per frame shape; those saved before 1.26.2 are dropped once,
+    because they belong to the old layout.
+  - **Workloads:** when the table has no room, the CPU trend goes first, then the rows become cards.
+  - **Vitals fits the selected cell** into the part the card and the buttons leave free. It centres the
+    cell, no longer the problem's node. Neighbours the edge would cut are not drawn until the map is
+    moved.
+  - **Zero is neutral.** A Deployment or StatefulSet with 0 wanted replicas shows "Scaled to 0" with
+    a grey dot in the table and on Vitals, whether or not something still calls it: the fact is the
+    same, and the alert says when it hurts. On Server fleets a container somebody stopped, and a
+    Compose project with none running, show "Stopped". A container that ended with an error stays a
+    problem. A tile of `GET /overview/all` has an optional `idle` for it.
+  - **`GET /setup` says `cloud`,** so the web asks `/auth/config`, a route only Cloud has, only there.
+- Not on Server fleets: a systemd service somebody stopped, and a process group with no process,
+  have no row to mark. The agent lists services that run, start or failed (ADR-321).
+- Alternatives: "Scaled to 0" only while something calls it (rejected: it needs network flows, and the
+  dot would be green without them); red for it (rejected: scaling to 0 is often intended).
+- Consequences: at 1440 px with the menu open the CPU trend is hidden; it returns from about 1520 px.
+  On a phone the whole Vitals cell fits but its names are small; phones open on the list.

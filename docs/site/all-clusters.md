@@ -38,6 +38,9 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   per circle and the same ones every time. When a circle has more, its last dot is hollow and
   stands for the rest ("38 more healthy"): it switches the map to **Everything**, zoomed on that
   circle. In Everything that dot opens the list. The circle's number is the real count.
+- **Things at rest** are grey dots: a Deployment or StatefulSet scaled to 0 ("Scaled to 0") and, on
+  a Server fleet, a container somebody stopped ("Stopped"). They are not a problem by themselves; when
+  something still calls them, the alert says so. A stopped systemd service isn't listed.
 - **Things with a problem** come out of their circle by name: red for critical, amber for a
   warning. Workloads are named without their pod hash. Past 12 in one circle, the last says how
   many more there are and opens the list.
@@ -49,10 +52,9 @@ choice in this browser. On a screen narrower than 900 px the page opens as the l
   each with what it is about. Then **Open the problem**, **How it spread** (see
   [How it spread](#how-it-spread)) and **Next problem**, which selects the
   next one in the same order and takes the map to it in half a second, in another cluster if
-  that's where it is: its circle lands in the middle of the part of the panel the card and the
-  buttons leave free, zoomed so that its name, its kind's circle and its cell's middle and name
-  are all in view and readable, and it pulses once. When the cell is too tall for that on a short
-  screen, everything stays in view and the circle lands as near the middle as it can. A link to
+  that's where it is: the whole cluster or fleet is fitted into the part of the panel the card and
+  the buttons leave free, nothing cut off, and its circle pulses once. Neighbours that would be cut
+  at the edge appear when you move the map. A link to
   the page keeps the problem selected (`?problem=` in the address), and opens the map on it.
   Select another problem by its circle: the map then moves only as far as it has to. On a screen less than 820 px
   high the card leaves out the chips, shows one possible cause and keeps it to two lines; the
