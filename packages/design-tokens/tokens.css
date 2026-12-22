@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
- * WatchLog design tokens (SPEC §11.1; neutrals per ADR-038; light theme ADR-228).
+ * WatchLog design tokens (SPEC §11.1; dark and the status colours per ADR-327; light theme ADR-228).
  * This is the only place where colour values are written; components use the
  * variables (directly or through the Tailwind theme in theme.css).
  *
@@ -20,53 +20,53 @@
 .scope-dark {
   color-scheme: dark;
 
-  --bg: #0e0f11;
-  --surface-1: #15171a;
-  --surface-2: #1b1e22;
-  --surface-3: #22252a;
-  --border: #2a2e34;
-  --border-strong: #3a3f46;
-  --text: #e8eaed;
-  --text-muted: #9ba1a9;
-  --text-subtle: #6b7179;
-  --primary: #22c55e;
-  --primary-hover: #16a34a;
-  --primary-soft: rgba(34, 197, 94, 0.12);
-  --primary-glow: rgba(34, 197, 94, 0.35);
-  --on-primary: #04140a;
-  --on-critical: #e8eaed;
-  --ok: #22c55e;
-  --warning: #f5a524;
-  --critical: #f04438;
+  --bg: #0e1014;
+  --surface-1: #15181e;
+  --surface-2: #1c2027;
+  --surface-3: #252a33;
+  --border: #262b34;
+  --border-strong: #3d4452;
+  --text: #f1f3f6;
+  --text-muted: #a9b0bc;
+  --text-subtle: #828a97;
+  --primary: #2ee59a;
+  --primary-hover: #26c986;
+  --primary-soft: rgba(46, 229, 154, 0.12);
+  --primary-glow: rgba(46, 229, 154, 0.35);
+  --on-primary: #06251a;
+  --on-critical: #2b0608;
+  --ok: #2ee59a;
+  --warning: #f2913d;
+  --critical: #ff5a5f;
   --info: #3b9eff;
 
   /* Text in the status and primary colours, and the primary border. */
-  --ok-text: #22c55e;
-  --warning-text: #f5a524;
-  --critical-text: #f04438;
+  --ok-text: #2ee59a;
+  --warning-text: #ffb37d;
+  --critical-text: #ff9a9d;
   --info-text: #3b9eff;
-  --link: #22c55e;
-  --primary-border: rgba(34, 197, 94, 0.4);
+  --link: #2ee59a;
+  --primary-border: rgba(46, 229, 154, 0.4);
 
   /* Probable cause (ADR-286): neutral, never a status colour. Where it starts is a circle
      filled with the text colour; chips, row icons, times and markers sit on the soft tint;
      the faint one is a check that didn't run. Green stays for the "knows why" parts. */
-  --cause-root: #e8eaed;
-  --on-cause-root: #0e0f11;
-  --cause-soft: rgba(255, 255, 255, 0.09);
+  --cause-root: #f1f3f6;
+  --on-cause-root: #0e1014;
+  --cause-soft: rgba(255, 255, 255, 0.08);
   --cause-faint: rgba(255, 255, 255, 0.05);
 
   /* Pro (ADR-287): the brand's green, in every Pro badge and the Pro gate; the badge's text
      reads as a link does. Never the info blue. */
-  --pro: #22c55e;
-  --pro-text: #22c55e;
+  --pro: #2ee59a;
+  --pro-text: #2ee59a;
 
   /* Menus, popovers, the selected segment. */
   --shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-lg: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 
   /* Chart palette, in series order (SPEC §11.1). */
-  --chart-1: #22c55e;
+  --chart-1: #2ee59a;
   --chart-2: #3b9eff;
   --chart-3: #f5a524;
   --chart-4: #a78bfa;
@@ -75,61 +75,62 @@
   --chart-7: #fb923c;
   --chart-8: #94a3b8;
 
-  /* The application page (1.6, ADR-252; the design NginxNew): a darker page, borderless
-     panels with a 1 px inner highlight, a white call to action. Used by the pages built
-     from the shared application components; the rest of the dashboard keeps the tokens above. */
-  --page-bg: #0b0c0f;
-  --page-panel: #13151a;
-  --page-raised: #191c22;
-  --page-drawer: #111318;
-  --page-hairline: #22262d;
-  --page-grid: #1b1f25;
-  --page-text: #eceef1;
-  --page-body: #c3c8cf;
+  /* The application page (1.6, ADR-252; the design NginxNew): borderless panels
+     with a 1 px inner highlight. Used by the pages built from the shared application
+     components; since ADR-327 on the same neutrals, green, orange and red as the tokens above. */
+  --page-bg: #0e1014;
+  --page-panel: #15181e;
+  --page-raised: #1c2027;
+  --page-drawer: #12151a;
+  --page-hairline: #262b34;
+  --page-grid: #222730;
+  --page-text: #f1f3f6;
+  --page-body: #ccd1da;
   --page-strong: #ffffff;
-  --page-muted: #8b929c;
-  --page-faint: #5d646e;
-  --page-neutral: #4b525c;
-  --page-legend: #6b7280;
-  --page-pill: #1d2127;
-  --page-green: #22c55e;
-  --page-green-text: #4ade80;
-  --page-green-hover: #86efac;
-  --page-on-green: #04140a;
-  --page-red: #f25f5c;
-  --page-red-deep: #c2484a;
-  --page-red-text: #ff9a96;
-  --page-amber: #f5b84a;
+  --page-muted: #a9b0bc;
+  --page-faint: #828a97;
+  --page-neutral: #4c5463;
+  --page-legend: #828a97;
+  --page-pill: #1c2027;
+  --page-green: #2ee59a;
+  --page-green-text: #2ee59a;
+  --page-green-hover: #7cf0c0;
+  --page-on-green: #06251a;
+  --page-red: #ff5a5f;
+  --page-red-deep: #c7474c;
+  --page-red-text: #ff9a9d;
+  --page-amber: #f2913d;
+  --page-amber-text: #ffb37d;
   --page-blue: #5aa9ff;
   --page-violet: #a78bfa;
-  --page-cta: #eceef1;
-  --page-on-cta: #0b0c0f;
+  --page-cta: #2ee59a;
+  --page-on-cta: #06251a;
   --page-secondary: rgba(255, 255, 255, 0.07);
   --page-secondary-hover: rgba(255, 255, 255, 0.11);
-  --page-red-soft: rgba(242, 95, 92, 0.14);
-  --page-amber-soft: rgba(245, 184, 74, 0.13);
-  --page-hero: #15121a;
-  --page-hero-glow: rgba(242, 95, 92, 0.2);
-  --page-hero-ring: rgba(242, 95, 92, 0.28);
-  --page-hero-hairline: #2a1c1e;
-  --page-cause: #1f1416;
-  --page-cause-ring: rgba(242, 95, 92, 0.35);
+  --page-red-soft: rgba(255, 90, 95, 0.14);
+  --page-amber-soft: rgba(242, 145, 61, 0.14);
+  --page-hero: #15181e;
+  --page-hero-glow: rgba(255, 90, 95, 0.16);
+  --page-hero-ring: rgba(255, 90, 95, 0.28);
+  --page-hero-hairline: #35252b;
+  --page-cause: #22171c;
+  --page-cause-ring: rgba(255, 90, 95, 0.35);
   --page-ribbon: rgba(90, 169, 255, 0.2);
-  --page-ribbon-red: rgba(242, 95, 92, 0.42);
-  --page-ribbon-grey: rgba(139, 146, 156, 0.13);
-  --page-area-amber: rgba(245, 184, 74, 0.55);
-  --page-area-red: rgba(242, 95, 92, 0.9);
-  --page-marker: #171a1f;
-  --page-marker-ring: #2a2e34;
-  --page-marker-line: #3a4049;
-  --page-marker-red: #2a1416;
-  --page-marker-red-ring: rgba(242, 95, 92, 0.5);
-  --page-select: rgba(236, 238, 241, 0.08);
+  --page-ribbon-red: rgba(255, 90, 95, 0.42);
+  --page-ribbon-grey: rgba(169, 176, 188, 0.13);
+  --page-area-amber: rgba(242, 145, 61, 0.55);
+  --page-area-red: rgba(255, 90, 95, 0.9);
+  --page-marker: #1c2027;
+  --page-marker-ring: #262b34;
+  --page-marker-line: #3d4452;
+  --page-marker-red: #2c1719;
+  --page-marker-red-ring: rgba(255, 90, 95, 0.5);
+  --page-select: rgba(241, 243, 246, 0.08);
   --page-tooltip: #1c2027;
-  --page-tooltip-rule: #2a2e34;
-  --page-crosshair: rgba(236, 238, 241, 0.35);
+  --page-tooltip-rule: #323844;
+  --page-crosshair: rgba(241, 243, 246, 0.35);
   --page-tooltip-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
-  --page-scrim: rgba(5, 6, 8, 0.62);
+  --page-scrim: rgba(6, 7, 10, 0.62);
   --page-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --page-drawer-shadow: -30px 0 80px rgba(0, 0, 0, 0.6);
 
@@ -139,11 +140,11 @@
   --wc-blue: #4b9cf5;
   --wc-band: rgba(75, 156, 245, 0.2);
   --wc-stretch: rgba(75, 156, 245, 0.45);
-  --wc-amber: #e8b44c;
-  --wc-amber-half: rgba(232, 180, 76, 0.5);
-  --wc-green: #3ecf8e;
-  --wc-glow-amber: rgba(232, 180, 76, 0.07);
-  --wc-glow-green: rgba(62, 207, 142, 0.07);
+  --wc-amber: #f2913d;
+  --wc-amber-half: rgba(242, 145, 61, 0.5);
+  --wc-green: #2ee59a;
+  --wc-glow-amber: rgba(242, 145, 61, 0.07);
+  --wc-glow-green: rgba(46, 229, 154, 0.07);
 }
 
 :root[data-theme='dark'] {
@@ -163,37 +164,37 @@
   --border-strong: #c4cad1;
   --text: #111418;
   --text-muted: #5b6470;
-  --text-subtle: #6b7480;
-  --primary: #15803d;
-  --primary-hover: #166534;
-  --primary-soft: rgba(21, 128, 61, 0.1);
-  --primary-glow: rgba(21, 128, 61, 0.28);
+  --text-subtle: #666e79;
+  --primary: #0f7c45;
+  --primary-hover: #0b6337;
+  --primary-soft: rgba(15, 124, 69, 0.1);
+  --primary-glow: rgba(15, 124, 69, 0.28);
   --on-primary: #ffffff;
   --on-critical: #ffffff;
-  --ok: #16a34a;
-  --warning: #d97706;
-  --critical: #dc2626;
+  --ok: #14915a;
+  --warning: #e0711f;
+  --critical: #d61f3c;
   --info: #2563eb;
 
-  --ok-text: #15803d;
-  --warning-text: #92400e;
-  --critical-text: #b91c1c;
+  --ok-text: #0f7c45;
+  --warning-text: #a3480a;
+  --critical-text: #b0103a;
   --info-text: #1d4ed8;
-  --link: #15803d;
-  --primary-border: rgba(21, 128, 61, 0.35);
+  --link: #0f7c45;
+  --primary-border: rgba(15, 124, 69, 0.35);
 
   --cause-root: #111418;
   --on-cause-root: #ffffff;
   --cause-soft: rgba(17, 20, 24, 0.07);
   --cause-faint: rgba(17, 20, 24, 0.04);
 
-  --pro: #15803d;
-  --pro-text: #15803d;
+  --pro: #0f7c45;
+  --pro-text: #0f7c45;
 
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   --shadow-lg: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
 
-  --chart-1: #16a34a;
+  --chart-1: #0f7c45;
   --chart-2: #2563eb;
   --chart-3: #d97706;
   --chart-4: #7c3aed;
@@ -212,42 +213,43 @@
   --page-body: #3b424b;
   --page-strong: #000000;
   --page-muted: #5b6470;
-  --page-faint: #737b86;
+  --page-faint: #666e79;
   --page-neutral: #a3aab3;
   --page-legend: #8a929c;
   --page-pill: #eef0f3;
-  --page-green: #16a34a;
-  --page-green-text: #137a38;
-  --page-green-hover: #14532d;
+  --page-green: #0f7c45;
+  --page-green-text: #0f7c45;
+  --page-green-hover: #0b6337;
   --page-on-green: #ffffff;
-  --page-red: #e5484d;
-  --page-red-deep: #f08a8d;
-  --page-red-text: #b91c1c;
-  --page-amber: #d98a06;
+  --page-red: #d61f3c;
+  --page-red-deep: #e98a9a;
+  --page-red-text: #b0103a;
+  --page-amber: #e0711f;
+  --page-amber-text: #a3480a;
   --page-blue: #2f7fe0;
   --page-violet: #7c3aed;
-  --page-cta: #111418;
+  --page-cta: #0f7c45;
   --page-on-cta: #ffffff;
   --page-secondary: rgba(17, 20, 24, 0.06);
   --page-secondary-hover: rgba(17, 20, 24, 0.1);
-  --page-red-soft: rgba(229, 72, 77, 0.12);
-  --page-amber-soft: rgba(217, 138, 6, 0.14);
+  --page-red-soft: rgba(214, 31, 60, 0.1);
+  --page-amber-soft: rgba(224, 113, 31, 0.14);
   --page-hero: #ffffff;
-  --page-hero-glow: rgba(229, 72, 77, 0.12);
-  --page-hero-ring: rgba(229, 72, 77, 0.32);
+  --page-hero-glow: rgba(214, 31, 60, 0.1);
+  --page-hero-ring: rgba(214, 31, 60, 0.3);
   --page-hero-hairline: #f2d9da;
   --page-cause: #fff4f4;
-  --page-cause-ring: rgba(229, 72, 77, 0.35);
+  --page-cause-ring: rgba(214, 31, 60, 0.32);
   --page-ribbon: rgba(47, 127, 224, 0.16);
-  --page-ribbon-red: rgba(229, 72, 77, 0.32);
+  --page-ribbon-red: rgba(214, 31, 60, 0.3);
   --page-ribbon-grey: rgba(100, 116, 139, 0.14);
-  --page-area-amber: rgba(217, 138, 6, 0.5);
-  --page-area-red: rgba(229, 72, 77, 0.8);
+  --page-area-amber: rgba(224, 113, 31, 0.5);
+  --page-area-red: rgba(214, 31, 60, 0.8);
   --page-marker: #f5f6f8;
   --page-marker-ring: #dde1e6;
   --page-marker-line: #c4cad1;
   --page-marker-red: #fff1f1;
-  --page-marker-red-ring: rgba(229, 72, 77, 0.45);
+  --page-marker-red-ring: rgba(214, 31, 60, 0.42);
   --page-select: rgba(17, 20, 24, 0.06);
   --page-tooltip: #ffffff;
   --page-tooltip-rule: #e3e6ea;
@@ -260,9 +262,9 @@
   --wc-blue: #1f6bc0;
   --wc-band: rgba(31, 107, 192, 0.16);
   --wc-stretch: rgba(31, 107, 192, 0.4);
-  --wc-amber: #945806;
-  --wc-amber-half: rgba(148, 88, 6, 0.5);
-  --wc-green: #0f7547;
-  --wc-glow-amber: rgba(148, 88, 6, 0.08);
-  --wc-glow-green: rgba(15, 117, 71, 0.08);
+  --wc-amber: #a3480a;
+  --wc-amber-half: rgba(163, 72, 10, 0.5);
+  --wc-green: #0f7c45;
+  --wc-glow-amber: rgba(163, 72, 10, 0.08);
+  --wc-glow-green: rgba(15, 124, 69, 0.08);
 }

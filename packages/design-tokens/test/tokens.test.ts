@@ -2,44 +2,44 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The colour tokens from SPEC §11.1, with the neutral palette from ADR-038, in order: dark,
-// the default `:root`, exactly as before the light theme (ADR-228).
+// The colour tokens from SPEC §11.1, with the panel's look from ADR-327, in order: dark,
+// the default `:root`.
 const SPEC_TOKENS: Record<string, string> = {
-  '--bg': '#0e0f11',
-  '--surface-1': '#15171a',
-  '--surface-2': '#1b1e22',
-  '--surface-3': '#22252a',
-  '--border': '#2a2e34',
-  '--border-strong': '#3a3f46',
-  '--text': '#e8eaed',
-  '--text-muted': '#9ba1a9',
-  '--text-subtle': '#6b7179',
-  '--primary': '#22c55e',
-  '--primary-hover': '#16a34a',
-  '--primary-soft': 'rgba(34, 197, 94, 0.12)',
-  '--primary-glow': 'rgba(34, 197, 94, 0.35)',
-  '--on-primary': '#04140a',
-  '--ok': '#22c55e',
-  '--warning': '#f5a524',
-  '--critical': '#f04438',
+  '--bg': '#0e1014',
+  '--surface-1': '#15181e',
+  '--surface-2': '#1c2027',
+  '--surface-3': '#252a33',
+  '--border': '#262b34',
+  '--border-strong': '#3d4452',
+  '--text': '#f1f3f6',
+  '--text-muted': '#a9b0bc',
+  '--text-subtle': '#828a97',
+  '--primary': '#2ee59a',
+  '--primary-hover': '#26c986',
+  '--primary-soft': 'rgba(46, 229, 154, 0.12)',
+  '--primary-glow': 'rgba(46, 229, 154, 0.35)',
+  '--on-primary': '#06251a',
+  '--ok': '#2ee59a',
+  '--warning': '#f2913d',
+  '--critical': '#ff5a5f',
   '--info': '#3b9eff',
 };
 
-// ADR-228's tokens for text in the status and primary colours, in dark equal to the colours
-// used for that text before, so dark looks exactly as it did.
+// ADR-228's tokens for text in the status and primary colours: since ADR-327 warning and
+// critical have a paler text colour in dark too.
 const TEXT_TOKENS_DARK: Record<string, string> = {
-  '--ok-text': '#22c55e',
-  '--warning-text': '#f5a524',
-  '--critical-text': '#f04438',
+  '--ok-text': '#2ee59a',
+  '--warning-text': '#ffb37d',
+  '--critical-text': '#ff9a9d',
   '--info-text': '#3b9eff',
-  '--link': '#22c55e',
-  '--primary-border': 'rgba(34, 197, 94, 0.4)',
-  // The danger button's text: the old `text-text` in dark.
-  '--on-critical': '#e8eaed',
+  '--link': '#2ee59a',
+  '--primary-border': 'rgba(46, 229, 154, 0.4)',
+  // The danger button's text: dark on the bright red (ADR-327).
+  '--on-critical': '#2b0608',
 };
 
 const CHART_DARK = [
-  '#22c55e',
+  '#2ee59a',
   '#3b9eff',
   '#f5a524',
   '#a78bfa',
@@ -68,7 +68,7 @@ const light = block(":root[data-theme='light']");
 const colours = (m: Map<string, string>) => [...m.keys()].filter((k) => !k.startsWith('--shadow'));
 
 describe('tokens.css', () => {
-  it('keeps dark, the default, exactly as before', () => {
+  it('has the specified dark values', () => {
     const colourTokens = [...dark].filter(
       ([name]) =>
         !name.startsWith('--chart-') &&
@@ -115,25 +115,25 @@ describe('tokens.css', () => {
   });
 });
 
-// The application page's style (1.6, ADR-252): dark is the design's values exactly.
+// The application page's style (1.6, ADR-252), on the panel's neutrals and status colours (ADR-327).
 const PAGE_DARK: Record<string, string> = {
-  '--page-bg': '#0b0c0f',
-  '--page-panel': '#13151a',
-  '--page-raised': '#191c22',
-  '--page-hairline': '#22262d',
-  '--page-text': '#eceef1',
-  '--page-muted': '#8b929c',
-  '--page-faint': '#5d646e',
-  '--page-green': '#22c55e',
-  '--page-green-text': '#4ade80',
-  '--page-red': '#f25f5c',
-  '--page-red-text': '#ff9a96',
-  '--page-amber': '#f5b84a',
+  '--page-bg': '#0e1014',
+  '--page-panel': '#15181e',
+  '--page-raised': '#1c2027',
+  '--page-hairline': '#262b34',
+  '--page-text': '#f1f3f6',
+  '--page-muted': '#a9b0bc',
+  '--page-faint': '#828a97',
+  '--page-green': '#2ee59a',
+  '--page-green-text': '#2ee59a',
+  '--page-red': '#ff5a5f',
+  '--page-red-text': '#ff9a9d',
+  '--page-amber': '#f2913d',
   '--page-blue': '#5aa9ff',
   '--page-violet': '#a78bfa',
-  '--page-cta': '#eceef1',
-  '--page-on-cta': '#0b0c0f',
-  '--page-drawer': '#111318',
+  '--page-cta': '#2ee59a',
+  '--page-on-cta': '#06251a',
+  '--page-drawer': '#12151a',
   '--page-secondary': 'rgba(255, 255, 255, 0.07)',
   '--page-panel-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
 };
@@ -144,8 +144,16 @@ describe('the application page tokens', () => {
   });
   it.each(['dark', 'light'])('read in %s: text on panels, the call to action', (theme) => {
     const t = theme === 'dark' ? dark : light;
-    for (const k of ['--page-text', '--page-muted', '--page-red-text', '--page-green-text'])
-      for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
+    for (const k of [
+      '--page-text',
+      '--page-body',
+      '--page-muted',
+      '--page-faint',
+      '--page-red-text',
+      '--page-amber-text',
+      '--page-green-text',
+    ])
+      for (const bg of ['--page-panel', '--page-bg', '--page-drawer', '--page-raised'])
         expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.get('--page-on-cta')!, t.get('--page-cta')!)).toBeGreaterThanOrEqual(4.5);
   });
@@ -155,8 +163,8 @@ describe('the application page tokens', () => {
 // multiple, "usually …") at 4.5 on the page's panels in both themes.
 const WC_DARK: Record<string, string> = {
   '--wc-blue': '#4b9cf5',
-  '--wc-amber': '#e8b44c',
-  '--wc-green': '#3ecf8e',
+  '--wc-amber': '#f2913d',
+  '--wc-green': '#2ee59a',
 };
 describe('the What changed tokens', () => {
   it('are the design in dark', () => {
@@ -184,35 +192,59 @@ export function contrast(a: string, b: string): number {
   return (x! + 0.05) / (y! + 0.05);
 }
 
+/** How far apart two colours are (CIE76) as someone without green cones sees them. */
+function cvdDistance(a: string, b: string): number {
+  const lab = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    const mix = (k: number[]) => Math.min(1, Math.max(0, k[0]! * r + k[1]! * g + k[2]! * bl));
+    const R = mix([0.367322, 0.860646, -0.227968]);
+    const G = mix([0.280085, 0.672501, 0.047413]);
+    const B = mix([-0.01182, 0.04294, 0.968881]);
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+    const y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+    const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(...p.map((v, i) => v - q[i]!));
+}
+
 describe.each([
   ['dark', dark],
   ['light', light],
-])('contrast in %s', (theme, t) => {
+])('contrast in %s', (_theme, t) => {
   const get = (k: string) => t.get(k) ?? dark.get(k)!;
   const TEXT = [
     '--text',
     '--text-muted',
+    '--text-subtle',
     '--ok-text',
     '--warning-text',
     '--critical-text',
     '--info-text',
     '--link',
   ];
-  it.each(TEXT)('%s is at least 4.5 on bg and surface-1', (token) => {
-    expect(contrast(get(token), get('--bg'))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(get(token), get('--surface-1'))).toBeGreaterThanOrEqual(4.5);
+  it.each(TEXT)('%s is at least 4.5 on bg, surface-1 and surface-2', (token) => {
+    for (const bg of ['--bg', '--surface-1', '--surface-2'])
+      expect(contrast(get(token), get(bg)), bg).toBeGreaterThanOrEqual(4.5);
   });
   it('on-primary is at least 4.5 on primary', () => {
     expect(contrast(get('--on-primary'), get('--primary'))).toBeGreaterThanOrEqual(4.5);
   });
-  // Dark keeps its look (3.0, bold text on a button); light's danger button reads at AA.
-  it('on-critical is at least 3 on critical, and 4.5 in light', () => {
-    expect(contrast(get('--on-critical'), get('--critical'))).toBeGreaterThanOrEqual(
-      theme === 'light' ? 4.5 : 3,
-    );
+  it('on-critical is at least 4.5 on critical', () => {
+    expect(contrast(get('--on-critical'), get('--critical'))).toBeGreaterThanOrEqual(4.5);
+  });
+  // Without red-green colour vision (deuteranopia, Machado 2009) warning and critical still
+  // differ, as fill and as text; their icon or word says it in any case (ADR-327).
+  it('warning and critical differ for a colour-blind reader', () => {
+    expect(cvdDistance(get('--warning'), get('--critical'))).toBeGreaterThanOrEqual(20);
+    expect(cvdDistance(get('--warning-text'), get('--critical-text'))).toBeGreaterThanOrEqual(20);
   });
   const LARGE = [
-    '--text-subtle',
     '--ok',
     '--warning',
     '--critical',

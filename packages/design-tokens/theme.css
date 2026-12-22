@@ -62,6 +62,7 @@
   --color-page-red-deep: var(--page-red-deep);
   --color-page-red-text: var(--page-red-text);
   --color-page-amber: var(--page-amber);
+  --color-page-amber-text: var(--page-amber-text);
   --color-page-blue: var(--page-blue);
   --color-page-violet: var(--page-violet);
   --color-page-cta: var(--page-cta);
@@ -106,6 +107,8 @@
   --color-current: currentColor;
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Page titles, card titles and the cause's sentence (ADR-327): `font-title`. */
+  --font-title: 'Onest Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
   /* Type scale (SPEC §11.2), named by pixel size: text-11 … text-64. text-11 is only for
@@ -124,9 +127,13 @@
   --text-48: 48px;
   --text-64: 64px;
 
-  /* Radius (SPEC §11.3): 6px controls, 10px cards. */
-  --radius-control: 6px;
-  --radius-card: 10px;
+  /* Radius (SPEC §11.3, ADR-327): fields, rows and menu items 12px, cards 22px, boxes inside a
+     card 18px, code 14px, the floating menu 26px. Buttons and badges are pills (rounded-full). */
+  --radius-control: 12px;
+  --radius-code: 14px;
+  --radius-inner: 18px;
+  --radius-card: 22px;
+  --radius-frame: 26px;
 
   /* Menus and popovers (shadow-menu), the selected segment (shadow-segment); ADR-228. */
   --shadow-menu: var(--shadow-lg);
