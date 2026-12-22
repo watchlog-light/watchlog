@@ -10,8 +10,8 @@ import {
   Sparkles,
   TriangleAlert,
 } from '@lucide/vue';
-import type { Causes } from '@watchlog/api-types';
-import { computed, onMounted, ref, useId, watch } from 'vue';
+import type { Alert, Causes, ChangeMarker, ChangeMarkerList } from '@watchlog/api-types';
+import { computed, onMounted, ref, shallowRef, useId, watch } from 'vue';
 import { usePolling } from '@/composables/usePolling';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
@@ -39,9 +39,13 @@ import {
   stepLine,
   stepTime,
 } from '@/lib/causes';
+import { changeTarget, endingOf, markersRange, sceneOf, sceneView } from '@/lib/cause-scene';
 import { formatWhen } from '@/lib/format';
 import { since } from '@/lib/time';
 import CauseChain from './CauseChain.vue';
+import CauseEnding from './CauseEnding.vue';
+import CauseRemedy from './CauseRemedy.vue';
+import CauseScene from './CauseScene.vue';
 import CauseCheckStrip from './CauseCheckStrip.vue';
 import { CHAIN_ICON } from './causeIcons';
 
@@ -65,6 +69,12 @@ const props = defineProps<{
   quiet?: boolean;
   /** The symptom's tint: the alert's severity (critical by default). */
   severity?: 'critical' | 'warning';
+  /**
+   * The alert page's: this alert and its other episodes. A likely cause with a scene is then
+   * drawn, with what to do (ADR-328); everywhere else it keeps the chain of circles.
+   */
+  alert?: Pick<Alert, 'firedAt' | 'resolvedAt'>;
+  episodes?: Pick<Alert, 'firedAt' | 'resolvedAt'>[];
 }>();
 const emit = defineEmits<{ answer: [a: Causes | null] }>();
 const { t, te } = useI18n();
@@ -101,6 +111,33 @@ function callerLine(c: Caller): string {
     : t('causes.panel.atZero.edgeAny');
 }
 const chain = computed(() => (a.value ? answerChain(a.value, time) : { nodes: [], links: [] }));
+/** The alert page's scene, for a likely cause that has one (ADR-328). */
+const scene = computed(() =>
+  a.value && props.alert && !props.compact ? sceneView(a.value, props.clusterId) : null,
+);
+/** The answer is of now: the alert fires and its cause still shows. Only then does it move. */
+const live = computed(() => !!a.value && !a.value.resolvedAt && !a.value.recorded);
+// The recorded changes to where it started, over this alert's episodes; null: not known.
+const markers = shallowRef<ChangeMarker[] | null>(null);
+const markersFor = computed(() => {
+  const target = scene.value && a.value ? changeTarget(sceneOf(a.value)?.root ?? null) : null;
+  return target && props.alert ? `${target}\n${props.alert.resolvedAt ?? ''}` : null;
+});
+watch(markersFor, async (key) => {
+  markers.value = null;
+  if (!key || !props.alert) return;
+  const [from, to] = markersRange(props.alert, props.episodes ?? [], Date.now());
+  const q = new URLSearchParams({ from: `${from}`, to: `${to}`, target: key.split('\n')[0]! });
+  try {
+    const res = await api<ChangeMarkerList>(`/clusters/${props.clusterId}/change-markers?${q}`);
+    if (key === markersFor.value && !res.truncated) markers.value = res.markers;
+  } catch {
+    // Not known: the page then says nothing about changes.
+  }
+});
+const ending = computed(() =>
+  scene.value && props.alert ? endingOf(props.alert, props.episodes ?? [], markers.value) : null,
+);
 /** The headline, and its cause's own words to underline when the sentence has them. */
 const headline = computed(() => (a.value ? say(tr, headlineLine(a.value)) : ''));
 const parts = computed(() =>
@@ -429,6 +466,8 @@ const ASK = `${PILL} bg-primary text-on-primary hover:bg-primary-hover`;
           </li>
         </ol>
 
+        <CauseScene v-else-if="scene" :view="scene" :live="live" />
+
         <CauseChain
           v-else-if="!compact && chain.nodes.length"
           :chain="chain"
@@ -470,6 +509,9 @@ const ASK = `${PILL} bg-primary text-on-primary hover:bg-primary-hover`;
             </li>
           </ul>
         </div>
+
+        <CauseRemedy v-if="scene && !a.resolvedAt" :answer="a" :live="live" :ending="ending" />
+        <CauseEnding v-else-if="scene && ending" :answer="a" :ending="ending" />
 
         <div
           v-if="!compact && $slots.chart"

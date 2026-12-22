@@ -442,6 +442,8 @@ onMounted(() => {
         :subject="causeTarget.subject"
         :name="alertTargetName(page.data.value.alert) || undefined"
         :severity="page.data.value.alert.severity === 'warning' ? 'warning' : 'critical'"
+        :alert="page.data.value.alert"
+        :episodes="page.data.value.history"
         @answer="(a) => (cause = a)"
       >
         <template v-if="page.data.value.alert.cluster.id" #chart>

@@ -4464,6 +4464,112 @@
       "job_failed": "run {job} failed",
       "node_or_host_silent": "has sent nothing for {minutes} min",
       "app_finding_caller": "WatchLog sees a problem on {app}"
+    },
+    "scene": {
+      "publishers": "Publishers",
+      "publishes": "publishes {n} a minute",
+      "comesIn": "{n} messages a minute come in",
+      "waiting": "1 message waiting, no consumers | {n} messages waiting, no consumers",
+      "noConsumers": "no consumers",
+      "openQueue": "Open queue",
+      "oomKilled": "OOM-killed at its {limit} memory limit",
+      "restarts": "1 restart in the last hour | {n} restarts in the last hour",
+      "scale": "One envelope is 1 message. | One envelope is {n} messages.",
+      "sessionsWait": "1 session waits | {n} sessions wait",
+      "sessionsWaitHere": "1 session waits | {n} sessions wait",
+      "waitsFor": "for {duration}",
+      "openLocks": "Open locks",
+      "aTable": "A table",
+      "rowLocked": "a row is locked",
+      "holds": "holds the lock",
+      "holdsIdle": "holds the lock, idle in its transaction",
+      "openFor": "open for {held}"
+    },
+    "fix": {
+      "title": "What to do",
+      "readOnly": "WatchLog only reads. You run these.",
+      "guide": "Every cause of this, with commands",
+      "tab": {
+        "kubectl": "kubectl",
+        "yaml": "YAML",
+        "docker": "docker",
+        "compose": "Compose file",
+        "systemctl": "systemctl",
+        "unit": "Unit file",
+        "run": "Command",
+        "sql": "SQL"
+      },
+      "psql": "In psql, as a superuser or a member of pg_signal_backend",
+      "memory": {
+        "title": "Give {name} more memory",
+        "why": {
+          "kubernetes": "Doubling its limit is a first step: it is killed at the limit, so what it really needs isn’t known yet. This restarts its pods.",
+          "docker": "Doubling its limit is a first step: it is killed at the limit, so what it really needs isn’t known yet. This applies at once; if the container has stopped, start it again.",
+          "host": "Doubling its limit is a first step: it is killed at the limit, so what it really needs isn’t known yet. This applies at once; if the service has stopped, start it again."
+        },
+        "note": {
+          "kubernetes": "If Helm or GitOps manages it, change the limit there, or it will be put back.",
+          "docker": "Change it in the Compose file too, or the next docker compose up puts the old limit back.",
+          "dockerAlone": "Use the new limit the next time you create the container too, or the old one comes back.",
+          "host": "If a configuration tool manages the unit, change the limit there, or it will be put back."
+        }
+      },
+      "prefetch": {
+        "title": "If it is killed again, make it take less at once",
+        "why": "With no prefetch, RabbitMQ can hand it the 1 waiting message at once when it reconnects. | With no prefetch, RabbitMQ can hand it all {n} waiting messages at once when it reconnects.",
+        "whyAny": "With no prefetch, RabbitMQ can hand it every waiting message at once when it reconnects.",
+        "head": "Is a prefetch set? 0 means no limit",
+        "note": "Run it while {name} is connected: only connected consumers are listed. The prefetch is set in its own code."
+      },
+      "end": {
+        "title": "End the idle transaction",
+        "why": "{name} is doing nothing and still holds the row. Ending its session rolls back what it hasn’t committed, and the waiting session goes on.",
+        "note": "It answers with the role you need for the next step. No row means the session is no longer idle in a transaction, and nothing was ended."
+      },
+      "timeout": {
+        "title": "Stop it coming back",
+        "why": "Commit before slow work in {name}’s code. Until then, have PostgreSQL end transactions that sit idle.",
+        "head": "For {name}’s role only",
+        "note": "Put in the role from the step above. It counts for new connections, so restart {name} afterwards."
+      },
+      "look": {
+        "title": "See what {name} is doing",
+        "why": "It isn’t known to be idle in its transaction. Ending it would roll back open work, so look first."
+      },
+      "find": {
+        "title": "Find the session that holds the lock",
+        "why": "WatchLog doesn’t know its session id. This lists the sessions others wait for.",
+        "note": "Only when its state is idle in transaction: SELECT pg_terminate_backend(pid) ends it, and rolls back what it hasn’t committed."
+      },
+      "checksTitle": "Then WatchLog checks that it worked",
+      "check": {
+        "staysUp": "{name} stays up",
+        "noOom": "for 10 minutes, with no new OOM kill",
+        "consumer": "{queue} has a consumer",
+        "consumerNow": "0 now",
+        "goesDown": "The queue goes down",
+        "readyNow": "{n} now",
+        "readyGrowing": "{n} now, growing by {perMin} a minute",
+        "goesThrough": "The waiting session goes on",
+        "waitingNow": "1 session waiting now | {n} sessions waiting now",
+        "notOpen": "No transaction of {name} stays open",
+        "openNow": "open for {held} now"
+      },
+      "before": {
+        "times": "It has fired once before. | It has fired {n} times before.",
+        "atLeast": "It has fired at least {n} times before.",
+        "neverChanged": "It cleared with no recorded change to {name}. | Each time it cleared with no recorded change to {name}.",
+        "someUnchanged": "{n} of those times it cleared with no recorded change to {name}."
+      }
+    },
+    "ending": {
+      "changed": "This changed just before it ended",
+      "more": "and 1 more change before it | and {n} more changes before it",
+      "notProof": "WatchLog saw it between the alert firing and ending. That doesn’t prove that it fixed it.",
+      "unchanged": "It cleared with no recorded change to {name}",
+      "before": "The same happened once before. | The same happened {n} times before.",
+      "beforeAtLeast": "The same happened at least {n} times before.",
+      "again": "It fired again at {time}."
     }
   },
   "logs": {
