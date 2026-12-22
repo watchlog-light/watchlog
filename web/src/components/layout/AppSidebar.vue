@@ -367,7 +367,8 @@ async function signOut() {
   <aside
     data-testid="sidebar"
     :class="[
-      'flex h-full shrink-0 flex-col border-r border-border bg-surface-1 transition-[width] duration-200',
+      'flex h-full shrink-0 flex-col bg-surface-1 transition-[width] duration-200',
+      drawer ? '' : 'rounded-frame border border-transparent light:border-border',
       drawer ? 'w-full' : collapsed ? 'w-16' : 'w-60',
     ]"
   >
@@ -377,11 +378,11 @@ async function signOut() {
       :class="
         collapsed
           ? 'flex flex-col items-center gap-2 pt-3 pb-2'
-          : 'flex h-14 items-center gap-2.5 pr-2 pl-4'
+          : 'flex h-16 items-center gap-2.5 pr-3 pl-4'
       "
     >
       <img :src="logoUrl" alt="" class="size-8 shrink-0" />
-      <span v-if="!collapsed" class="text-16 font-semibold tracking-tight text-text">
+      <span v-if="!collapsed" class="font-title text-[18px] font-semibold tracking-tight text-text">
         {{ $t('app.name') }}
       </span>
       <button
@@ -389,7 +390,7 @@ async function signOut() {
         type="button"
         data-testid="nav-close"
         :aria-label="$t('nav.close')"
-        class="ml-auto flex size-11 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text"
+        class="ml-auto flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text"
         @click="ui.navOpen = false"
       >
         <X class="size-5" aria-hidden="true" />
@@ -402,7 +403,7 @@ async function signOut() {
         :aria-label="collapsed ? $t('nav.expand') : $t('nav.collapse')"
         :title="collapsed ? $t('nav.expand') : $t('nav.collapse')"
         :class="[
-          'flex items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-2 hover:text-text',
+          'flex items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-2 hover:text-text',
           collapsed ? 'size-10' : 'ml-auto size-9',
         ]"
         @click="ui.toggleSidebar()"
@@ -469,10 +470,10 @@ async function signOut() {
               data-testid="nav-env"
               :data-ring="e.ring"
               :class="[
-                'flex items-center rounded-card transition-colors',
+                'flex items-center rounded-code transition-colors',
                 collapsed
                   ? 'h-10 justify-center hover:bg-surface-2'
-                  : 'mb-1 gap-2 border border-border bg-surface-1 p-2 hover:bg-surface-2',
+                  : 'mb-1 gap-2 bg-surface-2 p-2 hover:bg-surface-3',
               ]"
             >
               <span
@@ -542,7 +543,7 @@ async function signOut() {
               :to="addTarget"
               data-testid="nav-start-add"
               :class="[
-                'inline-flex items-center gap-1.5 self-start rounded-control bg-primary px-2.5 text-13 font-semibold whitespace-nowrap text-on-primary transition-colors hover:bg-primary-hover',
+                'inline-flex items-center gap-1.5 self-start rounded-full bg-primary px-2.5 text-13 font-semibold whitespace-nowrap text-on-primary transition-colors hover:bg-primary-hover',
                 drawer ? 'min-h-11' : 'min-h-8',
               ]"
             >
@@ -618,7 +619,7 @@ async function signOut() {
                     ? 'bg-critical/15 text-critical-text'
                     : g.count.tone === 'warn'
                       ? 'bg-warning/15 text-warning-text'
-                      : 'text-text-muted',
+                      : 'bg-cause-soft text-text-muted',
                 ]"
               >
                 <span class="sr-only">{{ $t('nav.groupCount', { n: g.count.n }, g.count.n) }}</span>
@@ -670,7 +671,7 @@ async function signOut() {
          with its menu (account, tokens, billing, docs, sign out). Community has no plan row. -->
     <div
       v-if="auth.user"
-      :class="['flex flex-col gap-2 py-3', collapsed ? 'items-center px-3' : 'px-2']"
+      :class="['flex flex-col gap-2 py-3', collapsed ? 'items-center px-3' : 'px-3']"
       data-testid="sidebar-footer"
     >
       <PlanLine v-if="auth.isCloud" :collapsed="collapsed" />

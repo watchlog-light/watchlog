@@ -94,7 +94,8 @@ const summary = computed(() =>
 
 <template>
   <header
-    class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-bg px-4 py-2 max-md:gap-x-2 md:px-6"
+    data-testid="top-bar"
+    class="top-bar flex min-h-15 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-[30px] border border-transparent bg-surface-1 py-2 pr-3 pl-6 max-lg:mx-2 max-lg:mt-2 max-lg:py-1.5 max-lg:pl-4 max-md:gap-x-2 light:border-border"
   >
     <button
       v-if="compact"
@@ -102,12 +103,14 @@ const summary = computed(() =>
       data-testid="nav-open"
       :aria-label="$t('nav.open')"
       :aria-expanded="navOpen"
-      class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text"
+      class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text"
       @click="navOpen = true"
     >
       <Menu class="size-5" aria-hidden="true" />
     </button>
-    <h1 class="min-w-0 flex-1 truncate text-16 font-semibold text-text">{{ title }}</h1>
+    <h1 class="min-w-0 flex-1 truncate text-16 font-semibold text-text lg:text-[17px]">
+      {{ title }}
+    </h1>
     <BusyNote />
 
     <button
@@ -120,8 +123,8 @@ const summary = computed(() =>
       :title="compact ? `${$t('palette.open')} (${shortcut})` : undefined"
       :class="
         compact
-          ? 'flex size-11 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text'
-          : 'flex h-8 w-56 shrink-0 items-center gap-2 rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text-subtle hover:bg-surface-2 hover:text-text max-xl:w-44'
+          ? 'flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text'
+          : 'flex h-9 w-56 shrink-0 items-center gap-2 rounded-full bg-surface-3 px-3.5 text-13 text-text-muted hover:text-text max-xl:w-44'
       "
       @click="ui.paletteOpen = true"
     >
@@ -129,7 +132,7 @@ const summary = computed(() =>
       <template v-if="!compact">
         <span class="min-w-0 flex-1 truncate text-left">{{ $t('palette.button') }}</span>
         <kbd
-          class="shrink-0 rounded-[4px] border border-border px-1 font-mono text-12 text-text-subtle"
+          class="shrink-0 rounded-[4px] border border-border-strong px-1 font-mono text-12 text-text-muted"
           aria-hidden="true"
           >{{ shortcut }}</kbd
         >
@@ -149,7 +152,7 @@ const summary = computed(() =>
       <DialogTrigger
         data-testid="filters-open"
         :aria-label="$t('topBar.filtersFor', { summary })"
-        class="flex h-11 max-w-[55%] min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text hover:bg-surface-2"
+        class="flex h-11 max-w-[55%] min-w-0 items-center gap-1.5 rounded-full bg-surface-3 px-3.5 text-13 text-text hover:bg-surface-2"
       >
         <component
           :is="clusterIcon"
@@ -170,7 +173,7 @@ const summary = computed(() =>
               {{ $t('topBar.filters') }}
             </DialogTitle>
             <DialogClose
-              class="flex size-11 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text"
+              class="flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text"
               :aria-label="$t('common.close')"
             >
               <X class="size-5" aria-hidden="true" />
@@ -200,7 +203,7 @@ const summary = computed(() =>
           </div>
           <div class="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <DialogClose
-              class="flex h-11 w-full items-center justify-center rounded-control bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
+              class="flex h-11 w-full items-center justify-center rounded-full bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
             >
               {{ $t('topBar.done') }}
             </DialogClose>
