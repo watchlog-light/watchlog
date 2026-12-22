@@ -772,8 +772,9 @@ describe('the page from the logs', () => {
       (hero.numbers as { id: string; value: number }[]).find((n) => n.id === 'p95')!.value,
     ).toBe(p95Line.at(-1)![1]);
     // One cause: the page and the upstream's drawer list the same failures, same shares. Both
-    // over the same period (two unpinned requests a moment apart see windows a moment apart).
-    const end = Math.floor(Date.now() / 1000);
+    // over the same period (two unpinned requests a moment apart see windows a moment apart). It
+    // ends a minute ago: VictoriaMetrics moves a query's last 30 s back from its own clock.
+    const end = Math.floor(Date.now() / 1000) - 60;
     const period = `from=${end - 30 * 60}&to=${end}`;
     const pinned = (await api('GET', `/applications/${id}/panels?tab=page&${period}`)).json()
       .panels as AnyPanel[];
