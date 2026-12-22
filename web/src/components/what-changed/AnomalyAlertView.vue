@@ -386,7 +386,7 @@ onMounted(() => void page.load());
 }
 .an-line {
   fill: none;
-  stroke: var(--ok);
+  stroke: var(--text-muted);
   stroke-width: 2.5;
   stroke-linejoin: round;
 }
@@ -406,7 +406,7 @@ onMounted(() => void page.load());
   width: 18px;
   height: 3px;
   border-radius: 2px;
-  background: var(--ok);
+  background: var(--text-muted);
 }
 .an-connector {
   width: 1px;

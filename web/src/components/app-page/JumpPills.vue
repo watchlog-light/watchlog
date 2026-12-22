@@ -118,7 +118,7 @@ defineExpose({ go });
   <nav
     ref="bar"
     :class="[
-      'sticky z-30 -mx-10 flex items-center gap-3 bg-page-bg px-10 py-[11px] text-14 max-md:-mx-4 max-md:px-4',
+      'sticky z-30 -mx-4 flex items-center gap-3 bg-page-bg px-4 py-[11px] text-14 md:-mx-6 md:px-6 lg:-mx-1.5 lg:px-1.5',
       stuck ? 'shadow-[0_1px_0_var(--page-hairline)]' : '',
     ]"
     :style="{ top: `${top}px` }"
@@ -135,7 +135,7 @@ defineExpose({ go });
         :class="[
           'inline-flex shrink-0 items-center rounded-full px-4 py-2 whitespace-nowrap max-lg:min-h-11',
           active === it.id
-            ? 'bg-page-cta font-semibold text-page-on-cta'
+            ? 'bg-page-text font-semibold text-page-bg'
             : 'bg-page-panel text-page-muted shadow-page-panel hover:text-page-text',
         ]"
         data-testid="jump-pill"

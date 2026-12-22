@@ -481,7 +481,7 @@ const ruleKeyId = computed(() => (props.rule?.ruleKey ?? '').replaceAll('.', '_'
           />
           <span class="flex-1" />
           <DialogClose
-            class="rounded-control p-1 text-text-muted hover:bg-surface-2 hover:text-text max-lg:-mr-2 max-lg:flex max-lg:size-11 max-lg:items-center max-lg:justify-center"
+            class="rounded-full p-1 text-text-muted hover:bg-surface-2 hover:text-text max-lg:-mr-2 max-lg:flex max-lg:size-11 max-lg:items-center max-lg:justify-center"
             :aria-label="$t('common.close')"
           >
             <X class="size-4" aria-hidden="true" />

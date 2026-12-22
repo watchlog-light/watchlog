@@ -36,7 +36,7 @@ function notNow() {
     <div class="flex flex-wrap gap-2">
       <RouterLink
         :to="{ name: 'settings', query: { tab: 'channels' } }"
-        class="inline-flex h-9 items-center rounded-control bg-primary px-4 text-13 font-medium text-on-primary hover:bg-primary-hover max-lg:h-11"
+        class="inline-flex h-9 items-center rounded-full bg-primary px-4 text-13 font-medium text-on-primary hover:bg-primary-hover max-lg:h-11"
         data-testid="no-channel-add"
       >
         {{ $t('alerts.quiet.noChannel.add') }}

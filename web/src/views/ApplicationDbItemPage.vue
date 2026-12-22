@@ -219,7 +219,7 @@ function setRange(seconds: number) {
         <div
           role="group"
           :aria-label="$t('integrations.page.range')"
-          class="flex gap-0.5 rounded-control border border-border bg-surface-1 p-0.5"
+          class="flex gap-0.5 rounded-full border border-border bg-surface-1 p-0.5"
         >
           <button
             v-for="r in ranges"
@@ -227,7 +227,7 @@ function setRange(seconds: number) {
             type="button"
             :aria-pressed="range === r.seconds"
             :class="[
-              'h-8 rounded-[6px] border px-2.5 text-12 font-medium max-lg:min-h-11 max-lg:min-w-11',
+              'h-8 rounded-full border px-2.5 text-12 font-medium max-lg:min-h-11 max-lg:min-w-11',
               range === r.seconds
                 ? 'border-border-strong bg-surface-3 text-text'
                 : 'border-transparent text-text-muted hover:text-text',

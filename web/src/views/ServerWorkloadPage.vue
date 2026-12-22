@@ -370,13 +370,13 @@ onMounted(() => {
       <div class="flex gap-2">
         <RouterLink
           :to="{ name: 'alerts', query: { tab: 'rules' } }"
-          class="inline-flex min-h-9 items-center rounded-control border border-border px-3 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
           >{{ $t('servers.workload.alertRules') }}</RouterLink
         >
         <RouterLink
           v-if="w.source === 'process' && rulesLink"
           :to="rulesLink"
-          class="inline-flex min-h-9 items-center rounded-control border border-border px-3 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-13 text-text hover:bg-surface-2 max-lg:min-h-11"
           >{{ $t('servers.workload.groupingRule') }}</RouterLink
         >
       </div>
@@ -429,12 +429,12 @@ onMounted(() => {
         <span class="ml-auto flex flex-wrap gap-2 max-md:w-full">
           <a
             href="#logs"
-            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
+            class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
             ><ScrollText class="size-3.5" aria-hidden="true" />{{ $t('servers.cause.seeLog') }}</a
           >
           <button
             type="button"
-            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
+            class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
             @click="copyCause"
           >
             <Check v-if="copied" class="size-3.5 text-ok-text" aria-hidden="true" />

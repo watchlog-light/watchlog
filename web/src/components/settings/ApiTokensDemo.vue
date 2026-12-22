@@ -77,7 +77,7 @@ const copier = useCopy();
         :href="LINKS.install"
         target="_blank"
         rel="noopener"
-        class="inline-flex h-11 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover lg:h-9"
+        class="inline-flex h-11 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover lg:h-9"
         data-testid="api-tokens-demo-install"
         >{{ $t('apiTokens.demo.install') }}</a
       >

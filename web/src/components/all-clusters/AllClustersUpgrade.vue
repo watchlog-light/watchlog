@@ -95,7 +95,7 @@ onMounted(() => {
       <template v-if="action === 'cloud'">
         <a
           href="https://cloud.watchlog.io/signup"
-          class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover"
+          class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover"
           data-testid="ac-up-cloud"
           >{{ $t('allClusters.upgrade.tryCloud') }}</a
         >
@@ -103,7 +103,7 @@ onMounted(() => {
           :href="demoUrl"
           target="_blank"
           rel="noopener"
-          class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-16 font-semibold text-text hover:bg-surface-2"
+          class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-16 font-semibold text-text hover:bg-surface-2"
           data-testid="ac-up-demo"
           >{{ $t('allClusters.upgrade.demo') }}</a
         >
@@ -119,7 +119,7 @@ onMounted(() => {
         v-else-if="action === 'checkout'"
         type="button"
         :disabled="busy"
-        class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+        class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
         data-testid="ac-up-checkout"
         @click="startCheckout"
       >
@@ -128,7 +128,7 @@ onMounted(() => {
       <RouterLink
         v-else
         :to="planPage"
-        class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover"
+        class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-16 font-semibold text-on-primary hover:bg-primary-hover"
         data-testid="ac-up-plan"
         >{{ $t('allClusters.upgrade.upgrade') }}</RouterLink
       >

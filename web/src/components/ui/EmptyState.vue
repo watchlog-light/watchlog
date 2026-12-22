@@ -17,7 +17,7 @@ defineProps<{
     class="mx-auto flex max-w-lg flex-col items-center rounded-card border border-border bg-surface-1 px-8 py-12 text-center"
   >
     <div
-      class="mb-4 flex size-12 items-center justify-center rounded-card bg-surface-2 text-text-muted"
+      class="mb-4 flex size-12 items-center justify-center rounded-code bg-surface-2 text-text-muted"
       aria-hidden="true"
     >
       <component :is="icon" class="size-6" />
@@ -28,7 +28,7 @@ defineProps<{
     <RouterLink
       v-else-if="actionLabel && actionTo"
       :to="actionTo"
-      class="mt-6 inline-flex h-9 items-center rounded-control bg-primary px-4 max-lg:h-11 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover"
+      class="mt-6 inline-flex h-9 items-center rounded-full bg-primary px-4 max-lg:h-11 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover"
     >
       {{ actionLabel }}
     </RouterLink>

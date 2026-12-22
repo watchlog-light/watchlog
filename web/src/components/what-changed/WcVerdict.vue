@@ -155,7 +155,7 @@ const goto = (i: number) => {
       >
         <button
           type="button"
-          class="inline-flex size-7 items-center justify-center rounded-[9px] border border-page-hairline text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-40 max-lg:size-11"
+          class="inline-flex size-7 items-center justify-center rounded-full border border-page-hairline text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-40 max-lg:size-11"
           :aria-label="$t('whatChanged.ep.verdict.prev')"
           :disabled="index <= 0"
           data-testid="wc-verdict-prev"
@@ -168,7 +168,7 @@ const goto = (i: number) => {
         }}</span>
         <button
           type="button"
-          class="inline-flex size-7 items-center justify-center rounded-[9px] border border-page-hairline text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-40 max-lg:size-11"
+          class="inline-flex size-7 items-center justify-center rounded-full border border-page-hairline text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-40 max-lg:size-11"
           :aria-label="$t('whatChanged.ep.verdict.next')"
           :disabled="index >= episodes.length - 1"
           data-testid="wc-verdict-next"
@@ -242,7 +242,7 @@ const goto = (i: number) => {
           <RouterLink
             v-if="link"
             :to="link"
-            class="inline-flex min-h-9.5 items-center justify-center rounded-[9px] border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
+            class="inline-flex min-h-9.5 items-center justify-center rounded-full border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
             data-testid="wc-verdict-goto"
           >
             {{ $t('whatChanged.ep.verdict.goTo', { thing: firstName }) }}

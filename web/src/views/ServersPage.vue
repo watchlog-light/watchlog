@@ -67,7 +67,7 @@ onMounted(() => {
       <RouterLink
         v-if="addTo"
         :to="addTo"
-        class="inline-flex min-h-9 items-center rounded-control bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
       >
         {{ $t('servers.addServers') }}
       </RouterLink>

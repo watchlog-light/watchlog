@@ -466,7 +466,7 @@ async function addRecorders() {
           <li
             v-for="c in credentials"
             :key="c.id"
-            class="flex items-stretch rounded-card border bg-surface-2"
+            class="flex items-stretch rounded-inner border bg-surface-2"
             :class="[
               auth.canManage && chosen.includes(c.id) ? 'border-primary' : 'border-border',
               editingId === c.id ? 'ring-1 ring-primary' : '',
@@ -532,7 +532,7 @@ async function addRecorders() {
               <span class="flex shrink-0 items-center gap-1 px-2">
                 <button
                   type="button"
-                  class="inline-flex size-9 items-center justify-center rounded-control text-text-muted hover:bg-surface-3 hover:text-text max-lg:size-11"
+                  class="inline-flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-3 hover:text-text max-lg:size-11"
                   :aria-label="$t('netAdd.cred.editOne', { name: c.name })"
                   :title="$t('netAdd.cred.edit')"
                   :data-testid="`cred-edit-${c.name}`"
@@ -542,7 +542,7 @@ async function addRecorders() {
                 </button>
                 <button
                   type="button"
-                  class="inline-flex size-9 items-center justify-center rounded-control text-text-muted hover:bg-surface-3 hover:text-critical-text max-lg:size-11"
+                  class="inline-flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-3 hover:text-critical-text max-lg:size-11"
                   :aria-label="$t('netAdd.remove.one', { name: c.name })"
                   :title="$t('common.delete')"
                   :data-testid="`cred-delete-${c.name}`"
@@ -589,7 +589,7 @@ async function addRecorders() {
         <!-- Help, folded: what it is says so (a chevron, and the protocols it is about). -->
         <details
           v-if="auth.canManage"
-          class="group rounded-card border border-border bg-surface-2"
+          class="group rounded-inner border border-border bg-surface-2"
           data-testid="setup-details"
         >
           <summary

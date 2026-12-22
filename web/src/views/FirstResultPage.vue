@@ -158,7 +158,7 @@ const alsoOutside = computed(
 const teammate = ref(false);
 const unsure = ref(false);
 const PRIMARY =
-  'inline-flex h-12 items-center justify-center gap-2 rounded-control bg-primary px-8 text-16 font-semibold text-on-primary shadow-[0_0_32px_-8px_var(--color-primary-glow)] transition-colors hover:bg-primary-hover max-sm:w-full';
+  'inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-8 text-16 font-semibold text-on-primary shadow-[0_0_32px_-8px_var(--color-primary-glow)] transition-colors hover:bg-primary-hover max-sm:w-full';
 </script>
 
 <template>
@@ -353,7 +353,7 @@ const PRIMARY =
               <p class="text-14 text-text-muted">{{ $t(`activation.result.later.${k}.body`) }}</p>
               <RouterLink
                 :to="{ name: 'welcome-install', query: { kind: k } }"
-                class="mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-bg text-14 font-semibold text-text transition-colors hover:bg-surface-2"
+                class="mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-bg text-14 font-semibold text-text transition-colors hover:bg-surface-2"
                 :data-testid="`result-show-${k}`"
               >
                 {{ $t('activation.showCommand') }}

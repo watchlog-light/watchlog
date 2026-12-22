@@ -31,7 +31,7 @@ async function signOut() {
       <ResendVerification />
       <button
         type="button"
-        class="h-9 rounded-control border border-border-strong text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
+        class="h-9 rounded-full border border-border-strong text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
         data-testid="gate-recheck"
         @click="recheck"
       >

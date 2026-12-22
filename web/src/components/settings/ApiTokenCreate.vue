@@ -131,7 +131,7 @@ async function create() {
             type="button"
             :aria-pressed="expiry === days"
             :class="[
-              'h-11 rounded-control border px-1 text-13 font-medium transition-colors',
+              'h-11 rounded-full border px-1 text-13 font-medium transition-colors',
               expiry === days
                 ? 'border-primary bg-primary-soft text-text'
                 : 'border-border-strong text-text-muted hover:bg-surface-2 hover:text-text',

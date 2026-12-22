@@ -260,7 +260,7 @@ function placeTip(e: Event, id: string) {
         <div class="flex flex-wrap gap-3">
           <button
             type="button"
-            class="inline-flex min-h-11 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
+            class="inline-flex min-h-11 items-center rounded-full bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
             data-testid="ac-fix-open"
             @click="openProblem(first)"
           >
@@ -269,7 +269,7 @@ function placeTip(e: Event, id: string) {
           <RouterLink
             v-if="first.subject"
             :to="subjectLink(first.subject)"
-            class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
+            class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
             data-testid="ac-fix-go"
             >{{ $t('allClusters.board.fix.go', { name: first.subject.name }) }}</RouterLink
           >
@@ -576,7 +576,7 @@ function placeTip(e: Event, id: string) {
                     :id="tipId(c.id, r.key, item.subject.name)"
                     role="tooltip"
                     :class="[
-                      'pointer-events-none absolute bottom-full z-20 mb-1.5 hidden w-max max-w-[min(360px,80vw)] truncate rounded-[6px] border border-border bg-surface-3 px-2.5 py-1.5 text-13 text-text shadow-lg group-focus-within:block group-hover:block',
+                      'pointer-events-none absolute bottom-full z-20 mb-1.5 hidden w-max max-w-[min(360px,80vw)] truncate rounded-control border border-border bg-surface-3 px-2.5 py-1.5 text-13 text-text shadow-lg group-focus-within:block group-hover:block',
                       tipEnd[tipId(c.id, r.key, item.subject.name)] ? 'right-0' : 'left-0',
                     ]"
                     data-testid="ac-tip"

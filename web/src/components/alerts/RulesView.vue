@@ -82,7 +82,7 @@ async function toggle(rule: AlertRule) {
         <span
           v-for="id in defaultIds"
           :key="id"
-          class="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface-3 px-2 py-0.5 text-12 text-text"
+          class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-2 py-0.5 text-12 text-text"
           data-testid="default-channel"
         >
           <component

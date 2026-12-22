@@ -156,7 +156,7 @@ function added(d: { id: string; name: string }) {
         <RouterLink
           v-if="auth.canManage || auth.demoMode"
           :to="{ name: 'your-metrics-add', query: { cluster: data.cluster.id } }"
-          class="inline-flex h-9 items-center gap-1.5 rounded-control bg-primary px-3.5 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover max-lg:h-11"
+          class="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover max-lg:h-11"
           data-testid="own-add"
         >
           <Plus class="size-4" aria-hidden="true" />

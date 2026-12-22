@@ -144,7 +144,7 @@ onMounted(() => {
       <span class="min-w-0 flex-1">{{ $t('whatChanged.errors.load') }}</span>
       <button
         type="button"
-        class="inline-flex h-8 items-center rounded-control border border-border-strong px-3 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
+        class="inline-flex h-8 items-center rounded-full border border-border-strong px-3 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
         @click="page.load"
       >
         {{ $t('common.retry') }}

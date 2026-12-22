@@ -47,7 +47,7 @@ const next = computed(() => (auth.user ? { path: '/' } : { name: 'login' }));
       <CircleCheck class="size-8 self-center text-ok-text" aria-hidden="true" />
       <RouterLink
         :to="next"
-        class="flex h-11 items-center justify-center rounded-control bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
+        class="flex h-11 items-center justify-center rounded-full bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
         >{{ auth.user ? $t('cloud.verify.continue') : $t('cloud.signup.signIn') }}</RouterLink
       >
     </div>

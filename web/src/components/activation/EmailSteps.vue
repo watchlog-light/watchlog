@@ -129,7 +129,7 @@ async function remindMe() {
           v-for="k in ['kubernetes', 'server'] as const"
           :key="k"
           :class="[
-            'flex min-h-11 cursor-pointer items-center justify-center rounded-control border px-3 text-center text-13 font-medium has-focus-visible:outline-2 has-focus-visible:outline-primary',
+            'flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-center text-13 font-medium has-focus-visible:outline-2 has-focus-visible:outline-primary',
             kind === k
               ? 'border-primary-border bg-primary-soft text-text'
               : 'border-border text-text-muted hover:bg-surface-2',

@@ -192,7 +192,7 @@ function nodeLink(n: NonNullable<DeviceDetail['endpoints'][number]['node']>): Ro
           params: { id: port.neighbour.deviceId },
           query: { port: port.neighbour.port },
         }"
-        class="flex items-center gap-2 rounded-control border border-border bg-surface-1 px-3 py-2 text-13 hover:bg-surface-3 max-lg:min-h-11"
+        class="flex items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-2 text-13 hover:bg-surface-3 max-lg:min-h-11"
         data-testid="port-neighbour"
       >
         <span class="font-mono">{{ port.name }}</span>

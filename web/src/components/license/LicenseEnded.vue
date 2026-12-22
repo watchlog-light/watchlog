@@ -33,7 +33,7 @@ const _feature = computed(() => props.feature);
     <RouterLink
       v-if="owner"
       :to="{ name: 'settings', query: { tab: 'license' } }"
-      class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+      class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
       data-testid="license-ended-renew"
     >
       {{ $t('license.ended.renew') }}

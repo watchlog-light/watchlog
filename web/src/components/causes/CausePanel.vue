@@ -202,8 +202,11 @@ onMounted(() => {
   poll.start();
 });
 
-const BUTTON =
-  'inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11';
+const PILL =
+  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-13 font-medium max-lg:min-h-11';
+const BUTTON = `${PILL} bg-surface-3 text-text hover:bg-border-strong/70`;
+// The view's one main button, in green (ADR-327).
+const ASK = `${PILL} bg-primary text-on-primary hover:bg-primary-hover`;
 </script>
 
 <template>
@@ -250,7 +253,7 @@ const BUTTON =
         </button>
         <button
           type="button"
-          :class="BUTTON"
+          :class="ASK"
           :aria-expanded="askOpen ? 'true' : 'false'"
           :aria-controls="askId"
           data-testid="cause-ask"
@@ -307,7 +310,7 @@ const BUTTON =
       <span class="min-w-0 flex-1">{{ $t('causes.panel.error') }}</span>
       <button
         type="button"
-        class="inline-flex h-8 items-center rounded-control border border-border-strong px-3 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
+        class="inline-flex h-8 items-center rounded-full border border-border-strong px-3 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
         data-testid="cause-retry"
         @click="page.load"
       >
@@ -325,7 +328,7 @@ const BUTTON =
       >
         <div
           v-if="a.flowsOff?.length"
-          class="flex items-start gap-2.5 rounded-card border border-warning/40 bg-warning/5 px-3.5 py-3 text-13 text-text"
+          class="flex items-start gap-2.5 rounded-inner border border-warning/40 bg-warning/5 px-3.5 py-3 text-13 text-text"
           role="note"
           data-testid="cause-flows-off"
         >
@@ -343,10 +346,10 @@ const BUTTON =
         <!-- The sentence is the headline. -->
         <p
           :class="[
-            'font-bold text-pretty',
+            'font-title font-semibold text-pretty',
             compact
               ? 'text-16 leading-snug font-semibold'
-              : 'max-w-[55rem] text-20 leading-[1.18] tracking-tight @xl:text-24 @3xl:text-32',
+              : 'max-w-[55rem] text-20 leading-[1.18] tracking-[-0.025em] @xl:text-24 @3xl:text-32',
             state === 'was' ? 'text-text-muted' : 'text-text',
           ]"
           data-testid="cause-headline"

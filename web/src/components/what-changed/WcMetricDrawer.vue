@@ -130,7 +130,7 @@ const ALIGN = { start: '', center: '-translate-x-1/2', end: '-translate-x-full' 
             >
           </div>
           <DialogClose
-            class="grid size-8 flex-none place-items-center rounded-control border border-page-hairline text-page-text hover:bg-page-secondary max-md:size-11"
+            class="grid size-8 flex-none place-items-center rounded-full border border-page-hairline text-page-text hover:bg-page-secondary max-md:size-11"
             :aria-label="$t('common.close')"
             data-testid="wc-metric-close"
           >
@@ -353,14 +353,14 @@ const ALIGN = { start: '', center: '-translate-x-1/2', end: '-translate-x-full' 
           <RouterLink
             v-if="goTo"
             :to="goTo"
-            class="inline-flex min-h-11 items-center justify-center rounded-control bg-page-cta px-4.5 text-14 font-semibold text-page-on-cta hover:opacity-90"
+            class="inline-flex min-h-11 items-center justify-center rounded-full bg-page-cta px-4.5 text-14 font-semibold text-page-on-cta hover:opacity-90"
             data-testid="wc-metric-goto"
             >{{ $t('whatChanged.opened.goTo', { thing: nameOf(m.object) }) }}</RouterLink
           >
           <RouterLink
             v-if="alertLink"
             :to="alertLink"
-            class="inline-flex min-h-11 items-center justify-center rounded-control border border-page-hairline px-4 text-14 font-medium text-page-text hover:bg-page-secondary"
+            class="inline-flex min-h-11 items-center justify-center rounded-full border border-page-hairline px-4 text-14 font-medium text-page-text hover:bg-page-secondary"
             data-testid="wc-metric-open-alert"
             >{{ $t('whatChanged.opened.openAlert') }}</RouterLink
           >

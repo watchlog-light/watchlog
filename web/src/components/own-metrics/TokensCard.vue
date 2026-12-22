@@ -69,7 +69,7 @@ async function revoke() {
 
     <div
       v-if="made && !listOnly"
-      class="mt-3 rounded-card border border-warning/40 bg-warning/10 px-4 py-3"
+      class="mt-3 rounded-inner border border-warning/40 bg-warning/10 px-4 py-3"
       role="status"
       data-testid="own-token-made"
     >

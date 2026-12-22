@@ -62,7 +62,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,460px),1fr))] gap
       <p class="mt-1 text-14 text-text-muted">{{ $t('netStorage.empty.body') }}</p>
       <RouterLink
         :to="{ name: 'network-add' }"
-        class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover max-md:h-11"
+        class="mt-4 inline-flex h-10 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover max-md:h-11"
         >{{ $t('net.addDevices') }}</RouterLink
       >
     </section>

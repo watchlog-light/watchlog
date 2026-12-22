@@ -114,7 +114,7 @@ const reason = (a: Application) =>
     : reasonText(a, (iso) => formatDateTime(iso));
 const REASON_STYLE: Record<Application['health'], string> = {
   ok: 'text-page-muted',
-  warning: 'text-page-amber',
+  warning: 'text-page-amber-text',
   critical: 'text-page-red-text',
   unknown: 'text-page-muted',
 };
@@ -269,7 +269,7 @@ async function started() {
                       nowOf(a)!.severity === 'critical'
                         ? 'text-page-red-text'
                         : nowOf(a)!.severity === 'warning'
-                          ? 'text-page-amber'
+                          ? 'text-page-amber-text'
                           : 'text-page-text',
                     ]"
                     data-testid="right-now"

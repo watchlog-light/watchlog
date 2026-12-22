@@ -172,7 +172,7 @@ const TONE = {
         <button
           v-if="canSilence && firingNow && q.expectable"
           type="button"
-          class="inline-flex h-7 items-center rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 text-text hover:bg-surface-3 max-lg:h-11 max-lg:px-3.5 max-lg:text-13"
+          class="inline-flex h-7 items-center rounded-full border border-border-strong bg-surface-2 px-2.5 text-12 text-text hover:bg-surface-3 max-lg:h-11 max-lg:px-3.5 max-lg:text-13"
           data-testid="mark-expected"
           @click="emit('expected', q)"
         >

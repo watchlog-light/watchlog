@@ -20,7 +20,7 @@ const auth = useAuthStore();
 const claude = computed(() => addToClaude(props.url, auth.isCloud));
 const chatgpt = computed(() => connectToChatGpt(props.url, auth.isCloud));
 const BUTTON =
-  'inline-flex h-9 min-w-0 items-center justify-center gap-2 rounded-control border border-border-strong bg-transparent px-4 text-14 font-semibold whitespace-nowrap text-text transition-colors hover:bg-surface-2 max-lg:h-11';
+  'inline-flex h-9 min-w-0 items-center justify-center gap-2 rounded-full border border-border-strong bg-transparent px-4 text-14 font-semibold whitespace-nowrap text-text transition-colors hover:bg-surface-2 max-lg:h-11';
 </script>
 
 <template>
@@ -33,7 +33,7 @@ const BUTTON =
   >
     <div class="flex items-start gap-3">
       <span
-        class="flex size-10 shrink-0 items-center justify-center rounded-card border border-border bg-surface-2 text-text-muted"
+        class="flex size-10 shrink-0 items-center justify-center rounded-code border border-border bg-surface-2 text-text-muted"
         aria-hidden="true"
       >
         <Plug class="size-4.5" />

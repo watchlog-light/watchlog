@@ -32,7 +32,7 @@ const line = computed(() =>
     <span class="flex-1 text-13 text-text">{{ line }}</span>
     <button
       type="button"
-      class="rounded-control border border-border px-3 py-1.5 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
+      class="rounded-full border border-border px-3 py-1.5 text-13 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
       data-testid="agent-banner-update"
       @click="open = true"
     >

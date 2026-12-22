@@ -207,7 +207,7 @@ async function submit() {
           </p>
           <RouterLink
             :to="signInTo"
-            class="inline-flex h-11 items-center justify-center rounded-control border border-border-strong text-14 font-semibold text-text hover:bg-surface-2"
+            class="inline-flex h-11 items-center justify-center rounded-full border border-border-strong text-14 font-semibold text-text hover:bg-surface-2"
             >{{ $t('cloud.signup.signIn') }}</RouterLink
           >
         </template>
@@ -232,7 +232,7 @@ async function submit() {
           </p>
           <a
             :href="LINKS.waitlist"
-            class="inline-flex h-11 items-center justify-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+            class="inline-flex h-11 items-center justify-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
             data-testid="signup-waitlist"
             >{{ $t('cloud.signup.waves.join') }}</a
           >

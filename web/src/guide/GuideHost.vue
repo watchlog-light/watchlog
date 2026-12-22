@@ -273,7 +273,7 @@ onBeforeUnmount(() => ro?.disconnect());
         <button
           v-if="!wide"
           type="button"
-          class="flex size-11 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text"
+          class="flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text"
           :aria-label="open ? $t('guide.panel.collapse') : $t('guide.panel.expand')"
           :aria-expanded="open"
           data-testid="guide-fold"
@@ -367,7 +367,7 @@ onBeforeUnmount(() => ro?.disconnect());
         <button
           v-if="step > 1"
           type="button"
-          class="inline-flex min-h-11 flex-none items-center justify-center rounded-control border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2 lg:min-h-10"
+          class="inline-flex min-h-11 flex-none items-center justify-center rounded-full border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2 lg:min-h-10"
           data-testid="guide-back"
           @click="back"
         >
@@ -375,7 +375,7 @@ onBeforeUnmount(() => ro?.disconnect());
         </button>
         <button
           type="button"
-          class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover lg:min-h-10"
+          class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover lg:min-h-10"
           data-testid="guide-next"
           @click="next"
         >

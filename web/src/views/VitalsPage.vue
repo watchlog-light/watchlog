@@ -385,7 +385,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           v-if="shown === 'list'"
           role="group"
           :aria-label="$t('allClusters.timeRange')"
-          class="flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13"
+          class="flex gap-0.5 rounded-full border border-border bg-surface-1 p-0.5 text-13"
           data-testid="ac-range"
         >
           <button
@@ -395,7 +395,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
             :aria-pressed="range === r.seconds"
             :disabled="locked"
             :class="[
-              'min-h-9 min-w-11 rounded-[6px] px-3 max-lg:min-h-11',
+              'min-h-9 min-w-11 rounded-full px-3 max-lg:min-h-11',
               range === r.seconds ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
             ]"
             @click="setRange(r.seconds)"
@@ -408,7 +408,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           role="group"
           :aria-label="$t('vitals.show.label')"
           :class="[
-            'flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13',
+            'flex gap-0.5 rounded-full border border-border bg-surface-1 p-0.5 text-13',
             pill && !full && 'invisible',
           ]"
           :inert="(pill && !full) || undefined"
@@ -434,7 +434,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
           role="group"
           :aria-label="$t('vitals.view.label')"
           :class="[
-            'flex gap-0.5 rounded-[8px] border border-border bg-surface-1 p-0.5 text-13',
+            'flex gap-0.5 rounded-full border border-border bg-surface-1 p-0.5 text-13',
             pill && !full && 'invisible',
           ]"
           :inert="(pill && !full) || undefined"
@@ -533,7 +533,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                 role="group"
                 :aria-label="$t('vitals.show.label')"
                 :class="[
-                  'flex gap-0.5 rounded-[10px] border border-border bg-surface-2 p-1 text-13 shadow-md',
+                  'flex gap-0.5 rounded-full border border-border bg-surface-2 p-1 text-13 shadow-md',
                   pill && 'invisible',
                 ]"
                 :inert="pill ? true : undefined"
@@ -588,7 +588,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                   <button
                     v-if="!locked && storyId(problem)"
                     type="button"
-                    class="inline-flex min-h-9 items-center gap-2 rounded-control border border-border-strong bg-surface-2 px-3.5 text-14 font-medium text-text hover:border-text-subtle max-lg:min-h-11"
+                    class="inline-flex min-h-9 items-center gap-2 rounded-full border border-border-strong bg-surface-2 px-3.5 text-14 font-medium text-text hover:border-text-subtle max-lg:min-h-11"
                     :aria-busy="!!story.loading.value || undefined"
                     :disabled="!!story.loading.value"
                     data-testid="vitals-card-spread"
@@ -599,7 +599,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
                   <button
                     v-if="s.problems.length > 1"
                     type="button"
-                    class="inline-flex min-h-9 items-center gap-2 rounded-control border border-border px-4 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
+                    class="inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-4 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
                     data-testid="vitals-card-next"
                     @click="nextProblem"
                   >
@@ -638,7 +638,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               :to="
                 auth.isCloud ? { path: '/onboarding', query: { kind: 'kubernetes' } } : '/settings'
               "
-              class="inline-flex min-h-11 items-center gap-2 rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
+              class="inline-flex min-h-11 items-center gap-2 rounded-full bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
               data-testid="vitals-empty-add"
             >
               <Plus class="size-4" aria-hidden="true" />{{ $t('nav.addCluster') }}

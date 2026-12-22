@@ -128,7 +128,7 @@ const AGENTS = [
           <div class="mt-auto flex flex-col items-center gap-3">
             <RouterLink
               :to="{ name: 'welcome-install', query: { kind: a.kind } }"
-              class="inline-flex h-11 w-full items-center justify-center rounded-control border border-border-strong bg-bg text-14 font-semibold text-text transition-colors hover:bg-surface-2"
+              class="inline-flex h-11 w-full items-center justify-center rounded-full border border-border-strong bg-bg text-14 font-semibold text-text transition-colors hover:bg-surface-2"
               :data-testid="`show-${a.kind}`"
               @click="pick(a.pick)"
             >

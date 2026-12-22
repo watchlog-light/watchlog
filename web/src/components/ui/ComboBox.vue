@@ -139,11 +139,15 @@ const anchor = computed(() =>
         props.disabled ? 'cursor-not-allowed opacity-60' : '',
       ]
     : [
-        'flex w-full min-w-0 items-center gap-1.5 rounded-control border px-2.5 text-text',
+        'flex w-full min-w-0 items-center gap-1.5 border text-text',
+        // A filter in a bar is a pill, a form's field isn't (ADR-327).
+        props.variant === 'toolbar' && !isMulti.value
+          ? 'rounded-full px-3.5'
+          : 'rounded-control px-2.5',
         isMulti.value ? 'flex-wrap py-0.5' : '',
         'focus-within:border-border-strong',
         props.variant === 'toolbar'
-          ? 'min-h-8 bg-surface-1 text-13 hover:bg-surface-2'
+          ? 'min-h-9 bg-surface-2 text-13 hover:bg-surface-3'
           : 'min-h-9 bg-surface-3 text-14',
         // Touch: 48 px, so the search field inside is a 44 px target.
         'max-lg:min-h-12',
@@ -254,7 +258,7 @@ const anchor = computed(() =>
         :class="
           narrow
             ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-card border-t border-border-strong bg-surface-2 shadow-menu'
-            : 'z-50 max-h-80 w-[var(--reka-combobox-trigger-width)] min-w-48 overflow-hidden rounded-card border border-border bg-surface-2 shadow-menu'
+            : 'z-50 max-h-80 w-[var(--reka-combobox-trigger-width)] min-w-48 overflow-hidden rounded-inner border border-border bg-surface-2 shadow-menu'
         "
         data-testid="combobox-content"
       >
@@ -264,7 +268,7 @@ const anchor = computed(() =>
             <button
               v-if="clearable && hasValue"
               type="button"
-              class="h-11 rounded-control px-3 text-14 text-text-muted hover:bg-surface-3 hover:text-text"
+              class="h-11 rounded-full px-3 text-14 text-text-muted hover:bg-surface-3 hover:text-text"
               data-testid="combobox-clear"
               @click="clear"
             >
@@ -272,7 +276,7 @@ const anchor = computed(() =>
             </button>
             <button
               type="button"
-              class="flex size-11 items-center justify-center rounded-control text-text-muted hover:bg-surface-3 hover:text-text"
+              class="flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-3 hover:text-text"
               :aria-label="$t('common.close')"
               @click="open = false"
             >

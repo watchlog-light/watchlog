@@ -150,7 +150,7 @@ function apply() {
             role="radio"
             :aria-checked="draft.shape === s"
             :class="[
-              'h-9 rounded-control border text-13 transition-colors max-lg:h-11',
+              'h-9 rounded-full border text-13 transition-colors max-lg:h-11',
               draft.shape === s
                 ? 'border-primary bg-primary/10 text-text'
                 : 'border-border text-text-muted hover:text-text',
@@ -189,7 +189,7 @@ function apply() {
             role="radio"
             :aria-checked="draft.w === s.w"
             :class="[
-              'h-9 rounded-control border px-3 text-13 transition-colors max-lg:h-11',
+              'h-9 rounded-full border px-3 text-13 transition-colors max-lg:h-11',
               draft.w === s.w
                 ? 'border-primary bg-primary/10 text-text'
                 : 'border-border text-text-muted hover:text-text',

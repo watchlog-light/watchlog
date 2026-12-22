@@ -554,7 +554,7 @@ function submit() {
             }}</span>
             <span
               v-if="k === 'website'"
-              class="self-start rounded-control bg-ok/15 px-2 py-0.5 text-12 font-semibold text-ok-text"
+              class="self-start rounded-full bg-ok/15 px-2 py-0.5 text-12 font-semibold text-ok-text"
               >{{ $t('onboarding.choose.website.ready') }}</span
             >
             <span class="font-mono text-13 text-text-muted">{{
@@ -763,7 +763,7 @@ function submit() {
               :tabindex="method === m ? 0 : -1"
               :data-testid="`tab-${m}`"
               :class="[
-                'min-h-11 rounded-control px-4 text-14 transition-colors lg:min-h-9',
+                'min-h-11 rounded-full px-4 text-14 transition-colors lg:min-h-9',
                 method === m
                   ? 'bg-surface-3 font-semibold text-text'
                   : 'text-text-muted hover:bg-surface-2 hover:text-text',
@@ -848,7 +848,7 @@ function submit() {
               :aria-pressed="channel === c"
               :data-testid="`channel-${c}`"
               :class="[
-                'flex min-h-11 flex-col gap-1.5 rounded-card border bg-surface-2 p-4 text-left transition-colors hover:bg-surface-3',
+                'flex min-h-11 flex-col gap-1.5 rounded-inner border bg-surface-2 p-4 text-left transition-colors hover:bg-surface-3',
                 channel === c ? 'border-primary' : 'border-border',
               ]"
               @click="channel = channel === c ? null : c"

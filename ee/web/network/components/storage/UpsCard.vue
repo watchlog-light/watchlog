@@ -131,7 +131,7 @@ function saved() {
         <button
           v-if="auth.canManage && !editing"
           type="button"
-          class="inline-flex h-8 items-center rounded-control px-2 text-13 font-semibold text-link hover:bg-surface-2 max-md:h-11 max-md:min-w-11"
+          class="inline-flex h-8 items-center rounded-full px-2 text-13 font-semibold text-link hover:bg-surface-2 max-md:h-11 max-md:min-w-11"
           data-testid="ups-feeds-edit"
           @click="editing = true"
         >

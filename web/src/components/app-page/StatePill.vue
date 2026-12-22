@@ -13,7 +13,7 @@ defineProps<{ severity?: Sev | null }>();
       severity === 'critical'
         ? 'bg-page-red-soft text-page-red-text'
         : severity === 'warning'
-          ? 'bg-page-amber-soft text-page-amber'
+          ? 'bg-page-amber-soft text-page-amber-text'
           : 'bg-page-pill text-page-muted',
     ]"
     ><slot

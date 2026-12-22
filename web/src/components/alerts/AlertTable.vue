@@ -60,7 +60,7 @@ const narrow = useNarrow();
       <button
         v-if="canSilence && !history && !a.silenced"
         type="button"
-        class="h-11 self-start rounded-control border border-border-strong px-3.5 text-13 font-medium text-text hover:bg-surface-2"
+        class="h-11 self-start rounded-full border border-border-strong px-3.5 text-13 font-medium text-text hover:bg-surface-2"
         data-testid="silence-alert"
         @click="$emit('silence', a)"
       >

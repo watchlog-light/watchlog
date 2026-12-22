@@ -385,7 +385,7 @@ const link =
           </BaseButton>
           <RouterLink
             :to="notStopTo"
-            class="inline-flex min-h-10 items-center rounded-control border border-border px-4 text-14 font-semibold hover:bg-surface-2"
+            class="inline-flex min-h-10 items-center rounded-full border border-border px-4 text-14 font-semibold hover:bg-surface-2"
             >{{ $t('claim.stop.back') }}</RouterLink
           >
         </div>
@@ -434,7 +434,7 @@ const link =
               <div
                 role="tablist"
                 :aria-label="$t('claim.tabs.label')"
-                class="flex gap-0.5 rounded-control bg-surface-2 p-0.5"
+                class="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
               >
                 <button
                   v-for="tb in TABS"
@@ -446,7 +446,7 @@ const link =
                   aria-controls="claim-panel"
                   :tabindex="tab === tb ? 0 : -1"
                   :class="[
-                    'flex min-h-11 flex-1 items-center justify-center rounded-control px-2 text-14 font-medium',
+                    'flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-14 font-medium',
                     tab === tb ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
                   ]"
                   :data-testid="`claim-tab-${tb}`"
@@ -602,13 +602,13 @@ const link =
               <div class="flex flex-wrap gap-3">
                 <RouterLink
                   :to="signupTo"
-                  class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+                  class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
                   data-testid="claim-signup"
                   >{{ $t('claim.account.signup') }}</RouterLink
                 >
                 <RouterLink
                   :to="signinTo"
-                  class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-14 font-semibold hover:bg-surface-2"
+                  class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-14 font-semibold hover:bg-surface-2"
                   data-testid="claim-signin"
                   >{{ $t('claim.account.signin') }}</RouterLink
                 >
@@ -661,7 +661,7 @@ const link =
               <div class="flex flex-wrap gap-3">
                 <RouterLink
                   :to="{ name: 'uptime-status-page', query: { scope: 'all' } }"
-                  class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+                  class="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
                   >{{ $t('claim.done.openPage') }}</RouterLink
                 >
                 <RouterLink
@@ -670,7 +670,7 @@ const link =
                     params: { id: done.monitorId },
                     query: { scope: 'all' },
                   }"
-                  class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-14 font-semibold hover:bg-surface-2"
+                  class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-14 font-semibold hover:bg-surface-2"
                   >{{ $t('claim.done.openMonitor') }}</RouterLink
                 >
               </div>

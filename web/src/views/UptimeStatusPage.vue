@@ -226,7 +226,7 @@ async function removeLogo() {
 const input =
   'h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface-1 px-3 text-14 text-text placeholder:text-text-subtle focus:border-primary focus:outline-none disabled:opacity-60';
 const iconButton =
-  'inline-flex size-11 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40 lg:size-9';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40 lg:size-9';
 </script>
 
 <template>
@@ -260,7 +260,7 @@ const iconButton =
           :href="settings.url"
           target="_blank"
           rel="noopener"
-          class="inline-flex min-h-11 items-center gap-2 rounded-control border border-border-strong px-4 text-14 font-medium text-text hover:bg-surface-2 lg:min-h-10"
+          class="inline-flex min-h-11 items-center gap-2 rounded-full border border-border-strong px-4 text-14 font-medium text-text hover:bg-surface-2 lg:min-h-10"
           data-testid="status-page-open"
         >
           {{ $t('uptime.statusPage.open') }}<ExternalLink class="size-4" aria-hidden="true" />
@@ -361,7 +361,7 @@ const iconButton =
             </p>
             <ul
               v-else
-              class="flex flex-col divide-y divide-border rounded-card border border-border"
+              class="flex flex-col divide-y divide-border rounded-inner border border-border"
             >
               <li
                 v-for="(r, i) in rows"

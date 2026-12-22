@@ -126,7 +126,7 @@ onMounted(load);
           <div v-if="canManage" class="flex gap-1">
             <button
               type="button"
-              class="rounded-control p-2 text-text-muted hover:bg-surface-3 hover:text-text"
+              class="rounded-full p-2 text-text-muted hover:bg-surface-3 hover:text-text"
               :aria-label="$t('servers.rules.up')"
               @click="move(i, -1)"
             >
@@ -134,7 +134,7 @@ onMounted(load);
             </button>
             <button
               type="button"
-              class="rounded-control p-2 text-text-muted hover:bg-surface-3 hover:text-text"
+              class="rounded-full p-2 text-text-muted hover:bg-surface-3 hover:text-text"
               :aria-label="$t('servers.rules.down')"
               @click="move(i, 1)"
             >
@@ -142,7 +142,7 @@ onMounted(load);
             </button>
             <button
               type="button"
-              class="rounded-control p-2 text-text-muted hover:bg-surface-3 hover:text-critical-text"
+              class="rounded-full p-2 text-text-muted hover:bg-surface-3 hover:text-critical-text"
               :aria-label="$t('servers.rules.remove')"
               @click="remove(i)"
             >

@@ -143,14 +143,14 @@ onMounted(load);
           >
           <RouterLink
             :to="{ name: 'settings', query: { tab: 'tokens' } }"
-            class="inline-flex min-h-11 items-center justify-center rounded-control bg-page-cta px-4 text-14 font-semibold text-page-on-cta hover:opacity-90"
+            class="inline-flex min-h-11 items-center justify-center rounded-full bg-page-cta px-4 text-14 font-semibold text-page-on-cta hover:opacity-90"
             >{{ $t('oauth.problem.limit.action') }}</RouterLink
           >
         </div>
         <RouterLink
           v-else
           to="/"
-          class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-control border border-border-strong text-14 font-medium text-text hover:bg-surface-2"
+          class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border-strong text-14 font-medium text-text hover:bg-surface-2"
           >{{ $t('oauth.problem.home') }}</RouterLink
         >
       </section>
@@ -173,7 +173,7 @@ onMounted(load);
       >
         <div class="flex items-center gap-3">
           <span
-            class="flex size-11 shrink-0 items-center justify-center rounded-card border border-border bg-surface-2 text-16 font-semibold text-text"
+            class="flex size-11 shrink-0 items-center justify-center rounded-code border border-border bg-surface-2 text-16 font-semibold text-text"
             aria-hidden="true"
             >{{ monogram(name) }}</span
           >
@@ -274,7 +274,7 @@ onMounted(load);
           >
           <button
             type="button"
-            class="inline-flex min-h-11 items-center justify-center rounded-control bg-page-cta px-4 text-14 font-semibold text-page-on-cta hover:opacity-90 disabled:opacity-60"
+            class="inline-flex min-h-11 items-center justify-center rounded-full bg-page-cta px-4 text-14 font-semibold text-page-on-cta hover:opacity-90 disabled:opacity-60"
             :disabled="busy !== null"
             :aria-busy="busy === 'allow'"
             data-testid="oauth-allow"

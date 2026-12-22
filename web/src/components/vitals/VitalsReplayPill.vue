@@ -41,7 +41,7 @@ defineEmits<{ back: [] }>();
     </span>
     <button
       type="button"
-      class="inline-flex min-h-9 shrink-0 items-center rounded-[7px] border border-border-strong bg-surface-2 px-3 text-13 font-medium text-text hover:border-text-subtle max-lg:min-h-11"
+      class="inline-flex min-h-9 shrink-0 items-center rounded-full border border-border-strong bg-surface-2 px-3 text-13 font-medium text-text hover:border-text-subtle max-lg:min-h-11"
       data-testid="vitals-replay-back"
       @click="$emit('back')"
     >

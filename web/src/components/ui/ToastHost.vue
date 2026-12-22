@@ -33,7 +33,7 @@ const { toasts } = storeToRefs(store);
       <button
         v-if="toast.action"
         type="button"
-        class="-my-1 inline-flex h-7 shrink-0 items-center rounded-control px-2 text-13 font-semibold text-text underline decoration-border-strong underline-offset-4 hover:bg-surface-3 max-lg:-my-2.5 max-lg:h-11"
+        class="-my-1 inline-flex h-7 shrink-0 items-center rounded-full px-2 text-13 font-semibold text-text underline decoration-border-strong underline-offset-4 hover:bg-surface-3 max-lg:-my-2.5 max-lg:h-11"
         data-testid="toast-action"
         @click="store.act(toast.id)"
       >
@@ -41,7 +41,7 @@ const { toasts } = storeToRefs(store);
       </button>
       <button
         type="button"
-        class="-my-1 inline-flex size-7 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-3 hover:text-text max-lg:-my-2.5 max-lg:size-11"
+        class="-my-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-3 hover:text-text max-lg:-my-2.5 max-lg:size-11"
         :aria-label="$t('common.close')"
         @click="store.dismiss(toast.id)"
       >

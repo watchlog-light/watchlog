@@ -128,7 +128,7 @@ watch(
     <div class="flex flex-wrap gap-2 border-t border-page-hairline px-5 py-3.5">
       <button
         type="button"
-        class="inline-flex min-h-9 items-center justify-center rounded-[9px] border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center justify-center rounded-full border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
         :aria-expanded="evidence"
         data-testid="wc-why-evidence"
         @click="evidence = !evidence"
@@ -137,7 +137,7 @@ watch(
       </button>
       <button
         type="button"
-        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[9px] border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
         data-testid="wc-why-copy"
         @click="copyText"
       >
@@ -150,7 +150,7 @@ watch(
       </button>
       <button
         type="button"
-        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[9px] border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-page-hairline px-3.5 text-13 font-medium text-page-text hover:bg-page-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-page-text max-lg:min-h-11"
         :aria-expanded="ask"
         data-testid="wc-why-ask"
         @click="ask = !ask"

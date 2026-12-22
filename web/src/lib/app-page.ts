@@ -20,7 +20,11 @@ export const TONE: Record<Tone, string> = {
 
 /** A number's or a word's colour by severity (critical red, warning amber). */
 export function sevText(s: Sev | undefined | null, quiet = 'var(--page-text)'): string {
-  return s === 'critical' ? 'var(--page-red-text)' : s === 'warning' ? 'var(--page-amber)' : quiet;
+  return s === 'critical'
+    ? 'var(--page-red-text)'
+    : s === 'warning'
+      ? 'var(--page-amber-text)'
+      : quiet;
 }
 
 const clockFmt = new Intl.DateTimeFormat(undefined, {

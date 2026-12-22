@@ -67,7 +67,7 @@ const timeOf = (i: number) => {
       </button>
       <button
         type="button"
-        class="grid size-9 shrink-0 place-items-center rounded-[8px] border border-border bg-surface-2 text-text hover:border-text-subtle disabled:opacity-40 max-lg:size-11"
+        class="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-surface-2 text-text hover:border-text-subtle disabled:opacity-40 max-lg:size-11"
         :aria-label="$t('vitals.story.box.prev')"
         :disabled="step === 0"
         data-testid="vitals-story-prev"
@@ -77,7 +77,7 @@ const timeOf = (i: number) => {
       </button>
       <button
         type="button"
-        class="grid size-9 shrink-0 place-items-center rounded-[8px] border border-border bg-surface-2 text-text hover:border-text-subtle disabled:opacity-40 max-lg:size-11"
+        class="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-surface-2 text-text hover:border-text-subtle disabled:opacity-40 max-lg:size-11"
         :aria-label="$t('vitals.story.box.next')"
         :disabled="last"
         data-testid="vitals-story-next"

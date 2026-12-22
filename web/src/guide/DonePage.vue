@@ -101,7 +101,7 @@ function lookAround() {
             :href="signup"
             target="_blank"
             rel="noopener"
-            class="inline-flex min-h-14 items-center justify-center gap-2 rounded-card bg-primary px-8 text-16 font-semibold text-on-primary shadow-menu hover:bg-primary-hover"
+            class="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-primary px-8 text-16 font-semibold text-on-primary shadow-menu hover:bg-primary-hover"
             data-testid="guide-signup"
           >
             {{ $t(def.server ? 'guide.done.ctaServer' : 'guide.done.cta')

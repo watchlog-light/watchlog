@@ -178,7 +178,7 @@ async function remove() {
 }
 
 const choice = (on: boolean) => [
-  'inline-flex min-h-10 items-center justify-center rounded-control border px-3.5 text-14 transition-colors max-lg:min-h-11 max-lg:min-w-11',
+  'inline-flex min-h-10 items-center justify-center rounded-full border px-3.5 text-14 transition-colors max-lg:min-h-11 max-lg:min-w-11',
   on
     ? 'border-text bg-text font-semibold text-bg'
     : 'border-border-strong text-text hover:bg-surface-2',
@@ -287,7 +287,7 @@ const toggleChannel = (id: string) => {
                 role="radio"
                 :aria-checked="checker === c"
                 :class="[
-                  'flex min-h-20 items-start gap-3 rounded-card border p-4 text-left transition-colors',
+                  'flex min-h-20 items-start gap-3 rounded-inner border p-4 text-left transition-colors',
                   checker === c ? 'border-text bg-surface-2' : 'border-border hover:bg-surface-2',
                 ]"
                 :data-testid="`uptime-checker-${c}`"

@@ -161,7 +161,7 @@ defineExpose({
       />
       <button
         type="button"
-        class="absolute inset-y-0 right-0 inline-flex w-9 items-center justify-center rounded-control text-text-muted hover:text-text max-lg:w-11"
+        class="absolute inset-y-0 right-0 inline-flex w-9 items-center justify-center rounded-full text-text-muted hover:text-text max-lg:w-11"
         :aria-label="$t(shown ? 'password.hide' : 'password.show')"
         :aria-pressed="shown"
         :aria-controls="id"

@@ -7,7 +7,7 @@ defineProps<{ source: 'service' | 'process' | 'container'; label: string }>();
 
 <template>
   <span
-    class="chip inline-flex items-center rounded-control border px-1.5 py-px text-12 whitespace-nowrap"
+    class="chip inline-flex items-center rounded-full border px-1.5 py-px text-12 whitespace-nowrap"
     :class="`chip-${source}`"
     :data-source="source"
     >{{ label }}</span

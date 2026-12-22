@@ -71,7 +71,7 @@ async function unpin(p: OwnPin) {
       <li
         v-for="p in data.pins"
         :key="p.id"
-        class="relative rounded-card border border-border bg-surface-2 px-4 py-3"
+        class="relative rounded-inner border border-border bg-surface-2 px-4 py-3"
         data-testid="own-pin-tile"
       >
         <RouterLink :to="metricLink(p)" class="block after:absolute after:inset-0">
@@ -111,7 +111,7 @@ async function unpin(p: OwnPin) {
         <button
           v-if="auth.canManage"
           type="button"
-          class="absolute top-1.5 right-1.5 z-10 inline-flex size-7 items-center justify-center rounded-control text-text-subtle hover:bg-surface-3 hover:text-text max-lg:size-11"
+          class="absolute top-1.5 right-1.5 z-10 inline-flex size-7 items-center justify-center rounded-full text-text-subtle hover:bg-surface-3 hover:text-text max-lg:size-11"
           :aria-label="$t('ownMetrics.pins.unpin', { name: p.metric.words })"
           data-testid="own-pin-remove"
           @click="unpin(p)"

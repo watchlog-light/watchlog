@@ -177,7 +177,7 @@ const charts = computed(() =>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-14 font-semibold text-text">{{ $t('netDevice.now') }}</h3>
         <div
-          class="flex gap-0.5 rounded-control border border-border bg-surface-2 p-0.5 text-13"
+          class="flex gap-0.5 rounded-full border border-border bg-surface-2 p-0.5 text-13"
           role="group"
           :aria-label="$t('netDevice.range')"
         >
@@ -185,7 +185,7 @@ const charts = computed(() =>
             v-for="r in ranges"
             :key="r.key"
             type="button"
-            class="rounded-control px-3 py-1.5 max-lg:min-h-11 max-lg:min-w-11"
+            class="rounded-full px-3 py-1.5 max-lg:min-h-11 max-lg:min-w-11"
             :class="
               range === r.seconds
                 ? 'bg-surface-3 font-semibold text-text'
@@ -256,7 +256,7 @@ const charts = computed(() =>
               v-for="n in neighbours"
               :key="n.local"
               :to="{ name: 'network-device', params: { id: n.deviceId }, query: { port: n.port } }"
-              class="flex items-center gap-2 rounded-control border border-border px-3 py-2 text-13 hover:bg-surface-2 max-lg:min-h-11"
+              class="flex items-center gap-2 rounded-full border border-border px-3 py-2 text-13 hover:bg-surface-2 max-lg:min-h-11"
             >
               <span class="font-mono">{{ n.local }}</span>
               <ArrowRight class="size-4 shrink-0 text-text-muted" aria-hidden="true" />

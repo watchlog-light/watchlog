@@ -83,7 +83,7 @@ const pillAria = (k: KindCount) =>
         </div>
         <button
           type="button"
-          class="inline-flex min-h-9 items-center justify-center rounded-[9px] border border-page-neutral px-3.5 text-13 font-medium text-page-text hover:bg-page-raised max-md:min-h-11"
+          class="inline-flex min-h-9 items-center justify-center rounded-full border border-page-neutral px-3.5 text-13 font-medium text-page-text hover:bg-page-raised max-md:min-h-11"
           :aria-expanded="showing"
           data-testid="wc-else-toggle"
           @click="showing = !showing"
