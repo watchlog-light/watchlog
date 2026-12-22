@@ -33,8 +33,38 @@ export function panelThresholds(p: AlertChartPanel, t: T): ChartThreshold[] {
   }));
 }
 
-export function panelSeries(p: AlertChartPanel, t: T): ChartSeries[] {
-  return p.lines.map((l) => ({
+/**
+ * When the alert's problem began and ended, for its line's colour (ADR-327): from the condition's
+ * start, else from firing.
+ */
+function problemOf(c: AlertChart, severity: string): ChartSeries['problem'] {
+  if (!c.firing) return undefined;
+  const { from, to } = c.firing;
+  const began = c.markers.find((m) => m.kind === 'started' && m.ts <= from)?.ts ?? from;
+  const over = c.markers.some((m) => m.kind === 'resolved' && m.ts >= from);
+  return {
+    from: began,
+    to: over ? to : null,
+    colorToken: SEVERITY_TOKEN[severity] ?? '--critical',
+  };
+}
+
+/**
+ * A panel's lines. Given the chart, one line alone is the problem: neutral until it starts, then
+ * the severity's colour. Several keep the palette without its green, which would read as healthy.
+ */
+export function panelSeries(
+  p: AlertChartPanel,
+  t: T,
+  of?: { chart: AlertChart; severity: string },
+): ChartSeries[] {
+  const problem = of && p.lines.length === 1 ? problemOf(of.chart, of.severity) : undefined;
+  return p.lines.map((l, i) => ({
+    ...(problem
+      ? { problem, colorToken: '--text-subtle' }
+      : of
+        ? { colorToken: `--chart-${(i % 7) + 2}` }
+        : {}),
     // Replica lines are named by their state ("desired", "ready").
     name: p.id === 'replicas' ? t(`alerts.chart.replicas.${l.name}`) : l.name,
     points: l.points as (number | null)[][],

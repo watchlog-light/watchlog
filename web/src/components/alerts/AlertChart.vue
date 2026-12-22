@@ -164,7 +164,7 @@ const changed = computed(() => {
         v-if="p.kind === 'line'"
         :title="title(p)"
         :unit="(p.unit ?? 'count') as Unit"
-        :series="panelSeries(p, t)"
+        :series="panelSeries(p, t, { chart: chart!, severity })"
         :window="span"
         :thresholds="panelThresholds(p, t)"
         :plain="plain"

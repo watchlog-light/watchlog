@@ -10,6 +10,7 @@ import {
   MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
+  VisualMapComponent,
 } from 'echarts/components';
 import { init, use, type EChartsType } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -34,6 +35,7 @@ use([
   LegendComponent,
   MarkAreaComponent,
   MarkLineComponent,
+  VisualMapComponent,
   CanvasRenderer,
 ]);
 
@@ -46,6 +48,11 @@ export interface ChartSeries {
   dotted?: boolean;
   /** A design token for this series' colour (e.g. `--warning`), instead of the palette. */
   colorToken?: string;
+  /**
+   * The line shows a problem (ADR-327): neutral outside the stretch, the status colour within it
+   * (`to` null: still going), never the palette's green.
+   */
+  problem?: { from: number; to: number | null; colorToken: string };
   /** Drawn as steps (counts, replicas). */
   step?: boolean;
 }
@@ -267,6 +274,30 @@ function decorations() {
   };
 }
 
+/** A problem's line changes colour with time: one map per series, over the time axis. */
+function problemMaps() {
+  return props.series.flatMap((s, i) => {
+    const p = s.problem;
+    if (!p) return [];
+    const from = p.from * 1000;
+    const quiet = token('--text-subtle');
+    const loud = token(p.colorToken);
+    return [
+      {
+        type: 'piecewise',
+        show: false,
+        dimension: 0,
+        seriesIndex: i,
+        pieces: [
+          { lt: from, color: quiet },
+          p.to === null ? { gte: from, color: loud } : { gte: from, lte: p.to * 1000, color: loud },
+          ...(p.to === null ? [] : [{ gt: p.to * 1000, color: quiet }]),
+        ],
+      },
+    ];
+  });
+}
+
 /** The usual band: its low edge, then its height stacked on it, shaded in a neutral token. */
 function bandSeries() {
   const b = props.band;
@@ -308,6 +339,7 @@ function render() {
     {
       color: palette,
       animation: false,
+      ...(props.series.some((s) => s.problem) ? { visualMap: problemMaps() } : {}),
       ...(props.selectable
         ? {
             brush: {
