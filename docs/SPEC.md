@@ -1172,7 +1172,7 @@ Responses: `204` OK; `401` bad token (agent logs a clear message and backs off 5
 
 # 9. Website and landing page
 
-Built with Nuxt 4 in static mode, dark theme only (§11), English only. The marketing site's code lives in a separate private repository, not in this one (ADR-114). What users need from it stays public here: the docs (`docs/site/*.md`, rendered at `/docs` and `/security`), the screenshots (`docs/images/`) and the design tokens (`packages/design-tokens/`). The site's build takes them from this repository at a pinned commit, and fails when one is missing. Fast: Lighthouse ≥ 95 on performance and SEO, no client-side framework for content pages beyond what Nuxt ships.
+Built with Nuxt 4 in static mode, light pages with dark parts (§11, ADR-326), English only. The marketing site's code lives in a separate private repository, not in this one (ADR-114). What users need from it stays public here: the docs (`docs/site/*.md`, rendered at `/docs` and `/security`), the screenshots (`docs/images/`) and the design tokens (`packages/design-tokens/`). The site's build takes them from this repository at a pinned commit, and fails when one is missing. Fast: Lighthouse ≥ 95 on performance and SEO, no client-side framework for content pages beyond what Nuxt ships.
 
 ## 9.1 Sitemap
 
@@ -1334,7 +1334,7 @@ The marketing site has its own values for the same tokens (`.scope-dark`, `.scop
 
 ## 11.4 Tailwind configuration
 
-Tailwind theme maps directly to the tokens (`colors.bg = 'var(--bg)'`, etc.). Shared token file `packages/design-tokens/tokens.css` is imported by `web/` and copied into the marketing site at build time (§9); the site sets no `data-theme`, so it stays dark.
+Tailwind theme maps directly to the tokens (`colors.bg = 'var(--bg)'`, etc.). Shared token file `packages/design-tokens/tokens.css` is imported by `web/` and copied into the marketing site at build time (§9); the site sets no `data-theme`: its `<html>` and its dark parts carry `.scope-light` and `.scope-dark` (ADR-329).
 
 # 12. Repository structure
 
