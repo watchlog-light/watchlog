@@ -108,7 +108,7 @@ export function loadAssets(): { css: string; js: string; favicons: Record<Public
 
 /** A dot in each state's colour, from the dark theme's tokens: the tab's icon (S3-6). */
 export function favicons(tokens: string): Record<PublicState, string> {
-  // Dark's rule: `:root`, which since ADR-326 shares it with `.scope-dark`.
+  // Dark's rule: `:root`; it may name more selectors (ADR-326).
   const root = /(?:^|\n):root\s*[,{][^}]*/.exec(tokens)?.[0] ?? '';
   const token = (name: string) =>
     new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{3,8})\\s*;`).exec(root)?.[1] ?? 'currentColor';
@@ -124,9 +124,14 @@ export function favicons(tokens: string): Record<PublicState, string> {
 
 /**
  * The tokens for a page that follows the visitor's system: `:root` is dark; the light theme's
- * block (the dashboard's `[data-theme='light']`) applies under prefers-color-scheme: light.
+ * block (the dashboard's `[data-theme='light']`) applies under prefers-color-scheme: light. The
+ * marketing site's scopes (ADR-329) are left out: no status page uses them.
  */
-export function statusTokens(tokens: string): string {
+export function statusTokens(file: string): string {
+  const tokens = file.replace(
+    /(?<=\}\n)\n?(?:\/\*[^*]*\*\/\n)?\.scope-(?:dark|light) \{[^}]*\}\n/g,
+    '',
+  );
   // The rule may name more selectors after the first (`.scope-light`, ADR-326).
   const open = /:root\[data-theme='light'\][^{}]*\{/.exec(tokens);
   if (!open) return tokens;
