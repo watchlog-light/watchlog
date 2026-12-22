@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.26.2",
+      "date": "2026-12-22",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Maps and tables that fit the room they have",
+      "summary": "The service map, Workloads and Vitals use the room on your screen: names are readable and nothing is cut off. Something scaled to 0 or stopped is neutral instead of a green Healthy."
+    },
+    {
       "version": "1.26.1",
       "date": "2026-12-22",
       "kind": "fix",
