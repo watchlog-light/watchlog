@@ -49,6 +49,8 @@ describe('generated API types', () => {
       demoMaxRangeS: number | null;
       // Whether Uptime runs here (ADR-290): Cloud with WATCHLOG_UPTIME=on, or the demo.
       uptime: boolean;
+      // Whether this is WatchLog Cloud: only there does the sign-in page ask /auth/config.
+      cloud: boolean;
     }>();
   });
 

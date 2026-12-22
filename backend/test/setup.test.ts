@@ -33,6 +33,7 @@ describe('first-run setup', () => {
       smtp: false,
       demoMaxRangeS: null,
       uptime: false,
+      cloud: false,
     });
   });
 
@@ -91,6 +92,7 @@ describe('first-run setup', () => {
       smtp: false,
       demoMaxRangeS: null,
       uptime: false,
+      cloud: false,
     });
   });
 

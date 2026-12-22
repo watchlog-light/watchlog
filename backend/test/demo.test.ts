@@ -179,6 +179,7 @@ describe('demo mode guard', () => {
       smtp: false,
       demoMaxRangeS: null,
       uptime: false,
+      cloud: false,
     });
     expect((await api('POST', '/demo/session')).statusCode).toBe(404);
   });
@@ -199,6 +200,7 @@ describe('demo sessions', () => {
       demoMaxRangeS: 86_400,
       // The demo has Uptime through its flag (ADR-290).
       uptime: true,
+      cloud: false,
     });
     const before = Date.now();
     const { res, cookie } = await enterDemo();

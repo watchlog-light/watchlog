@@ -183,6 +183,19 @@ export function containerStoppedAt(st: ContainerRow['status'], stop: number | un
 }
 
 /**
+ * A container that isn't running and has no problem (ADR-330): stopped, exited with 0, or never
+ * started. One that exited with an error and wasn't stopped by hand (`stop`: its latest docker
+ * stop) is a problem.
+ */
+export function containerAtRest(status: unknown, stop: number | undefined): boolean {
+  const st = (status ?? {}) as ContainerRow['status'];
+  if (st.oom_killed) return false;
+  if (st.state === 'created') return true;
+  if (st.state !== 'exited' && st.state !== 'dead') return false;
+  return !st.exit_code || containerStoppedAt(st, stop) !== null;
+}
+
+/**
  * Every server's workloads, by server name. `stops`: each container's latest docker stop,
  * keyed `host\u0000name` (ADR-321).
  */

@@ -612,6 +612,8 @@ export interface paths {
               demoMaxRangeS: number | null;
               /** @description Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist */
               uptime: boolean;
+              /** @description WatchLog Cloud: GET /auth/config has its settings; elsewhere it is 404 */
+              cloud: boolean;
             };
           };
         };
@@ -20061,7 +20063,7 @@ export interface paths {
                   hosts: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20092,6 +20094,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;
@@ -20099,7 +20103,7 @@ export interface paths {
                   applications: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20130,6 +20134,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;
@@ -20137,7 +20143,7 @@ export interface paths {
                   workloads: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20168,6 +20174,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;
@@ -20175,7 +20183,7 @@ export interface paths {
                   jobs: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20206,6 +20214,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;
@@ -20213,7 +20223,7 @@ export interface paths {
                   wifi: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20244,6 +20254,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;
@@ -20251,7 +20263,7 @@ export interface paths {
                   certificates: {
                     /** @description How many there are */
                     total: number;
-                    /** @description Those with a problem (critical first), then up to 6 healthy ones by name */
+                    /** @description Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name */
                     items: {
                       /** @description Something with its own page in the dashboard */
                       subject: {
@@ -20282,6 +20294,8 @@ export interface paths {
                       problem: string | null;
                       /** @description That problem's id in `problems` */
                       problemId: string | null;
+                      /** @description Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy */
+                      idle?: 'scaled_to_zero' | 'stopped';
                     }[];
                     /** @description Healthy ones not in `items` */
                     healthyMore: number;

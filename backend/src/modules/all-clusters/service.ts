@@ -13,7 +13,8 @@ import { CLUSTER_STALE_MS, clustersForOrg } from '../clusters/service.js';
 import { buildProblems, type Problem } from '../overview/problems.js';
 import { kubernetesProblems, serverProblems, type PvcUsage } from '../overview/cluster-problems.js';
 import { BOOT_RECENT_S, hostBoots, type HostBoot } from '../docker/host-restart.js';
-import type { ObjectRow } from '../kubernetes/views.js';
+import { scaledToZero, type ObjectRow } from '../kubernetes/views.js';
+import { containerAtRest } from '../servers/workloads.js';
 import { sparkStep } from '../overview/step.js';
 import { learningOf } from '../anomaly/learning.js';
 import { composeMap } from '../anomaly/exclusion.js';
@@ -130,7 +131,10 @@ export interface Tile {
   status: 'critical' | 'warning' | 'healthy';
   problem: string | null;
   problemId: string | null;
+  /** Nothing of it runs, and nothing is wrong with it (ADR-330). */
+  idle?: Idle;
 }
+export type Idle = 'scaled_to_zero' | 'stopped';
 
 export interface TileRow {
   total: number;
@@ -791,10 +795,27 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
       : [...new Set(hosts.filter((a) => a.mode === 'docker').map((a) => a.node))].map((n) =>
           sub('server', n),
         );
+    // At 0 by someone's hand, nothing wrong with it: neither healthy nor a problem (ADR-330).
+    const idle = new Map<string, Idle>();
+    const running = new Set<string>();
+    // A Compose service with several containers rests only when all of them do.
+    const rest = (s: Subject, how: Idle | null) => {
+      const k = subjectKey(s);
+      if (!how) {
+        running.add(k);
+        idle.delete(k);
+      } else if (!running.has(k)) idle.set(k, how);
+      return s;
+    };
     const workloads = kube
       ? objs
           .filter((o) => WORKLOAD_TILE_KINDS.includes(o.kind))
-          .map((o) => sub('workload', o.name, { namespace: o.namespace, type: o.kind }))
+          .map((o) =>
+            rest(
+              sub('workload', o.name, { namespace: o.namespace, type: o.kind }),
+              scaledToZero(o) ? 'scaled_to_zero' : null,
+            ),
+          )
       : [
           ...[...(unitsBy.get(r.id)?.names ?? [])].map(([n, host]) =>
             sub('unit', n, { namespace: host }),
@@ -805,7 +826,12 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
           ...(containersOf.get(r.id) ?? []).map((o) => {
             const compose = (o.spec_summary as { compose_service?: string } | null)
               ?.compose_service;
-            return sub('container', compose || o.name, { namespace: o.node });
+            return rest(
+              sub('container', compose || o.name, { namespace: o.node }),
+              containerAtRest(o.status_summary, stopsOf.get(r.id)?.get(`${o.node}\u0000${o.name}`))
+                ? 'stopped'
+                : null,
+            );
           }),
         ];
     return {
@@ -817,7 +843,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
         hits,
         is('application'),
       ),
-      workloads: tileRow(workloads, hits, is('workload', 'unit', 'group', 'container')),
+      workloads: tileRow(workloads, hits, is('workload', 'unit', 'group', 'container'), idle),
       jobs: tileRow(
         (jobsOf.get(r.id) ?? []).map((j) =>
           sub('job', j.name, { id: j.job_id, namespace: kube ? null : j.node }),

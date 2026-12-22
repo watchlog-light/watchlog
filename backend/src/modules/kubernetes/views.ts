@@ -501,6 +501,12 @@ function workloadHealth(kind: WorkloadKind, spec: Summary, st: Summary): Workloa
   }
 }
 
+/** A Deployment or StatefulSet whose desired replicas are 0 (ADR-330): at rest, not healthy. */
+export function scaledToZero(row: { kind: string; spec_summary: unknown }): boolean {
+  if (row.kind !== 'Deployment' && row.kind !== 'StatefulSet') return false;
+  return ((row.spec_summary ?? {}) as Summary).replicas === 0;
+}
+
 /**
  * One workload with its pods' totals. Requests and limits are the pod template's
  * (one replica), so charts can draw them as flat lines per pod (ADR-056).

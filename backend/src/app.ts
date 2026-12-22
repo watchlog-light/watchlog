@@ -559,6 +559,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         systemDb,
         demoMode: config.demoMode,
         uptime: uptimeOn(config),
+        cloud: config.edition === 'cloud',
         demoMcpToken: config.demoMode ? deps.seed?.demoMcp?.token : undefined,
         smtpConfigured: async () => !!(await settings.alerting()).smtp,
         // Across orgs, right after the first one is made: the owner's connection.

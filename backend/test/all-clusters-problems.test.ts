@@ -13,6 +13,8 @@ import {
   type Alert,
   type Explained,
 } from '../src/modules/all-clusters/problems.js';
+import { scaledToZero } from '../src/modules/kubernetes/views.js';
+import { containerAtRest } from '../src/modules/servers/workloads.js';
 import type { Problem } from '../src/modules/overview/problems.js';
 import type { ClusterRef, Subject } from '../src/modules/all-clusters/service.js';
 
@@ -342,5 +344,40 @@ describe('a row of tiles', () => {
     ]);
     expect(row.items[0]).toMatchObject({ problem: 'w42 crash', problemId: rows[0]!.id });
     expect(row.healthyMore).toBe(60 - 2 - 6);
+
+    // At 0 or stopped (ADR-330): named before the healthy ones, never over a problem.
+    const idle = new Map([
+      ['c-k8s:workload:shop/w50', 'scaled_to_zero' as const],
+      ['c-k8s:workload:shop/w42', 'scaled_to_zero' as const],
+    ]);
+    const rest = tileRow(inventory, hits, (s) => s.kind === 'workload', idle);
+    expect(rest.items.slice(0, 4).map((t) => [t.subject.name, t.status, t.idle])).toEqual([
+      ['w42', 'critical', undefined],
+      ['w07', 'warning', undefined],
+      ['w50', 'healthy', 'scaled_to_zero'],
+      ['w00', 'healthy', undefined],
+    ]);
+    expect(rest.total).toBe(60);
+  });
+
+  it('what rests: replicas 0; a container that was stopped, finished or never started', () => {
+    const w = (kind: string, spec: object | null) => scaledToZero({ kind, spec_summary: spec });
+    expect(w('Deployment', { replicas: 0 })).toBe(true);
+    expect(w('StatefulSet', { replicas: 0 })).toBe(true);
+    expect(w('Deployment', { replicas: 2 })).toBe(false);
+    expect(w('Deployment', null)).toBe(false);
+    expect(w('DaemonSet', { replicas: 0 })).toBe(false);
+    const finished_at = '2026-12-07T11:00:00Z';
+    const stop = Date.parse(finished_at) / 1000;
+    expect(containerAtRest({ state: 'exited', exit_code: 0, finished_at }, undefined)).toBe(true);
+    expect(containerAtRest({ state: 'created' }, undefined)).toBe(true);
+    // Exit 137 after a docker stop is how it took the stop; without one it is a failure.
+    expect(containerAtRest({ state: 'exited', exit_code: 137, finished_at }, stop)).toBe(true);
+    expect(containerAtRest({ state: 'exited', exit_code: 137, finished_at }, undefined)).toBe(
+      false,
+    );
+    expect(containerAtRest({ state: 'exited', exit_code: 0, oom_killed: true }, stop)).toBe(false);
+    expect(containerAtRest({ state: 'running' }, undefined)).toBe(false);
+    expect(containerAtRest(null, undefined)).toBe(false);
   });
 });

@@ -101,12 +101,19 @@ const Tile = Type.Object({
   problemId: Type.Union([Type.String(), Type.Null()], {
     description: "That problem's id in `problems`",
   }),
+  idle: Type.Optional(
+    Type.Union([Type.Literal('scaled_to_zero'), Type.Literal('stopped')], {
+      description:
+        'Nothing of it runs and nothing is wrong with it (1.26.2): a workload scaled to 0, or a container that was stopped. Its status is still healthy',
+    }),
+  ),
 });
 
 const TileRow = Type.Object({
   total: Type.Integer({ description: 'How many there are' }),
   items: Type.Array(Tile, {
-    description: 'Those with a problem (critical first), then up to 6 healthy ones by name',
+    description:
+      'Those with a problem (critical first), then up to 6 healthy ones: the idle first, then by name',
   }),
   healthyMore: Type.Integer({ description: 'Healthy ones not in `items`' }),
 });

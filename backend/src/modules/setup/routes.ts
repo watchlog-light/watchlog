@@ -22,9 +22,20 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
   smtpConfigured?: () => Promise<boolean>;
   /** Whether Uptime runs here (ADR-290): its pages and onboarding choice are offered. */
   uptime?: boolean;
+  /** WatchLog Cloud: only there does GET /auth/config exist. */
+  cloud?: boolean;
 }> = async (
   app,
-  { systemDb, setup, afterSetup, demoMode = false, demoMcpToken, smtpConfigured, uptime = false },
+  {
+    systemDb,
+    setup,
+    afterSetup,
+    demoMode = false,
+    demoMcpToken,
+    smtpConfigured,
+    uptime = false,
+    cloud = false,
+  },
 ) => {
   app.get(
     '/setup',
@@ -52,6 +63,9 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
               description:
                 'Uptime runs here (WatchLog Cloud once switched on, and the demo): its pages, routes and onboarding choice exist',
             }),
+            cloud: Type.Boolean({
+              description: 'WatchLog Cloud: GET /auth/config has its settings; elsewhere it is 404',
+            }),
           }),
         },
       },
@@ -63,6 +77,7 @@ export const setupRoutes: FastifyPluginAsyncTypebox<{
       smtp: !demoMode && !!(await smtpConfigured?.().catch(() => false)),
       demoMaxRangeS: demoMode ? DEMO_MAX_RANGE_S : null,
       uptime,
+      cloud,
     }),
   );
 

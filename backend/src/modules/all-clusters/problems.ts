@@ -9,7 +9,15 @@
 import { rank, type FiringAlert, type Problem } from '../overview/problems.js';
 import type { CauseSummary } from '../causes/likely.js';
 import type { ObjectRef } from '../causes/types.js';
-import type { ClusterRef, ProblemAlert, ProblemRow, Subject, Tile, TileRow } from './service.js';
+import type {
+  Idle,
+  ClusterRef,
+  ProblemAlert,
+  ProblemRow,
+  Subject,
+  Tile,
+  TileRow,
+} from './service.js';
 
 export type ClusterKind = 'kubernetes' | 'server';
 
@@ -348,18 +356,27 @@ const TILE_ORDER = { critical: 0, warning: 1, healthy: 2 } as const;
 
 /**
  * A row of tiles: the inventory, each with its worst problem; things only an alert knows
- * still get a tile. Those with a problem first (critical first), then up to 6 healthy by name.
+ * still get a tile. Those with a problem first (critical first), then up to 6 healthy ones: the idle
+ * (at 0, stopped) first, then by name.
  */
 export function tileRow(
   inventory: Subject[],
   hits: Map<string, { subject: Subject; row: ProblemRow }>,
   accepts: (s: Subject) => boolean,
+  idle: Map<string, Idle> = new Map(),
 ): TileRow {
   const tiles = new Map<string, Tile>();
   for (const s of inventory) {
     const k = subjectKey(s);
+    const how = idle.get(k);
     if (!tiles.has(k))
-      tiles.set(k, { subject: s, status: 'healthy', problem: null, problemId: null });
+      tiles.set(k, {
+        subject: s,
+        status: 'healthy',
+        problem: null,
+        problemId: null,
+        ...(how ? { idle: how } : {}),
+      });
   }
   for (const [k, { subject, row }] of hits) {
     if (!accepts(subject)) continue;
@@ -381,7 +398,9 @@ export function tileRow(
     );
   const good = all
     .filter((t) => t.status === 'healthy')
-    .sort((a, b) => a.subject.name.localeCompare(b.subject.name));
+    .sort(
+      (a, b) => Number(!!b.idle) - Number(!!a.idle) || a.subject.name.localeCompare(b.subject.name),
+    );
   const shown = good.slice(0, HEALTHY_SHOWN);
   return { total: all.length, items: [...bad, ...shown], healthyMore: good.length - shown.length };
 }
