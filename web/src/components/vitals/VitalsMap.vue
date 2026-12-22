@@ -665,8 +665,13 @@ function focusGroup(): { node: Circle; group: LayoutBox } | null {
     group: union([circleBox(cell.nucleus), cell.title.box, ...(cell.sub ? [cell.sub.box] : [])]),
   };
 }
-/** Its whole cluster is shown down to this zoom; past it, the problem alone, readable. */
+/**
+ * Its whole cluster is shown down to this zoom; past it, the problem alone, readable. Further down
+ * on a phone, where the problem alone would leave names cut off and under the buttons.
+ */
 const WHOLE_MIN = 0.5;
+const WHOLE_MIN_NARROW = 0.28;
+const NARROW = 640;
 /** At this zoom and over, the cluster is shown with its membrane whole too. */
 const WHOLE_READ = 0.75;
 /**
@@ -681,7 +686,7 @@ function focusView(): Tf | null {
     fitCell(layout.value, cell, width.value, height.value, covers(), {
       max: FOCUS_MAX,
       read: WHOLE_READ,
-      min: WHOLE_MIN,
+      min: width.value < NARROW ? WHOLE_MIN_NARROW : WHOLE_MIN,
       // Where its cause starts is part of it.
       extra: cause.value?.mark
         ? [
