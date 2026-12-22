@@ -316,7 +316,7 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
             {{ $t('cloud.plan.short.pro') }}
           </h2>
           <div
-            class="inline-flex rounded-full border border-border bg-bg p-0.5"
+            class="inline-flex rounded-control border border-border bg-bg p-0.5"
             role="group"
             :aria-label="$t('cloud.plan.billing.interval')"
             data-testid="interval"
@@ -327,7 +327,7 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
               type="button"
               :aria-pressed="interval === i"
               :class="[
-                'rounded-full px-3 py-2 text-13 max-lg:min-h-11',
+                'rounded-[4px] px-3 py-2 text-13 max-lg:min-h-11',
                 interval === i ? 'bg-surface-3 font-semibold text-text' : 'text-text-muted',
               ]"
               :data-testid="`interval-${i}`"

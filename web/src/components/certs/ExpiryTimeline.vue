@@ -204,7 +204,7 @@ const toggle = (m: TimelineMark) => (open.value = open.value === m.id ? null : m
         <ul
           v-if="open === m.id"
           :class="[
-            'absolute top-33 z-10 flex w-64 flex-col gap-0.5 rounded-inner border border-border-strong bg-surface-2 p-1.5 shadow-menu',
+            'absolute top-33 z-10 flex w-64 flex-col gap-0.5 rounded-card border border-border-strong bg-surface-2 p-1.5 shadow-menu',
             m.flip ? 'right-0' : 'left-0',
           ]"
           data-testid="expiry-cluster-list"

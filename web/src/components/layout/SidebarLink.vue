@@ -43,16 +43,12 @@ defineProps<{
         'relative flex items-center gap-3 rounded-control px-2.5 text-14 transition-colors',
         drawer ? 'h-11' : 'h-9',
         current
-          ? 'bg-surface-3 font-medium text-text'
+          ? 'bg-surface-2 font-medium text-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
           : 'text-text-muted hover:bg-surface-2 hover:text-text',
       ]"
       @click="navigate"
     >
-      <component
-        :is="icon"
-        :class="['size-4.5 shrink-0', current ? 'text-link' : '']"
-        aria-hidden="true"
-      />
+      <component :is="icon" class="size-4.5 shrink-0" aria-hidden="true" />
       <span :class="collapsed ? 'sr-only' : 'min-w-0 truncate'">{{ label }}</span>
       <span
         v-if="progress && !collapsed"
@@ -72,7 +68,7 @@ defineProps<{
             ? 'bg-critical/15 text-critical-text'
             : collapsed
               ? 'bg-surface-3 text-text'
-              : 'bg-cause-soft text-text-muted',
+              : 'text-text-muted',
           collapsed ? 'absolute -top-0.5 right-0.5 h-4 min-w-4 px-1' : 'ml-auto h-5 min-w-5 px-1.5',
         ]"
       >

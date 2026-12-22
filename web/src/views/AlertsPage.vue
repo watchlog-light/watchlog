@@ -321,7 +321,7 @@ const tabCount = (v: View) =>
       />
       <ul
         v-else-if="silences.data.value!.silences.length"
-        class="flex flex-col divide-y divide-border overflow-clip rounded-card border border-border bg-surface-1"
+        class="flex flex-col divide-y divide-border rounded-card border border-border bg-surface-1"
       >
         <li
           v-for="s in silences.data.value!.silences"

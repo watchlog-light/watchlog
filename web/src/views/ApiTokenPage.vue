@@ -111,7 +111,7 @@ onMounted(page.load);
         <button
           v-if="canRevoke(token)"
           type="button"
-          class="h-10 rounded-full border border-critical/40 px-3.5 text-14 font-medium text-critical-text hover:bg-surface-2 max-lg:h-11"
+          class="h-10 rounded-control border border-critical/40 px-3.5 text-14 font-medium text-critical-text hover:bg-surface-2 max-lg:h-11"
           data-testid="api-token-revoke"
           @click="revokeOpen = true"
         >

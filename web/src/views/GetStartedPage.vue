@@ -131,7 +131,7 @@ onMounted(async () => {
                     v-for="k in ['kubernetes', 'server'] as const"
                     :key="k"
                     :to="{ name: 'welcome-install', query: { kind: k } }"
-                    class="inline-flex h-11 items-center gap-2 rounded-full border border-border-strong bg-bg px-4 text-14 font-semibold text-text transition-colors hover:bg-surface-2 max-sm:w-full max-sm:justify-center"
+                    class="inline-flex h-11 items-center gap-2 rounded-control border border-border-strong bg-bg px-4 text-14 font-semibold text-text transition-colors hover:bg-surface-2 max-sm:w-full max-sm:justify-center"
                     :data-testid="`get-started-${k}`"
                   >
                     <Box v-if="k === 'kubernetes'" class="size-4" aria-hidden="true" />
@@ -159,7 +159,7 @@ onMounted(async () => {
               <RouterLink
                 v-else
                 :to="{ path: '/settings', query: { tab: 'channels' } }"
-                class="inline-flex h-11 items-center gap-2 self-start rounded-full border border-border-strong bg-bg px-4 text-14 font-semibold text-text transition-colors hover:bg-surface-2"
+                class="inline-flex h-11 items-center gap-2 self-start rounded-control border border-border-strong bg-bg px-4 text-14 font-semibold text-text transition-colors hover:bg-surface-2"
                 data-testid="get-started-channels"
               >
                 {{ $t('activation.getStarted.alerts.action') }}

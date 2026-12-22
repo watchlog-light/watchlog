@@ -165,7 +165,7 @@ function onKey(e: KeyboardEvent, i: number) {
           :aria-controls="`policy-panel`"
           :tabindex="p.flavour === current.flavour ? 0 : -1"
           :class="[
-            'rounded-full px-3.5 py-2 text-13 max-lg:min-h-11',
+            'rounded-control px-3.5 py-2 text-13 max-lg:min-h-11',
             p.flavour === current.flavour
               ? 'bg-surface-2 font-semibold text-text'
               : 'text-text-muted hover:text-text',
@@ -198,7 +198,7 @@ function onKey(e: KeyboardEvent, i: number) {
           <span class="text-12 text-text-muted">{{ $t('egress.policy.dockerLine') }}</span>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-4 py-2.5 text-13 font-semibold text-text hover:bg-surface-3 max-lg:min-h-11"
+            class="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface-2 px-4 py-2.5 text-13 font-semibold text-text hover:bg-surface-3 max-lg:min-h-11"
             data-testid="policy-copy"
             @click="copy(current.yaml)"
           >

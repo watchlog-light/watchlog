@@ -32,8 +32,6 @@ import { useUiStore } from '@/stores/ui';
 
 // The demo's guide (ADR-314): its own chunk, loaded only where demo mode is on.
 const GuideHost = defineAsyncComponent(() => import('@/guide/GuideHost.vue'));
-// The strips above and below the top bar: full width on phones, floating boxes from 1024 px.
-const STRIP = 'flex-none lg:rounded-inner lg:border';
 const route = useRoute();
 const { t } = useI18n();
 const title = computed(() => (route.meta.titleKey ? t(route.meta.titleKey) : t('app.name')));
@@ -70,15 +68,13 @@ onBeforeUnmount(() => document.documentElement.classList.remove('app-shell'));
   >
     {{ $t('app.skipToContent') }}
   </a>
-  <!-- From 1024 px the menu and the top bar float (ADR-327): 12 px from the window's edges and from
-       each other. The content pane runs on to the window's right and bottom edges. -->
-  <div class="flex h-dvh overflow-hidden bg-bg lg:gap-3 lg:p-3">
+  <div class="flex h-dvh overflow-hidden bg-bg">
     <AppSidebar v-if="!compact" />
     <DialogRoot v-else v-model:open="navOpen">
       <DialogPortal>
         <DialogOverlay class="fixed inset-0 z-40 bg-bg/60" />
         <DialogContent
-          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-clip rounded-r-frame shadow-menu"
+          class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-menu"
           data-testid="nav-drawer"
         >
           <DialogTitle class="sr-only">{{ $t('nav.label') }}</DialogTitle>
@@ -87,18 +83,18 @@ onBeforeUnmount(() => document.documentElement.classList.remove('app-shell'));
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col lg:gap-3">
-      <DemoBanner v-if="auth.demoMode" :class="STRIP" />
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <DemoBanner v-if="auth.demoMode" class="flex-none" />
       <AppTopBar :title="title" class="flex-none" />
-      <SupportBanner v-if="auth.isCloud" :class="STRIP" />
-      <VerifyBanner v-if="auth.isCloud" :class="STRIP" />
-      <OrgStatusBanner v-if="auth.isCloud" :class="STRIP" />
-      <PlanBanner v-if="auth.isCloud" :class="STRIP" />
-      <LicenseBanner v-if="!auth.isCloud" :class="STRIP" />
-      <AlertingStatusBanner :class="STRIP" />
+      <SupportBanner v-if="auth.isCloud" class="flex-none" />
+      <VerifyBanner v-if="auth.isCloud" class="flex-none" />
+      <OrgStatusBanner v-if="auth.isCloud" class="flex-none" />
+      <PlanBanner v-if="auth.isCloud" class="flex-none" />
+      <LicenseBanner v-if="!auth.isCloud" class="flex-none" />
+      <AlertingStatusBanner class="flex-none" />
       <main
         id="main"
-        class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6 lg:-mr-3 lg:-mb-3 lg:-ml-1.5 lg:pt-2 lg:pr-3 lg:pb-7 lg:pl-1.5"
+        class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6"
         data-testid="content"
       >
         <RouterView />

@@ -189,7 +189,7 @@ const PLACEHOLDER = [0, 1, 2];
         <div class="mt-1 flex flex-wrap justify-center gap-2">
           <RouterLink
             :to="planPage"
-            class="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
+            class="inline-flex min-h-9 items-center rounded-control bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
             data-testid="cause-history-upgrade"
             >{{ $t('problems.history.upgrade') }}</RouterLink
           >
@@ -197,7 +197,7 @@ const PLACEHOLDER = [0, 1, 2];
             href="https://watchlog.io/pricing/"
             target="_blank"
             rel="noopener"
-            class="inline-flex min-h-9 items-center rounded-full border border-border-strong px-3.5 text-13 font-semibold text-text hover:bg-surface-2 max-lg:min-h-11"
+            class="inline-flex min-h-9 items-center rounded-control border border-border-strong px-3.5 text-13 font-semibold text-text hover:bg-surface-2 max-lg:min-h-11"
             data-testid="cause-history-compare"
             >{{ $t('problems.history.compare') }}</a
           >

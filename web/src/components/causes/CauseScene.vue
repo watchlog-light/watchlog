@@ -36,7 +36,7 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
   <div
     ref="root"
-    class="rounded-inner bg-bg px-4 pt-6 pb-5 @2xl:px-6"
+    class="rounded-card bg-bg px-4 pt-6 pb-5 @2xl:px-6"
     :class="[live ? 'scene-live' : '', live && !seen ? 'scene-paused' : '']"
     :data-live="live ? 'true' : 'false'"
     :data-scene="view.kind"
@@ -74,7 +74,7 @@ onBeforeUnmount(() => observer?.disconnect());
         }}</span>
         <span
           v-if="c.id === 'root'"
-          class="mt-0.5 w-fit rounded-full bg-surface-2 px-2.5 py-0.5 text-12 font-semibold text-text"
+          class="mt-0.5 w-fit rounded-full bg-cause-soft px-2.5 py-0.5 text-12 font-semibold text-text"
           data-testid="scene-root"
           >{{ $t('causes.panel.root') }}</span
         >

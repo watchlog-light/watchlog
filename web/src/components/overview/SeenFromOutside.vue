@@ -78,7 +78,7 @@ const tiles = computed(() => linked.value.slice(0, MAX));
         <RouterLink
           :to="{ name: 'uptime-monitor', params: { id: m.id }, query: { cluster: clusterId } }"
           :class="[
-            'flex min-h-12 items-center gap-3 rounded-full border bg-surface-2 px-3 py-2 transition-colors hover:bg-surface-3',
+            'flex min-h-12 items-center gap-3 rounded-control border bg-surface-2 px-3 py-2 transition-colors hover:bg-surface-3',
             m.state === 'down' ? 'border-critical/60' : 'border-border',
           ]"
           :data-state="m.state"

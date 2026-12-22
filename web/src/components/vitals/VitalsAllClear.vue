@@ -37,7 +37,7 @@ const emit = defineEmits<{ everything: [] }>();
     <div v-if="!everything" class="flex flex-wrap gap-2.5 pt-1">
       <button
         type="button"
-        class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
+        class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
         data-testid="vitals-all-clear-everything"
         @click="emit('everything')"
       >

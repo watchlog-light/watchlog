@@ -22,7 +22,7 @@ const href = (p: Provider) => oauthStartUrl(p, 'signin', props.next, props.invit
       :key="p"
       :href="href(p)"
       :data-testid="`provider-${p}`"
-      class="flex h-11 items-center justify-center gap-2.5 rounded-full border border-border bg-surface-2 px-4 text-14 font-semibold text-text transition-colors hover:border-border-strong hover:bg-surface-3"
+      class="flex h-11 items-center justify-center gap-2.5 rounded-control border border-border bg-surface-2 px-4 text-14 font-semibold text-text transition-colors hover:border-border-strong hover:bg-surface-3"
     >
       <GithubMark v-if="p === 'github'" class="size-4.5" />
       <img v-else :src="googleUrl" alt="" class="size-4.5" />

@@ -67,7 +67,7 @@ function from(m: Row): string | null {
           type="button"
           :aria-pressed="chip === c.key"
           :class="[
-            'inline-flex h-8 items-center rounded-full border px-3 text-13 transition-colors max-lg:h-11',
+            'inline-flex h-8 items-center rounded-control border px-3 text-13 transition-colors max-lg:h-11',
             chip === c.key
               ? 'border-primary bg-primary/10 text-text'
               : 'border-border text-text-muted hover:text-text',
@@ -100,7 +100,7 @@ function from(m: Row): string | null {
           </span>
           <span
             v-if="m.refused"
-            class="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-12 text-warning-text"
+            class="shrink-0 rounded-control bg-warning/15 px-2 py-0.5 text-12 text-warning-text"
             data-testid="own-row-refused"
           >
             {{ $t('ownMetrics.refused.short') }}

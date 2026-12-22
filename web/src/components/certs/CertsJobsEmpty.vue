@@ -29,7 +29,7 @@ const docs = computed(() => (props.what === 'certs' ? LINKS.certsHow : LINKS.job
     :data-testid="`${what}-empty`"
   >
     <div
-      class="flex size-11 items-center justify-center rounded-code bg-surface-2 text-text-muted"
+      class="flex size-11 items-center justify-center rounded-card bg-surface-2 text-text-muted"
       aria-hidden="true"
     >
       <component :is="icon" class="size-5.5" />

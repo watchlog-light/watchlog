@@ -318,7 +318,7 @@ defineExpose({ reload: () => void board.load() });
             role="tab"
             :aria-selected="d.id === selectedId"
             :class="[
-              'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-13 transition-colors max-lg:h-11',
+              'inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-13 transition-colors max-lg:h-11',
               d.id === selectedId
                 ? 'border-primary bg-primary/10 text-text'
                 : 'border-border text-text-muted hover:text-text',
@@ -333,7 +333,7 @@ defineExpose({ reload: () => void board.load() });
         <button
           v-if="auth.canManage && !atLimit"
           type="button"
-          class="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-border px-3 text-13 text-text-muted transition-colors hover:text-text max-lg:h-11"
+          class="inline-flex h-8 items-center gap-1 rounded-control border border-dashed border-border px-3 text-13 text-text-muted transition-colors hover:text-text max-lg:h-11"
           data-testid="own-dash-new"
           @click="guarded(() => ask('new'))"
         >

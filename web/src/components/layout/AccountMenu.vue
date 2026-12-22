@@ -133,12 +133,12 @@ const itemHeight = computed(() => (props.drawer ? 'min-h-11' : 'min-h-9'));
       v-else
       data-testid="account-menu-button"
       :class="[
-        'flex w-full items-center gap-2.5 rounded-inner bg-surface-2 px-2.5 text-left transition-colors hover:bg-surface-3 data-[state=open]:bg-surface-3',
+        'flex w-full items-center gap-2 rounded-card border border-border px-2 text-left transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2',
         drawer ? 'min-h-14 py-2' : 'py-2',
       ]"
     >
       <span
-        class="flex size-8.5 shrink-0 items-center justify-center rounded-full bg-surface-3 text-13 font-semibold text-text"
+        class="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-3 text-13 font-semibold text-text"
         aria-hidden="true"
         >{{ initial }}</span
       >
@@ -158,7 +158,7 @@ const itemHeight = computed(() => (props.drawer ? 'min-h-11' : 'min-h-9'));
         :side-offset="collapsed ? 16 : 6"
         :collision-padding="8"
         :class="[
-          'z-[60] flex flex-col gap-px rounded-inner border border-border-strong bg-surface-2 p-1.5 shadow-menu',
+          'z-[60] flex flex-col gap-px rounded-card border border-border-strong bg-surface-2 p-1.5 shadow-menu',
           collapsed ? 'w-64' : 'w-[var(--reka-dropdown-menu-trigger-width)] min-w-56',
         ]"
       >
@@ -194,7 +194,7 @@ const itemHeight = computed(() => (props.drawer ? 'min-h-11' : 'min-h-9'));
           <DropdownMenuRadioGroup
             :model-value="choice"
             aria-labelledby="account-theme-label"
-            class="flex gap-0.5 rounded-full bg-surface-3 p-0.5"
+            class="flex gap-0.5 rounded-control bg-surface-3 p-0.5"
             @update:model-value="pickTheme"
             @keydown="onThemeKey"
           >
@@ -206,7 +206,7 @@ const itemHeight = computed(() => (props.drawer ? 'min-h-11' : 'min-h-9'));
               :title="$t(th.label)"
               :data-testid="`theme-${th.value}`"
               :class="[
-                'flex cursor-pointer items-center justify-center rounded-full text-text-muted hover:text-text data-[highlighted]:text-text data-[state=checked]:bg-surface-1 data-[state=checked]:text-text data-[state=checked]:shadow-segment',
+                'flex cursor-pointer items-center justify-center rounded-control text-text-muted hover:text-text data-[highlighted]:text-text data-[state=checked]:bg-surface-1 data-[state=checked]:text-text data-[state=checked]:shadow-segment',
                 drawer ? 'size-11' : 'h-8 w-9 max-sm:size-11',
               ]"
               @select="(e: Event) => e.preventDefault()"

@@ -95,7 +95,7 @@ function show(which: 'here' | 'all') {
   void router.replace({ query: { ...route.query, show: which === 'all' ? 'all' : undefined } });
 }
 const segment = (on: boolean) => [
-  'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-14 transition-colors max-lg:min-h-11',
+  'inline-flex min-h-10 items-center gap-2 rounded-control border px-3.5 text-14 transition-colors max-lg:min-h-11',
   on
     ? 'border-text bg-text font-semibold text-bg'
     : 'border-border-strong text-text hover:bg-surface-2',
@@ -148,7 +148,7 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
       <div class="flex flex-wrap gap-2">
         <RouterLink
           :to="{ name: 'uptime-status-page' }"
-          class="inline-flex h-9 items-center gap-2 rounded-full border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
+          class="inline-flex h-9 items-center gap-2 rounded-control border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
           data-testid="uptime-status-page-link"
         >
           <Radio class="size-4" aria-hidden="true" />{{ $t('uptime.statusPageLink') }}
@@ -344,7 +344,7 @@ const whyText = (m: Monitor) => (m.why ? whyLine(m.why, tr, (k) => te(k)) : '');
             <RouterLink
               v-if="m.state === 'down' && m.why"
               :to="{ name: 'uptime-monitor', params: { id: m.id } }"
-              class="mx-5 mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-critical/40 bg-critical/10 px-3 py-2 text-14 text-text hover:bg-critical/15 lg:ml-[4.5rem]"
+              class="mx-5 mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-critical/40 bg-critical/10 px-3 py-2 text-14 text-text hover:bg-critical/15 lg:ml-[4.5rem]"
               data-testid="uptime-why"
             >
               <Route class="size-4 shrink-0 text-link" aria-hidden="true" />

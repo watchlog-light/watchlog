@@ -150,7 +150,7 @@ onMounted(page.load);
             <span
               v-for="f in featureNames(v.license.features, t)"
               :key="f"
-              class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-13 text-text"
+              class="rounded-control border border-border bg-surface-2 px-2 py-0.5 text-13 text-text"
               >{{ f }}</span
             >
           </dd>

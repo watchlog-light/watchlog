@@ -117,7 +117,7 @@ onMounted(async () => {
           <button
             v-if="live(a)"
             type="button"
-            class="mt-0.5 h-11 rounded-full border border-critical/40 text-14 font-medium text-critical-text"
+            class="mt-0.5 h-11 rounded-control border border-critical/40 text-14 font-medium text-critical-text"
             data-testid="connected-app-disconnect"
             @click="disconnecting = a"
           >
@@ -195,7 +195,7 @@ onMounted(async () => {
                 <button
                   v-if="live(a)"
                   type="button"
-                  class="h-9 rounded-full px-2.5 text-13 text-critical-text hover:bg-surface-2 max-lg:h-11"
+                  class="h-9 rounded-control px-2.5 text-13 text-critical-text hover:bg-surface-2 max-lg:h-11"
                   data-testid="connected-app-disconnect"
                   @click="disconnecting = a"
                 >

@@ -80,7 +80,7 @@ async function remove(e: ExpectedItem) {
   />
   <ul
     v-else-if="items.length"
-    class="flex flex-col divide-y divide-border overflow-clip rounded-card border border-border bg-surface-1"
+    class="flex flex-col divide-y divide-border rounded-card border border-border bg-surface-1"
     data-testid="expected-list"
   >
     <li

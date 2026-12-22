@@ -176,7 +176,7 @@ async function add(f: Found) {
       </p>
       <ul
         v-if="state.found.length"
-        class="mt-2 divide-y divide-border overflow-clip rounded-card border border-border"
+        class="mt-2 divide-y divide-border rounded-card border border-border"
       >
         <li
           v-for="f in state.found"

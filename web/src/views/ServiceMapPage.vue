@@ -376,7 +376,7 @@ onBeforeUnmount(() => clearInterval(clock));
           v-for="v in VIEWS"
           :key="v"
           type="button"
-          class="rounded-full px-3 py-1 text-13 max-lg:min-h-11"
+          class="rounded-[6px] px-3 py-1 text-13 max-lg:min-h-11"
           :class="view === v ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text'"
           :aria-pressed="view === v"
           :data-testid="`view-${v}`"

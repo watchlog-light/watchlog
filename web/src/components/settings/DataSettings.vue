@@ -118,7 +118,7 @@ async function undo() {
           v-if="isOwner"
           :href="exportUrls.config()"
           download
-          class="inline-flex h-9 w-fit items-center gap-2 rounded-full border border-border bg-surface-2 px-3 text-13 font-medium text-text hover:bg-surface-3 max-sm:w-full max-sm:justify-center"
+          class="inline-flex h-9 w-fit items-center gap-2 rounded-control border border-border bg-surface-2 px-3 text-13 font-medium text-text hover:bg-surface-3 max-sm:w-full max-sm:justify-center"
           data-testid="export-config"
         >
           <Download class="size-4" aria-hidden="true" />
@@ -146,7 +146,7 @@ async function undo() {
             <div class="flex flex-col gap-1.5">
               <span class="text-12 text-text-muted">{{ $t('cloud.dataRights.range') }}</span>
               <div
-                class="flex h-9 rounded-full border border-border bg-surface-2 p-0.5"
+                class="flex h-9 rounded-control border border-border bg-surface-2 p-0.5"
                 role="radiogroup"
                 :aria-label="$t('cloud.dataRights.range')"
               >
@@ -157,7 +157,7 @@ async function undo() {
                   role="radio"
                   :aria-checked="range === r.id"
                   :class="[
-                    'rounded-full px-3 text-13 transition-colors',
+                    'rounded-[5px] px-3 text-13 transition-colors',
                     range === r.id ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text',
                   ]"
                   :data-testid="`export-range-${r.id}`"
@@ -171,7 +171,7 @@ async function undo() {
               v-if="metricsHref"
               :href="metricsHref"
               download
-              class="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface-2 px-3 text-13 font-medium text-text hover:bg-surface-3 max-sm:w-full max-sm:justify-center"
+              class="inline-flex h-9 items-center gap-2 rounded-control border border-border bg-surface-2 px-3 text-13 font-medium text-text hover:bg-surface-3 max-sm:w-full max-sm:justify-center"
               data-testid="export-metrics"
             >
               <Download class="size-4" aria-hidden="true" />

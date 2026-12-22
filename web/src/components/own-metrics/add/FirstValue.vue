@@ -175,21 +175,21 @@ async function removeTest() {
       <div class="mt-3 flex flex-wrap gap-2">
         <RouterLink
           :to="{ name: 'your-metrics', query: metricQuery }"
-          class="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-14 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center rounded-control bg-primary px-3.5 text-14 font-semibold text-on-primary hover:bg-primary-hover max-lg:min-h-11"
           data-testid="own-first-open"
           >{{ $t('ownMetrics.add.first.open') }}</RouterLink
         >
         <RouterLink
           v-if="auth.canManage"
           :to="{ name: 'your-metrics', query: { ...metricQuery, add: 'dashboard' } }"
-          class="inline-flex min-h-9 items-center rounded-full border border-border-strong px-3.5 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center rounded-control border border-border-strong px-3.5 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
           data-testid="own-first-dashboard"
           >{{ $t('ownMetrics.add.first.dashboard') }}</RouterLink
         >
         <RouterLink
           v-if="auth.canManage && alerts"
           :to="{ name: 'your-metrics', query: { cluster, tab: 'alerts', alert: got.metricId } }"
-          class="inline-flex min-h-9 items-center rounded-full border border-border-strong px-3.5 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center rounded-control border border-border-strong px-3.5 text-14 text-text hover:bg-surface-2 max-lg:min-h-11"
           data-testid="own-first-alert"
           >{{ $t('ownMetrics.add.first.alert') }}</RouterLink
         >

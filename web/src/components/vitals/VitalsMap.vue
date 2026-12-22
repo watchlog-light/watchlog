@@ -2349,7 +2349,7 @@ defineExpose({ fit: refit });
     >
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-full bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomIn')"
         :title="$t('vitals.controls.zoomIn')"
         data-testid="vitals-zoom-in"
@@ -2359,7 +2359,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-full bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.zoomOut')"
         :title="$t('vitals.controls.zoomOut')"
         data-testid="vitals-zoom-out"
@@ -2369,7 +2369,7 @@ defineExpose({ fit: refit });
       </button>
       <button
         type="button"
-        class="grid size-10 place-items-center rounded-full bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="$t('vitals.controls.fit')"
         :title="$t('vitals.controls.fit')"
         data-testid="vitals-fit"
@@ -2380,7 +2380,7 @@ defineExpose({ fit: refit });
       <button
         ref="fullBtn"
         type="button"
-        class="grid size-10 place-items-center rounded-full bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
+        class="grid size-10 place-items-center rounded-control bg-surface-1 text-text hover:bg-surface-3 max-lg:size-11"
         :aria-label="full ? $t('vitals.controls.exitFull') : $t('vitals.controls.full')"
         :title="full ? $t('vitals.controls.exitFull') : $t('vitals.controls.full')"
         :aria-pressed="!!full"

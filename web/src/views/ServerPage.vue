@@ -224,7 +224,7 @@ onMounted(() => {
         <li v-if="server.updateAvailable && server.latestAgentVersion">
           <button
             type="button"
-            class="rounded-full border border-warning/50 bg-warning/15 px-2 py-1 text-warning-text hover:bg-warning/25 max-lg:min-h-11"
+            class="rounded-control border border-warning/50 bg-warning/15 px-2 py-1 text-warning-text hover:bg-warning/25 max-lg:min-h-11"
             data-testid="agent-chip-update"
             @click="updateOpen = true"
           >
@@ -288,7 +288,7 @@ onMounted(() => {
             v-for="f in FILTERS"
             :key="f"
             type="button"
-            class="rounded-full px-2.5 py-1 text-12 max-lg:min-h-11 max-lg:min-w-11"
+            class="rounded-control px-2.5 py-1 text-12 max-lg:min-h-11 max-lg:min-w-11"
             :class="filter === f ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text'"
             :aria-pressed="filter === f"
             @click="filter = f"
@@ -425,7 +425,7 @@ onMounted(() => {
       <div v-if="systemCount" class="border-t border-border px-4 py-3">
         <button
           type="button"
-          class="rounded-full border border-border px-3 py-1.5 text-12 text-text-muted hover:text-text max-lg:min-h-11"
+          class="rounded-control border border-border px-3 py-1.5 text-12 text-text-muted hover:text-text max-lg:min-h-11"
           data-testid="toggle-system"
           @click="showSystem = !showSystem"
         >

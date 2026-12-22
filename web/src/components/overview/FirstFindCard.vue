@@ -79,14 +79,14 @@ const urgent = computed(() => {
     <div class="mt-1 flex flex-wrap gap-2">
       <RouterLink
         :to="{ name: 'certificates' }"
-        class="inline-flex h-9 items-center rounded-full bg-primary px-3.5 text-14 font-medium text-on-primary hover:bg-primary-hover max-lg:min-h-11"
+        class="inline-flex h-9 items-center rounded-control bg-primary px-3.5 text-14 font-medium text-on-primary hover:bg-primary-hover max-lg:min-h-11"
         data-testid="first-find-certs"
         @click="dismiss"
         >{{ $t('firstFind.seeCerts') }}</RouterLink
       >
       <RouterLink
         :to="{ name: 'scheduled-jobs' }"
-        class="inline-flex h-9 items-center rounded-full border border-border-strong px-3.5 text-14 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
+        class="inline-flex h-9 items-center rounded-control border border-border-strong px-3.5 text-14 font-medium text-text hover:bg-surface-2 max-lg:min-h-11"
         data-testid="first-find-jobs"
         @click="dismiss"
         >{{ $t('firstFind.seeJobs') }}</RouterLink
@@ -94,7 +94,7 @@ const urgent = computed(() => {
     </div>
     <button
       type="button"
-      class="absolute top-2.5 right-2.5 inline-flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
+      class="absolute top-2.5 right-2.5 inline-flex size-9 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
       :aria-label="$t('firstFind.dismiss')"
       data-testid="first-find-dismiss"
       @click="dismiss"

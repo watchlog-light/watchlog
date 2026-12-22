@@ -71,7 +71,7 @@ const portalTo = inject(PORTAL_TO, null);
             $t('allClusters.board.fix.started', { age: age(p.since) })
           }}</span>
           <DialogClose
-            class="ml-auto grid size-9 place-items-center rounded-full border border-border text-text-muted hover:text-text"
+            class="ml-auto grid size-9 place-items-center rounded-control border border-border text-text-muted hover:text-text"
             :aria-label="$t('common.close')"
             data-testid="ac-drawer-close"
           >
@@ -157,14 +157,14 @@ const portalTo = inject(PORTAL_TO, null);
           <RouterLink
             v-if="p.subject"
             :to="subjectLink(p.subject)"
-            class="inline-flex min-h-11 items-center rounded-full bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
+            class="inline-flex min-h-11 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90"
             data-testid="ac-drawer-open"
             >{{ $t('allClusters.board.drawer.open', { name: p.subject.name }) }}</RouterLink
           >
           <RouterLink
             v-if="canSilence"
             :to="{ name: 'alert', params: { id: p.alerts[0]!.id } }"
-            class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
+            class="inline-flex min-h-11 items-center rounded-control border border-border px-4 text-14 font-semibold text-text hover:bg-surface-2"
             data-testid="ac-drawer-silence"
             >{{ $t(silenceKey, { n: p.alerts.length }) }}</RouterLink
           >

@@ -24,7 +24,7 @@ const more = computed(() => (props.ending.changes?.length ?? 0) - 1);
 <template>
   <section
     v-if="ending.changes || ending.againAt"
-    class="rounded-inner bg-bg px-5 py-5 text-14 text-text-muted"
+    class="rounded-card bg-bg px-5 py-5 text-14 text-text-muted"
     data-testid="cause-ending"
   >
     <template v-if="last">

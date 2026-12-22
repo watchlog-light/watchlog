@@ -294,7 +294,7 @@ const stepClass = (n: number) => [
             :href="pending.link"
             target="_blank"
             rel="noopener"
-            class="inline-flex h-9 w-fit items-center rounded-full border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2"
+            class="inline-flex h-9 w-fit items-center rounded-control border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2"
             data-testid="telegram-link"
           >
             {{ $t('channels.telegram.open') }}

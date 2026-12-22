@@ -661,7 +661,7 @@ const nodeAria = (n: DrawNode) => `${n.title}, ${t(`serviceMap.health.${n.health
         ]"
         :key="b.key"
         type="button"
-        class="flex size-8 items-center justify-center rounded-full border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
+        class="flex size-8 items-center justify-center rounded-control border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
         data-layout-exempt="none"
         :aria-label="$t(`serviceMap.tools.${b.key}`)"
         :title="$t(`serviceMap.tools.${b.key}`)"

@@ -38,7 +38,7 @@ const aria = computed(() => {
 <template>
   <button
     type="button"
-    class="relative h-6 shrink-0 rounded-full border font-mono text-12 leading-none"
+    class="relative h-6 shrink-0 rounded-[4px] border font-mono text-12 leading-none"
     :class="[
       PORT_FILL[portState(port, served)],
       wide ? 'w-[34px]' : 'w-[26px]',

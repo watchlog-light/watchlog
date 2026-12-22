@@ -126,7 +126,7 @@ const rows = computed(() => {
     <div class="flex flex-wrap gap-2">
       <RouterLink
         :to="subjectLink(subject)"
-        class="inline-flex min-h-9 items-center rounded-full bg-text px-4 text-14 font-semibold text-bg hover:opacity-90 max-lg:min-h-11"
+        class="inline-flex min-h-9 items-center rounded-control bg-text px-4 text-14 font-semibold text-bg hover:opacity-90 max-lg:min-h-11"
         data-testid="vitals-thing-open"
       >
         {{ $t('vitals.thingCard.open', { kind: kindWord('kind') }) }}

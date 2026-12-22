@@ -19,7 +19,7 @@ const { state, copy } = useCopy();
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-code bg-bg" data-testid="command">
+  <div class="overflow-hidden rounded-control bg-bg" data-testid="command">
     <div
       class="flex items-center justify-between gap-3 border-b border-border py-1.5 pr-1.5 pl-3.5"
     >
@@ -41,7 +41,7 @@ const { state, copy } = useCopy();
       <span v-else class="min-w-0 text-12 text-text-muted">{{ head }}</span>
       <button
         type="button"
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 py-1 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
         data-testid="command-copy"
         @click="copy(command.code)"
       >

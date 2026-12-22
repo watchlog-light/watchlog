@@ -47,7 +47,7 @@ defineEmits<{ done: [] }>();
         v-for="m in serverMethods"
         :key="m"
         type="button"
-        class="rounded-full px-2.5 py-1 text-12 max-lg:min-h-11"
+        class="rounded-control px-2.5 py-1 text-12 max-lg:min-h-11"
         :class="method === m ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text'"
         :aria-pressed="method === m"
         :data-method="m"

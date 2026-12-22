@@ -30,7 +30,7 @@ const start = computed(() =>
       :href="start"
       target="_blank"
       rel="noopener"
-      class="ml-auto inline-flex min-h-10 items-center rounded-full max-lg:min-h-11 bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+      class="ml-auto inline-flex min-h-10 items-center rounded-control max-lg:min-h-11 bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
       data-testid="guide-start"
       >{{ $t('guide.bar.start') }}</a
     >

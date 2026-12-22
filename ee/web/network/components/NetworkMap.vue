@@ -756,7 +756,7 @@ function expand(deviceId: string) {
           v-for="k in ['utilisation', 'endpoints', 'iscsi'] as const"
           :key="k"
           type="button"
-          class="inline-flex h-8 items-center gap-2 rounded-full px-2 text-13 text-text hover:bg-surface-2 max-lg:h-11"
+          class="inline-flex h-8 items-center gap-2 rounded-control px-2 text-13 text-text hover:bg-surface-2 max-lg:h-11"
           :aria-pressed="layers[k]"
           :data-testid="`map-layer-${k}`"
           @click="layers[k] = !layers[k]"
@@ -1091,7 +1091,7 @@ function expand(deviceId: string) {
             ]"
             :key="b.key"
             type="button"
-            class="flex size-8 items-center justify-center rounded-full border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
+            class="flex size-8 items-center justify-center rounded-control border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
             data-layout-exempt="none"
             :aria-label="$t(`netMap.tools.${b.key}`)"
             :title="$t(`netMap.tools.${b.key}`)"
@@ -1103,7 +1103,7 @@ function expand(deviceId: string) {
           <button
             v-if="!compact && auth.canManage && customised"
             type="button"
-            class="flex size-8 items-center justify-center rounded-full border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
+            class="flex size-8 items-center justify-center rounded-control border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
             data-layout-exempt="none"
             :aria-label="$t('netMap.tools.reset')"
             :title="$t('netMap.tools.reset')"
@@ -1231,7 +1231,7 @@ function expand(deviceId: string) {
             </span>
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
+              class="flex size-8 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
               :aria-label="$t('netMap.panel.close')"
               data-testid="map-panel-close"
               @click="selected = null"
@@ -1370,7 +1370,7 @@ function expand(deviceId: string) {
             <div class="flex flex-wrap gap-2">
               <RouterLink
                 :to="{ name: 'network-device', params: { id: devicePanel.d.id } }"
-                class="inline-flex h-9 items-center rounded-full bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:h-11"
+                class="inline-flex h-9 items-center rounded-control bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:h-11"
                 data-testid="map-panel-open"
                 >{{ $t('netMap.panel.openDevice') }}</RouterLink
               >
@@ -1402,7 +1402,7 @@ function expand(deviceId: string) {
             <div class="flex flex-wrap gap-2">
               <RouterLink
                 :to="hostRoute(selNode.host)"
-                class="inline-flex h-9 items-center rounded-full bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:h-11"
+                class="inline-flex h-9 items-center rounded-control bg-primary px-3.5 text-13 font-semibold text-on-primary hover:bg-primary-hover max-lg:h-11"
                 data-testid="map-panel-open"
                 >{{
                   selNode.host.kind === 'kubernetes'
@@ -1490,7 +1490,7 @@ function expand(deviceId: string) {
             </span>
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
+              class="flex size-8 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
               :aria-label="$t('netMap.panel.close')"
               data-testid="map-panel-close"
               @click="selected = null"
@@ -1564,7 +1564,7 @@ function expand(deviceId: string) {
             </span>
             <button
               type="button"
-              class="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
+              class="flex size-8 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11"
               :aria-label="$t('netMap.panel.close')"
               data-testid="map-panel-close"
               @click="selected = null"

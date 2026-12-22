@@ -116,7 +116,7 @@ onMounted(() => {
         data-testid="api-tokens-empty"
       >
         <span
-          class="flex size-11 items-center justify-center rounded-code border border-border bg-surface-2 text-text-muted"
+          class="flex size-11 items-center justify-center rounded-card border border-border bg-surface-2 text-text-muted"
           aria-hidden="true"
         >
           <KeyRound class="size-5" />
@@ -171,13 +171,13 @@ onMounted(() => {
           <div class="mt-0.5 flex gap-2">
             <RouterLink
               :to="detailLink(tk)"
-              class="flex h-11 flex-1 items-center justify-center rounded-full border border-border bg-surface-2 text-14 font-medium text-text"
+              class="flex h-11 flex-1 items-center justify-center rounded-control border border-border bg-surface-2 text-14 font-medium text-text"
               >{{ $t('apiTokens.activity') }}</RouterLink
             >
             <button
               v-if="canRevoke(tk)"
               type="button"
-              class="h-11 flex-1 rounded-full border border-critical/40 text-14 font-medium text-critical-text"
+              class="h-11 flex-1 rounded-control border border-critical/40 text-14 font-medium text-critical-text"
               data-testid="api-token-revoke"
               @click="revoking = tk"
             >
@@ -248,13 +248,13 @@ onMounted(() => {
               <td class="px-4.5 py-2.5 text-right whitespace-nowrap">
                 <RouterLink
                   :to="detailLink(tk)"
-                  class="inline-flex h-9 items-center rounded-full border border-border px-2.5 text-13 text-text hover:bg-surface-2 max-xl:hidden"
+                  class="inline-flex h-9 items-center rounded-control border border-border px-2.5 text-13 text-text hover:bg-surface-2 max-xl:hidden"
                   >{{ $t('apiTokens.activity') }}</RouterLink
                 >
                 <button
                   v-if="canRevoke(tk)"
                   type="button"
-                  class="ml-1.5 h-9 rounded-full px-2.5 text-13 text-critical-text hover:bg-surface-2 max-lg:h-11"
+                  class="ml-1.5 h-9 rounded-control px-2.5 text-13 text-critical-text hover:bg-surface-2 max-lg:h-11"
                   data-testid="api-token-revoke"
                   @click="revoking = tk"
                 >

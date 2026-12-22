@@ -45,7 +45,7 @@ const item =
   <DropdownMenuRoot>
     <DropdownMenuTrigger
       :disabled="busy"
-      class="inline-flex h-7 items-center gap-1 rounded-full border border-border-strong bg-surface-2 px-2.5 text-12 text-text hover:bg-surface-3 disabled:opacity-60 max-lg:h-11 max-lg:px-3.5 max-lg:text-13"
+      class="inline-flex h-7 items-center gap-1 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 text-text hover:bg-surface-3 disabled:opacity-60 max-lg:h-11 max-lg:px-3.5 max-lg:text-13"
       data-testid="silence-menu"
     >
       {{ $t('alerts.silence.action') }}
@@ -55,7 +55,7 @@ const item =
       <DropdownMenuContent
         align="end"
         :side-offset="4"
-        class="z-50 min-w-40 rounded-inner border border-border bg-surface-2 p-1 shadow-menu"
+        class="z-50 min-w-40 rounded-card border border-border bg-surface-2 p-1 shadow-menu"
       >
         <DropdownMenuItem
           v-for="d in DURATIONS"

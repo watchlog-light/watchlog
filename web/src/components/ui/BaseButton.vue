@@ -16,13 +16,13 @@ const props = withDefaults(
 
 const VARIANTS = {
   primary: 'bg-primary text-on-primary hover:bg-primary-hover',
-  secondary: 'bg-surface-3 text-text hover:bg-border-strong/70',
+  secondary: 'border border-border-strong bg-transparent text-text hover:bg-surface-2',
   ghost: 'bg-transparent text-text-muted hover:bg-surface-2 hover:text-text',
   danger: 'bg-critical text-on-critical hover:opacity-90',
 } as const;
 
 const classes = computed(() => [
-  'inline-flex h-9 shrink-0 max-lg:h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-14 font-semibold transition-colors',
+  'inline-flex h-9 shrink-0 max-lg:h-11 items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-14 font-semibold transition-colors',
   'disabled:cursor-not-allowed disabled:opacity-60',
   VARIANTS[props.variant],
   props.block ? 'w-full' : '',

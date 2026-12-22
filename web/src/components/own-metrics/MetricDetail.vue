@@ -225,7 +225,7 @@ const checkAgain = () =>
             {{ m.name }}
           </h2>
           <p class="mt-2 text-13 text-text-muted">
-            <span class="rounded-full bg-surface-3 px-2 py-0.5 text-12 text-text">{{
+            <span class="rounded-control bg-surface-3 px-2 py-0.5 text-12 text-text">{{
               $t(`ownMetrics.type.${m.type}`)
             }}</span>
             {{ $t(`ownMetrics.shown.${m.shown}`) }}
@@ -276,7 +276,7 @@ const checkAgain = () =>
 
       <div
         v-if="m.refused"
-        class="mt-4 flex flex-wrap items-center gap-3 rounded-inner border border-warning/40 bg-warning/10 px-4 py-3 text-14 text-text"
+        class="mt-4 flex flex-wrap items-center gap-3 rounded-card border border-warning/40 bg-warning/10 px-4 py-3 text-14 text-text"
         role="status"
         data-testid="own-refused"
       >
@@ -361,7 +361,7 @@ const checkAgain = () =>
       </div>
       <div
         v-if="correcting && auth.canManage"
-        class="mt-3 grid gap-3 rounded-inner border border-border bg-surface-2 px-4 py-3 sm:grid-cols-2"
+        class="mt-3 grid gap-3 rounded-card border border-border bg-surface-2 px-4 py-3 sm:grid-cols-2"
         data-testid="own-corrections"
       >
         <label class="flex flex-col gap-1 text-13 text-text-muted">

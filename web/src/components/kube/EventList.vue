@@ -20,7 +20,7 @@ function link(e: KubeEvent): RouteLocationRaw | null {
 
 <template>
   <ul
-    class="divide-y divide-border overflow-clip rounded-card border border-border bg-surface-1"
+    class="divide-y divide-border rounded-card border border-border bg-surface-1"
     data-testid="event-list"
   >
     <li

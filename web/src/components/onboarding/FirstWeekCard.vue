@@ -68,7 +68,7 @@ async function dismiss() {
         }}</span>
         <button
           type="button"
-          class="flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text lg:size-8"
+          class="flex size-11 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text lg:size-8"
           :aria-label="$t('onboarding.firstWeek.dismiss')"
           :disabled="dismissing"
           data-testid="first-week-dismiss"

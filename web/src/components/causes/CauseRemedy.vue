@@ -29,7 +29,7 @@ const name = computed(() => (scene.value?.root ? placeName(scene.value.root) : '
     data-testid="cause-remedy"
   >
     <div class="min-w-0">
-      <h3 id="cause-fix-title" class="font-title text-20 font-semibold text-text">
+      <h3 id="cause-fix-title" class="text-20 font-semibold text-text">
         {{ $t('causes.fix.title') }}
       </h3>
       <p class="mt-1 text-14 text-text-muted" data-testid="remedy-readonly">
@@ -72,7 +72,7 @@ const name = computed(() => (scene.value?.root ? placeName(scene.value.root) : '
       /></a>
     </div>
 
-    <div class="h-fit rounded-inner bg-bg px-5 py-5" data-testid="remedy-checks">
+    <div class="h-fit rounded-card bg-bg px-5 py-5" data-testid="remedy-checks">
       <h3 class="text-15 font-semibold text-text">{{ $t('causes.fix.checksTitle') }}</h3>
       <ul class="mt-3.5 flex flex-col gap-3">
         <li v-for="(c, i) in checks" :key="i" class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">

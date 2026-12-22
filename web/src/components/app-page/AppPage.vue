@@ -402,7 +402,7 @@ watch(drawer, async (d, before) => {
 
 <template>
   <div
-    class="app-page flex min-h-full flex-col gap-[22px] bg-page-bg text-page-text"
+    class="app-page -m-4 flex min-h-full flex-col gap-[22px] bg-page-bg px-10 pt-[26px] pb-10 text-page-text max-md:px-4 max-md:pt-5 md:-m-6"
     data-testid="app-page"
     :data-app="def.type"
     data-app-page
@@ -445,7 +445,7 @@ watch(drawer, async (d, before) => {
         <div
           role="group"
           :aria-label="$t('integrations.page.range')"
-          class="flex gap-0.5 rounded-full bg-page-panel p-1 shadow-page-panel"
+          class="flex gap-0.5 rounded-[11px] bg-page-panel p-1 shadow-page-panel"
         >
           <button
             v-for="r in ranges"
@@ -453,7 +453,7 @@ watch(drawer, async (d, before) => {
             type="button"
             :aria-pressed="range === r.seconds && !zoom"
             :class="[
-              'rounded-full px-[11px] py-[5px] max-lg:min-h-11 max-lg:min-w-11',
+              'rounded-[8px] px-[11px] py-[5px] max-lg:min-h-11 max-lg:min-w-11',
               range === r.seconds && !zoom
                 ? 'bg-page-hairline font-semibold text-page-text'
                 : 'text-page-muted hover:text-page-text',
@@ -472,7 +472,7 @@ watch(drawer, async (d, before) => {
         </div>
         <button
           type="button"
-          class="rounded-full bg-page-panel px-3.5 py-[9px] text-page-text shadow-page-panel hover:bg-page-raised max-lg:min-h-11"
+          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-text shadow-page-panel hover:bg-page-raised max-lg:min-h-11"
           data-testid="open-alerts"
           @click="open({ kind: 'view', tab: 'alerts' })"
         >
@@ -483,7 +483,7 @@ watch(drawer, async (d, before) => {
         </button>
         <button
           type="button"
-          class="rounded-full bg-page-panel px-3.5 py-[9px] text-page-muted shadow-page-panel hover:bg-page-raised hover:text-page-text max-lg:min-h-11"
+          class="rounded-[11px] bg-page-panel px-3.5 py-[9px] text-page-muted shadow-page-panel hover:bg-page-raised hover:text-page-text max-lg:min-h-11"
           data-testid="open-setup"
           @click="open({ kind: 'view', tab: 'connection' })"
         >
@@ -517,7 +517,7 @@ watch(drawer, async (d, before) => {
         data-testid="notes"
       >
         <li v-for="(n, i) in notes" :key="i" class="flex flex-col gap-2">
-          <span :class="n.severity === 'warning' ? 'text-page-amber-text' : ''">{{
+          <span :class="n.severity === 'warning' ? 'text-page-amber' : ''">{{
             $t(n.text.key, n.text.values)
           }}</span>
           <CodeBlock

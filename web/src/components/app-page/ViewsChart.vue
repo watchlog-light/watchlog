@@ -58,7 +58,7 @@ onMounted(() => {
         v-if="panel.views.length > 1"
         role="radiogroup"
         :aria-label="$t('appPage.chart.views')"
-        class="flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-page-bg p-1 text-[13.5px]"
+        class="flex max-w-full gap-0.5 overflow-x-auto rounded-[11px] bg-page-bg p-1 text-[13.5px]"
       >
         <button
           v-for="v in panel.views"
@@ -67,7 +67,7 @@ onMounted(() => {
           role="radio"
           :aria-checked="v.id === current.id"
           :class="[
-            'rounded-full px-3 py-1.5 whitespace-nowrap max-lg:min-h-11',
+            'rounded-[8px] px-3 py-1.5 whitespace-nowrap max-lg:min-h-11',
             v.id === current.id
               ? 'bg-page-hairline font-semibold text-page-text'
               : 'text-page-muted hover:text-page-text',

@@ -7,7 +7,7 @@ const model = defineModel<V>({ required: true });
 
 <template>
   <div
-    class="inline-flex gap-0.5 rounded-full border border-border bg-surface-2 p-0.5"
+    class="inline-flex gap-0.5 rounded-[7px] border border-border bg-surface-2 p-0.5"
     role="group"
     :aria-label="label"
   >
@@ -15,7 +15,7 @@ const model = defineModel<V>({ required: true });
       v-for="o in options"
       :key="o.value"
       type="button"
-      class="rounded-full px-2.5 py-0.5 text-12 max-lg:min-h-11 max-lg:min-w-11 max-lg:px-3.5"
+      class="rounded-[5px] px-2.5 py-0.5 text-12 max-lg:min-h-11 max-lg:min-w-11 max-lg:px-3.5"
       :class="model === o.value ? 'bg-surface-3 text-text' : 'text-text-muted hover:text-text'"
       :aria-pressed="model === o.value"
       @click="model = o.value"

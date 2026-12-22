@@ -21,13 +21,13 @@ async function copy() {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-code border border-border bg-bg">
+  <div class="overflow-hidden rounded-control border border-border bg-bg">
     <div class="flex items-center justify-between border-b border-border px-3 py-1.5">
       <span class="text-12 font-medium text-text-muted">{{ label }}</span>
       <button
         type="button"
         data-testid="copy"
-        class="inline-flex items-center justify-center gap-1.5 rounded-full px-2 py-1 text-12 text-text-muted transition-colors hover:bg-surface-2 hover:text-text max-lg:min-h-11 max-lg:min-w-11"
+        class="inline-flex items-center justify-center gap-1.5 rounded-control px-2 py-1 text-12 text-text-muted transition-colors hover:bg-surface-2 hover:text-text max-lg:min-h-11 max-lg:min-w-11"
         @click="copy"
       >
         <Check v-if="state === 'copied'" class="size-3.5 text-ok-text" aria-hidden="true" />

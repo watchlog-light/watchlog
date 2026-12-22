@@ -122,7 +122,7 @@ const pollers = computed(() => [
         <p class="mt-1 text-14 text-text-muted">{{ $t('net.overview.emptyBody') }}</p>
         <RouterLink
           :to="{ name: 'network-add' }"
-          class="mt-4 inline-flex h-10 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+          class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
           >{{ $t('net.addDevices') }}</RouterLink
         >
       </section>

@@ -51,7 +51,7 @@ const active = (name: string) =>
       <RouterLink
         v-if="auth.canManage"
         :to="{ name: 'network-add' }"
-        class="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3 max-md:h-11 text-13 font-semibold text-on-primary hover:bg-primary-hover"
+        class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 max-md:h-11 text-13 font-semibold text-on-primary hover:bg-primary-hover"
         data-testid="network-add-link"
       >
         <Plus class="size-4" aria-hidden="true" />{{ $t('net.addDevices') }}

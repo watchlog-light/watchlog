@@ -55,7 +55,7 @@ const more = computed(() => {
 });
 // Links that look like BaseButton's primary and secondary buttons.
 const BUTTON =
-  'inline-flex h-9 items-center justify-center self-start rounded-full px-4 text-14 font-semibold whitespace-nowrap transition-colors max-lg:h-11 max-sm:self-stretch';
+  'inline-flex h-9 items-center justify-center self-start rounded-control px-4 text-14 font-semibold whitespace-nowrap transition-colors max-lg:h-11 max-sm:self-stretch';
 const PRIMARY = 'bg-primary text-on-primary hover:bg-primary-hover';
 const SECONDARY = 'border border-border-strong text-text hover:bg-surface-2';
 const emailOn = computed(() => (monitor.value?.channelIds.length ?? 0) > 0);

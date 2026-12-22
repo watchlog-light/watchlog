@@ -327,7 +327,7 @@ async function remove() {
       <RouterLink
         v-if="auth.isCloud && auth.user?.role === 'owner'"
         :to="{ name: 'settings', query: { tab: 'billing' } }"
-        class="mt-5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover max-lg:h-11"
+        class="mt-5 inline-flex h-9 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary transition-colors hover:bg-primary-hover max-lg:h-11"
       >
         {{ $t('ownMetrics.alerts.upgrade') }}
       </RouterLink>
@@ -518,7 +518,7 @@ async function remove() {
             />
             <div
               v-if="sentence"
-              class="rounded-inner border border-border bg-surface-2 px-3.5 py-3"
+              class="rounded-card border border-border bg-surface-2 px-3.5 py-3"
               role="status"
               data-testid="own-alert-sentence"
             >

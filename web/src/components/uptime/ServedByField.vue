@@ -101,7 +101,7 @@ const kindLabel = (s: ServedBy) =>
       }}</span>
       <button
         type="button"
-        class="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-1 hover:text-text max-lg:size-11"
+        class="flex size-8 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-1 hover:text-text max-lg:size-11"
         :aria-label="$t('uptime.form.remove')"
         :title="$t('uptime.form.remove')"
         data-testid="served-by-remove"
@@ -118,7 +118,7 @@ const kindLabel = (s: ServedBy) =>
           v-for="s in suggestions"
           :key="servedByLine(s)"
           type="button"
-          class="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border px-2.5 font-mono text-12 text-text hover:bg-surface-2 max-lg:min-h-11"
+          class="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-border px-2.5 font-mono text-12 text-text hover:bg-surface-2 max-lg:min-h-11"
           data-testid="served-by-suggestion"
           @click="pick(s)"
         >

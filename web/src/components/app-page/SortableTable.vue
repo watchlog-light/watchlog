@@ -106,9 +106,7 @@ function sort(j: number) {
                 j === 0 && (r.severity === 'critical' || r.severity === 'warning')
                   ? {
                       color:
-                        r.severity === 'critical'
-                          ? 'var(--page-red-text)'
-                          : 'var(--page-amber-text)',
+                        r.severity === 'critical' ? 'var(--page-red-text)' : 'var(--page-amber)',
                     }
                   : undefined
               "

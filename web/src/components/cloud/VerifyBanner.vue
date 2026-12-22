@@ -41,7 +41,7 @@ const by = computed(() =>
     </p>
     <button
       type="button"
-      class="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11 sm:order-last"
+      class="flex size-8 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text max-lg:size-11 sm:order-last"
       :aria-label="$t('cloud.verify.dismiss')"
       @click="hidden = true"
     >

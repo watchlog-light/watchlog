@@ -365,7 +365,7 @@ onMounted(() => {
             v-else
             :href="linkUrl(p)"
             :data-testid="`link-${p}`"
-            class="inline-flex h-9 items-center rounded-full border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
+            class="inline-flex h-9 items-center rounded-control border border-border-strong px-4 text-14 font-semibold text-text hover:bg-surface-2 max-lg:h-11"
           >
             {{ $t('cloud.security.link') }}
           </a>

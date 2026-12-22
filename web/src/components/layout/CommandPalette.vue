@@ -403,7 +403,7 @@ const groupTitle = (g: PaletteGroup & { id: string }) =>
             <button
               v-if="narrow"
               type="button"
-              class="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text"
+              class="flex size-11 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text"
               :aria-label="$t('common.close')"
               data-testid="palette-close"
               @click="open = false"

@@ -62,7 +62,7 @@ async function submit() {
   >
     <RouterLink
       :to="{ name: 'login', query: route.query.redirect ? { redirect: redirect } : {} }"
-      class="flex h-11 items-center justify-center rounded-full bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
+      class="flex h-11 items-center justify-center rounded-control bg-primary text-14 font-semibold text-on-primary hover:bg-primary-hover"
       data-testid="mfa-again"
       >{{ $t('cloud.mfa.signInAgain') }}</RouterLink
     >
