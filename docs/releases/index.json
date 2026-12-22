@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.26.0",
+      "date": "2026-12-22",
+      "kind": "feature",
+      "categories": ["Applications"],
+      "title": "See what broke, and what to do about it",
+      "summary": "The alert page draws a RabbitMQ queue that lost its consumer and a PostgreSQL row lock, and suggests up to two steps with ready commands for Kubernetes, Docker or systemd.",
+      "highlights": [
+        "**Two causes drawn** with their real names and numbers",
+        "**What to do:** up to two commands with your names filled in; you run them",
+        "**When it ends:** the change recorded just before, or that there was none"
+      ]
+    },
+    {
       "version": "1.25.0",
       "date": "2026-12-22",
       "kind": "feature",
