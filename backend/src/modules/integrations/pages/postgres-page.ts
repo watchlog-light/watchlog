@@ -211,8 +211,6 @@ export async function lockAlertPeriods(
   ]);
 }
 
-const longestActive = (s: string) => pgBackendMax(s, 'active');
-
 /** The minutes "usually" needs outside the lock periods: an hour of the six. */
 const LONGEST_USUAL_MINUTES = 60;
 
@@ -229,7 +227,7 @@ export async function longestUsualOf(ctx: PageContext, now: number): Promise<num
   const end = Math.floor((now - 900) / 60) * 60;
   const start = end - 6 * 3600;
   const [active, block, periods] = await Promise.all([
-    ctx.vm.queryRange(ctx.scope, longestActive(s), start, end, 60),
+    ctx.vm.queryRange(ctx.scope, pgBackendMax(s, 'active', '60s'), start, end, 60),
     ctx.vm.queryRange(
       ctx.scope,
       `max(watchlog_postgres_longest_block_seconds{${s}})`,
@@ -327,7 +325,7 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="max_connections"})`),
     instant(ctx, `sum(watchlog_postgres_blocked_sessions{${s}})`),
     instant(ctx, `max(watchlog_postgres_longest_block_seconds{${s}})`),
-    instant(ctx, longestActive(s)),
+    instant(ctx, pgBackendMax(s, 'active')),
     longestUsualOf(ctx, now),
     instant(ctx, tps()),
     usualIf(ctx, tps(' offset 15m', '6h'), `watchlog_postgres_xact_commit_total{${s}}`),

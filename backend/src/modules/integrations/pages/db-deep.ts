@@ -196,9 +196,10 @@ export const LONG_QUERY = 300;
  * the last 45 s only (three of the collector's 15 s reports). A group of sessions that is gone,
  * such as the writes that waited on a lock, stops being reported, and the plain lookback would
  * keep its last age for 5 minutes (1.24.1: "20 min" for three minutes after the demo's lock ended).
+ * A range query passes its step as the window, so each step reads the samples since the last one.
  */
-export const pgBackendMax = (s: string, kind: 'active' | 'idle_in_transaction') =>
-  `max(last_over_time(watchlog_postgres_backend_max_seconds{${s}, kind="${kind}"}[45s]))`;
+export const pgBackendMax = (s: string, kind: 'active' | 'idle_in_transaction', window = '45s') =>
+  `max(last_over_time(watchlog_postgres_backend_max_seconds{${s}, kind="${kind}"}[${window}]))`;
 
 /**
  * Every top statement's mean (seconds) now (15 min) and as usual (the 6 h before), weighted by
