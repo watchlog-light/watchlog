@@ -3,6 +3,7 @@
 // Shared by the map, the tables and the detail panel so they always agree.
 import type { ServiceMapEdge } from '@watchlog/api-types';
 import type { Tone } from '@/lib/kube';
+import { formatValue } from '@/lib/units';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 
@@ -26,6 +27,17 @@ export function perSecond(v: number): string {
 export function latency(v: number | null): string {
   if (v === null) return '–';
   return v < 1 ? `${(v * 1000).toFixed(v < 0.01 ? 1 : 0)} ms` : `${v.toFixed(2)} s`;
+}
+
+/** What is wrong with a connection, in a few words and without a mark (the caller draws ✕ or ▲). */
+export function troubleText(e: ServiceMapEdge, t: T): string {
+  if ((e.answeredByProxy?.perSecond ?? 0) > 0)
+    return t('serviceMap.proxy.answeredShort', { rate: perSecond(e.answeredByProxy!.perSecond) });
+  if ((e.failedRatio ?? 0) >= 0.01)
+    return t('serviceMap.edge.failed', { pct: formatValue(e.failedRatio, 'ratio') });
+  if ((e.http?.serverErrorRatio ?? 0) >= 0.01)
+    return t('serviceMap.edge.errors', { pct: formatValue(e.http!.serverErrorRatio, 'ratio') });
+  return t('serviceMap.edge.slow', { p95: latency(e.latencyP95Seconds) });
 }
 
 export interface EdgeContext {

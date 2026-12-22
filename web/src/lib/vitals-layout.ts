@@ -9,7 +9,13 @@
 // box it was placed in. Pure: GET /overview/all in, shapes out.
 import { packSiblings } from 'd3-hierarchy';
 import type { AllClusters, AllClustersRow } from '@watchlog/api-types';
-import { boardRows, type BoardRow, type RowKey, type Subject } from '@/lib/all-clusters-board';
+import {
+  boardRows,
+  subjectKey,
+  type BoardRow,
+  type RowKey,
+  type Subject,
+} from '@/lib/all-clusters-board';
 
 export type Status = 'critical' | 'warning' | 'healthy';
 export interface Pt {
@@ -247,9 +253,7 @@ function besideLabel(text: string, c: Circle, right: boolean): Label {
 
 const statusRank: Record<Status, number> = { critical: 0, warning: 1, healthy: 2 };
 
-/** A thing's key on the map: its cell with its kind, namespace and name (names repeat across cells). */
-export const subjectKey = (s: Subject) =>
-  `${s.cluster.id}:${s.kind}:${s.namespace ?? ''}/${s.name}`;
+export { subjectKey };
 
 /** The dots round a category: on its side, away from its spokes, 30° apart so their hit areas don't touch. */
 const DOT_ANGLES = [45, 75, 105, 135, -135, -105, -75, -45];
@@ -767,6 +771,140 @@ export function focusTransform(
   }, null);
   if (!best) return { k: opts.read, x: -node.x * opts.read, y: -node.y * opts.read };
   return { k: best.k, x: best.x, y: best.y };
+}
+
+/** What a cell draws: its circles and its labels, with its membrane as far as it breathes. */
+export function cellShapes(c: Cell): { circles: Circle[]; boxes: Box[]; membrane: Circle } {
+  return {
+    circles: [
+      c.nucleus,
+      ...c.categories.flatMap((k) => [
+        k.circle,
+        k.badge,
+        ...k.dots,
+        ...k.things.map((t) => t.circle),
+      ]),
+    ],
+    boxes: [
+      c.title.box,
+      ...(c.sub ? [c.sub.box] : []),
+      ...c.categories.flatMap((k) => [k.label.box, ...k.things.map((t) => t.label.box)]),
+    ],
+    membrane: { ...c.center, r: c.membrane + MORPH },
+  };
+}
+
+const asBox = (c: Circle): Box => ({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r });
+
+const at = (b: Box, k: number, x: number, y: number): Box => ({
+  x: b.x * k + x,
+  y: b.y * k + y,
+  w: b.w * k,
+  h: b.h * k,
+});
+/** Partly out of a w × h view, or under something pinned over it. */
+function isCut(b: Box, w: number, h: number, covers: Box[]): boolean {
+  if (b.x >= w || b.y >= h || b.x + b.w <= 0 || b.y + b.h <= 0) return false;
+  if (b.x < 0 || b.y < 0 || b.x + b.w > w || b.y + b.h > h) return true;
+  return covers.some((c) => boxesOverlap(b, c, 0));
+}
+/** The root's key among the parts of the map. */
+export const ROOT = 'root';
+/** Every circle and name of the map, by the part it belongs to: the root, or a cell's id. */
+function drawnBoxes(l: VitalsLayout): Map<string, Box[]> {
+  return new Map([
+    [ROOT, [asBox(l.root.circle), l.root.title.box, l.root.sub.box]],
+    ...l.cells.map((c): [string, Box[]] => {
+      const o = cellShapes(c);
+      return [c.id, [...o.circles.map(asBox), ...o.boxes]];
+    }),
+  ]);
+}
+/** The parts of the map (the root, cells) of which a circle or a name is cut off or covered. */
+export function cutParts(
+  l: VitalsLayout,
+  t: { k: number; x: number; y: number },
+  w: number,
+  h: number,
+  covers: Box[],
+): Set<string> {
+  return new Set(
+    [...drawnBoxes(l)]
+      .filter(([, bs]) => bs.some((b) => isCut(at(b, t.k, t.x, t.y), w, h, covers)))
+      .map(([id]) => id),
+  );
+}
+
+/**
+ * Where a selected problem's cluster goes (ADR-330): whole, in the room beside or above what is
+ * pinned over the map (`covers`), at the largest zoom up to `max`. With its membrane where that
+ * keeps names readable (`read`); else every circle and name of it, down to `min`, and the
+ * membrane may pass under the card. Of the places that hold it, one where no other name or circle
+ * of the map is cut off or covered, near the middle of the free room. null: too large for `min`.
+ */
+export function fitCell(
+  l: VitalsLayout,
+  cell: Cell,
+  w: number,
+  h: number,
+  covers: Box[],
+  opts: { max: number; read: number; min: number; pad?: number; extra?: Box[] },
+): { k: number; x: number; y: number } | null {
+  const pad = opts.pad ?? 12;
+  const own = cellShapes(cell);
+  own.boxes.push(...(opts.extra ?? []));
+  const others = [...drawnBoxes(l)].filter(([id]) => id !== cell.id).flatMap(([, b]) => b);
+  const rooms = freeRects(w, h, covers, pad);
+  const search = (circles: Circle[], from: number, to: number) => {
+    const all = [...circles.map(asBox), ...own.boxes];
+    const x0 = Math.min(...all.map((b) => b.x));
+    const y0 = Math.min(...all.map((b) => b.y));
+    const bw = Math.max(...all.map((b) => b.x + b.w)) - x0;
+    const bh = Math.max(...all.map((b) => b.y + b.h)) - y0;
+    let best: { k: number; x: number; y: number; score: number } | null = null;
+    let first = 0;
+    for (let k = from; k >= to - 1e-9; k -= 0.04) {
+      // A little smaller is worth it when it cuts nothing else off, much smaller is not.
+      if (first && k < first - 0.13) break;
+      const sx = w - 2 * pad - bw * k;
+      const sy = h - 2 * pad - bh * k;
+      if (sx < 0 || sy < 0) continue;
+      const nx = Math.max(1, Math.min(16, Math.ceil(sx / 24)));
+      const ny = Math.max(1, Math.min(16, Math.ceil(sy / 24)));
+      for (let i = 0; i <= nx; i++)
+        for (let j = 0; j <= ny; j++) {
+          const x = pad + (sx * i) / nx - x0 * k;
+          const y = pad + (sy * j) / ny - y0 * k;
+          const clear =
+            covers.every((c) =>
+              circles.every(
+                (o) => !circleBoxOverlap({ x: o.x * k + x, y: o.y * k + y, r: o.r * k }, c, 8),
+              ),
+            ) && covers.every((c) => own.boxes.every((b) => !boxesOverlap(at(b, k, x, y), c, 8)));
+          if (!clear) continue;
+          first ||= k;
+          const cut = others.filter((o) => isCut(at(o, k, x, y), w, h, covers)).length;
+          const cx = pad + (sx * i) / nx + (bw * k) / 2;
+          const cy = pad + (sy * j) / ny + (bh * k) / 2;
+          // From the middle of the nearest free room it is in, as a share of the view.
+          const off = Math.min(
+            1,
+            ...rooms
+              .filter((r) => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)
+              .map(
+                (r) => Math.hypot(cx - (r.x + r.w / 2), cy - (r.y + r.h / 2)) / Math.hypot(w, h),
+              ),
+          );
+          const score = k - 0.04 * Math.min(cut, 4) - 0.2 * off;
+          if (!best || score > best.score) best = { k, x, y, score };
+        }
+    }
+    return best && { k: best.k, x: best.x, y: best.y };
+  };
+  return (
+    search([own.membrane, ...own.circles], opts.max, opts.read) ??
+    search(own.circles, opts.max, opts.min)
+  );
 }
 
 // --- Step 2: the membrane's motion, where a cause starts and its line ----------------------

@@ -333,6 +333,10 @@ describe('service map page', () => {
       [edgeUrl(catalog.id)]: { status: 200, body: SERIES },
     });
     const { wrapper: w } = await mountPage();
+    // The list draws ✕ once, and names no namespace in a status colour (1.26.2).
+    const listed = w.get('[data-testid="panel-attention"]').text();
+    expect(listed).toContain('✕ 12/s answered by Traefik');
+    expect(listed).not.toMatch(/✕\s*✕/);
     // An edge eBPF can't read (TLS): Traefik's numbers, marked, with no eBPF HTTP charts.
     await w.get(`[data-edge="${viaTls.id}"] .edge-hit`).trigger('click');
     await flushPromises();

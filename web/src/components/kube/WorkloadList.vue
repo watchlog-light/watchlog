@@ -4,13 +4,20 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import type { KubePodList, KubeWorkload } from '@watchlog/api-types';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useWidth } from '@/composables/useWidth';
 import { RouterLink } from 'vue-router';
 import { api } from '@/api/client';
 import SparkLine from '@/components/overview/SparkLine.vue';
 import HighlightText from '@/components/ui/HighlightText.vue';
 import { useVirtualRows } from '@/composables/useVirtualRows';
 import { since } from '@/lib/time';
-import { cronText, groupByNamespace, restartsHigh, shortImage } from '@/lib/workloads';
+import {
+  cronText,
+  groupByNamespace,
+  restartsHigh,
+  scaledToZero,
+  shortImage,
+} from '@/lib/workloads';
 import PodSquares from './PodSquares.vue';
 import ResourceBar from './ResourceBar.vue';
 
@@ -100,20 +107,25 @@ const runLabel = (w: KubeWorkload) => {
   else parts.push(t('kube.workloads.lastRun.none'));
   return parts.filter(Boolean).join(' · ');
 };
+
+/** With too little room for the name and the image, the CPU trend goes first (ADR-330). */
+const box = ref<HTMLElement>();
+const width = useWidth(box);
+const trend = computed(() => !width.value || width.value >= 1234);
 </script>
 
 <template>
-  <div class="overflow-x-auto rounded-[12px] border border-border bg-surface-1">
+  <div ref="box" class="wl-box overflow-x-auto rounded-[12px] border border-border bg-surface-1">
     <table class="tbl" data-testid="workload-table">
       <colgroup>
-        <col class="w-[26%]" />
-        <col class="w-[104px]" />
+        <col />
+        <col class="w-[112px]" />
         <col class="w-[150px]" />
         <col class="w-[86px]" />
-        <col class="w-[140px]" />
-        <col class="w-[140px]" />
-        <col class="w-[110px]" />
-        <col />
+        <col class="w-[144px]" />
+        <col class="w-[176px]" />
+        <col v-if="trend" class="w-[122px]" />
+        <col class="w-[15%]" />
         <col class="w-[84px]" />
       </colgroup>
       <thead>
@@ -124,14 +136,14 @@ const runLabel = (w: KubeWorkload) => {
           <th class="num">{{ $t('kube.workloads.columns.restarts') }}</th>
           <th>{{ $t('kube.workloads.columns.cpu') }}</th>
           <th>{{ $t('kube.workloads.columns.memory') }}</th>
-          <th>{{ $t('kube.workloads.columns.trend') }}</th>
+          <th v-if="trend">{{ $t('kube.workloads.columns.trend') }}</th>
           <th>{{ $t('kube.workloads.columns.images') }}</th>
           <th class="num">{{ $t('kube.workloads.columns.changed') }}</th>
         </tr>
       </thead>
       <tbody ref="body">
         <tr v-if="shown.pad[0]" aria-hidden="true">
-          <td colspan="9" class="pad" :style="{ height: `${shown.pad[0]}px` }" />
+          <td :colspan="trend ? 9 : 8" class="pad" :style="{ height: `${shown.pad[0]}px` }" />
         </tr>
         <template v-for="{ item, index } in shown.items" :key="item.key">
           <tr
@@ -141,7 +153,7 @@ const runLabel = (w: KubeWorkload) => {
             class="ns"
             data-testid="ns-row"
           >
-            <td colspan="9">
+            <td :colspan="trend ? 9 : 8">
               <button
                 type="button"
                 class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left max-lg:min-h-11"
@@ -219,6 +231,13 @@ const runLabel = (w: KubeWorkload) => {
                 data-testid="health-badge"
                 >{{ $t('kube.workloads.health.suspended') }}</span
               >
+              <!-- At 0 by someone's hand: nothing runs and nothing is wrong (ADR-330). -->
+              <span
+                v-else-if="scaledToZero(item.w)"
+                class="pill neutral"
+                data-testid="health-badge"
+                >{{ $t('allClusters.status.scaled_to_zero') }}</span
+              >
               <span
                 v-else
                 class="dot"
@@ -283,7 +302,7 @@ const runLabel = (w: KubeWorkload) => {
                 unit="bytes"
               />
             </td>
-            <td class="c-trend">
+            <td v-if="trend" class="c-trend">
               <SparkLine
                 v-if="item.w.cpuSeries.length"
                 size="row"
@@ -298,7 +317,11 @@ const runLabel = (w: KubeWorkload) => {
               :data-label="$t('kube.workloads.columns.images')"
             >
               <span class="block truncate">
-                <HighlightText :text="shortImage(item.w.images[0] ?? '')" :terms="terms" />
+                <HighlightText
+                  v-if="item.w.images.length"
+                  :text="shortImage(item.w.images[0]!)"
+                  :terms="terms"
+                /><template v-else>–</template>
                 <span v-if="item.w.images.length > 1" class="text-text-subtle">
                   +{{ item.w.images.length - 1 }}</span
                 >
@@ -312,7 +335,7 @@ const runLabel = (w: KubeWorkload) => {
             </td>
           </tr>
           <tr v-else :ref="measure" :data-index="index" class="exp" data-testid="workload-pods">
-            <td colspan="9">
+            <td :colspan="trend ? 9 : 8">
               <p v-if="pods.get(id(item.w))?.loading" class="text-12 text-text-subtle">
                 {{ $t('common.loading') }}
               </p>
@@ -375,7 +398,7 @@ const runLabel = (w: KubeWorkload) => {
           </tr>
         </template>
         <tr v-if="shown.pad[1]" aria-hidden="true">
-          <td colspan="9" class="pad" :style="{ height: `${shown.pad[1]}px` }" />
+          <td :colspan="trend ? 9 : 8" class="pad" :style="{ height: `${shown.pad[1]}px` }" />
         </tr>
       </tbody>
     </table>
@@ -383,9 +406,14 @@ const runLabel = (w: KubeWorkload) => {
 </template>
 
 <style scoped>
+/* The table's own width decides, not the window's (the scenario guide takes part of it): with too
+   little room the CPU trend goes first, then the image; under that the table scrolls. */
+.wl-box {
+  container-type: inline-size;
+}
 .tbl {
   width: 100%;
-  min-width: 1080px;
+  min-width: 922px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
@@ -503,9 +531,9 @@ tr.exp td {
 .text-warning-text {
   color: var(--warning-text);
 }
-/* Phones: each workload is a card (name, health at the top right, then labelled
-   fields); the namespace rows stay as group headings. */
-@media (max-width: 767px) {
+/* Narrow (phones, the page beside the guide): each workload is a card (name, health at the top
+   right, then labelled fields); the groups stay as headings. */
+@container (max-width: 941px) {
   .tbl {
     min-width: 0;
     table-layout: auto;
@@ -594,6 +622,8 @@ tr.exp td {
   tr.exp td {
     padding: 8px 12px 12px;
   }
+}
+@container (max-width: 599px) {
   .pr {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 12px;
@@ -602,6 +632,15 @@ tr.exp td {
   }
   .pr > :nth-child(n + 3) {
     grid-column: 1 / -1;
+  }
+}
+@container (min-width: 600px) and (max-width: 941px) {
+  tr.w {
+    grid-template-areas:
+      'name name name name'
+      'ready restarts cpu mem'
+      'img img img changed';
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

@@ -6,6 +6,7 @@ import { markerLabel } from '@/composables/useChangeMarkers';
 import { useAuthStore } from '@/stores/auth';
 import EventsPage from '@/views/EventsPage.vue';
 import PodDetailPage from '@/views/PodDetailPage.vue';
+import { scaledToZero } from '@/lib/workloads';
 import WorkloadsPage from '@/views/WorkloadsPage.vue';
 import { mockFetch, USER, type Routes } from './fetch-mock';
 import { chooseOption, createPlugins, listedOptions } from './helpers';
@@ -67,6 +68,27 @@ const rowText = (w: { findAll: (s: string) => { text: () => string }[] }, sel: s
   w.findAll(sel).map((r) => r.text().replace(/\s+/g, ' '));
 
 describe('Workloads and pods', () => {
+  it('a workload scaled to 0 says so, neutral, instead of a green dot', async () => {
+    const at0 = {
+      ...FIX.workloads.workloads.find((w) => w.kind === 'Deployment')!,
+      name: 'api',
+      namespace: 'wl-test',
+      desired: 0,
+      ready: 0,
+      health: 'healthy' as const,
+      problem: null,
+    };
+    const routes = listRoutes();
+    for (const r of Object.values(routes) as { body: { workloads?: object[] } }[])
+      if (r.body.workloads) r.body = { ...r.body, workloads: [at0] };
+    mockFetch(routes);
+    const { wrapper: w } = await mountPage(WorkloadsPage, '/workloads');
+    const row = w.get('[data-testid="workload-row"]');
+    expect(row.get('[data-testid="health-badge"]').text()).toBe('Scaled to 0');
+    expect(row.get('[data-testid="health-badge"]').classes()).toContain('neutral');
+    expect(row.find('[data-testid="health-dot"]').exists()).toBe(false);
+  });
+
   it('groups by namespace with problems first and hides system namespaces by default', async () => {
     mockFetch(listRoutes());
     const { wrapper: w, router } = await mountPage(WorkloadsPage, '/workloads');
@@ -93,6 +115,10 @@ describe('Workloads and pods', () => {
     expect(perNode.find('[data-testid="health-badge"]').exists()).toBe(false);
     expect(perNode.find('[data-testid="health-dot"]').exists()).toBe(true);
     expect(perNode.text()).toContain('3/3');
+    // At 0 by someone's hand (ADR-330): neither green nor failing.
+    expect(scaledToZero({ kind: 'Deployment', desired: 0 })).toBe(true);
+    expect(scaledToZero({ kind: 'DaemonSet', desired: 0 })).toBe(false);
+    expect(scaledToZero({ kind: 'Deployment', desired: null })).toBe(false);
     // CronJobs: the schedule and the last run instead of 0/–.
     expect(w.get('[data-testid="cron"]').text()).toMatch(/^every minute · last run ✓ .+ ago$/);
     // Finished Jobs say so instead of showing their (gone) pods.

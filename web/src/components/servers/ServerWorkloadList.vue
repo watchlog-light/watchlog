@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { ChevronDown, ChevronRight } from '@lucide/vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useWidth } from '@/composables/useWidth';
 import { useRouter } from 'vue-router';
 import SparkLine from '@/components/overview/SparkLine.vue';
 import ResourceBar from '@/components/kube/ResourceBar.vue';
 import HighlightText from '@/components/ui/HighlightText.vue';
 import { values } from '@/lib/overview';
-import type { ServerGroup, TreeRow } from '@/lib/server-workloads';
+import { atRest, type ServerGroup, type TreeRow } from '@/lib/server-workloads';
 import { since } from '@/lib/time';
 
 // The fleet's workloads as the Kubernetes Workloads page shows a cluster's (ADR-124): a
@@ -53,20 +54,25 @@ function open(r: TreeRow) {
     });
 }
 const count = computed(() => props.servers.reduce((n, s) => n + s.rows.length, 0));
+
+/** With too little room for the name and the image, the CPU trend goes first (ADR-330). */
+const box = ref<HTMLElement>();
+const width = useWidth(box);
+const trend = computed(() => !width.value || width.value >= 1214);
 </script>
 
 <template>
-  <div class="overflow-x-auto rounded-[12px] border border-border bg-surface-1">
+  <div ref="box" class="wl-box overflow-x-auto rounded-[12px] border border-border bg-surface-1">
     <table class="tbl" data-testid="server-workload-table" :aria-rowcount="count">
       <colgroup>
-        <col class="w-[26%]" />
-        <col class="w-[104px]" />
+        <col />
+        <col class="w-[112px]" />
         <col class="w-[92px]" />
         <col class="w-[112px]" />
-        <col class="w-[140px]" />
-        <col class="w-[140px]" />
-        <col class="w-[110px]" />
-        <col />
+        <col class="w-[144px]" />
+        <col class="w-[188px]" />
+        <col v-if="trend" class="w-[122px]" />
+        <col class="w-[15%]" />
         <col class="w-[84px]" />
       </colgroup>
       <thead>
@@ -77,14 +83,14 @@ const count = computed(() => props.servers.reduce((n, s) => n + s.rows.length, 0
           <th class="num">{{ $t('servers.fleetWorkloads.columns.restarts') }}</th>
           <th>{{ $t('servers.fleetWorkloads.columns.cpu') }}</th>
           <th>{{ $t('servers.fleetWorkloads.columns.memory') }}</th>
-          <th>{{ $t('servers.fleetWorkloads.columns.trend') }}</th>
+          <th v-if="trend">{{ $t('servers.fleetWorkloads.columns.trend') }}</th>
           <th>{{ $t('servers.fleetWorkloads.columns.runs') }}</th>
           <th class="num">{{ $t('servers.fleetWorkloads.columns.changed') }}</th>
         </tr>
       </thead>
       <tbody v-for="g in servers" :key="g.server">
         <tr class="ns" data-testid="server-group">
-          <td colspan="9">
+          <td :colspan="trend ? 9 : 8">
             <button
               type="button"
               class="flex w-full items-center gap-2 text-left max-lg:min-h-11"
@@ -161,6 +167,10 @@ const count = computed(() => props.servers.reduce((n, s) => n + s.rows.length, 0
               <span v-else-if="r.w.problem" class="pill warn" data-testid="health-badge"
                 >▲ {{ $t('kube.workloads.badge.degraded') }}</span
               >
+              <!-- Stopped, not failed: nothing runs and nothing is wrong (ADR-330). -->
+              <span v-else-if="atRest(r.w)" class="pill neutral" data-testid="health-badge">{{
+                $t('allClusters.status.stopped')
+              }}</span>
               <span
                 v-else
                 class="dot bg-ok"
@@ -203,7 +213,7 @@ const count = computed(() => props.servers.reduce((n, s) => n + s.rows.length, 0
                 reference="limit"
               />
             </td>
-            <td class="c-trend">
+            <td v-if="trend" class="c-trend">
               <SparkLine
                 v-if="r.w.cpuSeries.length"
                 size="row"
@@ -233,9 +243,14 @@ const count = computed(() => props.servers.reduce((n, s) => n + s.rows.length, 0
 </template>
 
 <style scoped>
+/* The table's own width decides, not the window's (the scenario guide takes part of it): with too
+   little room the CPU trend goes first, then the image; under that the table scrolls. */
+.wl-box {
+  container-type: inline-size;
+}
 .tbl {
   width: 100%;
-  min-width: 1080px;
+  min-width: 902px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
@@ -316,6 +331,10 @@ tr.warn td:first-child {
   color: var(--link);
   background: var(--primary-soft);
 }
+.pill.neutral {
+  color: var(--text-muted);
+  background: var(--surface-3);
+}
 .dot {
   display: inline-block;
   width: 8px;
@@ -331,8 +350,9 @@ tr.warn td:first-child {
 .text-warning-text {
   color: var(--warning-text);
 }
-/* Phones: each workload is a card, as on the Kubernetes page; the servers stay headings. */
-@media (max-width: 767px) {
+/* Narrow (phones, the page beside the guide): each workload is a card (name, health at the top
+   right, then labelled fields); the groups stay as headings. */
+@container (max-width: 921px) {
   .tbl {
     min-width: 0;
     table-layout: auto;
@@ -417,6 +437,15 @@ tr.warn td:first-child {
   }
   tr.warn {
     box-shadow: inset 3px 0 0 var(--warning);
+  }
+}
+@container (min-width: 600px) and (max-width: 921px) {
+  tr.w {
+    grid-template-areas:
+      'name name name name'
+      'ready restarts cpu mem'
+      'img img img changed';
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

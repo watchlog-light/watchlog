@@ -13,6 +13,21 @@ export type TileItem = TileRow['items'][number];
 export type Subject = TileItem['subject'];
 export type RowKey = 'hosts' | 'applications' | 'workloads' | 'jobs' | 'wifi' | 'certificates';
 
+/** A thing's key on the map: its cell with its kind, namespace and name (names repeat across cells). */
+export const subjectKey = (s: Subject) =>
+  `${s.cluster.id}:${s.kind}:${s.namespace ?? ''}/${s.name}`;
+export type Idle = NonNullable<TileRow['items'][number]['idle']>;
+/** The things of which nothing runs and nothing is wrong (ADR-330), by their key. */
+export function idleThings(clusters: Pick<AllClustersRow, 'tiles'>[]): Map<string, Idle> {
+  return new Map(
+    clusters.flatMap((c) =>
+      c.tiles.workloads.items.flatMap((i) =>
+        i.idle && i.status === 'healthy' ? [[subjectKey(i.subject), i.idle] as const] : [],
+      ),
+    ),
+  );
+}
+
 /** A row of a cluster's panel: its label's key, its icon's name, its tiles and its end. */
 export interface BoardRow {
   key: RowKey;

@@ -195,6 +195,16 @@ describe('the fleet Workloads page', () => {
     expect(nginx.find('[data-testid=health-dot]').exists()).toBe(true);
   });
 
+  it('a stopped container says so, neutral, instead of a green dot (ADR-330)', async () => {
+    const redis = FLEET_WORKLOADS.find((w) => w.source === 'container')!;
+    const stopped = { ...redis, parent: null, state: 'exited', problem: null, system: false };
+    mockFetch(routes([stopped]));
+    const { wrapper } = await mountPage(ServerWorkloadsPage, '/workloads');
+    const row = wrapper.get('[data-testid=server-workload-row]');
+    expect(row.get('[data-testid=health-badge]').text()).toBe('Stopped');
+    expect(row.find('[data-testid=health-dot]').exists()).toBe(false);
+  });
+
   it('hides system by default and says how many; the switch shows them', async () => {
     mockFetch(routes(FLEET_WORKLOADS));
     const { wrapper, router } = await mountPage(ServerWorkloadsPage, '/workloads');

@@ -1934,7 +1934,7 @@
   "serviceMap": {
     "proxy": {
       "answered": "{rate} answered by Traefik: no server up",
-      "answeredShort": "✕ {rate} answered by Traefik",
+      "answeredShort": "{rate} answered by Traefik",
       "shared": "Several backends have no server up: this is Traefik's figure for all of them.",
       "fromTraefik": "from Traefik",
       "entrypoints": "Entrypoints",
@@ -7388,6 +7388,8 @@
       "critical": "Critical",
       "warning": "Warning",
       "healthy": "Healthy",
+      "scaled_to_zero": "Scaled to 0",
+      "stopped": "Stopped",
       "waiting": "Waiting"
     },
     "kind": {
@@ -8827,6 +8829,7 @@
     },
     "dot": {
       "label": "{name}, {kind}, healthy. Show its details",
+      "labelIdle": "{name}, {kind}, {state}. Show its details",
       "more": "{n} more healthy | {n} more healthy",
       "moreLabel": "{n} more healthy {name}. Show Everything here | {n} more healthy {name}. Show Everything here",
       "moreList": "{n} more healthy {name}. Open the list | {n} more healthy {name}. Open the list"

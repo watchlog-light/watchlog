@@ -12,8 +12,11 @@ import {
   becauseLine,
   boxesOverlap,
   circleBoxOverlap,
+  cellShapes,
   circlesOverlap,
+  cutParts,
   fitAvoiding,
+  fitCell,
   fitTransform,
   focusTransform,
   freeRects,
@@ -649,6 +652,43 @@ describe('1.15.3: the free part of the view and where Next problem lands', () =>
     });
     // Nothing pinned: the whole view less its margin.
     expect(freeRects(400, 300, [])).toEqual([{ x: 12, y: 12, w: 376, h: 276 }]);
+  });
+
+  it.each([
+    ['1440', 1152, 540, { x: 16, y: 302, w: 440, h: 222 }],
+    ['1440 with the guide', 804, 520, { x: 16, y: 282, w: 440, h: 222 }],
+    ['390, the card under the map', 358, 312, null],
+  ])('fitCell at %s: the whole cluster, nothing cut off or covered', (_, w, h, card) => {
+    const clusters = [
+      cluster(1, 'kubernetes', { workloads: 40, jobs: 3 }),
+      cluster(2, 'server', { workloads: 12 }),
+    ];
+    const l = layoutVitals({ clusters }, TEXT);
+    const covers = [
+      { x: w - 12 - 182, y: 12, w: 182, h: 50 },
+      ...(card ? [card, { x: w - 16 - 228, y: h - 38, w: 228, h: 26 }] : []),
+    ];
+    for (const cell of l.cells) {
+      const t = fitCell(l, cell, w, h, covers, { max: 1.2, read: 0.75, min: 0.4 })!;
+      expect(t).not.toBeNull();
+      const own = cellShapes(cell);
+      const boxes = [
+        ...own.boxes,
+        ...own.circles.map((c) => ({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r })),
+      ].map((b) => ({ x: b.x * t.k + t.x, y: b.y * t.k + t.y, w: b.w * t.k, h: b.h * t.k }));
+      for (const b of boxes) {
+        expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h).toBe(true);
+      }
+      for (const b of [...own.boxes].map((x) => ({
+        x: x.x * t.k + t.x,
+        y: x.y * t.k + t.y,
+        w: x.w * t.k,
+        h: x.h * t.k,
+      })))
+        expect(covers.some((c) => boxesOverlap(b, c, 0))).toBe(false);
+      // What the view does cut off is another part of the map, and is named so it isn't drawn.
+      expect(cutParts(l, t, w, h, covers).has(cell.id)).toBe(false);
+    }
   });
 
   it('focusTransform: the node in the middle of a free rectangle when its group fits there, readable', () => {

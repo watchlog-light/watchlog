@@ -16,7 +16,7 @@ import TimeSeriesChart from '@/components/charts/TimeSeriesChart.vue';
 import TonePill from '@/components/kube/TonePill.vue';
 import { useLoader } from '@/composables/useLoader';
 import { formatDateTime } from '@/lib/format';
-import { HEALTH_TONE, edgeReason, latency, perSecond } from '@/lib/servicemap';
+import { HEALTH_TONE, edgeReason, latency, perSecond, troubleText } from '@/lib/servicemap';
 import { isExternal, throughput, type Summary } from '@/lib/servicemap-model';
 import { RANGE_SECONDS } from '@/lib/time';
 import { formatValue } from '@/lib/units';
@@ -86,14 +86,7 @@ const workloadLink = computed(() => {
 });
 
 function rowText(e: ServiceMapEdge): string {
-  if ((e.answeredByProxy?.perSecond ?? 0) > 0)
-    return t('serviceMap.proxy.answeredShort', { rate: perSecond(e.answeredByProxy!.perSecond) });
-  if (e.health === 'critical' || e.health === 'warning')
-    return (e.failedRatio ?? 0) >= 0.01
-      ? t('serviceMap.edge.failed', { pct: formatValue(e.failedRatio, 'ratio') })
-      : (e.http?.serverErrorRatio ?? 0) >= 0.01
-        ? t('serviceMap.edge.errors', { pct: formatValue(e.http!.serverErrorRatio, 'ratio') })
-        : t('serviceMap.edge.slow', { p95: latency(e.latencyP95Seconds) });
+  if (e.health === 'critical' || e.health === 'warning') return troubleText(e, t);
   if (e.health === 'idle' || e.health === 'unknown') return t(`serviceMap.health.${e.health}`);
   return e.connectionsPerSecond > 0
     ? perSecond(e.connectionsPerSecond)

@@ -52,6 +52,11 @@ export function shortImage(ref: string): string {
   return digest ? `${name}@${digest.replace(/^sha256:/, '').slice(0, 7)}` : name;
 }
 
+/** A Deployment or StatefulSet at 0 replicas: neither healthy nor failing (ADR-330). */
+export function scaledToZero(w: Pick<KubeWorkload, 'kind' | 'desired'>): boolean {
+  return (w.kind === 'Deployment' || w.kind === 'StatefulSet') && w.desired === 0;
+}
+
 export type Square = 'ready' | 'starting' | 'failing' | 'missing';
 
 /** One square per pod, padded with "missing" up to the desired count. */

@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useTheme } from '@/composables/useTheme';
 import { useI18n } from 'vue-i18n';
 import type { Layout, Pos } from '@/lib/servicemap-layout';
+import { fitView, openingView, type Mark } from '@/lib/servicemap-view';
 import {
   curve,
   lengthOf,
@@ -161,10 +162,25 @@ const badges = computed(() =>
   props.edges.flatMap((e) => {
     const c = curves.value.get(e.id);
     if (!e.badge || !c) return [];
-    const m = pointAt(c.c, 0.5);
-    return [
-      { id: e.id, x: m.x, y: m.y, w: e.badge.length * 6.4 + 14, text: e.badge, health: e.health },
-    ];
+    const w = e.badge.length * 6.4 + 14;
+    // In the middle of its line, or as near it as covers no node and no name.
+    const spots = [0.5, 0.42, 0.58, 0.34, 0.66, 0.7, 0.26, 0.76].map((t) => pointAt(c.c, t));
+    const covers = (m: { x: number; y: number }) =>
+      groupBoxes.value.some(
+        (g) =>
+          m.x + w / 2 > g.x + 8 &&
+          m.x - w / 2 < g.x + 24 + `${g.label} · ${g.count}`.length * 8 &&
+          m.y + 9 > g.y + 6 &&
+          m.y - 9 < g.y + 22,
+      ) ||
+      props.nodes.some((n) => {
+        const p = pos(n.id);
+        const near = (half: number, up: number, down: number) =>
+          Math.abs(m.x - p.x) < half + w / 2 && m.y + 9 > p.y - up && m.y - 9 < p.y + down;
+        return near(26, 26, 26) || near(n.label.length * 3.3, -26, 43);
+      });
+    const m = spots.find((p) => !covers(p)) ?? spots[0]!;
+    return [{ id: e.id, x: m.x, y: m.y, w, text: e.badge, health: e.health }];
   }),
 );
 
@@ -174,7 +190,8 @@ function toWorld(clientX: number, clientY: number) {
   return { x: (clientX - r.left - view.tx) / view.k, y: (clientY - r.top - view.ty) / view.k };
 }
 function zoomAt(sx: number, sy: number, factor: number) {
-  const k = Math.max(0.25, Math.min(3, view.k * factor));
+  const k = Math.max(0.1, Math.min(3, view.k * factor));
+  touched = true;
   view.tx = sx - (sx - view.tx) * (k / view.k);
   view.ty = sy - (sy - view.ty) * (k / view.k);
   view.k = k;
@@ -197,34 +214,65 @@ function animateTo(k: number, tx: number, ty: number) {
   if (dur) requestAnimationFrame(step);
   else step(t0);
 }
+/** What a node draws: its circle, its mark and its name under it. */
+const markOf = (n: DrawNode): Mark => ({
+  ...pos(n.id),
+  half: Math.max(32, n.label.length * 3.3 + 4),
+  up: 30,
+  down: 46,
+});
+const marks = () => props.nodes.map(markOf);
+/** "Fit to screen": the whole map, however small. */
 function fit(animate = true) {
-  if (!props.nodes.length) return;
-  const xs = props.nodes.map((n) => pos(n.id).x);
-  const ys = props.nodes.map((n) => pos(n.id).y);
-  const x0 = Math.min(...xs) - 100;
-  const x1 = Math.max(...xs) + 100;
-  const y0 = Math.min(...ys) - 80;
-  const y1 = Math.max(...ys) + 70;
-  const k = Math.max(0.25, Math.min(1.4, size.w / (x1 - x0), size.h / (y1 - y0)));
-  const tx = size.w / 2 - ((x0 + x1) / 2) * k;
-  const ty = size.h / 2 - ((y0 + y1) / 2) * k;
-  if (animate) animateTo(k, tx, ty);
-  else Object.assign(view, { k, tx, ty });
+  if (props.nodes.length) apply(fitView(marks(), size), animate);
 }
+/**
+ * The view the map opens with: all of it when its names can be read, else as much as fits at a
+ * readable size, from the connections that need attention.
+ */
+function home(animate = false) {
+  if (!props.nodes.length) return;
+  touched = false;
+  const worst = ['critical', 'warning'].flatMap((h) =>
+    props.edges.flatMap((e) => {
+      const a = byId.value.get(e.source);
+      const b = byId.value.get(e.target);
+      if (e.health !== h || !a || !b) return [];
+      const badge = badges.value.find((x) => x.id === e.id);
+      return [
+        [
+          markOf(b),
+          markOf(a),
+          ...(badge ? [{ x: badge.x, y: badge.y, half: badge.w / 2, up: 10, down: 10 }] : []),
+        ],
+      ];
+    }),
+  );
+  const cuttable = badges.value.map((b) => ({ x: b.x, y: b.y, half: b.w / 2, up: 10, down: 10 }));
+  apply(openingView(marks(), worst, size, cuttable), animate);
+}
+function apply(v: { k: number; tx: number; ty: number }, animate: boolean) {
+  if (animate) animateTo(v.k, v.tx, v.ty);
+  else Object.assign(view, v);
+}
+/** The user moved or zoomed the map: a new size no longer opens it again. */
+let touched = false;
 function focusNode(id: string) {
   const p = props.positions[id];
   if (!p) return;
+  touched = true;
   const k = Math.max(view.k, 1.3);
   animateTo(k, size.w / 2 - p.x * k, size.h / 2 - p.y * k);
 }
 function focusEdge(id: string) {
   const c = curves.value.get(id);
   if (!c) return;
+  touched = true;
   const m = pointAt(c.c, 0.5);
   const k = Math.max(view.k, 1.1);
   animateTo(k, size.w / 2 - m.x * k, size.h / 2 - m.y * k);
 }
-defineExpose({ fit, focusNode, focusEdge });
+defineExpose({ fit, home, focusNode, focusEdge });
 
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 function onWheel(e: WheelEvent) {
@@ -287,7 +335,7 @@ function onMove(e: PointerEvent) {
   if (!drag) return;
   const far = Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 3;
   if (drag.kind === 'pan') {
-    if (far) drag.moved = true;
+    if (far) drag.moved = touched = true;
     view.tx = drag.tx + e.clientX - drag.sx;
     view.ty = drag.ty + e.clientY - drag.sy;
   } else if (far || drag.moved) {
@@ -377,18 +425,15 @@ watch(
 
 let resize: ResizeObserver | undefined;
 let fitted = false;
-let measured = false;
 onMounted(async () => {
   const measure = () => {
     const r = box.value?.getBoundingClientRect();
     if (!r || r.width === 0) return;
+    if (r.width === size.w && r.height === size.h) return;
     Object.assign(size, { w: r.width, h: r.height });
-    // Mounted hidden (phones open the service map on Connections): fit once it first has
-    // a size of its own.
-    if (!measured) {
-      measured = true;
-      if (fitted) void nextTick(() => fit(false));
-    }
+    // Mounted hidden (phones open the service map on Connections), or the pane changed (the
+    // guide, the window): open it again, unless the user has moved it.
+    if (fitted && !touched) void nextTick(() => home());
   };
   measure();
   if (typeof ResizeObserver !== 'undefined') {
@@ -397,7 +442,7 @@ onMounted(async () => {
   }
   readColors();
   await nextTick();
-  fit(false);
+  if (!touched) home();
   fitted = props.nodes.length > 0;
   if (reduce) draw(0);
   else raf = requestAnimationFrame(loop);
@@ -417,7 +462,7 @@ watch(
   (n) => {
     if (!fitted && n > 0) {
       fitted = true;
-      void nextTick(() => fit(false));
+      void nextTick(() => home());
     }
   },
 );
@@ -433,257 +478,284 @@ const nodeAria = (n: DrawNode) => `${n.title}, ${t(`serviceMap.health.${n.health
 <template>
   <!-- The graph's nodes and edges scale with the zoom (pinch on touch screens), so they
        are exempt from the 44 px touch-target check; the Connections view lists them. -->
-  <div
-    ref="box"
-    class="map-box relative h-full w-full overflow-hidden"
-    data-testid="map-canvas"
-    data-layout-exempt="touch-target"
-  >
-    <svg
-      ref="svg"
-      class="block h-full w-full cursor-grab touch-none select-none"
-      :class="{ 'cursor-grabbing': drag?.kind === 'pan' }"
-      role="group"
-      :aria-label="$t('serviceMap.graphLabel')"
-      @wheel="onWheel"
-      @pointerdown="onBackgroundDown"
-      @pointermove="onMove"
-      @pointerup="onUp"
-      @pointercancel="onUp"
-    >
-      <defs>
-        <marker
-          v-for="h in ['ok', 'warning', 'critical', 'idle', 'unknown']"
-          :id="`wl-arrow-${h}`"
-          :key="h"
-          viewBox="0 0 10 10"
-          refX="9"
-          refY="5"
-          markerWidth="6"
-          markerHeight="6"
-          orient="auto-start-reverse"
+  <div class="map-frame min-h-0 w-full flex-1" data-testid="map-canvas">
+    <div class="map-inner h-full">
+      <div
+        ref="box"
+        class="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+        data-testid="map-drawing"
+        data-layout-exempt="touch-target"
+      >
+        <svg
+          ref="svg"
+          class="block h-full w-full cursor-grab touch-none select-none"
+          :class="{ 'cursor-grabbing': drag?.kind === 'pan' }"
+          role="group"
+          :aria-label="$t('serviceMap.graphLabel')"
+          @wheel="onWheel"
+          @pointerdown="onBackgroundDown"
+          @pointermove="onMove"
+          @pointerup="onUp"
+          @pointercancel="onUp"
         >
-          <path d="M0 0L10 5L0 10z" :class="`fill-${h}`" />
-        </marker>
-        <filter id="wl-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="3" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <g :transform="`translate(${view.tx} ${view.ty}) scale(${view.k})`">
-        <g data-layer="groups">
-          <g v-for="g in groupBoxes" :key="g.key" data-testid="map-group">
-            <rect
-              :x="g.x"
-              :y="g.y"
-              :width="g.w"
-              :height="g.h"
-              rx="14"
-              class="group-box"
-              :style="{ fill: g.color, stroke: g.color }"
-            />
-            <text :x="g.x + 12" :y="g.y + 18" class="group-label">
-              {{ g.label }} · {{ g.count }}
-            </text>
-          </g>
-        </g>
-        <g data-layer="edges">
-          <g
-            v-for="e in edges"
-            :key="e.id"
-            :class="{ faded: fadedEdge(e.id) }"
-            data-testid="map-edge"
-            :data-edge="e.id"
-            :data-health="e.health"
-          >
-            <path
-              v-if="curves.get(e.id)"
-              :d="pathOf(curves.get(e.id)!.c)"
-              class="edge"
-              :class="[
-                `edge-${e.health}`,
-                { 'edge-selected': selected?.type === 'edge' && selected.id === e.id },
-              ]"
-              :stroke-width="e.width"
-              :marker-end="`url(#wl-arrow-${e.health})`"
-              :filter="e.health === 'critical' ? 'url(#wl-glow)' : undefined"
-            />
-            <path
-              v-if="curves.get(e.id)"
-              :d="pathOf(curves.get(e.id)!.c)"
-              class="edge-hit"
-              role="button"
-              :aria-label="e.label"
-              @pointerdown.stop
-              @click.stop="onEdgeClick(e.id)"
-              @mouseenter="hover = { type: 'edge', id: e.id }"
-              @mouseleave="hover = null"
-            />
-          </g>
-        </g>
-        <g data-layer="badges">
-          <g
-            v-for="b in badges"
-            :key="b.id"
-            class="cursor-pointer"
-            :class="{ faded: fadedEdge(b.id) }"
-            data-testid="map-badge"
-            @pointerdown.stop
-            @click.stop="onEdgeClick(b.id)"
-          >
-            <rect
-              :x="b.x - b.w / 2"
-              :y="b.y - 10"
-              :width="b.w"
-              height="18"
-              rx="9"
-              class="badge-bg"
-              :class="`stroke-${b.health}`"
-            />
-            <text
-              :x="b.x"
-              :y="b.y + 3.5"
-              text-anchor="middle"
-              class="badge-text"
-              :class="`fill-${b.health}`"
+          <defs>
+            <marker
+              v-for="h in ['ok', 'warning', 'critical', 'idle', 'unknown']"
+              :id="`wl-arrow-${h}`"
+              :key="h"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
             >
-              {{ b.text }}
-            </text>
-          </g>
-        </g>
-        <g data-layer="nodes">
-          <g
-            v-for="n in nodes"
-            :key="n.id"
-            class="map-node cursor-pointer outline-none"
-            :class="{ faded: fadedNode(n.id) }"
-            :transform="`translate(${pos(n.id).x} ${pos(n.id).y})`"
-            role="button"
-            tabindex="0"
-            :aria-label="nodeAria(n)"
-            :aria-pressed="selected?.type === 'node' && selected.id === n.id"
-            data-testid="map-node"
-            :data-node="n.id"
-            @pointerdown="onNodeDown($event, n.id)"
-            @keydown.enter.prevent="emit('select', { type: 'node', id: n.id })"
-            @keydown.space.prevent="emit('select', { type: 'node', id: n.id })"
-            @mouseenter="hover = { type: 'node', id: n.id }"
-            @mouseleave="hover = null"
-          >
-            <title>{{ n.title }}</title>
-            <template v-if="n.shape === 'external'">
-              <rect
-                x="-30"
-                y="-16"
-                width="60"
-                height="32"
-                rx="8"
-                class="node-body stroke-warning"
-              />
-              <g transform="translate(-7 -7)" class="node-icon stroke-warning">
-                <circle cx="7" cy="7" r="6.5" />
-                <path d="M0.5 7h13M7 0.5c2.2 2.4 2.2 10.6 0 13M7 0.5c-2.2 2.4-2.2 10.6 0 13" />
+              <path d="M0 0L10 5L0 10z" :class="`fill-${h}`" />
+            </marker>
+            <filter id="wl-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="3" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g :transform="`translate(${view.tx} ${view.ty}) scale(${view.k})`">
+            <g data-layer="groups">
+              <g v-for="g in groupBoxes" :key="g.key" data-testid="map-group">
+                <rect
+                  :x="g.x"
+                  :y="g.y"
+                  :width="g.w"
+                  :height="g.h"
+                  rx="14"
+                  class="group-box"
+                  :style="{ fill: g.color, stroke: g.color }"
+                />
+                <text :x="g.x + 12" :y="g.y + 18" class="group-label">
+                  {{ g.label }} · {{ g.count }}
+                </text>
               </g>
-            </template>
-            <template v-else>
-              <circle
-                v-if="n.health === 'critical' || n.health === 'warning'"
-                r="26"
-                class="node-ring"
-                :class="`stroke-${n.health}`"
-              />
-              <circle
-                r="20"
-                class="node-body"
-                :class="
-                  n.health === 'critical' || n.health === 'warning' ? `stroke-${n.health}` : ''
-                "
-                :style="
-                  n.health === 'critical' || n.health === 'warning'
-                    ? undefined
-                    : { stroke: groups.find((g) => g.key === n.group)?.color }
-                "
-              />
+            </g>
+            <g data-layer="edges">
               <g
-                v-if="n.shape === 'database'"
-                transform="translate(-7 -8)"
-                class="node-icon stroke-text-muted"
+                v-for="e in edges"
+                :key="e.id"
+                :class="{ faded: fadedEdge(e.id) }"
+                data-testid="map-edge"
+                :data-edge="e.id"
+                :data-health="e.health"
               >
-                <ellipse cx="7" cy="3" rx="6.5" ry="2.6" />
                 <path
-                  d="M0.5 3v10c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6V3M0.5 8c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6"
+                  v-if="curves.get(e.id)"
+                  :d="pathOf(curves.get(e.id)!.c)"
+                  class="edge"
+                  :class="[
+                    `edge-${e.health}`,
+                    { 'edge-selected': selected?.type === 'edge' && selected.id === e.id },
+                  ]"
+                  :stroke-width="e.width"
+                  :marker-end="`url(#wl-arrow-${e.health})`"
+                  :filter="e.health === 'critical' ? 'url(#wl-glow)' : undefined"
+                />
+                <path
+                  v-if="curves.get(e.id)"
+                  :d="pathOf(curves.get(e.id)!.c)"
+                  class="edge-hit"
+                  role="button"
+                  :aria-label="e.label"
+                  @pointerdown.stop
+                  @click.stop="onEdgeClick(e.id)"
+                  @mouseenter="hover = { type: 'edge', id: e.id }"
+                  @mouseleave="hover = null"
                 />
               </g>
+            </g>
+            <g data-layer="badges">
               <g
-                v-else-if="n.shape === 'node'"
-                transform="translate(-7 -7)"
-                class="node-icon stroke-text-muted"
+                v-for="b in badges"
+                :key="b.id"
+                class="cursor-pointer"
+                :class="{ faded: fadedEdge(b.id) }"
+                data-testid="map-badge"
+                @pointerdown.stop
+                @click.stop="onEdgeClick(b.id)"
               >
-                <rect x="0.5" y="1" width="13" height="5" rx="1.2" />
-                <rect x="0.5" y="8" width="13" height="5" rx="1.2" />
+                <rect
+                  :x="b.x - b.w / 2"
+                  :y="b.y - 10"
+                  :width="b.w"
+                  height="18"
+                  rx="9"
+                  class="badge-bg"
+                  :class="`stroke-${b.health}`"
+                />
+                <text
+                  :x="b.x"
+                  :y="b.y + 3.5"
+                  text-anchor="middle"
+                  class="badge-text"
+                  :class="`fill-${b.health}`"
+                >
+                  {{ b.text }}
+                </text>
               </g>
-              <g v-else transform="translate(-7 -7)" class="node-icon stroke-text-muted">
-                <path d="M7 0.5l6 3.4v6.2l-6 3.4-6-3.4V3.9z M1 3.9l6 3.4 6-3.4 M7 7.3v6.2" />
+            </g>
+            <g data-layer="nodes">
+              <g
+                v-for="n in nodes"
+                :key="n.id"
+                class="map-node cursor-pointer outline-none"
+                :class="{ faded: fadedNode(n.id) }"
+                :transform="`translate(${pos(n.id).x} ${pos(n.id).y})`"
+                role="button"
+                tabindex="0"
+                :aria-label="nodeAria(n)"
+                :aria-pressed="selected?.type === 'node' && selected.id === n.id"
+                data-testid="map-node"
+                :data-node="n.id"
+                @pointerdown="onNodeDown($event, n.id)"
+                @keydown.enter.prevent="emit('select', { type: 'node', id: n.id })"
+                @keydown.space.prevent="emit('select', { type: 'node', id: n.id })"
+                @mouseenter="hover = { type: 'node', id: n.id }"
+                @mouseleave="hover = null"
+              >
+                <title>{{ n.title }}</title>
+                <template v-if="n.shape === 'external'">
+                  <rect
+                    x="-30"
+                    y="-16"
+                    width="60"
+                    height="32"
+                    rx="8"
+                    class="node-body stroke-warning"
+                  />
+                  <g transform="translate(-7 -7)" class="node-icon stroke-warning">
+                    <circle cx="7" cy="7" r="6.5" />
+                    <path d="M0.5 7h13M7 0.5c2.2 2.4 2.2 10.6 0 13M7 0.5c-2.2 2.4-2.2 10.6 0 13" />
+                  </g>
+                </template>
+                <template v-else>
+                  <circle
+                    v-if="n.health === 'critical' || n.health === 'warning'"
+                    r="26"
+                    class="node-ring"
+                    :class="`stroke-${n.health}`"
+                  />
+                  <circle
+                    r="20"
+                    class="node-body"
+                    :class="
+                      n.health === 'critical' || n.health === 'warning' ? `stroke-${n.health}` : ''
+                    "
+                    :style="
+                      n.health === 'critical' || n.health === 'warning'
+                        ? undefined
+                        : { stroke: groups.find((g) => g.key === n.group)?.color }
+                    "
+                  />
+                  <g
+                    v-if="n.shape === 'database'"
+                    transform="translate(-7 -8)"
+                    class="node-icon stroke-text-muted"
+                  >
+                    <ellipse cx="7" cy="3" rx="6.5" ry="2.6" />
+                    <path
+                      d="M0.5 3v10c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6V3M0.5 8c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6"
+                    />
+                  </g>
+                  <g
+                    v-else-if="n.shape === 'node'"
+                    transform="translate(-7 -7)"
+                    class="node-icon stroke-text-muted"
+                  >
+                    <rect x="0.5" y="1" width="13" height="5" rx="1.2" />
+                    <rect x="0.5" y="8" width="13" height="5" rx="1.2" />
+                  </g>
+                  <g v-else transform="translate(-7 -7)" class="node-icon stroke-text-muted">
+                    <path d="M7 0.5l6 3.4v6.2l-6 3.4-6-3.4V3.9z M1 3.9l6 3.4 6-3.4 M7 7.3v6.2" />
+                  </g>
+                  <g
+                    v-if="n.health === 'critical'"
+                    transform="translate(14 -16)"
+                    aria-hidden="true"
+                  >
+                    <circle r="7" class="fill-critical" />
+                    <text y="3.5" text-anchor="middle" class="alert-mark">!</text>
+                  </g>
+                </template>
+                <text
+                  v-if="labels.get(n.id)"
+                  :y="labels.get(n.id)!.y - pos(n.id).y"
+                  text-anchor="middle"
+                  class="node-label"
+                >
+                  {{ n.label }}
+                </text>
               </g>
-              <g v-if="n.health === 'critical'" transform="translate(14 -16)" aria-hidden="true">
-                <circle r="7" class="fill-critical" />
-                <text y="3.5" text-anchor="middle" class="alert-mark">!</text>
-              </g>
-            </template>
-            <text
-              v-if="labels.get(n.id)"
-              :y="labels.get(n.id)!.y - pos(n.id).y"
-              text-anchor="middle"
-              class="node-label"
-            >
-              {{ n.label }}
-            </text>
+            </g>
           </g>
-        </g>
-      </g>
-    </svg>
-    <canvas
-      ref="canvas"
-      class="pointer-events-none absolute inset-0 h-full w-full"
-      aria-hidden="true"
-    />
+        </svg>
+        <canvas
+          ref="canvas"
+          class="pointer-events-none absolute inset-0 h-full w-full"
+          aria-hidden="true"
+        />
 
-    <div class="absolute top-2.5 right-2.5 flex flex-col gap-1">
-      <button
-        v-for="b in [
-          { key: 'in', icon: Plus, run: () => zoomAt(size.w / 2, size.h / 2, 1.25) },
-          { key: 'out', icon: Minus, run: () => zoomAt(size.w / 2, size.h / 2, 0.8) },
-          { key: 'fit', icon: Maximize, run: () => fit() },
-          { key: 'reset', icon: RotateCcw, run: () => emit('resetLayout') },
-        ]"
-        :key="b.key"
-        type="button"
-        class="flex size-8 items-center justify-center rounded-control border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
-        data-layout-exempt="none"
-        :aria-label="$t(`serviceMap.tools.${b.key}`)"
-        :title="$t(`serviceMap.tools.${b.key}`)"
-        :data-testid="`map-${b.key}`"
-        @click="b.run"
-      >
-        <component :is="b.icon" class="size-4" aria-hidden="true" />
-      </button>
+        <div
+          class="pointer-events-none absolute bottom-3.5 left-1/2 -translate-x-1/2 rounded-control border border-border-strong bg-surface-3 px-2.5 py-1 text-12 text-text-muted transition-opacity"
+          :class="hint ? 'opacity-100' : 'opacity-0'"
+          role="status"
+          data-testid="zoom-hint"
+        >
+          {{ $t('serviceMap.zoomHint') }}
+        </div>
+      </div>
+      <!-- Beside the drawing (under it on a phone), so they never cover a node. -->
+      <div class="map-tools flex flex-none gap-1" data-testid="map-tools">
+        <button
+          v-for="b in [
+            { key: 'in', icon: Plus, run: () => zoomAt(size.w / 2, size.h / 2, 1.25) },
+            { key: 'out', icon: Minus, run: () => zoomAt(size.w / 2, size.h / 2, 0.8) },
+            { key: 'fit', icon: Maximize, run: () => ((touched = true), fit()) },
+            { key: 'reset', icon: RotateCcw, run: () => emit('resetLayout') },
+          ]"
+          :key="b.key"
+          type="button"
+          class="flex size-8 items-center justify-center rounded-control border border-border-strong bg-surface-2 text-text-muted hover:text-text max-lg:size-11"
+          :aria-label="$t(`serviceMap.tools.${b.key}`)"
+          :title="$t(`serviceMap.tools.${b.key}`)"
+          :data-testid="`map-${b.key}`"
+          @click="b.run"
+        >
+          <component :is="b.icon" class="size-4" aria-hidden="true" />
+        </button>
+      </div>
     </div>
-    <div
-      class="pointer-events-none absolute bottom-3.5 left-1/2 -translate-x-1/2 rounded-control border border-border-strong bg-surface-3 px-2.5 py-1 text-12 text-text-muted transition-opacity"
-      :class="hint ? 'opacity-100' : 'opacity-0'"
-      role="status"
-      data-testid="zoom-hint"
-    >
-      {{ $t('serviceMap.zoomHint') }}
-    </div>
-    <slot name="footer" />
   </div>
 </template>
 
 <style scoped>
+.map-frame {
+  container-type: inline-size;
+}
+.map-inner {
+  display: flex;
+}
+.map-tools {
+  flex-direction: column;
+  padding: 10px 10px 0 4px;
+}
+@container (max-width: 479px) {
+  .map-inner {
+    flex-direction: column;
+  }
+  .map-tools {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 4px 10px;
+  }
+}
 .group-box {
   fill-opacity: 0.035;
   stroke-opacity: 0.28;

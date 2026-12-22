@@ -14,7 +14,7 @@ export type Layout = Record<string, Pos>;
 
 export interface LayoutNode {
   id: string;
-  /** Namespace band, "external" (right column) or "nodes" (below it). */
+  /** Its namespace's box, "external" or "nodes" (node-level destinations). */
   group: string;
 }
 export interface LayoutEdge {
@@ -68,61 +68,162 @@ function ranks(nodes: LayoutNode[], edges: LayoutEdge[]): Map<string, number> {
   return rank;
 }
 
+/** The drawing area's size on screen, in px: what the layout is shaped for. */
+export interface Frame {
+  w: number;
+  h: number;
+}
+/** Names are 12 px at scale 1: from here on they are at least 11 px on screen. */
+export const READ_K = 0.92;
+/** What a fitted view keeps free round the outermost nodes: their namespace boxes and labels. */
+export const PAD = { x: 84, top: 66, bottom: 62 };
+/** The frame when nothing was measured (tests, a map mounted hidden). */
+export const DEFAULT_FRAME: Frame = { w: 900, h: 600 };
+/** Between two boxes, from the outermost node of one to the outermost node of the next. */
+const GAP_X = 180;
+const GAP_Y = ROW + BAND_GAP - 26;
+
+/** The scale at which nodes spread over `w` × `h` fill the frame. */
+const scaleOf = (w: number, h: number, f: Frame) =>
+  Math.min(f.w / (w + 2 * PAD.x), f.h / (h + PAD.top + PAD.bottom));
+
+interface Box {
+  w: number;
+  h: number;
+}
 /**
- * The full layout: one horizontal band per namespace (ordered by where its services
- * sit in the call chain), columns by call depth, externals in a column on the right
- * and node-level destinations below them.
+ * The boxes in order, in rows no wider than `limit` (or, `down`, in columns no taller than it).
  */
-export function computeLayout(nodes: LayoutNode[], edges: LayoutEdge[]): Layout {
+function pack(boxes: Box[], limit: number, down: boolean) {
+  const at: { x: number; y: number }[] = [];
+  let main = 0;
+  let cross = 0;
+  let deep = 0;
+  const size = { w: 0, h: 0 };
+  for (const b of boxes) {
+    const [len, wide] = down ? [b.h, b.w] : [b.w, b.h];
+    if (main > 0 && main + len > limit) {
+      cross += deep + (down ? GAP_X : GAP_Y);
+      main = 0;
+      deep = 0;
+    }
+    const p = down ? { x: cross, y: main } : { x: main, y: cross };
+    at.push(p);
+    size.w = Math.max(size.w, p.x + b.w);
+    size.h = Math.max(size.h, p.y + b.h);
+    main += len + (down ? GAP_Y : GAP_X);
+    deep = Math.max(deep, wide);
+  }
+  return { at, size };
+}
+
+interface Arrangement {
+  k: number;
+  rows: number;
+  boxes: LayoutNode[][][];
+  at: { x: number; y: number }[];
+}
+/** The boxes (each its columns) wrapped at some number of rows and packed, as large as can be. */
+function arrange(boxes: LayoutNode[][][], frame: Frame, than?: Arrangement): Arrangement {
+  let best: Arrangement = than ?? { k: -1, rows: 1, boxes, at: [] };
+  const longest = Math.min(60, Math.max(...boxes.flat().map((c) => c.length)));
+  for (let rows = longest; rows >= 1; rows--) {
+    const sizes = boxes.map((cols) => ({
+      w: (cols.reduce((n, c) => n + Math.ceil(c.length / rows), 0) - 1) * COL,
+      h: (Math.min(rows, Math.max(...cols.map((c) => c.length))) - 1) * ROW,
+    }));
+    for (const down of [false, true]) {
+      const len = (b: Box) => (down ? b.h : b.w);
+      const most = sizes.reduce((s, b) => s + len(b) + (down ? GAP_Y : GAP_X), 0);
+      for (let limit = Math.max(...sizes.map(len)); limit <= most; limit += down ? ROW : COL) {
+        const { at, size } = pack(sizes, limit, down);
+        const k = scaleOf(size.w, size.h, frame);
+        if (k > best.k + 1e-6) best = { k, rows, boxes, at };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The full layout, shaped for the frame it is drawn in (ADR-330): one box per namespace, in the
+ * order its services sit in the call chain, then the externals and the node-level destinations.
+ * In a box, columns by call depth; a long column wraps into several. The boxes stand side by
+ * side or under each other, whichever makes the whole map largest in the frame.
+ */
+export function computeLayout(
+  nodes: LayoutNode[],
+  edges: LayoutEdge[],
+  frame: Frame = DEFAULT_FRAME,
+): Layout {
+  if (!nodes.length) return {};
   const rank = ranks(nodes, edges);
-  const inner = nodes.filter((n) => n.group !== 'external' && n.group !== 'nodes');
-  const maxRank = Math.max(0, ...inner.map((n) => rank.get(n.id)!));
-  const bands = new Map<string, LayoutNode[]>();
-  for (const n of inner) bands.set(n.group, [...(bands.get(n.group) ?? []), n]);
-  const bandOrder = [...bands.entries()]
+  const groups = new Map<string, LayoutNode[]>();
+  for (const n of nodes) groups.set(n.group, [...(groups.get(n.group) ?? []), n]);
+  const last = (g: string) => (g === 'external' ? 1 : g === 'nodes' ? 2 : 0);
+  const order = [...groups.entries()]
     .map(([g, list]) => ({ g, list, at: Math.min(...list.map((n) => rank.get(n.id)!)) }))
-    .sort((a, b) => a.at - b.at || b.list.length - a.list.length || a.g.localeCompare(b.g));
+    .sort(
+      (a, b) =>
+        last(a.g) - last(b.g) ||
+        a.at - b.at ||
+        b.list.length - a.list.length ||
+        a.g.localeCompare(b.g),
+    );
 
   const preds = new Map<string, string[]>();
   for (const e of edges) preds.set(e.target, [...(preds.get(e.target) ?? []), e.source]);
-  const layout: Layout = {};
-  const barycenter = (id: string) => {
+  // Each box's columns: its nodes by call depth, a node near those that call it.
+  const seat = new Map<string, number>();
+  const caller = (id: string) => {
     const ys = (preds.get(id) ?? [])
-      .map((p) => layout[p]?.y)
+      .map((p) => seat.get(p))
       .filter((y): y is number => y !== undefined);
-    return ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : Number.POSITIVE_INFINITY;
+    return ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : Number.MAX_SAFE_INTEGER;
   };
-
-  let top = ORIGIN.y;
-  for (const { list } of bandOrder) {
+  const boxes = order.map(({ g, list }) => {
     const columns = new Map<number, LayoutNode[]>();
     for (const n of list) {
-      const r = rank.get(n.id)!;
+      const r = last(g) ? 0 : rank.get(n.id)!;
       columns.set(r, [...(columns.get(r) ?? []), n]);
     }
-    let rows = 1;
-    for (const r of [...columns.keys()].sort((a, b) => a - b)) {
-      const col = columns
-        .get(r)!
-        .sort((a, b) => barycenter(a.id) - barycenter(b.id) || a.id.localeCompare(b.id));
-      col.forEach((n, i) => (layout[n.id] = { x: ORIGIN.x + r * COL, y: top + i * ROW }));
-      rows = Math.max(rows, col.length);
-    }
-    top += rows * ROW + BAND_GAP;
-  }
+    return [...columns.keys()]
+      .sort((a, b) => a - b)
+      .map((r) => {
+        const col = columns
+          .get(r)!
+          .map((n) => ({ n, y: caller(n.id) }))
+          .sort((a, b) => a.y - b.y || a.n.id.localeCompare(b.n.id))
+          .map((x) => x.n);
+        col.forEach((n, i) => seat.set(n.id, i));
+        return col;
+      });
+  });
 
-  const side = ORIGIN.x + (maxRank + 1) * COL + 40;
-  let y = ORIGIN.y;
-  for (const g of ['external', 'nodes']) {
-    const list = nodes
-      .filter((n) => n.group === g)
-      .sort((a, b) => barycenter(a.id) - barycenter(b.id) || a.id.localeCompare(b.id));
-    list.forEach((n) => {
-      layout[n.id] = { x: side, y };
-      y += ROW * 0.8;
-    });
-    if (list.length) y += BAND_GAP;
-  }
+  // Every way to wrap the columns and to place the boxes; the one drawn largest wins. Where even
+  // that can't be read, each box is packed: its nodes in the same order, column after column.
+  const strict = arrange(boxes, frame);
+  const best =
+    strict.k >= READ_K
+      ? strict
+      : arrange(
+          boxes.map((cols) => [cols.flat()]),
+          frame,
+          strict,
+        );
+  const layout: Layout = {};
+  best.boxes.forEach((cols, i) => {
+    let x = ORIGIN.x + best.at[i]!.x;
+    for (const col of cols) {
+      col.forEach((n, j) => {
+        layout[n.id] = {
+          x: x + Math.floor(j / best.rows) * COL,
+          y: ORIGIN.y + best.at[i]!.y + (j % best.rows) * ROW,
+        };
+      });
+      x += Math.ceil(col.length / best.rows) * COL;
+    }
+  });
   return layout;
 }
 
@@ -138,10 +239,11 @@ export function placeNodes(
   existing: Layout,
   nodes: LayoutNode[],
   edges: LayoutEdge[],
+  frame: Frame = DEFAULT_FRAME,
 ): { layout: Layout; added: string[] } {
   const missing = nodes.filter((n) => !existing[n.id]);
   if (!missing.length) return { layout: existing, added: [] };
-  const fresh = computeLayout(nodes, edges);
+  const fresh = computeLayout(nodes, edges, frame);
   const layout: Layout = { ...existing };
   const taken = nodes.filter((n) => existing[n.id]).map((n) => existing[n.id]!);
   for (const n of missing.sort((a, b) => a.id.localeCompare(b.id))) {
@@ -171,9 +273,28 @@ export function placeNodes(
 
 const MAX_SAVED = 3000;
 
-/** Positions per cluster in this browser; reading or writing may fail and never throws. */
-export function layoutStore(clusterId: string, storage: Storage | undefined = safeStorage()) {
-  const key = `watchlog.serviceMap.layout.v1.${clusterId}`;
+/** The shapes a map keeps its positions for: the frame's width to its height. */
+export type Shape = 'wide' | 'square' | 'tall';
+export function shapeOf(f: Frame): Shape {
+  const r = f.w / f.h;
+  return r > 1.35 ? 'wide' : r > 0.8 ? 'square' : 'tall';
+}
+
+/**
+ * Positions per cluster and frame shape in this browser; reading or writing may fail and never
+ * throws. v1 held the one-column layout before ADR-330, which no frame fits: it is dropped.
+ */
+export function layoutStore(
+  clusterId: string,
+  shape: Shape,
+  storage: Storage | undefined = safeStorage(),
+) {
+  const key = `watchlog.serviceMap.layout.v2.${clusterId}.${shape}`;
+  try {
+    storage?.removeItem(`watchlog.serviceMap.layout.v1.${clusterId}`);
+  } catch {
+    // Private mode: nothing to drop.
+  }
   return {
     load(): Layout {
       try {

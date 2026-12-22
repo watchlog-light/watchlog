@@ -50,6 +50,17 @@ export function byProblemThenCpu(a: FleetWorkload, b: FleetWorkload): number {
   return rank(a) - rank(b) || (b.cpuCores ?? 0) - (a.cpuCores ?? 0) || a.name.localeCompare(b.name);
 }
 
+/**
+ * A container that isn't running and has no problem (ADR-330), or a Compose project with none
+ * running. A stopped systemd service has no row: the agent lists what runs or failed (ADR-321).
+ */
+export function atRest(w: Pick<FleetWorkload, 'id' | 'source' | 'state' | 'problem'>): boolean {
+  if (w.source !== 'container' || w.problem) return false;
+  return w.id.startsWith('compose:')
+    ? /^0\/[1-9]/.test(w.state)
+    : /^(exited|dead|created)\b/.test(w.state);
+}
+
 /** A Compose project's row: its containers summed; its worst problem. */
 function composeRow(server: string, project: string, members: FleetWorkload[]): FleetWorkload {
   const sum = (f: (w: FleetWorkload) => number | null) =>

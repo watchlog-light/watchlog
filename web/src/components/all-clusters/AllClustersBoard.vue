@@ -568,8 +568,11 @@ function placeTip(e: Event, id: string) {
                       :type="item.subject.type"
                       class="size-3.5"
                     />
-                    <AcStatusIcon :status="item.status" />
+                    <AcStatusIcon :status="item.status" :idle="!!item.idle" />
                     <span class="truncate">{{ item.subject.name }}</span>
+                    <span v-if="item.idle" class="flex-none text-text-muted">{{
+                      $t(`allClusters.status.${item.idle}`)
+                    }}</span>
                   </RouterLink>
                   <span
                     v-if="item.problem"

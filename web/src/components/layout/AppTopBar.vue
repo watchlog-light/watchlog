@@ -94,7 +94,7 @@ const summary = computed(() =>
 
 <template>
   <header
-    class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-bg px-4 py-2 max-md:gap-x-2 md:px-6"
+    class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-bg px-4 py-2 max-md:gap-x-2 md:px-6 lg:flex-nowrap max-md:flex-nowrap"
   >
     <button
       v-if="compact"
@@ -107,7 +107,16 @@ const summary = computed(() =>
     >
       <Menu class="size-5" aria-hidden="true" />
     </button>
-    <h1 class="min-w-0 flex-1 truncate text-16 font-semibold text-text">{{ title }}</h1>
+    <h1
+      :class="[
+        'min-w-0 flex-1 truncate text-16 font-semibold text-text',
+        // The search gives way first, down to its icon (on a phone the cluster's name); then
+        // the title.
+        (!compact || narrow) && 'shrink-[1] basis-auto',
+      ]"
+    >
+      {{ title }}
+    </h1>
     <BusyNote />
 
     <button
@@ -121,15 +130,17 @@ const summary = computed(() =>
       :class="
         compact
           ? 'flex size-11 shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-2 hover:text-text'
-          : 'flex h-8 w-56 shrink-0 items-center gap-2 rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text-subtle hover:bg-surface-2 hover:text-text max-xl:w-44'
+          : 'palette-button flex h-8 w-56 min-w-8 shrink-[1000] items-center gap-2 overflow-hidden rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text-subtle hover:bg-surface-2 hover:text-text max-xl:w-44'
       "
       @click="ui.paletteOpen = true"
     >
       <Search :class="compact ? 'size-5' : 'size-3.5 shrink-0'" aria-hidden="true" />
       <template v-if="!compact">
-        <span class="min-w-0 flex-1 truncate text-left">{{ $t('palette.button') }}</span>
+        <span class="palette-word min-w-0 flex-1 truncate text-left">{{
+          $t('palette.button')
+        }}</span>
         <kbd
-          class="shrink-0 rounded-[4px] border border-border px-1 font-mono text-12 text-text-subtle"
+          class="palette-key shrink-0 rounded-[4px] border border-border px-1 font-mono text-12 text-text-subtle"
           aria-hidden="true"
           >{{ shortcut }}</kbd
         >
@@ -149,7 +160,7 @@ const summary = computed(() =>
       <DialogTrigger
         data-testid="filters-open"
         :aria-label="$t('topBar.filtersFor', { summary })"
-        class="flex h-11 max-w-[55%] min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text hover:bg-surface-2"
+        class="flex h-11 max-w-[55%] min-w-24 shrink-[1000] items-center gap-1.5 rounded-control border border-border bg-surface-1 px-2.5 text-13 text-text hover:bg-surface-2"
       >
         <component
           :is="clusterIcon"
@@ -210,3 +221,20 @@ const summary = computed(() =>
     </DialogRoot>
   </header>
 </template>
+
+<style scoped>
+/* A narrow bar (the scenario guide beside the page) squeezes the search down to its icon. */
+.palette-button {
+  container-type: inline-size;
+}
+@container (max-width: 130px) {
+  .palette-key {
+    display: none;
+  }
+}
+@container (max-width: 60px) {
+  .palette-word {
+    display: none;
+  }
+}
+</style>

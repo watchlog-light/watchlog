@@ -3,14 +3,14 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AcStatusIcon from '@/components/all-clusters/AcStatusIcon.vue';
-import { subjectLink, type Subject } from '@/lib/all-clusters-board';
+import { subjectLink, type Idle, type Subject } from '@/lib/all-clusters-board';
 import { formatWhen } from '@/lib/format';
 import { cachedFacts, loadFacts, thingKey, type ThingFacts } from '@/lib/vitals-facts';
 
 // Vitals' "Healthy" card (the design's hover-click): a healthy thing the map's user clicked, with
 // two or three facts from its own page's endpoint, "Open this …" and the way back to the
 // problem. The same frame as the problem's card, so the map keeps its place.
-const props = defineProps<{ subject: Subject }>();
+const props = defineProps<{ subject: Subject; idle?: Idle }>();
 const emit = defineEmits<{ back: [] }>();
 const { t, te } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
@@ -57,8 +57,8 @@ const rows = computed(() => {
         class="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 text-text"
         data-testid="vitals-thing-chip"
       >
-        <AcStatusIcon status="healthy" />
-        <span class="font-semibold">{{ $t('allClusters.status.healthy') }}</span>
+        <AcStatusIcon status="healthy" :idle="!!idle" />
+        <span class="font-semibold">{{ $t(`allClusters.status.${idle ?? 'healthy'}`) }}</span>
       </span>
       <span
         class="min-w-0 truncate text-text-muted"

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { CircleCheck, OctagonAlert, TriangleAlert } from '@lucide/vue';
+import { CircleCheck, CircleMinus, OctagonAlert, TriangleAlert } from '@lucide/vue';
 
 // The one coloured thing on a badge (1.9.0, the badge rule): a small stroke icon per status.
-defineProps<{ status: 'critical' | 'warning' | 'healthy' }>();
+// `idle`: at 0 or stopped, neither healthy nor a problem (ADR-330).
+defineProps<{ status: 'critical' | 'warning' | 'healthy'; idle?: boolean }>();
 </script>
 
 <template>
@@ -18,6 +19,12 @@ defineProps<{ status: 'critical' | 'warning' | 'healthy' }>();
     class="size-3.5 flex-none text-warning-text"
     aria-hidden="true"
     data-status="warning"
+  />
+  <CircleMinus
+    v-else-if="idle"
+    class="size-3.5 flex-none text-text-subtle"
+    aria-hidden="true"
+    data-status="idle"
   />
   <CircleCheck
     v-else

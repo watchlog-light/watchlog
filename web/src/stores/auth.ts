@@ -64,7 +64,9 @@ export const useAuthStore = defineStore('auth', () => {
   let pending: Promise<void> | null = null;
 
   async function load(): Promise<void> {
-    const [status, config] = await Promise.all([api<SetupStatus>('/setup'), fetchCloudConfig()]);
+    const status = await api<SetupStatus>('/setup');
+    // Only Cloud has a config: elsewhere the request would be a 404 in every visitor's console.
+    const config = status.cloud ? await fetchCloudConfig() : null;
     cloud.value = config;
     // Cloud signs people up; the installation's first-run setup isn't offered there.
     setupRequired.value = status.required && !config;

@@ -139,7 +139,7 @@ describe('the auth store in Cloud', () => {
 
   it('loads the config and the account, and never offers first-run setup', async () => {
     mockFetch({
-      'GET /api/v1/setup': { status: 200, body: { required: true } },
+      'GET /api/v1/setup': { status: 200, body: { required: true, cloud: true } },
       'GET /api/v1/auth/config': { status: 200, body: CONFIG },
       'GET /api/v1/me': { status: 200, body: { user: USER } },
       'GET /api/v1/auth/account': { status: 200, body: ACCOUNT },

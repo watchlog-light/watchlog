@@ -87,7 +87,10 @@ describe('the support banner', () => {
 describe('the auth store in support mode', () => {
   it('reads the support session instead of an account, and offers no changes', async () => {
     const { calls } = mockFetch({
-      'GET /api/v1/setup': { status: 200, body: { required: false, demoMode: false, smtp: true } },
+      'GET /api/v1/setup': {
+        status: 200,
+        body: { required: false, demoMode: false, smtp: true, cloud: true },
+      },
       'GET /api/v1/auth/config': { status: 200, body: CONFIG },
       'GET /api/v1/me': { status: 200, body: { user: { ...USER, role: 'viewer' } } },
       'GET /api/v1/support/current': { status: 200, body: SUPPORT },
@@ -115,7 +118,10 @@ describe('the auth store in support mode', () => {
 
   it('a normal session has no support and loads its account', async () => {
     mockFetch({
-      'GET /api/v1/setup': { status: 200, body: { required: false, demoMode: false, smtp: true } },
+      'GET /api/v1/setup': {
+        status: 200,
+        body: { required: false, demoMode: false, smtp: true, cloud: true },
+      },
       'GET /api/v1/auth/config': { status: 200, body: CONFIG },
       'GET /api/v1/me': { status: 200, body: { user: USER } },
       'GET /api/v1/support/current': {

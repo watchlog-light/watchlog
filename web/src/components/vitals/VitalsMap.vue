@@ -37,7 +37,7 @@ import {
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { CHAIN_ICON } from '@/components/causes/causeIcons';
-import { subjectLink, type RowKey, type Subject } from '@/lib/all-clusters-board';
+import { idleThings, subjectLink, type RowKey, type Subject } from '@/lib/all-clusters-board';
 import { stepIcon } from '@/lib/cause-chain';
 import { isStart, startSubject, type CauseStart } from '@/lib/vitals-cause';
 import { cachedFacts, factsSummary, loadFacts } from '@/lib/vitals-facts';
@@ -48,6 +48,9 @@ import {
   breather,
   DOT_HIT,
   fitAvoiding,
+  ROOT,
+  cutParts,
+  fitCell,
   focusTransform,
   freeRects,
   layoutVitals,
@@ -377,6 +380,24 @@ const kMin = () => Math.min(0.5, fitted().k * 0.8);
  * only in the first two.
  */
 let mode: 'home' | 'fit' | 'free' = 'home';
+/**
+ * On a selected problem's cluster, the parts round it (the root, other cells) of which something
+ * would be cut off or covered: not drawn until the map is moved (ADR-330).
+ */
+const veiled = ref<Set<string>>(new Set());
+/** The user moved the map: it stays where they put it, all of it drawn. */
+function free() {
+  mode = 'free';
+  if (veiled.value.size) veiled.value = new Set();
+}
+function veil(to: Tf) {
+  const parts =
+    mode === 'home' && !props.story && focusView()
+      ? cutParts(layout.value, to, width.value, height.value, covers())
+      : new Set<string>();
+  if (pickedCell.value) parts.delete(pickedCell.value);
+  if (parts.size || veiled.value.size) veiled.value = parts;
+}
 // --- Motion ------------------------------------------------------------------------------------
 const reducedQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 /** prefers-reduced-motion: nothing moves, zooms included. */
@@ -474,6 +495,7 @@ let travelling = false;
  * `done`. Under prefers-reduced-motion every move is a jump.
  */
 function apply(next: Tf, how: boolean | 'travel' = false, done?: () => void) {
+  veil(next);
   const z = behaviour.value;
   const t2 = zoomIdentity.translate(next.x, next.y).scale(next.k);
   if (!z || !svgEl.value) {
@@ -643,9 +665,34 @@ function focusGroup(): { node: Circle; group: LayoutBox } | null {
     group: union([circleBox(cell.nucleus), cell.title.box, ...(cell.sub ? [cell.sub.box] : [])]),
   };
 }
-/** The selected problem in the middle of the panel's largest free part, readable. */
+/** Its whole cluster is shown down to this zoom; past it, the problem alone, readable. */
+const WHOLE_MIN = 0.5;
+/** At this zoom and over, the cluster is shown with its membrane whole too. */
+const WHOLE_READ = 0.75;
+/**
+ * The selected problem's cluster, whole, in the room the card and the buttons leave (ADR-330);
+ * where it is too large for that, the problem in the middle of the largest free part, readable.
+ */
 function focusView(): Tf | null {
   if (props.example || props.chosen) return null;
+  const cell = layout.value.cells.find((c) => c.id === pickedCell.value);
+  const whole =
+    cell &&
+    fitCell(layout.value, cell, width.value, height.value, covers(), {
+      max: FOCUS_MAX,
+      read: WHOLE_READ,
+      min: WHOLE_MIN,
+      // Where its cause starts is part of it.
+      extra: cause.value?.mark
+        ? [
+            circleBox(cause.value.mark.circle, 6),
+            cause.value.mark.name.box,
+            cause.value.mark.caption.box,
+            cause.value.line.label.box,
+          ]
+        : [],
+    });
+  if (whole) return whole;
   const f = focusGroup();
   if (!f) return null;
   const rects = freeAreas();
@@ -686,7 +733,7 @@ function settle(animate = false) {
   else if (mode === 'fit') apply(fitted(), animate);
 }
 function zoomBy(f: number) {
-  mode = 'free';
+  free();
   const z = behaviour.value;
   if (!z || !svgEl.value) return;
   const s = select(svgEl.value);
@@ -694,7 +741,7 @@ function zoomBy(f: number) {
   else s.call(z.scaleBy, f);
 }
 function panBy(dx: number, dy: number) {
-  mode = 'free';
+  free();
   const z = behaviour.value;
   if (z && svgEl.value) select(svgEl.value).call(z.translateBy, dx / tf.k, dy / tf.k);
 }
@@ -726,7 +773,7 @@ function onKey(e: KeyboardEvent) {
 function reveal(c: Circle) {
   const next = clearOf(tf, c);
   if (next === tf) return;
-  mode = 'free';
+  free();
   apply(next, true);
 }
 /**
@@ -803,7 +850,7 @@ function onGestureChange(e: Event) {
   if (!z || !svg || performance.now() - ctrlWheelAt < 200) return;
   const g = e as Gesture;
   const r = svg.getBoundingClientRect();
-  mode = 'free';
+  free();
   hideTip();
   select(svg).call(z.scaleTo, gestureK * (g.scale ?? 1), [
     (g.clientX ?? r.left + r.width / 2) - r.left,
@@ -848,7 +895,7 @@ onMounted(() => {
         tf = { k: e.transform.k, x: e.transform.x, y: e.transform.y };
         if (e.sourceEvent) {
           // A wheel, a drag or a pinch: the frame's last position, written once.
-          mode = 'free';
+          free();
           if (tip.value) hideTip();
           paintSoon();
         } else paint();
@@ -978,7 +1025,7 @@ watch(layout, (l, old) => {
     focusAsked = null;
     const box = f && props.everything ? categoryBox(l, f) : null;
     if (box) {
-      mode = 'free';
+      free();
       apply(focusOn(box), true);
       return;
     }
@@ -1224,13 +1271,15 @@ function tipFor(id: string): Omit<TipView, 'id' | 'at'> | null {
     hint: t('vitals.tip.details'),
   };
 }
+/** What is at 0 or stopped: drawn grey, not green (ADR-330). */
+const idle = computed(() => idleThings(props.data.clusters));
 function healthyTip(s: Subject): Omit<TipView, 'id' | 'at'> {
   const f = cachedFacts(s);
   return {
     name: s.name,
     mono: true,
-    status: 'healthy',
-    what: `${kindTitle(s.kind)} · ${statusWord('healthy')}`,
+    status: idle.value.has(subjectKey(s)) ? null : 'healthy',
+    what: `${kindTitle(s.kind)} · ${statusWord(idle.value.get(subjectKey(s)) ?? 'healthy')}`,
     line: f ? factsSummary(f) || null : t('vitals.tip.loading'),
     hint: t('vitals.tip.details'),
   };
@@ -1356,6 +1405,14 @@ const cause = computed(() => {
   return { cell: cell.id, line, named: null, mark, icon, link, category: k, name: st.name };
 });
 
+// The cause comes after the problem: a map still on the problem makes room for where it starts.
+watch(
+  () => cause.value?.mark?.circle,
+  (now, was) => {
+    if (now && !was && mode === 'home' && !props.story) void nextTick(() => settle(true));
+  },
+);
+
 const stroke = (s: string) => (s === 'critical' ? 'stroke-critical' : 'stroke-warning');
 const tone = (s: string) =>
   s === 'critical' ? 'critical' : s === 'warning' || s === 'waiting' ? 'warning' : 'ok';
@@ -1397,7 +1454,7 @@ function thingLabel(th: Thing): string {
   if (th.more) return t('vitals.thing.moreLabel', { n: th.more });
   return t('vitals.thing.label', {
     name: th.subject?.name ?? '',
-    status: t(`allClusters.status.${th.status}`),
+    status: statusWord(idle.value.get(keyOf(th) ?? '') ?? th.status),
     problem: th.problem ?? '',
   });
 }
@@ -1411,11 +1468,14 @@ const THING_TEXT: Record<string, string> = {
 };
 /** A dot's name and state, or "N more healthy" and where a click takes you. */
 function dotLabel(k: Category, d: Dot): string {
-  if (d.subject)
-    return t('vitals.dot.label', {
+  if (d.subject) {
+    const rest = idle.value.get(d.key);
+    return t(rest ? 'vitals.dot.labelIdle' : 'vitals.dot.label', {
       name: d.subject.name,
       kind: t(`vitals.thingCard.kind.${d.subject.kind}`),
+      ...(rest ? { state: statusWord(rest) } : {}),
     });
+  }
   const words = t(`allClusters.board.rows.${k.name}`);
   return props.everything
     ? t('vitals.dot.moreList', { n: d.more, name: words }, d.more)
@@ -1487,15 +1547,17 @@ defineExpose({ fit: refit });
             :y1="layout.root.circle.y"
             :x2="rootLinkEnd(layout, c).x"
             :y2="rootLinkEnd(layout, c).y"
-            class="stroke-border-strong"
+            class="vt-fade stroke-border-strong"
+            :style="veiled.has(ROOT) || veiled.has(c.id) ? { opacity: 0 } : undefined"
             stroke-width="1"
           />
         </g>
         <g
           v-for="(c, ci) in layout.cells"
           :key="c.id"
-          :class="story && 'vt-fade'"
-          :style="story ? { opacity: cellDim(c) } : undefined"
+          class="vt-fade"
+          :style="story ? { opacity: cellDim(c) } : veiled.has(c.id) ? { opacity: 0 } : undefined"
+          :data-veiled="veiled.has(c.id) || undefined"
           :data-cell="c.name"
           data-testid="vitals-cell"
         >
@@ -1853,7 +1915,11 @@ defineExpose({ fit: refit });
                   :cy="d.y"
                   :r="d.r"
                   :class="[
-                    d.subject ? 'fill-ok' : 'fill-surface-1 stroke-ok',
+                    d.subject
+                      ? idle.has(d.key)
+                        ? 'fill-text-subtle'
+                        : 'fill-ok'
+                      : 'fill-surface-1 stroke-ok',
                     motion && !isChosen(d.key) && 'vt-float',
                   ]"
                   :stroke-width="d.subject ? undefined : 1.25"
@@ -1962,7 +2028,11 @@ defineExpose({ fit: refit });
                   :cx="th.circle.x"
                   :cy="th.circle.y"
                   :r="th.circle.r"
-                  class="fill-ok/20 stroke-ok"
+                  :class="
+                    idle.has(keyOf(th) ?? '')
+                      ? 'fill-text-subtle/20 stroke-text-subtle'
+                      : 'fill-ok/20 stroke-ok'
+                  "
                   stroke-width="1.25"
                 />
                 <text
@@ -2246,7 +2316,9 @@ defineExpose({ fit: refit });
         <!-- The root: everything you run. It fits the map. -->
         <g
           role="button"
-          class="group cursor-pointer outline-none"
+          class="vt-fade group cursor-pointer outline-none"
+          :style="veiled.has(ROOT) ? { opacity: 0 } : undefined"
+          :data-veiled="veiled.has(ROOT) || undefined"
           :tabindex="example ? -1 : 0"
           :aria-label="$t('vitals.root.label', { places: placesText, problems: problemsText })"
           :data-x="layout.root.circle.x"

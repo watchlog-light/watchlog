@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 // The step's region (ADR-314): a green frame with "Step n · Look here", the rest of the content
 // dimmed. It never takes a click: the page under it stays usable. It follows the region as the
@@ -15,6 +15,8 @@ interface Box {
   height: number;
 }
 const OUTSET = 6;
+/** The label's height: the gap a page leaves between its sections, so it covers neither side. */
+const LABEL = 20;
 const pane = ref<Box | null>(null);
 const frame = ref<Box | null>(null);
 let raf = 0;
@@ -51,6 +53,8 @@ function tick() {
 onMounted(tick);
 onBeforeUnmount(() => cancelAnimationFrame(raf));
 
+/** Over the region, in the gap above it; where the pane has none, in the gap under it. */
+const above = computed(() => !frame.value || frame.value.top + OUTSET >= LABEL);
 const px = (b: Box) => ({
   top: `${b.top}px`,
   left: `${b.left}px`,
@@ -73,7 +77,8 @@ const px = (b: Box) => ({
       data-testid="guide-frame"
     >
       <span
-        class="absolute -top-3 right-4 rounded-full bg-primary px-2.5 py-0.5 font-mono text-11 font-bold tracking-wider whitespace-nowrap text-on-primary uppercase"
+        class="absolute left-2 flex h-5 items-center rounded-full bg-primary px-2.5 font-mono text-11 font-bold tracking-wider whitespace-nowrap text-on-primary uppercase"
+        :style="above ? { top: '-16px' } : { bottom: '-16px' }"
         data-testid="guide-frame-label"
         >{{ label }}</span
       >

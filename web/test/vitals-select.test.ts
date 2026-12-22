@@ -443,7 +443,7 @@ describe('Vitals 1.15.3: Next problem brings the problem into view', () => {
       expect(ring.attributes('cx')).toBe(sel.attributes('data-x'));
     });
 
-  it("a problem without a circle of its own: the map travels to its cell's nucleus", async () => {
+  it('a problem without a circle of its own: its cluster is shown, nothing pinned over its nucleus', async () => {
     geometry({ vh: 900, top: 198, width: 1152 });
     const { w } = await open();
     await moved();
@@ -460,9 +460,9 @@ describe('Vitals 1.15.3: Next problem brings the problem into view', () => {
     const p = onScreen(w, nucleus);
     const h = 900 - 198 - 24;
     const rects = freeRects(1152, h, pinned(1152, h, 900));
-    expect(
-      rects.some((r) => Math.abs(p.x - (r.x + r.w / 2)) < 1 && Math.abs(p.y - (r.y + r.h / 2)) < 1),
-    ).toBe(true);
+    expect(rects.some((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)).toBe(
+      true,
+    );
   });
 
   it('under prefers-reduced-motion it jumps, and the pulse only fades', async () => {
@@ -720,6 +720,9 @@ describe('Vitals 1.15.3: focus, full screen and zoom', () => {
     const { w } = await open();
     await moved();
     const map = w.findComponent(VitalsMap);
+    // The first one may draw what the opening view left out (ADR-330); from then on, nothing.
+    w.get('[data-testid="vitals-svg"]').element.dispatchEvent(wheelAt(-120));
+    await new Promise((r) => setTimeout(r, 40));
     const tree = map.vm.$.subTree;
     const before = w.get('[data-testid="vitals-world"]').attributes('transform');
     const svg = w.get('[data-testid="vitals-svg"]');

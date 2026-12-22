@@ -28,8 +28,18 @@ import Skeleton from '@/components/ui/Skeleton.vue';
 import { useLoader } from '@/composables/useLoader';
 import { useNarrow } from '@/composables/useNarrow';
 import { useNamespaceFilter } from '@/composables/useNamespaceFilter';
-import { latency } from '@/lib/servicemap';
-import { layoutStore, placeNodes, type Layout, type Pos } from '@/lib/servicemap-layout';
+import { useWidth } from '@/composables/useWidth';
+import { troubleText } from '@/lib/servicemap';
+import {
+  DEFAULT_FRAME,
+  layoutStore,
+  placeNodes,
+  shapeOf,
+  type Frame,
+  type Layout,
+  type Pos,
+  type Shape,
+} from '@/lib/servicemap-layout';
 import {
   DEFAULT_FILTERS,
   DNS_PROBLEM,
@@ -49,7 +59,6 @@ import {
   type Filters,
 } from '@/lib/servicemap-model';
 import { RANGE_SECONDS } from '@/lib/time';
-import { formatValue } from '@/lib/units';
 import { useUiStore } from '@/stores/ui';
 
 // The service map (SPEC §4.5, ADR-109): filters on the
@@ -117,8 +126,9 @@ const nsColor = computed(() => {
   const names = [
     ...new Set((map.value?.nodes ?? []).map((n) => n.namespace).filter((x): x is string => !!x)),
   ].sort();
-  // Not the yellow, orange or pink chart colours: those would read as warning or failing.
-  const palette = [1, 2, 4, 5, 8];
+  // Not the green, yellow, orange or pink chart colours (nor the teal, too near the green): those
+  // read as healthy, warning or failing.
+  const palette = [2, 4, 8];
   return new Map(names.map((n, i) => [n, `var(--chart-${palette[i % palette.length]})`]));
 });
 const namespaces = computed(() =>
@@ -134,9 +144,15 @@ const VIEWS: View[] = ['map', 'connections', 'external', 'dns'];
 // Phones open on the Connections list (a map needs room); "Open map" switches.
 const narrow = useNarrow();
 const defaultView = computed<View>(() => (narrow.value ? 'connections' : 'map'));
-// The filters fold above the map on phones, and on desktops too narrow for three
-// columns (the map and the panel side by side, so the page needn't scroll).
-const foldFilters = useNarrow('(max-width: 767px), (min-width: 1024px) and (max-width: 1279px)');
+// The columns follow the room in the content pane, not the window: the scenario guide takes
+// 348 px of it. Three: filters, map, panel. Two: the filters fold into a button above the map.
+// One: the panel goes below the map too, and the page scrolls.
+const root = ref<HTMLElement>();
+const width = useWidth(root);
+const columns = computed(() =>
+  !width.value ? (narrow.value ? 1 : 3) : width.value >= 1100 ? 3 : width.value >= 900 ? 2 : 1,
+);
+const foldFilters = computed(() => columns.value < 3);
 const view = computed<View>(() =>
   VIEWS.includes(route.query.view as View) ? (route.query.view as View) : defaultView.value,
 );
@@ -175,37 +191,79 @@ const counts = computed(() => ({
 // ── Stable layout ────────────────────────────────────────────────────────────────
 // Nodes are placed when they are first shown and keep their position from then on:
 // refreshes and filters never move a placed node, and hidden nodes leave no gaps.
+// Positions are kept per frame shape (ADR-330): when the pane turns from wide to tall (the guide
+// opens, a phone turns), the map takes the other shape's positions.
 const positions = shallowRef<Layout>({});
+const canvas = ref<InstanceType<typeof ServiceMapCanvas>>();
+const mapBox = ref<HTMLElement>();
+const frame = ref<Frame>(DEFAULT_FRAME);
 let store: ReturnType<typeof layoutStore> | null = null;
+let shape: Shape | null = null;
 function place() {
   if (!store) return;
   const placed = placeNodes(
     positions.value,
     shownNodes.value.map((n) => ({ id: n.id, group: groupOf(n).key })),
     shown.value,
+    frame.value,
   );
   if (!placed.added.length) return;
   positions.value = placed.layout;
   store.save(placed.layout, new Set((map.value?.nodes ?? []).map((n) => n.id)));
 }
+/** Loads the positions for the cluster and the frame's shape, when either is new. */
+function arrange() {
+  const clusterId = page.data.value?.cluster.id;
+  if (!clusterId || shape === shapeOf(frame.value)) return;
+  shape = shapeOf(frame.value);
+  store = layoutStore(clusterId, shape);
+  positions.value = store.load();
+}
 watch([() => page.data.value?.cluster.id, shownNodes], ([clusterId]) => {
   if (!clusterId) return;
-  if (!store) {
-    store = layoutStore(clusterId);
-    positions.value = store.load();
-  }
+  arrange();
   place();
 });
+/** The zoom buttons (beside the drawing, under it on a phone) and the caption's line. */
+const TOOLS = 46;
+const CAPTION_H = 28;
+let boxWatcher: ResizeObserver | undefined;
+function measureMap() {
+  const r = mapBox.value?.getBoundingClientRect();
+  if (!r?.width || !r.height) return; // hidden: another view is open
+  const under = r.width < 480;
+  frame.value = {
+    w: r.width - (under ? 0 : TOOLS),
+    h: r.height - CAPTION_H - (under ? TOOLS : 0),
+  };
+  const before = shape;
+  arrange();
+  if (shape === before) return;
+  place();
+  void nextTick(() => canvas.value?.home());
+}
+watch(
+  mapBox,
+  (el) => {
+    boxWatcher?.disconnect();
+    if (!el) return;
+    measureMap();
+    if (typeof ResizeObserver === 'undefined') return;
+    boxWatcher = new ResizeObserver(measureMap);
+    boxWatcher.observe(el);
+  },
+  { flush: 'post' },
+);
+onBeforeUnmount(() => boxWatcher?.disconnect());
 function onMove(id: string, p: Pos, done: boolean) {
   positions.value = { ...positions.value, [id]: p };
   if (done) store?.save(positions.value);
 }
-const canvas = ref<InstanceType<typeof ServiceMapCanvas>>();
 function resetLayout() {
   store?.clear();
   positions.value = {};
   place();
-  void nextTick(() => canvas.value?.fit());
+  void nextTick(() => canvas.value?.home(true));
 }
 
 // ── What the graph draws ─────────────────────────────────────────────────────────
@@ -232,19 +290,11 @@ const drawNodes = computed<DrawNode[]>(() => {
           : 'service',
   }));
 });
-const pct = (v: number | null) => formatValue(v, 'ratio');
 const drawEdges = computed<DrawEdge[]>(() =>
   shown.value.map((e) => {
     const live = liveliness(e);
-    const failed = (e.failedRatio ?? 0) >= 0.01;
-    const badge =
-      e.health === 'critical'
-        ? `✕ ${t('serviceMap.edge.failed', { pct: pct(e.failedRatio) })}`
-        : e.health === 'warning'
-          ? failed
-            ? `▲ ${t('serviceMap.edge.failed', { pct: pct(e.failedRatio) })}`
-            : `▲ ${t('serviceMap.edge.slow', { p95: latency(e.latencyP95Seconds) })}`
-          : null;
+    const mark = e.health === 'critical' ? '✕' : e.health === 'warning' ? '▲' : null;
+    const badge = mark && `${mark} ${troubleText(e, t)}`;
     return {
       id: e.id,
       source: e.source,
@@ -345,9 +395,14 @@ onBeforeUnmount(() => clearInterval(clock));
 </script>
 
 <template>
-  <!-- Desktop: the page fills the content pane and never scrolls; the map takes the
-       height left, and the filters and the panel scroll on their own. -->
-  <div class="flex flex-col gap-3.5 lg:h-full lg:min-h-0" data-testid="service-map-page">
+  <!-- With room for two columns the page fills the content pane and never scrolls: the map takes
+       the height left, and the filters and the panel scroll on their own. In one, it scrolls. -->
+  <div
+    ref="root"
+    class="flex flex-col gap-3.5"
+    :class="columns > 1 && 'lg:h-full lg:min-h-0'"
+    data-testid="service-map-page"
+  >
     <div class="flex flex-none flex-wrap items-center gap-3">
       <h2 class="text-20 font-semibold text-text">{{ $t('serviceMap.title') }}</h2>
       <span
@@ -406,8 +461,13 @@ onBeforeUnmount(() => clearInterval(clock));
       @retry="page.load"
     />
 
-    <div v-if="page.skeleton.value" class="work" role="status" :aria-label="$t('common.loading')">
-      <Skeleton class="skeleton-side h-[420px] rounded-card" />
+    <div
+      v-if="page.skeleton.value"
+      :class="['work', `work-${columns}`]"
+      role="status"
+      :aria-label="$t('common.loading')"
+    >
+      <Skeleton v-if="!foldFilters" class="h-[420px] rounded-card" />
       <Skeleton class="h-[640px] rounded-card" />
       <Skeleton class="h-[420px] rounded-card" />
     </div>
@@ -420,7 +480,7 @@ onBeforeUnmount(() => clearInterval(clock));
       action-to="/settings"
     />
 
-    <div v-else-if="map && page.data.value" class="work">
+    <div v-else-if="map && page.data.value" :class="['work', `work-${columns}`]">
       <MapFilters
         v-if="!foldFilters"
         v-model="filters"
@@ -430,16 +490,16 @@ onBeforeUnmount(() => clearInterval(clock));
       />
 
       <div class="work-middle min-w-0">
-        <!-- Phones, and desktops too narrow for three columns: the filters fold away so
-             the list or the map comes first. -->
+        <!-- Too narrow for three columns: the filters fold into a button, so the map or the
+             list comes first. -->
         <details v-if="foldFilters" class="group flex-none" data-testid="map-filters-disclosure">
           <summary
-            class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-card border border-border bg-surface-1 px-3.5 text-14 font-medium text-text group-open:rounded-b-none group-open:border-b-0"
+            class="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-control border border-border bg-surface-1 px-3 text-13 font-medium text-text hover:bg-surface-2 max-lg:h-11"
           >
-            <Filter class="size-4 text-text-subtle" aria-hidden="true" />
+            <Filter class="size-3.5 text-text-subtle" aria-hidden="true" />
             {{ $t('serviceMap.filters.label') }}
             <ChevronDown
-              class="ml-auto size-4 text-text-subtle transition-transform group-open:rotate-180"
+              class="size-3.5 text-text-subtle transition-transform group-open:rotate-180"
               aria-hidden="true"
             />
           </summary>
@@ -447,12 +507,13 @@ onBeforeUnmount(() => clearInterval(clock));
             v-model="filters"
             :namespaces="namespaces"
             :docker="page.data.value?.cluster.kind === 'server'"
-            class="rounded-t-none lg:max-h-[40vh] lg:overflow-y-auto lg:overscroll-contain"
+            class="mt-2 lg:max-h-[40vh] lg:overflow-y-auto lg:overscroll-contain"
           />
         </details>
         <section
           v-show="view === 'map'"
-          class="work-map relative h-[640px] overflow-hidden rounded-card border border-border bg-surface-1 max-md:h-[70dvh]"
+          ref="mapBox"
+          class="work-map relative flex h-[clamp(420px,calc(100dvh-280px),640px)] flex-col overflow-hidden rounded-card border border-border bg-surface-1 max-md:h-[70dvh]"
           data-testid="view-map-panel"
         >
           <ServiceMapCanvas
@@ -466,15 +527,15 @@ onBeforeUnmount(() => clearInterval(clock));
             @select="(s) => go({ sel: s })"
             @move="onMove"
             @reset-layout="resetLayout"
+          />
+          <!-- Under the drawing, never over a node. -->
+          <p
+            v-if="drawNodes.length"
+            class="h-7 flex-none truncate px-2.5 font-mono text-12 leading-7 text-text-subtle"
+            data-testid="map-caption"
           >
-            <template #footer>
-              <p
-                class="pointer-events-none absolute bottom-2.5 left-2.5 font-mono text-12 text-text-subtle"
-              >
-                {{ $t('serviceMap.footer', { nodes: drawNodes.length, edges: drawEdges.length }) }}
-              </p>
-            </template>
-          </ServiceMapCanvas>
+            {{ $t('serviceMap.footer', { nodes: drawNodes.length, edges: drawEdges.length }) }}
+          </p>
           <div v-else class="flex h-full items-center justify-center p-6">
             <EmptyState
               v-if="map.edges.length"
@@ -543,7 +604,7 @@ onBeforeUnmount(() => clearInterval(clock));
 </template>
 
 <style scoped>
-/* Phones: one column (filters folded, then the list or the map, then the panel). */
+/* One column: the filters' button, the map or a list, then the panel; the page scrolls. */
 .work {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -555,27 +616,26 @@ onBeforeUnmount(() => clearInterval(clock));
   flex-direction: column;
   gap: 12px;
 }
-/* Tablets: the filters beside the map, the panel under both; the page scrolls. */
-@media (min-width: 768px) and (max-width: 1023px) {
-  .work {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-  .work > :last-child {
-    grid-column: 1 / -1;
-  }
+.work-2 {
+  grid-template-columns: minmax(0, 1fr) 300px;
 }
-/* Desktops: the page never scrolls. The grid takes the height left under the header,
-   the map fills its column, and the filters, the panel and the lists scroll inside. */
+.work-3 {
+  grid-template-columns: 230px minmax(0, 1fr) 340px;
+}
+/* Desktops with two or three columns: the page never scrolls. The grid takes the height left
+   under the header, the map fills its column, and the filters, the panel and the lists scroll
+   inside. */
 @media (min-width: 1024px) {
-  .work {
+  .work-2,
+  .work-3 {
     flex: 1 1 0;
     min-height: 0;
-    grid-template-columns: minmax(0, 1fr) 300px;
     grid-template-rows: minmax(0, 1fr);
   }
   /* Positioned, so what is absolutely placed inside (screen-reader text, chart layers)
      scrolls with its column instead of making the content pane scroll. */
-  .work > * {
+  .work-2 > *,
+  .work-3 > * {
     position: relative;
     max-height: 100%;
     min-height: 0;
@@ -584,32 +644,17 @@ onBeforeUnmount(() => clearInterval(clock));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .work-middle {
+  .work-2 > .work-middle,
+  .work-3 > .work-middle {
     height: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .work-map {
+  .work-2 .work-map,
+  .work-3 .work-map {
     flex: 1 1 0;
     height: auto;
     min-height: 280px;
-  }
-  /* Below 1280 px the filters fold above the map: two skeleton columns. */
-  .skeleton-side {
-    display: none;
-  }
-}
-@media (min-width: 1280px) {
-  .work {
-    grid-template-columns: 200px minmax(0, 1fr) 320px;
-  }
-  .skeleton-side {
-    display: block;
-  }
-}
-@media (min-width: 1440px) {
-  .work {
-    grid-template-columns: 230px minmax(0, 1fr) 340px;
   }
 }
 .live-dot {

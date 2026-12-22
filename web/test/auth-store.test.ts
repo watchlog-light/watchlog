@@ -35,7 +35,9 @@ describe('auth store', () => {
     expect(auth.user?.email).toBe(USER.email);
     expect(auth.isCloud).toBe(false);
     expect(auth.license?.edition).toBe('community');
-    expect(calls).toHaveLength(4);
+    // Not asked for outside Cloud (1.26.2): it was a 404 in every visitor's console.
+    expect(calls.map((c) => c.path)).not.toContain('/api/v1/auth/config');
+    expect(calls).toHaveLength(3);
   });
 
   it('treats 401 from /me as signed out', async () => {
@@ -57,7 +59,7 @@ describe('auth store', () => {
     const auth = useAuthStore();
     await auth.ensureLoaded();
     expect(auth.setupRequired).toBe(true);
-    expect(calls.map((c) => c.path)).toEqual(['/api/v1/setup', '/api/v1/auth/config']);
+    expect(calls.map((c) => c.path)).toEqual(['/api/v1/setup']);
   });
 
   it('retries loading after a network failure', async () => {

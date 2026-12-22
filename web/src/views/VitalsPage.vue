@@ -33,7 +33,7 @@ import { usePolling } from '@/composables/usePolling';
 import { useStoredChoice } from '@/composables/useStoredChoice';
 import { useVitalsStory } from '@/composables/useVitalsStory';
 import { DEFAULT_RANGE, RANGES } from '@/lib/all-clusters';
-import type { Subject } from '@/lib/all-clusters-board';
+import { idleThings, type Subject } from '@/lib/all-clusters-board';
 import { EXAMPLE } from '@/lib/all-clusters-example';
 import { PORTAL_TO } from '@/lib/portal';
 import { causeStart } from '@/lib/vitals-cause';
@@ -166,6 +166,10 @@ const problem = computed(() => s.value?.problems.find((p) => p.id === selected.v
 /** A healthy thing clicked on the map (1.14.1): its "Healthy" card instead of the problem's. */
 const thing = ref<Subject | null>(null);
 const chosen = computed(() => (thing.value ? subjectKey(thing.value) : null));
+/** At 0 or stopped: its card says so instead of "Healthy" (ADR-330). */
+const thingIdle = computed(() =>
+  chosen.value ? idleThings(page.data.value?.clusters ?? []).get(chosen.value) : undefined,
+);
 /** "Back to Fix this first": the first problem's card again. */
 function back() {
   thing.value = null;
@@ -574,7 +578,7 @@ const SEG = 'inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-3 max-lg:
               />
             </template>
             <template v-if="thing" #card>
-              <VitalsThingCard :subject="thing" @back="back" />
+              <VitalsThingCard :subject="thing" :idle="thingIdle" @back="back" />
             </template>
             <template v-else-if="problem" #card>
               <VitalsCard
