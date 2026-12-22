@@ -51,11 +51,13 @@ const CHART_DARK = [
 
 const css = readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
 
-/** The declarations of one rule, by its exact selector. */
+/** The declarations of the rule that names a selector in its list. */
 function block(selector: string): Map<string, string> {
-  const at = css.indexOf(`${selector} {`);
-  if (at < 0) throw new Error(`no ${selector} block`);
-  const body = css.slice(at, css.indexOf('}', at));
+  const rule = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].find(
+    (m) => m[1]!.split(',').some((s) => s.trim() === selector),
+  );
+  if (!rule) throw new Error(`no ${selector} block`);
+  const body = rule[2]!;
   const tokens = new Map<string, string>();
   for (const match of body.matchAll(/(--[\w-]+):\s*([^;]+);/g))
     tokens.set(match[1]!, match[2]!.trim());
@@ -82,7 +84,7 @@ describe('tokens.css', () => {
       TEXT_TOKENS_DARK,
     );
     expect(Array.from({ length: 8 }, (_, i) => dark.get(`--chart-${i + 1}`))).toEqual(CHART_DARK);
-    expect(css).toMatch(/:root \{\s*color-scheme: dark;/);
+    expect(css).toMatch(/:root,\s*\.scope-dark \{\s*color-scheme: dark;/);
     expect(css).toMatch(/:root\[data-theme='dark'\] \{\s*color-scheme: dark;\s*\}/);
   });
 
@@ -92,10 +94,18 @@ describe('tokens.css', () => {
   });
 
   it('light overrides every colour token, and only those', () => {
-    expect(css).toMatch(/:root\[data-theme='light'\] \{\s*color-scheme: light;/);
+    expect(css).toMatch(/:root\[data-theme='light'\],\s*\.scope-light \{\s*color-scheme: light;/);
     expect(colours(light).sort()).toEqual(colours(dark).sort());
     expect(light.has('--shadow')).toBe(true);
     expect(light.has('--shadow-lg')).toBe(true);
+  });
+
+  // One part of a page in either theme (ADR-326): the same rules as the themes, so the values
+  // can never differ, and no third place where a colour is written.
+  it('a scope holds exactly its theme', () => {
+    expect(block('.scope-dark')).toEqual(dark);
+    expect(block('.scope-light')).toEqual(light);
+    expect(css.match(/\.scope-(dark|light)\b[^{}]*\{/g)).toHaveLength(2);
   });
 
   it('every token Tailwind maps exists', () => {

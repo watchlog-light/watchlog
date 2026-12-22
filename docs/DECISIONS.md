@@ -8240,3 +8240,20 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: MySQL's and MongoDB's boxes keep their numbers for now. The Applications list's
   sentence is unchanged. A healthy box makes one more query (alert states of this Application,
   newest first, by rule).
+
+## ADR-326: A part of a page can be light or dark: `.scope-light` and `.scope-dark`
+
+- Date: 2026-12-22 · Status: accepted (maintainer's brief "Build the new look", 2026-12-22;
+  amends the "dark only" lines on the marketing site in SPEC §9 and §11, and ADR-228)
+- Context: the marketing site gets a light body with dark parts in it: the header, a page's head,
+  the product's own panels, terminals and code, the footer. The light and the dark values both
+  exist here already, but only for a whole page (`:root` and `data-theme` on `<html>`). A second
+  copy of the values in the site would drift from the dashboard's.
+- Decision: the two rules in `packages/design-tokens/tokens.css` each name one more selector:
+  `.scope-dark` beside `:root`, `.scope-light` beside `:root[data-theme='light']`. An element
+  with the class gives itself and everything inside it that set, in either direction and at any
+  depth. No value changes, and none is written twice: a test holds each scope to its theme.
+- Consequences: the dashboard uses neither class and looks exactly as before. The scopes set
+  variables and `color-scheme` only, so whoever uses one sets `color` and `background` on it. A
+  variable computed from the tokens on `:root` keeps `:root`'s colours, so it is computed again
+  in each scope. The `light:` variant in `theme.css` still means the page's theme, not a scope.

@@ -4,13 +4,20 @@
  * This is the only place where colour values are written; components use the
  * variables (directly or through the Tailwind theme in theme.css).
  *
- * `:root` is dark and stays the default for any page that sets nothing (the marketing site
- * is dark only). The dashboard sets `data-theme` on <html>: `light` overrides every colour,
- * `dark` only names the default. The `*-text` tokens and `--link` are the status and primary
- * colours for text on `bg` and `surface-1`: the fills (dots, bars, borders, chart series)
- * keep the base token, which in light is too pale for text on white.
+ * `:root` is dark and stays the default for any page that sets nothing. The dashboard sets
+ * `data-theme` on <html>: `light` overrides every colour, `dark` only names the default.
+ * `.scope-light` and `.scope-dark` give one part of a page either set (ADR-326): the marketing
+ * site's pages are light with dark parts (the header, the page's head, the product's panels,
+ * code, the footer), which nest in both directions. The dashboard uses neither. A variable
+ * computed from these tokens on `:root` keeps `:root`'s colours, so a page that has such
+ * variables computes them again in each scope.
+ *
+ * The `*-text` tokens and `--link` are the status and primary colours for text on `bg` and
+ * `surface-1`: the fills (dots, bars, borders, chart series) keep the base token, which in
+ * light is too pale for text on white.
  */
-:root {
+:root,
+.scope-dark {
   color-scheme: dark;
 
   --bg: #0e0f11;
@@ -144,7 +151,8 @@
 }
 
 /* Light (ADR-228): every colour token, contrast checked against white (test/tokens.test.ts). */
-:root[data-theme='light'] {
+:root[data-theme='light'],
+.scope-light {
   color-scheme: light;
 
   --bg: #f6f7f9;
