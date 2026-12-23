@@ -28,7 +28,7 @@ import {
 } from './traefik-items.js';
 import { traefikOnePage } from './traefik-page.js';
 import { ago } from './owners.js';
-import { instant, one, pointsOf, range } from './query.js';
+import { instant, one, pointsOf, range, peaks, peakStack } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
 
@@ -213,10 +213,10 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
       q.traefik
         ? instant(ctx, `min(traefik_tls_certs_not_after{${s}}) - time()`)
         : Promise.resolve([] as QuerySeries[]),
-      range(ctx, q.byClass(RATE)),
-      range(ctx, quantile(0.5, q.bucket)),
-      range(ctx, quantile(0.95, q.bucket)),
-      range(ctx, quantile(0.99, q.bucket)),
+      peakStack(ctx, q.byClass(RATE), (at) => at({ class: '5xx' })),
+      peaks(ctx, quantile(0.5, q.bucket)),
+      peaks(ctx, quantile(0.95, q.bucket)),
+      peaks(ctx, quantile(0.99, q.bucket)),
       q.traefik
         ? instant(
             ctx,
@@ -444,7 +444,7 @@ async function entrypoints(ctx: PageContext): Promise<Panel[]> {
       `sum by (entrypoint) (rate(traefik_entrypoint_requests_total{${s},${EP}}[${RATE}]))`,
     ),
     instant(ctx, `sum by (entrypoint) (rate(traefik_entrypoint_requests_tls_total{${s}}[5m]))`),
-    range(ctx, `sum by (entrypoint) (traefik_open_connections{${s},${EP}})`),
+    peakStack(ctx, `sum by (entrypoint) (traefik_open_connections{${s},${EP}})`),
     instant(ctx, `min by (cn) (traefik_tls_certs_not_after{${s}})`),
     instant(ctx, `sum(increase(traefik_config_reloads_total{${s}}[${ctx.range}s]))`),
     instant(ctx, `max(traefik_config_last_reload_success{${s}})`),

@@ -5,7 +5,7 @@
 // status. One type for both servers; the product comes from the server's version.
 import { genericPage } from './generic.js';
 import { bytes, ipOwners, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
+import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf, peaks } from './query.js';
 import * as deep from './mysql-deep.js';
 import { zoom } from './one-page.js';
 import {
@@ -126,12 +126,12 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
 async function connections(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [connected, running, maxConn, maxUsed, aborted, refused, owners] = await Promise.all([
-    range(ctx, `sum(watchlog_mysql_threads_connected{${s}})`),
-    range(ctx, `sum(watchlog_mysql_threads_running{${s}})`),
+    peaks(ctx, `sum(watchlog_mysql_threads_connected{${s}})`),
+    peaks(ctx, `sum(watchlog_mysql_threads_running{${s}})`),
     instant(ctx, `max(watchlog_mysql_setting{${s}, name="max_connections"})`),
     instant(ctx, `max(watchlog_mysql_max_used_connections{${s}})`),
     range(ctx, `sum(rate(watchlog_mysql_aborted_connects_total{${s}}[${RATE}]))`),
-    range(ctx, `sum(rate(watchlog_mysql_refused_connections_total{${s}}[${RATE}]))`),
+    peaks(ctx, `sum(rate(watchlog_mysql_refused_connections_total{${s}}[${RATE}]))`),
     ipOwners(ctx.db, ctx.row.cluster_id),
   ]);
   const by = new Map<string, number>();
@@ -289,8 +289,8 @@ async function queries(ctx: PageContext): Promise<Panel[]> {
 async function locks(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [waits, waitTime, deadlocks, owners] = await Promise.all([
-    range(ctx, `sum(rate(watchlog_mysql_row_lock_waits_total{${s}}[${RATE}]))`),
-    range(ctx, `sum(rate(watchlog_mysql_row_lock_wait_seconds_total{${s}}[${RATE}]))`),
+    peaks(ctx, `sum(rate(watchlog_mysql_row_lock_waits_total{${s}}[${RATE}]))`),
+    peaks(ctx, `sum(rate(watchlog_mysql_row_lock_wait_seconds_total{${s}}[${RATE}]))`),
     range(ctx, `sum(increase(watchlog_mysql_deadlocks_total{${s}}[5m]))`),
     ipOwners(ctx.db, ctx.row.cluster_id),
   ]);
@@ -438,7 +438,7 @@ async function storage(ctx: PageContext): Promise<Panel[]> {
 async function replication(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [lag, isReplica] = await Promise.all([
-    range(ctx, `max by (member) (watchlog_mysql_replica_lag_seconds{${s}})`),
+    peaks(ctx, `max by (member) (watchlog_mysql_replica_lag_seconds{${s}})`),
     instant(ctx, `max(watchlog_mysql_is_replica{${s}})`),
   ]);
   const replicas = extra(ctx).replica ?? [];

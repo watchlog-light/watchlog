@@ -18,7 +18,7 @@ import {
   leftOf,
   type Src,
 } from './php-fpm-page.js';
-import { instant, pointsOf, range } from './query.js';
+import { instant, pointsOf, range, peaks, peakStack } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { PageContext, Panel, Severity, TablePanel } from './types.js';
 
@@ -41,10 +41,12 @@ export async function poolPage(ctx: PageContext): Promise<Panel[]> {
     poolsOf(ctx, src),
     destsOf(ctx, src),
     slowOf(ctx, src),
-    range(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`),
-    range(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
+    peakStack(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`, (at) =>
+      at({ state: 'active' }),
+    ),
+    peaks(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
     range(ctx, `sum(rate(watchlog_phpfpm_accepted_connections_total{${s}}[2m]))`),
-    range(ctx, `max by (quantile) (watchlog_phpfpm_request_duration_seconds{${s}})`),
+    peaks(ctx, `max by (quantile) (watchlog_phpfpm_request_duration_seconds{${s}})`),
     n ? range(ctx, `sum(watchlog_phpfpm_workers_memory_bytes{${n},pool=${q(name)}})`) : none,
     n
       ? instant(

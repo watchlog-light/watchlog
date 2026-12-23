@@ -14,9 +14,10 @@
 // now (no message is read).
 import { destination } from './connected.js';
 import { formerMembers, hostName } from './kafka.js';
-import { zoomed } from './one-page.js';
+import { chartMarkers, lastBefore, redChanges } from './changes.js';
+import { readPage, showsNow, zoomed } from './one-page.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, windowOf } from './query.js';
+import { instant, one, peaks, peakStack, pointsOf, range, windowOf } from './query.js';
 import { clientRows } from './rabbitmq-clients.js';
 import { aligned } from './rabbitmq-tabs.js';
 import type { Ended } from './rabbitmq.js';
@@ -24,6 +25,7 @@ import {
   changeMarkers,
   clientDrawer,
   clientId,
+  firstOf,
   lostLine,
   lostMarker,
   ONE_MOMENT,
@@ -62,7 +64,8 @@ export const lastOf = (pts: Point[]): number | null => {
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i]![1] !== null) return pts[i]![1];
   return null;
 };
-const rateWin = (ctx: PageContext) => `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
+const rateWin = (ctx: PageContext) =>
+  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s`;
 const perMin = (perSecond: number) => Math.round(Math.abs(perSecond) * 60);
 const rate = (v: number | null) =>
   v === null ? '–' : `${v >= 10 ? Math.round(v).toLocaleString('en') : +v.toFixed(1)}/s`;
@@ -234,13 +237,81 @@ const groupSeverity = (g: Omit<GroupNow, 'severity'>): Severity | undefined =>
       ? 'warning'
       : undefined;
 
+/** The chart's lines. */
+type KafkaLines = Pick<KafkaData, 'msgIn' | 'msgOut' | 'lag' | 'offline' | 'under' | 'underMin'> &
+  Pick<KafkaData, 'bytesIn' | 'bytesOut'>;
+
+/**
+ * The lines of a long range: each group's lag and the partitions in trouble keep each step's
+ * peak (a group that fell behind and caught up between two points of a 6-hour chart was not on
+ * it); the health stack is one real moment per step, its worst, so its parts add up.
+ */
+export async function kafkaLines(ctx: PageContext, d: KafkaData): Promise<KafkaLines> {
+  const s = one(ctx.row.id);
+  const w = rateWin(ctx);
+  const dst = await destination(ctx).catch(() => null);
+  const port = 'port' in ctx.row.target ? ctx.row.target.port : null;
+  const flowSel = dst ? `${dst}${port ? `,dst_port="${port}"` : ''}` : null;
+  const jmx = d.bytesFrom === 'jmx';
+  const part = (e: string, name: string) => `label_replace(${e}, "part", "${name}", "", "")`;
+  const [msgIn, msgOut, lagBy, bytesIn, bytesOut, health] = await Promise.all([
+    range(ctx, `sum(rate(watchlog_kafka_topic_end_offset{${s}}[${w}]))`),
+    range(ctx, `sum(rate(watchlog_kafka_group_committed_offset{${s}}[${w}]))`),
+    peaks(ctx, `sum by (group) (watchlog_kafka_group_lag{${s}})`),
+    jmx
+      ? range(ctx, `sum(rate(watchlog_kafka_internal_bytes_in_total{${s}}[${w}]))`)
+      : flowSel
+        ? range(ctx, `sum(rate(watchlog_flow_bytes_total{${flowSel},dir="sent"}[${w}]))`)
+        : Promise.resolve([] as QuerySeries[]),
+    jmx
+      ? range(ctx, `sum(rate(watchlog_kafka_internal_bytes_out_total{${s}}[${w}]))`)
+      : flowSel
+        ? range(ctx, `sum(rate(watchlog_flow_bytes_total{${flowSel},dir="received"}[${w}]))`)
+        : Promise.resolve([] as QuerySeries[]),
+    peakStack(
+      ctx,
+      [
+        part(`max(watchlog_kafka_partitions_offline{${s}})`, 'offline'),
+        part(
+          `max(watchlog_kafka_partitions_under_replicated{${s}}) - (max(watchlog_kafka_partitions_under_min_isr{${s}}) or vector(0))`,
+          'under',
+        ),
+        part(`max(watchlog_kafka_partitions_under_min_isr{${s}})`, 'underMin'),
+      ],
+      (at) => at({ part: 'offline' }) * 1e6 + at({ part: 'underMin' }),
+    ),
+  ]);
+  const of = (name: string) => pointsOf(health.find((r) => r.labels.part === name));
+  const lagOf = new Map(lagBy.map((r) => [r.labels.group ?? '', pointsOf(r)]));
+  // The groups by their worst now, as the rows; then those that lagged most in the range.
+  const most = (g: string) => Math.max(0, ...(lagOf.get(g) ?? []).map((p) => p[1] ?? 0));
+  const order = [...new Set([...d.lag.map((l) => l.group), ...lagOf.keys()])];
+  const sick = order.filter((g) => d.groups.find((x) => x.group === g)?.severity);
+  const rest = order.filter((g) => !sick.includes(g)).sort((a, b) => most(b) - most(a));
+  return {
+    msgIn: pointsOf(msgIn[0]),
+    msgOut: pointsOf(msgOut[0]),
+    lag: [...sick, ...rest]
+      .slice(0, 5)
+      .filter((g) => lagOf.has(g))
+      .map((group) => ({ group, points: lagOf.get(group)! })),
+    bytesIn: pointsOf(bytesIn[0]),
+    bytesOut: pointsOf(bytesOut[0]),
+    offline: of('offline'),
+    under: of('under'),
+    underMin: of('underMin'),
+  };
+}
+
 export async function kafkaData(
   ctx: PageContext,
   reasonsOf: (ctx: PageContext) => Promise<Reason[]>,
+  /** The chart's range, for what is counted or listed over it (moves, events). */
+  span = ctx.range,
 ): Promise<KafkaData> {
   const s = one(ctx.row.id);
   const w = rateWin(ctx);
-  const win = `${ctx.range}s`;
+  const win = `${span}s`;
   const dst = await destination(ctx).catch(() => null);
   const port = 'port' in ctx.row.target ? ctx.row.target.port : null;
   const flowSel = dst ? `${dst}${port ? `,dst_port="${port}"` : ''}` : null;
@@ -506,7 +577,7 @@ export async function kafkaData(
     clients,
     reasons,
     lost,
-    events: (ex.events ?? []).filter((e) => e.at >= now - ctx.range && e.at <= now + 60),
+    events: (ex.events ?? []).filter((e) => e.at >= now - span && e.at <= now + 60),
     moves: { leader: moveOf('leader'), isr: moveOf('isr'), controller: moveOf('controller') },
     controller: (ex.brokers ?? []).find((b) => b.controller)?.id.toString() ?? null,
     quorum: ex.quorum?.[0] ?? null,
@@ -1268,25 +1339,31 @@ export async function kafkaOnePage(
   input: PageContext,
   reasonsOf: (ctx: PageContext) => Promise<Reason[]>,
 ): Promise<Panel[]> {
-  const ctx = aligned(zoomed(input));
-  const d = await kafkaData(ctx, reasonsOf);
+  const span = zoomed(input).range;
+  const { ctx, now, d } = await readPage(input, (c) => kafkaData(c, reasonsOf, span), aligned);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   if (!d.msgIn.length && !d.groups.length && !d.topics.length) return [];
+  // A long chart has lines of its own, with each step's peak.
+  const long = w.step > 60 || (d === now && !showsNow(input));
+  const drawn = long ? { ...d, ...(await kafkaLines(ctx, d)) } : d;
   const causes = causesOf(d);
   const lost = d.lost?.ended[0];
+  const changes = await changeMarkers(
+    ctx,
+    d.clients
+      .map((c) => c.link)
+      .filter((l): l is Extract<Link, { kind: 'workload' }> => l?.kind === 'workload'),
+    P,
+    lost ? [lost.name] : [],
+  );
   const markers = [
-    ...eventMarkers(d),
-    ...(await changeMarkers(
-      ctx,
-      d.clients
-        .map((c) => c.link)
-        .filter((l): l is Extract<Link, { kind: 'workload' }> => l?.kind === 'workload'),
-      P,
-      lost ? [lost.name] : [],
-    )),
+    ...eventMarkers(drawn).filter((m) => m.at >= w.start),
+    // Red: the last change of the lost member before it was lost, not every one of its own.
+    ...chartMarkers(changes, w, lastBefore(redChanges(changes), firstOf(lost?.at, d.lost?.since))),
   ].sort((a, b) => a.at - b.at);
   return [
-    heroOf(d, causes),
-    chartOf(d, markers),
+    heroOf(now, d === now ? causes : causesOf(now)),
+    chartOf(drawn, markers),
     flowOf(d),
     rowsOf(d),
     causesPanel(causes),
@@ -1308,9 +1385,9 @@ async function groupDrawer(
   const w = rateWin(ctx);
   const [d, lag, read, parts, rebal] = await Promise.all([
     kafkaData(ctx, reasonsOf),
-    range(ctx, `sum by (topic) (watchlog_kafka_group_lag{${s}})`),
+    peaks(ctx, `sum by (topic) (watchlog_kafka_group_lag{${s}})`),
     range(ctx, `sum by (topic) (rate(watchlog_kafka_group_committed_offset{${s}}[${w}]))`),
-    range(ctx, `topk(8, max by (topic, partition) (watchlog_kafka_group_partition_lag{${s}}))`),
+    peaks(ctx, `topk(8, max by (topic, partition) (watchlog_kafka_group_partition_lag{${s}}))`),
     range(ctx, `sum(increase(watchlog_kafka_group_rebalances_total{${s}}[5m]))`),
   ]);
   const g = d.groups.find((x) => x.group === group);
@@ -1479,7 +1556,7 @@ async function topicDrawer(
     kafkaData(ctx, reasonsOf),
     range(ctx, `sum(rate(watchlog_kafka_topic_end_offset{${s}}[${w}]))`),
     range(ctx, `max(watchlog_kafka_topic_size_bytes{${s}})`),
-    range(ctx, `sum by (group) (watchlog_kafka_group_lag{${s}})`),
+    peaks(ctx, `sum by (group) (watchlog_kafka_group_lag{${s}})`),
   ]);
   const t = d.topics.find((x) => x.topic === topic);
   const mine = causesOf(d).filter(

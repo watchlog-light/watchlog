@@ -9,12 +9,14 @@
 import { escapeLabelValue } from '../../query/catalog.js';
 import { itemLink, pct, severityOf5xx, type Head, type UpRow } from './nginx-logs.js';
 import { chartOf, heroOf, sankey, type ChartData, type FlowData } from './nginx-page.js';
-import { instant, range, windowOf } from './query.js';
+import { CHANGE_LOOKBACK_S, chartMarkers, lastBefore, type Marker } from './changes.js';
+import { episodeStart, pastRuns } from './nginx-failures.js';
+import { rightNow, showsNow, zoomed } from './one-page.js';
+import { instant, peaks, peakStack, range, windowOf } from './query.js';
 import type { Q, Upstream } from './nginx.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   CausesPanel,
-  ChartPanel,
   PageContext,
   Panel,
   Reason,
@@ -63,7 +65,6 @@ async function dataOf(ctx: PageContext, q: Q, d: Deps): Promise<Data> {
   const req = q.req()!;
   const up = q.upReq();
   const none = Promise.resolve([] as QuerySeries[]);
-  const w = windowOf(ctx.range, ctx.now);
   const [
     rps,
     r5,
@@ -97,14 +98,14 @@ async function dataOf(ctx: PageContext, q: Q, d: Deps): Promise<Data> {
     q.upBucket ? instant(ctx, quantile(0.95, q.upBucket, q.upBy)) : none,
     d.upstreams(ctx, q),
     d.reasons(ctx),
-    range(ctx, classOf(q, req, '', '2m')),
-    q.bucket ? range(ctx, quantile(0.5, q.bucket)) : none,
-    q.bucket ? range(ctx, quantile(0.95, q.bucket)) : none,
-    q.bucket ? range(ctx, quantile(0.99, q.bucket)) : none,
+    peakStack(ctx, classOf(q, req, '', '2m'), (at) => at({ class: '5xx' })),
+    q.bucket ? peaks(ctx, quantile(0.5, q.bucket)) : none,
+    q.bucket ? peaks(ctx, quantile(0.95, q.bucket)) : none,
+    q.bucket ? peaks(ctx, quantile(0.99, q.bucket)) : none,
     q.bytesOut
       ? range(ctx, `label_replace(sum(rate(${q.bytesOut}[2m])), "dir", "out", "", "")`)
       : none,
-    q.conns ? range(ctx, `sum by (state) (${q.conns})`) : none,
+    q.conns ? peakStack(ctx, `sum by (state) (${q.conns})`) : none,
     // The failures by upstream and code over the range, and when each began.
     up
       ? instant(
@@ -114,7 +115,7 @@ async function dataOf(ctx: PageContext, q: Q, d: Deps): Promise<Data> {
             : `sum by (${q.upBy}, class) (increase(${q.upReq('5xx')}[${ctx.range}s])) > 0`,
         )
       : none,
-    up ? range(ctx, `sum by (${q.upBy}) (increase(${q.upReq('5xx')}[${w.step}s])) > 0`) : none,
+    up ? pastRuns(ctx, `sum by (${q.upBy}) (increase(${q.upReq('5xx')}[1m]))`) : none,
     q.conns ? instant(ctx, `sum(${q.conns.replace(/\}$/, ',state="active"}')})`) : none,
     q.accepted ? instant(ctx, `sum(increase(${q.accepted}[15m]))`) : none,
     q.handled ? instant(ctx, `sum(increase(${q.handled}[15m]))`) : none,
@@ -258,12 +259,28 @@ const siteName = (ctx: PageContext, q: Q) => {
 // ---- The page ----------------------------------------------------------------------------
 
 /** The page on one scroll from ingress-nginx's metrics or eBPF; [] when neither is there. */
-export async function noLogOnePage(ctx: PageContext, d: Deps): Promise<Panel[]> {
+export async function noLogOnePage(input: PageContext, d: Deps): Promise<Panel[]> {
+  const ctx = zoomed(input);
   const q = d.queries(ctx);
   if (!q.req()) return [];
-  const data = await dataOf(ctx, q, d);
+  const at = rightNow(input);
+  const [data, other] = await Promise.all([
+    dataOf(ctx, q, d),
+    showsNow(input) ? null : dataOf(at, d.queries(at), d),
+  ]);
   if (data.head.rps === null && !data.ups.length) return [];
-  const markers = await markersOf(ctx, data.ups);
+  const now = other ?? data;
+  const all = await markersOf(ctx, [...data.ups, ...now.ups], input.now);
+  const causes = causesOf(ctx, q, data, d);
+  // The one red pill: the last change before the worst upstream's 5xx began.
+  const nowCauses = other ? causesOf(at, q, now, d) : causes;
+  const worst = nowCauses.items.find((i) => i.since);
+  const change = lastBefore(
+    all.filter((m) => m.severity === 'critical'),
+    worst?.since,
+    1800,
+  );
+  const markers = chartMarkers(all, windowOf(ctx.range, ctx.now, ctx.step), change);
   const sel = { owner: '', L: '', site: null };
   const flow = sankey(ctx, sel, data.ups, data.flow);
   if (q.src.ingress) flow.note = { key: `${N}.flowIngress` };
@@ -272,19 +289,22 @@ export async function noLogOnePage(ctx: PageContext, d: Deps): Promise<Panel[]> 
   // Bandwidth only ingress-nginx says (its response sizes); without, the view says so.
   const bw = chart.views.find((x) => x.id === 'bandwidth');
   if (bw && !data.chart.bytes.length) bw.emptyKey = `${N}.noBytes`;
-  const p95Now = lastPoint(data.chart.p95[0]?.points ?? []);
-  const causes = causesOf(ctx, q, data, d);
-  const hero = heroOf({ ...data.head, p95: p95Now ?? data.head.p95 }, data.ups, data.reasons, flow);
+  const p95Now = lastPoint(now.chart.p95[0]?.points ?? []);
+  const hero = heroOf(
+    { ...now.head, p95: p95Now ?? now.head.p95 },
+    now.ups,
+    now.reasons,
+    other ? sankey(at, sel, now.ups, now.flow) : flow,
+  );
   return [hero, chart, flow, rowsOf(q), causes, cardsOf(data, q)];
 }
 
 const lastPoint = (pts: [number, number | null][]) =>
   [...pts].reverse().find((p) => p[1] !== null)?.[1] ?? null;
 
-type Marker = ChartPanel['markers'][number];
-
-async function markersOf(ctx: PageContext, ups: UpRow[]): Promise<Marker[]> {
-  const w = windowOf(ctx.range, ctx.now);
+async function markersOf(ctx: PageContext, ups: UpRow[], at: number): Promise<Marker[]> {
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor(at / 1000);
   const targets = new Map<string, UpRow>();
   for (const u of ups)
     for (const b of u.backends)
@@ -296,10 +316,10 @@ async function markersOf(ctx: PageContext, ups: UpRow[]): Promise<Marker[]> {
     .where('cluster_id', '=', ctx.row.cluster_id)
     .where('kind', 'in', ['rollout', 'image', 'external'])
     .where('target', 'in', [...targets.keys()])
-    .where('ts', '>=', new Date(w.start * 1000))
-    .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+    .where('ts', '>=', new Date((Math.min(w.start, now - CHANGE_LOOKBACK_S) - 1800) * 1000))
+    .where('ts', '<=', new Date(Math.max(w.end + w.step, now) * 1000))
     .orderBy('ts', 'desc')
-    .limit(12)
+    .limit(200)
     .execute();
   return rows
     .map((r): Marker => {
@@ -367,7 +387,7 @@ function causesOf(ctx: PageContext, q: Q, data: Data, d: Deps): CausesPanel {
   const minutes = ctx.range / 60;
   const first = (up: string) => {
     const r = data.codesR.find((x) => d.upstreamName(x.labels) === up);
-    return r?.points.find(([, y]) => (y ?? 0) > 0)?.[0] ?? null;
+    return episodeStart(r?.points ?? []);
   };
   const items: CausesPanel['items'] = [...by.entries()]
     .sort((a, b) => b[1].n - a[1].n)
@@ -492,9 +512,13 @@ export async function noLogUpstream(ctx: PageContext, d: Deps): Promise<Panel[]>
   const u = data.ups.find((x) => x.name === name);
   const matcher = upstreamMatcher(q, name);
   const [classes, p95] = await Promise.all([
-    matcher ? range(ctx, classOf(q, up.replace(/\}$/, `,${matcher}}`), '', '2m')) : [],
+    matcher
+      ? peakStack(ctx, classOf(q, up.replace(/\}$/, `,${matcher}}`), '', '2m'), (at) =>
+          at({ class: '5xx' }),
+        )
+      : [],
     matcher && q.upBucket
-      ? range(ctx, quantile(0.95, q.upBucket.replace(/\}$/, `,${matcher}}`)))
+      ? peaks(ctx, quantile(0.95, q.upBucket.replace(/\}$/, `,${matcher}}`)))
       : [],
   ]);
   const all = causesOf(ctx, q, data, d);
@@ -567,11 +591,11 @@ export async function noLogSite(ctx: PageContext, d: Deps): Promise<Panel[]> {
     );
   }
   const [classes, p95] = await Promise.all([
-    range(ctx, classOf(q, expr, '', '2m')),
+    peakStack(ctx, classOf(q, expr, '', '2m'), (at) => at({ class: '5xx' })),
     q.src.ingress && q.bucket
-      ? range(ctx, quantile(0.95, q.bucket.replace(/\}$/, expr.slice(req.length - 1))))
+      ? peaks(ctx, quantile(0.95, q.bucket.replace(/\}$/, expr.slice(req.length - 1))))
       : q.bucket
-        ? range(ctx, quantile(0.95, q.bucket))
+        ? peaks(ctx, quantile(0.95, q.bucket))
         : Promise.resolve([] as QuerySeries[]),
   ]);
   return [

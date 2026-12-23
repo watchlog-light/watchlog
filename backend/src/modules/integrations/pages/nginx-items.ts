@@ -3,10 +3,17 @@
 // pattern, one upstream with its servers side by side, one client address) and the
 // findings with their probable cause.
 import { sql } from 'kysely';
+import { escapeLabelValue } from '../../query/catalog.js';
 import { ago } from './owners.js';
-import { failureQueries, failures, failuresPanel } from './nginx-failures.js';
+import {
+  episodeStart,
+  failureQueries,
+  failures,
+  failuresPanel,
+  pastRuns,
+} from './nginx-failures.js';
 import { ownAddressMatcher } from './nginx-clients.js';
-import { instant, pointsOf, range } from './query.js';
+import { instant, pointsOf, range, peaks, peakStack } from './query.js';
 import {
   byLabel,
   classExpr,
@@ -27,6 +34,7 @@ import {
   v,
   type LogSel,
   type UpRow,
+  rolloutBefore,
 } from './nginx-logs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
@@ -151,8 +159,8 @@ export async function sitePage(input: PageContext): Promise<Panel[]> {
       ctx,
       `min(last_over_time(watchlog_nginx_certificate_expiry_seconds{${sel.owner},site=${q(site)}}[1h])) - time()`,
     ),
-    range(ctx, classExpr(L)),
-    range(ctx, quantileExpr(0.95, `watchlog_nginx_request_seconds_bucket{${L}}`)),
+    peakStack(ctx, classExpr(L), (at) => at({ class: '5xx' })),
+    peaks(ctx, quantileExpr(0.95, `watchlog_nginx_request_seconds_bucket{${L}}`)),
     patternRows(ctx, sel),
     itemAlerts(ctx, { site }),
   ]);
@@ -222,8 +230,8 @@ export async function patternPage(ctx: PageContext): Promise<Panel[]> {
   const own = await ownAddressMatcher(ctx);
   const [rows, classes, p95s, ups, alerts, codes, clients, fails] = await Promise.all([
     patternRows(ctx, { ...base, L: `${base.owner},site=${q(site)}` }, `pattern=${q(pattern)}`),
-    range(ctx, `sum by (class) (rate(${REQ}[${RATE}]))`),
-    range(ctx, `max(watchlog_nginx_pattern_seconds{${L},quantile="0.95"})`),
+    peakStack(ctx, `sum by (class) (rate(${REQ}[${RATE}]))`, (at) => at({ class: '5xx' })),
+    peaks(ctx, `max(watchlog_nginx_pattern_seconds{${L},quantile="0.95"})`),
     instant(ctx, `sum by (upstream) (rate(watchlog_nginx_pattern_upstream_seconds_sum{${L}}[1h]))`),
     itemAlerts(ctx, { site, pattern }),
     // 1.6.1, what the 1.5 URL page had: the last hour's answers, the clients that ask most.
@@ -936,14 +944,23 @@ export async function logReasons(ctx: PageContext): Promise<Reason[]> {
       top && totalReq && share ? (top.rps * (top.r5 ?? 0)) / (totalReq * share) : null;
     const b = top?.backends[0];
     const named = top && (top.r5 ?? 0) > 0;
+    // Its rollout is the reason only when the 5xx began after it: the last one before them.
+    const past =
+      named && top.rollouts?.length
+        ? await pastRuns(
+            ctx,
+            `sum(increase(watchlog_nginx_upstream_requests_total{${O},upstream="${escapeLabelValue(top.name)}",class="5xx"}[1m]))`,
+          )
+        : [];
+    const rollout = rolloutBefore(top, episodeStart(past[0]?.points ?? []));
     out.push({
       severity: share >= 0.05 ? 'critical' : 'warning',
-      code: `nginx_log_5xx${named ? (top.lastRollout ? '_rollout' : '_upstream') : ''}`,
+      code: `nginx_log_5xx${named ? (rollout ? '_rollout' : '_upstream') : ''}`,
       facts: {
         pct: pct(share),
         upstream: top && (top.r5 ?? 0) > 0 ? top.name : null,
         upstreamPct: topShare === null ? null : pct(Math.min(1, topShare)),
-        rollout: top?.lastRollout ? ago(top.lastRollout, ctx.now) : null,
+        rollout: rollout ? ago(rollout, ctx.now) : null,
       },
       ...(b?.namespace
         ? {

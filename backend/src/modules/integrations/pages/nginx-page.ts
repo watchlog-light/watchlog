@@ -20,6 +20,7 @@ import {
   pct,
   quantileExpr,
   RATE,
+  rolloutBefore,
   severityOf5xx,
   siteRows,
   upstreamRows,
@@ -32,8 +33,9 @@ import { hasCache } from './nginx-logs-tabs.js';
 import { logReasons } from './nginx-items.js';
 import { failureQueries, failures, failuresPanel, type Failure } from './nginx-failures.js';
 import { ownAddressMatcher } from './nginx-clients.js';
-import { instant, one, range, windowOf } from './query.js';
-import { zoomed } from './one-page.js';
+import { CHANGE_LOOKBACK_S, chartMarkers, lastBefore, type Marker } from './changes.js';
+import { instant, one, peaks, peakStack, range, windowOf } from './query.js';
+import { rightNow, showsNow, zoomed } from './one-page.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   ChartPanel,
@@ -81,40 +83,76 @@ export function sumPoints(rows: QuerySeries[]): Point[] {
   return [...m.entries()].sort((a, b) => a[0] - b[0]);
 }
 
+/** What "Right now" reads, over its own window. */
+async function readOf(ctx: PageContext, sel: LogSel) {
+  const [h, ups, reasons, flowData, fails] = await Promise.all([
+    head(ctx, sel),
+    upstreamRows(ctx, sel),
+    logReasons(ctx),
+    flowQueries(ctx, sel),
+    failureQueries(ctx, sel),
+  ]);
+  return { h, ups, reasons, flowData, list: failures(fails) };
+}
+
 /** The page's sections, from the logs. */
 export async function nginxOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
   const sel = logSel(ctx);
   if (!sel || !(await hasRequests(ctx, sel))) return [];
-  const [h, ups, reasons, pats, chartData, flowData, fails, cards, names] = await Promise.all([
-    head(ctx, sel),
-    upstreamRows(ctx, sel),
-    logReasons(ctx),
+  const at = rightNow(input);
+  const b = `watchlog_nginx_request_seconds_bucket{${sel.L}}`;
+  const [d, other, pats, chartData, cards, names, p95Line] = await Promise.all([
+    readOf(ctx, sel),
+    showsNow(input) ? null : readOf(at, sel),
     patternRows(ctx, sel),
     chartQueries(ctx, sel),
-    flowQueries(ctx, sel),
-    failureQueries(ctx, sel),
     cardQueries(ctx, sel),
     upstreamNames(ctx),
+    // The hero's p95 is the end of the chart's p95 line over the last hour: one series, one
+    // number (1.6.1), and the current one whatever the chart's range (1.26.3).
+    range(at, quantileExpr(0.95, b, '', P95_WINDOW)),
   ]);
-  const markers = await markersOf(ctx, sel, ups, chartData.reloads);
-  const flow = sankey(ctx, sel, ups, flowData, names);
-  const list = failures(fails);
-  // The hero's p95 is the chart's p95 line at its end: one series, one number (1.6.1).
-  const p95Now = lastPoint(chartData.p95[0]?.points ?? []);
-  const hero = heroOf({ ...h, p95: p95Now ?? h.p95 }, ups, reasons, flow, hostOf(ctx), {
-    failures: list,
-    markers,
-    names,
-  });
+  const now = other ?? d;
+  const all = await markersOf(ctx, [...d.ups, ...now.ups], chartData.reloads, input.now);
+  const p95Now = lastPoint(p95Line[0]?.points ?? []);
+  const change = namedChange(now.ups, now.list, all);
+  const markers = chartMarkers(all, windowOf(ctx.range, ctx.now, ctx.step), change);
+  const flow = sankey(ctx, sel, d.ups, d.flowData, names);
+  const nowFlow = other ? sankey(at, sel, now.ups, now.flowData, names) : flow;
+  const hero = heroOf(
+    { ...now.h, p95: p95Now ?? now.h.p95 },
+    now.ups,
+    now.reasons,
+    nowFlow,
+    hostOf(ctx),
+    {
+      failures: now.list,
+      markers: all,
+      names,
+    },
+  );
   return [
     hero,
     chartOf(chartData, markers),
     flow,
     await rowsOf(ctx, sel, pats),
-    failuresPanel(list, ctx.range / 60),
-    summaries(h, reasons, cards, markers),
+    failuresPanel(d.list, ctx.range / 60),
+    summaries(d.h, d.reasons, cards, all),
   ];
+}
+
+/** The upstream that sends most of the 5xx, and its largest failure: the hero's cause. */
+export const worstUpstream = (ups: UpRow[]): UpRow | undefined =>
+  [...ups].sort((a, b) => b.rps * (b.r5 ?? 0) - a.rps * (a.r5 ?? 0))[0];
+export const failureOf = (list: Failure[], up: UpRow | undefined): Failure | undefined =>
+  list.find((x) => x.upstream === up?.name && x.server);
+
+/** The change the hero names, for the chart's one red pill. */
+function namedChange(ups: UpRow[], list: Failure[], all: Marker[]): Marker | undefined {
+  const top = worstUpstream(ups);
+  const f = (top?.r5 ?? 0) > 0 ? failureOf(list, top) : undefined;
+  return f ? changeBefore(f, all) : undefined;
 }
 
 // ---- The hero ------------------------------------------------------------------------
@@ -188,12 +226,12 @@ export function whyLine(f: Failure, markers: Marker[]): Text[] {
 }
 
 /**
- * The change that most likely started a failure: one that names its upstream, its backend or
- * its server's port, in the 30 minutes before it began (the nearest); else any change in the 5
- * minutes before. Nothing otherwise: an unrelated change is never given as the reason.
+ * The change that most likely started a failure: the last one that names its upstream, its
+ * backend or its server's port in the 30 minutes before it began; else the last of any in the
+ * 5 minutes before. Nothing otherwise, and never a change after it: an unrelated or later
+ * change is never given as the reason.
  */
 export function changeBefore(f: Failure, markers: Marker[]): Marker | undefined {
-  const near = (m: Marker, s: number) => m.at <= f.since! + 120 && m.at >= f.since! - s;
   const port = f.server.match(/:(\d+)$/)?.[1];
   const words = [f.upstream, f.backend.replace(/\.[a-z]+$/i, ''), port ? `:${port}` : '']
     .filter((w) => w && w.length > 1)
@@ -202,11 +240,7 @@ export function changeBefore(f: Failure, markers: Marker[]): Marker | undefined 
     const t = markerWords(m).toLowerCase();
     return words.some((w) => t.includes(w));
   };
-  const by = (a: Marker, b: Marker) => b.at - a.at;
-  return (
-    markers.filter((m) => near(m, 1800) && says(m)).sort(by)[0] ??
-    markers.filter((m) => near(m, 300)).sort(by)[0]
-  );
+  return lastBefore(markers.filter(says), f.since, 1800) ?? lastBefore(markers, f.since, 300);
 }
 
 /** A marker in the hero's words: the event's own title, or "checkout-api rolled out". */
@@ -268,17 +302,19 @@ export function heroOf(
   const bad = reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning');
   const base = { id: 'hero', title: `${P}.hero.title`, span: 2 as const, state: 'ok' as const };
   if (failing) {
-    // The upstream that sends most of the errors, and since when (its rollout).
-    const top = [...ups].sort((a, b) => b.rps * (b.r5 ?? 0) - a.rps * (a.r5 ?? 0))[0];
+    // The upstream that sends most of the errors, and its rollout when they began after it.
+    const top = worstUpstream(ups);
+    const f = failureOf(why.failures ?? [], top);
+    const rollout = rolloutBefore(top, f?.since);
     const errRate = (rps ?? 0) * r5;
     const share = top && errRate > 0 ? Math.min(1, (top.rps * (top.r5 ?? 0)) / errRate) : null;
     const cause: HeroPanel['cause'] = [];
     if (top && (top.r5 ?? 0) > 0 && share !== null)
       cause.push(
-        top.lastRollout
+        rollout !== null
           ? {
               key: `${P}.hero.rollout`,
-              values: { name: shown(top.name, why.names), share: pct(share), at: top.lastRollout },
+              values: { name: shown(top.name, why.names), share: pct(share), at: rollout },
             }
           : {
               key: `${P}.hero.upstream`,
@@ -287,7 +323,6 @@ export function heroOf(
       );
     // Why, from the same failures "Why it fails" lists: the largest of this upstream's, since
     // when, and the change nearest before it (a rollout, a deploy event, a reload).
-    const f = (why.failures ?? []).find((x) => x.upstream === top?.name && x.server);
     if (f) cause.push(...whyLine(f, why.markers ?? []));
     const srv = bad.find(
       (r) => r.facts.upstream === top?.name && /^nginx_(server|upstream_none)/.test(r.code),
@@ -373,16 +408,17 @@ export interface ChartData {
 async function chartQueries(ctx: PageContext, sel: LogSel): Promise<ChartData> {
   const L = sel.L;
   const b = `watchlog_nginx_request_seconds_bucket{${L}}`;
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const [classes, p50, p95, p99, bytes, conns, reloads] = await Promise.all([
-    range(ctx, classExpr(L)),
+    // Each step's worst moment: the most 5xx, else the most requests.
+    peakStack(ctx, classExpr(L), (at) => at({ class: '5xx' })),
     // One window for every p95 on the page and in its drawers: 5 minutes (1.6.1).
-    range(ctx, quantileExpr(0.5, b, '', P95_WINDOW)),
-    range(ctx, quantileExpr(0.95, b, '', P95_WINDOW)),
-    range(ctx, quantileExpr(0.99, b, '', P95_WINDOW)),
+    peaks(ctx, quantileExpr(0.5, b, '', P95_WINDOW)),
+    peaks(ctx, quantileExpr(0.95, b, '', P95_WINDOW)),
+    peaks(ctx, quantileExpr(0.99, b, '', P95_WINDOW)),
     range(ctx, `sum by (dir) (rate(watchlog_nginx_bytes_total{${L}}[${RATE}]))`),
     // stub_status's reading, writing and waiting (the integrations collector's series).
-    range(ctx, `sum by (state) (watchlog_nginx_connections{${one(ctx.row.id)}})`),
+    peakStack(ctx, `sum by (state) (watchlog_nginx_connections{${one(ctx.row.id)}})`),
     range(
       ctx,
       `sum(increase(watchlog_nginx_reloads_total{${sel.owner}}[${w.step}s])) > 0 or sum(increase(watchlog_nginx_errors_total{${sel.owner},cause="reload"}[${w.step}s])) > 0`,
@@ -390,8 +426,6 @@ async function chartQueries(ctx: PageContext, sel: LogSel): Promise<ChartData> {
   ]);
   return { classes, p50, p95, p99, bytes, conns, reloads };
 }
-
-type Marker = ChartPanel['markers'][number];
 
 export function chartOf(d: ChartData, markers: Marker[]): ChartPanel {
   const group = (cls: string[]) =>
@@ -506,15 +540,17 @@ export function chartOf(d: ChartData, markers: Marker[]): ChartPanel {
   };
 }
 
-/** Rollouts of the workloads behind the upstreams, and Nginx's reloads, in the window. */
+/** Rollouts of the workloads behind the upstreams, and Nginx's reloads: the window's and the last six hours'. */
 async function markersOf(
   ctx: PageContext,
-  sel: LogSel,
   ups: UpRow[],
   reloads: QuerySeries[],
+  at: number,
 ): Promise<Marker[]> {
-  void sel;
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor(at / 1000);
+  const from = new Date((Math.min(w.start, now - CHANGE_LOOKBACK_S) - 1800) * 1000);
+  const to = new Date(Math.max(w.end + w.step, now) * 1000);
   const targets = new Map<string, UpRow>();
   for (const u of ups)
     for (const b of u.backends)
@@ -531,10 +567,10 @@ async function markersOf(
       .where('cluster_id', '=', ctx.row.cluster_id)
       .where('kind', '=', 'external')
       .where('target', 'in', eventTargets)
-      .where('ts', '>=', new Date(w.start * 1000 - 1800_000))
-      .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+      .where('ts', '>=', from)
+      .where('ts', '<=', to)
       .orderBy('ts', 'desc')
-      .limit(20)
+      .limit(200)
       .execute();
     // Red only for a change that names a failing upstream (its name, backend or port).
     const sickWords = ups
@@ -567,17 +603,17 @@ async function markersOf(
       .where('cluster_id', '=', ctx.row.cluster_id)
       .where('kind', 'in', ['rollout', 'image'])
       .where('target', 'in', [...targets.keys()])
-      .where('ts', '>=', new Date(w.start * 1000))
-      .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+      .where('ts', '>=', from)
+      .where('ts', '<=', to)
       .orderBy('ts', 'desc')
-      .limit(20)
+      .limit(200)
       .execute();
     const seen = new Set<string>();
     for (const r of rows) {
       const u = targets.get(r.target)!;
       const at = Math.floor(new Date(r.ts).getTime() / 1000);
-      // One pill per upstream and step: an image change and its rollout are one event.
-      const k = `${u.name}/${Math.floor(at / (w.step * 2))}`;
+      // An image change and its rollout are one event.
+      const k = `${u.name}/${Math.floor(at / 120)}`;
       if (seen.has(k)) continue;
       seen.add(k);
       out.push({
@@ -594,7 +630,7 @@ async function markersOf(
     last = t;
     out.push({ at: t, kind: 'reload', text: { key: `${P}.marker.reload`, values: { at: t } } });
   }
-  return out.sort((a, b) => a.at - b.at).slice(-12);
+  return out.sort((a, b) => a.at - b.at);
 }
 
 // ---- Where requests go ---------------------------------------------------------------

@@ -10,7 +10,7 @@ import { clientRows } from './rabbitmq-clients.js';
 import { byNeed, queueRows, watermarkIn } from './rabbitmq-queues.js';
 import { endedClients, nodesOf, queueGrowth } from './rabbitmq.js';
 import { bytes } from './owners.js';
-import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { instant, one, pointsOf, range, valueOf, windowOf, peaks } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   ChecksPanel,
@@ -76,7 +76,7 @@ export const aligned = (ctx: PageContext): PageContext => ({
  * at least two of the chart's steps, so a steady publisher draws a steady line at 6 h and 24 h.
  */
 export const rateWindow = (ctx: PageContext) =>
-  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
+  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s`;
 
 /** "0.31%": a ratio as the dashboard writes it (web/src/lib/units.ts formatValue). */
 export function pctText(v: number | null): string | null {
@@ -146,7 +146,7 @@ export async function overview(input: PageContext): Promise<Panel[]> {
     range(ctx, g('received', w)),
     range(ctx, g('delivered', w)),
     instant(ctx, `topk(1, sum by (vhost, queue) (rabbitmq_detailed_queue_messages_ready{${s}}))`),
-    range(ctx, `sum(rabbitmq_detailed_queue_messages_ready{${s}})`),
+    peaks(ctx, `sum(rabbitmq_detailed_queue_messages_ready{${s}})`),
     queueRows(ctx),
     clientRows(ctx).catch(() => [] as ClientsPanel['rows']),
     // The charts' markers keep a client that restarted (drawn neutral).
@@ -253,7 +253,7 @@ export async function overview(input: PageContext): Promise<Panel[]> {
   const top = topQueue[0];
   const topName = top ? queueNameOf(top.labels) : null;
   const topLine = top
-    ? await range(
+    ? await peaks(
         ctx,
         `sum(rabbitmq_detailed_queue_messages_ready{${s},vhost="${esc(top.labels.vhost ?? '/')}",queue="${esc(top.labels.queue ?? '')}"})`,
       )
@@ -699,7 +699,7 @@ export async function queuesTab(input: PageContext): Promise<Panel[]> {
     range(ctx, g('redelivered')),
     range(ctx, g('unroutable_dropped')),
     range(ctx, g('unroutable_returned')),
-    range(
+    peaks(
       ctx,
       `sum(rate({__name__=~"rabbitmq_global_messages_dead_lettered_.*_total",${s}}[${w}]))`,
     ),

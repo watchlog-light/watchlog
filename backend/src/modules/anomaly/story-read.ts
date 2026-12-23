@@ -74,7 +74,7 @@ export async function readChanges(
       .where('kind', 'in', Object.keys(MARKER_KINDS))
       .where('ts', '>=', from)
       .where('ts', '<=', to)
-      .orderBy('ts')
+      .orderBy('ts', 'desc')
       .limit(CHANGES_MAX)
       .execute(),
     db
@@ -96,7 +96,7 @@ export async function readChanges(
       .where('day', '>=', new Date(fromMs - 86_400_000))
       .where('last_ts', '>=', from)
       .where('last_ts', '<=', to)
-      .orderBy('last_ts')
+      .orderBy('last_ts', 'desc')
       .limit(CHANGES_MAX)
       .execute(),
     db
@@ -112,7 +112,7 @@ export async function readChanges(
       .where('j.frequent', '=', false)
       .where('r.started_at', '>=', from)
       .where('r.started_at', '<=', to)
-      .orderBy('r.started_at')
+      .orderBy('r.started_at', 'desc')
       .limit(CHANGES_MAX)
       .execute(),
   ]);

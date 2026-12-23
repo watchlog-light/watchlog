@@ -621,6 +621,8 @@ export interface PageContext {
   /** Seconds back from now. */
   range: number;
   now: number;
+  /** Seconds between points, when not the range's own (one-page.ts's `history`). */
+  step?: number;
   /** A sub-page's parameters (1.1.0): RabbitMQ's queue page has `vhost` and `queue`. */
   params?: Record<string, string>;
   /** The org has What changed (Pro): pages may say what is usual for this hour. */

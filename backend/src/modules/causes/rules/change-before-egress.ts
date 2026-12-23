@@ -13,7 +13,7 @@ import { shortName } from '../checks.js';
 import { focusObject } from '../resolve.js';
 import type { EvMarker, Evidence } from '../evidence.js';
 import type { Match, Rule } from '../rules.js';
-import { changeStep, images, SAME_MS, versionChanges } from './common.js';
+import { changeStep, images, versionChanges } from './common.js';
 
 /** The change must come at most this long before the first connection. */
 export const EGRESS_CHANGE_MS = 60 * 60_000;
@@ -52,10 +52,9 @@ export const changeBeforeEgress: Rule = {
     const first = Date.parse(alert.startedAt);
     const object = focusObject(ev.focus, ev.platform);
     if (Number.isNaN(first) || !object) return null;
-    const marker = versionChanges(ev).find((m) => {
-      const t = Date.parse(m.ts);
-      return t <= first + SAME_MS && t >= first - EGRESS_CHANGE_MS;
-    });
+    const marker = versionChanges(ev, alert.startedAt).find(
+      (m) => Date.parse(m.ts) >= first - EGRESS_CHANGE_MS,
+    );
     if (!marker) return null;
     const l = alert.labels;
     const destination =

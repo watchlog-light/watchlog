@@ -14,7 +14,17 @@ import {
   slowView,
 } from './php-fpm-items.js';
 import { phpFpmOnePage } from './php-fpm-page.js';
-import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
+import {
+  instant,
+  one,
+  pointsOf,
+  range,
+  some,
+  SPARK_RANGE,
+  valueOf,
+  peaks,
+  peakStack,
+} from './query.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics } from './types.js';
 
 const P = 'integrations.php-fpm.panels';
@@ -42,8 +52,10 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
     instant(ctx, `sum(increase(watchlog_phpfpm_max_children_reached_total{${s}}[24h]))`),
     instant(ctx, `sum(increase(watchlog_phpfpm_slow_requests_total{${s}}[24h]))`),
     instant(ctx, `sum(rate(watchlog_phpfpm_accepted_connections_total{${s}}[5m]))`),
-    range(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`),
-    range(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
+    peakStack(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`, (at) =>
+      at({ state: 'active' }),
+    ),
+    peaks(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
     range(ctx, `sum(rate(watchlog_phpfpm_accepted_connections_total{${s}}[5m]))`),
   ]);
   const off = statusOff(ctx);
@@ -132,9 +144,9 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
 async function requests(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [p95, max, mem, reached, slow, maxActive] = await Promise.all([
-    range(ctx, `max(watchlog_phpfpm_request_duration_seconds{${s},quantile="0.95"})`),
-    range(ctx, `max(watchlog_phpfpm_request_duration_seconds{${s},quantile="1"})`),
-    range(ctx, `max(watchlog_phpfpm_request_memory_bytes_max{${s}})`),
+    peaks(ctx, `max(watchlog_phpfpm_request_duration_seconds{${s},quantile="0.95"})`),
+    peaks(ctx, `max(watchlog_phpfpm_request_duration_seconds{${s},quantile="1"})`),
+    peaks(ctx, `max(watchlog_phpfpm_request_memory_bytes_max{${s}})`),
     range(ctx, `sum(increase(watchlog_phpfpm_max_children_reached_total{${s}}[5m]))`),
     range(ctx, `sum(increase(watchlog_phpfpm_slow_requests_total{${s}}[5m]))`),
     range(ctx, `max(watchlog_phpfpm_processes_max_active{${s}})`),

@@ -32,7 +32,7 @@ import {
 } from './db-deep.js';
 import { duration } from './mysql.js';
 import { bytes, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, valueOf } from './query.js';
+import { instant, one, pointsOf, range, valueOf, peaks } from './query.js';
 import { aligned } from './rabbitmq-tabs.js';
 import type {
   ChecksPanel,
@@ -305,11 +305,11 @@ export async function overview(input: PageContext): Promise<Panel[]> {
       `(deriv(max(watchlog_mongodb_fs_bytes{${s}, state="used"})[7d:1h]) and max(last_over_time(watchlog_mongodb_fs_bytes{${s}, state="used"}[1h] offset 1d))) * 86400`,
     ),
     instant(ctx, `sum(max by (db) (watchlog_mongodb_db_data_bytes{${s}}))`),
-    range(
+    peaks(
       ctx,
       `histogram_quantile(0.5, sum by (le) (rate(watchlog_mongodb_op_latency_bucket{${s}, type="reads"}[5m])))`,
     ),
-    range(
+    peaks(
       ctx,
       `histogram_quantile(0.95, sum by (le) (rate(watchlog_mongodb_op_latency_bucket{${s}, type="reads"}[5m])))`,
     ),
@@ -1032,7 +1032,7 @@ export async function clientsTab(input: PageContext): Promise<Panel[]> {
   const [owners, activeNow, current, created, cursors] = await Promise.all([
     ownersOf(ctx),
     instant(ctx, `sum by (addr) (watchlog_mongodb_client_active_sessions{${s}})`),
-    range(ctx, `max(watchlog_mongodb_connections{${s}, state="current"})`),
+    peaks(ctx, `max(watchlog_mongodb_connections{${s}, state="current"})`),
     range(ctx, `sum(rate(watchlog_mongodb_connections_created_total{${s}}[${RATE}]))`),
     instant(ctx, `max by (kind) (watchlog_mongodb_cursors_open{${s}})`),
   ]);
@@ -1126,10 +1126,10 @@ export async function replicaTab(input: PageContext): Promise<Panel[]> {
   const ctx = aligned(input);
   const s = one(ctx.row.id);
   const [lag, ping, elections, flow, rbid, used, max, window, fillRate, isSet] = await Promise.all([
-    range(ctx, `max by (rs_member) (watchlog_mongodb_replication_lag_seconds{${s}})`),
-    range(ctx, `max by (rs_member) (watchlog_mongodb_member_ping_seconds{${s}})`),
+    peaks(ctx, `max by (rs_member) (watchlog_mongodb_replication_lag_seconds{${s}})`),
+    peaks(ctx, `max by (rs_member) (watchlog_mongodb_member_ping_seconds{${s}})`),
     range(ctx, `max by (rs_member, reason) (watchlog_mongodb_election_timestamp_seconds{${s}})`),
-    range(ctx, `max(watchlog_mongodb_flow_control_lagged{${s}})`),
+    peaks(ctx, `max(watchlog_mongodb_flow_control_lagged{${s}})`),
     instant(ctx, `max(increase(watchlog_mongodb_rollback_id{${s}}[${ctx.range}s]))`),
     instant(ctx, `max(watchlog_mongodb_oplog_bytes{${s}, state="used"})`),
     instant(ctx, `max(watchlog_mongodb_oplog_bytes{${s}, state="max"})`),
@@ -1420,7 +1420,7 @@ export async function storageTab(input: PageContext): Promise<Panel[]> {
       range(ctx, `sum(rate(watchlog_mongodb_app_eviction_seconds_total{${s}}[${RATE}]))`),
       range(ctx, `sum(rate(watchlog_mongodb_app_evicted_pages_total{${s}}[${RATE}]))`),
       range(ctx, `min by (op) (watchlog_mongodb_tickets{${s}, state="available"})`),
-      range(ctx, `max(sum by (member) (watchlog_mongodb_queued{${s}}))`),
+      peaks(ctx, `max(sum by (member) (watchlog_mongodb_queued{${s}}))`),
       range(ctx, `max(watchlog_mongodb_checkpoint_seconds{${s}})`),
       range(ctx, `sum(rate(watchlog_mongodb_page_faults_total{${s}}[${RATE}]))`),
       instant(ctx, `topk(15, max by (ns) (watchlog_mongodb_collection_size_bytes{${s}}))`),

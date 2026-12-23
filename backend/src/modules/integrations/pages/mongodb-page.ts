@@ -33,6 +33,8 @@ import {
   nowLegends,
   sameFacts,
   clientMarkers,
+  foldRepeats,
+  type Change,
   duration,
   flowPanel,
   heroPanel,
@@ -56,8 +58,9 @@ import {
 } from './mongodb-deep.js';
 import type { Owner } from './owners.js';
 import { bytes } from './owners.js';
-import { zoomed } from './one-page.js';
-import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { runStart } from './changes.js';
+import { history, rightNow, zoomed } from './one-page.js';
+import { instant, one, peaks, peakStack, pointsOf, range, valueOf, windowOf } from './query.js';
 import type {
   CausePanel,
   ChartPanel,
@@ -105,6 +108,8 @@ interface Cache {
 /** Everything the page and its drawers read, once. */
 export interface MgData {
   now: number;
+  /** When the slow collection scans going on now began; null when over six hours ago. */
+  scansSince?: number | null;
   reasons: Reason[];
   owners: Map<string, Owner>;
   stats: Map<string, StatementStats>;
@@ -158,6 +163,7 @@ export async function mgData(ctx: PageContext): Promise<MgData> {
     collTime,
     sizes,
     source,
+    scans,
   ] = await Promise.all([
     mongodbReasons(ctx),
     ownersOf(ctx),
@@ -185,6 +191,10 @@ export async function mgData(ctx: PageContext): Promise<MgData> {
       `topk(50, max by (ns) (last_over_time(watchlog_mongodb_collection_size_bytes{${s}}[30m])))`,
     ),
     instant(ctx, `max by (source) (last_over_time(watchlog_mongodb_shape_source{${s}}[10m]))`),
+    range(
+      history(ctx),
+      `sum(increase(watchlog_mongodb_slow_ops_total{${s}, plan="collscan"}[2m]))`,
+    ),
   ]);
   const ex = extraOf(ctx);
   const byClient = new Map<string, number>();
@@ -202,6 +212,7 @@ export async function mgData(ctx: PageContext): Promise<MgData> {
     );
   return {
     now,
+    scansSince: runStart(pointsOf(scans[0])),
     reasons,
     owners,
     stats,
@@ -372,13 +383,19 @@ const worst = (r: Reason[]) => [...r].sort((a, b) => rank(b.severity) - rank(a.s
 const times = (x: number) =>
   ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][x] ?? `${x}`;
 
+/** The change the collection scans going on now began after: the sender's last before them. */
+export const mgChange = (d: MgData, markers: Marker[]): Marker | undefined => {
+  const scan = scanStory(d);
+  return scan ? changeBefore(markers, d.scansSince, scan.who) : undefined;
+};
+
 export function mgHero(d: MgData, markers: Marker[]): HeroPanel {
   const n = numbers(d);
   const bad = worst(d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning'));
   const scan = scanStory(d);
   if (scan) {
     const x = d.p95 && d.p95Usual ? Math.round(d.p95 / d.p95Usual) : 0;
-    const change = changeBefore(markers, d.now, scan.who);
+    const change = mgChange(d, markers);
     const who = scan.who ? short(scan.who) : null;
     const cause: Text[] = [
       {
@@ -497,19 +514,23 @@ function sentenceOf(code: string): string {
 
 async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
   const s = one(ctx.row.id);
-  const w = `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
   const [waits, p95, ops, latency, current, limit] = await Promise.all([
-    range(ctx, `sum by (wait) (avg_over_time(watchlog_mongodb_active_sessions{${s}}[${w}]))`),
-    range(
+    // Each step's worst moment: operations waiting on a lock first, else the most active.
+    peakStack(
       ctx,
-      `histogram_quantile(0.95, sum by (le) (rate(watchlog_mongodb_op_latency_bucket{${s}, type="reads"}[${w}])))`,
+      `sum by (wait) (avg_over_time(watchlog_mongodb_active_sessions{${s}}[2m]))`,
+      (at) => at({ wait: 'lock' }) + at({ wait: 'ticket' }) + at({ wait: 'flow_control' }),
+    ),
+    peaks(
+      ctx,
+      `histogram_quantile(0.95, sum by (le) (rate(watchlog_mongodb_op_latency_bucket{${s}, type="reads"}[2m])))`,
     ),
     range(ctx, `sum by (op) (rate(watchlog_mongodb_ops_total{${s}}[${RATE}]))`),
-    range(
+    peaks(
       ctx,
       `sum by (type) (rate(watchlog_mongodb_op_latency_seconds_total{${s}}[${RATE}])) / (sum by (type) (rate(watchlog_mongodb_op_latency_ops_total{${s}}[${RATE}])) > 0)`,
     ),
-    range(ctx, `max(watchlog_mongodb_connections{${s}, state="current"})`),
+    peaks(ctx, `max(watchlog_mongodb_connections{${s}, state="current"})`),
     range(
       ctx,
       `max(sum by (member) (watchlog_mongodb_connections{${s}, state=~"current|available"}))`,
@@ -622,7 +643,7 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
 }
 
 /** Rollouts and events of the clients. */
-async function markersOf(ctx: PageContext, d: MgData): Promise<Marker[]> {
+async function changesOf(ctx: PageContext, d: MgData, at = ctx.now): Promise<Change[]> {
   const f = flagged(d);
   return clientMarkers(
     ctx,
@@ -635,6 +656,7 @@ async function markersOf(ctx: PageContext, d: MgData): Promise<Marker[]> {
       ),
     ],
     new Set([...f.clients].filter(([, v]) => v.severity !== 'info').map(([k]) => k)),
+    at,
   );
 }
 
@@ -991,17 +1013,26 @@ export function mgFlow(d: MgData) {
 /** The page's sections (the hidden tab `page`). */
 export async function mongodbOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
-  const d = await mgData(ctx);
+  // A period dragged on the chart is the sections'; "Right now" stays now.
+  const at = ctx === input ? null : rightNow(input);
+  const [d, past] = await Promise.all([mgData(ctx), at ? mgData(at) : null]);
+  const now = past ?? d;
   if (d.c === null && d.ops === null && !d.stats.size && !d.waits.total) return [];
   const ids = [...new Set([...d.stats.keys(), ...d.facts.keys()])].filter(
     (x) => x !== 'other' && (d.facts.has(x) || (d.stats.get(x)?.calls ?? 0) > 0),
   );
   const none = new Map<string, number>();
   const order = worstFirst(E, ids, d.stats, d.facts, none, d.locked).slice(0, 5);
-  const [markers, sparks] = await Promise.all([markersOf(ctx, d), statementSparks(ctx, E, order)]);
+  const [changes, nowChanges, sparks] = await Promise.all([
+    changesOf(ctx, d, input.now),
+    at ? changesOf(at, now) : null,
+    statementSparks(ctx, E, order),
+  ]);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const markers = foldRepeats(E, changes, w, mgChange(d, changes));
   const [chart, cards] = await Promise.all([chartOf(ctx, markers), cardsOf(ctx, d)]);
   const rows = rowsPanel(E, order, d.stats, d.facts, none, d.locked, sparks, ids.length);
-  return [mgHero(d, markers), chart, mgFlow(d), rows, mgCauses(d), cards];
+  return [mgHero(now, nowChanges ?? changes), chart, mgFlow(d), rows, mgCauses(d), cards];
 }
 
 // ---------------------------------------------------------------------------- drawers
@@ -1182,7 +1213,7 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
     sentBy(ctx, E),
     range(
       ctx,
-      `sum by (wait) (avg_over_time(watchlog_mongodb_client_active_sessions{${one(ctx.row.id)}, addr=~"${anyOf(addrs)}"}[${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s]))`,
+      `sum by (wait) (avg_over_time(watchlog_mongodb_client_active_sessions{${one(ctx.row.id)}, addr=~"${anyOf(addrs)}"}[${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s]))`,
     ),
   ]);
   const txns = (ex.transactions ?? []).filter(

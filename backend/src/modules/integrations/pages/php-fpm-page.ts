@@ -12,8 +12,16 @@
 import { anyOf, escapeLabelValue } from '../../query/catalog.js';
 import { sourceMatchers } from '../../query/nginx.js';
 import { lastPoint, sumPoints } from './nginx-page.js';
-import { zoomed } from './one-page.js';
-import { instant, one, range, windowOf } from './query.js';
+import {
+  changeWords,
+  CHANGE_LOOKBACK_S,
+  chartMarkers,
+  goingSince,
+  lastBefore,
+  type Marker,
+} from './changes.js';
+import { history, pastEvents, rightNow, showsNow, zoomed } from './one-page.js';
+import { instant, one, peaks, peakStack, range, windowOf } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   CausesPanel,
@@ -104,6 +112,8 @@ export interface Pool {
   name: string;
   busy: number;
   idle: number;
+  /** The last read, not W's average: "Right now"'s sentence and its numbers. */
+  now?: { busy: number; idle: number; queue: number };
   /** pm.max_children (servers: the configuration; static pools: all their workers). */
   limit: number | null;
   queue: number;
@@ -120,38 +130,41 @@ export async function poolsOf(ctx: PageContext, src: Src): Promise<Pool[]> {
   const s = src.s;
   const n = src.node;
   const none = Promise.resolve([] as QuerySeries[]);
-  const [st, queue, reached, rps, p95, info, limit, mem, logReached] = await Promise.all([
-    instant(ctx, `sum by (pool, state) (avg_over_time(watchlog_phpfpm_processes{${s}}[${W}]))`),
-    instant(ctx, `max by (pool) (max_over_time(watchlog_phpfpm_listen_queue{${s}}[${W}]))`),
-    instant(
-      ctx,
-      `sum by (pool) (increase(watchlog_phpfpm_max_children_reached_total{${s}}[${W}]))`,
-    ),
-    instant(ctx, `sum by (pool) (rate(watchlog_phpfpm_accepted_connections_total{${s}}[${W}]))`),
-    instant(
-      ctx,
-      `max by (pool) (max_over_time(watchlog_phpfpm_request_duration_seconds{${s},quantile="0.95"}[${W}]))`,
-    ),
-    instant(ctx, `max by (pool, pm) (last_over_time(watchlog_phpfpm_info{${s}}[1h]))`),
-    n
-      ? instant(
-          ctx,
-          `max by (pool) (last_over_time(watchlog_phpfpm_pool_setting{${n},setting="pm.max_children"}[1h]))`,
-        )
-      : none,
-    n
-      ? instant(
-          ctx,
-          `sum by (pool) (last_over_time(watchlog_phpfpm_workers_memory_bytes{${n}}[${W}]))`,
-        )
-      : none,
-    n
-      ? instant(
-          ctx,
-          `sum by (pool) (increase(watchlog_phpfpm_log_events_total{${n},event="max_children"}[${W}]))`,
-        )
-      : none,
-  ]);
+  const [st, queue, reached, rps, p95, info, limit, mem, logReached, stNow, queueNow] =
+    await Promise.all([
+      instant(ctx, `sum by (pool, state) (avg_over_time(watchlog_phpfpm_processes{${s}}[${W}]))`),
+      instant(ctx, `max by (pool) (max_over_time(watchlog_phpfpm_listen_queue{${s}}[${W}]))`),
+      instant(
+        ctx,
+        `sum by (pool) (increase(watchlog_phpfpm_max_children_reached_total{${s}}[${W}]))`,
+      ),
+      instant(ctx, `sum by (pool) (rate(watchlog_phpfpm_accepted_connections_total{${s}}[${W}]))`),
+      instant(
+        ctx,
+        `max by (pool) (max_over_time(watchlog_phpfpm_request_duration_seconds{${s},quantile="0.95"}[${W}]))`,
+      ),
+      instant(ctx, `max by (pool, pm) (last_over_time(watchlog_phpfpm_info{${s}}[1h]))`),
+      n
+        ? instant(
+            ctx,
+            `max by (pool) (last_over_time(watchlog_phpfpm_pool_setting{${n},setting="pm.max_children"}[1h]))`,
+          )
+        : none,
+      n
+        ? instant(
+            ctx,
+            `sum by (pool) (last_over_time(watchlog_phpfpm_workers_memory_bytes{${n}}[${W}]))`,
+          )
+        : none,
+      n
+        ? instant(
+            ctx,
+            `sum by (pool) (increase(watchlog_phpfpm_log_events_total{${n},event="max_children"}[${W}]))`,
+          )
+        : none,
+      instant(ctx, `sum by (pool, state) (watchlog_phpfpm_processes{${s}})`),
+      instant(ctx, `max by (pool) (watchlog_phpfpm_listen_queue{${s}})`),
+    ]);
   const by = (rows: QuerySeries[], pool: string) =>
     rows.find((r) => (r.labels.pool ?? '') === pool)?.points[0]?.[1] ?? null;
   const names = new Set<string>();
@@ -164,10 +177,13 @@ export async function poolsOf(ctx: PageContext, src: Src): Promise<Pool[]> {
     const i = idle?.points[0]?.[1] ?? 0;
     const pm = info.find((r) => r.labels.pool === name)?.labels.pm ?? null;
     const lim = by(limit, name) ?? (pm === 'static' && b + i > 0 ? Math.round(b + i) : null);
+    const last = (state: string) =>
+      stNow.find((r) => r.labels.pool === name && r.labels.state === state)?.points[0]?.[1] ?? 0;
     const p: Pool = {
       name,
       busy: b,
       idle: i,
+      now: { busy: last('active'), idle: last('idle'), queue: by(queueNow, name) ?? 0 },
       limit: lim,
       queue: by(queue, name) ?? 0,
       reached: Math.max(by(reached, name) ?? 0, by(logReached, name) ?? 0),
@@ -295,7 +311,7 @@ export interface Slow {
   kind: string;
   /** Entries in the page's range. */
   n: number;
-  /** First seen in the range. */
+  /** When the current run of them began (six hours back); null when it is over or older. */
   since: number | null;
 }
 
@@ -310,7 +326,9 @@ export interface SlowData {
 }
 
 export async function slowOf(ctx: PageContext, src: Src): Promise<SlowData> {
-  const w = windowOf(ctx.range, ctx.now);
+  // Six hours a minute at a time, whatever the range: the first entry of a long range is an
+  // earlier fault's, and a step of ten minutes dates this one late.
+  const past = history(ctx);
   const R = `${ctx.range}s`;
   const n = src.node;
   const none = Promise.resolve([] as QuerySeries[]);
@@ -323,22 +341,18 @@ export async function slowOf(ctx: PageContext, src: Src): Promise<SlowData> {
       : none,
     n
       ? range(
-          ctx,
-          `sum by (pool, script, function, kind) (increase(watchlog_phpfpm_slow_requests_logged_total{${n}}[${w.step}s])) > 0`,
+          past,
+          `sum by (pool, script, function, kind) (increase(watchlog_phpfpm_slow_requests_logged_total{${n}}[1m]))`,
         )
       : none,
     n
       ? instant(ctx, `sum by (event) (increase(watchlog_phpfpm_log_events_total{${n}}[${R}])) > 0`)
       : none,
-    n
-      ? range(
-          ctx,
-          `sum by (event) (increase(watchlog_phpfpm_log_events_total{${n}}[${w.step}s])) > 0`,
-        )
-      : none,
+    n ? range(past, `sum by (event) (increase(watchlog_phpfpm_log_events_total{${n}}[1m]))`) : none,
     instant(ctx, `sum(increase(watchlog_phpfpm_slow_requests_total{${src.s}}[${R}]))`),
   ]);
-  const first = (pts: Point[]) => pts.find(([, y]) => (y ?? 0) > 0)?.[0] ?? null;
+  // Entries come now and then: five quiet minutes end a run.
+  const first = (pts: Point[]) => goingSince(pastEvents(ctx, pts), 5);
   const ev: Record<string, number> = {};
   const evS: Record<string, number | null> = {};
   for (const r of events) ev[r.labels.event ?? ''] = Math.round(r.points[0]?.[1] ?? 0);
@@ -373,81 +387,72 @@ export async function slowOf(ctx: PageContext, src: Src): Promise<SlowData> {
 
 // ---- The page ------------------------------------------------------------------------------
 
-export async function phpFpmOnePage(input: PageContext): Promise<Panel[]> {
-  const ctx = zoomed(input);
-  const src = await sourceOf(ctx);
-  const [pools, dests, slow, chart, flowIn, cards] = await Promise.all([
+/** What "Right now", its sentence and its cause read: the last hour's, whatever the chart shows. */
+async function nowOf(ctx: PageContext, src: Src) {
+  const [pools, dests, slow, chart, queue] = await Promise.all([
     poolsOf(ctx, src),
     destsOf(ctx, src),
     slowOf(ctx, src),
     chartQueries(ctx, src),
+    range(history(ctx), `sum(watchlog_phpfpm_listen_queue{${src.s}})`),
+  ]);
+  const causes = causesOf(pools, dests, slow);
+  // When the pool's trouble began: requests waiting, else the top cause.
+  const since = pools[0]?.severity
+    ? (goingSince(queue[0]?.points ?? []) ?? causes.items[0]?.since ?? null)
+    : null;
+  return { pools, dests, slow, chart, causes, since };
+}
+
+export async function phpFpmOnePage(input: PageContext): Promise<Panel[]> {
+  const ctx = zoomed(input);
+  const src = await sourceOf(ctx);
+  const same = showsNow(input);
+  const [d, past, leftIn, cards] = await Promise.all([
+    nowOf(ctx, src),
+    same ? null : nowOf(rightNow(input), src),
     leftOf(ctx, src),
     cardQueries(ctx, src),
   ]);
-  const markers = await markersOf(ctx, src, chart, dests);
-  const causes = causesOf(pools, dests, slow);
+  const now = past ?? d;
+  const all = await markersOf(ctx, d.chart, [...d.dests, ...now.dests], input.now);
   // The change that explains the trouble is the one red pill; a later fix stays calm.
-  const plain = chartOf(chart, markers);
-  const since = troubleSince(plain, pools, causes);
-  const change = since === null ? undefined : changeBefore(since, markers);
-  const sev = pools[0]?.severity;
-  const chartPanel =
-    change && sev
-      ? {
-          ...plain,
-          markers: plain.markers.map((m) =>
-            m.at === change.at && m.text.key === change.text.key ? { ...m, severity: sev } : m,
-          ),
-        }
-      : plain;
+  const change = changeBefore(now.since, all);
+  const sev = now.pools[0]?.severity;
+  const markers = chartMarkers(all, windowOf(ctx.range, ctx.now, ctx.step), change, false).map(
+    (m) => (m === change && sev ? { ...m, severity: sev } : m),
+  );
   return [
-    heroOf(chartPanel, pools, dests, causes, slow, src, change),
-    chartPanel,
-    sankeyOf(flowIn, pools, dests, src),
-    rowsOf(slow, flowIn, src),
-    causes,
-    summariesOf(cards, pools, slow, src),
+    heroOf(
+      chartOf(now.chart, []),
+      now.pools,
+      now.dests,
+      now.causes,
+      now.slow,
+      src,
+      now.since,
+      change,
+    ),
+    chartOf(d.chart, markers),
+    sankeyOf(leftIn, d.pools, d.dests, src),
+    rowsOf(d.slow, leftIn, src),
+    d.causes,
+    summariesOf(cards, d.pools, d.slow, src),
   ];
 }
 
 // ---- Right now -----------------------------------------------------------------------------
 
-type Marker = ChartPanel['markers'][number];
-
 const seriesOf = (chart: ChartPanel, view: string, id: string) =>
   chart.views.find((x) => x.id === view)?.series.find((s) => s.id === id)?.points ?? [];
 
-/** When the pool's trouble began: requests waiting, else the top cause. */
-function troubleSince(chart: ChartPanel, pools: Pool[], causes: CausesPanel): number | null {
-  if (!pools[0]?.severity) return null;
-  return sinceOf(seriesOf(chart, 'workers', 'queue')) ?? causes.items[0]?.since ?? null;
-}
-
-/** The rollout nearest before the trouble began (30 minutes), else none: never an unrelated one. */
-export function changeBefore(since: number, markers: Marker[]): Marker | undefined {
-  // The latest change before the trouble began; only when there is none, one up to two
-  // minutes after (the chart's step can put "since" a little early). Never a later one when
-  // an earlier one explains it: another application's event on the same server comes later.
-  const near = markers.filter(
-    (m) => m.kind === 'rollout' && m.at <= since + 120 && m.at >= since - 1800,
+/** The last change in the 30 minutes before the trouble began, else none: never a later one. */
+export function changeBefore(since: number | null, markers: Marker[]): Marker | undefined {
+  return lastBefore(
+    markers.filter((m) => m.kind === 'rollout'),
+    since,
+    1800,
   );
-  const latest = (xs: Marker[]) => xs.sort((a, b) => b.at - a.at)[0];
-  return latest(near.filter((m) => m.at <= since)) ?? latest(near);
-}
-
-const markerWords = (m: Marker): string =>
-  typeof m.text.values?.title === 'string'
-    ? m.text.values.title
-    : `${String(m.text.values?.name ?? '')} rolled out`;
-
-/** The first moment of the window from which a series stays above zero. */
-export function sinceOf(points: Point[]): number | null {
-  let since: number | null = null;
-  for (const [t, y] of points) {
-    if ((y ?? 0) > 0) since ??= t;
-    else since = null;
-  }
-  return since;
 }
 
 export function heroOf(
@@ -457,6 +462,8 @@ export function heroOf(
   causes: CausesPanel,
   slow: SlowData,
   src: Src,
+  /** When the trouble began, and the change before it. */
+  since: number | null = null,
   change?: Marker,
 ): HeroPanel {
   const H = P + '.hero';
@@ -472,6 +479,21 @@ export function heroOf(
   const all = busy === null && idle === null ? null : (busy ?? 0) + (idle ?? 0);
   const of = limit ?? all;
   const worst = pools[0];
+  // A pool's severity looks five minutes back (the finding's window). The sentence is about
+  // now: a pool that ran out and has free workers again says that, in the numbers beside it.
+  const at = (p: Pool) =>
+    pools.length === 1 && busy !== null
+      ? { busy, idle: idle ?? 0, queue: queue ?? 0 }
+      : (p.now ?? { busy: p.busy, idle: p.idle, queue: p.queue });
+  const holds = (p: Pool, share: number) => {
+    const n = at(p);
+    const size = p.limit ?? n.busy + n.idle;
+    return n.queue > 0 || (size > 0 && n.busy >= size * share);
+  };
+  const outNow = !!worst && holds(worst, 0.95);
+  const nearNow = !!worst && holds(worst, 0.8);
+  // Without the status page nothing says how many are busy now: the finding stands.
+  const blind = busy === null;
   const numbers: HeroPanel['numbers'] = [
     {
       id: 'busy',
@@ -479,7 +501,7 @@ export function heroOf(
       value: busy === null ? null : Math.round(busy),
       of: of === null ? null : Math.round(of),
       unit: 'count',
-      ...(worst?.severity ? { severity: worst.severity } : {}),
+      ...(worst?.severity && (nearNow || blind) ? { severity: worst.severity } : {}),
     },
     {
       id: 'queue',
@@ -523,9 +545,9 @@ export function heroOf(
             queue: Math.round(queue ?? 0),
           }
         : {
-            busy: Math.round(pool.busy),
-            of: pool.limit ?? Math.round(pool.busy + pool.idle),
-            queue: Math.round(pool.queue),
+            busy: Math.round(at(pool).busy),
+            of: pool.limit ?? Math.round(at(pool).busy + at(pool).idle),
+            queue: Math.round(at(pool).queue),
           },
   });
   const waitLine = (pool: Pool): Text[] => {
@@ -552,7 +574,6 @@ export function heroOf(
       });
     return out;
   };
-  const since = troubleSince(chart, pools, causes);
   const sinceLine = (): Text[] =>
     since === null
       ? []
@@ -560,12 +581,23 @@ export function heroOf(
         ? [
             {
               key: `${H}.sinceAfter`,
-              values: { at: since, change: markerWords(change), changeAt: change.at },
+              values: { at: since, change: changeWords(change), changeAt: change.at },
             },
           ]
         : [{ key: `${H}.since`, values: { at: since } }];
   if (worst?.severity === 'critical') {
     const d = dests.find((x) => x.pool === worst.name || x.pool === null);
+    if (!outNow && !blind)
+      return {
+        ...base,
+        kind: 'hero',
+        severity: 'warning',
+        sentence: { key: `${H}.ranOut`, values: { name: worst.name } },
+        cause: [allBusy(worst), ...waitLine(worst), ...sinceLine()],
+        target: 'causes',
+        ...(d?.open ? { open: d.open } : {}),
+        numbers,
+      };
     return {
       ...base,
       kind: 'hero',
@@ -580,7 +612,7 @@ export function heroOf(
   const dWorst = worst && dests.find((x) => x.pool === worst.name || x.pool === null);
   const terminated = slow.events.terminated ?? 0;
   const crashed = (slow.events.crashed ?? 0) + (slow.events.killed ?? 0);
-  if (worst?.severity === 'warning')
+  if (worst?.severity === 'warning' && (nearNow || blind))
     return {
       ...base,
       kind: 'hero',
@@ -644,16 +676,19 @@ interface ChartData {
 async function chartQueries(ctx: PageContext, src: Src): Promise<ChartData> {
   const s = src.s;
   const n = src.node;
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const none = Promise.resolve([] as QuerySeries[]);
   const [states, queue, limit, rps, time, memory, reqMemory, started] = await Promise.all([
-    range(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`),
-    range(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
+    // Each step's worst moment: the most busy workers, with the idle ones beside them then.
+    peakStack(ctx, `sum by (state) (watchlog_phpfpm_processes{${s}})`, (at) =>
+      at({ state: 'active' }),
+    ),
+    peaks(ctx, `sum(watchlog_phpfpm_listen_queue{${s}})`),
     n ? range(ctx, `sum(watchlog_phpfpm_pool_setting{${n},setting="pm.max_children"})`) : none,
     range(ctx, `sum by (pool) (rate(watchlog_phpfpm_accepted_connections_total{${s}}[2m]))`),
-    range(ctx, `max by (quantile) (watchlog_phpfpm_request_duration_seconds{${s}})`),
-    n ? range(ctx, `sum by (pool) (watchlog_phpfpm_workers_memory_bytes{${n}})`) : none,
-    range(ctx, `max(watchlog_phpfpm_request_memory_bytes_max{${s}})`),
+    peaks(ctx, `max by (quantile) (watchlog_phpfpm_request_duration_seconds{${s}})`),
+    n ? peakStack(ctx, `sum by (pool) (watchlog_phpfpm_workers_memory_bytes{${n}})`) : none,
+    peaks(ctx, `max(watchlog_phpfpm_request_memory_bytes_max{${s}})`),
     n
       ? range(
           ctx,
@@ -770,11 +805,12 @@ export function chartOf(d: ChartData, markers: Marker[]): ChartPanel {
 /** Rollouts of PHP-FPM's own workload and of what its workers hold open; its crashes. */
 async function markersOf(
   ctx: PageContext,
-  src: Src,
   chart: ChartData,
   dests: Dest[],
+  at: number,
 ): Promise<Marker[]> {
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor(at / 1000);
   const t = ctx.row.target as {
     kind?: string;
     namespace?: string;
@@ -800,10 +836,10 @@ async function markersOf(
       .where('cluster_id', '=', ctx.row.cluster_id)
       .where('kind', 'in', ['rollout', 'image', 'external'])
       .where('target', 'in', [...targets.keys()])
-      .where('ts', '>=', new Date(w.start * 1000 - 1800_000))
-      .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+      .where('ts', '>=', new Date((Math.min(w.start, now - CHANGE_LOOKBACK_S) - 1800) * 1000))
+      .where('ts', '<=', new Date(Math.max(w.end + w.step, now) * 1000))
       .orderBy('ts', 'desc')
-      .limit(20)
+      .limit(200)
       .execute();
     for (const r of rows) {
       const det = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
@@ -836,7 +872,6 @@ async function markersOf(
           severity: 'warning',
         });
   }
-  void src;
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -1225,7 +1260,10 @@ export function causesOf(pools: Pool[], dests: Dest[], slow: SlowData): CausesPa
         id: `children:${p.name}`,
         share: 1,
         title: { key: `${C}.children.title`, values: { name: p.name } },
-        text: { key: `${C}.children.text`, values: { n: Math.round(p.reached), of: p.limit } },
+        text:
+          p.limit === null
+            ? { key: `${C}.children.textNoLimit`, values: { n: Math.round(p.reached) } }
+            : { key: `${C}.children.text`, values: { n: Math.round(p.reached), of: p.limit } },
         phrase: `${C}.children.phrase`,
         perMinute: null,
         since: null,

@@ -14,13 +14,15 @@ import { queuePage } from './rabbitmq-queue.js';
 import { esc, queueRows, watermarkIn } from './rabbitmq-queues.js';
 import { aligned, consumersOf, nodesTab } from './rabbitmq-tabs.js';
 import { endedClients, lastConsumedAt, queueGrowth, type Ended } from './rabbitmq.js';
-import { zoomed } from './one-page.js';
+import { chartMarkers, lastBefore, redChanges } from './changes.js';
+import { readPage, showsNow, zoomed } from './one-page.js';
 import { bytes } from './owners.js';
-import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { instant, one, peaks, peakStack, pointsOf, range, valueOf, windowOf } from './query.js';
 import {
   changeMarkers,
   clientDrawer,
   clientId,
+  firstOf,
   lostLine,
   lostMarker,
   shortName,
@@ -52,7 +54,8 @@ export const lastOf = (pts: Point[]): number | null => {
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i]![1] !== null) return pts[i]![1];
   return null;
 };
-const rateWin = (ctx: PageContext) => `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
+const rateWin = (ctx: PageContext) =>
+  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s`;
 const perMin = (perSecond: number) => Math.round(Math.abs(perSecond) * 60);
 const rate = (v: number | null) =>
   v === null ? '–' : `${v >= 10 ? Math.round(v).toLocaleString('en') : +v.toFixed(1)}/s`;
@@ -73,19 +76,70 @@ const queueLink = (q: QueueRow): Link => ({
   name: q.name,
 });
 
-/** Every number the page shows, each read once. */
-export interface RabbitData {
+/** The chart's lines. */
+export interface RabbitLines {
   publish: Point[];
   deliver: Point[];
   ready: Point[];
   /** Ready by queue, for the Depth view's stack: the busiest by name, the rest as one. */
   readyBy: QuerySeries[];
+  /** `ready` counts queues `readyBy` leaves out (a long range reads the largest alone). */
+  more?: boolean;
   unacked: Point[];
   connections: Point[];
   channels: Point[];
   opened: Point[];
   memory: Point[];
   limit: Point[];
+}
+
+/**
+ * The lines of a long range, which keep each step's peak: a queue that filled and drained
+ * between two points of a 6-hour chart was not on it. The Depth stack is one real moment per
+ * step, the fullest, so its parts add up; the queues drawn by name are those that held most.
+ */
+export async function rabbitLines(ctx: PageContext): Promise<RabbitLines> {
+  const s = one(ctx.row.id);
+  const w = rateWin(ctx);
+  const g = (m: string) => `sum(rate(rabbitmq_global_messages_${m}_total{${s}}[${w}]))`;
+  const [publish, deliver, depth, connections, channels, opened, memory, limit] = await Promise.all(
+    [
+      range(ctx, g('received')),
+      range(ctx, g('delivered')),
+      peakStack(ctx, [
+        `topk_max(${TOP_QUEUES}, sum by (vhost, queue) (rabbitmq_detailed_queue_messages_ready{${s}}), "part=others")`,
+        `label_replace(sum(rabbitmq_detailed_queue_messages_unacked{${s}}), "part", "unacked", "", "")`,
+      ]),
+      peaks(ctx, `sum(rabbitmq_connections{${s}})`),
+      peaks(ctx, `sum(rabbitmq_channels{${s}})`),
+      peaks(ctx, `sum(rate(rabbitmq_connections_opened_total{${s}}[120s]))`),
+      peaks(ctx, `max(rabbitmq_process_resident_memory_bytes{${s}})`),
+      range(ctx, `max(rabbitmq_resident_memory_limit_bytes{${s}})`),
+    ],
+  );
+  const readyBy = depth.filter((r) => !r.labels.part);
+  const others = depth.filter((r) => r.labels.part === 'others');
+  const times = [...new Set(depth.flatMap((r) => r.points.map((p) => p[0])))].sort((a, b) => a - b);
+  return {
+    publish: pointsOf(publish[0]),
+    deliver: pointsOf(deliver[0]),
+    ready: sumOf(
+      [...readyBy, ...others],
+      times.map((t) => [t, 0] as Point),
+    ),
+    readyBy,
+    more: others.length > 0,
+    unacked: pointsOf(depth.find((r) => r.labels.part === 'unacked')),
+    connections: pointsOf(connections[0]),
+    channels: pointsOf(channels[0]),
+    opened: pointsOf(opened[0]),
+    memory: pointsOf(memory[0]),
+    limit: pointsOf(limit[0]),
+  };
+}
+
+/** Every number the page shows, each read once. */
+export interface RabbitData extends RabbitLines {
   rows: QueueRow[];
   growth: Map<string, number>;
   clients: ClientRow[];
@@ -436,9 +490,13 @@ const QUEUE_TONES = ['amber', 'blue', 'green', 'red'] as const;
  * summed, so the stack's top is every queue's ready, as the hero's. The critical queue is red.
  */
 export function depthOf(
-  d: Pick<RabbitData, 'ready' | 'readyBy' | 'rows'>,
+  d: Pick<RabbitData, 'ready' | 'readyBy' | 'rows' | 'more'>,
 ): ChartPanel['views'][number]['series'] {
-  const end = (s: QuerySeries) => lastOf(pointsOf(s)) ?? 0;
+  // The hour's chart ranks by now, as the rows do; a long one by the most each held.
+  const end = (s: QuerySeries) =>
+    d.more === undefined
+      ? (lastOf(pointsOf(s)) ?? 0)
+      : Math.max(0, ...s.points.map((p) => p[1] ?? 0));
   const ranked = [...d.readyBy].filter((s) => end(s) > 0).sort((a, b) => end(b) - end(a));
   if (!ranked.length)
     return [
@@ -468,7 +526,7 @@ export function depthOf(
     };
   });
   // The rest: every queue's ready minus the ones drawn.
-  if (ranked.length > TOP_QUEUES || d.readyBy.length > top.length)
+  if (d.more || ranked.length > TOP_QUEUES || d.readyBy.length > top.length)
     out.push({
       id: 'otherQueues',
       nameKey: `${P}.chart.otherQueues`,
@@ -815,28 +873,33 @@ export async function rabbitOnePage(
   input: PageContext,
   reasonsOf: (ctx: PageContext) => Promise<Reason[]>,
 ): Promise<Panel[]> {
-  const ctx = aligned(zoomed(input));
-  const d = await rabbitData(ctx, reasonsOf);
-  if (!d.publish.length && !d.ready.length && !d.rows.length) return [];
+  const { ctx, now, d } = await readPage(input, (c) => rabbitData(c, reasonsOf), aligned);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  // A long chart has lines of its own, with each step's peak.
+  const long = w.step > 60 || (d === now && !showsNow(input));
+  const lines = long ? await rabbitLines(ctx) : d;
+  if (!lines.publish.length && !lines.ready.length && !d.rows.length) return [];
   const causes = causesOf(d);
   const lost = d.ended[0];
   const from = ctx.now / 1000 - ctx.range;
   const idle = d.rows.find((q) => q.severity === 'critical' && q.consumers === 0);
+  const changes = await changeMarkers(
+    ctx,
+    d.clients
+      .map((c) => c.link)
+      .filter((l): l is Extract<Link, { kind: 'workload' }> => l?.kind === 'workload'),
+    P,
+    lost ? [lost.name] : [],
+  );
   const markers = [
     ...endedMarkers(d, from),
     ...lostMarker(P, d.lostAt, lost?.at ?? null, from, { name: idle?.queue ?? '' }),
-    ...(await changeMarkers(
-      ctx,
-      d.clients
-        .map((c) => c.link)
-        .filter((l): l is Extract<Link, { kind: 'workload' }> => l?.kind === 'workload'),
-      P,
-      lost ? [lost.name] : [],
-    )),
+    // Red: the last change of the lost consumer before it was lost, not every one of its own.
+    ...chartMarkers(changes, w, lastBefore(redChanges(changes), firstOf(lost?.at, d.lostAt))),
   ].sort((a, b) => a.at - b.at);
   return [
-    heroOf(d, causes),
-    chartOf(d, markers),
+    heroOf(now, d === now ? causes : causesOf(now)),
+    chartOf({ ...d, ...lines }, markers),
     flowOf(d),
     rowsOf(d),
     causesPanel(causes),

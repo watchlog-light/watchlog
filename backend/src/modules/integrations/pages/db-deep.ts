@@ -69,7 +69,7 @@ export const MG: Engine = {
 
 /** A rate's window: at least two scrapes and two chart steps (as RabbitMQ's, 1.1.1). */
 export const rateWindow = (ctx: PageContext) =>
-  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
+  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s`;
 
 /** An instant query at a given unix second (the Waits tab's chosen period ends there). */
 async function at(ctx: PageContext, expr: string, unix: number): Promise<QuerySeries[]> {

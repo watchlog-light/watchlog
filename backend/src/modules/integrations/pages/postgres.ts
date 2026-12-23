@@ -8,7 +8,17 @@ import { escapeLabelValue } from '../../query/catalog.js';
 import { genericPage } from './generic.js';
 import { ms as usualMs } from './db-page.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
+import {
+  instant,
+  one,
+  pointsOf,
+  range,
+  some,
+  SPARK_RANGE,
+  valueOf,
+  peaks,
+  peakStack,
+} from './query.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
 import * as deep from './postgres-deep.js';
 import { zoom } from './one-page.js';
@@ -195,7 +205,7 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
 async function connections(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [byState, maxConn, now, idleTx, timeout, sessions, owners] = await Promise.all([
-    range(ctx, `sum by (state) (watchlog_postgres_backends{${s}, db=""})`),
+    peakStack(ctx, `sum by (state) (watchlog_postgres_backends{${s}, db=""})`),
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="max_connections"})`),
     instant(ctx, connsOf(s)),
     instant(ctx, `sum(watchlog_postgres_backends{${s}, db="", state=~"idle in transaction.*"})`),
@@ -373,7 +383,7 @@ async function locks(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const end = Math.floor(ctx.now / 1000 / 3600) * 3600;
   const [waits, deadlocks, locked, heat] = await Promise.all([
-    range(ctx, `sum by (wait) (watchlog_postgres_backends{${s}, db="", wait!=""})`),
+    peakStack(ctx, `sum by (wait) (watchlog_postgres_backends{${s}, db="", wait!=""})`),
     range(ctx, `sum(increase(watchlog_postgres_deadlocks_total{${s}}[5m]))`),
     instant(ctx, `topk(10, max by (table) (watchlog_postgres_locked_relation{${s}}))`),
     ctx.vm
@@ -475,8 +485,8 @@ async function locks(ctx: PageContext): Promise<Panel[]> {
 async function replication(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [lag, replay, replicas, wal, maxWal, slots, generated] = await Promise.all([
-    range(ctx, `max by (replica) (watchlog_postgres_replica_lag_seconds{${s}})`),
-    range(ctx, `max by (member) (watchlog_postgres_replay_lag_seconds{${s}})`),
+    peaks(ctx, `max by (replica) (watchlog_postgres_replica_lag_seconds{${s}})`),
+    peaks(ctx, `max by (member) (watchlog_postgres_replay_lag_seconds{${s}})`),
     instant(ctx, `max by (replica, state, sync) (watchlog_postgres_replica_lag_seconds{${s}})`),
     instant(ctx, `max(watchlog_postgres_wal_dir_bytes{${s}})`),
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="max_wal_size"})`),

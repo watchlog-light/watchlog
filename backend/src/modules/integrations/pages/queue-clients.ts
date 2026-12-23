@@ -10,6 +10,7 @@ import { clientRows } from './rabbitmq-clients.js';
 import { endedOf } from './rabbitmq.js';
 import { ago } from './owners.js';
 import { pointsOf, range, windowOf } from './query.js';
+import { CHANGE_LOOKBACK_S, type Marker } from './changes.js';
 import type {
   ChartPanel,
   ClientsPanel,
@@ -70,7 +71,7 @@ export async function clientDrawer(
   const src = sourceOf(id);
   const port = 'port' in ctx.row.target ? ctx.row.target.port : null;
   const sel = dst && src ? `${dst}${port ? `,dst_port="${port}"` : ''},${src}` : null;
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const win = `${Math.max(120, 2 * w.step)}s`;
   const [bytesBy, opened] = sel
     ? await Promise.all([
@@ -173,20 +174,23 @@ export async function clientDrawer(
   return out;
 }
 
-type Marker = ChartPanel['markers'][number];
-
 /**
  * Change events (POST /api/v1/events) and rollouts about the given workloads (and, on a
- * server, about the server itself) in the page's window, as chart markers. An event is red
- * only when it names one of `sick` (the client at fault).
+ * server, about the server itself), as chart markers: every one in the page's window and in
+ * the hours before now that a problem's change is looked for (`lastBefore`); the chart draws
+ * its own window's (`chartMarkers`). An event is red only when it names one of `sick` (the
+ * client at fault).
  */
 export async function changeMarkers(
   ctx: PageContext,
   workloads: { id: string }[],
   P: string,
   sick: string[] = [],
+  /** "Right now"'s own now (ms), when the chart shows a period dragged in the past. */
+  at?: number,
 ): Promise<Marker[]> {
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor((at ?? ctx.now) / 1000);
   const targets = new Map<string, string>();
   for (const x of workloads) {
     const [ns, kind, ...rest] = x.id.split('/');
@@ -209,14 +213,13 @@ export async function changeMarkers(
     .where('cluster_id', '=', ctx.row.cluster_id)
     .where('kind', 'in', ['external', 'rollout'])
     .where('target', 'in', [...targets.keys()])
-    .where('ts', '>=', new Date(w.start * 1000))
-    .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+    .where('ts', '>=', new Date(Math.min(w.start, now - CHANGE_LOOKBACK_S) * 1000))
+    .where('ts', '<=', new Date(Math.max(w.end + w.step, now) * 1000))
     .orderBy('ts', 'desc')
-    .limit(20)
+    .limit(200)
     .execute();
   const words = sick.map((s) => s.toLowerCase()).filter((s) => s.length > 1);
   const out: Marker[] = [];
-  const seen = new Set<string>();
   for (const r of rows) {
     const d = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
       title?: string;
@@ -224,9 +227,6 @@ export async function changeMarkers(
     const at = Math.floor(new Date(r.ts).getTime() / 1000);
     const id = targets.get(r.target) ?? r.target;
     const name = id.split('/').pop() ?? id;
-    const k = `${r.kind}/${id}/${Math.floor(at / (w.step * 2))}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
     const title = d?.title ?? '';
     const isSick = words.some((x) => title.toLowerCase().includes(x) || x.endsWith(name));
     const text: Text =
@@ -242,6 +242,10 @@ export async function changeMarkers(
   }
   return out.sort((a, b) => a.at - b.at);
 }
+
+/** The earlier of the moments a client was lost at (its end, its last connection). */
+export const firstOf = (...at: (number | null | undefined)[]): number | null =>
+  at.filter((t): t is number => t !== null && t !== undefined).sort((a, b) => a - b)[0] ?? null;
 
 /**
  * When a queue lost its consumers or a group its members: the first point at 0 after the last

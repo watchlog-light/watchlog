@@ -7,8 +7,9 @@
 // from one query here.
 import { escapeLabelValue } from '../../query/catalog.js';
 import { nginxSource, sourceMatchers } from '../../query/nginx.js';
+import { lastBefore } from './changes.js';
 import { ago } from './owners.js';
-import { instant, pointsOf, range, valueOf } from './query.js';
+import { instant, peaks, peakStack, pointsOf, range, valueOf } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type {
   ChecksPanel,
@@ -144,6 +145,8 @@ export interface UpRow {
   backends: { kind: string; namespace: string; name: string; dstKind: string }[];
   retried: number | null;
   lastRollout: number | null;
+  /** Every rollout of the last 30 days, unix seconds: which one came before a failure. */
+  rollouts?: number[];
   severity?: Severity;
 }
 
@@ -250,11 +253,21 @@ export async function upstreamRows(ctx: PageContext, sel: LogSel): Promise<UpRow
     for (const r of rows) {
       const u = out.find((x) => x.name === targets.get(r.target));
       const t = new Date(r.ts).getTime() / 1000;
-      if (u && (u.lastRollout === null || t > u.lastRollout)) u.lastRollout = t;
+      if (!u) continue;
+      if (u.lastRollout === null || t > u.lastRollout) u.lastRollout = t;
+      (u.rollouts ??= []).push(t);
     }
   }
   return out.sort((a, b) => b.rps - a.rps);
 }
+
+/** The upstream's last rollout in the 30 minutes before its failure began, unix seconds. */
+export const rolloutBefore = (u: UpRow | undefined, since: number | null | undefined) =>
+  lastBefore(
+    (u?.rollouts ?? []).map((at) => ({ at })),
+    since,
+    1800,
+  )?.at ?? null;
 
 export const backendText = (u: UpRow): string =>
   u.backends.length
@@ -463,10 +476,10 @@ export async function logOverview(ctx: PageContext, sel: LogSel): Promise<Panel[
   const [h, ups, classes, p50s, p95s, p99s] = await Promise.all([
     head(ctx, sel),
     upstreamRows(ctx, sel),
-    range(ctx, classExpr(L)),
-    range(ctx, quantileExpr(0.5, `watchlog_nginx_request_seconds_bucket{${L}}`)),
-    range(ctx, quantileExpr(0.95, `watchlog_nginx_request_seconds_bucket{${L}}`)),
-    range(ctx, quantileExpr(0.99, `watchlog_nginx_request_seconds_bucket{${L}}`)),
+    peakStack(ctx, classExpr(L), (at) => at({ class: '5xx' })),
+    peaks(ctx, quantileExpr(0.5, `watchlog_nginx_request_seconds_bucket{${L}}`)),
+    peaks(ctx, quantileExpr(0.95, `watchlog_nginx_request_seconds_bucket{${L}}`)),
+    peaks(ctx, quantileExpr(0.99, `watchlog_nginx_request_seconds_bucket{${L}}`)),
   ]);
   const upAll = ups.length;
   const healthy = ups.filter((u) => !u.severity).length;
@@ -479,7 +492,8 @@ export async function logOverview(ctx: PageContext, sel: LogSel): Promise<Panel[
     .map((u) => ({
       at: u.lastRollout!,
       text: { key: `${P}.marker.rollout`, values: { upstream: u.name } },
-      severity: (u.severity ?? 'info') as Severity,
+      // Calm: this tab doesn't know whether the errors began after it (the page does).
+      severity: 'info' as Severity,
     }));
   const r5sev = severityOf5xx(h.r5);
   const flow: FlowPanel = {
@@ -1162,11 +1176,11 @@ export async function upstreamsTab(ctx: PageContext): Promise<Panel[]> {
   if (!sel || !(await hasRequests(ctx, sel))) return [await noLogs(ctx)];
   const [rows, r5, p95] = await Promise.all([
     upstreamRows(ctx, sel),
-    range(
+    peaks(
       ctx,
       `topk(6, sum by (upstream) (rate(watchlog_nginx_upstream_requests_total{${sel.owner},class="5xx"}[${RATE}])))`,
     ),
-    range(
+    peaks(
       ctx,
       `topk(6, ${quantileExpr(0.95, `watchlog_nginx_upstream_seconds_bucket{${sel.owner}}`, 'upstream')})`,
     ),

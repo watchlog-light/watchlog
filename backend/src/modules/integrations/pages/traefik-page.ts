@@ -14,9 +14,17 @@ import { escapeLabelValue } from '../../query/catalog.js';
 import { sourceMatchers } from '../../query/nginx.js';
 import { isInternal } from '../traefik-backends.js';
 import { lastPoint, rate, sumPoints } from './nginx-page.js';
-import { zoomed } from './one-page.js';
+import {
+  changeWords,
+  CHANGE_LOOKBACK_S,
+  chartMarkers,
+  goingSince,
+  lastBefore,
+  type Marker,
+} from './changes.js';
+import { history, pastEvents, rightNow, showsNow, zoomed } from './one-page.js';
 import { ago } from './owners.js';
-import { instant, one, range, windowOf } from './query.js';
+import { instant, one, peaks, peakStack, range, windowOf } from './query.js';
 import {
   answeredItselfExpr,
   traefikExtra,
@@ -426,36 +434,65 @@ export async function routersOf(ctx: PageContext, src: Src): Promise<Router[]> {
 
 // ---- The page ------------------------------------------------------------------------
 
+/** What the sections and "Right now" read, over `ctx`'s window. */
+async function readOf(ctx: PageContext, src: Src, svcOf: Map<string, string>) {
+  const flow = await flowOf(ctx, src, svcOf);
+  const [svcs, head, fails, past, cards] = await Promise.all([
+    servicesOf(ctx, src, flow),
+    headOf(ctx, src),
+    failuresOf(ctx, src, svcOf),
+    // When each failure going on now began: six hours a minute at a time.
+    pastFailures(ctx, src, svcOf),
+    cardQueries(ctx, src),
+  ]);
+  return { flow, svcs, head, cards, causes: causesOf(fails, svcs, past) };
+}
+
 export async function traefikOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
   const src = await sourceOf(ctx);
   const svcOf = await routerServicesOf(ctx, src);
-  const flow = await flowOf(ctx, src, svcOf);
-  const [svcs, routers, chart, head, fails, cards] = await Promise.all([
-    servicesOf(ctx, src, flow),
+  const [d, past, routers, chart, p95Now] = await Promise.all([
+    readOf(ctx, src, svcOf),
+    showsNow(input) ? null : readOf(rightNow(input), src, svcOf),
     routersOf(ctx, src),
     chartQueries(ctx, src),
-    headOf(ctx, src),
-    failuresOf(ctx, src, svcOf),
-    cardQueries(ctx, src),
+    range(rightNow(input), quantileExpr(0.95, src.bucket)),
   ]);
-  const causes = causesOf(fails, svcs);
+  const now = past ?? d;
+  const all = await markersOf(ctx, [...d.svcs, ...now.svcs], chart.reloads, input.now);
+  const top = topOf(now.causes, now.svcs);
+  const change = changeBefore(top?.since ?? null, all);
   const markers = withCause(
-    await markersOf(ctx, src, svcs, chart.reloads),
-    causes.items[0]?.since ?? null,
-    causes.items[0]?.severity,
+    chartMarkers(all, windowOf(ctx.range, ctx.now, ctx.step), change, false),
+    change,
+    top?.severity,
   );
-  const sankey = sankeyOf(flow, svcs, src);
-  const p95 = lastPoint(chart.p95[0]?.points ?? []);
+  const sankey = sankeyOf(d.flow, d.svcs, src);
+  const p95 = lastPoint(p95Now[0]?.points ?? []);
   return [
-    heroOf(ctx, { ...head, p95 }, svcs, sankey, causes, markers, cards),
+    heroOf(
+      ctx,
+      { ...now.head, p95 },
+      now.svcs,
+      past ? sankeyOf(now.flow, now.svcs, src) : sankey,
+      now.causes,
+      all,
+      now.cards,
+    ),
     chartOf(chart, markers, src),
     sankey,
-    rowsOf(routers, svcs),
-    causes,
-    summariesOf(cards, src),
+    rowsOf(routers, d.svcs),
+    d.causes,
+    summariesOf(d.cards, src),
   ];
 }
+
+/** The cause "Right now" tells: the down service's own, else the largest. */
+const topOf = (causes: CausesPanel, svcs: Svc[]): CausesPanel['items'][number] | undefined => {
+  const down = svcs.find((x) => x.down);
+  return (down && causes.items.find((c) => c.id === `noServer:${down.name}`)) || causes.items[0];
+};
 
 // ---- Right now -------------------------------------------------------------------------
 
@@ -474,18 +511,6 @@ async function headOf(ctx: PageContext, src: Src): Promise<Head> {
     ),
   ]);
   return { rps: v(rps), r5: v(r5), p95: null };
-}
-
-type Marker = ChartPanel['markers'][number];
-
-/** The first moment of the window from which a series stays above zero ("since 14:02"). */
-export function sinceOf(points: [number, number | null][]): number | null {
-  let since: number | null = null;
-  for (const [t, y] of points) {
-    if ((y ?? 0) > 0) since ??= t;
-    else since = null;
-  }
-  return since;
 }
 
 export function heroOf(
@@ -533,16 +558,16 @@ export function heroOf(
     },
   ];
   const base = { id: 'hero', title: `${H}.title`, span: 2 as const, state: 'ok' as const };
-  const top = causes.items[0];
+  const top = topOf(causes, svcs);
   const since = top?.since ?? null;
-  const change = since ? changeBefore(since, markers) : undefined;
+  const change = changeBefore(since, markers);
   const changeLine = (): Text[] =>
     since
       ? [
           change
             ? {
                 key: `${H}.sinceAfter`,
-                values: { at: since, change: markerWords(change), changeAt: change.at },
+                values: { at: since, change: changeWords(change), changeAt: change.at },
               }
             : { key: `${H}.since`, values: { at: since } },
         ]
@@ -633,33 +658,24 @@ export function heroOf(
   };
 }
 
-/** The change nearest before a failure began (30 minutes), else none: never an unrelated one. */
-export function changeBefore(since: number, markers: Marker[]): Marker | undefined {
-  // The latest change before the trouble began; only when there is none, one up to two
-  // minutes after (the chart's step can put "since" a little early). Never a later one when
-  // an earlier one explains it: another application's event on the same server comes later.
-  const near = markers.filter(
-    (m) => m.kind !== 'reload' && m.at <= since + 120 && m.at >= since - 1800,
+/** The last change in the 30 minutes before a failure began, else none: never a later one. */
+export function changeBefore(since: number | null, markers: Marker[]): Marker | undefined {
+  return lastBefore(
+    markers.filter((m) => m.kind !== 'reload'),
+    since,
+    1800,
   );
-  const latest = (xs: Marker[]) => xs.sort((a, b) => b.at - a.at)[0];
-  return latest(near.filter((m) => m.at <= since)) ?? latest(near);
 }
 
-/** The change the hero names (changeBefore the top cause's since) takes the cause's severity. */
+/** The change the hero names takes the cause's severity; the others stay calm. */
 export function withCause(
   markers: Marker[],
-  since: number | null,
+  change: Marker | undefined,
   severity: Severity | undefined,
 ): Marker[] {
-  const change = since === null ? undefined : changeBefore(since, markers);
   if (!change || !severity || severity === 'ok' || severity === 'info') return markers;
   return markers.map((m) => (m === change ? { ...m, severity } : m));
 }
-
-const markerWords = (m: Marker): string =>
-  typeof m.text.values?.title === 'string'
-    ? m.text.values.title
-    : `${String(m.text.values?.name ?? '')} rolled out`;
 
 // ---- The chart -------------------------------------------------------------------------
 
@@ -674,13 +690,14 @@ interface ChartData {
 }
 
 async function chartQueries(ctx: PageContext, src: Src): Promise<ChartData> {
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const none = Promise.resolve([] as QuerySeries[]);
   const [classes, p50, p95, p99, bytes, conns, reloads] = await Promise.all([
-    range(ctx, classExpr(src)),
-    range(ctx, quantileExpr(0.5, src.bucket)),
-    range(ctx, quantileExpr(0.95, src.bucket)),
-    range(ctx, quantileExpr(0.99, src.bucket)),
+    // Each step's worst moment: the most 5xx, else the most requests.
+    peakStack(ctx, classExpr(src), (at) => at({ class: '5xx' })),
+    peaks(ctx, quantileExpr(0.5, src.bucket)),
+    peaks(ctx, quantileExpr(0.95, src.bucket)),
+    peaks(ctx, quantileExpr(0.99, src.bucket)),
     src.metrics
       ? range(
           ctx,
@@ -690,7 +707,7 @@ async function chartQueries(ctx: PageContext, src: Src): Promise<ChartData> {
         ? range(ctx, `sum by (dir) (rate(watchlog_traefik_bytes_total{${src.log}}[2m]))`)
         : none,
     src.metrics
-      ? range(ctx, `sum by (entrypoint) (traefik_open_connections{${src.s},${EP}})`)
+      ? peakStack(ctx, `sum by (entrypoint) (traefik_open_connections{${src.s},${EP}})`)
       : none,
     src.metrics
       ? range(ctx, `sum(increase(traefik_config_reloads_total{${src.s}}[${w.step}s])) > 0`)
@@ -789,12 +806,12 @@ export function chartOf(d: ChartData, markers: Marker[], src: Src): ChartPanel {
 /** Rollouts and change events of the services' backends, and Traefik's reloads. */
 async function markersOf(
   ctx: PageContext,
-  src: Src,
   svcs: Svc[],
   reloads: QuerySeries[],
+  at: number,
 ): Promise<Marker[]> {
-  void src;
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor(at / 1000);
   const targets = new Map<string, Svc>();
   for (const s of svcs) {
     const b = s.meta?.backend;
@@ -814,10 +831,10 @@ async function markersOf(
       .where('cluster_id', '=', ctx.row.cluster_id)
       .where('kind', 'in', ['rollout', 'image', 'external'])
       .where('target', 'in', keys)
-      .where('ts', '>=', new Date(w.start * 1000 - 1800_000))
-      .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+      .where('ts', '>=', new Date((Math.min(w.start, now - CHANGE_LOOKBACK_S) - 1800) * 1000))
+      .where('ts', '<=', new Date(Math.max(w.end + w.step, now) * 1000))
       .orderBy('ts', 'desc')
-      .limit(20)
+      .limit(200)
       .execute();
     for (const r of rows) {
       const d = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
@@ -1049,12 +1066,19 @@ export interface Fail {
 }
 
 /** Failed requests by service and kind, over the window: one source for the hero, 03 and drawers. */
+/** The same over six hours, a point a minute: when each failure going on now began. */
+export const pastFailures = async (ctx: PageContext, src: Src, svcOf: Map<string, string>) =>
+  (await failuresOf(history(ctx), src, svcOf)).map((f) => ({
+    ...f,
+    points: pastEvents(ctx, f.points),
+  }));
+
 export async function failuresOf(
   ctx: PageContext,
   src: Src,
   svcOf: Map<string, string> = new Map(),
 ): Promise<Fail[]> {
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const R = `${ctx.range}s`;
   if (src.log) {
     const L = src.log;
@@ -1201,7 +1225,12 @@ const CAUSE_SEVERITY: Record<CauseKind, Severity> = {
   other5xx: 'warning',
 };
 
-export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
+export function causesOf(
+  fails: Fail[],
+  svcs: Svc[],
+  /** The same failures over six hours, a point a minute: when each began. */
+  past: Fail[] = fails,
+): CausesPanel {
   const C = P + '.causes';
   const total = fails.reduce((s, f) => s + f.count, 0);
   const byName = new Map(svcs.map((s) => [s.name, s]));
@@ -1234,7 +1263,11 @@ export function causesOf(fails: Fail[], svcs: Svc[]): CausesPanel {
         },
         phrase: f.phrase,
         perMinute: Math.round((f.count / minutes) * 10) / 10,
-        since: sinceOf(f.points),
+        since: goingSince(
+          past.find((x) => x.kind === f.kind && x.service === f.service)?.points ?? [],
+          3,
+          5,
+        ),
         // Critical while the service still fails (down, or 5xx now); a cause earlier in the
         // range that has stopped is a warning, as Nginx's are.
         severity:

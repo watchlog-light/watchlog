@@ -32,9 +32,11 @@ import {
 import { clientPage, logReasons, patternPage, sitePage, upstreamPage } from './nginx-items.js';
 import { nginxOnePage } from './nginx-page.js';
 import { noLogOnePage, noLogSite, noLogUpstream, type Deps } from './nginx-nologs.js';
+import { lastBefore } from './changes.js';
+import { episodeStart, pastRuns } from './nginx-failures.js';
 import { zoom, zoomed } from './one-page.js';
 import { ago } from './owners.js';
-import { instant, one, pointsOf, range, windowOf, type Window } from './query.js';
+import { instant, one, peaks, peakStack, pointsOf, range, windowOf, type Window } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
 
@@ -125,7 +127,7 @@ export function queries(ctx: PageContext): Q {
 }
 
 const maybe = (ctx: PageContext, expr: string | null, ranged = false) =>
-  expr ? (ranged ? range(ctx, expr) : instant(ctx, expr)) : Promise.resolve([] as QuerySeries[]);
+  expr ? (ranged ? peaks(ctx, expr) : instant(ctx, expr)) : Promise.resolve([] as QuerySeries[]);
 const val = (rows: QuerySeries[]) => rows[0]?.points[0]?.[1] ?? null;
 
 /** An upstream's name from its labels: namespace/Service, else the workload, else dst. */
@@ -225,6 +227,7 @@ const quantile = (q: number, bucket: string, by = '', w = RATE) =>
 
 async function overview(ctx: PageContext): Promise<Panel[]> {
   const q = queries(ctx);
+  const byClass = q.byClass(RATE);
   const req = q.req();
   const [rps, peak, ratio5xx, p95, p50, bytes, classes, p50s, p95s, p99s, busiest, ups, connNow] =
     await Promise.all([
@@ -238,7 +241,7 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
       maybe(ctx, q.bucket && quantile(0.95, q.bucket, '', '5m')),
       maybe(ctx, q.bucket && quantile(0.5, q.bucket, '', '5m')),
       maybe(ctx, q.bytesOut && `sum(rate(${q.bytesOut}[${RATE}]))`),
-      maybe(ctx, q.byClass(RATE), true),
+      byClass ? peakStack(ctx, byClass, (at) => at({ class: '5xx' })) : Promise.resolve([]),
       maybe(ctx, q.bucket && quantile(0.5, q.bucket), true),
       maybe(ctx, q.bucket && quantile(0.95, q.bucket), true),
       maybe(ctx, q.bucket && quantile(0.99, q.bucket), true),
@@ -389,8 +392,10 @@ export function bursts(
     let cur: { start: number; end: number; peak: number } | null = null;
     const close = () => {
       if (!cur) return;
-      const times = rollouts.get(s.name) ?? [];
-      const rollout = times.some((t) => t >= cur!.start - 10 * 60 && t <= cur!.end);
+      // Only a rollout before it began: a fix rolled out during a burst didn't cause it.
+      const rollout = (rollouts.get(s.name) ?? []).some(
+        (t) => t >= cur!.start - 10 * 60 && t <= cur!.start,
+      );
       out.push({ upstream: s.name, ...cur, rollout });
       cur = null;
     };
@@ -432,13 +437,15 @@ async function rolloutTimes(ctx: PageContext, ups: Upstream[]): Promise<Map<stri
 
 async function errors(ctx: PageContext): Promise<Panel[]> {
   const q = queries(ctx);
+  const fine = { ...ctx, step: ctx.range > DAY ? 300 : 60 };
   const up5 = q.upReq('5xx');
   const up = q.upReq();
   const [byUpstream, codes, ratios, ups] = await Promise.all([
     maybe(ctx, up5 && `sum by (${q.upBy}) (rate(${up5}[${RATE}])) > 0`, true),
     maybe(ctx, q.byCode('1h')),
+    // Finely, whatever the range: a burst of two minutes is a burst, and began when it began.
     maybe(
-      ctx,
+      fine,
       up5 &&
         up &&
         `sum by (${q.upBy}) (rate(${up5}[1m])) / (sum by (${q.upBy}) (rate(${up}[1m])) > 0)`,
@@ -446,7 +453,7 @@ async function errors(ctx: PageContext): Promise<Panel[]> {
     ),
     upstreams(ctx, q),
   ]);
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(fine.range, fine.now, fine.step);
   const found = bursts(
     ratios.map((x) => ({ name: upstreamName(x.labels), points: pointsOf(x) })),
     w,
@@ -703,7 +710,18 @@ export async function reasons(ctx: PageContext): Promise<Reason[]> {
     const name = top ? upstreamName(top.labels) : null;
     const u = ups.find((x) => x.name === name);
     const rollouts = u ? await rolloutTimes(ctx, [u]) : new Map<string, number[]>();
-    const last = name ? (rollouts.get(name) ?? []).sort((a, b) => b - a)[0] : undefined;
+    const times = name ? (rollouts.get(name) ?? []) : [];
+    // The last rollout before the 5xx began, never one after them or one hours before.
+    const past =
+      times.length && q.upReq('5xx')
+        ? await pastRuns(ctx, `sum by (${q.upBy}) (increase(${q.upReq('5xx')}[1m]))`)
+        : [];
+    const since = episodeStart(past.find((x) => upstreamName(x.labels) === name)?.points ?? []);
+    const last = lastBefore(
+      times.map((at) => ({ at })),
+      since,
+      1800,
+    )?.at;
     out.push({
       severity: r >= 0.05 ? 'critical' : 'warning',
       code: 'errors_high',
@@ -833,7 +851,7 @@ async function onePage(ctx: PageContext): Promise<Panel[]> {
   const panels = await nginxOnePage(ctx);
   if (panels.length) return panels;
   // Without the logs (1.7): the same blocks from ingress-nginx's metrics or eBPF.
-  const without = await noLogOnePage(zoomed(ctx), deps);
+  const without = await noLogOnePage(ctx, deps);
   return without.length ? without : overviewTab(zoomed(ctx));
 }
 

@@ -21,10 +21,16 @@ import {
   buildTree,
 } from './db-deep.js';
 import type { Owner } from './owners.js';
+import {
+  CHANGE_LOOKBACK_S,
+  lastBefore,
+  redChanges,
+  runStart,
+  type Marker as ChartMarker,
+} from './changes.js';
 import { instant, one, windowOf } from './query.js';
 import type {
   CausesPanel,
-  ChartPanel,
   HeroPanel,
   Link,
   PageContext,
@@ -36,7 +42,7 @@ import type {
   Text,
 } from './types.js';
 
-export type Marker = ChartPanel['markers'][number];
+export type Marker = ChartMarker;
 
 /** The words of an engine's page: integrations.<type>.page. */
 export const wordsOf = (e: Engine) => `integrations.${e.type}.page`;
@@ -633,9 +639,13 @@ export function rootOf(sessions: TreeSession[]): TreeSession | null {
 
 // ---------------------------------------------------------------------------- markers
 
+/** One change of a client, as it happened: the chart folds repeats (`foldRepeats`). */
+export type Change = Marker & { target?: string };
+
 /**
- * Rollouts of the services that use the database, and the change events about them, in the
- * window: red when the change names a client with a finding.
+ * Rollouts of the services that use the database, and the change events about them: every one
+ * in the window and in the hours before now that a finding's change is looked for (`at`,
+ * "Right now"'s now in ms). Red when the change names a client with a finding.
  */
 export async function clientMarkers(
   ctx: PageContext,
@@ -643,9 +653,11 @@ export async function clientMarkers(
   owners: Map<string, Owner>,
   clients: string[],
   sick: Set<string>,
-): Promise<Marker[]> {
+  at = ctx.now,
+): Promise<Change[]> {
   const W = wordsOf(e);
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const now = Math.floor(at / 1000);
   // owner id "namespace/Kind/name" → the marker target "Kind/namespace/name".
   const targets = new Map<string, string>();
   for (const o of owners.values()) {
@@ -662,30 +674,76 @@ export async function clientMarkers(
     .where('cluster_id', '=', ctx.row.cluster_id)
     .where('kind', 'in', ['rollout', 'image', 'external'])
     .where('target', 'in', [...targets.keys()])
-    .where('ts', '>=', new Date(w.start * 1000))
-    .where('ts', '<=', new Date(w.end * 1000 + w.step * 1000))
+    .where('ts', '>=', new Date(Math.min(w.start, now - CHANGE_LOOKBACK_S) * 1000))
+    .where('ts', '<=', new Date(Math.max(w.end + w.step, now) * 1000))
     .orderBy('ts', 'desc')
-    .limit(20)
+    .limit(200)
     .execute();
-  const out: Marker[] = [];
-  const seen = new Set<string>();
-  // A change rolled out again (the same service, the same title) is one marker at its latest
-  // time that names the first, and the service's changes in between fold into it ("changed at
-  // 15:51"). The chart's pills, in the page and in a drawer's small chart alike, then show the
-  // change a finding began after, not an earlier copy of it or the fix that came between.
-  const titleOf = (r: (typeof rows)[number]) =>
-    (
-      (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
+  return rows
+    .map((r): Change => {
+      const name = targets.get(r.target)!;
+      const t = Math.floor(new Date(r.ts).getTime() / 1000);
+      const severity: Severity = sick.has(name) ? 'critical' : 'info';
+      const d = (typeof r.details === 'string' ? JSON.parse(r.details) : r.details) as {
         title?: string;
-      } | null
-    )?.title ?? '';
-  const tsOf = (r: (typeof rows)[number]) => Math.floor(new Date(r.ts).getTime() / 1000);
+      } | null;
+      return r.kind === 'external'
+        ? {
+            at: t,
+            kind: 'event',
+            text: { key: `${W}.marker.event`, values: { title: d?.title ?? '', at: t } },
+            severity,
+            target: r.target,
+          }
+        : {
+            at: t,
+            kind: 'rollout',
+            text: { key: `${W}.marker.rollout`, values: { name: short(name), at: t } },
+            severity,
+            target: r.target,
+          };
+    })
+    .sort((a, b) => a.at - b.at);
+}
+
+/**
+ * The chart's pills. A change rolled out again (the same service, the same title) is one
+ * marker at its latest time that names the first, and the service's changes in between fold
+ * into it ("changed at 15:51"): the page then shows the change a finding began after, not an
+ * earlier copy of it or the fix that came between. The latest time is the latest before the
+ * finding began (`named`, 1.26.3): what came after it is a marker of its own, never red,
+ * because it can't have caused it.
+ */
+export function foldRepeats(
+  e: Engine,
+  all: Change[],
+  w: { start: number; end: number; step: number },
+  named?: Marker,
+): Marker[] {
+  const inside = all.filter((m) => m.at >= w.start && m.at <= w.end + w.step);
+  if (!named) return foldOne(e, inside, w).slice(-12);
+  const until = foldOne(
+    e,
+    inside.filter((m) => m.at <= named.at),
+    w,
+  );
+  const after = foldOne(
+    e,
+    inside.filter((m) => m.at > named.at),
+    w,
+  ).map((m) => (m.severity === 'critical' ? { ...m, severity: 'info' as Severity } : m));
+  return [...until.slice(-8), ...after.slice(-4)];
+}
+
+function foldOne(e: Engine, changes: Change[], w: { step: number }): Marker[] {
+  const W = wordsOf(e);
+  // Newest first, as they are folded into the latest.
+  const rows = [...changes].sort((a, b) => b.at - a.at);
+  const titleOf = (m: Change) => String(m.text.values?.title ?? '');
+  const again = (m: Change) => `${m.target}\u0000${titleOf(m)}`;
   const times = new Map<string, number[]>();
-  for (const r of rows)
-    if (r.kind === 'external') {
-      const k = `${r.target}\u0000${titleOf(r)}`;
-      times.set(k, [...(times.get(k) ?? []), tsOf(r)]);
-    }
+  for (const m of rows)
+    if (m.kind === 'event') times.set(again(m), [...(times.get(again(m)) ?? []), m.at]);
   // Per service: the spans between a repeated change's first and latest time.
   const spans = new Map<string, { first: number; last: number }[]>();
   for (const [k, ts] of times)
@@ -696,77 +754,61 @@ export async function clientMarkers(
         { first: Math.min(...ts), last: Math.max(...ts) },
       ]);
     }
-  const folded = (r: (typeof rows)[number]) =>
-    (spans.get(r.target) ?? []).some((x) => tsOf(r) >= x.first && tsOf(r) < x.last);
-  for (const r of rows) {
-    if (folded(r)) continue;
-    const name = targets.get(r.target)!;
-    const at = tsOf(r);
-    const title = r.kind === 'external' ? titleOf(r) : '';
+  const folded = (m: Change) =>
+    (spans.get(m.target ?? '') ?? []).some((x) => m.at >= x.first && m.at < x.last);
+  const out: Marker[] = [];
+  const seen = new Set<string>();
+  for (const m of rows) {
+    if (folded(m)) continue;
+    const { target, ...marker } = m;
+    const title = titleOf(m);
     const k =
-      r.kind === 'external'
-        ? `${r.target}\u0000${title}`
-        : `${name}/${Math.floor(at / (w.step * 2))}`;
+      m.kind === 'event'
+        ? again(m)
+        : `${m.text.values?.name ?? ''}/${Math.floor(m.at / (w.step * 2))}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    const severity: Severity = sick.has(name) ? 'critical' : 'info';
-    const all = times.get(k) ?? [];
-    const first = all.length > 1 ? Math.min(...all) : undefined;
+    const ts = m.kind === 'event' ? (times.get(k) ?? []) : [];
+    const first = ts.length > 1 ? Math.min(...ts) : undefined;
     // The latest of the service's other changes between the first time and this one.
-    const between = rows
-      .filter(
-        (x) =>
-          x.target === r.target &&
-          first !== undefined &&
-          tsOf(x) > first &&
-          tsOf(x) < at &&
-          !(x.kind === 'external' && titleOf(x) === title),
-      )
-      .map(tsOf)[0];
+    const between = rows.find(
+      (x) =>
+        x.target === target &&
+        first !== undefined &&
+        x.at > first &&
+        x.at < m.at &&
+        !(x.kind === 'event' && titleOf(x) === title),
+    )?.at;
     out.push(
-      r.kind === 'external'
-        ? {
-            at,
-            kind: 'event',
-            text:
-              first !== undefined
-                ? between !== undefined
-                  ? {
-                      key: `${W}.marker.againAfter`,
-                      values: { title, at, firstAt: first, betweenAt: between },
-                    }
-                  : { key: `${W}.marker.again`, values: { title, at, firstAt: first } }
-                : { key: `${W}.marker.event`, values: { title, at } },
-            severity,
-          }
+      first === undefined
+        ? marker
         : {
-            at,
-            kind: 'rollout',
-            text: { key: `${W}.marker.rollout`, values: { name: short(name), at } },
-            severity,
+            ...marker,
+            text:
+              between !== undefined
+                ? {
+                    key: `${W}.marker.againAfter`,
+                    values: { title, at: m.at, firstAt: first, betweenAt: between },
+                  }
+                : { key: `${W}.marker.again`, values: { title, at: m.at, firstAt: first } },
           },
     );
   }
-  return out.sort((a, b) => a.at - b.at).slice(-12);
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /**
- * The change a finding began after: the latest red rollout or event at or before `until` (the
- * moment the finding began, with two minutes' slack), the culprit's own first. The same marker
- * the chart draws, so the hero and the pill name one event at one time.
+ * The change a finding began after: the last red rollout or event at or before `began` (the
+ * moment the finding began), the culprit's own first; never one after it, and none when the
+ * beginning isn't known. The chart's red pill is the same change, so the hero and the pill
+ * name one event at one time.
  */
 export function changeBefore(
   markers: Marker[],
-  until: number,
+  began: number | null | undefined,
   who?: string | null,
 ): Marker | undefined {
-  const red = markers.filter(
-    (m) =>
-      m.severity === 'critical' &&
-      (m.kind === 'event' || m.kind === 'rollout') &&
-      !m.text.key.endsWith('.marker.lock') &&
-      m.at <= until + 120,
-  );
+  const red = redChanges(markers).filter((m) => !m.text.key.endsWith('.marker.lock'));
   const name = who ? short(who).toLowerCase() : null;
   const says = (m: Marker) =>
     !!name &&
@@ -774,7 +816,22 @@ export function changeBefore(
       String(m.text.values?.title ?? '')
         .toLowerCase()
         .startsWith(`${name} `));
-  return red.filter(says).at(-1) ?? red.at(-1);
+  return lastBefore(red.filter(says), began) ?? lastBefore(red, began);
+}
+
+/**
+ * When a client's leak began: the first minute the database's connections went over what they
+ * were without most of the client's own (`n` of those open now, the last point) and stayed
+ * there. Null when they were already there at the first point.
+ */
+export function leakStart(points: Point[], n: number): number | null {
+  const c = points.findLast((p) => p[1] !== null)?.[1] ?? null;
+  if (c === null || !(n > 0)) return null;
+  const line = c - 0.9 * n;
+  return runStart(
+    points.map(([t, v]) => [t, v !== null && v > line ? 1 : 0]),
+    1,
+  );
 }
 
 /**
@@ -861,7 +918,7 @@ export async function statementSparks(
   ids: string[],
 ): Promise<Map<string, Point[]>> {
   if (!ids.length || !ctx.vm) return new Map();
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
   const sel = `${one(ctx.row.id)}, ${e.stmt}=~"${anyOf(ids)}"`;
   const step = Math.max(w.step, Math.floor(ctx.range / 24));
   const r: QuerySeries[] = await ctx.vm.queryRange(

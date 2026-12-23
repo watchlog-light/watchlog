@@ -6,7 +6,7 @@
 import type { EvContainer, EvEdge, EvPod, Evidence } from './evidence.js';
 import { WINDOW_BEFORE_MS } from './evidence.js';
 import { nodeObject } from './resolve.js';
-import { containerRestarts, oomKills, podRestarts, SAME_MS } from './rules/common.js';
+import { containerRestarts, oomKills, podRestarts } from './rules/common.js';
 import { hasCpuLimit, sharePct, THROTTLED_SHARE, throttlings } from './throttle.js';
 import type { Check, CheckTopic, FlowsOff } from './types.js';
 import type { Dependency } from './walk.js';
@@ -180,7 +180,7 @@ function eventsCheck(ev: Evidence, name: string): Check | null {
 
 function changesCheck(ev: Evidence, name: string): Check {
   // Before the problem: changes after the symptom (the window runs to now) are no cause.
-  const until = Date.parse(ev.symptomAt ?? ev.window.to) + SAME_MS;
+  const until = Date.parse(ev.symptomAt ?? ev.window.to);
   const own = ev.changes.filter(
     (m) => ev.ownTargets.includes(m.target) && Date.parse(m.ts) <= until,
   );

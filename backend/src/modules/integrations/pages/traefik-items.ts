@@ -9,6 +9,7 @@ import { metricsSetting, traefikExtra } from './traefik.js';
 import {
   causesOf,
   failuresOf,
+  pastFailures,
   flowOf,
   itemLink,
   ms,
@@ -26,7 +27,7 @@ import {
   WS,
   type Src,
 } from './traefik-page.js';
-import { instant, pointsOf, range } from './query.js';
+import { instant, pointsOf, range, peaks, peakStack } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { PageContext, Panel, Severity, TablePanel } from './types.js';
 
@@ -57,11 +58,12 @@ async function causesFor(ctx: PageContext, src: Src, service: string | null): Pr
   if (!service) return [];
   const svcOf = await routerServicesOf(ctx, src);
   const flow = await flowOf(ctx, src, svcOf);
-  const [fails, svcs] = await Promise.all([
+  const [fails, past, svcs] = await Promise.all([
     failuresOf(ctx, src, svcOf),
+    pastFailures(ctx, src, svcOf),
     servicesOf(ctx, src, flow),
   ]);
-  const all = causesOf(fails, svcs);
+  const all = causesOf(fails, svcs, past);
   const items = all.items.filter((i) => i.id.endsWith(`:${service}`));
   return items.length ? [{ ...all, items }] : [];
 }
@@ -76,14 +78,15 @@ export async function routerPage(ctx: PageContext): Promise<Panel[]> {
   const R = q(name);
   const [classes, p95, pats, patP95] = await Promise.all([
     src.log
-      ? range(
+      ? peakStack(
           ctx,
           `sum by (class) (rate(watchlog_traefik_route_requests_total{${src.log},router=${R}}[2m]))`,
+          (at) => at({ class: '5xx' }),
         )
       : range(ctx, relabel(`rate(traefik_router_requests_total{${src.s},router=${R}}[2m])`)),
     src.log
-      ? range(ctx, `max(watchlog_traefik_router_seconds{${src.log},router=${R},quantile="0.95"})`)
-      : range(
+      ? peaks(ctx, `max(watchlog_traefik_router_seconds{${src.log},router=${R},quantile="0.95"})`)
+      : peaks(
           ctx,
           quantileExpr(
             0.95,
@@ -220,20 +223,21 @@ export async function servicePage(ctx: PageContext): Promise<Panel[]> {
   const N = q(name);
   const [classes, p95, servers, tries, routers] = await Promise.all([
     src.log
-      ? range(
+      ? peakStack(
           ctx,
           `sum by (class) (label_replace(rate(watchlog_traefik_site_upstream_requests_total{${src.log},upstream=${N}}[2m]), "class", "2xx", "class", "ok"))`,
+          (at) => at({ class: '5xx' }),
         )
       : range(
           ctx,
           relabel(`rate(traefik_router_requests_total{${src.s},traefik_service=${N}}[2m])`),
         ),
     src.log
-      ? range(
+      ? peaks(
           ctx,
           quantileExpr(0.95, `watchlog_traefik_upstream_seconds_bucket{${src.log},upstream=${N}}`),
         )
-      : range(
+      : peaks(
           ctx,
           quantileExpr(
             0.95,
@@ -420,9 +424,10 @@ export async function hostPage(ctx: PageContext): Promise<Panel[]> {
       ctx,
       `sum by (upstream, class) (increase(watchlog_traefik_site_upstream_requests_total{${src.log},site=${H}}[${W}]) / ${WS})`,
     ),
-    range(
+    peakStack(
       ctx,
       `sum by (class) (label_replace(rate(watchlog_traefik_requests_total{${src.log},site=${H}}[2m]), "class", "\${1}xx", "code", "([1-5])..")) `,
+      (at) => at({ class: '5xx' }),
     ),
     instant(
       ctx,

@@ -17,6 +17,8 @@
 // "noEndpoints", as Traefik's page counts its own 503s (ADR-318, ADR-322). Measured on kind
 // with ingress-nginx 1.12.1 and a Deployment scaled to 0.
 import type { LogSel } from './nginx-logs.js';
+import { goingSince } from './changes.js';
+import { history, pastEvents } from './one-page.js';
 import { instant, range } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { CausesPanel, Link, PageContext, Severity, Text } from './types.js';
@@ -48,7 +50,7 @@ export interface Failure {
   count: number;
   /** Of every failure in the window: the same denominator wherever it is shown. */
   share: number;
-  /** When it was first seen in the window, unix seconds. */
+  /** When its current run began (six hours back), unix seconds; null once it is over. */
   since: number | null;
   /** A timed-out try Nginx answered from another server (no 504 for most of them). */
   retried: boolean;
@@ -161,6 +163,10 @@ export async function emptyServices(
   return out;
 }
 
+/** A failure counter's last six hours, a point a minute, zeros where it has none. */
+export const pastRuns = async (ctx: PageContext, expr: string): Promise<QuerySeries[]> =>
+  (await range(history(ctx), expr)).map((r) => ({ ...r, points: pastEvents(ctx, r.points) }));
+
 export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<FailureData> {
   const O = sel.owner;
   const R = `${ctx.range}s`;
@@ -176,15 +182,15 @@ export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<Fai
       ctx,
       `sum by (cause, zone) (increase(watchlog_nginx_errors_total{${O},cause=~"${Object.keys(OWN).join('|')}"}[${R}])) > 0`,
     ),
-    // When each failure began: its last start after a quiet stretch, from the range.
-    range(ctx, `sum by (upstream, server, outcome) (increase(${T}[2m]))`),
+    // When each failure began: six hours a minute at a time, whatever the page's range.
+    pastRuns(ctx, `sum by (upstream, server, outcome) (increase(${T}[1m]))`),
     instant(
       ctx,
       `max by (upstream, server, dst_workload) (last_over_time(watchlog_nginx_upstream_server_info{${O}}[1h]))`,
     ),
     instant(ctx, `sum(increase(watchlog_nginx_requests_total{${sel.L},code="504"}[${R}]))`),
     instant(ctx, `sum by (upstream) (increase(${A}[${R}])) > 0`),
-    range(ctx, `sum by (upstream) (increase(${A}[2m]))`),
+    pastRuns(ctx, `sum by (upstream) (increase(${A}[1m]))`),
   ]);
   const empty = answered.length
     ? await emptyServices(
@@ -198,21 +204,10 @@ export async function failureQueries(ctx: PageContext, sel: LogSel): Promise<Fai
 /**
  * When the current episode began: the start of the last run of failing points, a quiet stretch
  * of 3 points or more ending a run (so an earlier bad release in the window isn't "since").
+ * Null once the last 15 minutes, the window of the page's 5xx share, are quiet.
  */
-export function episodeStart(points: (number | null)[][]): number | null {
-  let i = points.length - 1;
-  while (i >= 0 && !((points[i]![1] ?? 0) > 0)) i--;
-  if (i < 0) return null;
-  let start = i;
-  let quiet = 0;
-  for (let j = i - 1; j >= 0; j--) {
-    if ((points[j]![1] ?? 0) > 0) {
-      start = j;
-      quiet = 0;
-    } else if (++quiet >= 3) break;
-  }
-  return points[start]![0] ?? null;
-}
+export const episodeStart = (points: (number | null)[][]): number | null =>
+  goingSince(points, 3, 15);
 
 /** Every failure in the window, largest first, with its share of all of them. */
 export function failures(d: FailureData): Failure[] {

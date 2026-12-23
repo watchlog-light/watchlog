@@ -256,11 +256,13 @@ const PREFER: Record<string, number> = {
 
 /**
  * The subject's own version changes inside the window that did not come after the symptom,
- * newest first (an image change before a rollout of the same moment). Kubernetes: its
+ * newest first (an image change before a rollout of the same moment): the last change before
+ * the problem began (its symptom, or `began` when a rule knows it began earlier) comes first, and
+ * never one after it. Kubernetes: its
  * workload; Docker: its containers and their Compose projects. Never a node's.
  */
-export function versionChanges(ev: Evidence): EvMarker[] {
-  const until = ms(ev.symptomAt ?? ev.window.to) + SAME_MS;
+export function versionChanges(ev: Evidence, began?: string | null): EvMarker[] {
+  const until = Math.min(ms(ev.symptomAt ?? ev.window.to), began ? ms(began) : Infinity);
   const from = ms(ev.window.from);
   return ev.changes
     .filter(

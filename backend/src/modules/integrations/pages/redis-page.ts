@@ -14,8 +14,9 @@ import { bytes } from './owners.js';
 import { ownersOf } from './db-deep.js';
 import { clientRows } from './rabbitmq-clients.js';
 import { aligned } from './rabbitmq-tabs.js';
-import { zoomed } from './one-page.js';
-import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { chartMarkers, lastBefore, redChanges, type Marker } from './changes.js';
+import { history, readPage, showsNow, zoomed } from './one-page.js';
+import { instant, one, peaks, pointsOf, range, valueOf, windowOf } from './query.js';
 import * as deep from './redis-deep.js';
 import {
   changeMarkers,
@@ -97,10 +98,13 @@ export const lastOf = (pts: Point[]): number | null => {
 const pct = (x: number) => Math.round(x * 100);
 /** A link's id, for the kinds that have one. */
 const idOf = (l: Link | undefined): string | undefined => (l && 'id' in l ? l.id : undefined);
-const rateWin = (ctx: PageContext) => `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
+/** The window of a rate a peak is taken of, and of "now"'s: an hour chart's. */
+const RATE = '120s';
+const rateWin = (ctx: PageContext) =>
+  `${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s`;
 
-/** Every number the page shows, each read once. */
-export interface RedisData {
+/** The chart's lines. */
+export interface RedisLines {
   used: Point[];
   max: Point[];
   hit: Point[];
@@ -109,6 +113,14 @@ export interface RedisData {
   connected: Point[];
   blocked: Point[];
   prefixSeries: QuerySeries[];
+}
+
+/** Every number the page shows, each read once. */
+export interface RedisData extends RedisLines {
+  /** When the evictions going on now began; null when none, or over six hours ago. */
+  evictingSince: number | null;
+  /** When the memory went over 90 % of its maximum, the same way. */
+  fullSince: number | null;
   prefixes: Awaited<ReturnType<typeof deep.prefixStats>>['rows'];
   stats: Awaited<ReturnType<typeof deep.commandStats>>;
   groups: deep.GroupStat[];
@@ -133,21 +145,51 @@ export interface RedisData {
   now: number;
 }
 
+/**
+ * The chart's lines over the page's window. Memory, evictions and clients keep each step's peak:
+ * at 6 hours a step is 10 minutes, and evictions that lasted 5 fell between two points.
+ */
+export async function redisLines(ctx: PageContext): Promise<RedisLines> {
+  const s = one(ctx.row.id);
+  const w = rateWin(ctx);
+  const [used, max, hit, evicted, commands, connected, blocked, prefixSeries] = await Promise.all([
+    peaks(ctx, `max(watchlog_redis_memory_used_bytes{${s}})`),
+    range(ctx, `max(watchlog_redis_memory_max_bytes{${s}} > 0)`),
+    range(
+      ctx,
+      `sum(rate(watchlog_redis_keyspace_hits_total{${s}}[${w}])) / (sum(rate(watchlog_redis_keyspace_hits_total{${s}}[${w}])) + sum(rate(watchlog_redis_keyspace_misses_total{${s}}[${w}])) > 0)`,
+    ),
+    peaks(ctx, `sum(rate(watchlog_redis_evicted_keys_total{${s}}[${RATE}]))`),
+    range(ctx, `sum by (command) (rate(watchlog_redis_command_calls_total{${s}}[${w}]))`),
+    peaks(ctx, `max(watchlog_redis_connected_clients{${s}})`),
+    peaks(ctx, `sum(watchlog_redis_blocked_clients{${s}})`),
+    peaks(
+      ctx,
+      `sum by (prefix) (max by (prefix, member) (watchlog_redis_prefix_memory_bytes{${s}}))`,
+    ),
+  ]);
+  return {
+    used: pointsOf(used[0]),
+    max: pointsOf(max[0]),
+    hit: pointsOf(hit[0]),
+    evicted: pointsOf(evicted[0]),
+    commands,
+    connected: pointsOf(connected[0]),
+    blocked: pointsOf(blocked[0]),
+    prefixSeries,
+  };
+}
+
 export async function redisData(
   ctx: PageContext,
   reasonsOf: (ctx: PageContext) => Promise<Reason[]>,
 ): Promise<RedisData> {
   const s = one(ctx.row.id);
-  const w = rateWin(ctx);
+  const past = history(ctx);
   const [
-    used,
-    max,
-    hit,
-    evicted,
-    commands,
-    connected,
-    blocked,
-    prefixSeries,
+    lines,
+    evictions,
+    fullness,
     prefixes,
     stats,
     groups,
@@ -170,19 +212,11 @@ export async function redisData(
     rss,
     reasons,
   ] = await Promise.all([
-    range(ctx, `max(watchlog_redis_memory_used_bytes{${s}})`),
-    range(ctx, `max(watchlog_redis_memory_max_bytes{${s}} > 0)`),
+    redisLines(ctx),
+    range(past, `sum(rate(watchlog_redis_evicted_keys_total{${s}}[${RATE}]))`),
     range(
-      ctx,
-      `sum(rate(watchlog_redis_keyspace_hits_total{${s}}[${w}])) / (sum(rate(watchlog_redis_keyspace_hits_total{${s}}[${w}])) + sum(rate(watchlog_redis_keyspace_misses_total{${s}}[${w}])) > 0)`,
-    ),
-    range(ctx, `sum(rate(watchlog_redis_evicted_keys_total{${s}}[${w}]))`),
-    range(ctx, `sum by (command) (rate(watchlog_redis_command_calls_total{${s}}[${w}]))`),
-    range(ctx, `max(watchlog_redis_connected_clients{${s}})`),
-    range(ctx, `sum(watchlog_redis_blocked_clients{${s}})`),
-    range(
-      ctx,
-      `sum by (prefix) (max by (prefix, member) (watchlog_redis_prefix_memory_bytes{${s}}))`,
+      past,
+      `max(watchlog_redis_memory_used_bytes{${s}}) / max(watchlog_redis_memory_max_bytes{${s}} > 0) >bool 0.9`,
     ),
     deep.prefixStats(ctx),
     deep.commandStats(ctx),
@@ -208,14 +242,9 @@ export async function redisData(
   ]);
   const ex = deep.extraOf(ctx);
   return {
-    used: pointsOf(used[0]),
-    max: pointsOf(max[0]),
-    hit: pointsOf(hit[0]),
-    evicted: pointsOf(evicted[0]),
-    commands,
-    connected: pointsOf(connected[0]),
-    blocked: pointsOf(blocked[0]),
-    prefixSeries,
+    ...lines,
+    evictingSince: evictionStart(pointsOf(evictions[0])),
+    fullSince: evictionStart(pointsOf(fullness[0])),
     prefixes: prefixes.rows,
     stats,
     groups,
@@ -325,7 +354,7 @@ type Cause = CausesPanel['items'][number];
 export function causesOf(d: RedisData): Cause[] {
   const n = nowOf(d);
   const out: Cause[] = [];
-  const evStart = evictionStart(d.evicted);
+  const evStart = d.evictingSince;
   const big = d.prefixes.find((x) => x.prefix !== 'other');
   const grew = big && big.share2h !== null ? big.share - big.share2h : null;
   const full = n.evMin > 0 || (n.ratio !== null && n.ratio > 0.9);
@@ -478,6 +507,17 @@ export function topSender(clients: ClientRow[]): { c: ClientRow; share: number }
   return { c: top, share: (top.sends ?? 0) / total };
 }
 
+/**
+ * The change the memory filled after: the sender's last one before the evictions began, else
+ * (none yet) before the memory was nearly full. The same release rolled out twice is two
+ * markers, and the older one explained nothing (1.26.3).
+ */
+export const changeOf = (d: RedisData, markers: Marker[]): Marker | undefined =>
+  lastBefore(
+    redChanges(markers).filter((m) => m.kind === 'event'),
+    d.evictingSince ?? (nowOf(d).evMin > 0 ? null : d.fullSince),
+  );
+
 export function heroOf(d: RedisData, causes: Cause[], markers: ChartPanel['markers']): HeroPanel {
   const n = nowOf(d);
   const numbers: HeroPanel['numbers'] = [
@@ -569,7 +609,7 @@ export function heroOf(d: RedisData, causes: Cause[], markers: ChartPanel['marke
       const top = topSender(d.clients);
       if (top) {
         const name = shortName(top.c);
-        const ev = markers.find((m) => m.kind === 'event' && m.severity === 'critical');
+        const ev = changeOf(d, markers);
         cause.push(
           ev
             ? {
@@ -1012,21 +1052,26 @@ export async function redisOnePage(
   input: PageContext,
   reasonsOf: (ctx: PageContext) => Promise<Reason[]>,
 ): Promise<Panel[]> {
-  const ctx = aligned(zoomed(input));
-  const d = await redisData(ctx, reasonsOf);
-  if (!d.used.length && !d.commands.length) return [];
+  const { ctx, now, d } = await readPage(input, (c) => redisData(c, reasonsOf), aligned);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  // A long chart has lines of its own, with each step's peak.
+  const lines = d === now && !showsNow(input) ? await redisLines(ctx) : d;
+  if (!lines.used.length && !lines.commands.length) return [];
   const causes = causesOf(d);
-  const sender = topSender(d.clients);
-  const markers: ChartPanel['markers'] = [
-    ...(await changeMarkers(
-      ctx,
-      d.clients.filter((c) => c.link?.kind === 'workload').map((c) => ({ id: idOf(c.link)! })),
-      P,
-      sender && causes[0] && ['prefix', 'full'].includes(causes[0].id) ? [sender.c.name] : [],
-    )),
-  ];
-  const evStart = evictionStart(d.evicted);
-  if (evStart)
+  const nowCauses = d === now ? causes : causesOf(now);
+  const sender = topSender(now.clients);
+  const all = await changeMarkers(
+    ctx,
+    [...d.clients, ...now.clients]
+      .filter((c) => c.link?.kind === 'workload')
+      .map((c) => ({ id: idOf(c.link)! })),
+    P,
+    sender && nowCauses[0] && ['prefix', 'full'].includes(nowCauses[0].id) ? [sender.c.name] : [],
+    input.now,
+  );
+  const markers = chartMarkers(all, w, changeOf(now, all));
+  const evStart = d.evictingSince ?? evictionStart(lines.evicted);
+  if (evStart && evStart >= w.start)
     markers.push({
       at: evStart,
       kind: 'event',
@@ -1035,8 +1080,8 @@ export async function redisOnePage(
     });
   markers.sort((a, b) => a.at - b.at);
   return [
-    heroOf(d, causes, markers),
-    chartOf(d, markers),
+    heroOf(now, nowCauses, all),
+    chartOf({ ...d, ...lines }, markers),
     flowOf(d),
     rowsOf(d, causes),
     causesPanel(causes),

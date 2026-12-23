@@ -12,7 +12,7 @@ import { duration } from './mysql.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
 import { lostAtOf } from './queue-clients.js';
 import { endedClients, endedOf, rankEnded, type Ended } from './rabbitmq.js';
-import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf } from './query.js';
+import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf, peaks } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
 
@@ -127,7 +127,7 @@ async function overview(ctx: PageContext): Promise<Panel[]> {
       instant(ctx, `count(max by (group) (watchlog_kafka_group_members{${s}}) == 0)`),
       instant(ctx, `topk(1, sum by (group) (watchlog_kafka_group_lag{${s}}))`),
       range(ctx, `topk(8, sum by (topic) (rate(watchlog_kafka_topic_end_offset{${s}}[${RATE}])))`),
-      range(ctx, `topk(8, sum by (group) (watchlog_kafka_group_lag{${s}}))`),
+      peaks(ctx, `topk(8, sum by (group) (watchlog_kafka_group_lag{${s}}))`),
     ]);
   const [lagsNow, rates] = await Promise.all([
     instant(ctx, `sum by (group, topic) (watchlog_kafka_group_lag{${s}})`),
@@ -334,7 +334,7 @@ async function topics(ctx: PageContext): Promise<Panel[]> {
 async function consumerGroups(ctx: PageContext): Promise<Panel[]> {
   const s = one(ctx.row.id);
   const [lag, consumed, owners] = await Promise.all([
-    range(ctx, `topk(10, sum by (group, topic) (watchlog_kafka_group_lag{${s}}))`),
+    peaks(ctx, `topk(10, sum by (group, topic) (watchlog_kafka_group_lag{${s}}))`),
     range(
       ctx,
       `topk(10, sum by (group) (rate(watchlog_kafka_group_committed_offset{${s}}[${RATE}])))`,

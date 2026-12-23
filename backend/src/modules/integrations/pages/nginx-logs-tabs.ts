@@ -2,7 +2,7 @@
 // Nginx from its logs (1.5, ADR-251): the Errors, Latency, Clients, Cache, Connections and
 // workers, TLS and Connection tabs. Shared helpers are in nginx-logs.ts.
 import { sql } from 'kysely';
-import { instant, pointsOf, range, valueOf } from './query.js';
+import { instant, pointsOf, range, valueOf, peaks } from './query.js';
 import {
   byLabel,
   hasRequests,
@@ -130,11 +130,11 @@ export async function errorsTab(ctx: PageContext): Promise<Panel[]> {
     .sort((a, b) => b.rps * (b.r499 ?? 0) - a.rps * (a.r499 ?? 0))[0];
   const [r499Series, p95Series] = top499
     ? await Promise.all([
-        range(
+        peaks(
           ctx,
           `sum(rate(watchlog_nginx_pattern_requests_total{${L},site=${q(top499.site)},pattern=${q(top499.pattern)},class="499"}[${RATE}]))`,
         ),
-        range(
+        peaks(
           ctx,
           `max(watchlog_nginx_pattern_seconds{${L},site=${q(top499.site)},pattern=${q(top499.pattern)},quantile="0.95"})`,
         ),
@@ -360,9 +360,9 @@ export async function latencyTab(ctx: PageContext): Promise<Panel[]> {
   const B = `watchlog_nginx_request_seconds_bucket{${L}}`;
   const [buckets, p50, p95, p99, phases, ups, pats] = await Promise.all([
     instant(ctx, `sum by (le) (increase(${B}[${ctx.range}s]))`),
-    range(ctx, quantileExpr(0.5, B)),
-    range(ctx, quantileExpr(0.95, B)),
-    range(ctx, quantileExpr(0.99, B)),
+    peaks(ctx, quantileExpr(0.5, B)),
+    peaks(ctx, quantileExpr(0.95, B)),
+    peaks(ctx, quantileExpr(0.99, B)),
     range(
       ctx,
       `sum by (phase) (rate(watchlog_nginx_upstream_phase_seconds_sum{${O}}[${RATE}])) / (sum by (phase) (rate(watchlog_nginx_upstream_phase_seconds_count{${O}}[${RATE}])) > 0)`,
@@ -993,7 +993,7 @@ export async function tlsTab(ctx: PageContext): Promise<Panel[]> {
       ctx,
       `min by (site, subject) (last_over_time(watchlog_nginx_certificate_expiry_seconds{${O}}[1h]))`,
     ),
-    range(ctx, `sum(rate(watchlog_nginx_errors_total{${O},cause="ssl_handshake"}[${RATE}])) * 60`),
+    peaks(ctx, `sum(rate(watchlog_nginx_errors_total{${O},cause="ssl_handshake"}[${RATE}])) * 60`),
     instant(ctx, `max(last_over_time(watchlog_nginx_format_has{${O},var="ssl_protocol"}[1h]))`),
   ]);
   const total = protos.reduce((s, r) => s + (r.points[0]?.[1] ?? 0), 0);

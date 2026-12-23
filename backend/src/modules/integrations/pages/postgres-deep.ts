@@ -36,7 +36,7 @@ import {
   pgBackendMax,
 } from './db-deep.js';
 import { ago, bytes } from './owners.js';
-import { instant, one, pointsOf, range, valueOf } from './query.js';
+import { instant, one, pointsOf, range, valueOf, peaks } from './query.js';
 import type { ChecksPanel, FlowPanel, Link, PageContext, Panel, Severity, Text } from './types.js';
 
 const E = PG;
@@ -143,9 +143,9 @@ export async function overview(
     instant(ctx, `max(watchlog_postgres_setting{${s}, name="autovacuum"})`),
     range(ctx, `sum(rate(watchlog_postgres_xact_commit_total{${s}}[${RATE}]))`),
     range(ctx, `sum(rate(watchlog_postgres_xact_rollback_total{${s}}[${RATE}]))`),
-    range(ctx, `sum(watchlog_postgres_blocked_sessions{${s}})`),
+    peaks(ctx, `sum(watchlog_postgres_blocked_sessions{${s}})`),
     range(ctx, `sum(watchlog_postgres_active_sessions{${s}})`),
-    range(ctx, `sum(watchlog_postgres_backends{${s}, db="", state=~"idle in transaction.*"})`),
+    peaks(ctx, `sum(watchlog_postgres_backends{${s}, db="", state=~"idle in transaction.*"})`),
     ownersOf(ctx),
     statementStats(ctx, E),
     sentBy(ctx, E),

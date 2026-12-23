@@ -180,7 +180,7 @@ export const explainAlertTool = defineTool({
   title: 'Explain an alert',
   description: describe(
     "Everything WatchLog knows about one alert, to explain why it fired: the alert and its rule, its ranked probable causes with their evidence, the current state of the object it is about (a pod and its containers, a workload, a node, or a Docker container or Compose service), that object's events, and the changes (rollouts, image changes, scaling, re-created containers) in the hour before it started.",
-    `Pass \`alertId\` from get_problems or list_alerts. Returns alert (state, severity, rule, object labels, detail, times), occurrences (how often it fired before), causes (state, headline, causes, checks, flowsOff: the same as explain_problem; null when they could not be worked out), state, up to ${MAX_CHANGES} changes and up to ${MAX_EVENTS} events, newest first.`,
+    `Pass \`alertId\` from get_problems or list_alerts. Returns alert (state, severity, rule, object labels, detail, times), occurrences (how often it fired before), causes (state, headline, causes, checks, flowsOff: the same as explain_problem; null when they could not be worked out), state, up to ${MAX_CHANGES} changes (those before the alert started first, the last one before it on top; later ones have afterStart) and up to ${MAX_EVENTS} events, newest first.`,
     `${CAUSES_READING} Check a cause against the termination reasons, exit codes, events and changes returned beside it.`,
     'Example question: "Why did the OOM alert on the cart pod fire?"',
   ),
@@ -224,10 +224,14 @@ export const explainAlertTool = defineTool({
       // The probable cause is one more part: without it, the facts still come.
       readCauses(api, cluster.id, `alert:${a.id}`).catch(() => null as ApiCauses | null),
     ]);
+    // The last change before the alert began is the one that may explain it: it comes first,
+    // and a change after the beginning (a fix, the next try) says so and never leads.
+    const began = Date.parse(a.startedAt);
+    const later = (m: ApiMarker) => Date.parse(m.ts) > began;
     const changes = [...markers]
-      .sort((x, y) => Date.parse(y.ts) - Date.parse(x.ts))
+      .sort((x, y) => Number(later(x)) - Number(later(y)) || Date.parse(y.ts) - Date.parse(x.ts))
       .slice(0, MAX_CHANGES)
-      .map(changeField);
+      .map((m) => ({ ...changeField(m), ...(later(m) ? { afterStart: true } : {}) }));
     return {
       body: {
         cluster: clusterField(cluster),

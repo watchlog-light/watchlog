@@ -9,7 +9,7 @@ import type { QuerySeries } from '../../../lib/victoria.js';
 import { clientOf, memoryLimit, ownersOf, processOf, rateWindow } from './db-deep.js';
 import { duration } from './mysql.js';
 import { ago, bytes, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, valueOf } from './query.js';
+import { instant, one, pointsOf, range, valueOf, peaks } from './query.js';
 import { aligned } from './rabbitmq-tabs.js';
 import type {
   ChecksPanel,
@@ -1130,10 +1130,10 @@ export async function clientsTab(input: PageContext): Promise<Panel[]> {
   const ctx = aligned(input);
   const s = one(ctx.row.id);
   const [connected, blocked, received, rejected, now, maxc, owners] = await Promise.all([
-    range(ctx, `max(watchlog_redis_connected_clients{${s}})`),
-    range(ctx, `sum(watchlog_redis_blocked_clients{${s}})`),
+    peaks(ctx, `max(watchlog_redis_connected_clients{${s}})`),
+    peaks(ctx, `sum(watchlog_redis_blocked_clients{${s}})`),
     range(ctx, `sum(rate(watchlog_redis_connections_received_total{${s}}[${RATE}]))`),
-    range(ctx, `sum(rate(watchlog_redis_rejected_connections_total{${s}}[${RATE}]))`),
+    peaks(ctx, `sum(rate(watchlog_redis_rejected_connections_total{${s}}[${RATE}]))`),
     instant(ctx, `max(watchlog_redis_connected_clients{${s}})`),
     instant(ctx, `max(watchlog_redis_maxclients{${s}})`),
     ownersOf(ctx),
@@ -1283,7 +1283,7 @@ export async function streamsTab(input: PageContext): Promise<Panel[]> {
   const [groups, lengths, lag] = await Promise.all([
     groupStats(ctx),
     range(ctx, `max by (stream) (watchlog_redis_stream_length{${s}})`),
-    range(ctx, `max by (stream, group) (watchlog_redis_stream_group_lag{${s}})`),
+    peaks(ctx, `max by (stream, group) (watchlog_redis_stream_group_lag{${s}})`),
   ]);
   const ex = extraOf(ctx);
   const consumers = [...(ex.stream_consumers ?? [])].sort((a, b) => b.idle - a.idle);
@@ -1540,7 +1540,7 @@ export async function replicationTab(input: PageContext): Promise<Panel[]> {
       instant(ctx, `min(watchlog_redis_master_link_up{${s}})`),
       instant(ctx, `max(watchlog_redis_master_link_down_seconds{${s}})`),
       instant(ctx, `sum(watchlog_redis_replica_online{${s}})`),
-      range(ctx, `max by (replica) (watchlog_redis_replica_offset_lag_bytes{${s}})`),
+      peaks(ctx, `max by (replica) (watchlog_redis_replica_offset_lag_bytes{${s}})`),
       instant(ctx, `max(watchlog_redis_repl_backlog_bytes{${s}})`),
       instant(ctx, `max(rate(watchlog_redis_replication_offset{${s}}[5m]))`),
       range(ctx, `max by (member) (watchlog_redis_is_primary{${s}})`),
@@ -1806,8 +1806,8 @@ export async function commandPage(input: PageContext): Promise<Panel[]> {
       ctx,
       `sum(rate(watchlog_redis_command_usec_total{${sel}}[${RATE}])) / sum(rate(watchlog_redis_command_calls_total{${sel}}[${RATE}])) / 1e6`,
     ),
-    range(ctx, `max by (quantile) (watchlog_redis_command_latency_seconds{${sel}})`),
-    range(ctx, `sum(rate(watchlog_redis_command_failed_total{${sel}}[${RATE}]))`),
+    peaks(ctx, `max by (quantile) (watchlog_redis_command_latency_seconds{${sel}})`),
+    peaks(ctx, `sum(rate(watchlog_redis_command_failed_total{${sel}}[${RATE}]))`),
     ownersOf(ctx),
   ]);
   const ex = extraOf(ctx);
@@ -1871,7 +1871,7 @@ export async function groupPage(input: PageContext): Promise<Panel[]> {
   const sel = `${one(ctx.row.id)}, stream="${escapeLabelValue(stream ?? '')}", group="${escapeLabelValue(group ?? '')}"`;
   const [groups, lag, pending, length] = await Promise.all([
     groupStats(ctx),
-    range(ctx, `max(watchlog_redis_stream_group_lag{${sel}})`),
+    peaks(ctx, `max(watchlog_redis_stream_group_lag{${sel}})`),
     range(ctx, `max(watchlog_redis_stream_group_pending{${sel}})`),
     range(
       ctx,

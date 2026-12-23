@@ -40,6 +40,9 @@ import {
   sameFacts,
   statementText,
   clientMarkers,
+  foldRepeats,
+  leakStart,
+  type Change,
   duration,
   flowPanel,
   heroPanel,
@@ -58,9 +61,9 @@ import {
 import * as deep from './postgres-deep.js';
 import type { Owner } from './owners.js';
 import { bytes } from './owners.js';
-import { zoomed } from './one-page.js';
+import { history, rightNow, zoomed } from './one-page.js';
 import { appAlerts } from './last-problem.js';
-import { instant, one, pointsOf, range, valueOf, windowOf } from './query.js';
+import { instant, one, peakStack, pointsOf, range, valueOf, windowOf } from './query.js';
 import type {
   CausePanel,
   ChartPanel,
@@ -150,6 +153,8 @@ export const waitWindow = (ctx: PageContext) =>
 /** Everything the page and its drawers read, once. */
 export interface PgData {
   now: number;
+  /** When the connection leak going on now began, when there is one and it is known. */
+  leakSince?: number | null;
   /** The server's major version (0 when unknown): who runs a query needs 14. */
   major: number;
   reasons: Reason[];
@@ -357,8 +362,21 @@ export async function pgData(ctx: PageContext): Promise<PgData> {
   const byText = waiting?.blocked_query
     ? catalogTables(String(waiting.blocked_query), catalog)[0]
     : undefined;
+  // When a leak going on now began, from the connections of the last six hours.
+  const leak = reasons.find((r) => r.code === 'connection_leak');
+  const leakSince = leak
+    ? leakStart(
+        pointsOf(
+          (
+            await range(history(ctx), `sum(watchlog_postgres_backends{${one(ctx.row.id)}, db=""})`)
+          )[0],
+        ),
+        Number(leak.facts.n ?? 0),
+      )
+    : null;
   return {
     now,
+    leakSince,
     major: Number((ctx.row.version ?? '').split('.')[0]) || 0,
     reasons,
     owners,
@@ -540,7 +558,34 @@ const afterOf = (m: Marker | undefined): Text[] =>
           },
         ];
 
+/** The change the hero's finding began after: before the lock's transaction, or the leak. */
+export function pgChange(d: PgData, markers: Marker[]): Marker | undefined {
+  const bad = d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning');
+  const lock = lockStory(d);
+  if (
+    lock &&
+    bad.some(
+      (r) =>
+        r.code === 'lock_waits' || (r.code === 'long_transaction' && Number(r.facts.blocks) > 0),
+    )
+  ) {
+    // Before the transaction began (else before it went idle).
+    const began = lock.txn
+      ? d.now - lock.txn.age
+      : lock.root.xact
+        ? d.now - lock.root.xact
+        : d.now - lock.longest;
+    return changeBefore(markers, Math.min(began, d.now), lock.holder.name);
+  }
+  const leak = bad.find((r) => r.code === 'connection_leak');
+  if (!leak) return undefined;
+  // Every one of the leaked connections has been idle this long; the first opened before.
+  const idle = d.now - Number(leak.facts.idleFor ?? 0);
+  return changeBefore(markers, Math.min(d.leakSince ?? idle, idle), String(leak.facts.who ?? ''));
+}
+
 export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
+  const change = pgChange(d, markers);
   const n = numbers(d);
   const bad = worst(d.reasons.filter((r) => r.severity === 'critical' || r.severity === 'warning'));
   const lock = lockStory(d);
@@ -563,13 +608,6 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
       key: `${P}.hero.lockWaiting`,
       values: { n: lock.waiting, longest: duration(lock.longest) },
     });
-    // The change before the transaction began (else before it went idle).
-    const began = lock.txn
-      ? d.now - lock.txn.age
-      : lock.root.xact
-        ? d.now - lock.root.xact
-        : (idleSince ?? d.now);
-    const change = changeBefore(markers, Math.min(began, d.now), lock.holder.name);
     cause.push(...afterOf(change));
     return heroPanel({
       e: E,
@@ -604,13 +642,7 @@ export function pgHero(d: PgData, markers: Marker[]): HeroPanel {
                 pct: leak.facts.pct ?? null,
               },
             },
-            ...afterOf(
-              changeBefore(
-                markers,
-                d.now - Number(leak.facts.idleFor ?? 0),
-                String(leak.facts.who ?? ''),
-              ),
-            ),
+            ...afterOf(change),
           ]
         : [
             {
@@ -723,17 +755,27 @@ const short = (name: string) => {
 
 async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
   const s = one(ctx.row.id);
-  const w = `${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s`;
-  const [waits, commits, rollbacks, rows, states, max] = await Promise.all([
-    range(ctx, `sum by (wait) (avg_over_time(watchlog_postgres_active_sessions{${s}}[${w}]))`),
-    range(ctx, `sum(rate(watchlog_postgres_xact_commit_total{${s}}[${RATE}]))`),
-    range(ctx, `sum(rate(watchlog_postgres_xact_rollback_total{${s}}[${RATE}]))`),
+  const [waits, tx, rows, states, max] = await Promise.all([
+    // Each step's worst moment: sessions waiting on a lock first, else the most active.
+    peakStack(
+      ctx,
+      `sum by (wait) (avg_over_time(watchlog_postgres_active_sessions{${s}}[2m]))`,
+      (at) => at({ wait: 'lock' }),
+    ),
+    peakStack(
+      ctx,
+      [
+        `label_replace(sum(rate(watchlog_postgres_xact_commit_total{${s}}[${RATE}])), "part", "commits", "", "")`,
+        `label_replace(sum(rate(watchlog_postgres_xact_rollback_total{${s}}[${RATE}])), "part", "rollbacks", "", "")`,
+      ],
+      (at) => at({ part: 'rollbacks' }),
+    ),
     Promise.all(
       (['fetched', 'inserted', 'updated', 'deleted'] as const).map((o) =>
         range(ctx, `sum(rate(watchlog_postgres_tup_${o}_total{${s}}[${RATE}]))`),
       ),
     ),
-    range(
+    peakStack(
       ctx,
       `sum by (state) (label_replace(watchlog_postgres_backends{${s}, db=""}, "state", "idle_tx", "state", "idle in transaction.*"))`,
     ),
@@ -747,7 +789,7 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
     title: `${C}.title`,
     kind: 'chart',
     span: 2,
-    state: waits.length || commits.length ? 'ok' : 'empty',
+    state: waits.length || tx.length ? 'ok' : 'empty',
     views: [
       {
         id: 'busy',
@@ -804,7 +846,7 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
             id: 'commits',
             nameKey: `${C}.commits`,
             tone: 'green',
-            points: pointsOf(commits[0]),
+            points: by(tx, 'part', 'commits'),
             stacked: true,
             gradient: true,
           },
@@ -812,7 +854,7 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
             id: 'rollbacks',
             nameKey: `${C}.rollbacks`,
             tone: 'red',
-            points: pointsOf(rollbacks[0]),
+            points: by(tx, 'part', 'rollbacks'),
             stacked: true,
           },
         ],
@@ -865,9 +907,9 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
 }
 
 /** Rollouts and events of the clients; the moment the lock was taken. */
-async function markersOf(ctx: PageContext, d: PgData): Promise<Marker[]> {
+async function changesOf(ctx: PageContext, d: PgData, at = ctx.now): Promise<Change[]> {
   const f = flagged(d);
-  const out = await clientMarkers(
+  return clientMarkers(
     ctx,
     E,
     d.owners,
@@ -878,9 +920,14 @@ async function markersOf(ctx: PageContext, d: PgData): Promise<Marker[]> {
       ),
     ],
     new Set([...f.clients].filter(([, v]) => v.severity !== 'info').map(([k]) => k)),
+    at,
   );
+}
+
+function pillsOf(ctx: PageContext, d: PgData, changes: Change[]): Marker[] {
   const lock = lockStory(d);
-  const w = windowOf(ctx.range, ctx.now);
+  const w = windowOf(ctx.range, ctx.now, ctx.step);
+  const out = foldRepeats(E, changes, w, pgChange(d, changes));
   const taken = lock?.txn ? d.now - lock.txn.age : lock?.root.xact ? d.now - lock.root.xact : null;
   if (lock && taken && taken >= w.start)
     out.push({
@@ -1229,14 +1276,22 @@ export function pgFlow(d: PgData) {
 /** The page's sections (the hidden tab `page`). */
 export async function postgresOnePage(input: PageContext): Promise<Panel[]> {
   const ctx = zoomed(input);
-  const d = await pgData(ctx);
+  // A period dragged on the chart is the sections'; "Right now" stays now.
+  const at = ctx === input ? null : rightNow(input);
+  const [d, past] = await Promise.all([pgData(ctx), at ? pgData(at) : null]);
+  const now = past ?? d;
   if (d.c === null && !d.stats.size && !d.waits.total) return [];
   const ids = [...new Set([...d.stats.keys(), ...d.facts.keys()])].filter((x) => x !== 'other');
   const order = worstFirst(E, ids, d.stats, d.facts, d.scans, d.locked).slice(0, 5);
-  const [markers, sparks] = await Promise.all([markersOf(ctx, d), statementSparks(ctx, E, order)]);
+  const [changes, nowChanges, sparks] = await Promise.all([
+    changesOf(ctx, d, input.now),
+    at ? changesOf(at, now) : null,
+    statementSparks(ctx, E, order),
+  ]);
+  const markers = pillsOf(ctx, d, changes);
   const [chart, cards] = await Promise.all([chartOf(ctx, markers), cardsOf(ctx, d)]);
   return [
-    pgHero(d, markers),
+    pgHero(now, nowChanges ?? changes),
     chart,
     pgFlow(d),
     rowsPanel(E, order, d.stats, d.facts, d.scans, d.locked, sparks, ids.length),
@@ -1416,7 +1471,7 @@ export async function clientDrawer(input: PageContext): Promise<Panel[]> {
     sentBy(ctx, E),
     range(
       ctx,
-      `sum by (wait) (avg_over_time(watchlog_postgres_client_active_sessions{${one(ctx.row.id)}, addr=~"${anyOf(addrs)}"}[${Math.max(120, 2 * windowOf(ctx.range, ctx.now).step)}s]))`,
+      `sum by (wait) (avg_over_time(watchlog_postgres_client_active_sessions{${one(ctx.row.id)}, addr=~"${anyOf(addrs)}"}[${Math.max(120, 2 * windowOf(ctx.range, ctx.now, ctx.step).step)}s]))`,
     ),
   ]);
   const txns = d.txns.filter((t) => clientOf(d.owners, t.addr, t.app).name === name);

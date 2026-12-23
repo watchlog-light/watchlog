@@ -18,7 +18,7 @@ import { focusObject } from '../resolve.js';
 import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { runFrom } from '../walk.js';
-import { changeStep, iso, ROLLOUT_PODS_MS, SAME_MS, versionChanges } from './common.js';
+import { changeStep, iso, ROLLOUT_PODS_MS, versionChanges } from './common.js';
 
 /** At least this many NXDOMAIN answers a minute (one failed lookup is no pattern). */
 export const NXDOMAIN_MIN_PER_MINUTE = 2;
@@ -54,10 +54,8 @@ export const dnsNxdomain: Rule = {
     const since = nxdomainSince(ev);
     // A version change of the subject shortly before the failures began.
     const change = since
-      ? versionChanges(ev).find(
-          (m) =>
-            Date.parse(m.ts) <= Date.parse(since) + SAME_MS &&
-            Date.parse(m.ts) >= Date.parse(since) - ROLLOUT_PODS_MS,
+      ? versionChanges(ev, since).find(
+          (m) => Date.parse(m.ts) >= Date.parse(since) - ROLLOUT_PODS_MS,
         )
       : undefined;
     const name = shortName(ev);

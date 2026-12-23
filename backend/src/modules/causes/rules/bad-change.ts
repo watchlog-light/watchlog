@@ -34,7 +34,6 @@ import {
   recentTermination,
   ROLLOUT_PODS_MS,
   ROLLOUT_SLACK_MS,
-  SAME_MS,
   terminations,
   versionChanges,
 } from './common.js';
@@ -156,11 +155,8 @@ export function slowAfterChange(ev: Evidence): Match | null {
   const start = h ? (t.code === 'slow' ? h.slowSince : h.troubleSince) : null;
   // The trouble began before the hour (or isn't current in the series): no change explains it.
   if (h && !start) return null;
-  const marker = versionChanges(ev).find(
-    (m) =>
-      !start ||
-      (Date.parse(m.ts) <= Date.parse(start) + SAME_MS &&
-        Date.parse(m.ts) >= Date.parse(start) - ROLLOUT_PODS_MS),
+  const marker = versionChanges(ev, start).find(
+    (m) => !start || Date.parse(m.ts) >= Date.parse(start) - ROLLOUT_PODS_MS,
   );
   const object = focusObject(ev.focus, ev.platform);
   if (!marker || !object) return null;

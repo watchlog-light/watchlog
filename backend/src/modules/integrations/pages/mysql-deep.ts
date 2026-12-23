@@ -34,7 +34,7 @@ import {
   WAITS,
 } from './db-deep.js';
 import { ago, bytes, type Owner } from './owners.js';
-import { instant, one, pointsOf, range, valueOf } from './query.js';
+import { instant, one, pointsOf, range, valueOf, peaks } from './query.js';
 import type { ChecksPanel, FlowPanel, Link, PageContext, Panel, Severity, Text } from './types.js';
 
 const E = MY;
@@ -219,8 +219,8 @@ export async function overview(
     instant(ctx, `max(1 - watchlog_mysql_replica_running{${s}})`),
     instant(ctx, `max(watchlog_mysql_setting{${s}, name="performance_schema"})`),
     instant(ctx, `topk(1, max by (db, table) (watchlog_mysql_table_size_bytes_estimate{${s}}))`),
-    range(ctx, `sum(watchlog_mysql_threads_connected{${s}})`),
-    range(ctx, `sum(watchlog_mysql_threads_running{${s}})`),
+    peaks(ctx, `sum(watchlog_mysql_threads_connected{${s}})`),
+    peaks(ctx, `sum(watchlog_mysql_threads_running{${s}})`),
     range(ctx, `max(watchlog_mysql_setting{${s}, name="max_connections"})`),
     range(
       ctx,
