@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Metric default rules (ADR-072): a query catalog expression as an instant query,
 // isolated by extra_label=cluster_id, compared with the rule's thresholds.
+import { counted } from '@watchlog/cause-words';
 import { buildQuery, type MetricKey, type QueryScope } from '../query/catalog.js';
 import type { Condition, DefaultRule } from './defaults.js';
 import type { ClusterKind, EvalContext, RuleEvaluator } from './engine.js';
@@ -358,7 +359,7 @@ export const METRIC_RULES: DefaultRule[] = [
               labels: { node: l.host, container: l.container },
             }
           : null,
-      summary: (v) => `${Math.round(v)} restarts in 10 min`,
+      summary: (v) => `${counted(Math.round(v), 'restart')} in 10 min`,
     }),
   },
   // Servers (ADR-208): systemd services and process groups, per server.
@@ -391,7 +392,8 @@ export const METRIC_RULES: DefaultRule[] = [
     evaluator: metricRule({
       metric: { server: 'unit.crashes.increase' },
       scope: (l) => unitScope(l),
-      summary: (v) => `${Math.round(v)} crashes or restarts in 10 min`,
+      summary: (v) =>
+        `${counted(Math.round(v), 'crash or restart', 'crashes or restarts')} in 10 min`,
     }),
   },
   {
@@ -405,7 +407,7 @@ export const METRIC_RULES: DefaultRule[] = [
     evaluator: metricRule({
       metric: { server: 'process.exits.failed.increase' },
       scope: (l) => groupScope(l),
-      summary: (v) => `${Math.round(v)} failed exits in 10 min`,
+      summary: (v) => `${counted(Math.round(v), 'failed exit')} in 10 min`,
     }),
   },
   {
@@ -419,7 +421,7 @@ export const METRIC_RULES: DefaultRule[] = [
     evaluator: metricRule({
       metric: { server: 'unit.oom_kills.increase' },
       scope: (l) => unitScope(l),
-      summary: (v) => `${Math.round(v)} OOM kills in 10 min`,
+      summary: (v) => `${counted(Math.round(v), 'OOM kill')} in 10 min`,
     }),
   },
   {
@@ -433,7 +435,7 @@ export const METRIC_RULES: DefaultRule[] = [
     evaluator: metricRule({
       metric: { server: 'process.oom_kills.increase' },
       scope: (l) => groupScope(l),
-      summary: (v) => `${Math.round(v)} OOM kills in 10 min`,
+      summary: (v) => `${counted(Math.round(v), 'OOM kill')} in 10 min`,
     }),
   },
   {

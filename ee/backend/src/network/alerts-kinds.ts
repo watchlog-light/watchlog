@@ -210,7 +210,7 @@ export function kindRules(host: EeHost): EeAlertRule[] {
               labels: labels(d),
               details: {
                 title: `${d.name} has many weak clients`,
-                why: `${weak} of ${n} clients below ${WEAK_DBM} dBm`,
+                why: `${weak} of ${n} ${n === 1 ? 'client' : 'clients'} below ${WEAK_DBM} dBm`,
                 value: weak,
                 threshold: c.value,
               },

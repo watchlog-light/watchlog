@@ -4,6 +4,7 @@
 // rules, the likely cause, the service map, MCP, the install page's checks after 2 minutes,
 // the Free limits). Each carries its unsubscribe link and List-Unsubscribe; the beta notice
 // is a service notice without them. Pro's price comes from the plans config (ADR-215).
+import { counted } from '@watchlog/cause-words';
 import type { EmailSpec } from '../../lib/mail.js';
 import { day } from '../emails/format.js';
 import { PRO_PRICE } from '../entitlements/plans.js';
@@ -111,16 +112,16 @@ export function lifecycleEmail(kind: CardKind, c: LifecycleContext): EmailSpec {
       return {
         kind: 'billing',
         subject: `${c.orgName} is close to the Free node limit`,
-        preheader: `${c.nodes ?? 0} nodes are sending. Cloud Free includes ${c.nodeLimit ?? 5}.`,
+        preheader: `${c.nodes ?? 0} ${c.nodes === 1 ? 'node is' : 'nodes are'} sending. Cloud Free includes ${c.nodeLimit ?? 5}.`,
         header: c.orgName,
         title: `${c.orgName} is close to the Free node limit`,
         intro: [
-          `${c.orgName} has ${c.nodes ?? 0} nodes sending data. Cloud Free includes ${c.nodeLimit ?? 5}.`,
+          `${c.orgName} has ${counted(c.nodes ?? 0, 'node')} sending data. Cloud Free includes ${c.nodeLimit ?? 5}.`,
           'A node beyond the limit is refused and its data is not stored; the nodes already sending keep sending. Pro has no node limit.',
         ],
         facts: [
-          { label: 'Sending now', value: `${c.nodes ?? 0} nodes` },
-          { label: 'Free includes', value: `${c.nodeLimit ?? 5} nodes` },
+          { label: 'Sending now', value: counted(c.nodes ?? 0, 'node') },
+          { label: 'Free includes', value: counted(c.nodeLimit ?? 5, 'node') },
           { label: 'Pro', value: proPriceLine() },
         ],
         button: { label: 'See the plans', url: `${c.site}/settings?tab=billing` },

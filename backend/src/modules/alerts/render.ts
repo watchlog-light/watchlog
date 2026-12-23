@@ -2,6 +2,7 @@
 // Alert messages (ADR-081, ADR-095): what, why, where, since when and a link, readable
 // on a phone, with the same words as the web. One renderer builds the parts; each
 // channel lays them out.
+import { counted } from '@watchlog/cause-words';
 import { MAX_ITEMS, type MessageItem, type MessagePayload } from './outbox.js';
 import { alertText, egressMembers, membersLine } from './text.js';
 import { ANOMALY_RULE_KEY } from '../anomaly/exclusion.js';
@@ -84,7 +85,7 @@ export function everyWords(seconds: number): string {
   const min = Math.max(1, Math.round(seconds / 60));
   if (min % 60 !== 0) return `${min} minutes`;
   const h = min / 60;
-  return h === 1 ? '1 hour' : `${h} hours`;
+  return counted(h, 'hour');
 }
 
 /**
@@ -596,13 +597,10 @@ const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'U
 
 function days(ms: number): string {
   const d = Math.max(0, Math.floor(ms / 86_400_000));
-  if (d >= 1) return d === 1 ? '1 day' : `${d} days`;
+  if (d >= 1) return counted(d, 'day');
   const h = Math.max(1, Math.round(ms / 3_600_000));
-  return h === 1 ? '1 hour' : `${h} hours`;
+  return counted(h, 'hour');
 }
-
-const plural = (n: number, one: string, many: string) =>
-  (n === 1 ? one : many).replace('{n}', String(n));
 
 /** The weekly summary's words (quiet alerts): what is still open, what resolved, the links. */
 export function renderSummary(
@@ -616,10 +614,10 @@ export function renderSummary(
   const title =
     n === 0
       ? `No alerts are open in ${p.org.name}`
-      : `${plural(n, '1 alert is', '{n} alerts are')} still open in ${p.org.name}`;
+      : `${counted(n, 'alert is', 'alerts are')} still open in ${p.org.name}`;
   // "to" is the end of the week (exclusive): the last day shown is the day before.
   const lastDay = new Date(to - 1);
-  const intro = `${DAY_MONTH.format(new Date(p.from))} to ${DAY_MONTH.format(lastDay)}: ${plural(p.fired, '1 alert fired', '{n} alerts fired')}, ${p.resolved} resolved, ${plural(n, '1 is still open', '{n} are still open')}. You got ${plural(p.messagesSent, '1 message', '{n} messages')} about them.`;
+  const intro = `${DAY_MONTH.format(new Date(p.from))} to ${DAY_MONTH.format(lastDay)}: ${counted(p.fired, 'alert')} fired, ${p.resolved} resolved, ${counted(n, 'is', 'are')} still open. You got ${counted(p.messagesSent, 'message')} about them.`;
   const open = p.open.map((o): RenderedSummaryItem => {
     const page = base ? `${base}/alerts/${encodeURIComponent(o.alertId)}` : null;
     return {

@@ -9,6 +9,7 @@
 //     handshake; skipped when one of the org's clusters already reports that certificate.
 // A monitor whose checker isn't reporting (the prober cut off, its collector silent) is held:
 // its alert stays as it is, and none starts (ADR-094).
+import { counted } from '@watchlog/cause-words';
 import { sql } from 'kysely';
 import type { Condition, DefaultRule } from '../alerts/defaults.js';
 import type { OrgEvalContext, OrgEvaluation, RuleEvaluator } from '../alerts/engine.js';
@@ -223,7 +224,7 @@ const certEvaluator: RuleEvaluator = {
         severity: critical ? 'critical' : (ctx.rule.severity as Severity),
         labels: { ...labelsOf(m), certificate: cert.names[0] ?? m.host },
         details: {
-          summary: left < 0 ? 'expired' : `expires in ${Math.round(left / DAY)} days`,
+          summary: left < 0 ? 'expired' : `expires in ${counted(Math.round(left / DAY), 'day')}`,
           value: left,
           threshold: c.value,
           ...(c.critical !== undefined ? { critical: c.critical } : {}),

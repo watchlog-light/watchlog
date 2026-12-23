@@ -3,6 +3,7 @@
 // a server's routes for Uptime's Served by (1.15.0, ADR-290): one snapshot from its agent on
 // the objects endpoint, `source: "inventory"`, when it changed and every 10 minutes. The agent works out each job's state; the backend keeps what it saw:
 // every certificate under an identity (renewals), each job's runs and their hourly counts.
+import { counted } from '@watchlog/cause-words';
 import { Type, type Static } from 'typebox';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
@@ -320,7 +321,7 @@ export function inventoryEvents(
       '',
       'CertificateRenewed',
       'Normal',
-      `renewed ${Math.max(0, Math.round(r.daysBefore))} days before it expired; valid until ${date(r.notAfter)}`,
+      `renewed ${counted(Math.max(0, Math.round(r.daysBefore)), 'day')} before it expired; valid until ${date(r.notAfter)}`,
     );
   }
   if (certRound) {
@@ -342,7 +343,7 @@ export function inventoryEvents(
           '',
           'CertificateExpiring',
           'Warning',
-          `expires in ${Math.floor(left / 86_400)} days (${date(c.notAfter)})`,
+          `expires in ${counted(Math.floor(left / 86_400), 'day')} (${date(c.notAfter)})`,
         );
       }
     }

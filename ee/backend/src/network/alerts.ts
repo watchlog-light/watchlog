@@ -354,7 +354,7 @@ export function networkRules(host: EeHost): EeAlertRule[] {
               labels: labels(d, p),
               details: {
                 title: `${d.name} · ${p} has errors`,
-                why: `${Math.round(v)} errors or discards a minute`,
+                why: `${Math.round(v)} ${Math.round(v) === 1 ? 'error or discard' : 'errors or discards'} a minute`,
                 value: v,
                 threshold: c.value,
               },

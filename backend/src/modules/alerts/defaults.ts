@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Default rules (SPEC §4.7, ADR-072, ADR-084) and the evaluators of the state rules,
 // which read the objects and heartbeats in PostgreSQL. Metric rules are in metric-rules.ts.
+import { counted, counts } from '@watchlog/cause-words';
 import type { Database } from '../../db/index.js';
 import {
   crashLooping,
@@ -74,7 +75,7 @@ function loadObjects(db: Database, clusterId: string, kind: string): Promise<Row
     .execute();
 }
 
-const restarts = (n: number) => (n === 1 ? '1 restart' : `${n} restarts`);
+const restarts = (n: number) => counted(n, 'restart');
 const parseTime = (t: string | undefined) => (t ? Date.parse(t) : NaN);
 
 /** A pod condition, found per container; the first match describes the pod. */
@@ -265,7 +266,11 @@ const deploymentUnavailable: RuleEvaluator = {
         fingerprint: `deploy:${d.namespace}/${d.name}`,
         severity: ctx.rule.severity as Severity,
         labels: { namespace: d.namespace, workload: d.name, workload_kind: 'Deployment' },
-        details: { summary: `${ready}/${desired} replicas ready`, ready, desired },
+        details: {
+          summary: counts(`${ready} of ${desired} [[replica/replicas]] ready`),
+          ready,
+          desired,
+        },
       });
     }
     return out;

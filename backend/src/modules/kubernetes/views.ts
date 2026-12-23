@@ -2,6 +2,7 @@
 // Views of the cluster-agent's object summaries (agent/internal/k8s/records.go,
 // ADR-055) for the Kubernetes read API (SPEC §4.1–§4.3). Pure functions: the routes
 // load rows and metrics, these shape them.
+import { counted } from '@watchlog/cause-words';
 import { updateAvailable } from '../clusters/agent-update.js';
 
 type Summary = Record<string, unknown>;
@@ -635,7 +636,7 @@ export function podFailing(st: PodStatus, now: number): string | null {
 export const PVC_FULL_RATIO = 0.85;
 const ATTENTION_LIMIT = 10;
 
-const restarts = (n: number) => (n === 1 ? '1 restart' : `${n} restarts`);
+const restarts = (n: number) => counted(n, 'restart');
 
 const SEVERITY_ORDER: Record<AttentionItem['kind'], number> = {
   NodeNotReady: 0,

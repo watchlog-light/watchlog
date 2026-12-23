@@ -11,6 +11,7 @@
 // inline. The words are the same on every page. The row keeps its text description; the boxes
 // are inside it and not read out. In a status page's list the row is part of a link: its bars
 // take no focus there, so a tap follows the link.
+import { counted } from '@watchlog/cause-words';
 import type { DayFact } from './history.js';
 import { day } from './status-chart.js';
 
@@ -18,9 +19,9 @@ const DAY_MS = 86_400_000;
 /** The bar's place in the row, in twentieths: status.css turns the box away from the edges. */
 const PLACES = 20;
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n: number, w: string) => counted(n, w);
 /** "1 stretch", "4 stretches". */
-export const stretchCount = (n: number) => `${n} ${n === 1 ? 'stretch' : 'stretches'}`;
+export const stretchCount = (n: number) => counted(n, 'stretch', 'stretches');
 
 /** "3 minutes", "1 hour 5 minutes", "2 days 4 hours". */
 export function length(ms: number): string {

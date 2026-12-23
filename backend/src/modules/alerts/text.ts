@@ -4,6 +4,7 @@
 // full") and a "why" line with the facts behind it ("last exit: Error (code 1) · 9
 // restarts", "threshold 85% · full in ~6 h"). The web and every channel use the same
 // text. Built from the evaluators' facts at read time, so relative times stay true.
+import { counted, counts } from '@watchlog/cause-words';
 import { isModuleRule } from './module-rules.js';
 import { metricUnit } from '../query/catalog.js';
 import {
@@ -41,8 +42,6 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const join = (...parts: (string | null | false | undefined)[]) =>
   parts.filter(Boolean).join(' · ') || null;
-const plural = (n: number, one: string, many: string) =>
-  n === 1 ? one : many.replace('{n}', String(n));
 
 /** "10 min", "6 h", "2 d" */
 export function humanDuration(seconds: number): string {
@@ -92,7 +91,7 @@ export function alertText(a: AlertTextInput): AlertText {
           join(
             str(d.reason) &&
               `last exit: ${str(d.reason)}${num(d.exitCode) !== null ? ` (code ${num(d.exitCode)})` : ''}`,
-            num(d.restarts) !== null && plural(num(d.restarts)!, '1 restart', '{n} restarts'),
+            num(d.restarts) !== null && counted(num(d.restarts)!, 'restart'),
           ) ?? fallback.why,
       };
     case 'k8s.container.oomkilled':
@@ -101,7 +100,7 @@ export function alertText(a: AlertTextInput): AlertText {
         why: join(
           d.killedAt ? `OOMKilled ${ago(d.killedAt, a.now)}` : 'OOMKilled',
           str(d.limit) && `limit ${str(d.limit)}`,
-          num(d.restarts) !== null && plural(num(d.restarts)!, '1 restart', '{n} restarts'),
+          num(d.restarts) !== null && counted(num(d.restarts)!, 'restart'),
         ),
       };
     case 'k8s.pod.pending':
@@ -125,8 +124,8 @@ export function alertText(a: AlertTextInput): AlertText {
       const ready = num(d.ready) ?? 0;
       const desired = num(d.desired) ?? 0;
       return {
-        title: `${wl} has ${ready} of ${desired} replicas ready`,
-        why: plural(desired - ready, '1 replica unavailable', '{n} replicas unavailable'),
+        title: counts(`${wl} has ${ready} of ${desired} [[replica/replicas]] ready`),
+        why: `${counted(desired - ready, 'replica')} unavailable`,
       };
     }
     case 'docker.container.unhealthy':
@@ -142,7 +141,7 @@ export function alertText(a: AlertTextInput): AlertText {
         title: `${l.container} keeps restarting`,
         why: join(
           num(d.exitCode) !== null && `exited with code ${num(d.exitCode)}`,
-          num(d.restarts) !== null && plural(num(d.restarts)!, '1 restart', '{n} restarts'),
+          num(d.restarts) !== null && counted(num(d.restarts)!, 'restart'),
         ),
       };
     case 'docker.container.oom':
@@ -151,7 +150,7 @@ export function alertText(a: AlertTextInput): AlertText {
         why: join(
           'OOMKilled',
           str(d.limit) && `limit ${str(d.limit)}`,
-          num(d.restarts) !== null && plural(num(d.restarts)!, '1 restart', '{n} restarts'),
+          num(d.restarts) !== null && counted(num(d.restarts)!, 'restart'),
         ),
       };
     case 'docker.container.exited':
@@ -162,14 +161,16 @@ export function alertText(a: AlertTextInput): AlertText {
     case 'docker.container.restarts':
       return {
         title: `${l.container} keeps restarting`,
-        why: `${Math.round(num(d.value) ?? 0)} restarts in 10 min`,
+        why: `${counted(Math.round(num(d.value) ?? 0), 'restart')} in 10 min`,
       };
     case 'agent.not_reporting':
       if (l.agent === 'all') {
         return {
           title: `${a.cluster.name} stopped reporting`,
           why: join(
-            plural(num(d.agents) ?? 0, 'its agent is silent', 'all {n} agents are silent'),
+            num(d.agents) === 1
+              ? 'its agent is silent'
+              : `all ${num(d.agents) ?? 0} agents are silent`,
             lastSeen ? `last data ${ago(lastSeen, a.now)}` : null,
           ),
         };
@@ -220,8 +221,8 @@ export function alertText(a: AlertTextInput): AlertText {
       return {
         title:
           left < 0
-            ? `The certificate of ${l.monitor} expired${days >= 1 ? ` ${plural(days, '1 day', '{n} days')} ago` : ''}`
-            : `The certificate of ${l.monitor} expires in ${plural(days, '1 day', '{n} days')}`,
+            ? `The certificate of ${l.monitor} expired${days >= 1 ? ` ${counted(days, 'day')} ago` : ''}`
+            : `The certificate of ${l.monitor} expires in ${counted(days, 'day')}`,
         why: join(
           when && `${left < 0 ? 'expired' : 'expires'} ${when}`,
           str(l.certificate),
@@ -238,8 +239,8 @@ export function alertText(a: AlertTextInput): AlertText {
       return {
         title:
           left < 0
-            ? `The certificate for ${l.certificate} expired${days >= 1 ? ` ${plural(days, '1 day', '{n} days')} ago` : ''}`
-            : `The certificate for ${l.certificate} expires in ${plural(days, '1 day', '{n} days')}`,
+            ? `The certificate for ${l.certificate} expired${days >= 1 ? ` ${counted(days, 'day')} ago` : ''}`
+            : `The certificate for ${l.certificate} expires in ${counted(days, 'day')}`,
         why: join(
           when && `${left < 0 ? 'expired' : 'expires'} ${when}`,
           Array.isArray(d.servedAt) && d.servedAt.length > 0
@@ -279,7 +280,7 @@ export function alertText(a: AlertTextInput): AlertText {
         return {
           title: `${job} keeps failing`,
           why: join(
-            `${failed} failed runs${since ? ` since ${dayMonth(since)}` : ''}`,
+            `${counted(failed, 'failed run')}${since ? ` since ${dayMonth(since)}` : ''}`,
             str(d.lastRunAt) &&
               `last run ${d.lastRunFailed === false ? 'succeeded' : 'failed'} ${utcClock(d.lastRunAt)}`,
             num(d.exitCode) !== null && `exit code ${num(d.exitCode)}`,
@@ -335,8 +336,8 @@ export function alertText(a: AlertTextInput): AlertText {
         title: `${who} is crash-looping on ${l.node}`,
         why: join(
           a.ruleKey === 'server.unit.crashloop'
-            ? `${Math.round(num(d.value) ?? 0)} crashes or restarts in 10 min`
-            : `${Math.round(num(d.value) ?? 0)} failed exits in 10 min`,
+            ? `${counted(Math.round(num(d.value) ?? 0), 'crash or restart', 'crashes or restarts')} in 10 min`
+            : `${counted(Math.round(num(d.value) ?? 0), 'failed exit')} in 10 min`,
           a.ruleKey === 'server.process.crashloop' && l.unit ? `in ${l.unit}` : null,
         ),
       };
@@ -346,11 +347,7 @@ export function alertText(a: AlertTextInput): AlertText {
       const who = a.ruleKey === 'server.unit.oom' ? l.unit : l.group;
       return {
         title: `${who} was killed for using too much memory on ${l.node}`,
-        why: plural(
-          Math.round(num(d.value) ?? 1),
-          '1 OOM kill in 10 min',
-          '{n} OOM kills in 10 min',
-        ),
+        why: `${counted(Math.round(num(d.value) ?? 1), 'OOM kill')} in 10 min`,
       };
     }
     case 'server.process.gone':
@@ -592,12 +589,7 @@ function egressText(a: AlertTextInput): AlertText | null {
     return {
       title: `${egressGroupWords(l, group)} connect to ${target} by IP address`,
       why: join(
-        each !== null &&
-          plural(
-            each,
-            'about 1 connection in 10 min from each',
-            'about {n} connections in 10 min from each',
-          ),
+        each !== null && `about ${counted(each, 'connection')} in 10 min from each`,
         'no DNS name behind it',
       ),
       code: [target],
@@ -618,7 +610,7 @@ function egressText(a: AlertTextInput): AlertText | null {
         const shown = added.slice(0, 5);
         const rest = added.length - shown.length;
         return {
-          title: `${who} started talking to ${count} new destinations`,
+          title: `${who} started talking to ${counted(count, 'new destination')}`,
           why: join(
             utcClock(d.firstSeen) && `newest ${target} at ${utcClock(d.firstSeen)}`,
             shown.length > 0 &&
@@ -634,10 +626,8 @@ function egressText(a: AlertTextInput): AlertText | null {
           others === 0
             ? `nothing else in the ${docker ? 'fleet' : 'cluster'} talks to it`
             : others !== null &&
-                plural(
-                  others,
-                  `1 other ${docker ? 'container' : 'workload'} talks to it`,
-                  `{n} other ${docker ? 'containers' : 'workloads'} talk to it`,
+                counts(
+                  `${others} other ${docker ? '[[container talks/containers talk]]' : '[[workload talks/workloads talk]]'} to it`,
                 ),
         ),
         code: [target],
@@ -647,8 +637,7 @@ function egressText(a: AlertTextInput): AlertText | null {
       return {
         title: `${who} connects to ${target} by IP address`,
         why: join(
-          num(d.connections) !== null &&
-            plural(num(d.connections)!, '1 connection in 10 min', '{n} connections in 10 min'),
+          num(d.connections) !== null && `${counted(num(d.connections)!, 'connection')} in 10 min`,
           'no DNS name behind it',
         ),
         code: [target],

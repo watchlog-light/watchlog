@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Dates and small words the emails share (ADR-220): UTC, written out, no locale guessing.
+import { counted } from '@watchlog/cause-words';
 
 const WHEN = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -36,7 +37,7 @@ export function hhmm(d: Date | string): string {
 /** "29 minutes", "2 hours 5 minutes", "3 days" */
 export function span(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60_000));
-  const n = (v: number, one: string) => `${v} ${one}${v === 1 ? '' : 's'}`;
+  const n = counted;
   if (min < 60) return n(min, 'minute');
   const h = Math.floor(min / 60);
   if (h < 48) return min % 60 ? `${n(h, 'hour')} ${n(min % 60, 'minute')}` : n(h, 'hour');

@@ -4,6 +4,7 @@
 // from what the backend stored (names, expiry, where served, exit code, last good run), so the
 // message says what, where, since when and what to do. One alert per certificate identity
 // and problem, per job; the next good run or a new certificate resolves it.
+import { counted } from '@watchlog/cause-words';
 import type { Database } from '../../db/index.js';
 import type { MetricKey } from '../query/catalog.js';
 import type { DefaultRule } from './defaults.js';
@@ -226,7 +227,8 @@ export const CERT_JOB_RULES: DefaultRule[] = [
         labels: certLabels(l),
         severity: hit.severity,
         details: {
-          summary: hit.value < 0 ? 'expired' : `expires in ${Math.round(hit.value / DAY)} days`,
+          summary:
+            hit.value < 0 ? 'expired' : `expires in ${counted(Math.round(hit.value / DAY), 'day')}`,
           value: hit.value,
           ...thresholds(ctx),
           notAfter: new Date(notAfter * 1000).toISOString(),
@@ -295,7 +297,7 @@ export const CERT_JOB_RULES: DefaultRule[] = [
         labels: jobLabels(ctx, l),
         severity: hit.severity,
         details: {
-          summary: `failed ${Math.round(hit.value)} time(s) in a row`,
+          summary: `failed ${counted(Math.round(hit.value), 'time')} in a row`,
           value: hit.value,
           ...thresholds(ctx),
           streak: Math.round(hit.value),
@@ -330,7 +332,7 @@ export const CERT_JOB_RULES: DefaultRule[] = [
         labels: jobLabels(ctx, l),
         severity: hit.severity,
         details: {
-          summary: `missed ${Math.round(hit.value)} run(s)`,
+          summary: `missed ${counted(Math.round(hit.value), 'run')}`,
           value: hit.value,
           ...thresholds(ctx),
           missed: Math.round(hit.value),
