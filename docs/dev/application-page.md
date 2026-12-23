@@ -108,7 +108,7 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
 3. **The chart** (`chart`). It has `views`, each with its unit, series (`stacked`, `gradient`,
    `right` for a line on its own scale; units as in `Unit`, `bytes` in B to TB; named by `nameKey`, or by `name` when the data names it: a
    queue, a consumer group), `totalKey` for the tooltip's total and `emptyKey` for
-   what to set up. `markers` are drawn as pills: `rollout`, `reload` or `event` (red when warning
+   what to set up, said when nothing was read (send it always; zeros are readings and draw a line at zero). `markers` are drawn as pills: `rollout`, `reload` or `event` (red when warning
    or critical, except a reload). Every view has a value axis. A drag chooses the period that
    every section and drawer follows (`?from=&to=`; in the backend, wrap a tab in `zoom()` from
    `one-page.ts`). Where a short peak is the problem, read a line with `peaks()` and a stack with
@@ -132,7 +132,11 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
      one calm line (`quiet`). A card with a critical finding moves up under the causes.
    - `cards` (`summaries`): what is healthy stays small. Each card has one number with its words
      (on one line: the words are cut, never the number), one sentence and one bar with its
-     legend. A card opens its view.
+     legend. A card opens its view. Words that count something
+     are written with the number, `{value} [[pool/pools]]`, so the noun follows it (the card draws
+     the number large and the rest beside it). A card whose value is `null` has words of its own
+     that say why ("no replicas", "not known"), never a 0 before "no ..." and never a unit alone;
+     `backend/test/page-cards.test.ts` reads every card with nothing read, 0, 1 and 2.
    - `custom`: an application's own component (`web/src/apps/<type>/…vue`) under the same
      header. It gets `page` (the panels) and `window`, and emits `open` with a drawer.
 6. **Drawers.** `?open=<item tab>:<id>` opens an item, and `?open=<view>` opens a view (an old
