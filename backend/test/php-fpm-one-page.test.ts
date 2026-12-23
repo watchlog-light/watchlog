@@ -356,3 +356,91 @@ describe("PHP-FPM's page on one scroll", () => {
     expect(JSON.stringify(drawer)).toContain('pm.max_children');
   });
 });
+
+describe('a pool that ran out for a few minutes, over 6 hours (1.26.3)', () => {
+  type Chart = {
+    views: { id: string; series: { id: string; points: [number, number | null][] }[] }[];
+  };
+  const targets = {
+    kubernetes: { kind: 'workload', ...K8S_OWNER, port: 9000 },
+    server: { kind: 'native', host: 'web-01', source: 'service', workload: 'php-fpm', port: 9000 },
+  };
+  /** Three workers, all busy and requests waiting from `from` to `to` minutes ago. */
+  async function ranOut(platform: 'kubernetes' | 'server', from: number, to: number) {
+    const c = await cluster(`long-${platform}`, platform);
+    const id = await app(c.id, 'php-fpm', targets[platform]);
+    const labels = { service: id, service_type: 'php-fpm', member: 'www', pool: 'www' };
+    const out = (t: number) => t >= NOW - from * MIN && t < NOW - to * MIN;
+    const reached = (t: number) => (t >= NOW - from * MIN ? 1 : 0);
+    const series: TestSeries[] = [];
+    const add = (name: string, extra: Record<string, string>, t: number, value: number) =>
+      series.push({
+        labels: { __name__: name, run: RUN, ...labels, ...extra },
+        value,
+        timestampMs: t,
+      });
+    for (let t = NOW - 370 * MIN; t <= NOW; t += 30_000) {
+      add('watchlog_phpfpm_processes', { state: 'active' }, t, out(t) ? 3 : 0);
+      add('watchlog_phpfpm_processes', { state: 'idle' }, t, out(t) ? 0 : 3);
+      add('watchlog_phpfpm_listen_queue', {}, t, out(t) ? 7 : 0);
+      add('watchlog_phpfpm_max_children_reached_total', {}, t, reached(t));
+      add('watchlog_phpfpm_accepted_connections_total', {}, t, (t - NOW) / 1000 + 30_000);
+      // The status page only: nobody says what pm.max_children is.
+      add('watchlog_phpfpm_info', { pm: 'dynamic' }, t, 1);
+    }
+    await vm.write(authorisedScope(c.id), encode(series));
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    return id;
+  }
+  const page = async (id: string, range: number) =>
+    (await api('GET', `/applications/${id}/panels?tab=page&range=${range}`)).json()
+      .panels as Panel[];
+  const line = (ps: Panel[], id: string) =>
+    kind<Chart>(ps, 'chart')
+      .views.find((v) => v.id === 'workers')!
+      .series.find((s) => s.id === id)!
+      .points.map((p) => p[1] ?? 0);
+
+  it.each(['kubernetes', 'server'] as const)(
+    'on %s: the chart keeps the peak, the stack adds up, and Right now is about now',
+    async (platform) => {
+      const id = await ranOut(platform, 49, 45);
+      const long = await page(id, 21_600);
+      const busy = line(long, 'busy');
+      const idle = line(long, 'idle');
+      expect(Math.max(...busy)).toBe(3);
+      expect(Math.max(...line(long, 'queue'))).toBe(7);
+      busy.forEach((b, i) => expect(b + idle[i]!).toBe(3));
+      // A day keeps it too: a point every half hour.
+      expect(Math.max(...line(await page(id, 86_400), 'busy'))).toBe(3);
+
+      // 45 minutes later nothing is wrong, and every range says so with the same numbers.
+      const hero = kind<Hero>(long, 'hero');
+      expect(hero).toEqual(kind<Hero>(await page(id, 3_600), 'hero'));
+      expect(hero.sentence.key).toBe('integrations.php-fpm.page.hero.healthy');
+      expect(hero.numbers.find((n) => n.id === 'busy')!.value).toBe(0);
+    },
+  );
+
+  it('that ran out and has free workers again is not "out of workers" beside "0 busy"', async () => {
+    const id = await ranOut('kubernetes', 4, 2);
+    for (const range of [3_600, 21_600]) {
+      const ps = await page(id, range);
+      const hero = kind<Hero>(ps, 'hero');
+      expect(hero.severity).toBe('warning');
+      expect(hero.sentence).toEqual({
+        key: 'integrations.php-fpm.page.hero.ranOut',
+        values: { name: 'www' },
+      });
+      expect(hero.numbers.find((n) => n.id === 'busy')!.value).toBe(0);
+      expect(hero.cause?.[0]!.values).toMatchObject({ busy: 0, of: 3 });
+      // It reached pm.max_children, and the status page doesn't say the limit: neither do we.
+      const children = kind<{ items: { id: string; text: { key: string; values?: object } }[] }>(
+        ps,
+        'causes',
+      ).items.find((x) => x.id === 'children:www');
+      expect(children?.text.key).toBe('integrations.php-fpm.page.causes.children.textNoLimit');
+      expect(Object.keys(children!.text.values!)).toEqual(['n']);
+    }
+  });
+});

@@ -178,6 +178,36 @@ async function seed(clusterId: string, id: string, broken: boolean) {
 }
 
 describe('the Redis page on one scroll', () => {
+  it('shows ten minutes of evictions on a 6-hour chart, and the same Right now as on an hour', async () => {
+    const k8s = await cluster('long', 'kubernetes');
+    const target = {
+      kind: 'workload',
+      namespace: 'shop',
+      workload_kind: 'StatefulSet',
+      workload: 'redis',
+      port: 6379,
+    };
+    const id = (
+      await api('POST', '/applications', { clusterId: k8s.id, type: 'redis', target })
+    ).json().application.id as string;
+    await status(k8s.token, '', id);
+    await seed(k8s.id, id, true);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 31_000 });
+    const read = async (range: number) =>
+      (await api('GET', `/applications/${id}/panels?tab=page&range=${range}`)).json()
+        .panels as Panel[];
+    const [hour, six] = [await read(3600), await read(21_600)];
+    expect(six[0]).toEqual(hour[0]);
+    const evicted = (
+      six[1] as unknown as {
+        views: { series: { id: string; points: [number, number | null][] }[] }[];
+      }
+    ).views
+      .flatMap((v) => v.series)
+      .find((x) => x.id === 'evicted')!.points;
+    expect(Math.max(...evicted.map((p) => p[1] ?? 0))).toBeGreaterThan(0);
+  });
+
   it('names the prefix that fills the memory, the same in the hero, the rows, the causes and the drawer (Kubernetes)', async () => {
     const k8s = await cluster('prod', 'kubernetes');
     const id = (

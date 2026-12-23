@@ -245,7 +245,7 @@ describe('Alerts page', () => {
     const card = w.get('[data-testid="incident"]');
     expect(card.text()).toContain('prod stopped reporting');
     expect(card.text()).toContain(
-      'All 3 agents are silent. One alert is sent for the cluster instead of one per agent, and 1 other alerts from it are held',
+      'All 3 agents are silent. One alert is sent for the cluster instead of one per agent, and 1 other alert from it is held',
     );
     expect(w.get('[data-testid="tile-held"]').text()).toBe('1');
     expect(w.text()).toContain('cluster not reporting');

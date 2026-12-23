@@ -375,7 +375,7 @@ describe('state rules: trigger and resolve', () => {
       {
         state: 'firing',
         fingerprint: 'deploy:wl-test/api',
-        details: { summary: '1/3 replicas ready' },
+        details: { summary: '1 of 3 replicas ready' },
       },
     ]);
     await put('Deployment', 'api', { spec: { replicas: 3 }, status: { ready: 3, replicas: 3 } });

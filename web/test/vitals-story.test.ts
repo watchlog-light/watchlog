@@ -5,6 +5,7 @@
 // numbered things found on the map, the spread curve, and the address's id.
 import type { AllClusters, VitalsStory } from '@watchlog/api-types';
 import { describe, expect, it } from 'vitest';
+import { counts } from '@watchlog/cause-words';
 import { createI18n } from 'vue-i18n';
 import en from '@/i18n/en.json';
 import { EXAMPLE } from '@/lib/all-clusters-example';
@@ -21,7 +22,12 @@ import {
   timeline,
 } from '@/lib/vitals-story';
 
-const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+const i18n = createI18n({
+  legacy: false,
+  locale: 'en',
+  messages: { en },
+  postTranslation: (text) => (typeof text === 'string' ? counts(text) : text),
+});
 const t = (key: string, values?: Record<string, unknown>, plural?: number) =>
   plural === undefined
     ? i18n.global.t(key, values ?? {})

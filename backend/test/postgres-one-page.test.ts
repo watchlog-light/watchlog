@@ -201,8 +201,8 @@ describe('the change a finding began after', () => {
       ev(1500, 'inventory-sync 2.4.1 rolled out'),
     ];
     expect(changeBefore(ms, 1000, 'shop/inventory-sync')?.at).toBe(950);
-    // Without a culprit: the latest red change in the slack, never the lock itself.
-    expect(changeBefore(ms, 1000)?.at).toBe(1050);
+    // Without a culprit: the last red change before it, never the lock itself or a later one.
+    expect(changeBefore(ms, 1000)?.at).toBe(950);
     expect(changeBefore([lock], 1000)).toBeUndefined();
   });
 
@@ -296,7 +296,8 @@ describe('who uses what', () => {
 
 const RUN = `postgres-one-page-${Date.now()}`;
 const MIN = 60_000;
-const NOW = Math.floor(Date.now() / 15_000) * 15_000;
+// A little back: VictoriaMetrics hides the newest 30 s, and this file may run faster than that.
+const NOW = Math.floor((Date.now() - 40_000) / 15_000) * 15_000;
 const vm = new VictoriaQueryClient(TEST_VM_URL);
 
 let ctx: TestContext;

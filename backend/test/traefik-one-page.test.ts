@@ -575,8 +575,8 @@ describe('the change the hero names', () => {
     const since = 10_000;
     const marks = [m(since - 600, 'fix'), m(since - 40, 'break'), m(since + 100, 'other app')];
     expect(changeBefore(since, marks)?.text.values?.title).toBe('break');
-    // With none before, one that arrived within two minutes after.
-    expect(changeBefore(since, [m(since + 100, 'late')])?.text.values?.title).toBe('late');
+    // With none before it, none: a change after it can't have caused it.
+    expect(changeBefore(since, [m(since + 100, 'late')])).toBeUndefined();
     expect(changeBefore(since, [m(since + 300, 'unrelated')])).toBeUndefined();
   });
 });

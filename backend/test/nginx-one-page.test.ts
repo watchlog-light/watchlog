@@ -674,7 +674,7 @@ describe('the page from the logs', () => {
   it.each([
     ['Kubernetes', 'kubernetes' as const],
     ['a server', 'server' as const],
-  ])('on %s: broken now, healthy when zoomed to before the break', async (_, kind) => {
+  ])('on %s: broken now, its sections healthy when zoomed to before the break', async (_, kind) => {
     const c = (await api('POST', '/clusters', { name: `c-${kind}`, kind })).json();
     const clusterId = c.cluster.id as string;
     const target =
@@ -789,13 +789,15 @@ describe('the page from the logs', () => {
     expect(shares(mine)).toEqual(shares(pinned.find((p) => p.id === 'causes')!));
     expect(shares(mine).length).toBeGreaterThan(0);
 
-    // Zoomed to the healthy first quarter hour: every section follows.
+    // Zoomed to the healthy first quarter hour: every section follows; "Right now" is still
+    // now (1.26.3).
     const from = Math.floor((NOW - 29 * MIN) / 1000);
     const to = Math.floor((NOW - 16 * MIN) / 1000);
     const z = (await api('GET', `/applications/${id}/panels?tab=page&from=${from}&to=${to}`)).json()
       .panels as AnyPanel[];
-    expect(z[0]!.severity).toBe('ok');
-    expect((z[0]!.sentence as { key: string }).key).toBe('integrations.nginx.page.hero.healthy');
+    expect(z[0]!.severity).toBe('critical');
+    expect((z[0]!.sentence as { key: string }).key).toBe('integrations.nginx.page.hero.failing');
+    expect((z[2]!.right as { severity?: string }[]).some((u) => u.severity)).toBe(false);
     expect((z[4]!.items as unknown[]).length).toBe(1); // only the rate limit
     // A drawer's item page follows the same period.
     const item = (
