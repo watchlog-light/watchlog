@@ -38,6 +38,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 export const P = 'integrations.php-fpm.page';
 /** The item tabs (a drawer each), by the panels route's parameters. */
@@ -1330,6 +1331,8 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
   const all = busy + idle;
   const full = pools.filter((p) => p.severity === 'critical').length;
   const queueNow = pools.reduce((s, p) => Math.max(s, p.queue), 0);
+  // Without the status page nobody read the queue: 0 would say it is empty.
+  const queueRead = c.queueMax !== null || queueNow > 0;
   const killed = (c.events.killed ?? 0) + (c.events.crashed ?? 0);
   const recycled = c.events.recycled ?? 0;
   const other = Math.max(0, c.started - killed - recycled - (c.events.terminated ?? 0));
@@ -1347,10 +1350,12 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
         titleKey: `${K}.pools`,
         value: pools.length || null,
         unit: 'count',
-        words: { key: `${K}.poolsWords`, values: { n: pools.length } },
+        words: { key: pools.length ? `${K}.poolsWords` : `${K}.poolsNone` },
         text: full
           ? { key: `${K}.poolsFull`, values: { n: full } }
-          : { key: `${K}.poolsText`, values: { busy: Math.round(busy), of: Math.round(all) } },
+          : !pools.length
+            ? { key: `${K}.poolsNoneText` }
+            : { key: `${K}.poolsText`, values: { busy: Math.round(busy), of: Math.round(all) } },
         bar: all
           ? [
               { share: busy / all, tone: full ? 'red' : 'amber' },
@@ -1393,10 +1398,15 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
       {
         id: 'queue',
         titleKey: `${K}.queue`,
-        value: Math.round(queueNow),
+        value: queueRead ? Math.round(queueNow) : null,
         unit: 'count',
-        words: { key: `${K}.queueWords` },
-        text: { key: `${K}.queueText`, values: { max: c.queueMax, len: c.queueLen } },
+        words: { key: queueRead ? `${K}.queueWords` : NOT_KNOWN },
+        text:
+          c.queueMax === null
+            ? { key: `${K}.queueNone` }
+            : c.queueLen
+              ? { key: `${K}.queueText`, values: { max: c.queueMax, len: c.queueLen } }
+              : { key: `${K}.queueTextNoLen`, values: { max: c.queueMax } },
         bar:
           c.queueLen && c.queueMax !== null
             ? [
@@ -1408,8 +1418,22 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
               ]
             : [{ share: 1, tone: 'empty' }],
         legend: [
-          { text: { key: `${K}.queuePeak`, values: { n: c.queueMax } }, tone: 'amber' },
-          { text: { key: `${K}.queueLen`, values: { n: c.queueLen } }, tone: 'empty' },
+          ...(c.queueMax !== null
+            ? [
+                {
+                  text: { key: `${K}.queuePeak`, values: { n: c.queueMax } },
+                  tone: 'amber' as const,
+                },
+              ]
+            : []),
+          ...(c.queueLen
+            ? [
+                {
+                  text: { key: `${K}.queueLen`, values: { n: c.queueLen } },
+                  tone: 'empty' as const,
+                },
+              ]
+            : []),
         ],
         ...(queueNow > 0 ? { severity: 'warning' as Severity } : {}),
         open: 'overview',
@@ -1419,7 +1443,7 @@ export function summariesOf(c: CardData, pools: Pool[], slow: SlowData, src: Src
         titleKey: `${K}.restarts`,
         value: src.node ? c.started : null,
         unit: 'count',
-        words: { key: `${K}.restartsWords` },
+        words: { key: src.node ? `${K}.restartsWords` : `${K}.restartsNone` },
         text: !src.node
           ? { key: `${K}.needsAgent` }
           : killed

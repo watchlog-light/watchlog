@@ -546,6 +546,14 @@ export interface CausesPanel extends Base {
 }
 
 /** Small cards for what is healthy, each with one number, one sentence and one bar. */
+/** A card's words when its value isn't read: never a unit alone. */
+export const NOT_KNOWN = 'integrations.page.notKnown';
+
+/**
+ * "Everything else": small cards, a number with its words. Words that count something are
+ * written with the number, `{value} [[pool/pools]]`, so the noun follows it. A card without a
+ * value (null) has words of their own that say why ("no replicas", "not known").
+ */
 export interface SummariesPanel extends Base {
   kind: 'summaries';
   cards: {
@@ -553,7 +561,7 @@ export interface SummariesPanel extends Base {
     titleKey: string;
     value: number | null;
     unit: Unit;
-    /** The muted words after the number ("from one address"). */
+    /** The muted words after the number ("from one address"); alone when `value` is null. */
     words: Text;
     text: Text;
     bar: { share: number; tone: Tone }[];

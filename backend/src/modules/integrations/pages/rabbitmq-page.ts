@@ -47,6 +47,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const P = 'integrations.rabbitmq.page';
 
@@ -752,9 +753,9 @@ export function cardsOf(d: RabbitData): SummariesPanel {
   cards.push({
     id: 'nodes',
     titleKey: `${P}.cards.nodes`,
-    value: up,
+    value: of ? up : null,
     unit: 'count',
-    words: { key: `${P}.cards.ofNodes`, values: { of } },
+    words: of ? { key: `${P}.cards.ofNodes`, values: { of } } : { key: `${P}.cards.noNodes` },
     text:
       versions.length > 1
         ? { key: `${P}.cards.mixed`, values: { versions: versions.join(', ') } }
@@ -821,7 +822,7 @@ export function cardsOf(d: RabbitData): SummariesPanel {
     titleKey: `${P}.cards.connections`,
     value: conns,
     unit: 'count',
-    words: { key: `${P}.cards.open` },
+    words: { key: conns === null ? NOT_KNOWN : `${P}.cards.open` },
     text: {
       key: churn !== null && churn > 0.5 ? `${P}.cards.churnHigh` : `${P}.cards.churnLow`,
       values: {

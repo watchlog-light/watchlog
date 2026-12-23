@@ -73,6 +73,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const E = MY;
 const P = 'integrations.mysql.page';
@@ -618,7 +619,7 @@ const short = (name: string) => {
 
 // ---------------------------------------------------------------------------- the chart
 
-async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
+export async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
   const s = one(ctx.row.id);
   const [waits, commands, rows, threads, max] = await Promise.all([
     // Each step's worst moment: sessions waiting on a lock first, else the most active.
@@ -661,7 +662,8 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
         titleKey: `${C}.busy`,
         unit: 'count',
         totalKey: `${C}.active`,
-        ...(waits.length ? {} : { emptyKey: `${C}.noWaits` }),
+        // The page shows it only when none of these lines has a reading; idle is a line at zero.
+        emptyKey: `${C}.noWaits`,
         series: [
           {
             id: 'cpu',
@@ -919,7 +921,7 @@ export function myCauses(d: MyData): ReturnType<typeof causesPanel> {
 
 // ---------------------------------------------------------------------------- the cards
 
-async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
+export async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
   const s = one(ctx.row.id);
   const [
     lag,
@@ -968,23 +970,26 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
       titleKey: `${C}.connections`,
       value: used,
       unit: 'ratio',
-      words: { key: `${C}.ofLimit` },
-      text: leak
-        ? {
-            key: `${C}.connLeak`,
-            values: {
-              n: d.c,
-              max: d.max,
-              who: short(String(leak.facts.who ?? null)),
-              k: leak.facts.n ?? null,
-            },
-          }
-        : top[0]
-          ? {
-              key: `${C}.connTop`,
-              values: { n: d.c, max: d.max, who: short(top[0][0]), k: top[0][1] },
-            }
-          : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
+      words: { key: used === null ? NOT_KNOWN : `${C}.ofLimit` },
+      text:
+        used === null
+          ? { key: `${C}.connUnknown` }
+          : leak
+            ? {
+                key: `${C}.connLeak`,
+                values: {
+                  n: d.c,
+                  max: d.max,
+                  who: short(String(leak.facts.who ?? null)),
+                  k: leak.facts.n ?? null,
+                },
+              }
+            : top[0]
+              ? {
+                  key: `${C}.connTop`,
+                  values: { n: d.c, max: d.max, who: short(top[0][0]), k: top[0][1] },
+                }
+              : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
       bar:
         d.max && d.c !== null
           ? [
@@ -1015,10 +1020,12 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
   cards.push({
     id: 'replication',
     titleKey: `${C}.replication`,
-    // A source shows how many replicas WatchLog reads from it: none.
-    value: replica ? lagS : 0,
+    // A source has no replica that WatchLog reads: the words say it, without a 0.
+    value: replica ? lagS : null,
     unit: replica ? 'seconds' : 'count',
-    words: { key: replica ? `${C}.behind` : `${C}.source` },
+    words: {
+      key: !replica ? `${C}.source` : lagS === null ? `${C}.lagUnknown` : `${C}.behind`,
+    },
     text: {
       key: replica ? (valueOf(running) === 0 ? `${C}.repStopped` : `${C}.repText`) : `${C}.repNone`,
       values: { binlog: bytes(valueOf(binlog) ?? 0) },
@@ -1037,7 +1044,8 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
     volume && volume.perDay && volume.perDay > 0
       ? Math.floor((volume.capacity - volume.used) / volume.perDay)
       : null;
-  const bl = valueOf(binlog) ?? 0;
+  const blRead = valueOf(binlog);
+  const bl = blRead ?? 0;
   const gib = sz !== null ? sz / 2 ** 30 : null;
   const storeSev =
     sevOf(/binlog_fills_disk/) ?? (days !== null && days < 14 ? 'warning' : undefined);
@@ -1047,9 +1055,11 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
     // Without the tables' sizes (no SELECT on mysql.innodb_table_stats), the binary logs'.
     value:
       gib === null
-        ? bl >= 2 ** 30
-          ? bl / 2 ** 30
-          : bl / 2 ** 20
+        ? blRead === null
+          ? null
+          : bl >= 2 ** 30
+            ? bl / 2 ** 30
+            : bl / 2 ** 20
         : gib >= 1
           ? gib
           : (sz ?? 0) / 2 ** 20,
@@ -1057,9 +1067,11 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
     words: {
       key:
         gib === null
-          ? bl >= 2 ** 30
-            ? `${C}.binlogGib`
-            : `${C}.binlogMib`
+          ? blRead === null
+            ? NOT_KNOWN
+            : bl >= 2 ** 30
+              ? `${C}.binlogGib`
+              : `${C}.binlogMib`
           : gib >= 1
             ? `${C}.gib`
             : `${C}.mib`,
@@ -1087,7 +1099,9 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
               tone: 'blue' as const,
             },
           ]
-        : [{ text: { key: `${C}.tables` }, tone: 'blue' as const }]),
+        : gib !== null
+          ? [{ text: { key: `${C}.tables` }, tone: 'blue' as const }]
+          : []),
       { text: { key: `${C}.binlog`, values: { size: bytes(bl) } }, tone: 'violet' },
     ],
     ...(storeSev ? { severity: storeSev } : {}),
@@ -1105,7 +1119,7 @@ async function cardsOf(ctx: PageContext, d: MyData): Promise<SummariesPanel> {
     titleKey: `${C}.innodb`,
     value: hit,
     unit: 'ratio',
-    words: { key: `${C}.hit` },
+    words: { key: hit === null ? `${C}.noReads` : `${C}.hit` },
     text: {
       key: `${C}.innoText`,
       values: {

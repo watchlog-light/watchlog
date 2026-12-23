@@ -51,6 +51,7 @@ import type {
   Text,
   Tone,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const P = 'integrations.kafka.page';
 /** A group this many messages behind with members, growing, is worth a look. */
@@ -851,6 +852,8 @@ export function heroOf(d: KafkaData, causes: Cause[]): HeroPanel {
 const TONES: Tone[] = ['red', 'amber', 'blue', 'violet', 'green'];
 
 export function chartOf(d: KafkaData, markers: ChartPanel['markers']): ChartPanel {
+  const trouble = [d.offline, d.under, d.underMin].flat().filter((x) => x[1] !== null);
+  const calm = trouble.length > 0 && !trouble.some((x) => x[1]! > 0);
   return {
     id: 'chart',
     title: `${P}.chart.title`,
@@ -911,16 +914,14 @@ export function chartOf(d: KafkaData, markers: ChartPanel['markers']): ChartPane
         titleKey: `${P}.chart.health`,
         unit: 'count',
         totalKey: `${P}.chart.inTrouble`,
-        // No partition in trouble the whole range says so, not "no data".
-        ...([d.offline, d.under, d.underMin].some((pts) => pts.some((x) => (x[1] ?? 0) > 0))
-          ? {}
-          : { emptyKey: `${P}.chart.healthNone` }),
+        // No partition in trouble the whole range says so, in place of three lines at zero.
+        ...(calm ? { emptyKey: `${P}.chart.healthNone` } : {}),
         series: [
           {
             id: 'offline',
             nameKey: `${P}.chart.offline`,
             tone: 'red',
-            points: d.offline,
+            points: calm ? [] : d.offline,
             stacked: true,
           },
           ...(d.underMin.length
@@ -929,7 +930,7 @@ export function chartOf(d: KafkaData, markers: ChartPanel['markers']): ChartPane
                   id: 'underMin',
                   nameKey: `${P}.chart.underMin`,
                   tone: 'amber' as Tone,
-                  points: d.underMin,
+                  points: calm ? [] : d.underMin,
                   stacked: true,
                 },
               ]
@@ -938,7 +939,7 @@ export function chartOf(d: KafkaData, markers: ChartPanel['markers']): ChartPane
             id: 'under',
             nameKey: `${P}.chart.under`,
             tone: 'violet',
-            points: d.under,
+            points: calm ? [] : d.under,
             stacked: true,
           },
         ],
@@ -1177,9 +1178,9 @@ export function cardsOf(d: KafkaData): SummariesPanel {
   cards.push({
     id: 'brokers',
     titleKey: `${P}.cards.brokers`,
-    value: up,
+    value: of ? up : null,
     unit: 'count',
-    words: { key: `${P}.cards.ofBrokers`, values: { of } },
+    words: of ? { key: `${P}.cards.ofBrokers`, values: { of } } : { key: `${P}.cards.noBrokers` },
     text:
       d.latency.produce !== null
         ? {
@@ -1213,11 +1214,14 @@ export function cardsOf(d: KafkaData): SummariesPanel {
   cards.push({
     id: 'partitions',
     titleKey: `${P}.cards.partitions`,
-    value: off + under,
+    value: total ? off + under : null,
     unit: 'count',
-    words: { key: `${P}.cards.inTrouble`, values: { of: total } },
-    text:
-      off > 0
+    words: total
+      ? { key: `${P}.cards.inTrouble`, values: { of: total } }
+      : { key: `${P}.cards.noPartitions` },
+    text: !total
+      ? { key: `${P}.cards.noTopics` }
+      : off > 0
         ? { key: `${P}.cards.offline`, values: { n: off } }
         : under > 0
           ? { key: `${P}.cards.under`, values: { n: under, min: underMin } }
@@ -1255,13 +1259,15 @@ export function cardsOf(d: KafkaData): SummariesPanel {
     .filter((b) => b.daysLeft !== null)
     .sort((a, b) => a.daysLeft! - b.daysLeft!)[0];
   const usedShare = fullest ? used(fullest) : null;
-  const logs = d.brokers.reduce((a, b) => a + (b.log ?? 0), 0);
+  const logs = d.brokers.some((b) => b.log !== null)
+    ? d.brokers.reduce((a, b) => a + (b.log ?? 0), 0)
+    : null;
   cards.push({
     id: 'disk',
     titleKey: `${P}.cards.disk`,
     value: logs,
     unit: 'bytes',
-    words: { key: `${P}.cards.logs` },
+    words: { key: logs === null ? NOT_KNOWN : `${P}.cards.logs` },
     text: soonest
       ? {
           key: soonest.daysLeft! < 1 ? `${P}.cards.fullHours` : `${P}.cards.fullDays`,
@@ -1286,15 +1292,15 @@ export function cardsOf(d: KafkaData): SummariesPanel {
             { share: 1 - usedShare, tone: 'empty' },
           ]
         : [{ share: 1, tone: 'empty' }],
-    legend: [
-      {
-        text: {
-          key: `${P}.cards.used`,
-          values: { pct: usedShare === null ? '–' : Math.round(usedShare * 100) },
-        },
-        tone: usedShare !== null && usedShare > 0.8 ? 'amber' : 'blue',
-      },
-    ],
+    legend:
+      usedShare === null
+        ? []
+        : [
+            {
+              text: { key: `${P}.cards.used`, values: { pct: Math.round(usedShare * 100) } },
+              tone: usedShare > 0.8 ? 'amber' : 'blue',
+            },
+          ],
     ...((soonest?.daysLeft ?? 99) < 2 || (usedShare ?? 0) > 0.9
       ? { severity: 'critical' as Severity }
       : (soonest?.daysLeft ?? 99) < 7 || (usedShare ?? 0) > 0.8

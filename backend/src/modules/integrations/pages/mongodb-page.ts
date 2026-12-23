@@ -73,6 +73,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const E = MG;
 const P = 'integrations.mongodb.page';
@@ -512,7 +513,7 @@ function sentenceOf(code: string): string {
 
 // ---------------------------------------------------------------------------- the chart
 
-async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
+export async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
   const s = one(ctx.row.id);
   const [waits, p95, ops, latency, current, limit] = await Promise.all([
     // Each step's worst moment: operations waiting on a lock first, else the most active.
@@ -551,7 +552,8 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
         titleKey: `${C}.busy`,
         unit: 'count',
         totalKey: `${C}.active`,
-        ...(waits.length ? {} : { emptyKey: `${C}.noWaits` }),
+        // The page shows it only when none of these lines has a reading; idle is a line at zero.
+        emptyKey: `${C}.noWaits`,
         series: [
           ...(
             [
@@ -770,7 +772,7 @@ export function mgCauses(d: MgData): ReturnType<typeof causesPanel> {
 
 // ---------------------------------------------------------------------------- the cards
 
-async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
+export async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
   const s = one(ctx.row.id);
   const [usualCache, lag, window, data, fs, growth] = await Promise.all([
     usualIf(
@@ -801,9 +803,10 @@ async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
     titleKey: `${C}.cache`,
     value: cp,
     unit: 'ratio',
-    words: { key: `${C}.used` },
+    words: { key: cp === null ? NOT_KNOWN : `${C}.used` },
     text: {
-      key: usual !== null ? `${C}.cacheUsual` : `${C}.cacheText`,
+      key:
+        cp === null ? `${C}.cacheUnknown` : usual !== null ? `${C}.cacheUsual` : `${C}.cacheText`,
       values: {
         usual: usual !== null ? pct(usual) : null,
         dirty: dirty !== null ? pct(dirty) : '–',
@@ -888,7 +891,7 @@ async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
     titleKey: `${C}.storage`,
     value: gib === null ? null : gib >= 1 ? gib : (sz ?? 0) / 2 ** 20,
     unit: 'count',
-    words: { key: gib !== null && gib >= 1 ? `${C}.gib` : `${C}.mib` },
+    words: { key: gib === null ? NOT_KNOWN : gib >= 1 ? `${C}.gib` : `${C}.mib` },
     text: {
       key: days !== null ? `${C}.storeDays` : `${C}.storeFlat`,
       values: { grows: bytes(Math.abs(g ?? 0)), days },
@@ -930,20 +933,23 @@ async function cardsOf(ctx: PageContext, d: MgData): Promise<SummariesPanel> {
     titleKey: `${C}.connections`,
     value: ratio,
     unit: 'ratio',
-    words: { key: `${C}.ofLimit` },
-    text: top[0]
-      ? {
-          key: top[1] ? `${C}.connTop2` : `${C}.connTop`,
-          values: {
-            n: d.c,
-            max: d.max,
-            who: short(top[0][0]),
-            k: top[0][1],
-            who2: top[1] ? short(top[1][0]) : null,
-            k2: top[1]?.[1] ?? null,
-          },
-        }
-      : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
+    words: { key: ratio === null ? NOT_KNOWN : `${C}.ofLimit` },
+    text:
+      ratio === null
+        ? { key: `${C}.connUnknown` }
+        : top[0]
+          ? {
+              key: top[1] ? `${C}.connTop2` : `${C}.connTop`,
+              values: {
+                n: d.c,
+                max: d.max,
+                who: short(top[0][0]),
+                k: top[0][1],
+                who2: top[1] ? short(top[1][0]) : null,
+                k2: top[1]?.[1] ?? null,
+              },
+            }
+          : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
     bar:
       d.max && d.c !== null
         ? [

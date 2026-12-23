@@ -43,6 +43,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const P = 'integrations.redis.page';
 /** Findings about the settings, not about now: never the hero's sentence. */
@@ -883,7 +884,13 @@ export function cardsOf(d: RedisData, now: number): SummariesPanel {
     titleKey: `${P}.cards.persistence`,
     value: saveOff ? null : since,
     unit: 'seconds',
-    words: { key: saveOff ? `${P}.cards.saveOff` : `${P}.cards.sinceSave` },
+    words: {
+      key: saveOff
+        ? `${P}.cards.saveOff`
+        : since === null
+          ? `${P}.cards.saveUnknown`
+          : `${P}.cards.sinceSave`,
+    },
     text: failed
       ? { key: `${P}.cards.saveFailed` }
       : fits
@@ -913,12 +920,14 @@ export function cardsOf(d: RedisData, now: number): SummariesPanel {
           },
           { text: { key: `${P}.cards.left`, values: { v: bytes(fits.left) } }, tone: 'empty' },
         ]
-      : [
-          {
-            text: { key: failed ? `${P}.cards.lastFailed` : `${P}.cards.lastOk` },
-            tone: failed ? 'red' : 'green',
-          },
-        ],
+      : d.saveOk === null && !failed
+        ? []
+        : [
+            {
+              text: { key: failed ? `${P}.cards.lastFailed` : `${P}.cards.lastOk` },
+              tone: failed ? 'red' : 'green',
+            },
+          ],
     ...(failed
       ? { severity: 'critical' as Severity }
       : fits && !fits.fits
@@ -933,14 +942,19 @@ export function cardsOf(d: RedisData, now: number): SummariesPanel {
   cards.push({
     id: 'replication',
     titleKey: `${P}.cards.replication`,
-    value: d.primary ? online : d.linkUp === 1 ? 1 : 0,
+    // A replica has a link, up or down: words, not a count.
+    value: d.primary && known ? online : null,
     unit: 'count',
     words: {
       key: d.primary
-        ? `${P}.cards.replicas`
-        : linkDown
-          ? `${P}.cards.linkDown`
-          : `${P}.cards.linkUp`,
+        ? known
+          ? `${P}.cards.replicas`
+          : `${P}.cards.noReplicas`
+        : d.linkUp === null
+          ? NOT_KNOWN
+          : linkDown
+            ? `${P}.cards.linkDown`
+            : `${P}.cards.linkUp`,
       values: { of: known },
     },
     text: d.primary
@@ -980,9 +994,12 @@ export function cardsOf(d: RedisData, now: number): SummariesPanel {
     titleKey: `${P}.cards.clients`,
     value: conn,
     unit: 'count',
-    words: mc
-      ? { key: `${P}.cards.ofMaxclients`, values: { n: mc.toLocaleString('en') } }
-      : { key: `${P}.cards.connected` },
+    words:
+      conn === null
+        ? { key: NOT_KNOWN }
+        : mc
+          ? { key: `${P}.cards.ofMaxclients`, values: { n: mc.toLocaleString('en') } }
+          : { key: `${P}.cards.connected` },
     text: near
       ? { key: `${P}.cards.bufferNear`, values: { pct: pct(d.bufferRatio!) } }
       : { key: `${P}.cards.buffersFine`, values: { n: blocked } },

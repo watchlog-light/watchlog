@@ -1076,9 +1076,10 @@ export function summaries(
   // Cache, only where there is one.
   if (d.cache) {
     const st = byLabel(d.cacheBy, 'status');
+    const asked = [...st.values()].some((x) => x > 0);
     const hit = shareOf(st, ['HIT']);
     const miss = shareOf(st, ['MISS', 'BYPASS']);
-    const other = Math.max(0, 1 - hit - miss);
+    const other = asked ? Math.max(0, 1 - hit - miss) : 0;
     const drop = reasons.find((r) => r.code.startsWith('nginx_cache_drop'));
     const sites = d.cacheSites.map((r) => ({
       site: r.labels.site ?? '',
@@ -1087,9 +1088,9 @@ export function summaries(
     cards.push({
       id: 'cache',
       titleKey: `${K}.cache.title`,
-      value: [...st.values()].some((x) => x > 0) ? hit : null,
+      value: asked ? hit : null,
       unit: 'ratio',
-      words: { key: `${K}.cache.words` },
+      words: { key: asked ? `${K}.cache.words` : `${K}.cache.wordsNone` },
       text: {
         key:
           sites.length > 1 ? `${K}.cache.two` : sites.length ? `${K}.cache.one` : `${K}.cache.none`,
@@ -1176,7 +1177,8 @@ export function summaries(
     open: 'connections',
   });
   // Certificates: the first to expire, and the TLS versions in use.
-  const tls = byLabel(d.tls, 'protocol');
+  // Without a TLS connection in the window there are no shares: "older 100%" was false.
+  const tls = new Map([...byLabel(d.tls, 'protocol')].filter((x) => x[1] > 0));
   const t13 = shareOf(tls, ['TLSv1.3']);
   const t12 = shareOf(tls, ['TLSv1.2']);
   const old = tls.size ? Math.max(0, 1 - t13 - t12) : 0;

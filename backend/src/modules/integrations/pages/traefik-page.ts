@@ -46,6 +46,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 export const P = 'integrations.traefik.page';
 /**
@@ -1514,10 +1515,14 @@ export function summariesOf(c: CardData, src: Src): SummariesPanel {
         titleKey: `${K}.clients`,
         value: c.clients === null ? null : Math.round(c.clients),
         unit: 'count',
-        words: c.clientsOff ? { key: `${K}.noLog` } : { key: `${K}.clientsWords` },
+        words: {
+          key: c.clientsOff ? `${K}.noLog` : c.clients === null ? NOT_KNOWN : `${K}.clientsWords`,
+        },
         text: c.clientsOff
           ? { key: `${K}.needsLog` }
-          : { key: `${K}.clientsText`, values: { pct: pct(c.topClient) ?? 0 } },
+          : c.topClient === null
+            ? { key: `${K}.clientsNone` }
+            : { key: `${K}.clientsText`, values: { pct: pct(c.topClient) ?? 0 } },
         bar:
           c.topClient !== null
             ? [

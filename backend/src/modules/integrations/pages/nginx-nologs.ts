@@ -418,7 +418,7 @@ function causesOf(ctx: PageContext, q: Q, data: Data, d: Deps): CausesPanel {
   };
 }
 
-function cardsOf(data: Data, q: Q): SummariesPanel {
+export function cardsOf(data: Data, q: Q): SummariesPanel {
   const K = N + '.cards';
   const ups = data.ups;
   const up = ups.filter((u) => u.severity !== 'critical').length;
@@ -441,10 +441,14 @@ function cardsOf(data: Data, q: Q): SummariesPanel {
         titleKey: `${K}.upstreams`,
         value: ups.length ? up : null,
         unit: 'count',
-        words: { key: `${K}.upstreamsWords`, values: { of: ups.length } },
-        text: sick
-          ? { key: `${K}.upstreamsSick`, values: { n: sick } }
-          : { key: `${K}.upstreamsText` },
+        words: ups.length
+          ? { key: `${K}.upstreamsWords`, values: { of: ups.length } }
+          : { key: `${K}.upstreamsNone` },
+        text: !ups.length
+          ? { key: `${K}.upstreamsNoneText` }
+          : sick
+            ? { key: `${K}.upstreamsSick`, values: { n: sick } }
+            : { key: `${K}.upstreamsText` },
         bar: ups.length
           ? [
               { share: up / ups.length, tone: 'green' },

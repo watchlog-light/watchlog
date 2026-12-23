@@ -76,6 +76,7 @@ import type {
   SummariesPanel,
   Text,
 } from './types.js';
+import { NOT_KNOWN } from './types.js';
 
 const E = PG;
 const P = 'integrations.postgres.page';
@@ -753,7 +754,7 @@ const short = (name: string) => {
 
 // ---------------------------------------------------------------------------- the chart
 
-async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
+export async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel> {
   const s = one(ctx.row.id);
   const [waits, tx, rows, states, max] = await Promise.all([
     // Each step's worst moment: sessions waiting on a lock first, else the most active.
@@ -796,7 +797,8 @@ async function chartOf(ctx: PageContext, markers: Marker[]): Promise<ChartPanel>
         titleKey: `${C}.busy`,
         unit: 'count',
         totalKey: `${C}.active`,
-        ...(waits.length ? {} : { emptyKey: `${C}.noWaits` }),
+        // The page shows it only when none of these lines has a reading; idle is a line at zero.
+        emptyKey: `${C}.noWaits`,
         series: [
           {
             id: 'cpu',
@@ -1062,7 +1064,7 @@ export function pgCauses(d: PgData): ReturnType<typeof causesPanel> {
 
 // ---------------------------------------------------------------------------- the cards
 
-async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
+export async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
   const s = one(ctx.row.id);
   const [lag, replay, replicas, slots, size, growth, bloat, xid, autovacuum, volume] =
     await Promise.all([
@@ -1098,23 +1100,26 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
       titleKey: `${C}.connections`,
       value: used,
       unit: 'ratio',
-      words: { key: `${C}.ofLimit` },
-      text: leak
-        ? {
-            key: `${C}.connLeak`,
-            values: {
-              n: d.c,
-              max: d.max,
-              who: short(String(leak.facts.who ?? null)),
-              k: leak.facts.n ?? null,
-            },
-          }
-        : top[0]
-          ? {
-              key: `${C}.connTop`,
-              values: { n: d.c, max: d.max, who: short(top[0][0]), k: top[0][1] },
-            }
-          : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
+      words: { key: used === null ? NOT_KNOWN : `${C}.ofLimit` },
+      text:
+        used === null
+          ? { key: `${C}.connUnknown` }
+          : leak
+            ? {
+                key: `${C}.connLeak`,
+                values: {
+                  n: d.c,
+                  max: d.max,
+                  who: short(String(leak.facts.who ?? null)),
+                  k: leak.facts.n ?? null,
+                },
+              }
+            : top[0]
+              ? {
+                  key: `${C}.connTop`,
+                  values: { n: d.c, max: d.max, who: short(top[0][0]), k: top[0][1] },
+                }
+              : { key: `${C}.connNone`, values: { n: d.c, max: d.max } },
       bar:
         d.max && d.c !== null
           ? [
@@ -1141,7 +1146,7 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
   cards.push({
     id: 'replication',
     titleKey: `${C}.replication`,
-    value: lagS ?? nRep,
+    value: lagS ?? (nRep || null),
     unit: lagS !== null ? 'seconds' : 'count',
     words: { key: lagS !== null ? `${C}.behind` : nRep ? `${C}.replicas` : `${C}.noReplicas` },
     text: {
@@ -1175,7 +1180,7 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
     titleKey: `${C}.storage`,
     value: gib === null ? null : gib >= 1 ? gib : (sz ?? 0) / 2 ** 20,
     unit: 'count',
-    words: { key: gib !== null && gib >= 1 ? `${C}.gib` : `${C}.mib` },
+    words: { key: gib === null ? NOT_KNOWN : gib >= 1 ? `${C}.gib` : `${C}.mib` },
     text: {
       key: days !== null ? `${C}.storeDays` : g !== null ? `${C}.storeGrows` : `${C}.storeFlat`,
       values: { grows: bytes(Math.abs(g ?? 0)), days, bloat: bytes(bl) },
@@ -1206,7 +1211,8 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
     open: 'tables',
   });
   // Vacuum and the oldest transaction ID.
-  const age = valueOf(xid) ?? 0;
+  const xidAge = valueOf(xid);
+  const age = xidAge ?? 0;
   const vacSev = sevOf(/wraparound|autovacuum_not_finishing|setting_risky/);
   const due = (
     (ctx.row.status_details as { extra?: { vacuum?: { live: number; dead: number }[] } }).extra
@@ -1215,11 +1221,16 @@ async function cardsOf(ctx: PageContext, d: PgData): Promise<SummariesPanel> {
   cards.push({
     id: 'vacuum',
     titleKey: `${C}.vacuum`,
-    value: age / 2 ** 31,
+    value: xidAge === null ? null : age / 2 ** 31,
     unit: 'ratio',
-    words: { key: `${C}.toWraparound` },
+    words: { key: xidAge === null ? NOT_KNOWN : `${C}.toWraparound` },
     text: {
-      key: valueOf(autovacuum) === 0 ? `${C}.vacOff` : `${C}.vacText`,
+      key:
+        xidAge === null
+          ? `${C}.vacUnknown`
+          : valueOf(autovacuum) === 0
+            ? `${C}.vacOff`
+            : `${C}.vacText`,
       values: { age: compact(age), n: due },
     },
     bar: [
