@@ -105,8 +105,9 @@ data:
     BROKEN = int(os.environ.get('BROKEN_SECONDS', '1200'))
     START = int(os.environ.get('STORY_START', '0'))  # the clock's zero: healthy first
 
+    # Ten seconds ahead of PHP: a change comes before what it does.
     def broken():
-        return (time.time() - START) % (HEALTHY + BROKEN) >= HEALTHY
+        return (time.time() + 10 - START) % (HEALTHY + BROKEN) >= HEALTHY
 
     def event(title, workload):
         url, token = os.environ.get('EVENTS_URL'), os.environ.get('EVENTS_TOKEN')

@@ -120,9 +120,11 @@ data:
     def shopper():
         for _ in range(8):
             threading.Thread(target=shop, daemon=True).start()
-        last = broken()
+        # Ten seconds ahead of the pods: a change comes before what it does.
+        ahead = lambda: broken(time.time() + 10)
+        last = ahead()
         while True:
-            now = broken()
+            now = ahead()
             if now != last:
                 if now:
                     event('cart-api 2.4.0 rolled out: its readiness check fails on the new config', 'shop/cart-api')

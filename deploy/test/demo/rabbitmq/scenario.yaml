@@ -51,9 +51,10 @@ data:
     }
     until [ -s /state/start ]; do sleep 1; done
     at() { while [ $(( $(date +%s) - $(cat /state/start) )) -lt "$1" ]; do sleep 5; done; }
-    at "$healthy"
+    # Ten seconds ahead of the worker: a change comes before what it does.
+    at $(( healthy - 10 ))
     event "invoice-worker 2.3.0 rolled out: the PDF cache has no limit"
-    at $(( healthy + broken ))
+    at $(( healthy + broken - 10 ))
     event "invoice-worker 2.3.1 rolled out: the PDF cache keeps 100 files"
     exec sleep 2147483647
 ---
