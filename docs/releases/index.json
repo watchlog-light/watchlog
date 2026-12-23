@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.26.3",
+      "date": "2026-12-23",
+      "kind": "fix",
+      "categories": ["Applications"],
+      "title": "The right change named, and peaks kept on long charts",
+      "summary": "When the same rollout happened more than once, WatchLog names the last one before the problem began. Right now shows the current numbers whatever range is chosen, and long charts keep short peaks."
+    },
+    {
       "version": "1.26.2",
       "date": "2026-12-22",
       "kind": "fix",
