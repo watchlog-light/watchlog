@@ -100,7 +100,11 @@ if (props.list.counts.held > 0) {
           {{ openNow }}
         </dd>
         <dd class="text-12 text-text-muted">
-          <i18n-t keypath="alerts.quiet.tiles.openSub" scope="global">
+          <i18n-t
+            keypath="alerts.quiet.tiles.openSub"
+            :plural="summary?.warning ?? list.counts.warning"
+            scope="global"
+          >
             <template #critical
               ><span data-testid="tile-critical">{{
                 summary?.critical ?? list.counts.critical

@@ -84,6 +84,24 @@ export function causeValues(facts, opts = {}) {
   return out;
 }
 
+/** A count with its noun: "1 session", "3 sessions", "1 index" / "2 indexes" with `many`. */
+export const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A text whose nouns follow the numbers before them, for a sentence with one count or
+ * several: "{n} [[session waits/sessions wait]] on it, {idle} [[connection/connections]]
+ * idle". Each pair takes its first form when the number right before it (no other digit in
+ * between) is exactly 1, else the second. Every text the dashboard shows passes here
+ * (vue-i18n's postTranslation), and every one the backend sends that is written this way.
+ */
+export function counts(text) {
+  if (!text.includes('[[')) return text;
+  return text.replace(/\[\[([^[\]/]*)\/([^[\]/]*)\]\]/g, (_m, one, many, at) => {
+    const n = /(?<![\w.,:/-])(\d[\d,.]*)(?!\d)[^\d]*$/.exec(text.slice(0, at))?.[1];
+    return n === '1' ? one : many;
+  });
+}
+
 /** The count that picks a sentence's form: its facts' `n`, when it is a number. */
 export const pluralOf = (facts) => (typeof facts.n === 'number' ? facts.n : undefined);
 
@@ -116,12 +134,13 @@ export function renderTemplate(template, values = {}, plural) {
     const i = forms.length === 2 ? (choice === 1 ? 0 : 1) : Math.min(choice, 2);
     text = forms[i] ?? forms[forms.length - 1];
   }
-  return text.replace(/\{\s*(?:'([^']*)'|(\w+))\s*\}/g, (_m, literal, name) => {
+  const filled = text.replace(/\{\s*(?:'([^']*)'|(\w+))\s*\}/g, (_m, literal, name) => {
     if (literal !== undefined) return literal;
     const v = values[name];
     if ((name === 'n' || name === 'count') && !v && typeof plural === 'number') return plural;
     return display(v);
   });
+  return counts(filled);
 }
 
 /**

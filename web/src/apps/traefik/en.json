@@ -72,7 +72,7 @@
           "noServer": "Service {name} has no server up.",
           "noServerMany": "Service {name} and {n} more have no server up.",
           "answers503": "Traefik answers 503 for {name} itself: {rate} turned away.",
-          "backendReady": "Its backend {name} has {ready} pod ready. | Its backend {name} has {ready} pods ready.",
+          "backendReady": "Its backend {name} has {ready} [[pod/pods]] ready.",
           "serversUp": "{up} of {of} server of {name} passes the health check. | {up} of {of} servers of {name} pass the health check.",
           "failing": "{pct}% of requests fail.",
           "why": {
@@ -84,11 +84,11 @@
           },
           "since": "Since {at}.",
           "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
-          "cert": "The certificate for {name} expires in {days} day. | The certificate for {name} expires in {days} days.",
+          "cert": "The certificate for {name} expires in {days} [[day/days]].",
           "reloadFailed": "Traefik's last configuration reload failed ({at}).",
           "healthy": "Everything is answering.",
           "healthyLine": "Every service has a server up, and nothing answers 5xx to speak of.",
-          "healthyNoChecks": "{n} service answers, and nothing answers 5xx to speak of. | {n} services answer, and nothing answers 5xx to speak of."
+          "healthyNoChecks": "{n} [[service answers/services answer]], and nothing answers 5xx to speak of."
         },
         "chart": {
           "title": "Traffic",
@@ -126,8 +126,8 @@
           "traefik": "answered by Traefik",
           "otherSvcs": "other services",
           "traefikText": "{rate} · no route, redirects, limits",
-          "svcDown": "{rate} · {up} of {of} servers up · 503",
-          "svcDownReady": "{rate} · {of} pods ready · 503",
+          "svcDown": "{rate} · {up} of {of} [[server/servers]] up · 503",
+          "svcDownReady": "{rate} · {of} [[pod/pods]] ready · 503",
           "svcServers": "{rate} · {up} of {of} up · {p95}",
           "svc": "{rate} · {p95}",
           "svcFailing": "{rate} · {pct}% 5xx",
@@ -148,7 +148,7 @@
           "noServer": {
             "title": "No server up",
             "text": "{name} has no server up, so Traefik answers 503 itself.",
-            "textAny": "A service had no server up, so Traefik answered {n} requests with 503 itself.",
+            "textAny": "A service had no server up, so Traefik answered {n} [[request/requests]] with 503 itself.",
             "short": "no server up"
           },
           "backend5xx": {
@@ -177,13 +177,13 @@
           "certificates": "Certificates",
           "certWords": "days until the soonest expires",
           "certNone": "no certificates",
-          "certText": "Soonest: {cn}. {n} certificates in all.",
+          "certText": "Soonest: {cn}. {n} [[certificate/certificates]] in all.",
           "certNoneText": "Traefik serves no certificate it reports.",
           "certFine": "{n} fine",
           "certSoon": "{n} within 14 days",
           "middlewares": "Middlewares",
           "limitedWords": "turned away by a limit",
-          "middlewaresText": "{retries} retries; {answered} answered by Traefik itself in all.",
+          "middlewaresText": "{retries} [[retry/retries]]; {answered} answered by Traefik itself in all.",
           "limited": "rate or in-flight limit {n}",
           "retries": "retries {n}",
           "itself": "Traefik itself",
@@ -262,7 +262,7 @@
         },
         "setup": {
           "reads": "What WatchLog reads",
-          "cost": "{lines} lines a second read on the machine, {cpu} of a core.",
+          "cost": "{lines} [[line/lines]] a second read on the machine, {cpu} of a core.",
           "col": {
             "what": "Source",
             "state": "State",
@@ -313,7 +313,7 @@
       "itself": "Traefik itself",
       "clients": "Clients",
       "drawer": {
-        "rps": "{n} requests a second",
+        "rps": "{n} [[request/requests]] a second",
         "r5": "{pct}% 5xx",
         "p95": "p95 {v}"
       },

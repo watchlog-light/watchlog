@@ -15,6 +15,10 @@ export declare function causeValues(
   facts: Facts,
   opts?: { utc?: boolean; now?: number },
 ): Record<string, unknown>;
+/** A count with its noun: "1 session", "3 sessions". */
+export declare function counted(n: number, one: string, many?: string): string;
+/** A text whose "[[one/many]]" pairs follow the number right before each. */
+export declare function counts(text: string): string;
 /** The count that picks a sentence's form: `facts.n` when it is a number. */
 export declare function pluralOf(facts: Facts): number | undefined;
 /** A template with its values, as vue-i18n renders the subset the headlines use. */

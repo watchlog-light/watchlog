@@ -84,16 +84,16 @@
         "needLookEmpty": "No queue yet: queues appear here once a client declares one.",
         "allQueues": "Every queue",
         "allQueuesEmpty": "No queue yet: queues appear here once a client declares one. A node without its metrics plugin shows none (Overview says how to turn it on).",
-        "queuesLimit": "The {n} deepest queues of each node, and every queue with messages and no consumer",
+        "queuesLimit": "The {n} deepest [[queue/queues]] of each node, and every queue with messages and no consumer",
         "allQueuesLink": "The queue → | All {n} queues →",
         "flow": {
           "title": "Message flow, now",
           "titleEmpty": "Nothing flows yet: the flow fills in once publishers and queues report.",
-          "publishers": "Publishers · {n} service | Publishers · {n} services",
-          "publishersChannels": "Publishers · {n} channel | Publishers · {n} channels",
+          "publishers": "Publishers · {n} [[service/services]]",
+          "publishersChannels": "Publishers · {n} [[channel/channels]]",
           "exchanges": "Exchanges · {n}",
           "queues": "Queues · {n}",
-          "consumers": "Consumers · {n} service | Consumers · {n} services",
+          "consumers": "Consumers · {n} [[service/services]]",
           "consumersCount": "Consumers · {n}",
           "in": "in",
           "ready": "ready",
@@ -115,7 +115,7 @@
             "fail": "Fails"
           },
           "consumers": "Every queue with messages has a consumer",
-          "queuesN": "{n} queue | {n} queues",
+          "queuesN": "{n} [[queue/queues]]",
           "allQueues": "all queues",
           "memory": "No memory alarm",
           "ofLimit": "{pct} of the watermark",
@@ -125,7 +125,7 @@
           "nOfM": "{n} of {m}",
           "leaders": "Every quorum queue has a leader",
           "elections": "No quorum leader elections in the last hour",
-          "electionsN": "{n} elections",
+          "electionsN": "{n} [[election/elections]]",
           "version": "The same version on every node",
           "versionsN": "{n} versions",
           "versionOne": "{version}",
@@ -202,7 +202,7 @@
           "vhost": "Virtual host",
           "leader": "Leader",
           "members": "Replicas",
-          "membersN": "on {n} nodes | on {n} nodes",
+          "membersN": "on {n} [[node/nodes]]",
           "commitLatency": "Raft commit latency",
           "onDisk": "Messages on disk",
           "busy": "Consumers busy",
@@ -270,7 +270,7 @@
         "hero": {
           "title": "Status",
           "healthy": "Every queue is consumed.",
-          "healthyLine": "{deliver} delivered of {publish} published, over {queues} queues; every queue has a consumer.",
+          "healthyLine": "{deliver} delivered of {publish} published, over {queues} [[queue/queues]]; every queue has a consumer.",
           "nobodyGrowing": "A queue is growing and nothing consumes it.",
           "nobody": "A queue has messages and nothing consumes it.",
           "lost": "{name} ended ({how}) at {at}, when the queue lost its consumers.",
@@ -299,9 +299,9 @@
           },
           "nobody": {
             "title": "Nothing consumes it",
-            "text": "{name} holds {ready} ready messages and has no consumer.",
-            "growing": "{name} holds {ready} ready messages, {perMin} more a minute, and has no consumer.",
-            "lost": "{name} holds {ready} ready messages, {perMin} more a minute; {consumer} ended ({how}) when its consumers left.",
+            "text": "{name} holds {ready} ready [[message/messages]] and has no consumer.",
+            "growing": "{name} holds {ready} ready [[message/messages]], {perMin} more a minute, and has no consumer.",
+            "lost": "{name} holds {ready} ready [[message/messages]], {perMin} more a minute; {consumer} ended ({how}) when its consumers left.",
             "short": "no consumer"
           },
           "busy": {
@@ -366,7 +366,7 @@
           "ended": "{how} {ago}",
           "sends": "{v} sent",
           "receives": "{v} received",
-          "queue": "{in} in · {ready} ready · {consumers} consumers",
+          "queue": "{in} in · {ready} ready · {consumers} [[consumer/consumers]]",
           "queueNobody": "{in} in · {ready} ready · no consumer",
           "note": "RabbitMQ doesn’t say which client publishes to or consumes which queue: publishers and consumers are the clients by the direction of their traffic, queues by what comes in.",
           "noFlows": "No network flows from the agents: the queues alone. With them, the clients that publish and consume appear on either side."
@@ -384,7 +384,7 @@
         "cards": {
           "title": "Everything else",
           "nodes": "Nodes",
-          "ofNodes": "of {of} node answering | of {of} nodes answering",
+          "ofNodes": "of {of} [[node/nodes]] answering",
           "mixed": "Versions differ: {versions}.",
           "version": "Every node runs {version}.",
           "answering": "{n} answering",
@@ -402,7 +402,7 @@
           "dead": "Dead letters",
           "deadHeld": "in dead-letter queues",
           "deadHour": "dead-lettered in the last hour",
-          "dlq": "{n} dead-letter queues hold {held} messages.",
+          "dlq": "{n} dead-letter [[queue holds/queues hold]] {held} [[message/messages]].",
           "noDlq": "No dead-letter queue.",
           "held": "{n} held"
         },
@@ -458,10 +458,10 @@
       "dead": "Dead letters",
       "drawer": {
         "ready": "{n} ready",
-        "consumers": "{n} consumer | {n} consumers",
+        "consumers": "{n} [[consumer/consumers]]",
         "unacked": "{n} unacknowledged",
-        "opened": "{n} connection opened in 24 h | {n} connections opened in 24 h",
-        "connections": "{n} connections",
+        "opened": "{n} [[connection/connections]] opened in 24 h",
+        "connections": "{n} [[connection/connections]]",
         "version": "RabbitMQ {v}"
       }
     }

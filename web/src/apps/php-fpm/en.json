@@ -55,11 +55,12 @@
             "p95": "p95"
           },
           "outOfWorkers": "Pool {name} has run out of workers.",
+          "ranOut": "Pool {name} ran out of workers in the last few minutes.",
           "nearlyOut": "Pool {name} is nearly out of workers.",
-          "allBusy": "{busy} of {of} worker is busy; {queue} waiting for one. | {busy} of {of} workers are busy; {queue} waiting for one.",
-          "allBusyNoQueue": "{busy} of {of} worker is busy. | {busy} of {of} workers are busy.",
-          "hold": "Its workers hold {n} connection to {name}. | Its workers hold {n} connections to {name}.",
-          "holdFull": "Its workers hold {n} connection to {name}, which is at its limit ({used} of {max}). | Its workers hold {n} connections to {name}, which is at its limit ({used} of {max}).",
+          "allBusy": "{busy} of {of} [[worker is/workers are]] busy; {queue} waiting for one.",
+          "allBusyNoQueue": "{busy} of {of} [[worker is/workers are]] busy.",
+          "hold": "Its workers hold {n} [[connection/connections]] to {name}.",
+          "holdFull": "Its workers hold {n} [[connection/connections]] to {name}, which is at its limit ({used} of {max}).",
           "why": {
             "database": "Slow requests wait in {fn} on the database {name}.",
             "databaseAny": "Slow requests wait in {fn} on a database.",
@@ -73,10 +74,10 @@
           },
           "since": "Since {at}.",
           "sinceAfter": "Since {at}, after “{change}” at {changeAt}.",
-          "terminated": "{n} request ran past request_terminate_timeout and was stopped. | {n} requests ran past request_terminate_timeout and were stopped.",
-          "crashed": "{n} worker was killed or crashed. | {n} workers were killed or crashed.",
+          "terminated": "{n} [[request/requests]] ran past request_terminate_timeout and [[was/were]] stopped.",
+          "crashed": "{n} [[worker was/workers were]] killed or crashed.",
           "healthy": "Everything is answering.",
-          "healthyLine": "{busy} of {of} worker busy, none waiting. | {busy} of {of} workers busy, none waiting.",
+          "healthyLine": "{busy} of {of} [[worker/workers]] busy, none waiting.",
           "noData": "No data from PHP-FPM yet: Setup says what is read."
         },
         "chart": {
@@ -102,20 +103,20 @@
         "marker": {
           "event": "{title}",
           "rollout": "{name} rolled out",
-          "killed": "{n} workers killed",
-          "crashed": "{n} workers crashed",
-          "terminated": "{n} requests stopped",
-          "recycled": "{n} workers recycled",
-          "slow": "{n} slow requests",
+          "killed": "{n} [[worker/workers]] killed",
+          "crashed": "{n} [[worker/workers]] crashed",
+          "terminated": "{n} [[request/requests]] stopped",
+          "recycled": "{n} [[worker/workers]] recycled",
+          "slow": "{n} slow [[request/requests]]",
           "ptrace_denied": "slow log blocked",
           "spawn_busy": "spawning workers",
-          "exited": "{n} workers exited"
+          "exited": "{n} [[worker/workers]] exited"
         },
         "flow": {
           "title": "Where the work goes",
           "busy": "{n} busy",
           "poolOf": "{busy} of {of} busy",
-          "holds": "{n} connections held",
+          "holds": "{n} [[connection/connections]] held",
           "dbFull": "at its limit: {used} of {max}",
           "rest": "everything else",
           "noAgent": "What the workers hold open comes from the WatchLog agent on PHP-FPM's machine.",
@@ -132,7 +133,7 @@
             "sleep": "sleep",
             "php": "PHP"
           },
-          "busyNow": "{n} workers busy",
+          "busyNow": "{n} [[worker/workers]] busy",
           "noAgent": "The slow log is read by the WatchLog agent on PHP-FPM's machine.",
           "noPtrace": "PHP-FPM can't write its slow log here: its container lacks SYS_PTRACE (Setup).",
           "notRead": "PHP-FPM counts slow requests but WatchLog can't read its slow log (Setup).",
@@ -140,9 +141,9 @@
         },
         "causes": {
           "title": "Why workers are busy",
-          "text": "{n} slow requests in {fn}.",
-          "textHold": "{n} slow requests in {fn}; the workers hold {conns} connections to {name}.",
-          "textFull": "The workers hold {conns} connections to {name}, which is at its limit ({used} of {max}).",
+          "text": "{n} slow [[request/requests]] in {fn}.",
+          "textHold": "{n} slow [[request/requests]] in {fn}; the workers hold {conns} [[connection/connections]] to {name}.",
+          "textFull": "The workers hold {conns} [[connection/connections]] to {name}, which is at its limit ({used} of {max}).",
           "quiet": "No worker is stuck: nothing slow, nothing stopped, nothing crashed.",
           "database": {
             "title": "Waiting on the database",
@@ -168,13 +169,13 @@
           },
           "hold": {
             "title": "Holding connections",
-            "text": "The workers hold {conns} connections to {name}.",
+            "text": "The workers hold {conns} [[connection/connections]] to {name}.",
             "phrase": "open connections of the workers",
             "short": "connections"
           },
           "terminated": {
             "title": "Stopped at request_terminate_timeout",
-            "text": "{n} requests ran too long and were stopped.",
+            "text": "{n} [[request/requests]] ran too long and [[was/were]] stopped.",
             "phrase": "execution timed out, terminating",
             "short": "timeouts"
           },
@@ -186,7 +187,8 @@
           },
           "children": {
             "title": "The pool reached pm.max_children",
-            "text": "Reached {n} times; the limit is {of}.",
+            "text": "Reached {n} [[time/times]]; the limit is {of}.",
+            "textNoLimit": "Reached {n} [[time/times]].",
             "phrase": "server reached pm.max_children setting",
             "short": "max_children"
           }
@@ -195,8 +197,8 @@
           "title": "Everything else",
           "pools": "Pools",
           "poolsWords": "pools",
-          "poolsText": "{busy} of {of} workers busy.",
-          "poolsFull": "{n} pools out of workers.",
+          "poolsText": "{busy} of {of} [[worker/workers]] busy.",
+          "poolsFull": "{n} [[pool/pools]] out of workers.",
           "busy": "busy {n}",
           "idle": "idle {n}",
           "memory": "Memory",
@@ -213,7 +215,7 @@
           "restarts": "Restarts",
           "restartsWords": "workers started",
           "restartsText": "{recycled} recycled by pm.max_requests; none killed.",
-          "restartsKilled": "{n} workers killed or crashed.",
+          "restartsKilled": "{n} [[worker/workers]] killed or crashed.",
           "recycled": "recycled {n}",
           "terminated": "stopped {n}",
           "killed": "killed {n}",
@@ -240,7 +242,7 @@
           "settingsPod": "In a pod the configuration is a ConfigMap, which WatchLog never reads: only the status page's numbers.",
           "slowFns": "Slow requests by function",
           "functions": "Where its slow requests were",
-          "functionsNote": "{n} slow requests in this range",
+          "functionsNote": "{n} slow [[request/requests]] in this range",
           "slowOverTime": "Slow requests over time",
           "busyScript": "Workers busy in this script",
           "urlBusy": "Workers this URL takes",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What an alert is about, where to look, and how long it lasted (ADR-075, ADR-081).
+import { counted } from '@watchlog/cause-words';
 import type { Alert, EgressSource } from '@watchlog/api-types';
 import type { RouteLocationRaw } from 'vue-router';
 import { serviceName } from './applications';
@@ -283,7 +284,7 @@ export function formatValueIn(value: number, unit: string | null): string {
       ? `${Math.round((value / 2 ** 30) * 10) / 10} GiB`
       : `${Math.round(value / 2 ** 20)} MiB`;
   }
-  if (unit === 'cores') return `${Math.round(value * 100) / 100} cores`;
+  if (unit === 'cores') return counted(Math.round(value * 100) / 100, 'core');
   if (unit === 'seconds') return durationText(value);
   if (unit === 'per_second') return `${plainNumber(value)}/s`;
   return plainNumber(value);

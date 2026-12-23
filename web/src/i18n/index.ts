@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { HEADLINES } from '@watchlog/cause-words';
+import { counts, HEADLINES } from '@watchlog/cause-words';
 import { createI18n } from 'vue-i18n';
 import enFile from './en.json';
 
@@ -81,6 +81,8 @@ export function createAppI18n() {
     locale: 'en',
     fallbackLocale: 'en',
     messages: { en },
+    // "{n} [[session/sessions]]": each noun follows the number before it (cause-words).
+    postTranslation: (text) => (typeof text === 'string' ? counts(text) : text),
     missing: (_locale, key) => {
       missingKeys.report?.(key);
     },

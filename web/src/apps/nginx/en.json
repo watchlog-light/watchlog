@@ -236,7 +236,7 @@
           "busiest": "Busiest address",
           "ofAll": "of all requests: {addr}",
           "addressesOff": "addresses are off",
-          "fromAddresses": "from about {n} addresses this hour",
+          "fromAddresses": "from about {n} [[address/addresses]] this hour",
           "crawlers": "Crawlers",
           "crawlerNames": "{names}",
           "scanners": "Scanners",
@@ -273,13 +273,13 @@
           "pct": "{pct}%",
           "upstreams": "Every upstream has all servers up",
           "upstreamDown": "{name} {up} of {of}",
-          "upstreamsAll": "{n} upstreams",
+          "upstreamsAll": "{n} [[upstream/upstreams]]",
           "p95": "p95 under twice its usual",
           "text": "{text}",
           "dropped": "No dropped connections",
           "workerConnections": "worker_connections under 80%",
           "certs": "No certificate expires within 14 days",
-          "soonestDays": "soonest {n} days",
+          "soonestDays": "soonest {n} [[day/days]]",
           "sameConfig": "Every instance serves the same configuration",
           "configs": "{n} configurations",
           "stub": "stub_status is reachable",
@@ -307,7 +307,7 @@
           "meanSize": "mean response size",
           "r499": "the client closed the connection before Nginx answered",
           "errorLog": "lines are classified and counted on the server; none is stored or sent",
-          "errorLogWatched": "lines are classified and counted on the server; none is stored or sent · {never} other causes watched, none seen",
+          "errorLogWatched": "lines are classified and counted on the server; none is stored or sent · {never} other [[cause/causes]] watched, none seen",
           "onPattern": "on {pattern}",
           "phases": "mean per try: connecting (with retries), waiting for the backend's first byte, sending the response",
           "uaClasses": "Classes come from the user agent. The user agent itself is not stored.",
@@ -317,9 +317,9 @@
           "limits": "busiest worker, against its limit",
           "certs": "read from the configuration's certificate files; the Certificates page has every certificate",
           "handshakes": "from the error log; logged only with error_log at the info level",
-          "reads": "{lines} lines a second · reading them: {cpu} of one core · {sampled}% sampled",
+          "reads": "{lines} [[line/lines]] a second · reading them: {cpu} of one core · {sampled}% sampled",
           "clientKept": "this hour and the last day; addresses are kept 24 hours",
-          "upstreamDef": "{balance} · {n} servers · keepalive {keepalive}"
+          "upstreamDef": "{balance} · {n} [[server/servers]] · keepalive {keepalive}"
         },
         "zero": {
           "no5xx": "No 5xx in this range.",
@@ -444,7 +444,7 @@
           "caveat": "From the access and error logs and the agents' address map; WatchLog doesn't see inside the backend.",
           "server": {
             "refuses": "Server {server} refuses connections since {since}. Nginx still sends it its share of the requests, then retries the next server ({retried}% retried).",
-            "refuses_backend": "Server {server} refuses connections since {since}: it is {backend}, one of {of} servers. Nginx still sends it its share of the requests, then retries the next server ({retried}% retried).",
+            "refuses_backend": "Server {server} refuses connections since {since}: it is {backend}, one of {of} [[server/servers]]. Nginx still sends it its share of the requests, then retries the next server ({retried}% retried).",
             "timesOut": "Server {server} times out since {since}. Requests wait for proxy_read_timeout before the next server is tried.",
             "timesOut_backend": "Server {server} ({backend}) times out since {since}. Requests wait for proxy_read_timeout before the next server is tried.",
             "fails": "Server {server} fails since {since}: no connection reaches it.",
@@ -526,9 +526,9 @@
           "rollout": "{name} sends {share}% of the errors since its {at} rollout.",
           "upstream": "{name} sends {share}% of the errors.",
           "server": {
-            "refuses": "It has {n} of {of} servers refusing connections.",
-            "timesOut": "It has {n} of {of} servers timing out.",
-            "fails": "It has {n} of {of} servers failing.",
+            "refuses": "It has {n} of {of} [[server/servers]] refusing connections.",
+            "timesOut": "It has {n} of {of} [[server/servers]] timing out.",
+            "fails": "It has {n} of {of} [[server/servers]] failing.",
             "none": "Its one server doesn’t answer. | None of its {of} servers answers."
           },
           "slow": "Requests take {p95} at p95, usually {usual}.",
@@ -593,7 +593,7 @@
           "restText": "{rate}",
           "rest": "everything else",
           "restSites": "{rate} · other sites, no site",
-          "upFailing": "{rate} · {up} of {of} servers · {pct}% 5xx",
+          "upFailing": "{rate} · {up} of {of} [[server/servers]] · {pct}% 5xx",
           "upFailingNoServers": "{rate} · {pct}% 5xx",
           "up": "{rate} · {up} of {of} · {p95}",
           "upNoServers": "{rate} · {p95}",
@@ -752,8 +752,8 @@
           "cache": {
             "title": "Cache",
             "words": "hit",
-            "two": "{a} {ap}%, {b} {bp}%. Saves {saved} requests a second from the backends.",
-            "one": "{a} {ap}%. Saves {saved} requests a second from the backends.",
+            "two": "{a} {ap}%, {b} {bp}%. Saves {saved} [[request/requests]] a second from the backends.",
+            "one": "{a} {ap}%. Saves {saved} [[request/requests]] a second from the backends.",
             "none": "No cache hits yet.",
             "hit": "hit {pct}%",
             "miss": "miss {pct}%",
@@ -763,9 +763,9 @@
             "title": "Nginx itself",
             "words": "of worker_connections",
             "wordsNoStub": "connections need stub_status",
-            "text": "{instances} instance, {workers} workers, {dropped} dropped. | {instances} instances, {workers} workers, {dropped} dropped.",
-            "reload": "{instances} instance, {workers} workers, {dropped} dropped. Last reload {at}. | {instances} instances, {workers} workers, {dropped} dropped. Last reload {at}.",
-            "connections": "{n} connections",
+            "text": "{instances} [[instance/instances]], {workers} [[worker/workers]], {dropped} dropped.",
+            "reload": "{instances} [[instance/instances]], {workers} [[worker/workers]], {dropped} dropped. Last reload {at}.",
+            "connections": "{n} [[connection/connections]]",
             "files": "open files {pct}%",
             "none": "No processes reported yet: the agent on Nginx's machine reads them."
           },
@@ -801,22 +801,22 @@
             "quiet": "Nothing answered 5xx in this range.",
             "noEndpoints": {
               "title": "{name} has no ready endpoint",
-              "text": "Its Service has no pod ready: Nginx answers 503 for it ({n} requests).",
+              "text": "Its Service has no pod ready: Nginx answers 503 for it ({n} [[request/requests]]).",
               "phrase": "503 · no ready endpoints"
             },
             "badGateway": {
               "title": "{name} answers 502",
-              "text": "{n} requests ({pct}%) got 502: the connection was refused or reset, or the answer wasn't valid. The error log says which.",
+              "text": "{n} [[request/requests]] ({pct}%) got 502: the connection was refused or reset, or the answer wasn't valid. The error log says which.",
               "phrase": "502 Bad Gateway"
             },
             "timeout": {
               "title": "{name} doesn't answer in time",
-              "text": "{n} requests ({pct}%) got 504: Nginx gave up waiting.",
+              "text": "{n} [[request/requests]] ({pct}%) got 504: Nginx gave up waiting.",
               "phrase": "504 Gateway Timeout"
             },
             "backend5xx": {
               "title": "{name} answers {code}",
-              "text": "{n} requests ({pct}%) got {code} from it or for it.",
+              "text": "{n} [[request/requests]] ({pct}%) got {code} from it or for it.",
               "phrase": "{code} from the backend"
             },
             "upstream5xx": {
@@ -837,7 +837,7 @@
             "connsNone": "not known",
             "connsIngressNone": "ingress-nginx didn't report its connections.",
             "connsStub": "Connections come from stub_status: Setup says how to turn it on.",
-            "connsDropped": "{n} connections dropped in 15 minutes.",
+            "connsDropped": "{n} [[connection/connections]] dropped in 15 minutes.",
             "connsText": "None dropped.",
             "waiting": "waiting {n}",
             "reading": "reading {n}",
@@ -878,10 +878,10 @@
       "flowFailed": "{pct} answer 5xx",
       "urlsNone": "No URL patterns in this range.",
       "drawer": {
-        "rps": "{n} requests a second",
+        "rps": "{n} [[request/requests]] a second",
         "r5": "{pct}% 5xx",
         "p95": "p95 {v}",
-        "servers": "{n} server | {n} servers"
+        "servers": "{n} [[server/servers]]"
       },
       "alertOn": {
         "site": "Alert on this site",

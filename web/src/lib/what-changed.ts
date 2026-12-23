@@ -247,7 +247,7 @@ export function metricText(row: Pick<WhatChangedRow, 'key' | 'peer'>, tr: Tr): s
 /** A value in the row's unit; CPU in cores says so. */
 export function valueText(v: number, unit: string): string {
   const s = formatValue(v, unit as Unit);
-  return unit === 'cores' ? `${s} cores` : s;
+  return unit === 'cores' ? `${s} ${s === '1' ? 'core' : 'cores'}` : s;
 }
 
 /** The usual range, "120–180 ms": the unit written once when both ends share it. */

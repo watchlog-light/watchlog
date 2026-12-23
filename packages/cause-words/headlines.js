@@ -135,9 +135,9 @@ export const HEADLINES = {
   connection_refused_noport:
     "{name}'s connections to {target} fail: {target} runs, but nothing accepts them.",
   dns_nxdomain:
-    "{name}'s lookups fail: a name it looks up doesn't exist (NXDOMAIN {perMinute} times a minute).",
+    "{name}'s lookups fail: a name it looks up doesn't exist (NXDOMAIN {perMinute} [[time/times]] a minute).",
   dns_nxdomain_change:
-    "{name}'s lookups fail since its last change: a name it looks up doesn't exist (NXDOMAIN {perMinute} times a minute).",
+    "{name}'s lookups fail since its last change: a name it looks up doesn't exist (NXDOMAIN {perMinute} [[time/times]] a minute).",
   bad_change_slow:
     "{name} is slow since {target}'s last change: its calls to {target} take {p95} at p95.",
   bad_change_errors:

@@ -186,7 +186,7 @@
           "evicted": "No keys evicted",
           "perMin": "{n} a minute",
           "slowlog": "No KEYS or other O(N) command in the slow log",
-          "times": "{cmd} · {n} times",
+          "times": "{cmd} · {n} [[time/times]]",
           "maxmemory": "maxmemory is set",
           "maxOf": "{size} · {policy}",
           "notSet": "not set",
@@ -264,7 +264,7 @@
         },
         "replicationTab": {
           "role": "Role",
-          "replicas": "{n} replicas online",
+          "replicas": "{n} [[replica/replicas]] online",
           "link": "Link to the primary",
           "isPrimary": "this is the primary",
           "downFor": "down for {d}",
@@ -351,8 +351,8 @@
           "healthyNoMax": "{hit}% of reads find their key, and nothing is evicted.",
           "evicting": "Keys are being evicted.",
           "nearlyFull": "Memory is almost full.",
-          "evicted": "{n} key a minute is evicted (policy {policy}). | {n} keys a minute are evicted (policy {policy}).",
-          "evictedSince": "{n} key a minute is evicted since {at} (policy {policy}). | {n} keys a minute are evicted since {at} (policy {policy}).",
+          "evicted": "{n} [[key/keys]] a minute [[is/are]] evicted (policy {policy}).",
+          "evictedSince": "{n} [[key/keys]] a minute [[is/are]] evicted since {at} (policy {policy}).",
           "sender": "{name} sends {share}% of the bytes Redis receives.",
           "senderAfter": "{name} sends {share}% of the bytes Redis receives; “{change}” at {changeAt}.",
           "saturated": "Redis is saturated by one command.",
@@ -393,7 +393,7 @@
           },
           "group": {
             "title": "A stream group has no reader",
-            "text": "{name} has {n} entries waiting and no consumer has read in 5 minutes.",
+            "text": "{name} has {n} [[entry/entries]] waiting and no consumer has read in 5 minutes.",
             "short": "unread streams"
           },
           "save": {
@@ -449,8 +449,8 @@
           "title": "Who uses what",
           "ended": "{how} {ago}",
           "client": "{sent} sent · {received} received",
-          "listed": "{n} connections · last {cmd}",
-          "listedNoCmd": "{n} connections",
+          "listed": "{n} [[connection/connections]] · last {cmd}",
+          "listedNoCmd": "{n} [[connection/connections]]",
           "command": "{rate}/s · {pct}% of the time · {mean}",
           "sample": "WatchLog’s key sample",
           "note": "Redis doesn’t say which client sends which command: the clients by their traffic, the commands by their time.",
@@ -480,7 +480,7 @@
           "lastFailed": "last save failed",
           "lastOk": "last save succeeded",
           "replication": "Replication",
-          "replicas": "of {of} replicas in sync",
+          "replicas": "of {of} [[replica/replicas]] in sync",
           "linkDown": "link to the primary down",
           "linkUp": "link to the primary up",
           "behind": "The furthest replica is {size} behind.",
@@ -497,8 +497,8 @@
           "blocked": "{n} blocked",
           "streams": "Streams",
           "groups": "consumer groups",
-          "orphaned": "{name} has {n} entries waiting and nobody reading.",
-          "read": "Every group has a reader; {n} entries waiting in all.",
+          "orphaned": "{name} has {n} [[entry/entries]] waiting and nobody reading.",
+          "read": "Every group has a reader; {n} [[entry/entries]] waiting in all.",
           "groupsRead": "{n} read",
           "groupsUnread": "{n} unread"
         },
@@ -560,13 +560,13 @@
       "clients": "Clients",
       "drawer": {
         "share": "{pct}% of the memory",
-        "keys": "{n} keys",
+        "keys": "{n} [[key/keys]]",
         "ttl": "{pct}% with a TTL",
-        "calls": "{n} calls a second",
+        "calls": "{n} [[call/calls]] a second",
         "mean": "{v} each",
         "waiting": "{n} waiting",
-        "consumers": "{v} consumers active",
-        "opened": "{n} connection opened in 24 h | {n} connections opened in 24 h"
+        "consumers": "{v} [[consumer/consumers]] active",
+        "opened": "{n} [[connection/connections]] opened in 24 h"
       }
     }
   }
