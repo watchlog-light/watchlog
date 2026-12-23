@@ -13,7 +13,14 @@ import StateRows from '@/components/app-page/StateRows.vue';
 import StatusHero from '@/components/app-page/StatusHero.vue';
 import SummaryCards from '@/components/app-page/SummaryCards.vue';
 import ViewsChart from '@/components/app-page/ViewsChart.vue';
-import { bigNumber, drawerParam, parseDrawer, sortKey, timeTicks } from '@/lib/app-page';
+import {
+  bigNumber,
+  cardNumber,
+  drawerParam,
+  parseDrawer,
+  sortKey,
+  timeTicks,
+} from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 import { createPlugins } from './helpers';
 
@@ -56,6 +63,25 @@ describe('numbers', () => {
     expect(bigNumber(0.84, 'seconds')).toEqual({ n: '840', u: ' ms' });
     expect(bigNumber(4.81, 'seconds')).toEqual({ n: '4.8', u: ' s' });
     expect(bigNumber(null, 'count')).toEqual({ n: '–', u: '' });
+  });
+  it('a card’s noun follows its number, which is drawn apart; without a value the words stand alone', async () => {
+    const { i18n } = await createPlugins('/');
+    const t = i18n.global.t as unknown as Parameters<typeof cardNumber>[1];
+    const pools = (value: number | null, key = 'poolsWords') =>
+      cardNumber(
+        { value, unit: 'count', words: { key: `integrations.php-fpm.page.cards.${key}` } },
+        t,
+      );
+    expect(pools(1)).toEqual({ n: '1', u: '', words: 'pool' });
+    expect(pools(0).words).toBe('pools');
+    expect(pools(1200)).toEqual({ n: '1,200', u: '', words: 'pools' });
+    expect(pools(null, 'poolsNone')).toEqual({ n: '', u: '', words: 'no pool found' });
+    expect(
+      cardNumber(
+        { value: 0.5, unit: 'ratio', words: { key: 'integrations.mysql.page.cards.ofLimit' } },
+        t,
+      ),
+    ).toEqual({ n: '50%', u: '', words: 'of the limit' });
   });
   it('sorts a list’s cells as numbers', () => {
     const cells = ['4.8 s', '62 ms', '31%', '2,010', null, 'abc'];
@@ -141,6 +167,71 @@ const chart: PanelOf<'chart'> = {
 const WINDOW: [number, number] = [T0, T0 + 3600];
 
 describe('the chart', () => {
+  // A database's "Busy with": every wait class arrives with a point a step, idle or not.
+  const busy = (f: ((i: number) => number) | null): PanelOf<'chart'> => ({
+    ...chart,
+    views: [
+      {
+        id: 'busy',
+        titleKey: 'integrations.mysql.page.chart.busy',
+        unit: 'count',
+        emptyKey: 'integrations.mysql.page.chart.noWaits',
+        series: ['cpu', 'io', 'lock'].map((id) => ({
+          id,
+          nameKey: `integrations.mysql.page.chart.${id}`,
+          tone: 'green' as const,
+          points: f ? pts(f) : [],
+          stacked: true,
+          gradient: id === 'cpu',
+        })),
+      },
+    ],
+  });
+  it.each([
+    ['idle', () => 0],
+    ['at work', (i: number) => i % 3],
+  ])('sessions read, %s: the chart is drawn, at zero too', async (_name, f) => {
+    const w = mount(ViewsChart, {
+      props: { panel: busy(f), view: 'busy', window: WINDOW },
+      ...(await plugins()),
+    });
+    expect(w.find('[data-testid="chart-empty"]').exists()).toBe(false);
+    expect(w.get('[data-testid="chart-plot"]').html()).not.toContain('NaN');
+    // The lowest series' line, from the first reading to the last.
+    expect(w.findAll('[data-testid="chart-plot"] path[stroke-width="2"]').length).toBe(1);
+  });
+  it('nothing read: the page says so in its own words', async () => {
+    const w = mount(ViewsChart, {
+      props: { panel: busy(null), view: 'busy', window: WINDOW },
+      ...(await plugins()),
+    });
+    expect(w.get('[data-testid="chart-empty"]').text()).toContain('none has been read');
+  });
+  it('a drawer with words for "never happened" shows them when all is zero, not when nothing was read', async () => {
+    const drawer = async (points: [number, number][]) =>
+      mount(DrawerChart, {
+        props: {
+          panel: {
+            id: 'errors',
+            title: 'integrations.nginx.page.chart.status',
+            kind: 'line',
+            unit: 'per_second',
+            state: 'ok',
+            span: 1,
+            zeroKey: 'integrations.nginx.logs.zero.no5xx',
+            series: [{ name: '5xx', points }],
+          } as PanelOf<'line'>,
+          window: WINDOW,
+        },
+        ...(await plugins()),
+      })
+        .get('[data-testid="chart-empty"]')
+        .text();
+    const none = await drawer(pts(() => 0) as [number, number][]);
+    expect(await drawer([])).toBe('No data in this range.');
+    expect(none).toBe('No 5xx in this range.');
+  });
+
   it('switches views, shows one series alone, and says when a view has nothing', async () => {
     const w = mount(ViewsChart, {
       props: { panel: chart, view: 'status', window: WINDOW },
