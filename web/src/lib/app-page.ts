@@ -107,6 +107,32 @@ export function bigNumber(
   }
 }
 
+/**
+ * A card's number and its words. Words that count something are written with the number,
+ * `{value} [[pool/pools]]`, so the shared helper picks the noun's form; the number is then
+ * taken off, because the card draws it large.
+ */
+export function cardNumber(
+  card: {
+    value: number | null;
+    unit: string;
+    words: { key: string; values?: Record<string, unknown> };
+  },
+  t: (key: string, values: Record<string, unknown>, plural: number) => string,
+): { n: string; u: string; words: string } {
+  const { n, u } = card.value === null ? { n: '', u: '' } : bigNumber(card.value, card.unit);
+  const text = t(
+    card.words.key,
+    { ...textValues(card.words.values), value: n + u },
+    pluralOf(card.words.values, card.value),
+  );
+  return {
+    n,
+    u,
+    words: n && text.startsWith(`${n}${u} `) ? text.slice(n.length + u.length + 1) : text,
+  };
+}
+
 /** A rate in a row: "210/s", "4.2/s". */
 export function rowRate(v: number | null): string {
   if (v === null) return '–';

@@ -442,12 +442,13 @@
           "used": "used",
           "cacheUsual": "Usually {usual} at this hour. {dirty} is dirty, waiting to be written.",
           "cacheText": "{dirty} is dirty, waiting to be written.",
+          "cacheUnknown": "The cache's size hasn't been read yet.",
           "clean": "clean {pct}",
           "dirty": "dirty {pct}",
           "replica": "Replica set",
           "behind": "behind",
           "standalone": "standalone",
-          "repText": "{primary} is primary; {n} follow. The oplog covers {window}.",
+          "repText": "{primary} is primary; {n} [[follows/follow]]. The oplog covers {window}.",
           "repNoPrimary": "No member is primary. The oplog covers {window}.",
           "repNone": "A single server: no member follows it.",
           "membersUp": "{up} of {all} [[member/members]] up",
@@ -463,6 +464,7 @@
           "connTop": "{n} of {max}. {who} holds {k}.",
           "connTop2": "{n} of {max}. {who} holds {k}, {who2} {k2}.",
           "connNone": "{n} of {max}.",
+          "connUnknown": "How many connections are open, or their limit, hasn't been read yet.",
           "legendN": "{name} {n}"
         },
         "drawer": {

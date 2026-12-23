@@ -49,9 +49,19 @@ const props = withDefaults(
     /** A value axis on the left (3 ticks with units). */
     yAxis?: boolean;
     label: string;
+    /** Said when nothing was read. */
     emptyText?: string;
+    /** Said when every value read is zero ("no 5xx in this range"); else a line at zero. */
+    zeroText?: string;
   }>(),
-  { markers: () => [], totalLabel: undefined, height: 276, yAxis: false, emptyText: undefined },
+  {
+    markers: () => [],
+    totalLabel: undefined,
+    height: 276,
+    yAxis: false,
+    emptyText: undefined,
+    zeroText: undefined,
+  },
 );
 const emit = defineEmits<{ zoom: [from: number, to: number] }>();
 const { t } = useI18n();
@@ -96,9 +106,13 @@ const PADR = computed(() =>
 );
 const plotW = computed(() => Math.max(10, W.value - PADL.value - PADR.value));
 
-const empty = computed(
-  () => !props.series.some((s) => s.points.some((p) => p[1] !== null && p[1] !== 0)),
-);
+// Empty means nothing was read. Zero is a reading: an idle database draws a line at zero,
+// unless the chart has words for it.
+const has = (f: (v: number) => boolean) =>
+  props.series.some((s) => s.points.some((p) => p[1] !== null && f(p[1]!)));
+const unread = computed(() => !has(() => true));
+const allZero = computed(() => !unread.value && !has((v) => v !== 0));
+const empty = computed(() => unread.value || (allZero.value && !!props.zeroText));
 const span = computed(() => Math.max(1, props.window[1] - props.window[0]));
 const xOf = (ts: number) => PADL.value + ((ts - props.window[0]) / span.value) * plotW.value;
 const tOf = (x: number) =>
@@ -418,7 +432,7 @@ defineExpose({ fmt });
       :style="{ height: `${H}px` }"
       data-testid="chart-empty"
     >
-      {{ emptyText ?? $t('appPage.chart.noData') }}
+      {{ (unread ? emptyText : zeroText) ?? $t('appPage.chart.noData') }}
     </p>
     <template v-else>
       <svg
@@ -459,7 +473,7 @@ defineExpose({ fmt });
           :d="`M${PADL} ${tk.y.toFixed(1)} H${W - PADR}`"
           style="stroke: var(--page-grid)"
         />
-        <template v-for="a in areas" :key="a.s.id">
+        <template v-for="(a, k) in areas" :key="a.s.id">
           <path
             :d="a.fill"
             :style="
@@ -469,7 +483,7 @@ defineExpose({ fmt });
             "
           />
           <path
-            v-if="a.s.gradient"
+            v-if="a.s.gradient || (allZero && k === 0)"
             :d="a.line"
             fill="none"
             :style="{ stroke: TONE[a.s.tone] }"

@@ -91,7 +91,7 @@ const last = (pts: (number | null)[][]) => {
       y-axis
       :total-label="panel.kind === 'stack' ? $t('appPage.chart.all') : undefined"
       :label="$t(panel.title)"
-      :empty-text="panel.zeroKey ? $t(panel.zeroKey) : undefined"
+      :zero-text="panel.zeroKey ? $t(panel.zeroKey) : undefined"
       @zoom="(a, b) => emit('zoom', a, b)"
     />
   </div>

@@ -47,7 +47,8 @@ export function plotScale(
   const positive = vs.filter((v) => v > 0);
   const min = Math.min(...vs);
   const h = o.bottom - o.top;
-  if (max <= 0) return flat;
+  // Nothing but zeros: the line lies on the axis's floor, which says "0".
+  if (max <= 0) return { ...flat, ticks: [{ v: 0, y: o.bottom, label: tickLabel(0, o.unit) }] };
   const minPos = positive.length ? Math.min(...positive) : 0;
   if (!o.fromZero && o.unit === 'seconds' && minPos > 0 && max / minPos > 30) {
     // Room below the lowest value, so the usual level reads clearly above the floor.

@@ -3174,6 +3174,7 @@
     },
     "page": {
       "showing": "Showing",
+      "notKnown": "not known",
       "since": "monitored since {at}",
       "namespace": "namespace {namespace}",
       "host": "on {host}",

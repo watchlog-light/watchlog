@@ -752,6 +752,7 @@
           "cache": {
             "title": "Cache",
             "words": "hit",
+            "wordsNone": "no request through it yet",
             "two": "{a} {ap}%, {b} {bp}%. Saves {saved} [[request/requests]] a second from the backends.",
             "one": "{a} {ap}%. Saves {saved} [[request/requests]] a second from the backends.",
             "none": "No cache hits yet.",
@@ -771,7 +772,7 @@
           },
           "certs": {
             "title": "Certificates",
-            "words": "days",
+            "words": "{value} [[day/days]]",
             "wordsNone": "no certificate found",
             "text": "{site} expires first. TLS 1.3 on {pct}% of connections.",
             "textNoTls": "{site} expires first.",
@@ -828,6 +829,8 @@
           "cards": {
             "upstreams": "Upstreams",
             "upstreamsWords": "of {of} up",
+            "upstreamsNone": "none seen yet",
+            "upstreamsNoneText": "An upstream appears once Nginx sends it a request.",
             "upstreamsSick": "{n} not ready or failing.",
             "upstreamsText": "Every upstream answers.",
             "ready": "up {n}",

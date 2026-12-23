@@ -1,18 +1,18 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { bigNumber, pluralOf, sevText, textValues, TONE } from '@/lib/app-page';
+import { cardNumber, pluralOf, sevText, textValues, TONE } from '@/lib/app-page';
 import type { PanelOf } from '@/lib/panels';
 
 // Small cards for what is healthy (1.6, ADR-252; the design's "Everything else"): one big
 // number, one sentence, one thin bar with its legend. A card's number turns amber or red
 // with a finding; each opens its view in a drawer.
 type Cards = PanelOf<'summaries'>;
-defineProps<{ cards: Cards['cards'] }>();
+const props = defineProps<{ cards: Cards['cards'] }>();
 const emit = defineEmits<{ open: [view: string] }>();
 const { t } = useI18n();
-void t;
-/** The count a sentence agrees with ("1 instance", "2 instances"). */
+const shown = computed(() => props.cards.map((c) => cardNumber(c, t)));
 </script>
 
 <template>
@@ -24,7 +24,7 @@ void t;
     data-testid="summary-cards"
   >
     <button
-      v-for="c in cards"
+      v-for="(c, k) in cards"
       :id="`card-${c.id}`"
       :key="c.id"
       type="button"
@@ -41,18 +41,14 @@ void t;
           v-if="c.value !== null"
           class="shrink-0 text-[34px] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums"
           :style="{ color: sevText(c.severity) }"
-          >{{ bigNumber(c.value, c.unit).n
-          }}<span v-if="bigNumber(c.value, c.unit).u" class="text-[22px]">{{
-            bigNumber(c.value, c.unit).u
-          }}</span></span
+          >{{ shown[k]!.n
+          }}<span v-if="shown[k]!.u" class="text-[22px]">{{ shown[k]!.u }}</span></span
         >
         <span
           class="line-clamp-2 min-w-0 text-[15px] leading-[1.2] font-medium text-page-muted"
           :class="c.value === null ? 'leading-[41px]' : ''"
-          :title="$t(c.words.key, textValues(c.words.values), pluralOf(c.words.values, c.value))"
-          >{{
-            $t(c.words.key, textValues(c.words.values), pluralOf(c.words.values, c.value))
-          }}</span
+          :title="shown[k]!.words"
+          >{{ shown[k]!.words }}</span
         >
       </span>
       <span class="text-14 leading-[1.45] text-page-muted">{{
