@@ -8390,3 +8390,35 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   dot would be green without them); red for it (rejected: scaling to 0 is often intended).
 - Consequences: at 1440 px with the menu open the CPU trend is hidden; it returns from about 1520 px.
   On a phone the whole Vitals cell fits but its names are small; phones open on the list.
+
+## ADR-331: "Right now" is always now, a change is a cause only before its problem, and long charts keep their peaks
+
+- Date: 2026-12-23 · Status: accepted. Amends ADR-325 (the application pages)
+- Context: on the live demo, Redis's "Right now" named the rollout of 18:20 for evictions that began at
+  18:52, although the same rollout had happened again at 18:50. PHP-FPM said "has run out of workers"
+  beside "0 of 3 workers are busy" when 6 hours were chosen, its chart was flat, and a cause ended in
+  "the limit is .". Texts said "1 sessions wait".
+- Decision:
+  - **The change to name** is the last one at or before the beginning of the problem. A later one is
+    never named, not even by seconds, and an older copy of the same change is not either. When the
+    beginning isn't known, no change is named. The application pages share one picker
+    (`pages/changes.ts`); Probable cause, What changed and the MCP tools follow the same rule. On a
+    page's chart only the change it names is red.
+  - **"Right now" reads the last hour in steps of a minute,** whatever range or period is chosen. The
+    range belongs to the chart and the sections. The beginning of a problem is looked up in the last
+    6 hours, also by the minute.
+  - **Long charts keep the peak of each step** where a short peak is the problem: busy and waiting
+    workers, queue length, lag, connections, sessions waiting on a lock, 5xx, evictions, latency. In a
+    stacked chart a step shows its worst single moment, so the parts belong together and add up.
+  - **One helper for singular and plural,** in `@watchlog/cause-words`: `counted()` in code, and
+    `{n} [[session waits/sessions wait]]` in a text. The number before the pair picks the form, so no
+    caller has to pass a count, and a sentence can hold several.
+  - **A value that isn't known is left out** together with its words.
+- Alternatives: a tolerance of a minute or two after the beginning, as before (rejected: it named
+  changes that could not be the cause); the highest value of each part of a stack (rejected: the parts
+  come from different moments and add up to more workers than exist); vue-i18n's plural forms for every
+  text (rejected: they take one count for a sentence, and each caller must pass it).
+- Consequences: a page reads a little more from VictoriaMetrics when a long range is chosen: its last
+  hour and the 6 hours by the minute. A clock that is wrong by seconds between a node and the backend
+  can hide a real cause; saying nothing is better than naming the wrong change. A long chart ends at
+  its last whole step, so the newest minutes are in "Right now" first.

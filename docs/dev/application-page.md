@@ -101,14 +101,20 @@ panel shapes are in `backend/src/modules/integrations/pages/types.ts`.
    looks fine is never coloured and one that doesn't is never white (ADR-325). On a healthy page
    the route adds `last`, the newest resolved alert of the Application (its stored headline, when
    it ended, how long it fired), which the box shows as "Last problem: …" with a link to the
-   alert; a page defines nothing for it.
+   alert; a page defines nothing for it. "Right now" is always now: read it with `rightNow(ctx)`
+   (the last hour by the minute), never with the chosen range, and look up when a problem began in
+   `history(ctx)` with `goingSince`. The change it names comes from `lastBefore` in `changes.ts`:
+   the last one at or before the beginning, none when the beginning isn't known (ADR-331).
 3. **The chart** (`chart`). It has `views`, each with its unit, series (`stacked`, `gradient`,
    `right` for a line on its own scale; units as in `Unit`, `bytes` in B to TB; named by `nameKey`, or by `name` when the data names it: a
    queue, a consumer group), `totalKey` for the tooltip's total and `emptyKey` for
    what to set up. `markers` are drawn as pills: `rollout`, `reload` or `event` (red when warning
    or critical, except a reload). Every view has a value axis. A drag chooses the period that
    every section and drawer follows (`?from=&to=`; in the backend, wrap a tab in `zoom()` from
-   `one-page.ts`).
+   `one-page.ts`). Where a short peak is the problem, read a line with `peaks()` and a stack with
+   `peakStack()` from `query.ts`: at 6 hours a step is 10 minutes, and one instant per step misses
+   what happened between two of them. Only the change "Right now" names is a red pill
+   (`chartMarkers`).
 4. **The jump bar.** The definition's `jump`: `sec-<section id>` or `card-<card id>`.
 5. **Numbered sections**, in the definition's order, numbered 01, 02, …. A `pair` sits side by
    side on wide screens.
@@ -189,6 +195,9 @@ For each application, before it is called done:
   causes and the drawers state the same cause.
 - Data for the pictures comes from real versions, replayed: export a running instance's
   VictoriaMetrics and import it time-shifted, so no run waits on the clock.
+- Write a count with both forms of its noun, `{n} [[session waits/sessions wait]]`: the number before
+  the pair picks one (`counts()` in `@watchlog/cause-words`, `counted()` in code). `<i18n-t>`
+  doesn't pass through it: use `|` and `:plural` there.
 - Tests: unit tests for the definition, the queries and the findings; one Playwright spec
   (`web/e2e/<type>.spec.ts`) for the hero, the chart views, the jump bar, a drawer with a chart
   hover, and the healthy and broken states; end-to-end on Kubernetes and on a server when
