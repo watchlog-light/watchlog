@@ -8422,3 +8422,28 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   hour and the 6 hours by the minute. A clock that is wrong by seconds between a node and the backend
   can hide a real cause; saying nothing is better than naming the wrong change. A long chart ends at
   its last whole step, so the newest minutes are in "Right now" first.
+
+## ADR-332: The marketing site's CI publishes on a push; its browser tests run on the maintainer's machine
+
+- Date: 2026-12-25 · Status: accepted. About the marketing site (ADR-114) only: the product's CI and
+  its releases (ADR-250) don't change
+- Context: with every new page the site's browser suite grew. On CI's two cores it took 21 to 24
+  minutes, the job's limit was 25, and three pushes in a row were stopped before they published an
+  image, with no test failing. The same suite takes about 5 minutes on the maintainer's machine.
+- Decision:
+  - **A push runs lint, typecheck and the unit tests,** then builds and publishes the image. A push that
+    changes nothing the image is made of starts no run, and a newer push replaces an older one's run.
+  - **The browser tests never run on a push.** They run when someone starts CI by hand, together with the
+    format, licence-header, audit, image and secrets checks. That run publishes nothing.
+  - **The whole browser suite runs on the maintainer's machine before anything goes to the server.** The
+    script that deploys from there runs it.
+  - **The pages are generated once,** and the image copies them. Generating them again inside the image's
+    build cost 45 seconds and was the only thing worth a layer cache.
+- Measured: a push took 1,521 seconds before (stopped at its limit; 1,422 the last time it finished) and
+  takes 89 now. The unit tests are 6 of them.
+- Alternatives: a limit of 40 minutes (rejected: every push would wait that long); the browser tests split
+  over several runners (rejected: the same minutes, or more, are paid for); only some browser tests on a
+  push (rejected: the whole suite has to run on the maintainer's machine anyway).
+- Consequences: an image can be published whose pages nobody has looked at, and nothing in CI says so.
+  That has happened: in December 2026 two browser tests failed for two days before anyone saw it, while
+  they ran by hand alone. A leaked secret or a package with a known hole isn't found on a push either.
