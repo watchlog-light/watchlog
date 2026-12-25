@@ -221,6 +221,21 @@ export interface UptimeEngineDeps {
   after?: (ms: number, fn: () => Promise<void>) => void;
 }
 
+/** A monitor's usual response times, from the last 7 days of its hourly percentiles. */
+export async function usualOfMonitor(
+  db: Database,
+  monitorId: string,
+  nowMs: number,
+): Promise<Usual | null> {
+  const hours = await db
+    .selectFrom('uptime_hours')
+    .select(['p25_ms', 'p50_ms', 'p75_ms'])
+    .where('monitor_id', '=', monitorId)
+    .where('hour', '>=', new Date(nowMs - 7 * 86_400_000))
+    .execute();
+  return usualFromHours(hours.map((h) => ({ p25: h.p25_ms, p50: h.p50_ms, p75: h.p75_ms })));
+}
+
 export class UptimeEngine {
   private readonly db: Database;
   private readonly now: () => number;
@@ -566,16 +581,7 @@ export class UptimeEngine {
   async usualOf(m: Pick<MonitorRow, 'id' | 'org_id'>): Promise<Usual | null> {
     const hit = this.usual.get(m.id);
     if (hit && this.now() - hit.at < USUAL_TTL_MS) return hit.value;
-    const since = new Date(this.now() - 7 * 86_400_000);
-    const hours = await this.db
-      .selectFrom('uptime_hours')
-      .select(['p25_ms', 'p50_ms', 'p75_ms'])
-      .where('monitor_id', '=', m.id)
-      .where('hour', '>=', since)
-      .execute();
-    const value = usualFromHours(
-      hours.map((h) => ({ p25: h.p25_ms, p50: h.p50_ms, p75: h.p75_ms })),
-    );
+    const value = await usualOfMonitor(this.db, m.id, this.now());
     this.usual.set(m.id, { value, at: this.now() });
     return value;
   }

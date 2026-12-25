@@ -231,8 +231,8 @@ export interface DownMonitor {
   name: string;
   target: string;
   since: string;
-  /** Null when the rule is off: the monitor is down and no alert says so. */
-  alertId: string | null;
+  /** Empty when the rule is off: the monitor is down and no alert says so. */
+  alertId: string;
   /** What the check found. */
   error: string | null;
   /** Its Why, while one is found. */
@@ -266,7 +266,7 @@ export async function downMonitors(
       name: r.name,
       target: r.target,
       since: (r.fired_at ?? r.started_at).toISOString(),
-      alertId: r.alert_id,
+      alertId: r.alert_id ?? '',
       error: r.state_error,
       why: w ? { state: w.state as 'likely' | 'possible', text: w.text } : null,
       servedBy: s,

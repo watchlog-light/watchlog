@@ -199,6 +199,79 @@ export const ClusterProblemsSchema = Type.Object({
   problems: ProblemsSchema,
 });
 
+const Window = { from: Type.Number(), to: Type.Number() };
+const ProblemChartSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('line'),
+      ...Window,
+      metric: S,
+      unit: S,
+      points: Type.Array(Type.Tuple([Type.Number(), N])),
+      bad: Type.Union([
+        Type.Object({
+          op: Type.Union([Type.Literal('>'), Type.Literal('<')]),
+          value: Type.Number(),
+        }),
+        Type.Null(),
+      ]),
+      limit: N,
+    },
+    {
+      description:
+        'A number over time: `bad` says past which value it is a problem, `limit` is the rule’s threshold to draw (null when it is 0 or no rule set one).',
+    },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('strip'),
+      ...Window,
+      words: Type.Union([
+        Type.Literal('running'),
+        Type.Literal('up'),
+        Type.Literal('ready'),
+        Type.Literal('healthy'),
+        Type.Literal('reporting'),
+        Type.Literal('reachable'),
+        Type.Literal('node_ready'),
+        Type.Literal('pressure'),
+      ]),
+      segments: Type.Array(Type.Object({ ...Window, on: Type.Boolean() })),
+      crashes: Type.Array(Type.Number()),
+    },
+    {
+      description:
+        'Something that runs or stops: `on` while it does; `crashes` are the restarts and kills, each too short for a segment.',
+    },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('runs'),
+      runs: Type.Array(
+        Type.Object({
+          at: N,
+          result: Type.Union([
+            Type.Literal('worked'),
+            Type.Literal('failed'),
+            Type.Literal('missed'),
+            Type.Literal('running'),
+          ]),
+        }),
+      ),
+    },
+    { description: 'A scheduled job: its last runs, oldest first; a missed one has no time.' },
+  ),
+  Type.Object(
+    { kind: Type.Literal('validity'), ...Window, now: Type.Number() },
+    { description: 'A certificate: its whole life and where now is in it.' },
+  ),
+  Type.Null(),
+]);
+/** GET /problems/charts: each asked problem's one chart (ADR-334). */
+export const ProblemChartsSchema = Type.Object({
+  charts: Type.Record(Type.String(), ProblemChartSchema),
+});
+
 const Resource = Type.Object({ usage: N, requests: N, allocatable: N });
 const Marker = Type.Object({
   kind: Type.String(),

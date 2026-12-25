@@ -44,7 +44,13 @@ import {
   type ApplicationsOf,
   type Instant,
 } from './problems-input.js';
-import { ClusterProblemsSchema, OrgProblemsSchema, OverviewSchema } from './schemas.js';
+import { CHART_IDS_MAX, problemCharts } from './charts.js';
+import {
+  ClusterProblemsSchema,
+  OrgProblemsSchema,
+  OverviewSchema,
+  ProblemChartsSchema,
+} from './schemas.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { wantsCause, type CausesService } from '../causes/likely.js';
 import type { ClusterRef } from '../causes/resolve.js';
@@ -363,6 +369,60 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         unlinkedUptimeProblems(db, orgId, now, seen),
       );
       return { clusters: lists.map((l) => l.ref), problems };
+    },
+  );
+
+  app.get(
+    '/problems/charts',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: "Each problem's one chart: the Problems page's rows and cards",
+        description:
+          "One chart per problem, chosen by what it is about (ADR-334): a line for a number, a strip for something that runs or stops, a job's last runs, or a certificate's validity; null when there is nothing to draw. `ids` are item ids from GET /problems (an application's with its finding's code, `object:Application:<id>@evicting`) or `alert:<id>` of a solved alert, all of one cluster or fleet; without `cluster`, those of the organisation's own monitors. The window is the last hour for the ids in `recent` (the problems that began in it), else the last 24 hours.",
+        tags: ['overview'],
+        querystring: Type.Object({
+          cluster: Type.Optional(
+            Type.String({ format: 'uuid', description: 'The cluster or Server fleet id' }),
+          ),
+          ids: Type.String({
+            minLength: 1,
+            maxLength: 16_000,
+            description: `Item ids, separated by commas; at most ${CHART_IDS_MAX}`,
+          }),
+          recent: Type.Optional(
+            Type.String({ maxLength: 16_000, description: 'Those that began in the last hour' }),
+          ),
+        }),
+        response: {
+          200: ProblemChartsSchema,
+          400: ProblemSchema,
+          401: ProblemSchema,
+          404: ProblemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const orgId = request.user!.org.id;
+      const { cluster: clusterId } = request.query;
+      const cluster = clusterId ? await clusterForOrg(db, orgId, clusterId) : null;
+      if (clusterId && !cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const ids = request.query.ids.split(',').filter(Boolean);
+      if (ids.length > CHART_IDS_MAX)
+        return sendProblem(reply, 400, `At most ${CHART_IDS_MAX} problems at a time`);
+      const charts = await problemCharts({
+        db,
+        victoria,
+        orgId,
+        cluster: cluster
+          ? { id: cluster.id, kind: cluster.kind === 'server' ? 'server' : 'kubernetes' }
+          : null,
+        ids,
+        recent: new Set(request.query.recent?.split(',')),
+        now: Date.now(),
+        warn: (err) => request.log.warn({ err: err.message }, 'a problem’s chart failed'),
+      });
+      return { charts };
     },
   );
 

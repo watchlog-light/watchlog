@@ -109,6 +109,10 @@ describe('get_all_clusters', () => {
     );
     expect(r.data.counts).toMatchObject({ clusters: 2, fleets: 1 });
     expect(r.data.problems).toHaveLength(2);
+    expect(r.data.problems.map((p: Record<string, unknown>) => [p.class, p.kind])).toEqual([
+      ['broken', 'workload'],
+      ['broken', 'service'],
+    ]);
     expect(r.data.problems[0].places[0].cluster).toMatchObject({
       name: 'acme-prod',
       kind: 'kubernetes',

@@ -344,6 +344,9 @@ export const ROUTES: Record<string, RouteClass> = {
   // The Everything scope's Problems (1.15.0): no ids, every cluster of the caller's own org and
   // its down monitors only; the suite asserts B's answer carries none of A's ids.
   'GET /api/v1/problems/all': org,
+  // Each problem's one chart: ?cluster= is checked, and an item id of another org's draws
+  // nothing (problem-charts.test.ts).
+  'GET /api/v1/problems/charts': org,
   'GET /api/v1/clusters/:id/service-map': org,
   // The live connection checklist (ADR-176), both editions; its stream form is in STREAMS.
   'GET /api/v1/clusters/:id/onboarding-status': org,

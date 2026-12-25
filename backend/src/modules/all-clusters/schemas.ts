@@ -300,8 +300,9 @@ export const AllClustersSchema = Type.Object({
           name: Type.String(),
           target: Type.String(),
           since: DateTime,
-          alertId: Type.Union([Type.String({ format: 'uuid' }), Type.Null()], {
-            description: 'Its alert; null when the "Uptime monitor down" rule is off',
+          // A string always: v1 promised one (ADR-126).
+          alertId: Type.String({
+            description: 'Its alert; empty when the "Uptime monitor down" rule is off',
           }),
           error: S,
           why: Type.Union([

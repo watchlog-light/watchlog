@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // get_problems (ADR-128): the dashboard's "Needs attention" list for one cluster.
 import { Type } from 'typebox';
+import type { ProblemClass } from '../../overview/classes.js';
+import type { ProblemKind } from '../../overview/about.js';
+import { reasonSentence } from './applications.js';
 import { clusterField, resolveCluster, type ClusterRef } from '../clusters.js';
 import { labels, message, name, text, ToolError } from '../output.js';
 import type { ApiAlert } from './alerts.js';
@@ -14,6 +17,9 @@ const MAX_PROBLEMS = 50;
 interface OverviewProblem {
   severity: 'critical' | 'warning';
   type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+  class: ProblemClass;
+  kind: ProblemKind;
+  facts: Record<string, unknown>;
   why: string | null;
   since: string | null;
   alertId: string | null;
@@ -24,12 +30,20 @@ interface OverviewProblem {
 
 interface Overview {
   health: string;
-  problems: { items: OverviewProblem[]; critical: number; warning: number; silenced: number };
+  problems: {
+    items: OverviewProblem[];
+    critical: number;
+    warning: number;
+    questions: number;
+    silenced: number;
+  };
 }
 
 /** WatchLog's explanation of a problem type, without any name in it (ADR-129). */
-function reason(type: OverviewProblem['type'], kind: ClusterRef['kind']): string {
-  switch (type) {
+function reason(p: OverviewProblem, kind: ClusterRef['kind']): string {
+  if (p.class === 'question')
+    return 'Not a failure: it talks to an internet address nobody marked as expected. Is that right?';
+  switch (p.type) {
     case 'crashloop':
       return kind === 'server'
         ? 'Restarting repeatedly: the container keeps exiting.'
@@ -43,8 +57,30 @@ function reason(type: OverviewProblem['type'], kind: ClusterRef['kind']): string
         ? 'A Docker host is not reporting or is short of resources.'
         : 'A node is not ready or is under pressure.';
     case 'other':
-      return 'An alert rule is firing; see `rule`.';
+      return p.alertId ? 'An alert rule is firing; see `rule`.' : foundReason(p.kind);
   }
+}
+
+/** What WatchLog found by itself, with no alert: its rule is off, or there is none. */
+function foundReason(kind: ProblemKind): string {
+  switch (kind) {
+    case 'certificate':
+      return 'A certificate expired, expires soon or is served wrong; see list_certificates.';
+    case 'job':
+      return 'A scheduled job failed, did not run or is slow; see list_scheduled_jobs.';
+    case 'application':
+      return 'A monitored application needs a look; `detail` says why.';
+    case 'monitor':
+      return 'An Uptime monitor is down.';
+    default:
+      return 'WatchLog found it, with no alert.';
+  }
+}
+
+/** The dashboard's line; an application's is worded from its finding's code. */
+function detailOf(p: OverviewProblem): string | null {
+  const code = p.facts.finding;
+  return p.why ?? (typeof code === 'string' ? reasonSentence({ code, facts: p.facts }) : null);
 }
 
 /** What a problem is about, as data: Kubernetes namespace and name, or Docker host and name. */
@@ -54,8 +90,9 @@ function objectField(
   alertLabels?: Record<string, string>,
 ) {
   if (object) {
-    return kind === 'server' && object.kind === 'Container'
-      ? { kind: 'Container', host: name(object.namespace), name: name(object.name) }
+    // On a fleet the object's `namespace` is its host (ADR-110).
+    return kind === 'server' && object.namespace
+      ? { kind: object.kind, host: name(object.namespace), name: name(object.name) }
       : { kind: object.kind, namespace: name(object.namespace), name: name(object.name) };
   }
   return alertLabels ? labels(alertLabels) : null;
@@ -66,8 +103,8 @@ export const getProblemsTool = defineTool({
   title: 'Get problems',
   description: describe(
     'What needs attention in one cluster right now: the dashboard\'s "Needs attention" list. Start here for "what is wrong?".',
-    'On Kubernetes: crash-looping or OOM-killed pods, nodes not ready, failing connections and firing alerts. On a Server fleet: restarting, unhealthy or OOM-killed containers, silent hosts and firing alerts.',
-    `Returns health (ok, warning or critical), counts, and up to ${MAX_PROBLEMS} problems, most severe first. Each has severity, type (crashloop, oom, connections, nodes, other), reason (WatchLog's explanation), object (kind, namespace and name on Kubernetes; host and container name on Docker), detail (the dashboard's line, e.g. the last exit code), since, alertId and rule when an alert covers it, subject (what explain_problem takes) and likelyCause when one cause likely explains it (from fixed rules over collected data, no score: rule, headline as a code with its facts, since). A problem without likelyCause has only possible causes, no clear one, or was not worked out in time: explain_problem tells which. When the list is cut, pass \`namespace\` (Kubernetes) to narrow it.`,
+    'On Kubernetes: crash-looping or OOM-killed pods, nodes not ready, failing connections and firing alerts. On a Server fleet: restarting, unhealthy or OOM-killed containers, silent hosts and firing alerts. On both: the certificates, scheduled jobs and monitored applications that need a look and the down Uptime monitors, also when no alert rule covers them.',
+    `Returns health (ok, warning or critical), counts (questions apart from critical and warning), and up to ${MAX_PROBLEMS} problems, most severe first. Each has severity, class (what to do first: broken = something stopped or fails; slower = a number past its threshold while the thing works; soon = it runs out or expires; question = nothing is wrong, is this right?), kind (what it is about: application, workload, container, service, process, server, node, volume, job, certificate, monitor, destination, device, cluster), type (crashloop, oom, connections, nodes, other), reason (WatchLog's explanation), object (kind, namespace and name on Kubernetes; host and container name on Docker), detail (the dashboard's line, e.g. the last exit code), since, alertId and rule when an alert covers it, subject (what explain_problem takes) and likelyCause when one cause likely explains it (from fixed rules over collected data, no score: rule, headline as a code with its facts, since). A problem without likelyCause has only possible causes, no clear one, or was not worked out in time: explain_problem tells which. When the list is cut, pass \`namespace\` (Kubernetes) to narrow it.`,
     "Next steps: explain_problem with a problem's subject for its probable cause and evidence; explain_alert for a problem with an alertId; get_pod for a pod or container; get_workload for a Deployment or a Compose service.",
     'Example question: "Why is my prod cluster red?"',
   ),
@@ -106,10 +143,12 @@ export const getProblemsTool = defineTool({
       const alert = x.alertId ? byId.get(x.alertId) : undefined;
       return {
         severity: x.severity,
+        class: x.class,
+        kind: x.kind,
         type: x.type,
-        reason: reason(x.type, cluster.kind),
+        reason: reason(x, cluster.kind),
         object: objectField(cluster.kind, x.object, alert?.labels),
-        detail: message(x.why),
+        detail: message(detailOf(x)),
         since: x.since,
         ...(x.alertId ? { alertId: x.alertId } : {}),
         ...(alert ? { rule: { key: alert.rule.key, name: text(alert.rule.name, 120) } } : {}),
@@ -125,8 +164,13 @@ export const getProblemsTool = defineTool({
         summary:
           p.items.length === 0
             ? 'No problems.'
-            : `${p.critical} critical, ${p.warning} warning${p.silenced ? `, ${p.silenced} silenced` : ''}.`,
-        counts: { critical: p.critical, warning: p.warning, silenced: p.silenced },
+            : `${p.critical} critical, ${p.warning} warning${p.questions ? `, ${p.questions} to confirm` : ''}${p.silenced ? `, ${p.silenced} silenced` : ''}.`,
+        counts: {
+          critical: p.critical,
+          warning: p.warning,
+          questions: p.questions,
+          silenced: p.silenced,
+        },
       },
       list: {
         key: 'problems',

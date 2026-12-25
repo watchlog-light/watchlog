@@ -20628,6 +20628,8 @@
                       "type": "object",
                       "required": [
                         "items",
+                        "rows",
+                        "questions",
                         "critical",
                         "warning",
                         "types",
@@ -20644,6 +20646,13 @@
                               "source",
                               "severity",
                               "type",
+                              "class",
+                              "kind",
+                              "about",
+                              "rule",
+                              "labels",
+                              "facts",
+                              "row",
                               "title",
                               "why",
                               "since",
@@ -20702,6 +20711,181 @@
                                     "enum": ["other"]
                                   }
                                 ]
+                              },
+                              "class": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["broken"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["slower"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["soon"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["question"]
+                                  }
+                                ],
+                                "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["application"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["workload"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["container"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["service"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["process"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["server"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["node"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["volume"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["job"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["certificate"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["monitor"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["destination"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["device"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["cluster"]
+                                  }
+                                ],
+                                "description": "What kind of thing it is about"
+                              },
+                              "about": {
+                                "type": "object",
+                                "required": ["name", "where", "id", "type"],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "where": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "description": "The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type"
+                              },
+                              "rule": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["id", "key", "name"],
+                                    "properties": {
+                                      "id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "key": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert"
+                              },
+                              "labels": {
+                                "type": "object",
+                                "description": "The alert's labels, or the ones its rule would give the object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "facts": {
+                                "type": "object",
+                                "description": "The alert's details, or what WatchLog read about the object (lists cut at 10)",
+                                "additionalProperties": {}
+                              },
+                              "row": {
+                                "type": "string",
+                                "description": "The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters"
                               },
                               "title": {
                                 "type": "string"
@@ -21307,6 +21491,14 @@
                               }
                             }
                           }
+                        },
+                        "rows": {
+                          "type": "integer",
+                          "description": "How many rows the items make, one per cause, questions included: the sidebar's count"
+                        },
+                        "questions": {
+                          "type": "integer",
+                          "description": "Items of class `question`: in no other count here"
                         },
                         "critical": {
                           "type": "integer"
@@ -22274,6 +22466,8 @@
                       "type": "object",
                       "required": [
                         "items",
+                        "rows",
+                        "questions",
                         "critical",
                         "warning",
                         "types",
@@ -22290,6 +22484,13 @@
                               "source",
                               "severity",
                               "type",
+                              "class",
+                              "kind",
+                              "about",
+                              "rule",
+                              "labels",
+                              "facts",
+                              "row",
                               "title",
                               "why",
                               "since",
@@ -22348,6 +22549,181 @@
                                     "enum": ["other"]
                                   }
                                 ]
+                              },
+                              "class": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["broken"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["slower"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["soon"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["question"]
+                                  }
+                                ],
+                                "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["application"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["workload"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["container"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["service"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["process"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["server"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["node"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["volume"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["job"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["certificate"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["monitor"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["destination"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["device"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["cluster"]
+                                  }
+                                ],
+                                "description": "What kind of thing it is about"
+                              },
+                              "about": {
+                                "type": "object",
+                                "required": ["name", "where", "id", "type"],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "where": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "description": "The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type"
+                              },
+                              "rule": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["id", "key", "name"],
+                                    "properties": {
+                                      "id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "key": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert"
+                              },
+                              "labels": {
+                                "type": "object",
+                                "description": "The alert's labels, or the ones its rule would give the object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "facts": {
+                                "type": "object",
+                                "description": "The alert's details, or what WatchLog read about the object (lists cut at 10)",
+                                "additionalProperties": {}
+                              },
+                              "row": {
+                                "type": "string",
+                                "description": "The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters"
                               },
                               "title": {
                                 "type": "string"
@@ -22953,6 +23329,14 @@
                               }
                             }
                           }
+                        },
+                        "rows": {
+                          "type": "integer",
+                          "description": "How many rows the items make, one per cause, questions included: the sidebar's count"
+                        },
+                        "questions": {
+                          "type": "integer",
+                          "description": "Items of class `question`: in no other count here"
                         },
                         "critical": {
                           "type": "integer"
@@ -23217,6 +23601,8 @@
                       "type": "object",
                       "required": [
                         "items",
+                        "rows",
+                        "questions",
                         "critical",
                         "warning",
                         "types",
@@ -23233,6 +23619,13 @@
                               "source",
                               "severity",
                               "type",
+                              "class",
+                              "kind",
+                              "about",
+                              "rule",
+                              "labels",
+                              "facts",
+                              "row",
                               "title",
                               "why",
                               "since",
@@ -23291,6 +23684,181 @@
                                     "enum": ["other"]
                                   }
                                 ]
+                              },
+                              "class": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["broken"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["slower"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["soon"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["question"]
+                                  }
+                                ],
+                                "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["application"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["workload"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["container"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["service"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["process"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["server"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["node"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["volume"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["job"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["certificate"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["monitor"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["destination"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["device"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["cluster"]
+                                  }
+                                ],
+                                "description": "What kind of thing it is about"
+                              },
+                              "about": {
+                                "type": "object",
+                                "required": ["name", "where", "id", "type"],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "where": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "description": "The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type"
+                              },
+                              "rule": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["id", "key", "name"],
+                                    "properties": {
+                                      "id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "key": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert"
+                              },
+                              "labels": {
+                                "type": "object",
+                                "description": "The alert's labels, or the ones its rule would give the object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "facts": {
+                                "type": "object",
+                                "description": "The alert's details, or what WatchLog read about the object (lists cut at 10)",
+                                "additionalProperties": {}
+                              },
+                              "row": {
+                                "type": "string",
+                                "description": "The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters"
                               },
                               "title": {
                                 "type": "string"
@@ -23897,6 +24465,14 @@
                             }
                           }
                         },
+                        "rows": {
+                          "type": "integer",
+                          "description": "How many rows the items make, one per cause, questions included: the sidebar's count"
+                        },
+                        "questions": {
+                          "type": "integer",
+                          "description": "Items of class `question`: in no other count here"
+                        },
                         "critical": {
                           "type": "integer"
                         },
@@ -23982,6 +24558,436 @@
             }
           },
           "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/problems/charts": {
+      "get": {
+        "summary": "Each problem's one chart: the Problems page's rows and cards",
+        "tags": ["overview"],
+        "description": "One chart per problem, chosen by what it is about (ADR-334): a line for a number, a strip for something that runs or stops, a job's last runs, or a certificate's validity; null when there is nothing to draw. `ids` are item ids from GET /problems (an application's with its finding's code, `object:Application:<id>@evicting`) or `alert:<id>` of a solved alert, all of one cluster or fleet; without `cluster`, those of the organisation's own monitors. The window is the last hour for the ids in `recent` (the problems that began in it), else the last 24 hours.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": false,
+            "description": "The cluster or Server fleet id"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000
+            },
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "description": "Item ids, separated by commas; at most 60"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 16000
+            },
+            "in": "query",
+            "name": "recent",
+            "required": false,
+            "description": "Those that began in the last hour"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["charts"],
+                  "properties": {
+                    "charts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "from",
+                              "to",
+                              "metric",
+                              "unit",
+                              "points",
+                              "bad",
+                              "limit"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["line"]
+                              },
+                              "from": {
+                                "type": "number"
+                              },
+                              "to": {
+                                "type": "number"
+                              },
+                              "metric": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "unit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "points": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "additionalItems": false,
+                                  "items": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "minItems": 2
+                                }
+                              },
+                              "bad": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["op", "value"],
+                                    "properties": {
+                                      "op": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [">"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["<"]
+                                          }
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "number"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "limit": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "description": "A number over time: `bad` says past which value it is a problem, `limit` is the rule’s threshold to draw (null when it is 0 or no rule set one)."
+                          },
+                          {
+                            "type": "object",
+                            "required": ["kind", "from", "to", "words", "segments", "crashes"],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["strip"]
+                              },
+                              "from": {
+                                "type": "number"
+                              },
+                              "to": {
+                                "type": "number"
+                              },
+                              "words": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["running"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["up"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["ready"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["healthy"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["reporting"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["reachable"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["node_ready"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["pressure"]
+                                  }
+                                ]
+                              },
+                              "segments": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["from", "to", "on"],
+                                  "properties": {
+                                    "from": {
+                                      "type": "number"
+                                    },
+                                    "to": {
+                                      "type": "number"
+                                    },
+                                    "on": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                }
+                              },
+                              "crashes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "description": "Something that runs or stops: `on` while it does; `crashes` are the restarts and kills, each too short for a segment."
+                          },
+                          {
+                            "type": "object",
+                            "required": ["kind", "runs"],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["runs"]
+                              },
+                              "runs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": ["at", "result"],
+                                  "properties": {
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "result": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": ["worked"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["failed"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["missed"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["running"]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "description": "A scheduled job: its last runs, oldest first; a missed one has no time."
+                          },
+                          {
+                            "type": "object",
+                            "required": ["kind", "from", "to", "now"],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["validity"]
+                              },
+                              "from": {
+                                "type": "number"
+                              },
+                              "to": {
+                                "type": "number"
+                              },
+                              "now": {
+                                "type": "number"
+                              }
+                            },
+                            "description": "A certificate: its whole life and where now is in it."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28698,6 +29704,59 @@
                                     "enum": ["critical"]
                                   }
                                 ]
+                              },
+                              "certificate": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "job": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 512
+                              },
+                              "container": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "compose_project": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "compose_service": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "group": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "service": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "monitor_id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "pvc": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "mount": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1024
                               }
                             },
                             "additionalProperties": false
@@ -28933,6 +29992,59 @@
                             "enum": ["critical"]
                           }
                         ]
+                      },
+                      "certificate": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "job": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "container": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "compose_project": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "compose_service": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "group": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "service": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "monitor_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "pvc": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253
+                      },
+                      "mount": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
                       }
                     },
                     "additionalProperties": false
@@ -29011,6 +30123,59 @@
                               "enum": ["critical"]
                             }
                           ]
+                        },
+                        "certificate": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "job": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "container": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "compose_project": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "compose_service": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "group": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "service": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "monitor_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "pvc": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "mount": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
                         }
                       },
                       "additionalProperties": false
@@ -61070,6 +62235,8 @@
                           "source",
                           "severity",
                           "type",
+                          "class",
+                          "kind",
                           "title",
                           "why",
                           "since",
@@ -61129,6 +62296,88 @@
                                 "enum": ["other"]
                               }
                             ]
+                          },
+                          "class": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["broken"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["slower"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["soon"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["question"]
+                              }
+                            ],
+                            "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["application"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["workload"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["container"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["service"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["process"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["server"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["node"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["volume"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["job"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["certificate"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["monitor"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["destination"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["device"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["cluster"]
+                              }
+                            ],
+                            "description": "What kind of thing it is about"
                           },
                           "title": {
                             "type": "string"
@@ -62248,7 +63497,7 @@
                               },
                               "alertId": {
                                 "type": "string",
-                                "format": "uuid"
+                                "description": "Its alert; empty when the \"Uptime monitor down\" rule is off"
                               },
                               "error": {
                                 "anyOf": [
@@ -78204,9 +79453,9 @@
     },
     "/api/v1/cause-history": {
       "get": {
-        "summary": "Probable causes that came back in a cluster or fleet (last 30 days)",
+        "summary": "Probable causes of the last 30 days in a cluster or fleet, or in all of them",
         "tags": ["causes"],
-        "description": "The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object; listed with Pro, counted only in Cloud without it.",
+        "description": "The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object, with how often each happened and on which days; without `cluster`, those of every cluster and fleet. Listed with Pro; in Cloud without it, only how many came back.",
         "parameters": [
           {
             "schema": {
@@ -78215,8 +79464,8 @@
             },
             "in": "query",
             "name": "cluster",
-            "required": true,
-            "description": "The cluster or server fleet id"
+            "required": false,
+            "description": "The cluster or server fleet id; left out: all of them"
           }
         ],
         "responses": {
@@ -78243,7 +79492,6 @@
                     },
                     "causes": {
                       "type": "array",
-                      "maxItems": 20,
                       "items": {
                         "type": "object",
                         "required": [
@@ -78255,9 +79503,15 @@
                           "subject",
                           "name",
                           "count",
+                          "days",
                           "lastAt",
-                          "times",
-                          "open"
+                          "solvedAt",
+                          "open",
+                          "clusterId",
+                          "alertId",
+                          "openAlertIds",
+                          "labels",
+                          "ruleKey"
                         ],
                         "properties": {
                           "key": {
@@ -78324,28 +79578,59 @@
                           },
                           "count": {
                             "type": "integer",
-                            "minimum": 2,
+                            "minimum": 1,
                             "description": "Occurrences in the last `days` days"
+                          },
+                          "days": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "minItems": 30,
+                            "maxItems": 30,
+                            "description": "How many began on each of the last 30 days (24 hours each), oldest first"
                           },
                           "lastAt": {
                             "type": "string",
                             "description": "The newest occurrence's start (ISO 8601)"
                           },
-                          "times": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            },
-                            "maxItems": 60,
-                            "description": "Starts of the occurrences, oldest first, the newest 60 at most"
+                          "solvedAt": {
+                            "type": ["null", "string"],
+                            "description": "When the newest occurrence resolved; null while one is firing"
                           },
                           "open": {
                             "type": "boolean",
                             "description": "One occurrence is firing now"
+                          },
+                          "clusterId": {
+                            "type": "string",
+                            "description": "The cluster or server fleet it is in"
+                          },
+                          "alertId": {
+                            "type": ["null", "string"],
+                            "description": "The newest occurrence's alert; null once alert history no longer keeps it"
+                          },
+                          "openAlertIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The alerts firing now with this cause"
+                          },
+                          "labels": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "That alert's labels, while it is kept"
+                          },
+                          "ruleKey": {
+                            "type": ["null", "string"],
+                            "description": "That alert's rule (a default rule's key), while it is kept"
                           }
                         }
                       },
-                      "description": "Pro only: by count, then the newest first"
+                      "description": "Pro only: by count, then the newest first; every cause open now, and at most 100 others"
                     }
                   }
                 }

@@ -110,7 +110,7 @@ export interface ChartRange {
   to: number;
 }
 
-interface Ctx extends ChartRange {
+export interface Ctx extends ChartRange {
   step: number;
   range(expr: string, step?: number): Promise<QuerySeries[]>;
 }
@@ -469,7 +469,7 @@ function stripRow(
 }
 
 /** A server's systemd unit: its ActiveState, and its restarts or failed exits per step. */
-async function unitStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+export async function unitStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
   const unit = t.labels.unit ?? '';
   const scope: QueryScope = { ...(t.labels.node ? { host: t.labels.node } : {}), unit };
   const sel = selector(scope);
@@ -489,7 +489,7 @@ async function unitStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
 }
 
 /** A server's process group: running while it has a process, and the processes it started. */
-async function processStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+export async function processStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
   const l = t.labels;
   const scope: QueryScope = {
     ...(l.node ? { host: l.node } : {}),
@@ -515,7 +515,7 @@ async function processStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
 }
 
 /** A Docker container: its state, and its restarts per step. */
-async function containerStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+export async function containerStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
   const scope = objectScope(t);
   const sel = selector(scope);
   const [states, restarts] = await Promise.all([
@@ -532,7 +532,7 @@ async function containerStrip(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
  * The alert's pods (its `pods`, else its pod, else the workload's pods with the most restarts):
  * each one's phase or waiting reason, and its restarts per step. Three queries for all of them.
  */
-async function podStrips(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
+export async function podStrips(c: Ctx, t: ChartTarget): Promise<ChartPanel> {
   const l = t.labels;
   const listed = Array.isArray(t.details.pods)
     ? (t.details.pods as unknown[]).filter((p): p is string => typeof p === 'string')
@@ -593,7 +593,7 @@ const PHASE_TONE: Record<string, Tone> = {
 const phaseTone = (_row: string, state: string): Tone => PHASE_TONE[state] ?? 'critical';
 
 /** Window of tlast_over_time: at least a minute, so a 15 s scrape is never missed. */
-const lastWindow = (c: Ctx) => `${Math.max(60, c.step)}s`;
+export const lastWindow = (c: Ctx) => `${Math.max(60, c.step)}s`;
 
 /** The last heartbeat of a silent agent, also from summaries written before lastSeen. */
 export function lastSeenOf(details: Record<string, unknown>): number | null {
@@ -894,15 +894,20 @@ export const STATE_STRIP_RULES: ReadonlySet<string> = new Set([
   'server.process.gone',
 ]);
 
-export async function ruleChart(r: ChartRange, t: ChartTarget): Promise<ChartResult> {
+/** The queries of one chart: its window's step, and reads scoped to its cluster. */
+export function chartCtx(r: ChartRange): Ctx {
   const step = chooseStep(r.to - r.from);
-  const c: Ctx = {
+  return {
     ...r,
     step,
     range: (expr, s = step) =>
       // The cluster of the org's own alert or rule, which the callers read (ADR-174).
       r.victoria.queryRange(authorisedScope(r.clusterId), expr, r.from, r.to, s),
   };
+}
+
+export async function ruleChart(r: ChartRange, t: ChartTarget): Promise<ChartResult> {
+  const c = chartCtx(r);
   const def = t.ruleKey ? RULE_CHARTS[t.ruleKey] : undefined;
   if (def) {
     const res = await def(c, t);

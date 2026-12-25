@@ -7343,6 +7343,47 @@ export interface paths {
                   source: 'alert' | 'object';
                   severity: 'critical' | 'warning';
                   type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  /** @description What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?) */
+                  class: 'broken' | 'slower' | 'soon' | 'question';
+                  /** @description What kind of thing it is about */
+                  kind:
+                    | 'application'
+                    | 'workload'
+                    | 'container'
+                    | 'service'
+                    | 'process'
+                    | 'server'
+                    | 'node'
+                    | 'volume'
+                    | 'job'
+                    | 'certificate'
+                    | 'monitor'
+                    | 'destination'
+                    | 'device'
+                    | 'cluster';
+                  /** @description The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type */
+                  about: {
+                    name: string;
+                    where: string | null;
+                    id: string | null;
+                    type: string | null;
+                  };
+                  /** @description The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert */
+                  rule: {
+                    id: string | null;
+                    key: string | null;
+                    name: string;
+                  } | null;
+                  /** @description The alert's labels, or the ones its rule would give the object */
+                  labels: {
+                    [key: string]: string;
+                  };
+                  /** @description The alert's details, or what WatchLog read about the object (lists cut at 10) */
+                  facts: {
+                    [key: string]: unknown;
+                  };
+                  /** @description The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters */
+                  row: string;
                   title: string;
                   why: string | null;
                   since: string | null;
@@ -7498,6 +7539,10 @@ export interface paths {
                    */
                   clusterId?: string;
                 }[];
+                /** @description How many rows the items make, one per cause, questions included: the sidebar's count */
+                rows: number;
+                /** @description Items of class `question`: in no other count here */
+                questions: number;
                 critical: number;
                 warning: number;
                 types: {
@@ -7720,6 +7765,47 @@ export interface paths {
                   source: 'alert' | 'object';
                   severity: 'critical' | 'warning';
                   type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  /** @description What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?) */
+                  class: 'broken' | 'slower' | 'soon' | 'question';
+                  /** @description What kind of thing it is about */
+                  kind:
+                    | 'application'
+                    | 'workload'
+                    | 'container'
+                    | 'service'
+                    | 'process'
+                    | 'server'
+                    | 'node'
+                    | 'volume'
+                    | 'job'
+                    | 'certificate'
+                    | 'monitor'
+                    | 'destination'
+                    | 'device'
+                    | 'cluster';
+                  /** @description The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type */
+                  about: {
+                    name: string;
+                    where: string | null;
+                    id: string | null;
+                    type: string | null;
+                  };
+                  /** @description The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert */
+                  rule: {
+                    id: string | null;
+                    key: string | null;
+                    name: string;
+                  } | null;
+                  /** @description The alert's labels, or the ones its rule would give the object */
+                  labels: {
+                    [key: string]: string;
+                  };
+                  /** @description The alert's details, or what WatchLog read about the object (lists cut at 10) */
+                  facts: {
+                    [key: string]: unknown;
+                  };
+                  /** @description The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters */
+                  row: string;
                   title: string;
                   why: string | null;
                   since: string | null;
@@ -7875,6 +7961,10 @@ export interface paths {
                    */
                   clusterId?: string;
                 }[];
+                /** @description How many rows the items make, one per cause, questions included: the sidebar's count */
+                rows: number;
+                /** @description Items of class `question`: in no other count here */
+                questions: number;
                 critical: number;
                 warning: number;
                 types: {
@@ -7994,6 +8084,47 @@ export interface paths {
                   source: 'alert' | 'object';
                   severity: 'critical' | 'warning';
                   type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                  /** @description What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?) */
+                  class: 'broken' | 'slower' | 'soon' | 'question';
+                  /** @description What kind of thing it is about */
+                  kind:
+                    | 'application'
+                    | 'workload'
+                    | 'container'
+                    | 'service'
+                    | 'process'
+                    | 'server'
+                    | 'node'
+                    | 'volume'
+                    | 'job'
+                    | 'certificate'
+                    | 'monitor'
+                    | 'destination'
+                    | 'device'
+                    | 'cluster';
+                  /** @description The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type */
+                  about: {
+                    name: string;
+                    where: string | null;
+                    id: string | null;
+                    type: string | null;
+                  };
+                  /** @description The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert */
+                  rule: {
+                    id: string | null;
+                    key: string | null;
+                    name: string;
+                  } | null;
+                  /** @description The alert's labels, or the ones its rule would give the object */
+                  labels: {
+                    [key: string]: string;
+                  };
+                  /** @description The alert's details, or what WatchLog read about the object (lists cut at 10) */
+                  facts: {
+                    [key: string]: unknown;
+                  };
+                  /** @description The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters */
+                  row: string;
                   title: string;
                   why: string | null;
                   since: string | null;
@@ -8149,6 +8280,10 @@ export interface paths {
                    */
                   clusterId?: string;
                 }[];
+                /** @description How many rows the items make, one per cause, questions included: the sidebar's count */
+                rows: number;
+                /** @description Items of class `question`: in no other count here */
+                questions: number;
                 critical: number;
                 warning: number;
                 types: {
@@ -8165,6 +8300,161 @@ export interface paths {
         };
         /** @description Default Response */
         401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/problems/charts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Each problem's one chart: the Problems page's rows and cards
+     * @description One chart per problem, chosen by what it is about (ADR-334): a line for a number, a strip for something that runs or stops, a job's last runs, or a certificate's validity; null when there is nothing to draw. `ids` are item ids from GET /problems (an application's with its finding's code, `object:Application:<id>@evicting`) or `alert:<id>` of a solved alert, all of one cluster or fleet; without `cluster`, those of the organisation's own monitors. The window is the last hour for the ids in `recent` (the problems that began in it), else the last 24 hours.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The cluster or Server fleet id */
+          cluster?: string;
+          /** @description Item ids, separated by commas; at most 60 */
+          ids: string;
+          /** @description Those that began in the last hour */
+          recent?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              charts: {
+                [key: string]:
+                  | {
+                      /** @enum {string} */
+                      kind: 'line';
+                      from: number;
+                      to: number;
+                      metric: string | null;
+                      unit: string | null;
+                      points: [number, number | null][];
+                      bad: {
+                        op: '>' | '<';
+                        value: number;
+                      } | null;
+                      limit: number | null;
+                    }
+                  | {
+                      /** @enum {string} */
+                      kind: 'strip';
+                      from: number;
+                      to: number;
+                      words:
+                        | 'running'
+                        | 'up'
+                        | 'ready'
+                        | 'healthy'
+                        | 'reporting'
+                        | 'reachable'
+                        | 'node_ready'
+                        | 'pressure';
+                      segments: {
+                        from: number;
+                        to: number;
+                        on: boolean;
+                      }[];
+                      crashes: number[];
+                    }
+                  | {
+                      /** @enum {string} */
+                      kind: 'runs';
+                      runs: {
+                        at: number | null;
+                        result: 'worked' | 'failed' | 'missed' | 'running';
+                      }[];
+                    }
+                  | {
+                      /** @enum {string} */
+                      kind: 'validity';
+                      from: number;
+                      to: number;
+                      now: number;
+                    }
+                  | null;
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
           headers: {
             [name: string]: unknown;
           };
@@ -9732,6 +10022,19 @@ export interface paths {
                   workload?: string;
                   node?: string;
                   severity?: 'warning' | 'critical';
+                  certificate?: string;
+                  job?: string;
+                  container?: string;
+                  compose_project?: string;
+                  compose_service?: string;
+                  unit?: string;
+                  group?: string;
+                  /** Format: uuid */
+                  service?: string;
+                  /** Format: uuid */
+                  monitor_id?: string;
+                  pvc?: string;
+                  mount?: string;
                 };
                 startsAt: string;
                 endsAt: string;
@@ -9838,6 +10141,19 @@ export interface paths {
               workload?: string;
               node?: string;
               severity?: 'warning' | 'critical';
+              certificate?: string;
+              job?: string;
+              container?: string;
+              compose_project?: string;
+              compose_service?: string;
+              unit?: string;
+              group?: string;
+              /** Format: uuid */
+              service?: string;
+              /** Format: uuid */
+              monitor_id?: string;
+              pvc?: string;
+              mount?: string;
             };
             durationMinutes: number;
             /** @default  */
@@ -9864,6 +10180,19 @@ export interface paths {
                 workload?: string;
                 node?: string;
                 severity?: 'warning' | 'critical';
+                certificate?: string;
+                job?: string;
+                container?: string;
+                compose_project?: string;
+                compose_service?: string;
+                unit?: string;
+                group?: string;
+                /** Format: uuid */
+                service?: string;
+                /** Format: uuid */
+                monitor_id?: string;
+                pvc?: string;
+                mount?: string;
               };
               startsAt: string;
               endsAt: string;
@@ -20307,6 +20636,24 @@ export interface paths {
                 source: 'alert' | 'object';
                 severity: 'critical' | 'warning';
                 type: 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
+                /** @description What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?) */
+                class: 'broken' | 'slower' | 'soon' | 'question';
+                /** @description What kind of thing it is about */
+                kind:
+                  | 'application'
+                  | 'workload'
+                  | 'container'
+                  | 'service'
+                  | 'process'
+                  | 'server'
+                  | 'node'
+                  | 'volume'
+                  | 'job'
+                  | 'certificate'
+                  | 'monitor'
+                  | 'destination'
+                  | 'device'
+                  | 'cluster';
                 title: string;
                 why: string | null;
                 since: string | null;
@@ -20596,7 +20943,7 @@ export interface paths {
                   target: string;
                   /** Format: date-time */
                   since: string;
-                  /** Format: uuid */
+                  /** @description Its alert; empty when the "Uptime monitor down" rule is off */
                   alertId: string;
                   error: string | null;
                   why: {
@@ -27520,14 +27867,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Probable causes that came back in a cluster or fleet (last 30 days)
-     * @description The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object; listed with Pro, counted only in Cloud without it.
+     * Probable causes of the last 30 days in a cluster or fleet, or in all of them
+     * @description The likely causes of resolved and firing alerts over the last 30 days, grouped by rule and object, with how often each happened and on which days; without `cluster`, those of every cluster and fleet. Listed with Pro; in Cloud without it, only how many came back.
      */
     get: {
       parameters: {
-        query: {
-          /** @description The cluster or server fleet id */
-          cluster: string;
+        query?: {
+          /** @description The cluster or server fleet id; left out: all of them */
+          cluster?: string;
         };
         header?: never;
         path?: never;
@@ -27551,7 +27898,7 @@ export interface paths {
               days: number;
               /** @description How many causes came back (2+ occurrences) */
               recurring: number;
-              /** @description Pro only: by count, then the newest first */
+              /** @description Pro only: by count, then the newest first; every cause open now, and at most 100 others */
               causes?: {
                 /** @description What makes two occurrences one cause: rule|name|target */
                 key: string;
@@ -27575,12 +27922,26 @@ export interface paths {
                 name: string;
                 /** @description Occurrences in the last `days` days */
                 count: number;
+                /** @description How many began on each of the last 30 days (24 hours each), oldest first */
+                days: number[];
                 /** @description The newest occurrence's start (ISO 8601) */
                 lastAt: string;
-                /** @description Starts of the occurrences, oldest first, the newest 60 at most */
-                times: string[];
+                /** @description When the newest occurrence resolved; null while one is firing */
+                solvedAt: null | string;
                 /** @description One occurrence is firing now */
                 open: boolean;
+                /** @description The cluster or server fleet it is in */
+                clusterId: string;
+                /** @description The newest occurrence's alert; null once alert history no longer keeps it */
+                alertId: null | string;
+                /** @description The alerts firing now with this cause */
+                openAlertIds: string[];
+                /** @description That alert's labels, while it is kept */
+                labels: {
+                  [key: string]: string;
+                };
+                /** @description That alert's rule (a default rule's key), while it is kept */
+                ruleKey: null | string;
               }[];
             };
           };

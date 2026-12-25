@@ -5,6 +5,8 @@
 import { Type } from 'typebox';
 import { ApiReadError } from '../reader.js';
 import { name, text, ToolError } from '../output.js';
+import type { ProblemKind } from '../../overview/about.js';
+import type { ProblemClass } from '../../overview/classes.js';
 import { likelyField, type ApiLikelyCause } from './causes.js';
 import { defineTool, describe, round, summary } from './common.js';
 
@@ -40,6 +42,8 @@ interface ApiAll {
   jobsFailing: { count: number; jobs: { name: string; node: string; cluster: Ref }[] };
   problems: {
     severity: string;
+    class: ProblemClass;
+    kind: ProblemKind;
     title: string;
     why: string | null;
     since: string | null;
@@ -107,7 +111,7 @@ export const getAllClustersTool = defineTool({
   name: 'get_all_clusters',
   title: 'All clusters and fleets',
   description: describe(
-    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it holds: a problem is one alert item of the problems list of a cluster or fleet, one rule on one thing, so two services failing under one rule are two problems, each with its own cause), `totals` (firing alerts; problems, critical and warning, counted as get_problems counts them: also findings with no alert and each down Uptime monitor once), `applications` (monitored applications: total, down, degraded), `uptime` (Uptime monitors not paused, and the down ones: name, address, since, what its check found, why when it is linked to what serves it, and where it is checked from), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
+    'Every Kubernetes cluster and Server fleet of the organization at once: use it first for "is anything wrong anywhere?", "which cluster needs attention?" or "what is broken across prod and staging?". Returns `status` (one sentence), the counts, `problems` (every open problem, critical first, then the most recent: severity, class (broken, slower, soon, or question: nothing is wrong, is this right?), kind (what it is about), title, why, since, the likely cause when known, `places`, the cluster or fleet it is open in, and `alertCount` with the first 10 `alerts` it holds: a problem is one alert item of the problems list of a cluster or fleet, one rule on one thing, so two services failing under one rule are two problems, each with its own cause), `totals` (firing alerts; problems, critical and warning, counted as get_problems counts them: also findings with no alert and each down Uptime monitor once), `applications` (monitored applications: total, down, degraded), `uptime` (Uptime monitors not paused, and the down ones: name, address, since, what its check found, why when it is linked to what serves it, and where it is checked from), `clusters` (one row each: status critical, warning, healthy or waiting for its first agent; agents reporting of total; CPU now and memory as ratios; open problems; What changed in the last 24 hours, null while learning; alerts sent in the range; certificates with how many expire within 14 days; scheduled jobs with how many are failing), `certificatesExpiring` and `jobsFailing` (the totals and where) and `housekeeping` (agents older than the server, failing alert channels, clusters with no channel, eBPF off).',
     `\`kind\`: all (default), kubernetes or server. \`range\`: 1h, 6h, 24h (default), 7d or 30d, for CPU and alerts. At most ${MCP_ALL_PROBLEMS} problems; \`truncated\` says when cut. For one problem's evidence use explain_problem or explain_alert with its place's cluster; for one cluster, get_problems. Part of WatchLog Pro: on Free the tool says so.`,
     'Example question: "Is anything wrong in any of our clusters?"',
   ),
@@ -182,7 +186,7 @@ export const getAllClustersTool = defineTool({
                   name: name(m.name),
                   target: text(m.target, 300),
                   since: m.since,
-                  alertId: m.alertId,
+                  ...(m.alertId ? { alertId: m.alertId } : {}),
                   ...(m.error ? { error: text(m.error, 300) } : {}),
                   ...(m.why ? { why: text(m.why.text, 512), whyState: m.why.state } : {}),
                   ...(m.servedBy
@@ -197,6 +201,8 @@ export const getAllClustersTool = defineTool({
           : {}),
         problems: problems.map((p) => ({
           severity: p.severity,
+          class: p.class,
+          kind: p.kind,
           title: text(p.title, 300),
           why: text(p.why, 512),
           since: p.since,

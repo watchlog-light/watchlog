@@ -7612,6 +7612,8 @@
                       "type": "object",
                       "required": [
                         "items",
+                        "rows",
+                        "questions",
                         "critical",
                         "warning",
                         "types",
@@ -7628,6 +7630,13 @@
                               "source",
                               "severity",
                               "type",
+                              "class",
+                              "kind",
+                              "about",
+                              "rule",
+                              "labels",
+                              "facts",
+                              "row",
                               "title",
                               "why",
                               "since",
@@ -7657,6 +7666,76 @@
                                   { "type": "string", "enum": ["nodes"] },
                                   { "type": "string", "enum": ["other"] }
                                 ]
+                              },
+                              "class": {
+                                "anyOf": [
+                                  { "type": "string", "enum": ["broken"] },
+                                  { "type": "string", "enum": ["slower"] },
+                                  { "type": "string", "enum": ["soon"] },
+                                  { "type": "string", "enum": ["question"] }
+                                ],
+                                "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  { "type": "string", "enum": ["application"] },
+                                  { "type": "string", "enum": ["workload"] },
+                                  { "type": "string", "enum": ["container"] },
+                                  { "type": "string", "enum": ["service"] },
+                                  { "type": "string", "enum": ["process"] },
+                                  { "type": "string", "enum": ["server"] },
+                                  { "type": "string", "enum": ["node"] },
+                                  { "type": "string", "enum": ["volume"] },
+                                  { "type": "string", "enum": ["job"] },
+                                  { "type": "string", "enum": ["certificate"] },
+                                  { "type": "string", "enum": ["monitor"] },
+                                  { "type": "string", "enum": ["destination"] },
+                                  { "type": "string", "enum": ["device"] },
+                                  { "type": "string", "enum": ["cluster"] }
+                                ],
+                                "description": "What kind of thing it is about"
+                              },
+                              "about": {
+                                "type": "object",
+                                "required": ["name", "where", "id", "type"],
+                                "properties": {
+                                  "name": { "type": "string" },
+                                  "where": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "type": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                                },
+                                "description": "The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type"
+                              },
+                              "rule": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["id", "key", "name"],
+                                    "properties": {
+                                      "id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                      "key": {
+                                        "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                      },
+                                      "name": { "type": "string" }
+                                    }
+                                  },
+                                  { "type": "null" }
+                                ],
+                                "description": "The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert"
+                              },
+                              "labels": {
+                                "type": "object",
+                                "description": "The alert's labels, or the ones its rule would give the object",
+                                "additionalProperties": { "type": "string" }
+                              },
+                              "facts": {
+                                "type": "object",
+                                "description": "The alert's details, or what WatchLog read about the object (lists cut at 10)",
+                                "additionalProperties": {}
+                              },
+                              "row": {
+                                "type": "string",
+                                "description": "The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters"
                               },
                               "title": { "type": "string" },
                               "why": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -8023,6 +8102,14 @@
                               }
                             }
                           }
+                        },
+                        "rows": {
+                          "type": "integer",
+                          "description": "How many rows the items make, one per cause, questions included: the sidebar's count"
+                        },
+                        "questions": {
+                          "type": "integer",
+                          "description": "Items of class `question`: in no other count here"
                         },
                         "critical": { "type": "integer" },
                         "warning": { "type": "integer" },
@@ -15985,6 +16072,8 @@
                           "source",
                           "severity",
                           "type",
+                          "class",
+                          "kind",
                           "title",
                           "why",
                           "since",
@@ -16017,6 +16106,34 @@
                               { "type": "string", "enum": ["nodes"] },
                               { "type": "string", "enum": ["other"] }
                             ]
+                          },
+                          "class": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["broken"] },
+                              { "type": "string", "enum": ["slower"] },
+                              { "type": "string", "enum": ["soon"] },
+                              { "type": "string", "enum": ["question"] }
+                            ],
+                            "description": "What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["application"] },
+                              { "type": "string", "enum": ["workload"] },
+                              { "type": "string", "enum": ["container"] },
+                              { "type": "string", "enum": ["service"] },
+                              { "type": "string", "enum": ["process"] },
+                              { "type": "string", "enum": ["server"] },
+                              { "type": "string", "enum": ["node"] },
+                              { "type": "string", "enum": ["volume"] },
+                              { "type": "string", "enum": ["job"] },
+                              { "type": "string", "enum": ["certificate"] },
+                              { "type": "string", "enum": ["monitor"] },
+                              { "type": "string", "enum": ["destination"] },
+                              { "type": "string", "enum": ["device"] },
+                              { "type": "string", "enum": ["cluster"] }
+                            ],
+                            "description": "What kind of thing it is about"
                           },
                           "title": { "type": "string" },
                           "why": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -16669,7 +16786,10 @@
                               "name": { "type": "string" },
                               "target": { "type": "string" },
                               "since": { "type": "string", "format": "date-time" },
-                              "alertId": { "type": "string", "format": "uuid" },
+                              "alertId": {
+                                "type": "string",
+                                "description": "Its alert; empty when the \"Uptime monitor down\" rule is off"
+                              },
                               "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                               "why": {
                                 "anyOf": [
@@ -17680,7 +17800,26 @@
                                   { "type": "string", "enum": ["warning"] },
                                   { "type": "string", "enum": ["critical"] }
                                 ]
-                              }
+                              },
+                              "certificate": { "type": "string", "minLength": 1, "maxLength": 253 },
+                              "job": { "type": "string", "minLength": 1, "maxLength": 512 },
+                              "container": { "type": "string", "minLength": 1, "maxLength": 253 },
+                              "compose_project": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "compose_service": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253
+                              },
+                              "unit": { "type": "string", "minLength": 1, "maxLength": 253 },
+                              "group": { "type": "string", "minLength": 1, "maxLength": 253 },
+                              "service": { "type": "string", "format": "uuid" },
+                              "monitor_id": { "type": "string", "format": "uuid" },
+                              "pvc": { "type": "string", "minLength": 1, "maxLength": 253 },
+                              "mount": { "type": "string", "minLength": 1, "maxLength": 1024 }
                             },
                             "additionalProperties": false
                           },

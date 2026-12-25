@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ensureDefaultRules, lookupEvaluator } from '../src/modules/alerts/rules.js';
 import { MAX_OUTPUT_BYTES } from '../src/modules/mcp/output.js';
 import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
-import { testWorker } from './support/alerts.js';
+import { insertRule, testWorker } from './support/alerts.js';
 import { container, dockerFleet, kindCluster, strings } from './support/mcp-fixtures.js';
 import { mcpClient, type McpTestClient } from './support/mcp.js';
 import { TEST_SMTP_URL } from './support/mock-providers.js';
@@ -60,6 +60,8 @@ describe('MCP tools on a Kubernetes cluster', () => {
     const oomProblem = problems.data.problems.find((p: { type: string }) => p.type === 'oom');
     expect(oomProblem).toMatchObject({
       severity: 'critical',
+      class: 'broken',
+      kind: expect.stringMatching(/^(workload|container)$/),
       reason: 'Killed for using more memory than its limit (OOMKilled).',
       object: { kind: 'Pod', namespace: 'wl-test', name: 'oom' },
     });
@@ -452,5 +454,67 @@ describe('secrets', () => {
     for (const secret of [SMTP_PASSWORD, 'T0KEN-9xQz', 'smtp.internal.example', mcp.token]) {
       expect(texts).not.toContain(secret);
     }
+  });
+
+  it('gives a class and a kind to what no alert covers, and to a question', async () => {
+    ctx = await createTestContext();
+    const cookie = await setupAdmin(ctx.app);
+    const fleet = await dockerFleet(ctx, cookie, { 'docker-01': [container('a', 'shop-web-1')] });
+    const { org_id: orgId } = await ctx.db
+      .selectFrom('clusters')
+      .select('org_id')
+      .where('id', '=', fleet.id)
+      .executeTakeFirstOrThrow();
+    await ctx.db
+      .insertInto('scheduled_jobs')
+      .values({
+        org_id: orgId,
+        cluster_id: fleet.id,
+        node: 'docker-01',
+        job_id: 'a'.repeat(16),
+        kind: 'timer',
+        name: 'backup.timer',
+        state: 'failed',
+        failed_streak: 3,
+        enabled: true,
+        every_sec: 86_400,
+      } as never)
+      .execute();
+    const rule = await insertRule(ctx.db, orgId, {
+      rule_key: 'egress.raw_ip',
+      name: 'Raw IP egress',
+    });
+    await ctx.db
+      .insertInto('alert_states')
+      .values({
+        id: randomUUID(),
+        org_id: orgId,
+        rule_id: rule,
+        cluster_id: fleet.id,
+        fingerprint: 'q',
+        severity: 'warning',
+        state: 'firing',
+        labels: JSON.stringify({ node: 'docker-01', destination: '8.8.8.0/24' }),
+        details: '{}',
+        started_at: new Date(),
+        fired_at: new Date(),
+      } as never)
+      .execute();
+    mcp = await mcpClient(ctx, cookie);
+    const r = await mcp.call('get_problems');
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data).toMatchObject({
+      health: 'degraded',
+      summary: '0 critical, 1 warning, 1 to confirm.',
+      counts: { critical: 0, warning: 1, questions: 1 },
+    });
+    const by = (cls: string) => r.data.problems.find((p: { class: string }) => p.class === cls);
+    expect(by('broken')).toMatchObject({
+      kind: 'job',
+      reason: 'A scheduled job failed, did not run or is slow; see list_scheduled_jobs.',
+      object: { host: 'docker-01', name: 'backup.timer' },
+    });
+    expect(by('broken')).not.toHaveProperty('alertId');
+    expect(by('question').reason).toContain('Is that right?');
   });
 });
