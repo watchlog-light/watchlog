@@ -176,6 +176,18 @@ export const SilenceMatchersSchema = Type.Object(
     workload: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
     node: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
     severity: Type.Optional(Severity),
+    // The one thing it hides (ADR-334), by the alert's own labels.
+    certificate: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    job: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+    container: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    compose_project: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    compose_service: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    unit: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    group: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    service: Type.Optional(Id),
+    monitor_id: Type.Optional(Id),
+    pvc: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
+    mount: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
   },
   { additionalProperties: false },
 );

@@ -30,11 +30,66 @@ const PType = Type.Union([
   Type.Literal('other'),
 ]);
 
+const PClass = Type.Union(
+  [Type.Literal('broken'), Type.Literal('slower'), Type.Literal('soon'), Type.Literal('question')],
+  {
+    description:
+      'What to do first (ADR-334), from the rule: broken (something stopped or fails), slower (a number past its threshold while the thing still works), soon (a date ahead: it runs out or expires), question (nothing is wrong: is this right?)',
+  },
+);
+const PKind = Type.Union(
+  [
+    Type.Literal('application'),
+    Type.Literal('workload'),
+    Type.Literal('container'),
+    Type.Literal('service'),
+    Type.Literal('process'),
+    Type.Literal('server'),
+    Type.Literal('node'),
+    Type.Literal('volume'),
+    Type.Literal('job'),
+    Type.Literal('certificate'),
+    Type.Literal('monitor'),
+    Type.Literal('destination'),
+    Type.Literal('device'),
+    Type.Literal('cluster'),
+  ],
+  { description: 'What kind of thing it is about' },
+);
+
 export const ProblemItemSchema = Type.Object({
   id: Type.String(),
   source: Type.Union([Type.Literal('alert'), Type.Literal('object')]),
   severity: Sev,
   type: PType,
+  class: PClass,
+  kind: PKind,
+  about: Type.Object(
+    {
+      name: Type.String(),
+      where: S,
+      id: S,
+      type: S,
+    },
+    {
+      description:
+        "The thing itself: its name, where it is (namespace, Compose project or server), its id where its page needs one, and an application's type",
+    },
+  ),
+  rule: Type.Union([Type.Object({ id: S, key: S, name: Type.String() }), Type.Null()], {
+    description:
+      "The alert rule behind it: its id, a default rule's key (null for one people wrote) and its name; null for an application without an alert",
+  }),
+  labels: Type.Record(Type.String(), Type.String(), {
+    description: "The alert's labels, or the ones its rule would give the object",
+  }),
+  facts: Type.Record(Type.String(), Type.Unknown(), {
+    description: "The alert's details, or what WatchLog read about the object (lists cut at 10)",
+  }),
+  row: Type.String({
+    description:
+      'The row it belongs to (one row per cause, ADR-286): the `id` of the item that stands for it, after `<cluster id>:` in a list across clusters',
+  }),
   title: Type.String(),
   why: S,
   since: S,
@@ -107,6 +162,11 @@ export const ProblemItemSchema = Type.Object({
  */
 export const ProblemsSchema = Type.Object({
   items: Type.Array(ProblemItemSchema),
+  rows: Type.Integer({
+    description:
+      "How many rows the items make, one per cause, questions included: the sidebar's count",
+  }),
+  questions: Type.Integer({ description: 'Items of class `question`: in no other count here' }),
   critical: Type.Integer(),
   warning: Type.Integer(),
   types: Type.Array(Type.Object({ type: PType, count: Type.Integer(), severity: Sev, ruleId: S })),

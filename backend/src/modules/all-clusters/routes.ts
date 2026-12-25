@@ -14,6 +14,7 @@ import { PUBLIC_TAG } from '../../openapi/public.js';
 import { requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { causeReader, causeSummary, wantsCause, type CausesService } from '../causes/likely.js';
+import { applicationsReader } from '../overview/problems-input.js';
 import { proAccess, sendProRefusal } from '../license/pro.js';
 import { maxRangeOf } from './gate.js';
 import { AllClustersSchema, VitalsStorySchema } from './schemas.js';
@@ -78,6 +79,7 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
         maxRange,
         log: request.log,
         demo: config.demoMode,
+        applications: applicationsReader(app, request),
         // Problems are joined by their likely cause (1.9.0): the heads' causes come first.
         ...(causes && wantsCause(request)
           ? {

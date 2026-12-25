@@ -22,12 +22,34 @@ const Place = Type.Object({
 });
 
 /** The Overview item's id and related (a row has its own), and the Problems page's cause fields. */
-const NOT_ON_ROWS = ['id', 'related', 'causeChain', 'causeHeadline', 'causeAbout', 'causeChecked'];
+const NOT_ON_ROWS = [
+  'id',
+  'related',
+  'causeChain',
+  'causeHeadline',
+  'causeAbout',
+  'causeChecked',
+  'about',
+  'rule',
+  'labels',
+  'facts',
+  'row',
+];
 const problemFields = Object.fromEntries(
   Object.entries(ProblemItemSchema.properties).filter(([k]) => !NOT_ON_ROWS.includes(k)),
 ) as Omit<
   typeof ProblemItemSchema.properties,
-  'id' | 'related' | 'causeChain' | 'causeHeadline' | 'causeAbout' | 'causeChecked'
+  | 'id'
+  | 'related'
+  | 'causeChain'
+  | 'causeHeadline'
+  | 'causeAbout'
+  | 'causeChecked'
+  | 'about'
+  | 'rule'
+  | 'labels'
+  | 'facts'
+  | 'row'
 >;
 const Severity = Type.Union([Type.Literal('critical'), Type.Literal('warning')]);
 const TileStatus = Type.Union([
@@ -278,7 +300,9 @@ export const AllClustersSchema = Type.Object({
           name: Type.String(),
           target: Type.String(),
           since: DateTime,
-          alertId: Type.String({ format: 'uuid' }),
+          alertId: Type.Union([Type.String({ format: 'uuid' }), Type.Null()], {
+            description: 'Its alert; null when the "Uptime monitor down" rule is off',
+          }),
           error: S,
           why: Type.Union([
             Type.Object({

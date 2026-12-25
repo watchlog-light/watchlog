@@ -57,6 +57,13 @@ const item = (a: Alert, title: string): Problem => ({
   object: null,
   related: 0,
   ruleKey: a.ruleKey,
+  class: 'broken',
+  kind: 'workload',
+  about: { name: title, where: null, id: null, type: null },
+  rule: { id: a.ruleId, key: a.ruleKey, name: a.ruleName },
+  labels: a.labels,
+  facts: a.details,
+  row: `alert:${a.id}`,
 });
 
 describe('one problem per thing', () => {

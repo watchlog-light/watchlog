@@ -7,9 +7,26 @@
 import type { Database } from '../../db/index.js';
 import type { AttentionItem } from '../kubernetes/views.js';
 import { alertText } from '../alerts/text.js';
-import type { LikelyCause, PossibleCause } from '../causes/likely.js';
+import type { CausesAnswer } from '../causes/engine.js';
+import {
+  causeSummary,
+  type CauseSummary,
+  type LikelyCause,
+  type PossibleCause,
+} from '../causes/likely.js';
 import type { Subject } from '../causes/subject.js';
 import type { ObjectRef, Sentence, Step } from '../causes/types.js';
+import { problemAbout, type ProblemAbout, type ProblemKind } from './about.js';
+import { applicationClass, problemClass, type ProblemClass } from './classes.js';
+import {
+  findingProblems,
+  mutedObject,
+  noFindings,
+  noMuting,
+  type FindingInput,
+  type Muting,
+} from './findings.js';
+import { assignRows } from './rows.js';
 
 export type ProblemType = 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
 export type Severity = 'critical' | 'warning';
@@ -25,6 +42,18 @@ export interface FiringAlert {
   details: Record<string, unknown>;
   startedAt: Date;
   firedAt: Date | null;
+  /** A service rule's default key (integrations/alert-defaults.ts). */
+  defaultKey?: string | null;
+  /** The cause the alert-worker recorded while it fires (ADR-313), in brief. */
+  recorded?: CauseSummary;
+}
+
+/** The alert rule behind a problem: its id to silence, its key for the words. */
+export interface ProblemRule {
+  id: string | null;
+  /** A default rule's key, or a service rule's default key; null for a rule people wrote. */
+  key: string | null;
+  name: string;
 }
 
 export interface Problem {
@@ -32,6 +61,18 @@ export interface Problem {
   source: 'alert' | 'object';
   severity: Severity;
   type: ProblemType;
+  /** What to do first (ADR-334, classes.ts): broken, slower, soon or question. */
+  class: ProblemClass;
+  /** What kind of thing it is about (about.ts): the row's icon. */
+  kind: ProblemKind;
+  about: ProblemAbout;
+  rule: ProblemRule | null;
+  /** The alert's labels, or the ones its rule would give this object. */
+  labels: Record<string, string>;
+  /** The alert's details, or the finding's facts: numbers and names for the page's sentences. */
+  facts: Record<string, unknown>;
+  /** The row it belongs to: the id of the item that stands for its cause (rows.ts). */
+  row: string;
   title: string;
   why: string | null;
   since: string | null;
@@ -68,10 +109,22 @@ export interface Problem {
    * linked thing); null for none. Not in the response schema.
    */
   causeSubject?: Subject | null;
+  /** For the row merge only (rows.ts): the recorded cause, and what else this is the row of. */
+  recorded?: CauseSummary;
+  joins?: { subject?: string; certificate?: string };
 }
+
+/** What a caller that words its own items gives; buildProblems adds the rest. */
+export type RawProblem = Omit<Problem, 'class' | 'kind' | 'about' | 'row' | 'rule'> & {
+  rule?: ProblemRule | null;
+};
 
 export interface Problems {
   items: Problem[];
+  /** How many rows the Problems page lists: one per cause, questions included. */
+  rows: number;
+  /** Questions ("Is this right?") among the items: in no count of what is wrong. */
+  questions: number;
   critical: number;
   warning: number;
   /** One chip per problem type, with the rule to filter the Alerts page by when single. */
@@ -146,11 +199,19 @@ export function buildProblems(input: {
   podWorkload: Map<string, string>;
   clusterName: string;
   now: number;
-  /** Object problems found by the caller (Docker containers), already worded. */
-  objects?: Problem[];
+  /** Object problems found by the caller (Docker containers, down monitors), already worded. */
+  objects?: RawProblem[];
+  platform?: 'kubernetes' | 'server';
+  clusterId?: string;
+  /** Certificates, jobs and applications that need a look (findings.ts). */
+  findings?: FindingInput;
+  muting?: Muting;
 }): Problems {
   const { alerts, attention, podWorkload, clusterName, now } = input;
-  const items: Problem[] = [];
+  const platform = input.platform ?? 'kubernetes';
+  const findings = input.findings ?? noFindings();
+  const muting = input.muting ?? noMuting();
+  const raw: RawProblem[] = [];
   const active = alerts.filter((a) => !a.silenced);
 
   // Firing alerts, merged per object for pod-health rules.
@@ -181,18 +242,31 @@ export function buildProblems(input: {
       now,
     });
     const since = new Date(Math.min(...list.map((x) => (x.firedAt ?? x.startedAt).getTime())));
-    items.push({
+    const key = a.ruleKey ?? a.defaultKey ?? null;
+    // An expired certificate broke the day it expired, not the day its alert began.
+    const left = typeof a.details.value === 'number' ? a.details.value : 0;
+    const expired =
+      problemClass(key, a.details) === 'broken' &&
+      left < 0 &&
+      typeof a.details.notAfter === 'string'
+        ? a.details.notAfter
+        : null;
+    raw.push({
       id: `alert:${a.id}`,
       source: 'alert',
       severity: list.some((x) => x.severity === 'critical') ? 'critical' : sev(a.severity),
       type: problemType(a.ruleKey),
       title: text.title,
       why: [a.labels.namespace, text.why].filter(Boolean).join(' · ') || null,
-      since: since.toISOString(),
+      since: expired ?? since.toISOString(),
       alertId: a.id,
       object: null,
       related: list.length - 1,
       ruleKey: a.ruleKey,
+      rule: { id: a.ruleId, key, name: a.ruleName },
+      labels: a.labels,
+      facts: a.details,
+      ...(a.recorded ? { recorded: a.recorded } : {}),
     });
   }
 
@@ -216,7 +290,12 @@ export function buildProblems(input: {
         ? { node: item.name }
         : item.objectKind === 'PersistentVolumeClaim'
           ? { pvc: item.name, namespace: item.namespace ?? '' }
-          : { namespace: item.namespace ?? '', workload: name, pod: item.name };
+          : {
+              namespace: item.namespace ?? '',
+              workload: name,
+              pod: item.name,
+              ...(item.workloadKind ? { workload_kind: item.workloadKind } : {}),
+            };
     const text = alertText({
       ruleKey,
       ruleName: item.kind,
@@ -225,7 +304,7 @@ export function buildProblems(input: {
       cluster: { name: clusterName },
       now,
     });
-    items.push({
+    raw.push({
       id: `object:${key}`,
       source: 'object',
       severity: item.severity,
@@ -236,10 +315,24 @@ export function buildProblems(input: {
       alertId: null,
       object: { kind: item.objectKind, namespace: item.namespace, name: item.name },
       related: 0,
+      ruleKey,
+      labels,
+      facts: { summary: item.detail, ...item.facts },
     });
   }
 
-  items.push(...(input.objects ?? []));
+  raw.push(...(input.objects ?? []));
+  raw.push(...findingProblems({ findings, alerts, platform, clusterName, now }));
+
+  let muted = 0;
+  const items = raw.flatMap((p): Problem[] => {
+    const done = finishProblem(p, { platform, clusterName, findings, muting });
+    if (!p.alertId && mutedObject(done, input.clusterId ?? '', muting, now)) {
+      muted++;
+      return [];
+    }
+    return [done];
+  });
 
   // Worst first (ADR-159): critical before warning; then firing alerts before object
   // problems; oldest first. Needs attention shows the first few.
@@ -252,6 +345,7 @@ export function buildProblems(input: {
 
   const byType = new Map<ProblemType, { count: number; severity: Severity; rules: Set<string> }>();
   for (const p of items) {
+    if (p.class === 'question') continue;
     const t = byType.get(p.type) ?? { count: 0, severity: 'warning', rules: new Set<string>() };
     t.count++;
     if (p.severity === 'critical') t.severity = 'critical';
@@ -260,11 +354,14 @@ export function buildProblems(input: {
     byType.set(p.type, t);
   }
   const ORDER: ProblemType[] = ['crashloop', 'oom', 'connections', 'nodes', 'other'];
-  const sinces = items.map((p) => p.since).filter((s): s is string => !!s);
+  const wrong = items.filter((p) => p.class !== 'question');
+  const sinces = wrong.map((p) => p.since).filter((s): s is string => !!s);
   return {
     items,
-    critical: items.filter((p) => p.severity === 'critical').length,
-    warning: items.filter((p) => p.severity === 'warning').length,
+    rows: assignRows(items),
+    questions: items.length - wrong.length,
+    critical: wrong.filter((p) => p.severity === 'critical').length,
+    warning: wrong.filter((p) => p.severity === 'warning').length,
     types: ORDER.flatMap((type) => {
       const t = byType.get(type);
       if (!t) return [];
@@ -278,8 +375,50 @@ export function buildProblems(input: {
         },
       ];
     }),
-    silenced: alerts.filter((a) => a.silenced).length,
+    silenced: alerts.filter((a) => a.silenced).length + muted,
     oldestSince: sinces.length ? sinces.sort()[0]! : null,
+  };
+}
+
+const FACT_LIST = 10;
+/** An alert's details as the page needs them: long lists cut, everything else as it is. */
+export function problemFacts(details: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(details).map(([k, v]) => [
+      k,
+      Array.isArray(v) && v.length > FACT_LIST ? v.slice(0, FACT_LIST) : v,
+    ]),
+  );
+}
+
+/** Adds what the list says of every problem: its class, its kind, its name and its rule. */
+export function finishProblem(
+  p: RawProblem,
+  ctx: {
+    platform: 'kubernetes' | 'server';
+    clusterName: string;
+    findings?: FindingInput;
+    muting?: Muting;
+  },
+): Problem {
+  const key = p.rule?.key ?? p.ruleKey ?? null;
+  const { kind, about } = problemAbout({
+    ruleKey: key,
+    labels: p.labels,
+    details: p.facts,
+    platform: ctx.platform,
+    clusterName: ctx.clusterName,
+    application: (id) => ctx.findings?.services.get(id),
+  });
+  const finding = typeof p.facts.finding === 'string' ? p.facts.finding : null;
+  return {
+    ...p,
+    facts: problemFacts(p.facts),
+    class: finding ? applicationClass(p.severity, finding) : problemClass(key, p.facts),
+    kind,
+    about,
+    rule: p.rule ?? (key ? { id: ctx.muting?.ruleIds.get(key) ?? null, key, name: p.title } : null),
+    row: p.id,
   };
 }
 
@@ -311,23 +450,26 @@ export function mergeProblems(
         Number(a.source === 'object') - Number(b.source === 'object') ||
         (a.since ?? '9').localeCompare(b.since ?? '9'),
     );
+    const wrong = items.filter((p) => p.class !== 'question');
     const ORDER: ProblemType[] = ['crashloop', 'oom', 'connections', 'nodes', 'other'];
     const types = ORDER.flatMap((type) => {
-      const count = items.filter((p) => p.type === type).length;
+      const count = wrong.filter((p) => p.type === type).length;
       if (!count) return [];
       const parts = lists.flatMap((l) => l.problems.types.filter((t) => t.type === type));
       const rules = new Set(parts.map((t) => t.ruleId));
-      const severity: Severity = items.some((p) => p.type === type && p.severity === 'critical')
+      const severity: Severity = wrong.some((p) => p.type === type && p.severity === 'critical')
         ? 'critical'
         : 'warning';
       const ruleId = rules.size === 1 && !monitorsOf(items, type) ? [...rules][0]! : null;
       return [{ type, count, severity, ruleId }];
     });
-    const sinces = items.map((p) => p.since).filter((s): s is string => !!s);
+    const sinces = wrong.map((p) => p.since).filter((s): s is string => !!s);
     return {
       items,
-      critical: items.filter((p) => p.severity === 'critical').length,
-      warning: items.filter((p) => p.severity === 'warning').length,
+      rows: assignRows(items),
+      questions: items.length - wrong.length,
+      critical: wrong.filter((p) => p.severity === 'critical').length,
+      warning: wrong.filter((p) => p.severity === 'warning').length,
       types,
       silenced: lists.reduce((n, l) => n + l.problems.silenced, 0),
       oldestSince: sinces.length ? sinces.sort()[0]! : null,
@@ -352,6 +494,7 @@ export async function firingAlerts(db: Database, clusterId: string): Promise<Fir
       'alert_states.id',
       'alert_states.rule_id',
       'alert_rules.rule_key',
+      'alert_rules.default_key',
       'alert_rules.name',
       'alert_states.severity',
       'alert_states.silenced',
@@ -359,6 +502,7 @@ export async function firingAlerts(db: Database, clusterId: string): Promise<Fir
       'alert_states.details',
       'alert_states.started_at',
       'alert_states.fired_at',
+      'alert_states.cause_seen',
     ])
     .where('alert_states.cluster_id', '=', clusterId)
     .where('alert_states.state', '=', 'firing')
@@ -375,5 +519,16 @@ export async function firingAlerts(db: Database, clusterId: string): Promise<Fir
     details: r.details as Record<string, unknown>,
     startedAt: r.started_at,
     firedAt: r.fired_at,
+    defaultKey: r.default_key,
+    ...(r.cause_seen ? { recorded: recordedSummary(r.cause_seen) } : {}),
   }));
+}
+
+/** A recorded answer in brief; undefined when it can't be read (an older shape). */
+export function recordedSummary(raw: unknown): CauseSummary | undefined {
+  try {
+    return causeSummary(raw as CausesAnswer);
+  } catch {
+    return undefined;
+  }
 }

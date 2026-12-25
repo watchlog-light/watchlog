@@ -36,10 +36,12 @@ import { unlinkedUptimeProblems } from '../uptime/problems.js';
 import {
   addCauses,
   agentRows,
+  applicationsReader,
   clusterProblems,
   kubernetesObjects,
   kubernetesProblemInput,
   serverProblemInput,
+  type ApplicationsOf,
   type Instant,
 } from './problems-input.js';
 import { ClusterProblemsSchema, OrgProblemsSchema, OverviewSchema } from './schemas.js';
@@ -229,6 +231,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
                 end,
                 nowMs,
                 request.user!.org.id,
+                applicationsReader(app, request),
               )),
             }
           : {
@@ -243,6 +246,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
                 nowMs,
                 namespaces,
                 request.user!.org.id,
+                applicationsReader(app, request),
               )),
             };
       // The likely cause (ADR-155), else the state and the possible ones for the
@@ -300,6 +304,8 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         instantOne(cluster.scope),
         { ...ref, orgId: request.user!.org.id },
         Date.now(),
+        undefined,
+        applicationsReader(app, request),
       );
       if (causes && wantsCause(request) && request.query.causes !== '0')
         await addCauses(app, request, causes, ref, problems.items);
@@ -332,6 +338,8 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
       const now = Date.now();
       const { rows, scopeOf } = await clustersForOrg(db, orgId);
       const withCauses = !!causes && wantsCause(request) && request.query.causes !== '0';
+      // One read of the applications for every cluster's list.
+      const applications = applicationsReader(app, request)();
       const lists = await Promise.all(
         rows.map(async (c) => {
           const ref: ClusterRef = {
@@ -344,6 +352,8 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
             instantOne(scopeOf(c.id)!),
             { ...ref, orgId },
             now,
+            undefined,
+            () => applications,
           );
           if (withCauses) await addCauses(app, request, causes!, ref, problems.items);
           return { ref, clusterId: c.id, problems };
@@ -366,6 +376,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     nowMs: number,
     namespaces: string[] | undefined,
     orgId: string,
+    applications: ApplicationsOf,
   ) {
     const clusterId = cluster.clusterId;
     const scope: QueryScope = namespaces ? { namespaces } : {};
@@ -395,6 +406,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         { id: clusterId, name: clusterName, orgId },
         nowMs,
         namespaces,
+        applications,
       ),
       Promise.all([
         kubernetesObjects(db, clusterId, ['Deployment', 'StatefulSet', 'DaemonSet']),
@@ -712,6 +724,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
     end: number,
     nowMs: number,
     orgId: string,
+    applications: ApplicationsOf,
   ) {
     const clusterId = cluster.clusterId;
     const win = `${Math.max(60, 2 * step)}s`;
@@ -731,6 +744,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         instantOne(cluster),
         { id: clusterId, name: clusterName, orgId },
         nowMs,
+        applications,
       ),
       Promise.all([
         alertingStatus(db, nowMs),

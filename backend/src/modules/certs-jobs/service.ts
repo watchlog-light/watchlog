@@ -106,7 +106,7 @@ const STATUS_ORDER: CertStatus[] = ['expired', 'expires_soon', 'expiring', 'prob
 const JOB_ORDER = ['failed', 'missed', 'slow', 'running', 'working', 'new', 'disabled'];
 
 /** Jobs that renew certificates: certbot's timers and cron lines, acme.sh's. */
-const RENEWAL_JOB =
+export const RENEWAL_JOB =
   /^(certbot|certbot-renew|snap\.certbot\.renew)\.timer$|^certbot( \(\d+\))?$|^acme\.sh( \(\d+\))?$/;
 
 function runView(r: {

@@ -15,12 +15,70 @@ import { CLUSTER_STALE_MS } from '../clusters/service.js';
 import { hostBoots } from '../docker/host-restart.js';
 import type { ObjectRow } from '../kubernetes/views.js';
 import { buildQuery, type QueryScope } from '../query/catalog.js';
+import {
+  loadFindings,
+  loadMuting,
+  noFindings,
+  noMuting,
+  type ApplicationFinding,
+  type FindingInput,
+  type Muting,
+} from './findings.js';
 import { kubernetesProblems, podWorkloads, serverProblems } from './cluster-problems.js';
 import { uptimeProblems } from '../uptime/problems.js';
 import { firingAlerts, type Problem, type Problems } from './problems.js';
 
 /** One instant query; the caller decides what a storage error gives. */
 export type Instant = (expr: string) => Promise<QuerySeries[]>;
+
+/** GET /applications read in process, as the caller: the health the sidebar's badge counts. */
+export type ApplicationsOf = (clusterId?: string) => Promise<ApplicationFinding[]>;
+
+/**
+ * Reads the applications for the problem lists. When they can't be read the list stands
+ * without them, and the Applications page says what is wrong.
+ */
+export const applicationsReader =
+  (app: FastifyInstance, request: FastifyRequest): ApplicationsOf =>
+  (clusterId) =>
+    causeReader(app, request)
+      .get<{ applications: ApplicationFinding[] }>(
+        '/applications',
+        clusterId ? { cluster: clusterId } : {},
+      )
+      .then((r) => r.applications)
+      .catch((err: Error) => {
+        request.log.warn({ err: err.message }, 'applications for problems failed');
+        return [];
+      });
+
+/** One cluster's findings and what is snoozed; nothing without an org (an internal caller). */
+async function extrasOf(
+  db: Database,
+  cluster: { id: string; orgId?: string },
+  nowMs: number,
+  applications: ApplicationsOf | undefined,
+): Promise<{ findings: FindingInput; muting: Muting }> {
+  if (!cluster.orgId) return { findings: noFindings(), muting: noMuting() };
+  const [found, muting] = await Promise.all([
+    Promise.resolve(applications?.(cluster.id) ?? []).then((apps) =>
+      loadFindings(db, [cluster.id], nowMs, apps),
+    ),
+    loadMuting(db, cluster.orgId, nowMs),
+  ]);
+  return { findings: found.get(cluster.id) ?? noFindings(), muting };
+}
+
+/** The findings in these namespaces: a reader of a few sees nothing of the others. */
+function inNamespaces(f: FindingInput, namespaces: string[] | undefined): FindingInput {
+  if (!namespaces) return f;
+  return {
+    ...f,
+    certificates: [],
+    applications: [],
+    jobs: f.jobs.filter((j) => namespaces.includes(j.name.split('/')[0]!)),
+  };
+}
 
 /** The alert rule of an agent that stopped reporting (alerts/defaults.ts). */
 const NOT_REPORTING = 'agent.not_reporting';
@@ -59,15 +117,17 @@ export async function kubernetesProblemInput(
   cluster: { id: string; name: string; orgId?: string },
   nowMs: number,
   namespaces?: string[],
+  applications?: ApplicationsOf,
 ) {
   const scope: QueryScope = namespaces ? { namespaces } : {};
-  const [alerts, nodes, pods, pvc, uptime] = await Promise.all([
+  const [alerts, nodes, pods, pvc, uptime, extras] = await Promise.all([
     firingAlerts(db, cluster.id),
     kubernetesObjects(db, cluster.id, ['Node']),
     kubernetesObjects(db, cluster.id, ['Pod'], namespaces),
     instant(buildQuery('pvc.utilization', scope, 15).expr),
     // A namespace-scoped reader sees the cluster's own problems only.
     cluster.orgId && !namespaces ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
+    extrasOf(db, cluster, nowMs, applications),
   ]);
   const podWorkload = podWorkloads(pods);
   const problems = kubernetesProblems({
@@ -89,6 +149,9 @@ export async function kubernetesProblemInput(
     now: nowMs,
     podWorkload,
     uptime,
+    clusterId: cluster.id,
+    findings: inNamespaces(extras.findings, namespaces),
+    muting: extras.muting,
   });
   return { alerts, nodes, pods, podWorkload, problems };
 }
@@ -102,8 +165,9 @@ export async function serverProblemInput(
   instant: Instant,
   cluster: { id: string; name: string; orgId?: string },
   nowMs: number,
+  applications?: ApplicationsOf,
 ) {
-  const [agents, alerts, containers, boots, uptime, stopsOf] = await Promise.all([
+  const [agents, alerts, containers, boots, uptime, stopsOf, extras] = await Promise.all([
     agentRows(db, cluster.id),
     firingAlerts(db, cluster.id),
     db
@@ -116,6 +180,7 @@ export async function serverProblemInput(
     hostBoots(instant, nowMs / 1000),
     cluster.orgId ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
     containerStops(db, [cluster.id], nowMs),
+    extrasOf(db, cluster, nowMs, applications),
   ]);
   const stops = stopsOf.get(cluster.id) ?? new Map<string, number>();
   const liveHosts = new Set(
@@ -132,6 +197,9 @@ export async function serverProblemInput(
     clusterName: cluster.name,
     now: nowMs,
     uptime,
+    clusterId: cluster.id,
+    findings: extras.findings,
+    muting: extras.muting,
   });
   return { agents, alerts, containers, liveHosts, boots, stops, problems };
 }
@@ -143,10 +211,12 @@ export async function clusterProblems(
   cluster: ClusterRef & { orgId?: string },
   nowMs: number,
   namespaces?: string[],
+  applications?: ApplicationsOf,
 ): Promise<Problems> {
   return cluster.kind === 'server'
-    ? (await serverProblemInput(db, instant, cluster, nowMs)).problems
-    : (await kubernetesProblemInput(db, instant, cluster, nowMs, namespaces)).problems;
+    ? (await serverProblemInput(db, instant, cluster, nowMs, applications)).problems
+    : (await kubernetesProblemInput(db, instant, cluster, nowMs, namespaces, applications))
+        .problems;
 }
 
 /**

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Down monitors as problems (ADR-290). A monitor is a problem while its uptime.down alert
-// fires (not held: a checker cut off says nothing about the site; not silenced):
+// fires (not held: a checker cut off says nothing about the site; not silenced), or while it is
+// down with no such alert at all: the rule is off, and the sidebar counts it (ADR-334):
 //   - in a cluster's or fleet's Problems when it is linked to something there or checked from
 //     there, worded as its alert is and explained as that thing would be (the Why);
 //   - on "All clusters and fleets" and Vitals (`/overview/all`), every one of them, with the
@@ -10,7 +11,8 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { alertText } from '../alerts/text.js';
-import type { Problem } from '../overview/problems.js';
+import { finishProblem, type Problem, type RawProblem } from '../overview/problems.js';
+import { formatSubject } from '../causes/subject.js';
 import { describeServedBy, type ServedByOut } from './served-by.js';
 import { servedByOf, shownWhy, storedWhy, whyJob } from './why.js';
 
@@ -34,6 +36,7 @@ function firingDown(db: Database, orgId: string, clusterId?: string) {
       'a.details',
       'a.started_at',
       'a.fired_at',
+      'r.id as rule_id',
       'r.name as rule_name',
       'm.id',
       'm.name',
@@ -63,6 +66,75 @@ function firingDown(db: Database, orgId: string, clusterId?: string) {
     .execute();
 }
 
+type Down = Omit<Awaited<ReturnType<typeof firingDown>>[number], 'alert_id' | 'rule_id'> & {
+  alert_id: string | null;
+  rule_id: string | null;
+};
+
+/** Monitors that are down with no uptime.down alert open, in the firing ones' shape. */
+async function quietDown(db: Database, orgId: string, clusterId?: string): Promise<Down[]> {
+  const rows = await db
+    .selectFrom('uptime_monitors as m')
+    .leftJoin('uptime_incidents as i', (j) =>
+      j.onRef('i.monitor_id', '=', 'm.id').on('i.kind', '=', 'down').on('i.ended_at', 'is', null),
+    )
+    .select([
+      'm.id',
+      'm.name',
+      'm.target',
+      'm.served_by',
+      'm.checker_cluster_id',
+      'm.state_error',
+      'm.state_since',
+      'i.why',
+    ])
+    .where('m.org_id', '=', orgId)
+    .where('m.state', '=', 'down')
+    .where('m.paused_at', 'is', null)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('alert_states as a')
+            .innerJoin('alert_rules as r', 'r.id', 'a.rule_id')
+            .select('a.id')
+            .where('a.org_id', '=', orgId)
+            .where('r.rule_key', '=', UPTIME_DOWN)
+            .where('a.state', '=', 'firing')
+            .where(sql<boolean>`a.labels->>'monitor_id' = m.id::text`),
+        ),
+      ),
+    )
+    .$if(clusterId !== undefined, (q) =>
+      q.where((eb) =>
+        eb.or([
+          eb('m.checker_cluster_id', '=', clusterId!),
+          eb(sql<string>`m.served_by->>'clusterId'`, '=', clusterId!),
+        ]),
+      ),
+    )
+    .orderBy('m.state_since')
+    .execute();
+  return rows.map(({ state_since, ...m }) => ({
+    ...m,
+    alert_id: null,
+    rule_id: null,
+    rule_name: 'Uptime monitor down',
+    labels: { monitor_id: m.id, monitor: m.name },
+    details: { target: m.target, error: m.state_error },
+    started_at: state_since,
+    fired_at: null,
+  }));
+}
+
+/** Every down monitor, or one cluster's: with its alert, then without one. */
+const allDown = async (db: Database, orgId: string, clusterId?: string): Promise<Down[]> => {
+  const [firing, quiet] = await Promise.all([
+    firingDown(db, orgId, clusterId),
+    quietDown(db, orgId, clusterId),
+  ]);
+  return [...firing, ...quiet];
+};
+
 /**
  * The down monitors that belong in this cluster's Problems: critical, firing alerts that open
  * the monitor. One linked to something here is explained as that thing (`causeSubject`).
@@ -72,8 +144,8 @@ export async function uptimeProblems(
   orgId: string,
   cluster: { id: string; name: string },
   now: number,
-): Promise<Problem[]> {
-  const rows = await firingDown(db, orgId, cluster.id);
+): Promise<RawProblem[]> {
+  const rows = await allDown(db, orgId, cluster.id);
   return Promise.all(
     rows.map(async (r) => {
       const link = servedByOf(r.served_by);
@@ -93,16 +165,24 @@ export async function unlinkedUptimeProblems(
   now: number,
   seen: ReadonlySet<string>,
 ): Promise<Problem[]> {
-  const rows = await firingDown(db, orgId);
-  return rows.filter((r) => !seen.has(r.id)).map((r) => downProblem(r, 'Uptime', now, null));
+  const rows = await allDown(db, orgId);
+  return rows
+    .filter((r) => !seen.has(r.id))
+    .map((r) =>
+      finishProblem(downProblem(r, 'Uptime', now, null), {
+        platform: 'server',
+        clusterName: 'Uptime',
+      }),
+    );
 }
 
 function downProblem(
-  r: Awaited<ReturnType<typeof firingDown>>[number],
+  r: Down,
   clusterName: string,
   now: number,
   causeSubject: Problem['causeSubject'],
-): Problem {
+): RawProblem {
+  const why = storedWhy(r.why);
   const text = alertText({
     ruleKey: UPTIME_DOWN,
     ruleName: r.rule_name,
@@ -112,8 +192,8 @@ function downProblem(
     now,
   });
   return {
-    id: `alert:${r.alert_id}`,
-    source: 'alert',
+    id: r.alert_id ? `alert:${r.alert_id}` : `object:Monitor:${r.id}`,
+    source: r.alert_id ? 'alert' : 'object',
     severity: 'critical',
     type: 'other',
     title: text.title,
@@ -123,8 +203,19 @@ function downProblem(
     object: null,
     related: 0,
     ruleKey: UPTIME_DOWN,
+    rule: { id: r.rule_id, key: UPTIME_DOWN, name: r.rule_name },
+    labels: r.labels as Record<string, string>,
+    facts: {
+      ...(r.details as Record<string, unknown>),
+      target: r.target,
+      ...(r.state_error ? { error: r.state_error } : {}),
+    },
     monitorId: r.id,
     causeSubject,
+    // What serves it and explains it is the same row (rows.ts).
+    ...(causeSubject || shownWhy(why)
+      ? { joins: { subject: causeSubject ? formatSubject(causeSubject) : why!.subject } }
+      : {}),
   };
 }
 
@@ -140,7 +231,8 @@ export interface DownMonitor {
   name: string;
   target: string;
   since: string;
-  alertId: string;
+  /** Null when the rule is off: the monitor is down and no alert says so. */
+  alertId: string | null;
   /** What the check found. */
   error: string | null;
   /** Its Why, while one is found. */
@@ -158,7 +250,7 @@ export async function downMonitors(
   orgId: string,
   refs: Map<string, ClusterRef>,
 ): Promise<DownMonitor[]> {
-  const rows = await firingDown(db, orgId);
+  const rows = await allDown(db, orgId);
   if (!rows.length) return [];
   const served = await describeServedBy(db, orgId, rows);
   return rows.map((r) => {

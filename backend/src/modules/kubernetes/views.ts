@@ -579,6 +579,10 @@ export interface AttentionItem {
   name: string;
   detail: string;
   since: string | null;
+  /** A pod's workload kind (Deployment, Job…), for the commands about it. */
+  workloadKind?: string;
+  /** The facts the alert rules put on their alerts (alerts/defaults.ts), under the same names. */
+  facts?: Record<string, unknown>;
 }
 
 /** An OOM kill counts as current for this long after the container finished. */
@@ -679,7 +683,14 @@ export function needsAttention(
   for (const p of pods) {
     const st = p.status_summary as PodStatus;
     const spec = p.spec_summary as PodSpec;
-    const base = { objectKind: 'Pod' as const, namespace: p.namespace, name: p.name };
+    const base = {
+      objectKind: 'Pod' as const,
+      namespace: p.namespace,
+      name: p.name,
+      ...(spec.workload ? { workloadKind: spec.workload.kind } : {}),
+    };
+    const limitOf = (c: string) =>
+      spec.containers?.find((x) => x.name === c)?.limits?.memory ?? null;
     // A pod that ended keeps its containers' last states: it runs nothing that could crash or
     // be killed now (the alert rules skip it too, alerts/defaults.ts podRule).
     if (!podIsActive(st) || st.deleting_since) continue;
@@ -699,6 +710,13 @@ export function needsAttention(
           ? `${crash.name}: ${t.reason} (exit ${t.exit_code}), ${restarts(crash.restart_count)}`
           : `${crash.name}: ${restarts(crash.restart_count)}`,
         since: crash.last_termination?.finished_at ?? null,
+        facts: {
+          container: crash.name,
+          reason: t?.reason ?? null,
+          exitCode: t?.exit_code ?? null,
+          restarts: crash.restart_count,
+          limit: limitOf(crash.name),
+        },
       });
       continue;
     }
@@ -715,6 +733,12 @@ export function needsAttention(
         kind: 'OOMKilled',
         detail: `${oom.name}: OOMKilled (exit ${oom.exit_code ?? oom.last_termination?.exit_code ?? 137}), ${restarts(oom.restart_count)}`,
         since: oom.last_termination?.finished_at ?? null,
+        facts: {
+          container: oom.name,
+          restarts: oom.restart_count,
+          killedAt: oom.last_termination?.finished_at ?? null,
+          limit: limitOf(oom.name),
+        },
       });
       continue;
     }
@@ -729,6 +753,7 @@ export function needsAttention(
         kind: 'ImagePull',
         detail: `${pull.name}: ${pull.reason}`,
         since: null,
+        facts: { container: pull.name, reason: pull.reason },
       });
       continue;
     }
@@ -740,6 +765,7 @@ export function needsAttention(
         kind: 'PendingPod',
         detail: st.reason || st.message || 'Pending',
         since: spec.created_at ?? null,
+        facts: { reason: st.reason ?? null, message: st.message ?? null },
       });
     }
   }
@@ -753,6 +779,7 @@ export function needsAttention(
       name: v.name,
       detail: `${Math.round(v.ratio * 100)} % used`,
       since: null,
+      facts: { value: v.ratio },
     });
   }
   items.sort(

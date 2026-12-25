@@ -255,7 +255,11 @@ export async function evaluateOrg(
   return result;
 }
 
-async function loadSilences(db: Database, orgId: string, now: number): Promise<ActiveSilence[]> {
+export async function loadSilences(
+  db: Database,
+  orgId: string,
+  now: number,
+): Promise<ActiveSilence[]> {
   const rows = await db
     .selectFrom('silences')
     .select(['matchers', 'starts_at', 'ends_at'])

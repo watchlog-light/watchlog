@@ -5,7 +5,7 @@
 // silenced) already names the container.
 import { alertText } from '../alerts/text.js';
 import type { StoppedWithHost } from '../docker/host-restart.js';
-import type { FiringAlert, Problem } from './problems.js';
+import type { FiringAlert, RawProblem } from './problems.js';
 import { problemType } from './problems.js';
 
 export interface DockerContainerRow {
@@ -144,8 +144,8 @@ export function dockerProblems(
   memoryLimit: (host: string, name: string) => string | null = () => null,
   liveHosts?: Set<string>,
   withHost: Map<string, StoppedWithHost> = new Map(),
-): Problem[] {
-  const out: Problem[] = [];
+): RawProblem[] {
+  const out: RawProblem[] = [];
   for (const c of containers) {
     if (liveHosts && !liveHosts.has(c.node)) continue;
     const p = dockerProblem(
@@ -181,7 +181,18 @@ export function dockerProblems(
       alertId: null,
       object: { kind: 'Container', namespace: c.node, name: c.name },
       related: 0,
+      ruleKey: p.ruleKey,
+      labels,
+      facts: { ...p.details, ...composeFacts(c.spec_summary) },
     });
   }
   return out;
+}
+
+/** The Compose project and service a container runs for, for the commands about it. */
+export function composeFacts(spec: unknown): Record<string, string> {
+  const s = (spec ?? {}) as { compose_project?: string; compose_service?: string };
+  return s.compose_project && s.compose_service
+    ? { composeProject: s.compose_project, composeService: s.compose_service }
+    : {};
 }

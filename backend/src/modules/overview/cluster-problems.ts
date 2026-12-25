@@ -6,7 +6,8 @@ import type { HostBoot } from '../docker/host-restart.js';
 import { stoppedWithHost } from '../docker/host-restart.js';
 import { needsAttention, type ObjectRow, type PodSpec } from '../kubernetes/views.js';
 import { dockerProblems } from './docker-problems.js';
-import { buildProblems, type FiringAlert, type Problem, type Problems } from './problems.js';
+import type { FindingInput, Muting } from './findings.js';
+import { buildProblems, type FiringAlert, type Problems, type RawProblem } from './problems.js';
 
 export interface PvcUsage {
   namespace: string;
@@ -34,7 +35,11 @@ export function kubernetesProblems(input: {
   now: number;
   podWorkload?: Map<string, string>;
   /** Down monitors that belong here (uptime/problems.ts). */
-  uptime?: Problem[];
+  uptime?: RawProblem[];
+  /** Certificates, jobs and applications that need a look, and what is snoozed (findings.ts). */
+  findings?: FindingInput;
+  muting?: Muting;
+  clusterId?: string;
 }): Problems {
   const attention = needsAttention(
     input.nodes,
@@ -50,6 +55,10 @@ export function kubernetesProblems(input: {
     clusterName: input.clusterName,
     now: input.now,
     objects: input.uptime,
+    platform: 'kubernetes',
+    clusterId: input.clusterId,
+    findings: input.findings,
+    muting: input.muting,
   });
 }
 
@@ -75,7 +84,11 @@ export function serverProblems(input: {
   clusterName: string;
   now: number;
   /** Down monitors that belong here (uptime/problems.ts). */
-  uptime?: Problem[];
+  uptime?: RawProblem[];
+  /** Certificates, jobs and applications that need a look, and what is snoozed (findings.ts). */
+  findings?: FindingInput;
+  muting?: Muting;
+  clusterId?: string;
 }): Problems {
   const withHost = stoppedWithHost(input.containers as never, input.boots, input.stops);
   return buildProblems({
@@ -93,5 +106,9 @@ export function serverProblems(input: {
       input.liveHosts,
       withHost,
     ).concat(input.uptime ?? []),
+    platform: 'server',
+    clusterId: input.clusterId,
+    findings: input.findings,
+    muting: input.muting,
   });
 }

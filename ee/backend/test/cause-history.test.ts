@@ -504,11 +504,11 @@ async function story(db: Database, orgId: string) {
   return { k8s: k8s.id, fleet: fleet.id };
 }
 
-const get = (c: Pick<TestContext, 'app'>, cluster: string, cookie?: string) =>
+const get = (c: Pick<TestContext, 'app'>, cluster: string | null, cookie?: string) =>
   c.app.inject({
     method: 'GET',
     url: '/api/v1/cause-history',
-    query: { cluster },
+    query: cluster === null ? {} : { cluster },
     ...(cookie ? { cookies: { wl_session: cookie } } : {}),
   });
 
@@ -526,42 +526,59 @@ describe('GET /api/v1/cause-history', () => {
 
     const res = await get(ctx, k8s, cookie);
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({
-      access: 'pro',
-      days: 30,
-      recurring: 1,
-      causes: [
-        {
-          key: 'oom_limit|zzcheckout|',
-          rule: 'oom_limit',
-          code: 'oom_limit',
-          facts: { name: 'zzcheckout', limit: '256Mi', extra: 1 },
-          headline: { code: 'oom_limit', facts: { name: 'zzcheckout', limit: '256Mi' } },
-          // The newest occurrence's: the one firing now.
-          subject: 'pod:shop/zzcheckout-c3',
-          name: 'zzcheckout',
-          count: 3,
-          lastAt: iso(15),
-          times: [iso(20 * 1440 + 30), iso(4 * 1440 + 30), iso(15)],
-          open: true,
-        },
-      ],
+    const body = res.json();
+    expect(body).toMatchObject({ access: 'pro', days: 30, recurring: 1 });
+    const checkout = body.causes.find((c: { name: string }) => c.name === 'zzcheckout');
+    expect(checkout).toMatchObject({
+      key: 'oom_limit|zzcheckout|',
+      rule: 'oom_limit',
+      code: 'oom_limit',
+      facts: { name: 'zzcheckout', limit: '256Mi', extra: 1 },
+      headline: { code: 'oom_limit', facts: { name: 'zzcheckout', limit: '256Mi' } },
+      // The newest occurrence's: the one firing now.
+      subject: 'pod:shop/zzcheckout-c3',
+      count: 3,
+      lastAt: iso(15),
+      solvedAt: null,
+      open: true,
+      clusterId: k8s,
     });
+    // One block per day: 20 days ago, 4 days ago and today.
+    expect(checkout.days).toHaveLength(30);
+    expect(checkout.days.flatMap((n: number, i: number) => (n ? [[i, n]] : []))).toEqual([
+      [9, 1],
+      [25, 1],
+      [29, 1],
+    ]);
+    expect(checkout.openAlertIds).toEqual([checkout.alertId]);
+    // Every cause is listed, one that happened once too; most frequent first.
+    const counts = body.causes.map((c: { count: number }) => c.count);
+    expect(counts).toEqual([...counts].sort((x: number, y: number) => y - x));
+    expect(counts.filter((n: number) => n >= 2)).toHaveLength(1);
 
     const f = (await get(ctx, fleet, cookie)).json();
     expect(f).toMatchObject({ access: 'pro', recurring: 1 });
-    expect(f.causes).toHaveLength(1);
     expect(f.causes[0]).toMatchObject({
       key: 'connection_refused|zzorders|zzpostgres',
       name: 'zzorders',
       count: 2,
       open: false,
+      openAlertIds: [],
+      solvedAt: expect.any(String),
+      clusterId: fleet,
       lastAt: iso(1440 + 30),
       headline: { code: 'connection_refused', facts: { port: 5432, target: 'zzpostgres' } },
     });
     // Neither sees the other's causes.
     expect(res.body).not.toContain('zzorders');
     expect(JSON.stringify(f)).not.toContain('zzcheckout');
+
+    // Without a cluster: both, each with its own (the Everything scope).
+    const every = (await get(ctx, null, cookie)).json();
+    expect(every.recurring).toBe(2);
+    expect(new Set(every.causes.map((c: { clusterId: string }) => c.clusterId))).toEqual(
+      new Set([k8s, fleet]),
+    );
 
     // Another org's cluster, an unknown one, a bad id, signed out.
     const other = await org(ctx.db);
@@ -632,13 +649,11 @@ describe('GET /api/v1/cause-history', () => {
     const { k8s, fleet } = await story(ctx.db, orgId);
     const k = (await get(ctx, k8s, cookie)).json();
     expect(k).toMatchObject({ access: 'pro', recurring: 1 });
-    expect(k.causes.map((c: { key: string; count: number }) => [c.key, c.count])).toEqual([
-      ['oom_limit|zzcheckout|', 3],
-    ]);
+    const often = (h: { causes: { key: string; count: number }[] }) =>
+      h.causes.filter((c) => c.count > 1).map((c) => [c.key, c.count]);
+    expect(often(k)).toEqual([['oom_limit|zzcheckout|', 3]]);
     const f = (await get(ctx, fleet, cookie)).json();
-    expect(f.causes.map((c: { key: string; count: number }) => [c.key, c.count])).toEqual([
-      ['connection_refused|zzorders|zzpostgres', 2],
-    ]);
+    expect(often(f)).toEqual([['connection_refused|zzorders|zzpostgres', 2]]);
   });
 });
 
@@ -674,11 +689,8 @@ describe('Cloud under Row-Level Security (watchlog_app, as in production)', () =
       expect(
         mine
           .json()
-          .causes.map((c: { key: string; count: number; open: boolean }) => [
-            c.key,
-            c.count,
-            c.open,
-          ]),
+          .causes.filter((c: { count: number }) => c.count > 1)
+          .map((c: { key: string; count: number; open: boolean }) => [c.key, c.count, c.open]),
       ).toEqual([['oom_limit|zzcheckout|', 3, true]]);
       expect((await get(w, a.fleet, A.cookie)).json().causes[0].count).toBe(2);
       for (const [cookie, cluster] of [

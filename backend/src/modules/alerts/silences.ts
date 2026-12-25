@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Silence matchers (ADR-077): equality on rule, cluster, namespace, workload, node
-// and severity. Every field that is set must match.
+// and severity, and on the one thing an alert is about (ADR-334): a certificate, job,
+// container, Compose service, systemd unit, process group, application or monitor, so that
+// "Snooze" hides that thing and not everything on its server. Every field that is set must
+// match.
 import type { Severity } from './state-machine.js';
 
 export const SILENCE_FIELDS = [
@@ -10,6 +13,17 @@ export const SILENCE_FIELDS = [
   'workload',
   'node',
   'severity',
+  'certificate',
+  'job',
+  'container',
+  'compose_project',
+  'compose_service',
+  'unit',
+  'group',
+  'service',
+  'monitor_id',
+  'pvc',
+  'mount',
 ] as const;
 export type SilenceMatchers = Partial<Record<(typeof SILENCE_FIELDS)[number], string>>;
 

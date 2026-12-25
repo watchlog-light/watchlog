@@ -12,6 +12,7 @@ import type { QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
 import { CLUSTER_STALE_MS, clustersForOrg } from '../clusters/service.js';
 import { buildProblems, type Problem } from '../overview/problems.js';
 import { kubernetesProblems, serverProblems, type PvcUsage } from '../overview/cluster-problems.js';
+import { loadFindings, loadMuting, type ApplicationFinding } from '../overview/findings.js';
 import { BOOT_RECENT_S, hostBoots, type HostBoot } from '../docker/host-restart.js';
 import { scaledToZero, type ObjectRow } from '../kubernetes/views.js';
 import { containerAtRest } from '../servers/workloads.js';
@@ -295,6 +296,8 @@ export interface SummaryInput {
    * joined by it. Absent, problems are grouped by rule only.
    */
   explain?: (jobs: ListJob[]) => Promise<(Explained | undefined)[]>;
+  /** GET /applications for every cluster: those that need a look count, as in Problems. */
+  applications?: () => Promise<ApplicationFinding[]>;
 }
 
 export async function buildSummary(input: SummaryInput): Promise<Summary> {
@@ -577,6 +580,13 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   );
   // Problems (1.22.0, ADR-317): each cluster's alert items as its own Problems list builds them,
   // one problem each. Its findings with no alert are no row here, but they count (`findings`).
+  // The certificates, jobs and applications each list holds (ADR-334), for every cluster at once.
+  const [found, muting] = await Promise.all([
+    Promise.resolve(input.applications?.() ?? []).then((apps) =>
+      loadFindings(db, ids, nowMs, apps),
+    ),
+    loadMuting(db, orgId, nowMs),
+  ]);
   const units: Unit[] = [];
   const findings = new Map<string, { critical: number; warning: number }>();
   for (const c of all) {
@@ -596,6 +606,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             stops: stopsOf.get(c.id),
             clusterName: c.name,
             now: nowMs,
+            clusterId: c.id,
+            findings: found.get(c.id),
+            muting,
           })
         : kubernetesProblems({
             alerts,
@@ -604,6 +617,9 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             pvc: pvcOf.get(c.id) ?? [],
             clusterName: c.name,
             now: nowMs,
+            clusterId: c.id,
+            findings: found.get(c.id),
+            muting,
           });
     units.push(...unitsOf(refs.get(c.id)!, built.items, alerts));
     const f = { critical: 0, warning: 0 };
@@ -645,7 +661,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
     n[severity]++;
     perCluster.set(clusterId, n);
   };
-  for (const p of problemRows) for (const pl of p.places) count(pl.cluster.id, p.severity);
+  for (const p of problemRows.filter(isWrong))
+    for (const pl of p.places) count(pl.cluster.id, p.severity);
   for (const [id, f] of findings) {
     for (let i = 0; i < f.critical; i++) count(id, 'critical');
     for (let i = 0; i < f.warning; i++) count(id, 'warning');
@@ -1138,6 +1155,9 @@ export function filterKind(s: Summary, kind: Kind): Summary {
   };
 }
 
+/** A question ("Is this right?") is listed, and counts as nothing wrong (ADR-334). */
+const isWrong = (p: Pick<ProblemRow, 'class'>) => p.class !== 'question';
+
 /**
  * The page's counts (1.22.0): problems as the Problems lists count them, so the sidebar's count
  * agrees: the problem rows, the clusters' findings with no alert, and each down monitor once;
@@ -1151,7 +1171,7 @@ export function countsOf(
 ): Pick<Summary, 'totals' | 'applications'> {
   const apps = clusters.flatMap((c) => c.tiles.applications.items);
   const of = (severity: 'critical' | 'warning') =>
-    problems.filter((p) => p.severity === severity).length +
+    problems.filter((p) => isWrong(p) && p.severity === severity).length +
     clusters.reduce((n, c) => n + (c.findings?.[severity] ?? 0), 0);
   const critical = of('critical') + down.length;
   const warning = of('warning');
