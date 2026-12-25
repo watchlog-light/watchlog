@@ -8425,7 +8425,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 
 ## ADR-332: The marketing site's CI publishes on a push; its browser tests run on the maintainer's machine
 
-- Date: 2026-12-25 · Status: accepted. About the marketing site (ADR-114) only: the product's CI and
+- Date: 2026-12-25 · Status: accepted, amended by ADR-333. About the marketing site (ADR-114) only: the product's CI and
   its releases (ADR-250) don't change
 - Context: with every new page the site's browser suite grew. On CI's two cores it took 21 to 24
   minutes, the job's limit was 25, and three pushes in a row were stopped before they published an
@@ -8447,3 +8447,23 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: an image can be published whose pages nobody has looked at, and nothing in CI says so.
   That has happened: in December 2026 two browser tests failed for two days before anyone saw it, while
   they ran by hand alone. A leaked secret or a package with a known hole isn't found on a push either.
+
+## ADR-333: The marketing site is never deployed without its whole browser suite, and every push is scanned for secrets
+
+- Date: 2026-12-25 · Status: accepted. Amends ADR-332
+- Context: ADR-332 took the browser tests and the secrets scan off a push. One of the two ways to deploy
+  runs the browser suite by itself; the other takes the image CI published, and nothing there stops one
+  whose pages nobody has looked at. ADR-332 only noted that.
+- Decision:
+  - **The whole browser suite runs on the maintainer's machine before every deploy of the site,** whichever
+    way it is deployed, on the commit that is deployed. With a failing test nothing is deployed. It is a
+    rule in the site's own instructions for Claude Code.
+  - **The report of a deploy says so,** with the number of tests that passed, or says that they didn't run.
+  - **The secrets scan runs on every push again,** in a workflow of its own, so that also a push that
+    doesn't change the image is scanned. Before ADR-332 a push of
+    only the README or the browser tests was not.
+- Alternatives: a check on the server that refuses an image without a passed suite (not built: the suite
+  runs on another machine, so the server can't tell; worth another look if the rule is ever missed).
+- Consequences: a deploy takes about 5 minutes longer when the suite hasn't just run. The rule rests on
+  whoever deploys following it; nothing enforces it for an image from CI. The scan costs one CI minute a
+  push.
