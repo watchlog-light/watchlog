@@ -680,6 +680,9 @@ export function needsAttention(
     const st = p.status_summary as PodStatus;
     const spec = p.spec_summary as PodSpec;
     const base = { objectKind: 'Pod' as const, namespace: p.namespace, name: p.name };
+    // A pod that ended keeps its containers' last states: it runs nothing that could crash or
+    // be killed now (the alert rules skip it too, alerts/defaults.ts podRule).
+    if (!podIsActive(st) || st.deleting_since) continue;
     const containers = st.containers ?? [];
     const crash = containers.find((c) => !c.init && crashLooping(c, now));
     if (crash) {

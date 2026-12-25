@@ -368,7 +368,7 @@ export function assembleWorkloads(
       ? { kind: 'oom_killed', severity: 'critical', code: st.exit_code ?? null }
       : st.restarting || st.state === 'restarting'
         ? { kind: 'restarting', severity: 'critical', code: st.exit_code ?? null }
-        : st.health === 'unhealthy'
+        : st.state === 'running' && st.health === 'unhealthy'
           ? { kind: 'unhealthy', severity: 'warning', code: null }
           : st.state === 'exited' && (st.exit_code ?? 0) !== 0 && stoppedAt === null
             ? { kind: 'exited', severity: 'warning', code: st.exit_code ?? null }

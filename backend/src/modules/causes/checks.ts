@@ -127,7 +127,7 @@ function dockerSelf(ev: Evidence, name: string): Check {
   const event = ev.events.some((e) => e.reason === 'OOMKilled');
   if (oom || kills || (event && counts.some((k) => !k)))
     return check('self', 'self_oom_killed', 'possible', { name, n: kills || null });
-  const unhealthy = cs.find((c) => c.health === 'unhealthy');
+  const unhealthy = cs.find((c) => c.state === 'running' && c.health === 'unhealthy');
   if (unhealthy)
     return check('self', 'self_unhealthy', 'possible', {
       name,

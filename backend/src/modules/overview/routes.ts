@@ -842,7 +842,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         counts.running++;
         perHost.set(c.node, (perHost.get(c.node) ?? 0) + 1);
       } else counts.pending++;
-      if (st.health === 'unhealthy') counts.failed++;
+      if (st.state === 'running' && st.health === 'unhealthy') counts.failed++;
     }
     // Warning events, grouped; covered (a problem names the container) and WatchLog's own
     // containers flagged, as for Kubernetes.

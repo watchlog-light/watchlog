@@ -217,6 +217,39 @@ describe('Kubernetes views', () => {
     expect(needsAttention(nodes, [], [], CAPTURED).total).toBe(0);
   });
 
+  it('leaves out pods that ended or are being deleted, whatever their containers said last', () => {
+    // The same mistake as a stopped container called unhealthy: a job's failed pod keeps
+    // "OOMKilled" on its container for as long as the pod is kept.
+    const killed = {
+      name: 'job',
+      state: 'terminated',
+      reason: 'OOMKilled',
+      exit_code: 137,
+      restart_count: 6,
+      ready: false,
+    };
+    const pod = (name: string, status: object) => ({
+      kind: 'Pod',
+      namespace: 'shop',
+      name,
+      node: 'n1',
+      spec_summary: { created_at: '2026-10-01T00:00:00Z' },
+      status_summary: { containers: [killed], ...status },
+    });
+    const found = needsAttention(
+      [],
+      [
+        pod('failed', { phase: 'Failed' }),
+        pod('done', { phase: 'Succeeded' }),
+        pod('leaving', { phase: 'Running', deleting_since: '2026-11-01T00:00:00Z' }),
+        pod('running', { phase: 'Running' }),
+      ] as never,
+      [],
+      CAPTURED,
+    );
+    expect(found.items.map((i) => i.name)).toEqual(['running']);
+  });
+
   it('keeps a crash-looping pod on the list between back-offs', () => {
     const crash = row('Pod', 'wl-test', 'crashloop');
     const st = crash.status_summary as PodStatus;

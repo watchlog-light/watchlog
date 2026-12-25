@@ -15,6 +15,8 @@ import TooltipHint from '@/components/ui/TooltipHint.vue';
 // State and health are never shown by colour alone: icon + label (SPEC §11.1).
 // `reason` (the one-line diagnosis) becomes a tooltip on the bad-state pill.
 const props = defineProps<{ state: string; health?: string | null; reason?: string | null }>();
+// Docker keeps the last health of a container that stopped: only a running one has a health.
+const health = computed(() => (props.state === 'running' ? (props.health ?? null) : null));
 
 const STATES: Record<string, { icon: object; tone: string }> = {
   running: { icon: CircleCheck, tone: 'text-ok-text' },

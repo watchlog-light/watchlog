@@ -25,7 +25,7 @@ export function hasStatus(c: DockerContainer, status: ContainerStatus): boolean 
     case 'stopped':
       return STOPPED_STATES.has(c.state);
     case 'unhealthy':
-      return c.health === 'unhealthy';
+      return c.state === 'running' && c.health === 'unhealthy';
     case 'restarting':
       return c.state === 'restarting';
   }

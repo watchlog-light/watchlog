@@ -402,7 +402,7 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
           counts.total++;
           if (st.state === 'running' || st.state === 'restarting') counts.running++;
           else counts.stopped++;
-          if (st.health === 'unhealthy') counts.unhealthy++;
+          if (st.state === 'running' && st.health === 'unhealthy') counts.unhealthy++;
         }
         const lastSeen = agent?.last_seen_at ?? null;
         return {

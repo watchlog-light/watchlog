@@ -102,7 +102,9 @@ export function dockerProblem(
       details: { exitCode: null, restarts },
       since: st.finished_at ?? null,
     };
-  if (st.health === 'unhealthy') {
+  // Docker keeps the last health of a container that stopped: only a running one can be
+  // unhealthy (as the alert rule reads it, alerts/defaults.ts dockerUnhealthy).
+  if (st.state === 'running' && st.health === 'unhealthy') {
     const probes = st.health_detail?.probes ?? [];
     return {
       ruleKey: 'docker.container.unhealthy',

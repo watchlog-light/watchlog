@@ -31,6 +31,15 @@ describe('Docker container problems', () => {
       'docker.container.restarting',
     );
     expect(dockerProblem({ state: 'running', health: 'unhealthy' }, NOW)?.severity).toBe('warning');
+    // Docker keeps the last health of a container that stopped: "ghost", stopped with code 0
+    // months ago, isn't unhealthy; nothing that doesn't run is.
+    for (const state of ['exited', 'dead', 'created', 'paused'])
+      expect(
+        dockerProblem(
+          { state, health: 'unhealthy', exit_code: 0, finished_at: ago(115 * 24) },
+          NOW,
+        ),
+      ).toBeNull();
     // A crash loop whose process runs a while before it exits is mostly `running` (gap 7):
     // restarted by its policy moments after it ended, and not for the first time.
     const loop = (restarts: number, endedS: number, startedS: number) =>
