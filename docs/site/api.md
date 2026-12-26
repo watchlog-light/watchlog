@@ -180,18 +180,10 @@ Server fleet, and the Docker routes with empty lists for a Kubernetes cluster.
 H="Authorization: Bearer $TOKEN"
 
 # The overview: health, problems, top consumers, recent changes and events
+# (each problem has its class: broken, slower, soon or question; its kind; and its row:
+# items with the same row have one cause, as on the Problems page)
 curl -H "$H" $WATCHLOG/api/v1/clusters/$CLUSTER/overview
 curl -H "$H" $WATCHLOG/api/v1/clusters/$FLEET/overview
-
-# The Problems page: every open problem, each with its class (broken, slower, soon or question),
-# its kind and its row: items with the same `row` have one cause
-curl -H "$H" "$WATCHLOG/api/v1/problems?cluster=$CLUSTER"
-curl -H "$H" "$WATCHLOG/api/v1/problems?cluster=$FLEET"
-# ...of every cluster and fleet at once
-curl -H "$H" $WATCHLOG/api/v1/problems/all
-# ...and the chart of some of them, by their ids: a line, a strip, a job's runs or a
-# certificate's life; null when there is nothing to draw
-curl -H "$H" "$WATCHLOG/api/v1/problems/charts?cluster=$CLUSTER&ids=alert:$ALERT"
 
 # Right-sizing hints: requests and limits against 7 days of use (see right-sizing.md);
 # filter with namespace and workload (Kubernetes) or host, container, project and service (Docker)
