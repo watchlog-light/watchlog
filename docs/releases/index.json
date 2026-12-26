@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.27.0",
+      "date": "2026-12-26",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "Problems, by what to do first",
+      "summary": "The Problems page is one list, sorted by what to do first, with everything about a problem in one card. Certificates, scheduled jobs, applications and Uptime monitors that need a look are on it too.",
+      "highlights": [
+        "**One card per problem:** why, one chart, how often it came back, and what to do",
+        "**Nothing is left out:** certificates, jobs, applications and Uptime monitors",
+        "**Is this right?** A new address is a question, not something broken"
+      ]
+    },
+    {
       "version": "1.26.3",
       "date": "2026-12-23",
       "kind": "fix",
