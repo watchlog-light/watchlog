@@ -102,7 +102,7 @@ const panelsOf = async (id: string, q = 'tab=page') =>
   (await api('GET', `/applications/${id}/panels?${q}&range=3600`)).json().panels as Panel[];
 const last = (pts: [number, number | null][]) => [...pts].reverse().find((p) => p[1] !== null)?.[1];
 
-async function seed(clusterId: string, id: string, broken: boolean) {
+async function seed(clusterId: string, id: string, broken: boolean, evictedFor = 10) {
   const svc = (extra: Record<string, string> = {}) => ({
     service: id,
     service_type: 'redis',
@@ -110,7 +110,7 @@ async function seed(clusterId: string, id: string, broken: boolean) {
     ...extra,
   });
   // Broken: session:* grew from 30% to 60% of the memory in two hours, keys are evicted for
-  // the last 10 minutes. Calm: 40% of a 1 GB maxmemory, nothing evicted.
+  // the last `evictedFor` minutes. Calm: 40% of a 1 GB maxmemory, nothing evicted.
   await Promise.all([
     write(clusterId, 'watchlog_redis_memory_used_bytes', svc(), (_, ago) =>
       broken ? Math.min(0.97, 0.6 + (180 - ago) / 400) * GB : 0.4 * GB,
@@ -125,7 +125,7 @@ async function seed(clusterId: string, id: string, broken: boolean) {
     write(clusterId, 'watchlog_redis_keyspace_hits_total', svc(), (i) => i * 900),
     write(clusterId, 'watchlog_redis_keyspace_misses_total', svc(), (i) => i * 100),
     write(clusterId, 'watchlog_redis_evicted_keys_total', svc(), (i, ago) =>
-      broken && ago < 10 ? (10 - ago) * 1200 : 0,
+      broken && ago < evictedFor ? (evictedFor - ago) * 1200 : 0,
     ),
     write(clusterId, 'watchlog_redis_connected_clients', svc(), () => 15),
     write(clusterId, 'watchlog_redis_blocked_clients', svc(), () => 0),
@@ -178,7 +178,7 @@ async function seed(clusterId: string, id: string, broken: boolean) {
 }
 
 describe('the Redis page on one scroll', () => {
-  it('shows ten minutes of evictions on a 6-hour chart, and the same Right now as on an hour', async () => {
+  it('shows twelve minutes of evictions on a 6-hour chart, and the same Right now as on an hour', async () => {
     const k8s = await cluster('long', 'kubernetes');
     const target = {
       kind: 'workload',
@@ -191,7 +191,9 @@ describe('the Redis page on one scroll', () => {
       await api('POST', '/applications', { clusterId: k8s.id, type: 'redis', target })
     ).json().application.id as string;
     await status(k8s.token, '', id);
-    await seed(k8s.id, id, true);
+    // A 6-hour chart ends at the last whole 10 minutes, up to 10:31 before now with the clock below:
+    // evictions of 10 minutes could begin after its end.
+    await seed(k8s.id, id, true, 12);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 31_000 });
     const read = async (range: number) =>
       (await api('GET', `/applications/${id}/panels?tab=page&range=${range}`)).json()
