@@ -104,6 +104,13 @@ export function eventObjectLink(
   return undefined;
 }
 
+/**
+ * What Needs attention and the status strip count: the open problems, without the questions
+ * ("is this right?", ADR-334), which are only on the Problems page.
+ */
+export const attentionItems = (o: Pick<Overview, 'problems'>): OverviewProblem[] =>
+  o.problems.items.filter((p) => p.class !== 'question');
+
 /** Where a problem leads: a down Uptime monitor's page (ADR-290), its alert, else its object. */
 export function problemLink(p: OverviewProblem): RouteLocationRaw {
   if (p.monitorId) return { name: 'uptime-monitor', params: { id: p.monitorId } };
@@ -111,6 +118,29 @@ export function problemLink(p: OverviewProblem): RouteLocationRaw {
   const into = p.clusterId ? { query: { cluster: p.clusterId } } : {};
   if (p.alertId) return { name: 'alert', params: { id: p.alertId }, ...into };
   const o = p.object;
+  // What the sidebar counts without an alert (ADR-334): each has a page of its own.
+  if (p.kind === 'application' && p.about.id)
+    return { name: 'application', params: { id: p.about.id }, ...into };
+  if (p.kind === 'job' && p.about.id)
+    return {
+      name: 'scheduled-job',
+      params: { jobId: p.about.id },
+      query: { ...into.query, ...(p.labels.node ? { node: p.labels.node } : {}) },
+    };
+  if (p.kind === 'certificate' && p.about.id)
+    return {
+      name: 'certificate',
+      params: { certId: p.about.id },
+      query: { ...into.query, ...(p.labels.node ? { node: p.labels.node } : {}) },
+    };
+  if (p.kind === 'server' && p.labels.node)
+    return { name: 'server', params: { server: p.labels.node }, ...into };
+  if ((p.kind === 'service' || p.kind === 'process') && p.labels.node)
+    return {
+      name: 'server-workload',
+      params: { server: p.labels.node, workload: `${p.kind}:${p.about.name}` },
+      ...into,
+    };
   if (o?.kind === 'Pod' && o.namespace)
     return { name: 'pod', params: { namespace: o.namespace, name: o.name }, ...into };
   if (o?.kind === 'Node') return { name: 'node', params: { name: o.name }, ...into };

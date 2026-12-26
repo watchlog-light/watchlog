@@ -170,12 +170,29 @@ export function egressQueryOf(a: Pick<Alert, 'labels'>): Record<string, string> 
   return q;
 }
 
+const SILENCE_LABELS = [
+  'certificate',
+  'job',
+  'container',
+  'compose_project',
+  'compose_service',
+  'unit',
+  'group',
+  'service',
+  'monitor_id',
+  'pvc',
+  'mount',
+] as const;
+
 /** Silence matchers for an alert: its rule and cluster plus its scope (ADR-077). */
 export function silenceMatchersFor(a: Alert): Record<string, string> {
   const m: Record<string, string> = { rule: a.rule.id, cluster: a.cluster.id };
   if (a.labels.namespace) m.namespace = a.labels.namespace;
   if (a.labels.workload) m.workload = a.labels.workload;
   else if (a.labels.node) m.node = a.labels.node;
+  // The thing itself, where the server matches it (ADR-334): one certificate, job, container or
+  // unit, not every one of its server's.
+  for (const k of SILENCE_LABELS) if (a.labels[k]) m[k] = a.labels[k]!;
   return m;
 }
 

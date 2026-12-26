@@ -1015,11 +1015,12 @@ describe('Alert detail', () => {
           cluster: CLUSTER,
           problems: {
             items: [
-              item('p1', ALERT.id, 'web-1', '2026-11-01T12:04:00.000Z'),
-              item('p2', 'other-alert', 'web-2', '2026-11-01T12:10:00.000Z'),
+              { ...item('p1', ALERT.id, 'web-1', '2026-11-01T12:04:00.000Z'), row: 'p2' },
+              { ...item('p2', 'other-alert', 'web-2', '2026-11-01T12:10:00.000Z'), row: 'p2' },
               // Another workload: not the same cause.
               {
                 ...item('p3', 'api-alert', 'api-1', '2026-11-01T12:11:00.000Z'),
+                row: 'p3',
                 causeChain: [
                   {
                     object: { ...pod('api-1'), workload: 'api' },

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { api } from '@/api/client';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
-import { memberKind, memberName, type QuietAlert } from '@/lib/quiet-alerts';
+import { expectationSource, memberKind, memberName, type QuietAlert } from '@/lib/quiet-alerts';
 import { useToastStore } from '@/stores/toast';
 
 // Quiet alerts: mark an egress alert as expected. Servers: these sources, everything on the
@@ -85,27 +85,6 @@ const options = computed(() => {
   ];
 });
 
-/** A member's identity in the expectations' own words (the Egress page's source). */
-function sourceOf(m: Record<string, string>): Record<string, string> {
-  const s: Record<string, string> = {};
-  if (m.namespace) s.namespace = m.namespace;
-  if (m.node) s.host = m.node;
-  if (m.workload) {
-    s.workload = m.workload;
-    if (m.workload_kind) s.workloadKind = m.workload_kind;
-  } else if (m.group) {
-    s.workload = m.group;
-    s.workloadKind = 'ProcessGroup';
-  } else if (m.unit) {
-    s.workload = m.unit;
-    s.workloadKind = 'Service';
-  }
-  if (m.compose_project) s.composeProject = m.compose_project;
-  if (m.compose_service) s.composeService = m.compose_service;
-  if (m.container) s.container = m.container;
-  return s;
-}
-
 async function submit() {
   busy.value = true;
   try {
@@ -117,7 +96,7 @@ async function submit() {
         pattern: l.value.destination,
         ...(Number.isInteger(port) && port > 0 ? { port } : {}),
         ...(scope.value === 'these'
-          ? { sources: members.value.map((m) => sourceOf(m.labels)) }
+          ? { sources: members.value.map((m) => expectationSource(m.labels)) }
           : scope.value === 'node'
             ? { scope: kube.value ? { namespace: namespace.value } : { node: node.value } }
             : {}),

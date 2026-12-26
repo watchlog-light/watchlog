@@ -78,6 +78,7 @@ describe('tokens.css', () => {
         !name.startsWith('--shadow') &&
         !name.startsWith('--page-') &&
         !name.startsWith('--wc-') &&
+        !name.startsWith('--pb-') &&
         !name.includes('cause-') &&
         !name.startsWith('--pro') &&
         !(name in TEXT_TOKENS_DARK),
@@ -342,5 +343,60 @@ describe.each([
     expect(contrast(t.get('--on-cause-root')!, t.get('--cause-root')!)).toBeGreaterThanOrEqual(4.5);
     for (const bg of ['--bg', '--surface-1'])
       expect(contrast(t.get('--cause-root')!, t.get(bg)!), bg).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// The Problems page (ADR-334): the design's orange and strip colours in both themes, and every
+// text of the page at 4.5 on what it stands on (a wash is mixed with the card under it).
+const PB = {
+  dark: {
+    '--pb-line': '#f08a3c',
+    '--pb-fine': '#6b7179',
+    '--pb-on': '#2e7354',
+    '--pb-off': '#c56f2c',
+    '--pb-picked': 'rgba(233, 127, 45, 0.16)',
+  },
+  light: {
+    '--pb-line': '#e0701c',
+    '--pb-fine': '#a3abb6',
+    '--pb-on': '#9fd0b6',
+    '--pb-off': '#f2ab74',
+    '--pb-picked': '#fde8d6',
+  },
+} as const;
+describe.each([
+  ['dark', dark],
+  ['light', light],
+] as const)('the Problems page tokens in %s', (theme, t) => {
+  /** `rgba(r, g, b, a)` over an opaque colour, as a hex colour. */
+  const over = (colour: string, ground: string) => {
+    const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(colour);
+    if (!m) return colour;
+    const a = Number(m[4]);
+    const channel = (i: number) =>
+      Math.round(
+        Number(m[i + 1]) * a + Number.parseInt(ground.slice(1 + i * 2, 3 + i * 2), 16) * (1 - a),
+      )
+        .toString(16)
+        .padStart(2, '0');
+    return `#${channel(0)}${channel(1)}${channel(2)}`;
+  };
+  const card = t.get('--surface-1')!;
+  const picked = over(t.get('--pb-picked')!, card);
+  it('are the design', () => {
+    for (const [k, want] of Object.entries(PB[theme])) expect(t.get(k), k).toBe(want);
+  });
+  it('read at 4.5: the first line, the value, a picked row and the cause tile', () => {
+    for (const k of ['--pb-hot', '--pb-warm', '--pb-done', '--pb-value'])
+      expect(contrast(t.get(k)!, card), k).toBeGreaterThanOrEqual(4.5);
+    for (const k of ['--text', '--pb-picked-muted', '--pb-picked-ink'])
+      expect(contrast(t.get(k)!, picked), k).toBeGreaterThanOrEqual(4.5);
+    const done = over(t.get('--pb-done-soft')!, card);
+    expect(contrast(t.get('--pb-done')!, done)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('tells a problem from what is fine: 3 to 1 on the card for the orange line', () => {
+    expect(contrast(t.get('--pb-line')!, card)).toBeGreaterThanOrEqual(3);
+    expect(cvdDistance(t.get('--pb-on')!, t.get('--pb-off')!)).toBeGreaterThanOrEqual(20);
+    expect(cvdDistance(t.get('--pb-fine')!, t.get('--pb-line')!)).toBeGreaterThanOrEqual(20);
   });
 });

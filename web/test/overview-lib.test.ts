@@ -13,6 +13,7 @@ import {
 } from '@/lib/overview';
 import { heatTone } from '@/lib/resources';
 import { niceStep } from '@/lib/units';
+import { problemItem } from './problem-fixture';
 
 const t = (k: string, v?: Record<string, unknown>) => `${k} ${JSON.stringify(v ?? {})}`;
 
@@ -125,16 +126,7 @@ describe('heatmap and links', () => {
     expect(niceStep(0)).toBe(1);
   });
   it('opens the alert, else the object', () => {
-    const base = {
-      id: 'x',
-      source: 'alert' as const,
-      severity: 'critical' as const,
-      type: 'crashloop' as const,
-      title: '',
-      why: null,
-      since: null,
-      related: 0,
-    };
+    const base = problemItem({ id: 'x', type: 'crashloop', title: '' });
     expect(problemLink({ ...base, alertId: 'a1', object: null })).toEqual({
       name: 'alert',
       params: { id: 'a1' },

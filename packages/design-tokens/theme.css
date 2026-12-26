@@ -100,6 +100,24 @@
   --color-page-tooltip-rule: var(--page-tooltip-rule);
   --color-page-crosshair: var(--page-crosshair);
   --color-page-scrim: var(--page-scrim);
+  /* The Problems page (ADR-334): bg-pb-picked, text-pb-hot, fill-pb-on … */
+  --color-pb-picked: var(--pb-picked);
+  --color-pb-picked-muted: var(--pb-picked-muted);
+  --color-pb-picked-ink: var(--pb-picked-ink);
+  --color-pb-line: var(--pb-line);
+  --color-pb-wash: var(--pb-wash);
+  --color-pb-fine: var(--pb-fine);
+  --color-pb-on: var(--pb-on);
+  --color-pb-off: var(--pb-off);
+  --color-pb-value: var(--pb-value);
+  --color-pb-hot: var(--pb-hot);
+  --color-pb-hot-dot: var(--pb-hot-dot);
+  --color-pb-warm: var(--pb-warm);
+  --color-pb-warm-dot: var(--pb-warm-dot);
+  --color-pb-calm-dot: var(--pb-calm-dot);
+  --color-pb-done: var(--pb-done);
+  --color-pb-done-dot: var(--pb-done-dot);
+  --color-pb-done-soft: var(--pb-done-soft);
   --shadow-page-panel: var(--page-panel-shadow);
   --shadow-page-drawer: var(--page-drawer-shadow);
   --shadow-page-tooltip: var(--page-tooltip-shadow);

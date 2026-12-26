@@ -197,7 +197,8 @@ function countOf(item: NavItem) {
     };
   }
   if (item.name === 'applications') {
-    const n = applications.problems;
+    // The selected cluster's own, as every other badge: the Problems page lists the same.
+    const n = applications.problemsIn(clusterId.value);
     return { n, tone: 'crit' as const, sr: t('nav.problems', { n }), testid: 'nav-badge' };
   }
   return null;

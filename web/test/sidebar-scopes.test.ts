@@ -123,7 +123,7 @@ describe('Everything', () => {
         'GET /api/v1/uptime/monitors': { status: 200, body: MONITORS },
         'GET /api/v1/problems/all?causes=0': {
           status: 200,
-          body: { problems: { items: [{}, {}, {}] } },
+          body: { problems: { items: [{}, {}, {}, {}], rows: 3 } },
         },
         'GET /api/v1/alerts/summary': { status: 200, body: { openNow: 4 } },
       },
@@ -219,16 +219,16 @@ describe('inside a cluster', () => {
   const COUNTS: Routes = {
     [`GET /api/v1/problems?cluster=${KIND.id}&causes=0`]: {
       status: 200,
-      body: { problems: { items: [{}, {}] } },
+      body: { problems: { items: [{}, {}], rows: 2 } },
     },
   };
   function counts() {
     // Applications: 2 with a problem (red); Certificates: 1 expiring (amber); Scheduled jobs:
     // 1 failing (red); Egress: 3 new (amber).
     useApplicationsStore().list = [
-      { health: 'critical' },
-      { health: 'warning' },
-      { health: 'healthy' },
+      { health: 'critical', cluster: { id: KIND.id } },
+      { health: 'warning', cluster: { id: KIND.id } },
+      { health: 'healthy', cluster: { id: KIND.id } },
     ] as never;
     const cj = useCertsJobsStore();
     cj.certs = { certificates: [{ status: 'expiring' }, { status: 'ok' }] } as never;

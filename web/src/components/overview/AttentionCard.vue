@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { CircleCheck } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import CauseChain from '@/components/causes/CauseChain.vue';
 import { problemChain } from '@/lib/cause-chain';
 import { say } from '@/lib/causes';
 import { formatWhen } from '@/lib/format';
-import { problemLink, type Overview } from '@/lib/overview';
+import { attentionItems, problemLink, type Overview } from '@/lib/overview';
 import { rowSentence } from '@/lib/problems';
 import { since } from '@/lib/time';
 import OverviewCard from './OverviewCard.vue';
@@ -18,7 +19,8 @@ import OverviewCard from './OverviewCard.vue';
 // Problems page shows it: the small chain of circles and the answer's sentence, never cut
 // with an ellipsis (it wraps). The first ATTENTION_MAX items, worst first (ADR-159), so the
 // card stays about as tall as the resources chart beside it; the rest are in Alerts.
-defineProps<{ overview: Overview }>();
+const props = defineProps<{ overview: Overview }>();
+const items = computed(() => attentionItems(props.overview));
 const ATTENTION_MAX = 6;
 const { t } = useI18n();
 const tr = (key: string, values?: Record<string, unknown>, plural?: number) =>
@@ -37,11 +39,11 @@ function causeOf(p: Overview['problems']['items'][number]) {
   <OverviewCard :title="$t('overview.attention.title')" testid="card-attention">
     <template #meta>
       <span
-        v-if="overview.problems.items.length"
+        v-if="items.length"
         class="rounded-full px-2 py-px text-12 font-medium"
         :class="overview.problems.critical ? 'pill-crit' : 'pill-warn'"
         data-testid="attention-count"
-        >{{ overview.problems.items.length }}</span
+        >{{ items.length }}</span
       >
     </template>
     <template #actions>
@@ -51,8 +53,8 @@ function causeOf(p: Overview['problems']['items'][number]) {
         >{{ $t('overview.attention.all') }}</RouterLink
       >
     </template>
-    <ul v-if="overview.problems.items.length" class="flex flex-col">
-      <li v-for="p in overview.problems.items.slice(0, ATTENTION_MAX)" :key="p.id">
+    <ul v-if="items.length" class="flex flex-col">
+      <li v-for="p in items.slice(0, ATTENTION_MAX)" :key="p.id">
         <RouterLink :to="problemLink(p)" class="ai" data-testid="attention-item">
           <span
             class="sv"
@@ -108,13 +110,13 @@ function causeOf(p: Overview['problems']['items'][number]) {
       }}
     </div>
     <p
-      v-if="overview.problems.items.length > ATTENTION_MAX"
+      v-if="items.length > ATTENTION_MAX"
       class="border-t border-border px-3.5 py-2.5 text-12 text-text-subtle"
     >
-      {{ $t('overview.attention.more', { n: overview.problems.items.length - ATTENTION_MAX }) }}
+      {{ $t('overview.attention.more', { n: items.length - ATTENTION_MAX }) }}
     </p>
     <p
-      v-if="overview.kind === 'kubernetes' && overview.problems.items.length"
+      v-if="overview.kind === 'kubernetes' && items.length"
       class="mt-auto border-t border-border px-3.5 py-2.5 text-12 text-text-subtle"
     >
       {{ $t('overview.attention.note') }}

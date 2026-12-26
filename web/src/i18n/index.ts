@@ -2,6 +2,7 @@
 import { counts, HEADLINES } from '@watchlog/cause-words';
 import { createI18n } from 'vue-i18n';
 import enFile from './en.json';
+import problemsFile from './problems.json';
 
 /**
  * The English messages: en.json (and ee/'s), with the probable-cause headlines (causes.headline.<code>)
@@ -54,6 +55,8 @@ const base = {
   ...eeMessages,
   ...enFile,
   causes: { ...enFile.causes, headline: HEADLINES },
+  // The Problems page's own words (ADR-334).
+  problems: problemsFile,
 } as unknown as Tree;
 
 export const en = Object.values(appMessageFiles).reduce<Tree>(
@@ -61,6 +64,7 @@ export const en = Object.values(appMessageFiles).reduce<Tree>(
   base,
 ) as unknown as typeof enFile & {
   causes: typeof enFile.causes & { headline: typeof HEADLINES };
+  problems: typeof problemsFile;
   // The applications' words (apps/*/en.json): read by key, like the rest.
   integrations: typeof enFile.integrations & Record<string, Tree>;
   appPage: typeof enFile.appPage & Record<string, Tree>;

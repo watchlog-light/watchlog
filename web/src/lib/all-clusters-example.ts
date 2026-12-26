@@ -124,6 +124,8 @@ const problem = (
   source: 'alert' as const,
   severity,
   type: 'other' as const,
+  class: 'broken' as const,
+  kind: 'workload' as const,
   title,
   why,
   since: since(min),

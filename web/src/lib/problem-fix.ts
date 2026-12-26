@@ -1,0 +1,539 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "What to do" on a problem's card (ADR-334): one title, one sentence of why, and a command to
+// copy when one is certain. Picked by the words' topic (the cause's code, else the rule), with a
+// fallback per kind: a crash or a failed unit, read its last lines; an expiring certificate,
+// renew it. A command is built only from names WatchLog has, quoted for the shell (ADR-328):
+// with one missing there is no command, never a placeholder. When there is nothing certain to
+// say, null: the card shows only its buttons. WatchLog itself runs none of it.
+import type { CauseObject, Causes, ScenePlace } from '@watchlog/api-types';
+import { formatBytes } from '@watchlog/cause-words';
+import type { ProblemsItem } from './problem-groups';
+import type { ProblemWords, Speak } from './problem-words';
+import { memoryCommands, remedySteps, sh } from './remedy';
+
+export interface ProblemFix {
+  /** The catalog's id (`problems.fix.<id>`), or `scene` for the alert page's own step. */
+  id: string;
+  title: string;
+  why: string;
+  command: string | null;
+}
+
+type Obj = Pick<CauseObject, 'kind' | 'ref' | 'name'> & {
+  workload?: string;
+  workloadKind?: string;
+};
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/** Where an object of a chain runs, as the commands name it. */
+export function placeOfObject(o: Obj, container: string | null): ScenePlace | null {
+  const parts = o.ref.split('/');
+  const [a, b] = parts;
+  const rest = parts.slice(2).join('/');
+  if (!a || !b) return null;
+  const kube = (namespace: string, kind: string, name: string): ScenePlace => ({
+    runtime: 'kubernetes',
+    namespace,
+    kind,
+    name,
+    container,
+  });
+  switch (o.kind) {
+    case 'pod':
+      return kube(a, 'Pod', b);
+    case 'workload':
+      return rest ? kube(a, b, rest) : null;
+    case 'container':
+      return { runtime: 'docker', host: a, container: b, project: null, service: null };
+    case 'change':
+      if (!rest) return null;
+      if (a === 'Service') return { runtime: 'host', host: b, unit: rest };
+      if (a === 'Container')
+        return { runtime: 'docker', host: b, container: rest, project: null, service: null };
+      if (a === 'Compose' || a === 'ProcessGroup') return null;
+      return kube(b, a, rest);
+    default:
+      return null;
+  }
+}
+
+/** Where the problem's own object runs: its labels say so. */
+export function placeOfProblem(p: ProblemsItem): ScenePlace | null {
+  const l = p.labels;
+  if (l.namespace && l.workload)
+    return {
+      runtime: 'kubernetes',
+      namespace: l.namespace,
+      kind: l.workload_kind ?? 'Deployment',
+      name: l.workload,
+      container: l.container ?? str(p.facts.container),
+    };
+  if (l.namespace && l.pod)
+    return {
+      runtime: 'kubernetes',
+      namespace: l.namespace,
+      kind: 'Pod',
+      name: l.pod,
+      container: l.container ?? str(p.facts.container),
+    };
+  const host = l.node ?? l.host;
+  if (l.container && !l.namespace)
+    return {
+      runtime: 'docker',
+      host: host ?? '',
+      container: l.container,
+      project: l.compose_project ?? null,
+      service: l.compose_service ?? null,
+    };
+  if (l.unit && host) return { runtime: 'host', host, unit: l.unit };
+  return null;
+}
+
+/** The pod whose lines to read: the chain's, else the alert's first. */
+function podOf(p: ProblemsItem, target: Obj | null): { namespace: string; pod: string } | null {
+  const objects: Obj[] = [
+    ...(target ? [target] : []),
+    ...(p.causeChain ?? []).map((c) => c.object as Obj),
+    ...(p.causeAbout ? [p.causeAbout as Obj] : []),
+  ];
+  const wanted = target && target.kind !== 'pod' ? target.name : null;
+  for (const o of objects)
+    if (o.kind === 'pod' && (!wanted || o.workload === wanted)) {
+      const [namespace, pod] = o.ref.split('/');
+      if (namespace && pod) return { namespace, pod };
+    }
+  if (wanted) return null;
+  if (p.labels.namespace && p.labels.pod)
+    return { namespace: p.labels.namespace, pod: p.labels.pod };
+  const first = Array.isArray(p.facts.pods) ? str(p.facts.pods[0]) : null;
+  if (p.labels.namespace && first) return { namespace: p.labels.namespace, pod: first };
+  if (p.object?.kind === 'Pod' && p.object.namespace)
+    return { namespace: p.object.namespace, pod: p.object.name };
+  return null;
+}
+
+const kubectl = (namespace: string, rest: string) => `kubectl -n ${sh(namespace)} ${rest}`;
+const ROLLS = new Set(['Deployment', 'StatefulSet', 'DaemonSet']);
+const kindName = (pl: Extract<ScenePlace, { runtime: 'kubernetes' }>) =>
+  sh(`${pl.kind.toLowerCase()}/${pl.name}`);
+
+/** The last lines a crashed thing wrote. */
+export function logsCommand(
+  pl: ScenePlace | null,
+  pod: { namespace: string; pod: string } | null,
+  previous: boolean,
+): string | null {
+  if (pod) {
+    const c = pl?.runtime === 'kubernetes' && pl.container ? ` -c ${sh(pl.container)}` : '';
+    return kubectl(
+      pod.namespace,
+      `logs ${sh(pod.pod)}${c}${previous ? ' --previous' : ''} --tail=50`,
+    );
+  }
+  if (pl?.runtime === 'docker' && pl.container) return `docker logs --tail 50 ${sh(pl.container)}`;
+  if (pl?.runtime === 'host' && pl.unit) return `journalctl -u ${sh(pl.unit)} -n 50`;
+  return null;
+}
+
+/** Twice the CPU it may use, for where it runs. */
+export function cpuCommand(pl: ScenePlace | null, cores: number | null): string | null {
+  if (!pl || !cores) return null;
+  const twice = cores * 2;
+  if (pl.runtime === 'kubernetes') {
+    if (!pl.container || !ROLLS.has(pl.kind)) return null;
+    const cpu = Number.isInteger(twice) ? String(twice) : `${Math.round(twice * 1000)}m`;
+    return kubectl(
+      pl.namespace,
+      `set resources ${kindName(pl)} -c ${sh(pl.container)} --limits=cpu=${cpu}`,
+    );
+  }
+  if (pl.runtime === 'docker')
+    return pl.container ? `docker update --cpus ${+twice.toFixed(2)} ${sh(pl.container)}` : null;
+  return pl.unit
+    ? `sudo systemctl set-property ${sh(pl.unit)} CPUQuota=${Math.round(twice * 100)}%`
+    : null;
+}
+
+/** Starts a stopped or switched-off thing again. */
+export function startCommand(pl: ScenePlace | null, replicas: number | null): string | null {
+  if (!pl) return null;
+  if (pl.runtime === 'kubernetes')
+    return replicas && ['Deployment', 'StatefulSet'].includes(pl.kind)
+      ? kubectl(pl.namespace, `scale ${kindName(pl)} --replicas=${replicas}`)
+      : null;
+  if (pl.runtime === 'docker') return pl.container ? `docker start ${sh(pl.container)}` : null;
+  return pl.unit ? `sudo systemctl start ${sh(pl.unit)}` : null;
+}
+
+/** The pod that waits, described: its events say what stops it. */
+const describePod = (pod: { namespace: string; pod: string } | null) =>
+  pod ? kubectl(pod.namespace, `describe pod ${sh(pod.pod)}`) : null;
+
+/** The program behind a monitor, tried by hand. */
+export function tryCommand(target: string | null): string | null {
+  if (!target) return null;
+  if (/^https?:\/\//.test(target)) return `curl -I ${sh(target)}`;
+  return null;
+}
+
+/** What to do about a job, by how it is started and how it went wrong. */
+function jobFix(p: ProblemsItem, key: string): [string, string | null, Record<string, unknown>?] {
+  const f = p.facts;
+  const l = p.labels;
+  const kind = str(f.jobKind);
+  const name = p.about.name;
+  const code = num(f.exitCode);
+  const unit = str(f.unit) ?? (/\.timer$/.test(name) ? name.replace(/\.timer$/, '.service') : null);
+  // A user crontab's second job of the same name reads "backup.sh (2)".
+  const plain = name.replace(/ \(\d+\)$/, '');
+  if (l.namespace && l.workload) {
+    if (key === 'job.missed')
+      return ['cronJob', kubectl(l.namespace, `get cronjob ${sh(l.workload)}`)];
+    if (key === 'job.failed')
+      return ['cronFailed', kubectl(l.namespace, `describe cronjob ${sh(l.workload)}`)];
+    return ['jobSlow', null];
+  }
+  if (key === 'job.failed' && /certbot/.test(name) && kind !== 'cronjob')
+    return ['certbotTry', 'sudo certbot renew --dry-run'];
+  if (kind === 'timer' || unit) {
+    if (key === 'job.missed') return ['timer', `systemctl list-timers --all ${sh(name)}`];
+    const read = unit ? `journalctl -u ${sh(unit)} -n 50` : null;
+    if (key === 'job.slow') return ['jobSlow', read];
+    return code ? ['jobLogs', read, { exitCode: code }] : ['logs', read];
+  }
+  if (key === 'job.missed') {
+    // The schedule's own file isn't in the problem's facts, so only a user crontab's line is certain.
+    return ['cronTab', `crontab -l | grep ${sh(plain)}`];
+  }
+  return ['', null];
+}
+
+const CERTBOT = /certbot/;
+const ACME = /^acme\.sh/;
+
+/** The SQL a database's rule asks for: the same for each of its problems. */
+const PG_LONG = `SELECT pid, usename, state, now() - xact_start AS open_for, left(query, 60) AS query
+FROM pg_stat_activity
+WHERE xact_start IS NOT NULL
+ORDER BY xact_start LIMIT 5;`;
+const SERVICE_FIX: Record<string, [string, string | null]> = {
+  redis_memory_high: ['ttl', null],
+  redis_evicting: ['ttl', null],
+  redis_evicting_new: ['ttl', null],
+  redis_save_failed: ['redisSave', 'redis-cli INFO persistence'],
+  redis_replica_down: ['redisReplica', 'redis-cli INFO replication'],
+  postgres_connections_high: [
+    'pgWho',
+    `SELECT usename, application_name, state, count(*)
+FROM pg_stat_activity
+GROUP BY 1, 2, 3 ORDER BY 4 DESC;`,
+  ],
+  postgres_blocking: [
+    'pgLocks',
+    `SELECT pid AS waits, pg_blocking_pids(pid) AS blocked_by, left(query, 60) AS query
+FROM pg_stat_activity
+WHERE cardinality(pg_blocking_pids(pid)) > 0;`,
+  ],
+  postgres_long_query: ['pgLong', PG_LONG],
+  postgres_long_transaction: ['pgLong', PG_LONG],
+  postgres_slot_fills_disk: [
+    'pgSlots',
+    `SELECT slot_name, active,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS kept
+FROM pg_replication_slots;`,
+  ],
+  postgres_xid_age: [
+    'pgAge',
+    'SELECT datname, age(datfrozenxid) FROM pg_database ORDER BY 2 DESC;',
+  ],
+  mysql_connections_high: ['mysqlWho', 'SHOW FULL PROCESSLIST;'],
+  mysql_long_query: ['mysqlWho', 'SHOW FULL PROCESSLIST;'],
+  mysql_blocking: ['mysqlWho', 'SHOW FULL PROCESSLIST;'],
+  mysql_long_transaction: ['mysqlWho', 'SHOW FULL PROCESSLIST;'],
+  mysql_binlog_fills_disk: ['mysqlLogs', 'SHOW BINARY LOGS;'],
+  mongodb_no_primary: ['mongoStatus', 'rs.status()'],
+  mongodb_member_down: ['mongoStatus', 'rs.status()'],
+  mongodb_member_unhealthy: ['mongoStatus', 'rs.status()'],
+  nginx_reload_failed: ['nginxTest', 'sudo nginx -t'],
+  rabbitmq_alarm: ['rabbitAlarm', 'rabbitmq-diagnostics alarms'],
+  rabbitmq_node_down: ['rabbitStatus', 'rabbitmqctl cluster_status'],
+  rabbitmq_queue_unconsumed: ['rabbitReaders', 'rabbitmqctl list_queues name messages consumers'],
+  phpfpm_max_children_reached: ['workers', null],
+  phpfpm_listen_queue: ['workers', null],
+  phpfpm_busy: ['workers', null],
+};
+
+type Step = [id: string, command: string | null, values?: Record<string, unknown>] | null;
+
+/** The step for a likely cause, by its topic. */
+function causeStep(p: ProblemsItem, w: ProblemWords): Step {
+  const chain = p.causeChain ?? [];
+  const root = chain.at(-1);
+  const obj = (root?.object as Obj | undefined) ?? null;
+  const f: Record<string, unknown> = {
+    ...(root?.facts ?? {}),
+    ...(p.causeHeadline?.facts ?? p.likelyCause?.headline.facts ?? {}),
+  };
+  const container = str(root?.facts.container) ?? p.labels.container ?? str(p.facts.container);
+  const own = placeOfProblem(p);
+  const at = obj ? placeOfObject(obj, container) : null;
+  // A pod is changed through its workload: the labels name it when it is the problem's own.
+  const place =
+    at && at.runtime === 'kubernetes' && at.kind === 'Pod'
+      ? obj?.workload && obj.workloadKind
+        ? { ...at, kind: obj.workloadKind, name: obj.workload }
+        : own?.runtime === 'kubernetes' && (!obj?.workload || own.name === obj.workload)
+          ? { ...own, container: own.container ?? container }
+          : at
+      : (at ?? own);
+  const pod = podOf(p, obj);
+  const t = w.topic;
+  const limit = num(f.limitBytes);
+  const memory = (): Step => {
+    const command = place && limit ? (memoryCommands(place, limit)[0]?.code ?? null) : null;
+    return limit ? ['memory', command, { mem: formatBytes(limit * 2) }] : ['memoryUnset', null];
+  };
+  const logs = (): Step => {
+    const command = logsCommand(place, pod, true);
+    return command ? ['logs', command] : null;
+  };
+  const rollback = (): Step =>
+    place?.runtime === 'kubernetes' && ROLLS.has(place.kind)
+      ? ['rollback', kubectl(place.namespace, `rollout undo ${kindName(place)}`)]
+      : place?.runtime === 'docker'
+        ? ['rollbackImage', null]
+        : logs();
+  if (/^(memLimit|memLimitOnce|memRelease|depOom|queueOom|groupOom)$/.test(t)) return memory();
+  if (t.startsWith('memServer') || t === 'hostMemory')
+    return place?.runtime === 'kubernetes' || w.values.node
+      ? ['memoryNodes', 'kubectl top pods -A --sort-by=memory']
+      : ['memoryHost', 'ps aux --sort=-%mem | head'];
+  if (/^(crash|crashEvery|crashOnce|depCrash|queueCrash|groupCrash|queueEnded|groupEnded)$/.test(t))
+    return logs();
+  if (/^(releaseCrash|releaseBad|depChange|queueChange|groupChange)$/.test(t)) return rollback();
+  if (/^release(Slow|Errors)$/.test(t)) return rollback();
+  if (/^image/.test(t) || t === 'depPull') {
+    const image = str(f.image);
+    return image && !/^image(Unreachable)$/.test(t) ? ['image', `docker pull ${sh(image)}`] : null;
+  }
+  if (/^(noRoom|noNode)/.test(t) || t.startsWith('nodeHeld')) {
+    const command = describePod(pod);
+    return command ? ['describe', command] : null;
+  }
+  if (t === 'nodeCordoned' && str(f.node))
+    return ['uncordon', `kubectl uncordon ${sh(str(f.node)!)}`];
+  if (/^(nodeNotReady|nodeEvicted|nodePressure|depNode)$/.test(t) && str(f.node)) {
+    const node = str(f.node)!;
+    return obj?.kind === 'host' ? null : ['node', `kubectl describe node ${sh(node)}`, { node }];
+  }
+  if (t === 'hostDisk') return ['disk', DISK('/')];
+  if (/^cpu/.test(t)) return ['cpu', cpuCommand(place, num(f.limitCores))];
+  if (t === 'depScaled' || t === 'noServerScaled') {
+    const scaled = chain.find((c) => c.code === 'scaled');
+    const target = scaled ? placeOfObject(scaled.object as Obj, null) : place;
+    return [
+      'scaleUp',
+      startCommand(target, num(scaled?.facts.from)),
+      {
+        target: w.values.target ?? w.values.backend,
+      },
+    ];
+  }
+  if (t === 'depStopped') return ['start', startCommand(place, null)];
+  if (t === 'depWas') return null;
+  if (t === 'dep' || t === 'findingCaller')
+    return ['callee', null, { target: w.values.target ?? w.values.app }];
+  if (t === 'noServer') return ['callee', null, { target: w.values.backend }];
+  if (t === 'collscan') return ['index', null];
+  if (/^redis/.test(t)) return ['ttl', null];
+  if (t === 'pgHeld') return SERVICE_FIX.postgres_connections_high!;
+  if (t === 'jobRun' || t === 'jobRunExit') {
+    const command = logsCommand(null, pod, false);
+    return command ? ['logs', command] : null;
+  }
+  if (t.startsWith('jobTimer')) {
+    const job = str(f.job);
+    const unit = job && /\.timer$/.test(job) ? job.replace(/\.timer$/, '.service') : null;
+    return unit ? ['logs', `journalctl -u ${sh(unit)} -n 50`] : null;
+  }
+  return null;
+}
+
+const DISK = (mount: string) => `sudo du -xh --max-depth=2 ${sh(mount)} | sort -h | tail -20`;
+
+/** The step for a rule's problem, when no cause is likely. */
+function ruleStep(p: ProblemsItem): Step {
+  const key = p.rule?.key ?? null;
+  const f = p.facts;
+  const place = placeOfProblem(p);
+  const pod = podOf(p, null);
+  if (!key) return null;
+  if (SERVICE_FIX[key]) return SERVICE_FIX[key]!;
+  if (key.startsWith('job.')) {
+    const [id, command, values] = jobFix(p, key);
+    return id ? [id, command, values] : null;
+  }
+  const logs = (previous: boolean): Step => {
+    const command = logsCommand(place, pod, previous);
+    return command ? ['logs', command] : null;
+  };
+  const host = p.labels.node ?? p.labels.host ?? null;
+  const cluster = p.about.where;
+  switch (key) {
+    case 'k8s.pod.crashloop':
+      return logs(true);
+    case 'docker.container.exited':
+    case 'docker.container.restarting':
+    case 'docker.container.restarts':
+    case 'server.unit.failed':
+    case 'server.unit.crashloop':
+    case 'server.process.crashloop':
+      return logs(false);
+    case 'server.process.gone':
+      return place?.runtime === 'host' && place.unit
+        ? ['logs', `journalctl -u ${sh(place.unit)} -n 50`]
+        : null;
+    case 'k8s.container.oomkilled':
+    case 'docker.container.oom':
+    case 'server.unit.oom':
+    case 'server.process.oom':
+    case 'server.unit.memory':
+      return ['memoryUnset', null];
+    case 'k8s.container.throttling':
+    case 'docker.container.throttling':
+    case 'server.unit.throttling':
+      return ['cpu', null];
+    case 'k8s.pod.pending':
+    case 'k8s.pod.imagepull':
+    case 'k8s.deployment.unavailable': {
+      const command =
+        describePod(pod) ??
+        (place?.runtime === 'kubernetes'
+          ? kubectl(place.namespace, `describe ${kindName(place)}`)
+          : null);
+      return command ? ['describe', command] : null;
+    }
+    case 'k8s.node.notready':
+    case 'k8s.node.pressure':
+      return host ? ['node', `kubectl describe node ${sh(host)}`, { node: host }] : null;
+    case 'docker.container.unhealthy':
+      return place?.runtime === 'docker' && place.container
+        ? ['health', `docker inspect --format '{{json .State.Health.Log}}' ${sh(place.container)}`]
+        : null;
+    case 'agent.not_reporting':
+      // The agent on a server is one systemd service; in a cluster it is a pod nobody can name here.
+      return p.kind === 'server' || p.labels.agent === 'docker'
+        ? ['agent', 'systemctl status watchlog-agent']
+        : null;
+    case 'server.memory.high':
+      return ['memoryHost', 'ps aux --sort=-%mem | head', { host }];
+    case 'node.cpu.high':
+      return p.kind === 'server'
+        ? ['cpuHost', 'ps aux --sort=-%cpu | head', { host }]
+        : ['cpuNodes', 'kubectl top pods -A --sort-by=cpu'];
+    case 'node.disk.usage':
+      return ['disk', DISK(p.labels.mount ?? '/')];
+    case 'k8s.pvc.usage':
+      return p.labels.namespace && p.labels.pvc
+        ? ['volume', kubectl(p.labels.namespace, `describe pvc ${sh(p.labels.pvc)}`)]
+        : null;
+    case 'uptime.down': {
+      const command = tryCommand(str(f.target));
+      return command ? ['curl', command] : null;
+    }
+    case 'cert.expiring': {
+      const by = str(f.renewedBy);
+      const command = !by
+        ? null
+        : CERTBOT.test(by)
+          ? 'sudo certbot renew'
+          : ACME.test(by)
+            ? 'acme.sh --cron'
+            : null;
+      return by
+        ? ['renew', command, { job: by }]
+        : ['renewAny', null, { host: host ?? cluster ?? p.about.name }];
+    }
+    case 'uptime.cert_expiring':
+    case 'nginx_certificate_expiring':
+    case 'traefik_certificate_expiring':
+      return ['renewAny', null, { host: p.about.name }];
+    case 'cert.problem': {
+      const asked = Array.isArray(f.mismatch) ? str(f.mismatch[0]) : null;
+      return p.labels.problem === 'name' && asked
+        ? ['certNames', null, { asked }]
+        : ['certChain', null];
+    }
+    default:
+      return null;
+  }
+}
+
+/** Causes whose first step comes from the full answer: who holds a lock, by its session. */
+export const needsScene = (w: ProblemWords) => /^(lock|lockAny|queueOom)$/.test(w.topic);
+
+/** The alert page's own first step (ADR-328), for a cause it has a scene for. */
+export function sceneFix(s: Speak, a: Causes): ProblemFix | null {
+  const step = remedySteps(a)[0];
+  if (!step) return null;
+  return {
+    id: 'scene',
+    title: s.t(step.title.key, step.title.values),
+    why: s.t(step.why.key, step.why.values, step.why.plural),
+    command: step.commands[0]?.code ?? null,
+  };
+}
+
+/** What to do about a problem; null when WatchLog can't say. */
+export function problemFix(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemFix | null {
+  if (p.class === 'question') return null;
+  const step = p.causeState === 'likely' && w.topic !== 'own' ? causeStep(p, w) : null;
+  // A cause with no step of its own falls back to what its rule's problems always need.
+  const [id, command, values] = step ?? ruleStep(p) ?? [];
+  if (!id) return null;
+  const v = { name: p.about.name, ...w.values, ...(values ?? {}) };
+  const text = (part: string) => s.t(`problems.fix.${id}.${part}`, v);
+  return { id, title: text('title'), why: text('why'), command: command ?? null };
+}
+
+/** Whether to read the last lines it wrote (on demand, never stored): it crashed or failed. */
+export function logsPath(p: ProblemsItem, clusterId: string): string | null {
+  const key = p.rule?.key ?? '';
+  if (!/(crashloop|unit\.failed|container\.(exited|restart))/.test(key) && key !== 'job.failed')
+    return null;
+  const at = `/clusters/${encodeURIComponent(clusterId)}`;
+  const place = placeOfProblem(p);
+  const e = encodeURIComponent;
+  if (place?.runtime === 'kubernetes') {
+    const pod = podOf(p, null);
+    if (!pod) return null;
+    const c = place.container ? `&container=${e(place.container)}` : '';
+    return `${at}/pods/${e(pod.namespace)}/${e(pod.pod)}/logs?lines=50${key === 'k8s.pod.crashloop' ? '&previous=true' : ''}${c}`;
+  }
+  if (place?.runtime === 'docker' && place.container)
+    return `${at}/servers/${e(place.host)}/workloads/${e(`container:${place.container}`)}/logs?lines=50`;
+  if (place?.runtime === 'host' && place.unit)
+    return `${at}/servers/${e(place.host)}/workloads/${e(`service:${place.unit}`)}/logs?lines=50`;
+  const unit = str(p.facts.unit);
+  if (key === 'job.failed' && p.labels.node && unit && /\.service$/.test(unit))
+    return `${at}/servers/${e(p.labels.node)}/workloads/${e(`service:${unit}`)}/logs?lines=50`;
+  return null;
+}
+
+// eslint-disable-next-line no-control-regex -- a log line's colours
+const COLOURS = /\u001b\[[0-9;]*m/g;
+const ERROR =
+  /\b(error|err|fatal|panic|critical|exception|failed|failure|cannot|can't|not found|denied|refused|no such)\b/i;
+/** The last line that says what went wrong, short enough for the card. */
+export function lastErrorLine(lines: { text: string }[]): string | null {
+  const text = lines.map((l) => l.text.trim()).filter(Boolean);
+  // Without a line that reads like an error, nothing: the last line alone would only mislead.
+  const hit = text.reverse().find((l) => ERROR.test(l));
+  if (!hit) return null;
+  const clean = hit
+    .replace(COLOURS, '')
+    .replace(/^\[?\d{4}[-/]\d\d[-/]\d\d[T ][\d:.,]+(Z|[+-]\d\d:?\d\d)?\]?\s*/, '')
+    .replace(/^(\[?(error|err|fatal|panic|critical)\]?:?\s+)/i, '');
+  return clean.length > 160 ? `${clean.slice(0, 157)}…` : clean;
+}

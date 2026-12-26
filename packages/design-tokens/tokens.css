@@ -147,6 +147,26 @@
   --wc-green: #3ecf8e;
   --wc-glow-amber: rgba(232, 180, 76, 0.07);
   --wc-glow-green: rgba(62, 207, 142, 0.07);
+
+  /* The Problems page (ADR-334): the problem's orange (never blue), its wash and tint, a chart's
+     line while it is fine, a strip's two colours, and the first line's four moods. */
+  --pb-picked: rgba(233, 127, 45, 0.16);
+  --pb-picked-muted: #c9b8aa;
+  --pb-picked-ink: #f2a566;
+  --pb-line: #f08a3c;
+  --pb-wash: rgba(233, 127, 45, 0.15);
+  --pb-fine: #6b7179;
+  --pb-on: #2e7354;
+  --pb-off: #c56f2c;
+  --pb-value: #f2a566;
+  --pb-hot: #ff7a70;
+  --pb-hot-dot: #e5484d;
+  --pb-warm: #f2a566;
+  --pb-warm-dot: #e97f2d;
+  --pb-calm-dot: #8a929c;
+  --pb-done: #5fd39b;
+  --pb-done-dot: #16a765;
+  --pb-done-soft: rgba(22, 167, 101, 0.18);
 }
 
 :root[data-theme='dark'] {
@@ -268,6 +288,25 @@
   --wc-green: #0f7547;
   --wc-glow-amber: rgba(148, 88, 6, 0.08);
   --wc-glow-green: rgba(15, 117, 71, 0.08);
+
+  /* The Problems page (ADR-334). */
+  --pb-picked: #fde8d6;
+  --pb-picked-muted: #5d4a3b;
+  --pb-picked-ink: #9a4308;
+  --pb-line: #e0701c;
+  --pb-wash: rgba(233, 127, 45, 0.15);
+  --pb-fine: #a3abb6;
+  --pb-on: #9fd0b6;
+  --pb-off: #f2ab74;
+  --pb-value: #b4480a;
+  --pb-hot: #b91c1c;
+  --pb-hot-dot: #e5484d;
+  --pb-warm: #9a4308;
+  --pb-warm-dot: #e97f2d;
+  --pb-calm-dot: #8a929c;
+  --pb-done: #0b6b3c;
+  --pb-done-dot: #16a765;
+  --pb-done-soft: #d9efe3;
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -386,6 +425,26 @@
   --wc-green: #2ee59a;
   --wc-glow-amber: rgba(242, 145, 61, 0.07);
   --wc-glow-green: rgba(46, 229, 154, 0.07);
+
+  /* The Problems page (ADR-334): the problem's orange (never blue), its wash and tint, a chart's
+     line while it is fine, a strip's two colours, and the first line's four moods. */
+  --pb-picked: rgba(233, 127, 45, 0.16);
+  --pb-picked-muted: #c9b8aa;
+  --pb-picked-ink: #f2a566;
+  --pb-line: #f08a3c;
+  --pb-wash: rgba(233, 127, 45, 0.15);
+  --pb-fine: #6b7179;
+  --pb-on: #2e7354;
+  --pb-off: #c56f2c;
+  --pb-value: #f2a566;
+  --pb-hot: #ff7a70;
+  --pb-hot-dot: #e5484d;
+  --pb-warm: #f2a566;
+  --pb-warm-dot: #e97f2d;
+  --pb-calm-dot: #8a929c;
+  --pb-done: #5fd39b;
+  --pb-done-dot: #16a765;
+  --pb-done-soft: rgba(22, 167, 101, 0.18);
 }
 
 /* The marketing site, light. */
@@ -503,4 +562,23 @@
   --wc-green: #0f7c45;
   --wc-glow-amber: rgba(163, 72, 10, 0.08);
   --wc-glow-green: rgba(15, 124, 69, 0.08);
+
+  /* The Problems page (ADR-334). */
+  --pb-picked: #fde8d6;
+  --pb-picked-muted: #5d4a3b;
+  --pb-picked-ink: #9a4308;
+  --pb-line: #e0701c;
+  --pb-wash: rgba(233, 127, 45, 0.15);
+  --pb-fine: #a3abb6;
+  --pb-on: #9fd0b6;
+  --pb-off: #f2ab74;
+  --pb-value: #b4480a;
+  --pb-hot: #b91c1c;
+  --pb-hot-dot: #e5484d;
+  --pb-warm: #9a4308;
+  --pb-warm-dot: #e97f2d;
+  --pb-calm-dot: #8a929c;
+  --pb-done: #0b6b3c;
+  --pb-done-dot: #16a765;
+  --pb-done-soft: #d9efe3;
 }

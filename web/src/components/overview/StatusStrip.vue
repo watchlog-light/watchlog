@@ -4,7 +4,7 @@ import { ArrowRight, CircleCheck, CircleHelp, CircleX, TriangleAlert } from '@lu
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { since } from '@/lib/time';
-import { chipLink, type Overview } from '@/lib/overview';
+import { attentionItems, chipLink, type Overview } from '@/lib/overview';
 
 // The status strip (replaces the big banner): severity in words, how many problems need
 // attention (the same list as Needs attention), one chip per kind of problem opening
@@ -12,7 +12,7 @@ import { chipLink, type Overview } from '@/lib/overview';
 // unknown while alerting is not running (ADR-088).
 const props = defineProps<{ overview: Overview }>();
 const p = computed(() => props.overview.problems);
-const n = computed(() => p.value.items.length);
+const n = computed(() => attentionItems(props.overview).length);
 const state = computed(() => props.overview.health);
 const ICON = {
   critical: CircleX,

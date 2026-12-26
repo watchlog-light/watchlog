@@ -1,40 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Problems page (1.12.0, ADR-278; rows since 1.13, ADR-286): every open problem of a
-// Kubernetes cluster or a Server fleet with its probable cause, in three groups (knows why,
-// leads to check, no clear cause), one row per cause: the sentence, the chain as two chips,
-// the alert and the cluster, the whole row a link; lighter rows for leads; the calm empty state; the
-// sidebar's quiet count; and "Has this happened before?" (ADR-279) as Pro sees it, as Cloud
-// Free sees it (a count, never the rows) and as Community sees it (one quiet line).
-import type { Causes, Cluster, ClusterProblems, OverviewProblem } from '@watchlog/api-types';
+// The Problems page (ADR-334): a list in groups by what to do first, and the picked problem's
+// card beside it: when, the cause and how sure it is, one chart, whether it happened before and
+// what to do. The picked row is in the address; under 1024 px the card is its own view; what
+// was solved is the last group (Pro); an egress question is answered in its card, with an Undo;
+// and with nothing broken the page says so. A fixed clock and generated data.
+import type { Causes, Cluster, ClusterProblems } from '@watchlog/api-types';
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
-import CauseHistory from '@/components/problems/CauseHistory.vue';
-import { problemChain } from '@/lib/cause-chain';
-import { say } from '@/lib/causes';
-import { stepIcon } from '@/lib/cause-chain';
-import {
-  causeChips,
-  causeKey,
-  groupProblems,
-  leadSentence,
-  mergeProblems,
-  problemsHeadline,
-  rowSentence,
-  ruleIcon,
-  sameCauseAlerts,
-  shortName,
-  timelineDots,
-  withWorkloads,
-} from '@/lib/problems';
+import type { ProblemsItem } from '@/lib/problem-groups';
 import { useAuthStore } from '@/stores/auth';
+import { useClustersStore } from '@/stores/clusters';
 import ProblemsPage from '@/views/ProblemsPage.vue';
-import { mockFetch, USER, type Routes } from './fetch-mock';
+import { USER } from './fetch-mock';
 import { createPlugins } from './helpers';
+import { problemItem } from './problem-fixture';
 import kubeDep from './fixtures/causes/kube-dependency-down.json';
 
-const dep = kubeDep as unknown as Causes;
-
+const NOW = Date.UTC(2026, 11, 25, 12);
+const MIN = 60_000;
+const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
 const cluster = (id: string, name: string, kind: Cluster['kind']): Cluster => ({
   id,
   name,
@@ -50,721 +35,569 @@ const cluster = (id: string, name: string, kind: Cluster['kind']): Cluster => ({
 });
 const KIND = cluster('01a191fb-b18c-75a0-be51-47fcaa9eadde', 'kind-demo', 'kubernetes');
 const FLEET = cluster('01a18f2a-22a8-7457-94af-5a66bca41e97', 'web-fleet', 'server');
+const rule = (key: string) => ({ id: '01a1c74f-028f-74f2-8692-f1b4c3e65d00', key, name: key });
+const item = (id: string, over: Partial<ProblemsItem>) =>
+  problemItem({ id: `alert:${id}`, alertId: id, row: `alert:${id}`, ...over });
 
-const base: OverviewProblem = {
-  id: 'p',
-  source: 'alert',
-  severity: 'critical',
-  type: 'connections',
-  title: 'web cannot reach api',
-  why: null,
-  since: '2026-12-11T09:00:00Z',
-  alertId: '01a1c74f-028f-74f2-8692-f1b4c3e65d7e',
-  object: { kind: 'Pod', namespace: 'causes-e2e', name: 'web-6f7d' },
-  related: 0,
+const pod = {
+  kind: 'pod',
+  ref: 'shop/payments-1',
+  name: 'payments-1',
+  platform: 'kubernetes',
+  workload: 'payments',
+  workloadKind: 'Deployment',
 };
-
-const likely: OverviewProblem = {
-  ...base,
-  id: 'likely',
+const oomHeadline = {
+  code: 'oom_limit',
+  facts: { name: 'payments-1', limitBytes: 268435456, n: 3 },
+};
+const oom = item('oom', {
+  about: { name: 'payments', where: 'shop', id: null, type: null },
+  rule: rule('k8s.container.oomkilled'),
+  labels: {
+    namespace: 'shop',
+    workload: 'payments',
+    workload_kind: 'Deployment',
+    container: 'app',
+  },
+  since: ago(17),
   causeState: 'likely',
+  causeHeadline: oomHeadline,
   likelyCause: {
-    rule: 'dependency_down',
-    code: dep.causes[0]!.code,
-    facts: dep.causes[0]!.facts,
-    since: dep.causes[0]!.since,
-    headline: dep.headline,
-    subject: 'workload:causes-e2e/Deployment/web',
+    rule: 'oom_limit',
+    code: 'oom_limit',
+    facts: {},
+    since: null,
+    headline: oomHeadline,
+    subject: 'pod:shop/payments-1',
   },
-  causeChain: dep.causes[0]!.chain,
-  causeHeadline: dep.headline,
-  causeAbout: dep.subject,
-  causeChecked: 7,
-};
-const possible: OverviewProblem = {
-  ...base,
-  id: 'possible',
-  severity: 'warning',
-  type: 'other',
-  title: 'checkout is slow',
-  alertId: '01a1c74f-028f-74f2-8692-f1b4c3e65d7f',
-  causeState: 'possible',
-  causeHeadline: { code: 'possible', facts: { name: 'checkout', n: 2 } },
-  causeAbout: {
-    kind: 'workload',
-    ref: 'shop/Deployment/checkout',
-    name: 'checkout',
-    platform: 'kubernetes',
-  },
-  causeChecked: 6,
-  possibleCauses: [
-    {
-      rule: 'cpu_throttled',
-      code: 'cpu_throttled',
-      facts: { pct: 35 },
-      since: null,
-      where: {
-        code: 'cpu_throttled',
-        facts: { container: 'checkout', pct: 100, limitCores: 0.1 },
-        name: 'checkout',
-        kind: 'container',
-      },
-    },
-    {
-      rule: 'node_or_host',
-      code: 'node_or_host',
-      facts: {},
-      since: null,
-      where: { code: 'node_cordoned', facts: { node: 'worker-3' }, name: 'worker-3', kind: 'node' },
-    },
+  causeChain: [
+    { object: pod, code: 'oom_killed_restarts', facts: { container: 'app' }, at: ago(17) },
   ],
-};
-const none: OverviewProblem = {
-  ...base,
-  id: 'none',
-  type: 'crashloop',
-  title: 'payments keeps crashing',
-  alertId: null,
-  source: 'object',
-  object: { kind: 'Pod', namespace: 'shop', name: 'payments-1' },
+  causeChecked: 4,
+} as never);
+const oomTwin = { ...oom, id: 'alert:oom2', alertId: 'oom2', title: 'payments restarts' };
+const lead = item('lead', {
+  about: { name: 'checkout', where: 'shop', id: null, type: null },
+  rule: rule('k8s.deployment.unavailable'),
+  labels: { namespace: 'shop', workload: 'checkout', workload_kind: 'Deployment' },
+  facts: { ready: 0, desired: 2 },
+  since: ago(180),
+  causeState: 'possible',
+  possibleCauses: [
+    { rule: 'cpu_throttled', code: 'cpu_throttled', facts: {}, since: null, where: null },
+  ],
+  causeChecked: 5,
+} as never);
+const none = item('none', {
+  kind: 'service',
+  about: { name: 'mail.service', where: 'web-01', id: null, type: null },
+  rule: rule('server.unit.failed'),
+  labels: { node: 'web-01', unit: 'mail.service' },
+  since: ago(60 * 24 * 8),
   causeState: 'none',
-  causeHeadline: { code: 'none_no_changes', facts: { name: 'payments', n: 6, minutes: 60 } },
-  causeAbout: {
-    kind: 'pod',
-    ref: 'shop/payments-1',
-    name: 'shop/payments-1',
-    platform: 'kubernetes',
-  },
+  causeHeadline: { code: 'none_found', facts: { name: 'mail.service', n: 6, found: 0 } },
   causeChecked: 6,
-};
-const later: OverviewProblem = { ...base, id: 'later', title: 'api is slow', alertId: 'a9' };
-
-const answer = (c: Cluster, items: OverviewProblem[]): ClusterProblems => ({
-  cluster: { id: c.id, name: c.name, kind: c.kind === 'server' ? 'server' : 'kubernetes' },
-  problems: {
-    items,
-    critical: items.filter((p) => p.severity === 'critical').length,
-    warning: items.filter((p) => p.severity === 'warning').length,
-    types: [],
-    silenced: 0,
-    oldestSince: items[0]?.since ?? null,
+} as never);
+const question = item('ask', {
+  class: 'question',
+  kind: 'container',
+  about: { name: 'prober', where: 'watchlog', id: null, type: null },
+  rule: rule('egress.raw_ip'),
+  labels: {
+    node: 'web-01',
+    compose_project: 'watchlog',
+    compose_service: 'prober',
+    destination: '8.8.8.0/24',
+    port: '443',
   },
+  facts: { destination: '8.8.8.0/24', port: 443, connections: 20 },
+  since: ago(60 * 24 * 4),
 });
+const question2 = {
+  ...question,
+  id: 'alert:ask2',
+  alertId: 'ask2',
+  labels: { ...question.labels, destination: '9.9.9.0/24' },
+  facts: { destination: '9.9.9.0/24', port: 443, connections: 20 },
+};
 
-const NOT_FOUND = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
+const answer = (c: Cluster | null, items: ProblemsItem[]) => {
+  const rows = new Set(items.map((p) => p.row)).size;
+  const body = {
+    problems: {
+      items,
+      rows,
+      questions: new Set(items.filter((p) => p.class === 'question').map((p) => p.row)).size,
+      critical: 0,
+      warning: 0,
+      types: [],
+      silenced: 0,
+      oldestSince: null,
+    },
+  };
+  return (c
+    ? { cluster: { id: c.id, name: c.name, kind: c.kind }, ...body }
+    : { clusters: [KIND, FLEET], ...body }) as unknown as ClusterProblems;
+};
 
-async function page(c: Cluster, items: OverviewProblem[], extra: Routes = {}) {
-  const { calls } = mockFetch({
-    'GET /api/v1/clusters': { status: 200, body: { clusters: [c] } },
-    [`GET /api/v1/problems?cluster=${c.id}`]: { status: 200, body: answer(c, items) },
-    [`GET /api/v1/cause-history?cluster=${c.id}`]: NOT_FOUND,
-    ...extra,
-  });
-  const plugins = await createPlugins('/problems');
+const solvedCause = {
+  key: 'oom_limit|importer|',
+  rule: 'oom_limit',
+  code: 'oom_limit',
+  facts: {},
+  headline: { code: 'oom_limit', facts: { name: 'importer', limitBytes: 268435456, n: 2 } },
+  subject: 'workload:shop/Deployment/importer',
+  name: 'importer',
+  count: 707,
+  days: Array.from({ length: 30 }, (_, i) => (i % 3 ? 1 : 0)),
+  lastAt: ago(98),
+  solvedAt: ago(90),
+  open: false,
+  clusterId: KIND.id,
+  alertId: 'gone',
+  openAlertIds: [],
+  labels: { namespace: 'shop', workload: 'importer', workload_kind: 'Deployment' },
+  ruleKey: 'k8s.container.oomkilled',
+};
+const openCause = {
+  ...solvedCause,
+  key: 'oom_limit|payments|',
+  name: 'payments',
+  count: 1415,
+  open: true,
+  solvedAt: null,
+  lastAt: ago(17),
+  alertId: 'oom',
+  openAlertIds: ['oom', 'oom2'],
+};
+const pro = {
+  status: 200,
+  body: { access: 'pro', days: 30, recurring: 2, causes: [openCause, solvedCause] },
+};
+
+type Answer = { status: number; body?: unknown };
+type Handler = (call: { method: string; url: URL; body: never }) => Answer | undefined;
+let charts: Record<string, unknown> = {};
+
+/** The page over a server that answers `items` (or what `handle` says), at `path`. */
+async function page(
+  c: Cluster | null,
+  items: ProblemsItem[] | (() => ProblemsItem[]),
+  {
+    path = '/problems',
+    handle,
+    history,
+    viewer = false,
+  }: { path?: string; handle?: Handler; history?: Answer; viewer?: boolean } = {},
+) {
+  const calls: { method: string; path: string; query: URLSearchParams; body: unknown }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://x');
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      const at = url.pathname.replace('/api/v1', '');
+      calls.push({ method, path: at, query: url.searchParams, body });
+      const list = () => (typeof items === 'function' ? items() : items);
+      const res: Answer =
+        handle?.({ method, url, body: body as never }) ??
+        (at === '/clusters'
+          ? { status: 200, body: { clusters: c ? [c] : [KIND, FLEET] } }
+          : at === '/problems' || at === '/problems/all'
+            ? { status: 200, body: answer(c, list()) }
+            : at === '/problems/charts'
+              ? {
+                  status: 200,
+                  body: {
+                    charts: Object.fromEntries(
+                      url.searchParams
+                        .get('ids')!
+                        .split(',')
+                        .map((id) => [id, charts[id] ?? null]),
+                    ),
+                  },
+                }
+              : at === '/cause-history'
+                ? (history ?? { status: 404, body: { title: 'Not Found', status: 404 } })
+                : at === '/applications'
+                  ? { status: 200, body: { applications: [] } }
+                  : { status: 404, body: { title: 'Not Found', status: 404 } });
+      return new Response(res.body === undefined ? null : JSON.stringify(res.body), {
+        status: res.status,
+        headers: {
+          'content-type': res.status >= 400 ? 'application/problem+json' : 'application/json',
+        },
+      });
+    }),
+  );
+  const plugins = await createPlugins(path);
+  useAuthStore().user = viewer ? { ...USER, role: 'viewer' } : USER;
+  if (!c) useClustersStore().selectEverything();
   const w = mount(ProblemsPage, {
     global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
     attachTo: document.body,
   });
   await flushPromises();
-  return { w, calls };
+  await flushPromises();
+  return { w, calls, router: plugins.router };
 }
+type Page = Awaited<ReturnType<typeof page>>['w'];
+const rowsOf = (w: Page) => w.findAll('[data-testid="problem-row"]');
+const card = (w: Page) => w.get('[data-testid="problem-card"]');
+const text = (w: { text: () => string }) => w.text().replace(/\s+/g, ' ');
+const RAW = /problems\.|causes\.|\{\w+\}|undefined|\bnull\b|\[\[/;
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  charts = {};
+});
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  localStorage.clear();
   document.body.innerHTML = '';
 });
 
-describe('the Problems page', () => {
-  it('Kubernetes: the headline in one line, the bar, then one row per cause in each group', async () => {
-    const { w, calls } = await page(KIND, [likely, possible, none, later]);
-    // One read with causes on opening, not two.
-    expect(calls.filter((c) => c.path === `/api/v1/problems?cluster=${KIND.id}`)).toHaveLength(1);
-    // Four broken, one known: one line, the second part green (1.13, ADR-286).
-    const h = w.get('[data-testid="problems-headline"]');
-    expect(h.text()).toBe('4 things are broken. WatchLog knows why for 1.');
-    expect(h.findAll('span').map((s) => s.classes())).toEqual([['text-text'], ['text-link']]);
-    // The bar's parts grow by their counts, likely in green; the legend says them in words.
-    const parts = w.findAll('[data-testid="problems-bar"] > span');
-    expect(parts.map((p) => [p.attributes('data-group'), p.attributes('style')])).toEqual([
-      ['likely', expect.stringContaining('flex-grow: 1')],
-      ['possible', expect.stringContaining('flex-grow: 1')],
-      ['none', expect.stringContaining('flex-grow: 2')],
-    ]);
-    expect(parts[0]!.classes()).toContain('bg-primary');
-    expect(w.findAll('[data-testid="problems-legend"] li').map((l) => l.text())).toEqual([
-      '1 likely cause',
-      '1 leads to check',
-      '2 no clear cause',
-    ]);
-    // A problem whose cause wasn't worked out in time goes with no clear cause.
-    const groups = w.findAll('[data-testid="problems-group"]');
-    expect(groups.map((g) => [g.attributes('data-group'), g.get('h3').text()])).toEqual([
-      ['likely', 'Knows why'],
-      ['possible', 'Leads to check'],
-      ['none', 'No clear cause'],
-    ]);
-    expect(groups.map((g) => g.findAll('[data-testid="problem-row"]').length)).toEqual([1, 1, 2]);
-    // Knows why: the whole row is the link; the sentence; "X because Y"; the alert and cluster.
-    const row = groups[0]!.get('[data-testid="problem-row"]');
-    const link = row.get('[data-testid="problem-link"]');
-    expect(link.element.tagName).toBe('A');
-    expect(link.attributes('href')).toBe(`/alerts/${likely.alertId}`);
-    expect(row.findAll('a')).toHaveLength(1);
-    expect(row.get('[data-testid="problem-sentence"]').text()).toBe(
-      'web fails because api was scaled to 0: nothing answers its calls.',
+describe('the list', () => {
+  it('groups by what to do first, one row per cause, and says it in one line', async () => {
+    const { w } = await page(
+      KIND,
+      [question, none, lead, oom, oomTwin].map((p) => (p === oomTwin ? { ...p, row: oom.row } : p)),
     );
-    expect(row.get('[data-testid="problem-chip-symptom"]').text()).toBe(
-      'causes-e2e/web → causes-e2e/api',
+    expect(text(w.get('[data-testid="problems-headline"]'))).toBe(
+      '4 open. WatchLog knows why for 1. Start with the one that broke in the last hour.',
     );
-    expect(row.get('[data-testid="problem-chips"]').text()).toContain('because');
-    expect(row.get('[data-testid="problem-chip-root"]').text()).toBe('api scaled 1 → 0');
-    expect(row.find('[data-testid="problem-merged"]').exists()).toBe(false);
-    expect(row.text()).toContain('web cannot reach api');
-    expect(row.text()).toContain('kind-demo');
-    // No circles of a chain in a row any more, and no blue (ADR-286).
-    expect(row.find('[data-testid="cause-chain"]').exists()).toBe(false);
-    expect(w.html()).not.toMatch(/bg-info|text-info/);
-    // Leads: a lighter row, the first lead's own sentence, "possibly" where it would start.
-    const lead = groups[1]!.get('[data-testid="problem-row"]');
-    expect(lead.attributes('data-group')).toBe('possible');
-    expect(lead.get('[data-testid="problem-sentence"]').text()).toBe(
-      'checkout is throttled 100% of the time at its 100m CPU limit',
-    );
-    // The sentence already names checkout: the right says which alert, and the other lead.
-    expect(lead.get('[data-testid="problem-meta"]').text()).toMatch(
-      /^checkout is slow · 1 more lead\s*·\s*kind-demo$/,
-    );
-    // No clear cause: the title, how many checks found nothing; the object's page when no alert.
-    const quiet = groups[2]!.findAll('[data-testid="problem-row"]');
-    expect(quiet[0]!.get('[data-testid="problem-sentence"]').text()).toBe(
-      'payments keeps crashing',
-    );
-    expect(quiet[0]!.text()).toContain('6 checks, none explains it');
-    expect(quiet[0]!.get('[data-testid="problem-link"]').attributes('href')).toBe(
-      '/pods/shop/payments-1',
-    );
-    // Not worked out: the title stands in for the sentence.
-    expect(quiet[1]!.get('[data-testid="problem-sentence"]').text()).toBe('api is slow');
-    expect(w.text()).not.toMatch(/problems\.|causes\.|\{\w+\}|undefined|null/);
-    w.unmount();
-  });
-
-  it('the same cause on the same workload is one row: "2 alerts, one cause", the newest opens', async () => {
-    const pod = (name: string) => ({
-      kind: 'pod' as const,
-      ref: `shop/${name}`,
-      name,
-      platform: 'kubernetes' as const,
-      workload: 'legacy-importer',
-    });
-    const crash = (id: string, podName: string, since: string): OverviewProblem => ({
-      ...base,
-      id,
-      type: 'crashloop',
-      title: 'legacy-importer is crash-looping',
-      alertId: `alert-${id}`,
-      since,
-      causeState: 'likely',
-      likelyCause: {
-        rule: 'crash_exit',
-        code: 'crash_exit',
-        facts: { name: podName, exitCode: 1, n: 11 },
-        since,
-        headline: { code: 'crash_exit_every', facts: { name: podName, exitCode: 1, everyS: 315 } },
-        subject: `alert:alert-${id}`,
-      },
-      causeHeadline: {
-        code: 'crash_exit_every',
-        facts: { name: podName, exitCode: 1, everyS: 315 },
-      },
-      causeChain: [
-        {
-          object: pod(podName),
-          source: 'kubernetes',
-          code: 'restarts_backoff',
-          facts: { n: 11 },
-          at: null,
-          since,
-          next: 'because',
-        },
-        {
-          object: pod(podName),
-          source: 'kubernetes',
-          code: 'exit_code_every',
-          facts: { container: 'importer', exitCode: 1, reason: 'Error', everyS: 315 },
-          at: since,
-          since: null,
-          next: null,
-        },
-      ] as unknown as OverviewProblem['causeChain'],
-      causeAbout: {
-        kind: 'alert',
-        ref: `alert-${id}`,
-        name: 'Pod CrashLoopBackOff',
-        platform: 'kubernetes',
-      },
-      causeChecked: 5,
-    });
-    const older = crash('a', 'legacy-importer-76c4c5486b-9xjxq', '2026-12-11T08:00:00Z');
-    const newer = crash('b', 'legacy-importer-76c4c5486b-k2p4w', '2026-12-11T09:30:00Z');
-    const { w } = await page(KIND, [older, likely, newer]);
-    const rows = w.findAll('[data-testid="problem-row"]');
-    expect(rows).toHaveLength(2);
-    const merged = rows[0]!;
-    // The workload, not the pod with its hash, in the sentence and the chip; the full name in the title.
-    expect(merged.get('[data-testid="problem-sentence"]').text()).toBe(
-      'legacy-importer exits with code 1 about every 5 min.',
-    );
-    const chip = merged.get('[data-testid="problem-chip-symptom"]');
-    expect(chip.text()).toBe('legacy-importer');
-    expect(chip.attributes('title')).toBe('Full name: legacy-importer-76c4c5486b-k2p4w');
-    expect(merged.get('[data-testid="problem-chip-root"]').text()).toBe('exits with code 1');
-    expect(merged.get('[data-testid="problem-merged"]').text()).toBe('2 alerts, one cause');
-    // The newest opens.
-    expect(merged.get('[data-testid="problem-link"]').attributes('href')).toBe('/alerts/alert-b');
-    // The headline still counts problems.
-    expect(w.get('[data-testid="problems-headline"]').text()).toContain('3 things are broken.');
-    w.unmount();
-  });
-
-  it('leads: the first three, then "Show N more", which shows the rest', async () => {
-    const leads = Array.from({ length: 5 }, (_, i) => ({
-      ...possible,
-      id: `p${i}`,
-      alertId: `pa${i}`,
-      causeAbout: { ...possible.causeAbout!, ref: `shop/Deployment/c${i}`, name: `c${i}` },
-    }));
-    const { w } = await page(KIND, leads);
-    const group = () => w.get('[data-group="possible"][data-testid="problems-group"]');
-    expect(group().findAll('[data-testid="problem-row"]')).toHaveLength(3);
-    const more = group().get('[data-testid="problems-more"]');
-    expect(more.text()).toBe('Show 2 more');
-    expect(more.attributes('aria-expanded')).toBe('false');
-    await more.trigger('click');
-    expect(group().findAll('[data-testid="problem-row"]')).toHaveLength(5);
-    expect(group().get('[data-testid="problems-more"]').text()).toBe('Show fewer');
-    w.unmount();
-  });
-
-  it('a group with nothing in it is hidden, and so is its part of the bar', async () => {
-    const { w } = await page(KIND, [likely, { ...likely, id: 'l2' }]);
     expect(
-      w.findAll('[data-testid="problems-group"]').map((g) => g.attributes('data-group')),
-    ).toEqual(['likely']);
-    expect(w.findAll('[data-testid="problems-bar"] > span')).toHaveLength(1);
-    expect(w.get('[data-testid="problems-headline"]').text()).toContain(
-      'WatchLog knows why for all 2.',
-    );
+      w
+        .findAll('[data-testid="problems-group"]')
+        .map((g) => [
+          g.attributes('data-group'),
+          g.get('h3').text(),
+          g.findAll('[data-testid="problem-row-title"]').map((x) => x.text()),
+        ]),
+    ).toEqual([
+      ['hour', 'Broke in the last hour', [expect.stringContaining('payments')]],
+      ['today', 'Broke today', [expect.stringContaining('checkout')]],
+      ['days', 'Broken for days', [expect.stringContaining('mail.service')]],
+      ['question', 'Is this right?', ['prober talks to Google DNS']],
+    ]);
+    expect(rowsOf(w)[0]!.text()).toContain('2 alerts, one cause');
+    // The kind's name is the icon's accessible name.
+    expect(rowsOf(w)[2]!.get('[role="img"]').attributes('aria-label')).toMatch(/service/i);
+    expect(w.text()).not.toMatch(RAW);
     w.unmount();
   });
 
-  it('nothing broken: a calm empty state, no headline, no groups', async () => {
-    const { w } = await page(KIND, []);
-    const empty = w.get('[data-testid="problems-empty"]');
-    expect(empty.text()).toContain('Nothing is broken.');
-    expect(empty.text()).toContain('When something breaks in kind-demo, it shows here with why.');
-    expect(w.find('[data-testid="problems-headline"]').exists()).toBe(false);
-    expect(w.find('[data-testid="problems-group"]').exists()).toBe(false);
-    w.unmount();
-  });
-
-  it('a Server fleet: a systemd service, a process group and a container, each with its cause', async () => {
-    const svc: OverviewProblem = {
-      ...base,
-      id: 'svc',
-      type: 'other',
-      title: 'invoices.service failed',
-      alertId: 'b1',
-      object: { kind: 'Service', namespace: 'web-01', name: 'invoices.service' },
-      causeState: 'likely',
-      likelyCause: { ...likely.likelyCause!, rule: 'bad_change', code: 'bad_change' },
-      causeHeadline: { code: 'bad_change_crash', facts: { name: 'invoices.service', exitCode: 1 } },
-      causeChain: [
-        {
-          object: {
-            kind: 'compose_service',
-            ref: 'web-01/invoices.service',
-            name: 'invoices.service',
-            platform: 'server',
-          },
-          source: 'docker',
-          code: 'exit_code_docker',
-          facts: { name: 'invoices.service', code: 1 },
-          at: null,
-          since: '2026-12-11T09:01:00Z',
-          next: 'because',
-        },
-        {
-          object: { kind: 'change', ref: 'c1', name: 'invoices.service', platform: 'server' },
-          source: 'change',
-          code: 'executable_changed',
-          facts: { name: 'invoices.service' },
-          at: '2026-12-11T09:00:00Z',
-          since: null,
-          next: null,
-        },
-      ] as unknown as OverviewProblem['causeChain'],
-      causeAbout: {
-        kind: 'compose_service',
-        ref: 'web-01/invoices.service',
-        name: 'invoices.service',
-        platform: 'server',
-      },
-      causeChecked: 5,
-    };
-    const group: OverviewProblem = {
-      ...none,
-      id: 'pm2',
-      type: 'other',
-      title: 'pm2 api is restarting',
-      alertId: 'b2',
-      object: { kind: 'ProcessGroup', namespace: 'web-02', name: 'pm2:api' },
-      causeHeadline: { code: 'none_no_changes', facts: { name: 'pm2:api', n: 5, minutes: 60 } },
-      causeAbout: { kind: 'workload', ref: 'web-02/pm2:api', name: 'pm2:api', platform: 'server' },
-      causeChecked: 5,
-    };
-    const container: OverviewProblem = {
-      ...none,
-      id: 'ctr',
-      type: 'oom',
-      title: 'worker-1 was OOM-killed',
-      alertId: null,
-      object: { kind: 'Container', namespace: 'docker-01', name: 'worker-1' },
-      causeState: undefined,
-      causeHeadline: undefined,
-      causeAbout: undefined,
-      causeChecked: undefined,
-    };
-    const { w } = await page(FLEET, [svc, group, container]);
-    expect(w.get('[data-testid="problems-headline"]').text()).toContain('3 things are broken.');
-    const rows = w.findAll('[data-testid="problem-row"]');
-    expect(rows).toHaveLength(3);
-    expect(rows[0]!.get('[data-testid="problem-sentence"]').text()).toBe(
-      'invoices.service fails since its last change: the new version exits with code 1.',
-    );
-    // "invoices.service because its last change".
-    expect(rows[0]!.get('[data-testid="problem-chip-symptom"]').text()).toBe('invoices.service');
-    expect(rows[0]!.get('[data-testid="problem-chip-root"]').text()).toBe('its last change');
-    expect(rows[1]!.text()).toContain('web-fleet');
-    expect(rows[1]!.text()).toContain('5 checks, none explains it');
-    // The container opens its own page.
-    expect(rows[2]!.get('[data-testid="problem-link"]').attributes('href')).toBe(
-      '/containers/docker-01/worker-1',
-    );
-    expect(rows[2]!.get('[data-testid="problem-sentence"]').text()).toBe('worker-1 was OOM-killed');
-    w.unmount();
-  });
-
-  it('a Server fleet with nothing broken says "on" the fleet', async () => {
-    const { w } = await page(FLEET, []);
-    expect(w.get('[data-testid="problems-empty"]').text()).toContain(
-      'When something breaks on web-fleet, it shows here with why.',
-    );
-    w.unmount();
-  });
-
-  it('an error: one line and a retry, never a blank page', async () => {
-    const { w } = await page(KIND, [], {
-      [`GET /api/v1/problems?cluster=${KIND.id}`]: [
-        { status: 500, body: { type: 'about:blank', title: 'Error', status: 500 } },
-        { status: 200, body: answer(KIND, [likely]) },
+  it('Everything: a row names its cluster or fleet', async () => {
+    const { w } = await page(
+      null,
+      [
+        { ...oom, clusterId: KIND.id, row: `${KIND.id}:${oom.id}` },
+        { ...none, clusterId: FLEET.id, row: `${FLEET.id}:${none.id}` },
       ],
+      { path: '/problems?scope=all' },
+    );
+    const subs = w.findAll('[data-testid="problem-row-sub"]').map((x) => x.text());
+    expect(subs[0]).toContain('kind-demo');
+    expect(subs[1]).toContain('web-fleet');
+    w.unmount();
+  });
+
+  it('an error: one line and a retry', async () => {
+    let fail = true;
+    const { w } = await page(KIND, [oom], {
+      handle: ({ url }) =>
+        fail && url.pathname.endsWith('/problems')
+          ? { status: 500, body: { title: 'x', status: 500 } }
+          : undefined,
     });
     expect(w.text()).toContain("Couldn't load the problems.");
+    fail = false;
     await w.get('[data-testid="retry"]').trigger('click');
     await flushPromises();
-    expect(w.findAll('[data-testid="problem-row"]')).toHaveLength(1);
+    expect(rowsOf(w)).toHaveLength(1);
     w.unmount();
   });
 });
 
-describe('Has this happened before? (Pro, ADR-279)', () => {
-  const HISTORY = `GET /api/v1/cause-history?cluster=${KIND.id}`;
-  async function history(route: { status: number; body?: unknown }) {
-    mockFetch({ [HISTORY]: route });
-    const plugins = await createPlugins();
-    const w = mount(CauseHistory, {
-      props: { clusterId: KIND.id },
-      global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
-    });
-    await flushPromises();
-    return w;
-  }
-  const day = 86_400_000;
-  const at = (d: number) => new Date(Date.now() - d * day).toISOString();
+describe('the card', () => {
+  it('a likely cause: when, one cause, two tiles, the chart, the history and a command', async () => {
+    charts['alert:oom'] = {
+      kind: 'line',
+      from: NOW / 1000 - 3600,
+      to: NOW / 1000,
+      metric: 'x',
+      unit: 'bytes',
+      points: [
+        [NOW / 1000 - 3600, 1e8],
+        [NOW / 1000 - 1000, 2.6e8],
+        [NOW / 1000, 1e8],
+      ],
+      bad: { op: '>', value: 2.4e8 },
+      limit: 2.4e8,
+    };
+    const { w, calls } = await page(KIND, [oom, { ...oomTwin, row: oom.row }], { history: pro });
+    const c = card(w);
+    expect(c.attributes('data-state')).toBe('likely');
+    expect(text(c.get('[data-testid="problem-when"]'))).toBe(
+      'Killed 17 minutes ago· 2 alerts, one cause',
+    );
+    expect(c.findAll('[data-testid="problem-tiles"] [data-testid="problem-tile"]')).toHaveLength(2);
+    expect(c.get('[data-testid="problem-title"]').text()).toContain('payments');
+    // One read for every row's chart, and what began within the hour asked by the hour.
+    const reads = calls.filter((x) => x.path === '/problems/charts');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.query.get('recent')).toBe('alert:oom');
+    expect(c.get('[data-testid="problem-chart"]').attributes('data-chart')).toBe('line');
+    expect(text(c.get('[data-testid="problem-history"]'))).toMatch(
+      /1,415 times in the last 30 days/,
+    );
+    expect(c.findAll('[data-testid="problem-history-days"] > span')).toHaveLength(30);
+    expect(c.get('[data-testid="problem-command"]').text()).toContain(
+      'kubectl set resources deployment/payments -n shop',
+    );
+    expect(c.find('[data-testid="problem-copy"]').exists()).toBe(true);
+    expect(c.find('[data-testid="problem-snooze"]').exists()).toBe(true);
+    expect(c.get('[data-testid="problem-link"]').attributes('href')).toBe('/alerts/oom');
+    await c.get('[data-testid="problem-ask"]').trigger('click');
+    expect(c.get('[data-testid="problem-ask-panel"]').text()).toContain('explain_alert(id: "oom")');
+    expect(c.text()).not.toMatch(RAW);
+    w.unmount();
+  });
 
-  it('Pro: one row per cause that came back, how often, when last, a dot per time on 30 days', async () => {
-    const w = await history({
-      status: 200,
-      body: {
-        access: 'pro',
-        days: 30,
-        recurring: 1,
-        causes: [
-          {
-            key: 'oom_limit|shop-worker-1|',
-            rule: 'oom_limit',
-            code: 'oom_limit',
-            facts: { limit: '256 MiB' },
-            headline: {
-              code: 'oom_limit_last',
-              facts: { name: 'shop-worker-1', limit: '256 MiB' },
-            },
-            subject: 'container:docker-01/shop-worker-1',
-            name: 'shop-worker-1',
-            count: 3,
-            lastAt: at(1),
-            times: [at(20), at(9), at(1)],
-            open: false,
-          },
-          // A pod's cause: the row is its workload's, the headline still names the pod.
-          {
-            key: 'oom_limit|payments-worker|',
-            rule: 'oom_limit',
-            code: 'oom_limit',
-            facts: { limitBytes: 268435456 },
-            headline: {
-              code: 'oom_limit_restarts',
-              facts: { n: 2, name: 'payments-worker-5db46d547d-wmdc7', limitBytes: 268435456 },
-            },
-            subject: 'alert:01a273cc-23e5-775d-af78-a8584c688db9',
-            name: 'payments-worker',
-            count: 2,
-            lastAt: at(2),
-            times: [at(5), at(2)],
-            open: true,
-          },
-        ],
+  it('says "first time" only when it began within the days counted', async () => {
+    const empty = { ...pro, body: { ...pro.body, causes: [] } };
+    const at = async (since: string) => {
+      const { w } = await page(KIND, [{ ...oom, since }], { history: empty });
+      const line = w.find('[data-testid="problem-history"]');
+      const said = line.exists() ? line.text() : null;
+      w.unmount();
+      return said;
+    };
+    expect(await at(ago(17))).toBe('First time in the last 30 days');
+    expect(await at(ago(60 * 24 * 48))).toBeNull();
+  });
+
+  it('a lead: said to be one, its first tile dashed', async () => {
+    const { w } = await page(KIND, [lead]);
+    const c = card(w);
+    expect(c.attributes('data-state')).toBe('possible');
+    expect(c.get('[data-testid="problem-lead"]').text()).toBe('A lead to check, not confirmed.');
+    expect(c.get('[data-testid="problem-tile"]').attributes('data-tone')).toBe('lead');
+    w.unmount();
+  });
+
+  it('no clear cause: says so, and opens what was checked', async () => {
+    const { w } = await page(FLEET, [none], {
+      handle: ({ url }) =>
+        url.pathname.endsWith('/causes')
+          ? { status: 200, body: kubeDep as unknown as Causes }
+          : undefined,
+    });
+    const c = card(w);
+    expect(text(c.get('[data-testid="problem-none"]'))).toBe(
+      'No clear cause. 6 checks, none explains it. See what was checked',
+    );
+    expect(c.find('[data-testid="problem-tiles"]').exists()).toBe(false);
+    await c.get('[data-testid="problem-checks-toggle"]').trigger('click');
+    await flushPromises();
+    expect(c.get('[data-testid="problem-checks-toggle"]').attributes('aria-expanded')).toBe('true');
+    expect(c.findAll('li').length).toBeGreaterThan(2);
+    // No data for a chart: no empty box.
+    expect(c.find('[data-testid="problem-chart"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('a crash: its last error line, read when the card opens', async () => {
+    const { w, calls } = await page(FLEET, [none], {
+      handle: ({ url }) =>
+        url.pathname.includes('/logs')
+          ? {
+              status: 200,
+              body: { lines: [{ text: 'starting' }, { text: 'ERROR: config not found' }] },
+            }
+          : undefined,
+    });
+    expect(calls.filter((x) => x.path.endsWith('/logs')).map((x) => x.path)).toEqual([
+      `/clusters/${FLEET.id}/servers/web-01/workloads/service%3Amail.service/logs`,
+    ]);
+    expect(card(w).get('[data-testid="problem-line"]').text()).toContain('config not found');
+    w.unmount();
+  });
+
+  it('a viewer sees no Snooze', async () => {
+    const { w } = await page(KIND, [oom], { viewer: true });
+    expect(card(w).find('[data-testid="problem-snooze"]').exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe('picking a row', () => {
+  it('opens its card in place and keeps it in the address; a link opens it', async () => {
+    const { w, router } = await page(KIND, [oom, none]);
+    expect(card(w).attributes('data-row')).toBe('alert:oom');
+    await rowsOf(w)[1]!.trigger('click');
+    await flushPromises();
+    expect(card(w).attributes('data-row')).toBe('alert:none');
+    expect(router.currentRoute.value.query.problem).toBe('alert:none');
+    expect(rowsOf(w)[1]!.attributes('aria-current')).toBe('true');
+    w.unmount();
+    const again = await page(KIND, [oom, none], { path: '/problems?problem=alert:none' });
+    expect(card(again.w).attributes('data-row')).toBe('alert:none');
+    again.w.unmount();
+  });
+
+  it('under 1024 px the list is the page, and a card is its own view with a way back', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('1023'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { w } = await page(KIND, [oom, none]);
+    expect(w.find('[data-testid="problem-card"]').exists()).toBe(false);
+    await rowsOf(w)[1]!.trigger('click');
+    await flushPromises();
+    expect(card(w).attributes('data-row')).toBe('alert:none');
+    expect(w.find('[data-testid="problems-list"]').exists()).toBe(false);
+    await w.get('[data-testid="problems-back"]').trigger('click');
+    await flushPromises();
+    expect(rowsOf(w)).toHaveLength(2);
+    expect(w.find('[data-testid="problem-card"]').exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe('solved, last 30 days', () => {
+  it('Pro: closed, then every cause that is over; its row opens the same card', async () => {
+    const { w } = await page(KIND, [oom], { history: pro });
+    const group = w.get('[data-testid="problems-solved"]');
+    expect(group.get('h3').text()).toBe('Solved, last 30 days');
+    const toggle = group.get('[data-testid="problems-solved-toggle"]');
+    expect(toggle.text()).toBe('Show 1');
+    expect(group.find('[data-testid="problem-row"]').exists()).toBe(false);
+    await toggle.trigger('click');
+    const row = group.get('[data-testid="problem-row"]');
+    expect(text(row.get('[data-testid="problem-row-sub"]'))).toMatch(/^Solved .+ · 707 times$/);
+    await row.trigger('click');
+    await flushPromises();
+    const c = card(w);
+    expect(c.attributes('data-state')).toBe('solved');
+    expect(text(c.get('[data-testid="problem-when"]'))).toMatch(
+      /^Solved at \d\d:\d\d, after 8 minutes$/,
+    );
+    expect(c.find('[data-testid="problem-snooze"]').exists()).toBe(false);
+    expect(c.get('[data-testid="problem-open-alert"]').attributes('href')).toContain(
+      '/alerts/gone',
+    );
+    expect(c.text()).not.toMatch(RAW);
+    w.unmount();
+  });
+
+  it.each([
+    ['Cloud Free', { status: 200, body: { access: 'locked', days: 30, recurring: 3 } }, true],
+    ['Community', { status: 404, body: { title: 'x', status: 404 } }, false],
+  ])('%s: the gate in one line, in the group and in the card', async (_n, history, upgrade) => {
+    const { w } = await page(KIND, [oom], { history });
+    expect(w.get('[data-testid="problems-solved-locked"]').text()).toContain(
+      'Pro lists what was solved',
+    );
+    const line = card(w).get('[data-testid="problem-history"]');
+    expect(line.attributes('data-state')).toBe('locked');
+    expect(line.find('[data-testid="problem-history-upgrade"]').exists()).toBe(upgrade);
+    w.unmount();
+  });
+});
+
+describe('questions and the quiet page', () => {
+  it('nothing broken: says so, with the question under it; yes marks it expected, and Undo takes it back', async () => {
+    let items = [question, { ...question2, row: question.row }];
+    let n = 0;
+    const { w, calls } = await page(FLEET, () => items, {
+      handle: ({ method, url }) => {
+        if (method === 'POST' && url.pathname.endsWith('/egress/expected')) {
+          items = [];
+          return {
+            status: 201,
+            body: { expectation: { id: `e${++n}` }, updated: false, alertResolved: true },
+          };
+        }
+        if (method === 'DELETE') {
+          items = [question];
+          return { status: 204 };
+        }
+        return undefined;
       },
     });
-    expect(w.get('[data-testid="cause-history"]').attributes('data-state')).toBe('pro');
-    const rows = w.findAll('[data-testid="cause-history-row"]');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.attributes('data-rule')).toBe('oom_limit');
-    // In the Problems rows' words (ADR-287): the cause's sentence, a pod by its workload.
-    expect(rows[0]!.get('[data-testid="cause-history-sentence"]').text()).toBe(
-      'shop-worker-1 was OOM-killed when it reached its 256 MiB memory limit.',
+    expect(w.get('[data-testid="problems-quiet"]').text()).toContain('Nothing is broken right now');
+    expect(w.get('[data-testid="problems-headline"]').text()).toBe(
+      'Nothing open. One question for you.',
     );
-    expect(rows[1]!.get('[data-testid="cause-history-sentence"]').text()).toBe(
-      'payments-worker is OOM-killed when it reaches its 256 MiB memory limit; it restarted 2 times in the last hour.',
+    const ask = w.get('[data-testid="question-card"]');
+    expect(ask.get('[data-testid="question-title"]').text()).toBe(
+      'prober talks to Google DNS and Quad9 directly',
     );
-    expect(rows[1]!.text()).not.toContain('5db46d547d');
-    expect(rows[1]!.get('[data-testid="cause-history-count"]').text()).toContain('open now');
-    expect(rows[0]!.get('[data-testid="cause-history-count"]').text()).toMatch(
-      /^3 times in the last 30 days · last at .+$/,
+    expect(ask.findAll('[data-testid="question-tiles"] [data-testid="problem-tile"]')).toHaveLength(
+      3,
     );
-    const line = rows[0]!.get('[data-testid="cause-history-line"]');
-    expect(line.attributes('aria-label')).toBe('Came back 3 times in 30 days');
-    expect(line.findAll('span[style]')).toHaveLength(3);
-    expect(w.find('[data-testid="cause-history-locked"]').exists()).toBe(false);
+    expect(ask.get('[data-testid="question-no"]').attributes('href')).toContain('service=prober');
+    await ask.get('[data-testid="question-yes"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    const posts = calls.filter((x) => x.method === 'POST');
+    expect(posts.map((x) => x.body)).toEqual([
+      expect.objectContaining({
+        cluster: FLEET.id,
+        pattern: '8.8.8.0/24',
+        port: 443,
+        alertId: 'ask',
+      }),
+      expect.objectContaining({
+        cluster: FLEET.id,
+        pattern: '9.9.9.0/24',
+        port: 443,
+        alertId: 'ask2',
+      }),
+    ]);
+    const done = w.get('[data-testid="question-answered"]');
+    expect(done.text()).toContain("You won't be asked about these 2 again.");
+    expect(w.find('[data-testid="question-card"]').exists()).toBe(false);
+    await done.get('[data-testid="question-undo"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.filter((x) => x.method === 'DELETE').map((x) => x.path)).toEqual([
+      '/egress/expected/e1',
+      '/egress/expected/e2',
+    ]);
+    expect(w.find('[data-testid="question-answered"]').exists()).toBe(false);
+    expect(w.find('[data-testid="question-card"]').exists()).toBe(true);
+    w.unmount();
   });
 
-  it('Pro with nothing recurring: says so, quietly', async () => {
-    const w = await history({
-      status: 200,
-      body: { access: 'pro', days: 30, recurring: 0, causes: [] },
-    });
-    expect(w.get('[data-testid="cause-history-none"]').text()).toBe(
-      'No cause came back in the last 30 days.',
-    );
-  });
-
-  it('Cloud Free: the count only, placeholder rows under the blur, Upgrade to Pro and Compare plans', async () => {
-    const w = await history({ status: 200, body: { access: 'locked', days: 30, recurring: 3 } });
-    expect(w.get('[data-testid="cause-history"]').attributes('data-state')).toBe('locked');
-    expect(w.find('[data-testid="cause-history-row"]').exists()).toBe(false);
-    const locked = w.get('[data-testid="cause-history-locked"]');
-    // The placeholder rows are hidden from screen readers and carry no words.
-    const ghost = locked.get('ul');
-    expect(ghost.attributes('aria-hidden')).toBe('true');
-    expect(ghost.text()).toBe('');
-    expect(locked.text()).toContain('See which causes keep coming back');
-    expect(w.get('[data-testid="cause-history-teaser-count"]').text()).toBe(
-      '3 causes came back in the last 30 days.',
-    );
-    expect(w.get('[data-testid="cause-history-upgrade"]').attributes('href')).toBe(
-      '/settings?tab=billing',
-    );
-    expect(w.get('[data-testid="cause-history-compare"]').attributes('href')).toBe(
-      'https://watchlog.io/pricing/',
-    );
-    expect(w.text()).toContain('Pro');
-  });
-
-  it('Cloud Free with nothing recurring: the teaser stays quiet about it', async () => {
-    const w = await history({ status: 200, body: { access: 'locked', days: 30, recurring: 0 } });
-    expect(w.get('[data-testid="cause-history-teaser-count"]').text()).toBe(
-      'No cause came back in the last 30 days.',
-    );
-  });
-
-  it.each([404, 403])('Community (%s): one quiet line, no blur and no buttons', async (status) => {
-    const w = await history({ status, body: { type: 'about:blank', title: 'x', status } });
-    expect(w.get('[data-testid="cause-history"]').attributes('data-state')).toBe('community');
-    expect(w.text()).toContain('Which causes keep coming back is part of Pro.');
-    expect(w.find('[data-testid="cause-history-locked"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cause-history-upgrade"]').exists()).toBe(false);
+  it('nothing at all: only that', async () => {
+    const { w } = await page(KIND, []);
+    expect(w.get('[data-testid="problems-headline"]').text()).toBe('Nothing open.');
+    expect(w.find('[data-testid="question-card"]').exists()).toBe(false);
+    expect(w.find('[data-testid="problem-card"]').exists()).toBe(false);
+    w.unmount();
   });
 });
 
 describe('the sidebar: Problems with its open count', () => {
-  it('on top after Overview (1.15.0), the count read without causes', async () => {
-    const { calls } = mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [KIND] } },
-      [`GET /api/v1/problems?cluster=${KIND.id}&causes=0`]: {
-        status: 200,
-        body: answer(KIND, [later, { ...later, id: 'x' }, { ...later, id: 'y' }]),
-      },
-    });
+  it('counts rows, read without causes', async () => {
+    const { w, calls } = await page(KIND, [oom, { ...oomTwin, row: oom.row }, question]);
+    w.unmount();
     const plugins = await createPlugins();
     useAuthStore().user = USER;
-    const w = mount(AppSidebar, {
+    const side = mount(AppSidebar, {
       global: { plugins: [plugins.pinia, plugins.router, plugins.i18n] },
     });
     await flushPromises();
-    const links = w.findAll('nav a');
-    const link = links.find((a) => a.text().startsWith('Problems'))!;
-    expect(links.indexOf(link)).toBe(2);
-    expect(link.attributes('href')).toBe(`/problems?cluster=${KIND.id}`);
-    const count = link.get('[data-testid="nav-count"]');
-    expect(count.text()).toContain('3');
-    expect(count.get('.sr-only').text()).toBe('3 open problems');
-    expect(calls.some((c) => c.path === `/api/v1/problems?cluster=${KIND.id}&causes=0`)).toBe(true);
-    w.unmount();
-  });
-});
-
-describe('the lib', () => {
-  const t = (k: string, v?: Record<string, unknown>) => `${k}${v ? JSON.stringify(v) : ''}`;
-
-  it('groups and the headline', () => {
-    const g = groupProblems([likely, possible, none, later]);
-    expect([g.likely.length, g.possible.length, g.none.length]).toEqual([1, 1, 2]);
-    expect(problemsHeadline({ likely: 0, possible: 1, none: 1 }).map((l) => l.key)).toEqual([
-      'problems.headline.broken',
-      'problems.headline.knowsNone',
-    ]);
-    expect(problemsHeadline({ likely: 2, possible: 0, none: 0 })[1]!.key).toBe(
-      'problems.headline.knowsAll',
-    );
-  });
-
-  it('problemChain: likely from its steps, possible side by side, none with its checks, else the symptom', () => {
-    const f = (iso: string) => iso;
-    expect(problemChain(likely, f).nodes.map((n) => n.tone)).toEqual(['symptom', 'middle', 'root']);
-    expect(problemChain(possible, f).links.map((l) => l.kind)).toEqual(['possible', 'none']);
-    const n = problemChain(none, f);
-    expect(n.nodes.map((x) => x.icon)).toEqual(['restart', 'checks']);
-    expect(say(t, n.nodes[1]!.name as never)).toBe('causes.chain.checks{"n":6}');
-    expect(problemChain(later, f).nodes).toHaveLength(1);
-  });
-
-  it('one row per cause: the same rule, subject and start merge; a pod counts as its workload', () => {
-    const pod = (name: string, workload?: string) => ({
-      kind: 'pod' as const,
-      ref: `shop/${name}`,
-      name,
-      platform: 'kubernetes' as const,
-      ...(workload ? { workload } : {}),
-    });
-    const step = (o: ReturnType<typeof pod>, code: string) => ({
-      object: o,
-      source: 'kubernetes',
-      code,
-      facts: { container: 'w', limitBytes: 268435456, n: 2 },
-      at: null,
-      since: null,
-      next: null,
-    });
-    const oom = (id: string, p: ReturnType<typeof pod>, since: string): OverviewProblem => ({
-      ...base,
-      id,
-      alertId: id,
-      since,
-      causeState: 'likely',
-      likelyCause: { ...likely.likelyCause!, rule: 'oom_limit', code: 'oom_limit' },
-      causeChain: [step(p, 'oom_killed_restarts')] as unknown as OverviewProblem['causeChain'],
-    });
-    const a = oom('a', pod('pw-5db46d547d-wmdc7', 'payments-worker'), '2026-12-11T08:00:00Z');
-    const b = oom('b', pod('pw-5db46d547d-x9k2p', 'payments-worker'), '2026-12-11T09:00:00Z');
-    const other = oom('c', pod('audit-56649c75fc-vb85z', 'audit'), '2026-12-11T09:30:00Z');
-    expect(causeKey(a)).toBe(causeKey(b));
-    expect(causeKey(a)).not.toBe(causeKey(other));
-    // Without its workload a pod is only itself.
-    expect(causeKey(oom('d', pod('pw-1'), ''))).not.toBe(causeKey(oom('e', pod('pw-2'), '')));
-    // No clear cause never merges: nothing shared to say.
-    expect(causeKey(none)).toBeNull();
-    const rows = mergeProblems([a, other, b]);
-    expect(rows.map((r) => [r.problem.id, r.others.map((o) => o.id)])).toEqual([
-      ['b', ['a']],
-      ['c', []],
-    ]);
-    // The alert page's "Same cause: also firing".
-    expect(sameCauseAlerts([a, other, b], 'a').map((p) => p.id)).toEqual(['b']);
-    expect(sameCauseAlerts([a, other, b], 'c')).toEqual([]);
-    // Chips: the workload, and "out of memory at 256 MiB" where the root is the symptom itself.
-    const chips = causeChips(a, stepIcon)!;
-    expect(chips.symptom).toBe('payments-worker');
-    expect(chips.symptomTitle).toBe('pw-5db46d547d-wmdc7');
-    expect(chips.root.key).toBe('causes.chip.self.memory');
-    expect(chips.root.values.limit).toBe('256 MiB');
-    expect(shortName(pod('x-1', 'x'))).toBe('x');
-    expect(shortName({ kind: 'workload', name: 'shop/api' })).toBe('shop/api');
-  });
-
-  it('sentences name the workload, never the pod with its hash', () => {
-    const p = {
-      causeChain: [
-        {
-          object: {
-            kind: 'pod',
-            ref: 'shop/legacy-importer-76c4c5486b-9xjxq',
-            name: 'legacy-importer-76c4c5486b-9xjxq',
-            platform: 'kubernetes',
-            workload: 'legacy-importer',
-          },
-        },
-      ],
-      causeHeadline: {
-        code: 'crash_exit_every',
-        facts: { name: 'legacy-importer-76c4c5486b-9xjxq', exitCode: 1, everyS: 315 },
-      },
-    } as unknown as OverviewProblem;
-    expect(rowSentence(p)!.values.name).toBe('legacy-importer');
-    expect(
-      withWorkloads({ key: 'k', values: { name: 'a-1', n: 2 } }, new Map([['a-1', 'a']])).values,
-    ).toEqual({ name: 'a', n: 2 });
-    // A lead names the workload too, from where it starts.
-    const lead = {
-      causeState: 'possible',
-      possibleCauses: [
-        {
-          rule: 'job_failed',
-          code: 'job_failed',
-          facts: {},
-          since: null,
-          where: {
-            code: 'job_pod_failed',
-            facts: { exitCode: 137, reason: 'OOMKilled', n: 1 },
-            name: 'report-builder-29953870-jp47c',
-            kind: 'pod',
-            workload: 'report-builder',
-          },
-        },
-      ],
-    } as unknown as OverviewProblem;
-    expect(leadSentence(lead)!.about).toBe('report-builder');
-  });
-
-  it('ruleIcon and the 30-day line', () => {
-    expect(ruleIcon('oom_limit')).toBe('memory');
-    expect(ruleIcon('dependency_down')).toBe('connection');
-    expect(ruleIcon('something_new')).toBe('alert');
-    const now = Date.parse('2026-12-11T12:00:00Z');
-    expect(
-      timelineDots(['2026-11-11T12:00:00Z', '2026-11-26T12:00:00Z', '2026-12-11T12:00:00Z'], now),
-    ).toEqual([0, 0.5, 1]);
-    // Out of range clamps to the ends; a bad time is left out.
-    expect(timelineDots(['2026-10-01T00:00:00Z', 'nope'], now)).toEqual([0]);
+    await flushPromises();
+    const link = side.findAll('nav a').find((a) => a.text().startsWith('Problems'))!;
+    expect(link.get('[data-testid="nav-count"] .sr-only').text()).toBe('2 open problems');
+    expect(calls.some((x) => x.path === '/problems' && x.query.get('causes') === '0')).toBe(true);
+    side.unmount();
   });
 });

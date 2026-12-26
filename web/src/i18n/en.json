@@ -2344,66 +2344,6 @@
       "more": "{n} more on Uptime"
     }
   },
-  "problems": {
-    "headline": {
-      "broken": "1 thing is broken. | {n} things are broken.",
-      "knows": "WatchLog knows why for {m}.",
-      "knowsAll": "WatchLog knows why. | WatchLog knows why for all {n}.",
-      "knowsNone": "No single cause stands out yet."
-    },
-    "legend": {
-      "likely": "likely cause | likely causes",
-      "possible": "leads to check | leads to check",
-      "none": "no clear cause | no clear cause"
-    },
-    "group": {
-      "likely": {
-        "title": "Knows why",
-        "description": "one cause each, with the evidence beside it"
-      },
-      "possible": {
-        "title": "Leads to check",
-        "description": "a possible cause, not confirmed"
-      },
-      "none": {
-        "title": "No clear cause",
-        "description": "you get what was checked, to start from"
-      }
-    },
-    "listLabel": "Open problems by cause",
-    "empty": {
-      "title": "Nothing is broken.",
-      "kubernetes": "When something breaks in {name}, it shows here with why.",
-      "server": "When something breaks on {name}, it shows here with why.",
-      "everything": "Nothing needs you in any cluster, fleet or monitor."
-    },
-    "error": "Couldn't load the problems.",
-    "history": {
-      "title": "Has this happened before?",
-      "sub": "every cause of the last {days} [[day/days]], resolved ones included",
-      "community": "Which causes keep coming back is part of Pro.",
-      "none": "No cause came back in the last {days} [[day/days]].",
-      "count": "once in the last {days} days · at {last} | {n} times in the last {days} days · last at {last}",
-      "open": "open now",
-      "line": "Came back once in {days} days | Came back {n} times in {days} days",
-      "recurring": "1 cause came back in the last {days} days. | {n} causes came back in the last {days} days.",
-      "lockedTitle": "See which causes keep coming back",
-      "lockedLead": "Pro keeps every problem with its cause for {days} [[day/days]], so you can tell a one-off from a pattern.",
-      "upgrade": "Upgrade to Pro",
-      "compare": "Compare plans"
-    },
-    "row": {
-      "merged": "{n} [[alert/alerts]], one cause",
-      "mergedLabel": "Also firing with the same cause: {list}",
-      "possibly": "possibly {name}",
-      "possiblyMore": "possibly {name}, and 1 more | possibly {name}, and {n} more",
-      "moreLeads": "1 more lead | {n} more leads",
-      "checked": "{n} check, none explains it | {n} checks, none explains it",
-      "fullName": "Full name: {name}"
-    },
-    "showMore": "Show {n} more",
-    "showFewer": "Show fewer"
-  },
   "heat": {
     "cell": "{name} · CPU {cpu} [[core/cores]], {pct} of its {req} request",
     "cellDocker": "{name} · CPU {cpu} [[core/cores]], {pct} of its {req} limit",

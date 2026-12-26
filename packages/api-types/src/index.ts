@@ -258,6 +258,8 @@ export type PossibleCause = NonNullable<OverviewProblem['possibleCauses']>[numbe
 export type ClusterProblems = JsonBody<Responses<'/api/v1/problems', 'get'>[200]>;
 /** The Everything scope's Problems (1.15.0): every cluster's and every down monitor's. */
 export type OrgProblems = JsonBody<Responses<'/api/v1/problems/all', 'get'>[200]>;
+/** Each problem's one chart by its id (ADR-334): a line, a strip, a job's runs or a validity. */
+export type ProblemCharts = JsonBody<Responses<'/api/v1/problems/charts', 'get'>[200]>;
 /** Which likely causes came back in the last 30 days (Pro, ADR-279); Cloud Free gets only a count. */
 export type CauseHistoryAnswer = JsonBody<Responses<'/api/v1/cause-history', 'get'>[200]>;
 // Right-sizing hints (ADR-168).

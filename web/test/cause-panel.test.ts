@@ -39,6 +39,7 @@ import livePossible from './fixtures/causes/kube-alert-possible.json';
 import liveNone from './fixtures/causes/kube-alert-none.json';
 import liveWasKube from './fixtures/causes/kube-alert-resolved.json';
 import liveWasDocker from './fixtures/causes/docker-alert-resolved.json';
+import { problemItem } from './problem-fixture';
 
 const answer = (a: unknown) => a as Causes;
 const KUBE = answer(kubeDep).cluster.id;
@@ -595,7 +596,7 @@ describe('helpers', () => {
 });
 
 describe('Needs attention: one line under each problem (ADR-156)', () => {
-  const base: OverviewProblem = {
+  const base = problemItem({
     id: 'p',
     source: 'alert',
     severity: 'critical',
@@ -606,7 +607,7 @@ describe('Needs attention: one line under each problem (ADR-156)', () => {
     alertId: 'a1',
     object: null,
     related: 0,
-  };
+  });
   const a = answer(kubeDep);
   const items: OverviewProblem[] = [
     {

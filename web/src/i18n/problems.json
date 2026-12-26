@@ -1,0 +1,2127 @@
+{
+  "topic": {
+    "memLimit": {
+      "title": "{name} keeps hitting its {limit} memory limit",
+      "short": "{name} runs out of memory",
+      "line": "It is killed when it gets there, and then it starts again.",
+      "from": "{limit}",
+      "to": "killed and restarted",
+      "fromName": "Memory limit",
+      "past": {
+        "title": "{name} kept hitting its {limit} memory limit",
+        "short": "{name} ran out of memory",
+        "line": "It was killed when it got there, and then it started again."
+      }
+    },
+    "memLimitOnce": {
+      "title": "{name} was killed at its {limit} memory limit",
+      "short": "{name} ran out of memory",
+      "line": "It needed more memory than it may use.",
+      "from": "{limit}",
+      "to": "killed",
+      "fromName": "Memory limit",
+      "past": {
+        "title": "{name} was killed at its {limit} memory limit",
+        "short": "{name} ran out of memory",
+        "line": "It needed more memory than it could use."
+      }
+    },
+    "memRelease": {
+      "title": "The new version of {name} runs out of memory",
+      "short": "{name} runs out of memory since its release",
+      "line": "It is killed at its {limit} memory limit since the change.",
+      "from": "went live {time}",
+      "to": "killed at {limit}",
+      "fromName": "New version",
+      "past": {
+        "title": "The new version of {name} ran out of memory",
+        "short": "{name} ran out of memory after its release",
+        "line": "It was killed at its {limit} memory limit after the change."
+      }
+    },
+    "memServer": {
+      "title": "{host} ran out of memory, so {name} was killed",
+      "short": "{name} was killed: {host} is out of memory",
+      "line": "{name} has no memory limit of its own. The system stops what uses the most memory first.",
+      "from": "out of memory",
+      "to": "killed",
+      "past": {
+        "title": "{host} ran out of memory, so {name} was killed",
+        "short": "{name} was killed: {host} was out of memory",
+        "line": "{name} has no memory limit of its own. The system stops what uses the most memory first."
+      }
+    },
+    "memServerLimit": {
+      "title": "{host} ran out of memory, so {name} was killed",
+      "short": "{name} was killed: {host} is out of memory",
+      "line": "{name} was still below its own {limit} memory limit.",
+      "from": "out of memory",
+      "to": "killed",
+      "past": {
+        "title": "{host} ran out of memory, so {name} was killed",
+        "short": "{name} was killed: {host} was out of memory",
+        "line": "{name} was still below its own {limit} memory limit."
+      }
+    },
+    "crash": {
+      "title": "{name} keeps crashing",
+      "line": "It stops with exit code {exitCode} and has started again {n} time in the last hour. | It stops with exit code {exitCode} and has started again {n} times in the last hour.",
+      "from": "exit code {exitCode}",
+      "to": "keeps restarting",
+      "fromName": "Its own error",
+      "past": {
+        "title": "{name} kept crashing",
+        "line": "It stopped with exit code {exitCode} and started again {n} time in an hour. | It stopped with exit code {exitCode} and started again {n} times in an hour."
+      }
+    },
+    "crashEvery": {
+      "title": "{name} crashes every time it starts",
+      "short": "{name} keeps crashing",
+      "line": "It stops with exit code {exitCode} about every {every}.",
+      "from": "exit code {exitCode}",
+      "to": "stops about every {every}",
+      "fromName": "Its own error",
+      "past": {
+        "title": "{name} crashed every time it started",
+        "short": "{name} kept crashing",
+        "line": "It stopped with exit code {exitCode} about every {every}."
+      }
+    },
+    "crashOnce": {
+      "title": "{name} stopped with an error",
+      "line": "It ended with exit code {exitCode}.",
+      "from": "exit code {exitCode}",
+      "to": "stopped",
+      "fromName": "Its own error",
+      "past": {
+        "title": "{name} stopped with an error",
+        "line": "It ended with exit code {exitCode}."
+      }
+    },
+    "releaseCrash": {
+      "title": "The new version of {name} won't start",
+      "short": "{name} won't start since its release",
+      "line": "It stops with exit code {exitCode} a moment after it starts.",
+      "from": "went live {time}",
+      "to": "keeps crashing",
+      "fromName": "New version",
+      "past": {
+        "title": "The new version of {name} wouldn't start",
+        "short": "{name} wouldn't start after its release",
+        "line": "It stopped with exit code {exitCode} a moment after it started."
+      }
+    },
+    "releaseBad": {
+      "title": "{name} fails since its last change",
+      "line": "It began right after the change.",
+      "from": "went live {time}",
+      "to": "fails since then",
+      "fromName": "New version",
+      "past": {
+        "title": "{name} failed after its last change",
+        "line": "It began right after the change."
+      }
+    },
+    "releaseSlow": {
+      "title": "{name} is slow since {target} changed",
+      "line": "Its calls to {target} now take {p95}.",
+      "from": "changed {time}",
+      "to": "waits for it",
+      "past": {
+        "title": "{name} was slow after {target} changed",
+        "line": "Its calls to {target} took {p95}."
+      }
+    },
+    "releaseErrors": {
+      "title": "{name} fails since {target} changed",
+      "line": "{pct}% of its calls to {target} end in an error.",
+      "from": "changed {time}",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed after {target} changed",
+        "line": "{pct}% of its calls to {target} ended in an error."
+      }
+    },
+    "imageNotFound": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "line": "The registry has no image called {image}.",
+      "from": "not found",
+      "to": "can't start",
+      "fromName": "Its image",
+      "past": {
+        "title": "{name} couldn't start: its image couldn't be downloaded",
+        "short": "{name} couldn't get its image",
+        "line": "The registry had no image called {image}."
+      }
+    },
+    "imageDenied": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "line": "The registry refuses access to {image}.",
+      "from": "access refused",
+      "to": "can't start",
+      "fromName": "Its image",
+      "past": {
+        "title": "{name} couldn't start: its image couldn't be downloaded",
+        "short": "{name} couldn't get its image",
+        "line": "The registry refused access to {image}."
+      }
+    },
+    "imageUnreachable": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "line": "The registry of {image} can't be reached.",
+      "from": "registry out of reach",
+      "to": "can't start",
+      "fromName": "Its image",
+      "past": {
+        "title": "{name} couldn't start: its image couldn't be downloaded",
+        "short": "{name} couldn't get its image",
+        "line": "The registry of {image} couldn't be reached."
+      }
+    },
+    "imageInvalid": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "line": "{image} isn't a valid image name.",
+      "from": "not a valid name",
+      "to": "can't start",
+      "fromName": "Its image",
+      "past": {
+        "title": "{name} couldn't start: its image couldn't be downloaded",
+        "short": "{name} couldn't get its image",
+        "line": "{image} wasn't a valid image name."
+      }
+    },
+    "imageFailed": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "line": "{image} can't be downloaded.",
+      "from": "can't be downloaded",
+      "to": "can't start",
+      "fromName": "Its image",
+      "past": {
+        "title": "{name} couldn't start: its image couldn't be downloaded",
+        "short": "{name} couldn't get its image",
+        "line": "{image} couldn't be downloaded."
+      }
+    },
+    "noRoomCpu": {
+      "title": "{name} can't start: no node has room for it",
+      "short": "No node has room for {name}",
+      "line": "It asks for {request} CPU, and no node has that much free.",
+      "from": "too little CPU free",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: no node had room for it",
+        "short": "No node had room for {name}",
+        "line": "It asked for {request} CPU, and no node had that much free."
+      }
+    },
+    "noRoomMemory": {
+      "title": "{name} can't start: no node has room for it",
+      "short": "No node has room for {name}",
+      "line": "It asks for {request} of memory, and no node has that much free.",
+      "from": "too little memory free",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: no node had room for it",
+        "short": "No node had room for {name}",
+        "line": "It asked for {request} of memory, and no node had that much free."
+      }
+    },
+    "noRoom": {
+      "title": "{name} can't start: no node has room for it",
+      "short": "No node has room for {name}",
+      "line": "It asks for more {resource} than any node has free.",
+      "from": "too little {resource} free",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: no node had room for it",
+        "short": "No node had room for {name}",
+        "line": "It asked for more {resource} than any node had free."
+      }
+    },
+    "noNodeRule": {
+      "title": "{name} can't start: no node fits its rules",
+      "short": "No node fits {name}",
+      "line": "Its own rules about where it may run match no node.",
+      "from": "match no node",
+      "to": "waits to start",
+      "fromName": "Its placement rules",
+      "past": {
+        "title": "{name} couldn't start: no node fitted its rules",
+        "short": "No node fitted {name}",
+        "line": "Its own rules about where it could run matched no node."
+      }
+    },
+    "noNodeTaint": {
+      "title": "{name} can't start: every node keeps it out",
+      "short": "No node takes {name}",
+      "line": "The nodes are reserved (tainted), and it has no permission to run there.",
+      "from": "reserved for others",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: every node kept it out",
+        "short": "No node took {name}",
+        "line": "The nodes were reserved (tainted), and it had no permission to run there."
+      }
+    },
+    "noNodeCordoned": {
+      "title": "{name} can't start: its nodes take nothing new",
+      "short": "No node takes {name}",
+      "line": "Someone closed them for new work (cordoned).",
+      "from": "closed for new work",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: its nodes took nothing new",
+        "short": "No node took {name}",
+        "line": "Someone closed them for new work (cordoned)."
+      }
+    },
+    "noNodeOther": {
+      "title": "{name} can't start: no node takes it",
+      "short": "No node takes {name}",
+      "line": "{message}",
+      "from": "none fits",
+      "to": "waits to start",
+      "fromName": "The nodes",
+      "past": {
+        "title": "{name} couldn't start: no node took it",
+        "short": "No node took {name}",
+        "line": "{message}"
+      }
+    },
+    "nodeCordoned": {
+      "title": "{name} can't start: {node} takes nothing new",
+      "short": "{name} waits for {node}",
+      "line": "Someone closed {node} for new work (cordoned), and it is where {name} may run.",
+      "from": "closed for new work",
+      "to": "waits to start",
+      "past": {
+        "title": "{name} couldn't start: {node} took nothing new",
+        "short": "{name} waited for {node}",
+        "line": "Someone closed {node} for new work (cordoned), and it was where {name} could run."
+      }
+    },
+    "nodeHeldNotReady": {
+      "title": "{name} can't start: {node} is not ready",
+      "short": "{name} waits for {node}",
+      "line": "{node} is where it may run.",
+      "from": "not ready",
+      "to": "waits to start",
+      "past": {
+        "title": "{name} couldn't start: {node} was not ready",
+        "short": "{name} waited for {node}",
+        "line": "{node} was where it could run."
+      }
+    },
+    "nodeHeldPressure": {
+      "title": "{name} can't start: {node} is {pressure}",
+      "short": "{name} waits for {node}",
+      "line": "{node} is where it may run, and it takes nothing new until then.",
+      "from": "{pressure}",
+      "to": "waits to start",
+      "past": {
+        "title": "{name} couldn't start: {node} was {pressure}",
+        "short": "{name} waited for {node}",
+        "line": "{node} was where it could run, and it took nothing new until then."
+      }
+    },
+    "jobRunExit": {
+      "title": "{name} failed on its last run",
+      "short": "{name} failed",
+      "line": "It ended with exit code {exitCode} each time, until it gave up.",
+      "from": "exit code {exitCode}",
+      "to": "the run failed",
+      "fromName": "Its own error",
+      "past": {
+        "title": "{name} failed on its last run",
+        "short": "{name} failed",
+        "line": "It ended with exit code {exitCode} each time, until it gave up."
+      }
+    },
+    "jobRun": {
+      "title": "{name} failed on its last run",
+      "short": "{name} failed",
+      "line": "Its run {job} did not finish.",
+      "from": "did not finish",
+      "to": "the run failed",
+      "fromName": "Its last run",
+      "past": {
+        "title": "{name} failed on its last run",
+        "short": "{name} failed",
+        "line": "Its run {job} did not finish."
+      }
+    },
+    "jobTimer": {
+      "title": "{name} failed when {job} ran it",
+      "short": "{name} failed",
+      "line": "The last run ended with an error.",
+      "from": "ran it",
+      "to": "failed",
+      "past": {
+        "title": "{name} failed when {job} ran it",
+        "short": "{name} failed",
+        "line": "The last run ended with an error."
+      }
+    },
+    "jobTimerExit": {
+      "title": "{name} failed when {job} ran it",
+      "short": "{name} failed",
+      "line": "The last run ended with exit code {exitCode}.",
+      "from": "ran it",
+      "to": "failed",
+      "past": {
+        "title": "{name} failed when {job} ran it",
+        "short": "{name} failed",
+        "line": "The last run ended with exit code {exitCode}."
+      }
+    },
+    "netPort": {
+      "title": "{name} fails because {host} lost its network",
+      "short": "{host} lost its network",
+      "line": "The switch port it is on went down: {port} of {device}.",
+      "from": "{port} went down",
+      "to": "cut off",
+      "past": {
+        "title": "{name} failed because {host} lost its network",
+        "short": "{host} lost its network",
+        "line": "The switch port it was on went down: {port} of {device}."
+      }
+    },
+    "netReboot": {
+      "title": "{name} fails because the switch restarted",
+      "line": "{host} is behind {device}, and {device} restarted.",
+      "from": "restarted",
+      "to": "cut off",
+      "past": {
+        "title": "{name} failed because the switch restarted",
+        "line": "{host} was behind {device}, and {device} restarted."
+      }
+    },
+    "netUplink": {
+      "title": "{name} is slow because the network drops data",
+      "line": "{host} is behind {device}, and its uplink is losing packets.",
+      "from": "loses packets",
+      "to": "slow",
+      "past": {
+        "title": "{name} was slow because the network dropped data",
+        "line": "{host} was behind {device}, and its uplink was losing packets."
+      }
+    },
+    "nodeNotReady": {
+      "title": "{name} is down with its node {node}",
+      "short": "{name} is down with {node}",
+      "line": "{node} is not ready, so nothing on it is sure to run.",
+      "from": "not ready",
+      "to": "runs on it",
+      "past": {
+        "title": "{name} was down with its node {node}",
+        "short": "{name} was down with {node}",
+        "line": "{node} was not ready, so nothing on it was sure to run."
+      }
+    },
+    "nodeEvicted": {
+      "title": "{node} ran low on {resource} and stopped {name}",
+      "short": "{name} was moved off {node}",
+      "line": "A node that runs low stops some of its work to protect the rest.",
+      "from": "low on {resource}",
+      "to": "stopped",
+      "past": {
+        "title": "{node} ran low on {resource} and stopped {name}",
+        "short": "{name} was moved off {node}",
+        "line": "A node that runs low stops some of its work to protect the rest."
+      }
+    },
+    "nodeEvictedPlain": {
+      "title": "Its node ran low on {resource} and stopped {name}",
+      "short": "{name} was moved off its node",
+      "line": "A node that runs low stops some of its work to protect the rest.",
+      "from": "low on {resource}",
+      "to": "stopped",
+      "fromName": "Its node",
+      "past": {
+        "title": "Its node ran low on {resource} and stopped {name}",
+        "short": "{name} was moved off its node",
+        "line": "A node that runs low stops some of its work to protect the rest."
+      }
+    },
+    "nodePressure": {
+      "title": "{name} fails because {node} is {pressure}",
+      "line": "What runs on {node} suffers until it has room again.",
+      "from": "{pressure}",
+      "to": "fails on it",
+      "past": {
+        "title": "{name} failed because {node} was {pressure}",
+        "line": "What ran on {node} suffered until it had room again."
+      }
+    },
+    "hostRestarted": {
+      "title": "{name} stopped when {host} restarted",
+      "line": "{host} restarted at {time}.",
+      "from": "restarted {time}",
+      "to": "stopped with it",
+      "past": {
+        "title": "{name} stopped when {host} restarted",
+        "line": "{host} restarted at {time}."
+      }
+    },
+    "hostDocker": {
+      "title": "{name} stopped when Docker restarted",
+      "line": "Docker on {host} restarted at {time}.",
+      "from": "Docker restarted {time}",
+      "to": "stopped with it",
+      "past": {
+        "title": "{name} stopped when Docker restarted",
+        "line": "Docker on {host} restarted at {time}."
+      }
+    },
+    "hostSilent": {
+      "title": "{host} has stopped sending data",
+      "line": "What WatchLog shows of {name} is {minutes} minutes old.",
+      "from": "silent for {minutes} min",
+      "to": "not seen since",
+      "past": {
+        "title": "{host} had stopped sending data",
+        "line": "WatchLog saw nothing of {name} meanwhile."
+      }
+    },
+    "hostNever": {
+      "title": "{host} has never sent any data",
+      "line": "WatchLog knows nothing current about {name}.",
+      "from": "never reported",
+      "to": "not seen yet",
+      "past": {
+        "title": "{host} had never sent any data",
+        "line": "WatchLog knew nothing current about {name}."
+      }
+    },
+    "hostDisk": {
+      "title": "{name} fails because the disk of {host} is full",
+      "line": "{pct}% of it is used.",
+      "from": "disk {pct}% full",
+      "to": "can't write",
+      "past": {
+        "title": "{name} failed because the disk of {host} was full",
+        "line": "{pct}% of it was used."
+      }
+    },
+    "hostMemory": {
+      "title": "{name} fails because {host} is short of memory",
+      "line": "{pct}% of its memory is used.",
+      "from": "memory {pct}% used",
+      "to": "fails on it",
+      "past": {
+        "title": "{name} failed because {host} was short of memory",
+        "line": "{pct}% of its memory was used."
+      }
+    },
+    "cpuLimit": {
+      "title": "{name} is held back by its CPU limit",
+      "short": "{name} needs more CPU",
+      "line": "It has to wait {pct}% of the time.",
+      "from": "{cpuLimit} CPU",
+      "to": "waits {pct}% of the time",
+      "fromName": "CPU limit",
+      "past": {
+        "title": "{name} was held back by its CPU limit",
+        "short": "{name} needed more CPU",
+        "line": "It had to wait {pct}% of the time."
+      }
+    },
+    "cpuLimitPlain": {
+      "title": "{name} is held back by its CPU limit",
+      "short": "{name} needs more CPU",
+      "line": "It has to wait {pct}% of the time.",
+      "from": "reached",
+      "to": "waits {pct}% of the time",
+      "fromName": "CPU limit",
+      "past": {
+        "title": "{name} was held back by its CPU limit",
+        "short": "{name} needed more CPU",
+        "line": "It had to wait {pct}% of the time."
+      }
+    },
+    "cpuDependency": {
+      "title": "{name} is slow because {target} needs more CPU",
+      "line": "{target} waits {pct}% of the time at its CPU limit, so its answers take {p95}.",
+      "from": "held back by its CPU limit",
+      "to": "waits for it",
+      "past": {
+        "title": "{name} was slow because {target} needed more CPU",
+        "line": "{target} waited {pct}% of the time at its CPU limit, so its answers took {p95}."
+      }
+    },
+    "dep": {
+      "title": "{name} fails because {target} is down",
+      "line": "Nothing answers its calls.",
+      "from": "down",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "Nothing answered its calls."
+      }
+    },
+    "depScaled": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} was scaled to 0, so nothing answers its calls.",
+      "from": "scaled to 0",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} was scaled to 0, so nothing answered its calls."
+      }
+    },
+    "depOom": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} is killed each time it reaches its {limit} memory limit.",
+      "from": "killed at {limit}",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} was killed each time it reached its {limit} memory limit."
+      }
+    },
+    "depCrash": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} keeps stopping with exit code {exitCode}.",
+      "from": "exit code {exitCode}",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} kept stopping with exit code {exitCode}."
+      }
+    },
+    "depChange": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} fails since its last change.",
+      "from": "fails since its change",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} failed since its last change."
+      }
+    },
+    "depPull": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} can't start, because its image {image} can't be downloaded.",
+      "from": "can't get its image",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} couldn't start, because its image {image} couldn't be downloaded."
+      }
+    },
+    "depStopped": {
+      "title": "{name} fails because {target} is down",
+      "line": "{target} was stopped, so nothing answers its calls.",
+      "from": "stopped",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{target} was stopped, so nothing answered its calls."
+      }
+    },
+    "depNode": {
+      "title": "{name} fails because {target} is down",
+      "line": "{node}, where {target} runs, keeps it from running.",
+      "from": "can't run on {node}",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {target} was down",
+        "line": "{node}, where {target} ran, kept it from running."
+      }
+    },
+    "depWas": {
+      "title": "{name} failed because {target} was scaled to 0",
+      "line": "Nothing answered its calls until {target} was started again.",
+      "from": "was scaled to 0",
+      "to": "its calls failed",
+      "past": {
+        "title": "{name} failed because {target} was scaled to 0",
+        "line": "Nothing answered its calls until {target} was started again."
+      }
+    },
+    "certClient": {
+      "title": "{name} can't connect to {target}: its certificate expired",
+      "short": "{target}'s certificate expired",
+      "line": "The certificate for {cert} ended a day ago. | The certificate for {cert} ended {n} days ago.",
+      "from": "certificate expired",
+      "to": "can't connect",
+      "past": {
+        "title": "{name} couldn't connect to {target}: its certificate expired",
+        "short": "{target}'s certificate expired",
+        "line": "The certificate for {cert} ended a day ago. | The certificate for {cert} ended {n} days ago."
+      }
+    },
+    "certClientName": {
+      "title": "{name} can't connect to {target}: the certificate is for another name",
+      "short": "{target}'s certificate is for another name",
+      "line": "The certificate for {cert} doesn't cover {asked}.",
+      "from": "wrong certificate",
+      "to": "can't connect",
+      "past": {
+        "title": "{name} couldn't connect to {target}: the certificate was for another name",
+        "short": "{target}'s certificate was for another name",
+        "line": "The certificate for {cert} didn't cover {asked}."
+      }
+    },
+    "refused": {
+      "title": "{name} can't connect to {target}",
+      "line": "{target} runs, but nothing answers on port {port}.",
+      "from": "nothing on port {port}",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} couldn't connect to {target}",
+        "line": "{target} ran, but nothing answered on port {port}."
+      }
+    },
+    "refusedPlain": {
+      "title": "{name} can't connect to {target}",
+      "line": "{target} runs, but accepts no connections.",
+      "from": "accepts nothing",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} couldn't connect to {target}",
+        "line": "{target} ran, but accepted no connections."
+      }
+    },
+    "dns": {
+      "title": "{name} looks for a name that doesn't exist",
+      "line": "It asks for it {perMinute} [[time/times]] a minute.",
+      "from": "doesn't exist",
+      "to": "its lookups fail",
+      "fromName": "A name it looks up",
+      "past": {
+        "title": "{name} looked for a name that doesn't exist",
+        "line": "It asked for it {perMinute} [[time/times]] a minute."
+      }
+    },
+    "dnsChange": {
+      "title": "{name} looks for a name that doesn't exist, since its last change",
+      "short": "{name} looks for a name that doesn't exist",
+      "line": "It asks for it {perMinute} [[time/times]] a minute.",
+      "from": "doesn't exist",
+      "to": "its lookups fail",
+      "fromName": "A name it looks up",
+      "past": {
+        "title": "{name} looked for a name that doesn't exist, after its last change",
+        "short": "{name} looked for a name that doesn't exist",
+        "line": "It asked for it {perMinute} [[time/times]] a minute."
+      }
+    },
+    "queueOom": {
+      "title": "{consumer} was killed, so {queue} piles up",
+      "short": "{consumer} was killed",
+      "line": "Nobody reads the {queue} queue until it is back.",
+      "from": "killed at {limit}",
+      "to": "the queue grows",
+      "past": {
+        "title": "{consumer} was killed, so {queue} piled up",
+        "short": "{consumer} was killed",
+        "line": "Nobody read the {queue} queue until it was back."
+      }
+    },
+    "groupOom": {
+      "title": "{member} was killed, so {group} falls behind",
+      "short": "{member} was killed",
+      "line": "Messages for {group} wait until it is back.",
+      "from": "killed at {limit}",
+      "to": "messages wait",
+      "past": {
+        "title": "{member} was killed, so {group} fell behind",
+        "short": "{member} was killed",
+        "line": "Messages for {group} waited until it was back."
+      }
+    },
+    "queueCrash": {
+      "title": "{consumer} keeps crashing, so {queue} piles up",
+      "short": "{consumer} keeps crashing",
+      "line": "Nobody reads the {queue} queue until it is back.",
+      "from": "exit code {exitCode}",
+      "to": "the queue grows",
+      "past": {
+        "title": "{consumer} kept crashing, so {queue} piled up",
+        "short": "{consumer} kept crashing",
+        "line": "Nobody read the {queue} queue until it was back."
+      }
+    },
+    "groupCrash": {
+      "title": "{member} keeps crashing, so {group} falls behind",
+      "short": "{member} keeps crashing",
+      "line": "Messages for {group} wait until it is back.",
+      "from": "exit code {exitCode}",
+      "to": "messages wait",
+      "past": {
+        "title": "{member} kept crashing, so {group} fell behind",
+        "short": "{member} kept crashing",
+        "line": "Messages for {group} waited until it was back."
+      }
+    },
+    "queueEnded": {
+      "title": "{consumer} stopped, so {queue} piles up",
+      "short": "{consumer} stopped",
+      "line": "Nobody reads the {queue} queue until it is back.",
+      "from": "stopped",
+      "to": "the queue grows",
+      "past": {
+        "title": "{consumer} stopped, so {queue} piled up",
+        "short": "{consumer} stopped",
+        "line": "Nobody read the {queue} queue until it was back."
+      }
+    },
+    "groupEnded": {
+      "title": "{member} stopped, so {group} falls behind",
+      "short": "{member} stopped",
+      "line": "Messages for {group} wait until it is back.",
+      "from": "stopped",
+      "to": "messages wait",
+      "past": {
+        "title": "{member} stopped, so {group} fell behind",
+        "short": "{member} stopped",
+        "line": "Messages for {group} waited until it was back."
+      }
+    },
+    "queueChange": {
+      "title": "{consumer} fails since its change, so {queue} piles up",
+      "short": "{consumer} fails since its change",
+      "line": "Nobody reads the {queue} queue until it is back.",
+      "from": "fails since its change",
+      "to": "the queue grows",
+      "past": {
+        "title": "{consumer} failed since its change, so {queue} piled up",
+        "short": "{consumer} failed since its change",
+        "line": "Nobody read the {queue} queue until it was back."
+      }
+    },
+    "groupChange": {
+      "title": "{member} fails since its change, so {group} falls behind",
+      "short": "{member} fails since its change",
+      "line": "Messages for {group} wait until it is back.",
+      "from": "fails since its change",
+      "to": "messages wait",
+      "past": {
+        "title": "{member} failed since its change, so {group} fell behind",
+        "short": "{member} failed since its change",
+        "line": "Messages for {group} waited until it was back."
+      }
+    },
+    "pgHeld": {
+      "title": "{holder} uses up {name}'s connections",
+      "line": "{name} is at {pct}% of the connections it allows. {holder} holds {n} of them.",
+      "from": "holds {n} [[connection/connections]]",
+      "to": "{pct}% in use",
+      "past": {
+        "title": "{holder} used up {name}'s connections",
+        "line": "{name} was at {pct}% of the connections it allowed. {holder} held {n} of them."
+      }
+    },
+    "lock": {
+      "title": "{holder} has locked the {table} table",
+      "short": "{holder} blocks the {table} table",
+      "line": "It changed a row and never finished. Every query that needs that row waits.",
+      "from": "holds the lock",
+      "to": "queries wait",
+      "past": {
+        "title": "{holder} had locked the {table} table",
+        "short": "{holder} blocked the {table} table",
+        "line": "It had changed a row and not finished. Every query that needed that row waited."
+      }
+    },
+    "lockAny": {
+      "title": "{holder} has locked a row in {name}",
+      "short": "{holder} blocks {name}",
+      "line": "It changed a row and never finished. Every query that needs that row waits.",
+      "from": "holds the lock",
+      "to": "queries wait",
+      "past": {
+        "title": "{holder} had locked a row in {name}",
+        "short": "{holder} blocked {name}",
+        "line": "It had changed a row and not finished. Every query that needed that row waited."
+      }
+    },
+    "collscan": {
+      "title": "{holder} reads all of {ns}, {perMin} times a minute",
+      "short": "{holder} slows {name} down",
+      "line": "{name} still answers, but slowly.",
+      "from": "heavy searches",
+      "to": "answers slowly",
+      "past": {
+        "title": "{holder} read all of {ns}, {perMin} times a minute",
+        "short": "{holder} slowed {name} down",
+        "line": "{name} still answered, but slowly."
+      }
+    },
+    "noServer": {
+      "title": "{name} answers with an error: {backend} is down",
+      "short": "{backend} is down behind {name}",
+      "line": "Visitors get “503” until {backend} runs again.",
+      "from": "nothing runs",
+      "to": "answers 503",
+      "past": {
+        "title": "{name} answered with an error: {backend} was down",
+        "short": "{backend} was down behind {name}",
+        "line": "Visitors got “503” until {backend} ran again."
+      }
+    },
+    "noServerScaled": {
+      "title": "{name} answers with an error: {backend} is switched off",
+      "short": "{backend} is switched off",
+      "line": "{backend} was scaled to 0. Visitors get “503” until it runs again.",
+      "from": "scaled to 0",
+      "to": "answers 503",
+      "past": {
+        "title": "{name} answered with an error: {backend} was switched off",
+        "short": "{backend} was switched off",
+        "line": "{backend} was scaled to 0. Visitors got “503” until it ran again."
+      }
+    },
+    "redisHeld": {
+      "title": "{name} is full, so it throws keys away",
+      "short": "{name} throws keys away",
+      "line": "Keys under {prefix} hold {pct}% of its memory, and {noTtl}% of them never expire.",
+      "from": "{pct}% of the memory",
+      "to": "throws keys away",
+      "past": {
+        "title": "{name} was full, so it threw keys away",
+        "short": "{name} threw keys away",
+        "line": "Keys under {prefix} held {pct}% of its memory, and {noTtl}% of them never expire."
+      }
+    },
+    "redisFilling": {
+      "title": "{name} is full, so it throws keys away",
+      "short": "{name} throws keys away",
+      "line": "Keys under {prefix} grew from {from}% to {pct}% of its memory in two hours.",
+      "from": "{pct}% of the memory",
+      "to": "throws keys away",
+      "past": {
+        "title": "{name} was full, so it threw keys away",
+        "short": "{name} threw keys away",
+        "line": "Keys under {prefix} grew from {from}% to {pct}% of its memory in two hours."
+      }
+    },
+    "findingCaller": {
+      "title": "{name} fails because {app} has a problem",
+      "line": "Its calls to {app} fail or are slow.",
+      "from": "needs a look",
+      "to": "its calls fail",
+      "past": {
+        "title": "{name} failed because {app} had a problem",
+        "line": "Its calls to {app} failed or were slow."
+      }
+    },
+    "switchedOff": {
+      "title": "{name} is switched off",
+      "line": "It is scaled to 0, so nothing of it runs."
+    },
+    "stopped": {
+      "title": "{name} is stopped",
+      "line": "It was stopped. It didn't fail."
+    },
+    "r_k8s_pod_crashloop": {
+      "title": "{name} keeps crashing",
+      "line": "It starts, stops again, and Kubernetes waits longer each time.",
+      "to": "keeps restarting"
+    },
+    "r_k8s_container_oomkilled": {
+      "title": "{name} was killed: it ran out of memory",
+      "short": "{name} ran out of memory",
+      "line": "It used more memory than it may.",
+      "to": "killed"
+    },
+    "r_k8s_pod_pending": {
+      "title": "{name} can't start yet",
+      "short": "{name} waits to start",
+      "line": "It waits for a node to run on.",
+      "to": "waits to start"
+    },
+    "r_k8s_pod_imagepull": {
+      "title": "{name} can't start: its image can't be downloaded",
+      "short": "{name} can't get its image",
+      "to": "can't start"
+    },
+    "r_k8s_deployment_unavailable": {
+      "title": "{name} runs with {ready} of its {desired} copies",
+      "short": "{name} isn't fully up",
+      "line": "The rest are not ready.",
+      "to": "not fully up"
+    },
+    "r_k8s_node_notready": {
+      "title": "{name} is not ready",
+      "short": "Node {name} is not ready",
+      "line": "Kubernetes starts nothing new on it, and what runs there may move away.",
+      "to": "not ready"
+    },
+    "r_k8s_node_pressure": {
+      "title": "{name} is {pressure}",
+      "short": "{name} is {pressure}",
+      "line": "It takes nothing new, and may stop some of its work.",
+      "to": "{pressure}"
+    },
+    "r_docker_container_exited": {
+      "title": "{name} stopped with an error",
+      "line": "It ended with exit code {exitCode}.",
+      "to": "stopped"
+    },
+    "r_docker_container_oom": {
+      "title": "{name} was killed: it ran out of memory",
+      "short": "{name} ran out of memory",
+      "line": "It used more memory than it may.",
+      "to": "killed"
+    },
+    "r_docker_container_restarting": {
+      "title": "{name} keeps crashing",
+      "line": "Docker starts it again each time.",
+      "to": "keeps restarting"
+    },
+    "r_docker_container_restarts": {
+      "title": "{name} keeps restarting",
+      "line": "It restarted {count} [[time/times]] in 10 minutes.",
+      "to": "keeps restarting"
+    },
+    "r_docker_container_unhealthy": {
+      "title": "{name} runs, but fails its health check",
+      "short": "{name} fails its health check",
+      "line": "{output}",
+      "to": "health check fails"
+    },
+    "r_server_unit_failed": {
+      "title": "{name} has failed",
+      "line": "It stopped, and nothing starts it again.",
+      "to": "failed"
+    },
+    "r_server_unit_crashloop": {
+      "title": "{name} keeps crashing",
+      "line": "It stopped or restarted {count} [[time/times]] in 10 minutes.",
+      "to": "keeps restarting"
+    },
+    "r_server_unit_oom": {
+      "title": "{name} was killed: it ran out of memory",
+      "short": "{name} ran out of memory",
+      "line": "It used more memory than it may.",
+      "to": "killed"
+    },
+    "r_server_process_crashloop": {
+      "title": "{name} keeps crashing",
+      "line": "It ended with an error {count} [[time/times]] in 10 minutes.",
+      "to": "keeps restarting"
+    },
+    "r_server_process_oom": {
+      "title": "{name} was killed: it ran out of memory",
+      "short": "{name} ran out of memory",
+      "line": "It used more memory than it may.",
+      "to": "killed"
+    },
+    "r_server_process_gone": {
+      "title": "{name} is no longer running",
+      "line": "Its last process ended.",
+      "to": "gone"
+    },
+    "r_agent_not_reporting": {
+      "title": "{name} has stopped sending data",
+      "line": "WatchLog sees nothing new of it until its agent answers again.",
+      "to": "silent"
+    },
+    "r_watchlog_ingest_failing": {
+      "title": "WatchLog can't store data from {name}",
+      "line": "Its agents send, but the data is refused.",
+      "to": "data refused"
+    },
+    "r_network_connections_failed": {
+      "title": "{name} can't reach {target}",
+      "line": "{value} of its connections fail.",
+      "to": "its calls fail"
+    },
+    "r_uptime_down": {
+      "title": "{name} doesn't answer",
+      "line": "{error}",
+      "to": "doesn't answer"
+    },
+    "r_uptime_slow": {
+      "title": "{name} answers slower than usual",
+      "line": "It still answers.",
+      "to": "slow"
+    },
+    "r_server_memory_high": {
+      "title": "{name} is almost out of memory",
+      "line": "{value} of its memory is used.",
+      "to": "{value} used"
+    },
+    "r_server_unit_memory": {
+      "title": "{name} is close to its memory limit",
+      "line": "It uses {value} of what it may. At the limit it is killed.",
+      "to": "{value} of its limit"
+    },
+    "r_server_unit_throttling": {
+      "title": "{name} is held back by its CPU limit",
+      "short": "{name} needs more CPU",
+      "line": "It has to wait {value} of the time.",
+      "to": "waits {value} of the time"
+    },
+    "r_k8s_container_throttling": {
+      "title": "{name} is held back by its CPU limit",
+      "short": "{name} needs more CPU",
+      "line": "It has to wait {value} of the time.",
+      "to": "waits {value} of the time"
+    },
+    "r_docker_container_throttling": {
+      "title": "{name} is held back by its CPU limit",
+      "short": "{name} needs more CPU",
+      "line": "It has to wait {value} of the time.",
+      "to": "waits {value} of the time"
+    },
+    "r_node_cpu_high": {
+      "title": "{name} is busy: {value} of its CPU is used",
+      "short": "{name} is short of CPU",
+      "line": "What runs there may get slower.",
+      "to": "{value} busy"
+    },
+    "r_node_disk_usage": {
+      "title": "The disk of {name} is {value} full",
+      "line": "When it is full, what runs there can no longer write.",
+      "to": "{value} full"
+    },
+    "r_k8s_pvc_usage": {
+      "title": "The volume {name} is {value} full",
+      "short": "{name} is {value} full",
+      "line": "When it is full, what uses it can no longer write.",
+      "to": "{value} full"
+    },
+    "r_node_disk_usage_soon": {
+      "title": "The disk of {name} is full in {left}",
+      "line": "{value} is used, and it keeps growing at this pace.",
+      "to": "{value} full"
+    },
+    "r_k8s_pvc_usage_soon": {
+      "title": "The volume {name} is full in {left}",
+      "short": "{name} is full in {left}",
+      "line": "{value} is used, and it keeps growing at this pace.",
+      "to": "{value} full"
+    },
+    "r_job_failed": {
+      "title": "{name} failed",
+      "line": "Its last run didn't work.",
+      "to": "failed"
+    },
+    "jobFailedMany": {
+      "title": "{name} has failed {n} [[time/times]] in a row",
+      "short": "{name} failed {n} [[time/times]]",
+      "line": "It last worked {good}.",
+      "to": "failed {n} [[time/times]]"
+    },
+    "jobFailedNever": {
+      "title": "{name} has failed {n} [[time/times]] in a row",
+      "short": "{name} failed {n} [[time/times]]",
+      "line": "WatchLog has not seen it work yet.",
+      "to": "failed {n} [[time/times]]"
+    },
+    "r_job_missed": {
+      "title": "{name} didn't run",
+      "line": "It should have run {expected}.",
+      "to": "didn't run"
+    },
+    "jobMissedMany": {
+      "title": "{name} hasn't run {n} [[time/times]] in a row",
+      "short": "{name} hasn't run {n} [[time/times]]",
+      "line": "It should have run {expected}.",
+      "to": "didn't run"
+    },
+    "r_job_slow": {
+      "title": "{name} takes far longer than usual",
+      "line": "It has run for {took}. Usually it is done in {usual}.",
+      "to": "still running"
+    },
+    "jobSlowDone": {
+      "title": "{name} took far longer than usual",
+      "line": "It ran for {took}. Usually it is done in {usual}.",
+      "to": "slow"
+    },
+    "r_cert_expiring": {
+      "title": "The certificate of {name} expires on {date}",
+      "short": "{name}'s certificate ends in {left}",
+      "line": "After that, browsers warn every visitor.",
+      "to": "ends in {left}"
+    },
+    "certExpired": {
+      "title": "The certificate of {name} expired on {date}",
+      "short": "{name}'s certificate expired",
+      "line": "Browsers warn every visitor until it is renewed.",
+      "to": "expired"
+    },
+    "r_cert_problem": {
+      "title": "The certificate of {name} is incomplete",
+      "short": "{name}'s certificate is incomplete",
+      "line": "A part of it isn't sent along, so some browsers refuse it.",
+      "to": "refused by some"
+    },
+    "certName": {
+      "title": "The certificate of {name} doesn't cover {asked}",
+      "short": "{name}'s certificate misses a name",
+      "line": "Browsers warn every visitor of {asked}.",
+      "to": "wrong name"
+    },
+    "r_unreachable": {
+      "title": "WatchLog can't connect to {name}",
+      "short": "{name} can't be reached",
+      "line": "{reason}",
+      "to": "doesn't answer"
+    },
+    "r_slow_connect": {
+      "title": "{name} is slow to answer",
+      "line": "Connecting takes {value}.",
+      "to": "slow"
+    },
+    "r_redis_memory_high": {
+      "title": "{name} is almost full",
+      "line": "It uses {value} of the memory it may. After that it throws keys away or refuses writes.",
+      "to": "{value} full"
+    },
+    "r_redis_evicting": {
+      "title": "{name} is full, so it throws keys away",
+      "short": "{name} throws keys away",
+      "line": "New data pushes old data out.",
+      "to": "throws keys away"
+    },
+    "r_redis_evicting_new": {
+      "title": "{name} has started to throw keys away",
+      "short": "{name} throws keys away",
+      "line": "It threw none away the day before.",
+      "to": "throws keys away"
+    },
+    "r_redis_replica_down": {
+      "title": "A copy of {name} has lost its connection",
+      "short": "{name}'s copy is cut off",
+      "line": "Its copy no longer follows, so it is out of date.",
+      "to": "copy cut off"
+    },
+    "r_redis_save_failed": {
+      "title": "{name} can't save to disk",
+      "line": "If it restarts now, everything written since the last save is lost.",
+      "to": "can't save"
+    },
+    "r_redis_blocked_clients": {
+      "title": "Clients of {name} are waiting",
+      "line": "{value} of them wait for new data. That can be on purpose.",
+      "to": "clients wait"
+    },
+    "r_redis_main_thread_busy": {
+      "title": "{name} is as busy as it can be",
+      "line": "It does one thing at a time, and that is {value} busy.",
+      "to": "{value} busy"
+    },
+    "r_redis_stream_orphaned": {
+      "title": "Nobody reads a group of {name}",
+      "line": "New entries pile up with no reader.",
+      "to": "entries wait"
+    },
+    "r_redis_client_buffer": {
+      "title": "A client of {name} reads too slowly",
+      "line": "Its answers pile up. At the limit it is cut off.",
+      "to": "answers pile up"
+    },
+    "r_postgres_connections_high": {
+      "title": "{name} is almost out of connections",
+      "line": "{value} are in use. After that, new ones are refused.",
+      "to": "{value} in use"
+    },
+    "r_postgres_long_query": {
+      "title": "A query in {name} has run for {value}",
+      "line": "It may hold others up.",
+      "to": "one slow query"
+    },
+    "r_postgres_replication_lag": {
+      "title": "A copy of {name} is {value} behind",
+      "line": "Reading from it gives old data.",
+      "to": "copy is behind"
+    },
+    "r_postgres_xid_age": {
+      "title": "{name} needs a cleanup before it stops writing",
+      "short": "{name} needs a cleanup",
+      "line": "It has used up most of its transaction numbers. Vacuum frees them.",
+      "to": "cleanup is behind"
+    },
+    "r_postgres_deadlocks": {
+      "title": "Two jobs in {name} block each other",
+      "short": "{name} has deadlocks",
+      "line": "The database cancels one of them each time.",
+      "to": "cancels one"
+    },
+    "r_postgres_blocking": {
+      "title": "Queries in {name} wait for a lock",
+      "line": "The longest has waited {value}.",
+      "to": "queries wait"
+    },
+    "r_postgres_long_transaction": {
+      "title": "A transaction in {name} has been open for {value}",
+      "line": "It holds its locks and stops the cleanup.",
+      "to": "still open"
+    },
+    "r_postgres_statement_slower": {
+      "title": "A query in {name} got much slower",
+      "line": "It takes {value} times as long as usual.",
+      "to": "slower query"
+    },
+    "r_postgres_slot_fills_disk": {
+      "title": "The disk of {name} is full in {value}",
+      "short": "{name}'s disk fills up",
+      "line": "A copy that no longer reads makes it keep old files.",
+      "to": "disk fills up"
+    },
+    "r_postgres_sequence_high": {
+      "title": "{name} runs out of numbers for new rows",
+      "line": "A counter is at {value}. At the end, no new row can be added.",
+      "to": "counter at {value}"
+    },
+    "r_mysql_connections_high": {
+      "title": "{name} is almost out of connections",
+      "line": "{value} are in use. After that, new ones are refused.",
+      "to": "{value} in use"
+    },
+    "r_mysql_long_query": {
+      "title": "A query in {name} has run for {value}",
+      "line": "It may hold others up.",
+      "to": "one slow query"
+    },
+    "r_mysql_replication_stopped": {
+      "title": "A copy of {name} no longer follows",
+      "short": "{name}'s copy has stopped",
+      "line": "Its data gets older every minute.",
+      "to": "copy stopped"
+    },
+    "r_mysql_replication_lag": {
+      "title": "A copy of {name} is {value} behind",
+      "line": "Reading from it gives old data.",
+      "to": "copy is behind"
+    },
+    "r_mysql_deadlocks": {
+      "title": "Two jobs in {name} block each other",
+      "short": "{name} has deadlocks",
+      "line": "The database cancels one of them each time.",
+      "to": "cancels one"
+    },
+    "r_mysql_blocking": {
+      "title": "Queries in {name} wait for a lock",
+      "line": "The longest has waited {value}.",
+      "to": "queries wait"
+    },
+    "r_mysql_long_transaction": {
+      "title": "A transaction in {name} has been open for {value}",
+      "line": "It holds its locks and stops the cleanup.",
+      "to": "still open"
+    },
+    "r_mysql_statement_slower": {
+      "title": "A query in {name} got much slower",
+      "line": "It takes {value} times as long as usual.",
+      "to": "slower query"
+    },
+    "r_mysql_binlog_fills_disk": {
+      "title": "The disk of {name} is full in {value}",
+      "short": "{name}'s disk fills up",
+      "line": "Its change logs grow faster than they are removed.",
+      "to": "disk fills up"
+    },
+    "r_mongodb_no_primary": {
+      "title": "{name} can't take writes",
+      "line": "None of its members leads the others (no primary).",
+      "to": "no writes"
+    },
+    "r_mongodb_replication_lag": {
+      "title": "A copy of {name} is {value} behind",
+      "line": "Reading from it gives old data.",
+      "to": "copy is behind"
+    },
+    "r_mongodb_member_down": {
+      "title": "A member of {name} is down",
+      "line": "The others carry on, with less in reserve.",
+      "to": "one down"
+    },
+    "r_mongodb_slow_ops": {
+      "title": "{name} has many slow operations",
+      "line": "{value} a minute.",
+      "to": "answers slowly"
+    },
+    "r_mongodb_oplog_window": {
+      "title": "{name} keeps only {value} of changes",
+      "line": "A copy that is away for longer has to start from scratch.",
+      "to": "short history"
+    },
+    "r_mongodb_member_unhealthy": {
+      "title": "A member of {name} is down or behind",
+      "line": "The others carry on, with less in reserve.",
+      "to": "one unhealthy"
+    },
+    "r_mongodb_app_eviction": {
+      "title": "{name} is short of memory for its cache",
+      "short": "{name} makes room for its cache",
+      "line": "Queries have to wait while it makes room.",
+      "to": "queries wait"
+    },
+    "r_mongodb_app_evicted_pages": {
+      "title": "{name} is short of memory for its cache",
+      "short": "{name} makes room for its cache",
+      "line": "Queries have to wait while it makes room.",
+      "to": "queries wait"
+    },
+    "r_mongodb_collscan_rate": {
+      "title": "{name} searches whole collections, {value} times a minute",
+      "short": "{name} runs heavy searches",
+      "line": "An index would let it look up only what it needs.",
+      "to": "heavy searches"
+    },
+    "r_nginx_5xx_high": {
+      "title": "{value} of the requests to {name} fail",
+      "short": "{name} answers with errors",
+      "line": "Visitors get an error page.",
+      "to": "answers errors"
+    },
+    "r_nginx_upstream_down": {
+      "title": "{name} has nothing to send requests to",
+      "line": "No server behind it answers.",
+      "to": "nothing answers"
+    },
+    "r_nginx_latency_vs_usual": {
+      "title": "{name} answers slower than usual",
+      "line": "It takes {value} times as long as usual.",
+      "to": "slower"
+    },
+    "r_nginx_connections_dropped": {
+      "title": "{name} turns visitors away",
+      "line": "It has reached the most connections it may hold.",
+      "to": "drops connections"
+    },
+    "r_nginx_reload_failed": {
+      "title": "{name} can't use its new configuration",
+      "line": "It still runs with the old one. At its next restart it may not start.",
+      "to": "runs the old one"
+    },
+    "r_nginx_certificate_expiring": {
+      "title": "A certificate of {name} ends in {left}",
+      "short": "{name}'s certificate ends in {left}",
+      "line": "After that, browsers warn every visitor.",
+      "to": "ends in {left}"
+    },
+    "r_nginx_ratelimit_high": {
+      "title": "{name} turns away more requests than usual",
+      "line": "They come faster than its rate limit allows.",
+      "to": "turns some away"
+    },
+    "r_traefik_5xx_high": {
+      "title": "{value} of the requests to {name} fail",
+      "short": "{name} answers with errors",
+      "line": "Visitors get an error page.",
+      "to": "answers errors"
+    },
+    "r_traefik_latency_high": {
+      "title": "{name} answers slowly",
+      "line": "Most requests are done in {value}.",
+      "to": "slow"
+    },
+    "r_traefik_no_server_up": {
+      "title": "{name} has nothing to send requests to",
+      "line": "A service behind it has no running server, so visitors get “503”.",
+      "to": "answers 503"
+    },
+    "r_traefik_certificate_expiring": {
+      "title": "A certificate of {name} ends in {left}",
+      "short": "{name}'s certificate ends in {left}",
+      "line": "After that, browsers warn every visitor.",
+      "to": "ends in {left}"
+    },
+    "r_traefik_config_reload_failed": {
+      "title": "{name} can't use its new configuration",
+      "line": "It still runs with the old one.",
+      "to": "runs the old one"
+    },
+    "r_kafka_offline_partitions": {
+      "title": "A part of {name} is offline",
+      "line": "What is stored there can't be read or written.",
+      "to": "partly offline"
+    },
+    "r_kafka_under_replicated": {
+      "title": "{name} is missing copies of its data",
+      "line": "It works, but another failure could lose data.",
+      "to": "missing copies"
+    },
+    "r_kafka_broker_down": {
+      "title": "A broker of {name} is down",
+      "line": "The others carry on, with less in reserve.",
+      "to": "broker down"
+    },
+    "r_kafka_group_lag_growing": {
+      "title": "A reader of {name} falls behind",
+      "line": "More messages arrive than it reads.",
+      "to": "messages wait"
+    },
+    "r_kafka_group_lost": {
+      "title": "Nobody reads for a group of {name}",
+      "line": "Its messages wait until a reader is back.",
+      "to": "messages wait"
+    },
+    "r_rabbitmq_queue_unconsumed": {
+      "title": "Nobody reads a queue of {name}",
+      "line": "Its messages wait until a reader is back.",
+      "to": "the queue grows"
+    },
+    "r_rabbitmq_alarm": {
+      "title": "{name} takes no new messages",
+      "line": "It is short of memory or disk, and blocks senders until it has room.",
+      "to": "blocks senders"
+    },
+    "r_rabbitmq_unacked_high": {
+      "title": "Readers of {name} are slow to finish",
+      "line": "{value} messages are handed out and not done yet.",
+      "to": "messages wait"
+    },
+    "r_rabbitmq_node_down": {
+      "title": "A node of {name} is down",
+      "line": "The others carry on, with less in reserve.",
+      "to": "node down"
+    },
+    "r_rabbitmq_dead_letters": {
+      "title": "{name} puts messages aside",
+      "line": "They could not be handled, so they went to the dead-letter queue.",
+      "to": "messages fail"
+    },
+    "r_rabbitmq_watermark_soon": {
+      "title": "{name} is out of memory in {value}",
+      "line": "A queue grows. When memory is full, senders are blocked.",
+      "to": "memory fills up"
+    },
+    "r_phpfpm_max_children_reached": {
+      "title": "{name} ran out of workers",
+      "line": "Every worker was busy, so requests had to wait.",
+      "to": "requests wait"
+    },
+    "r_phpfpm_listen_queue": {
+      "title": "Requests to {name} wait for a free worker",
+      "line": "{value} are waiting.",
+      "to": "requests wait"
+    },
+    "r_phpfpm_busy": {
+      "title": "{name} is almost out of workers",
+      "line": "{value} are busy.",
+      "to": "{value} busy"
+    },
+    "appLook": {
+      "title": "{name} needs a look",
+      "line": "{reason}",
+      "to": "needs a look"
+    },
+    "own": {
+      "title": "{title}",
+      "line": "{why}"
+    }
+  },
+  "fix": {
+    "memory": {
+      "title": "Give it more memory",
+      "why": "If it fills {mem} as well, it leaks, and that needs a change in its code."
+    },
+    "memoryUnset": {
+      "title": "Give it more memory",
+      "why": "If it fills that as well, it leaks, and that needs a change in its code."
+    },
+    "memoryHost": {
+      "title": "See what uses the memory on {host}",
+      "why": "The first lines are the largest. Give one of them a limit, or {host} more memory."
+    },
+    "memoryNodes": {
+      "title": "See what uses the memory",
+      "why": "The first lines are the largest. Give one of them a limit, or the node more memory."
+    },
+    "logs": {
+      "title": "Read what it wrote before it stopped",
+      "why": "Its exit code alone doesn't say why. Its last lines usually do."
+    },
+    "rollback": {
+      "title": "Go back to the version before",
+      "why": "It gives you time to look at the new one."
+    },
+    "rollbackImage": {
+      "title": "Go back to the image before",
+      "why": "Start it again from the image it ran before the change. It gives you time to look at the new one."
+    },
+    "callee": {
+      "title": "Look at {target} first",
+      "why": "Once {target} works again, {name} does too."
+    },
+    "describe": {
+      "title": "See what stops it from starting",
+      "why": "The last lines say it in full, under “Events”."
+    },
+    "image": {
+      "title": "Check the image's name and tag",
+      "why": "Try it by hand. The answer says whether the name, the tag or the access is wrong."
+    },
+    "uncordon": {
+      "title": "Let {node} take new work again",
+      "why": "Do this when the work on {node} is finished. Someone closed it on purpose."
+    },
+    "node": {
+      "title": "See what {node} says about itself",
+      "why": "Its conditions and last events say what is wrong with it."
+    },
+    "cpu": {
+      "title": "Give it more CPU",
+      "why": "Twice as much is a first step. Then see whether it still has to wait."
+    },
+    "scaleUp": {
+      "title": "Start {target} again",
+      "why": "It was scaled to 0. This brings back what ran before."
+    },
+    "start": {
+      "title": "Start {target} again",
+      "why": "Nothing answers until it runs."
+    },
+    "disk": {
+      "title": "See what fills the disk",
+      "why": "The last lines are the largest. Logs, old images and backups are the usual ones."
+    },
+    "volume": {
+      "title": "Make the volume bigger, or remove old data",
+      "why": "This shows its size and what uses it."
+    },
+    "cpuHost": {
+      "title": "See what uses the CPU on {host}",
+      "why": "The first lines are the busiest."
+    },
+    "cpuNodes": {
+      "title": "See what uses the CPU",
+      "why": "The first lines are the busiest."
+    },
+    "health": {
+      "title": "Read what its health check says",
+      "why": "The last results say what the check expected and what it got."
+    },
+    "agent": {
+      "title": "See whether WatchLog's agent runs",
+      "why": "If it runs, check that the server can reach WatchLog over the network."
+    },
+    "curl": {
+      "title": "Try it yourself",
+      "why": "If it answers you, the trouble is on the way there. If not, it is on the server."
+    },
+    "jobLogs": {
+      "title": "Read what it wrote before it stopped",
+      "why": "Exit code {exitCode} alone doesn't say why. Its last lines usually do."
+    },
+    "certbotTry": {
+      "title": "Try the renewal without changing anything",
+      "why": "It goes through every step and shows where it stops."
+    },
+    "cronTab": {
+      "title": "Check that its line is still there",
+      "why": "A job that never starts was usually removed, renamed or turned off."
+    },
+    "timer": {
+      "title": "Check that its timer is still on",
+      "why": "It shows when it last ran and when it runs next."
+    },
+    "cronJob": {
+      "title": "Check that it is still switched on",
+      "why": "“SUSPEND: True” means that someone turned it off."
+    },
+    "cronFailed": {
+      "title": "See how its last runs ended",
+      "why": "Under “Events” you see each run and the pod it ran in."
+    },
+    "jobSlow": {
+      "title": "See what it is doing",
+      "why": "Its last lines show how far it got."
+    },
+    "renew": {
+      "title": "Renew it now",
+      "why": "{job} should do this by itself, so look at why it didn’t."
+    },
+    "renewAny": {
+      "title": "Renew it now",
+      "why": "WatchLog has not seen anything on {host} that renews it."
+    },
+    "certNames": {
+      "title": "Get a certificate that also covers {asked}",
+      "why": "Until then, send visitors to a name it does cover."
+    },
+    "certChain": {
+      "title": "Send the whole chain",
+      "why": "Point the server at the “full chain” file you got with the certificate."
+    },
+    "index": {
+      "title": "Add an index to {ns}",
+      "why": "Without one, every search reads the whole collection."
+    },
+    "ttl": {
+      "title": "Let its keys expire",
+      "why": "Give new keys a lifetime when they are written, or give Redis more memory."
+    },
+    "pgWho": {
+      "title": "See who holds the connections",
+      "why": "The first lines hold the most. A pool that never gives them back is the usual cause."
+    },
+    "pgLocks": {
+      "title": "See who holds the lock",
+      "why": "The first column is who waits, the second is who blocks it."
+    },
+    "pgLong": {
+      "title": "See what runs the longest",
+      "why": "The first line is the oldest. Stop it only when you know what it does."
+    },
+    "pgSlots": {
+      "title": "See which copy no longer reads",
+      "why": "A slot that is not active and that nobody needs can be dropped."
+    },
+    "pgAge": {
+      "title": "See which database is behind",
+      "why": "The first line is the oldest. Vacuum that one."
+    },
+    "mysqlWho": {
+      "title": "See what runs right now",
+      "why": "The “Time” column shows how long, in seconds."
+    },
+    "mysqlLogs": {
+      "title": "See how much its change logs take",
+      "why": "Shorten how long they are kept, or remove old ones once every copy has read them."
+    },
+    "mongoStatus": {
+      "title": "See the state of each member",
+      "why": "Look for the ones that are not PRIMARY or SECONDARY."
+    },
+    "redisSave": {
+      "title": "See why the last save failed",
+      "why": "A full disk or too little memory is the usual cause."
+    },
+    "redisReplica": {
+      "title": "See the state of its copies",
+      "why": "Then check that the copy runs and can reach it."
+    },
+    "nginxTest": {
+      "title": "Test the configuration",
+      "why": "It names the file and the line that is wrong."
+    },
+    "rabbitAlarm": {
+      "title": "See which limit it has reached",
+      "why": "Free memory or disk there, and it takes messages again."
+    },
+    "rabbitStatus": {
+      "title": "See which node is missing",
+      "why": "Then start that node again."
+    },
+    "rabbitReaders": {
+      "title": "See who still reads",
+      "why": "Then start the program that should read the queue."
+    },
+    "workers": {
+      "title": "Let it run more workers",
+      "why": "Raise pm.max_children in its pool if the server has memory to spare."
+    },
+    "solved": {
+      "title": "Nothing to do now",
+      "why": "It is over. If it comes back, it shows up here again, with its cause."
+    },
+    "solvedOften": {
+      "title": "It is over, but it comes back",
+      "why": "It has happened {n} [[time/times]] in {days} [[day/days]]. Fix the cause, or it will again."
+    }
+  },
+  "lead": {
+    "self": {
+      "oom_limit": {
+        "name": "Memory",
+        "words": "probably too little"
+      },
+      "server_oom": {
+        "name": "Memory",
+        "words": "probably too little"
+      },
+      "crash_exit": {
+        "name": "Its own error",
+        "words": "it stops by itself"
+      },
+      "bad_change": {
+        "name": "Its last change",
+        "words": "shortly before"
+      },
+      "image_pull": {
+        "name": "Its image",
+        "words": "can't be downloaded"
+      },
+      "unschedulable": {
+        "name": "The nodes",
+        "words": "none takes it"
+      },
+      "job_failed": {
+        "name": "Its last run",
+        "words": "failed"
+      },
+      "cpu_throttled": {
+        "name": "CPU limit",
+        "words": "probably too low"
+      },
+      "connection_refused": {
+        "name": "Its connections",
+        "words": "not accepted"
+      },
+      "dns_nxdomain": {
+        "name": "A name it looks up",
+        "words": "doesn't exist"
+      },
+      "certificate_bad": {
+        "name": "A certificate",
+        "words": "not valid"
+      },
+      "node_or_host": {
+        "name": "The server under it",
+        "words": "not well"
+      },
+      "dependency_down": {
+        "name": "What it calls",
+        "words": "down"
+      },
+      "application_finding": {
+        "name": "What it uses",
+        "words": "needs a look"
+      },
+      "other": {
+        "name": "A lead",
+        "words": "not confirmed"
+      }
+    },
+    "other": {
+      "oom_limit": "short of memory",
+      "server_oom": "short of memory",
+      "crash_exit": "keeps crashing",
+      "bad_change": "changed shortly before",
+      "image_pull": "can't get its image",
+      "unschedulable": "can't start",
+      "job_failed": "its run failed",
+      "cpu_throttled": "held back by its CPU limit",
+      "connection_refused": "accepts nothing",
+      "dns_nxdomain": "looks for a name that doesn't exist",
+      "certificate_bad": "its certificate",
+      "node_or_host": "under it, not well",
+      "dependency_down": "down",
+      "application_finding": "needs a look",
+      "network_port_down": "a port went down",
+      "network_device_rebooted": "restarted",
+      "network_uplink_errors": "loses packets",
+      "other": "worth a look"
+    }
+  },
+  "pressure": {
+    "DiskPressure": "low on disk space",
+    "MemoryPressure": "low on memory",
+    "PIDPressure": "running too many processes",
+    "other": "under pressure"
+  },
+  "header": {
+    "open": "{n} open.",
+    "knows": "WatchLog knows why for {n}.",
+    "nothing": "Nothing open.",
+    "questions": "One question for you. | {n} questions for you.",
+    "start": {
+      "hour": "Start with the one that broke in the last hour. | Start with the {n} that broke in the last hour.",
+      "today": "Start with the one that broke today. | Start with the {n} that broke today.",
+      "slower": "Start with the one that works, but slower. | Start with the {n} that work, but slower.",
+      "soon": "Start with the one that runs out soon. | Start with the {n} that run out soon.",
+      "days": "Start with the one that has been broken for days. | Start with the {n} that have been broken for days.",
+      "question": "One question for you. | {n} questions for you."
+    }
+  },
+  "groups": {
+    "hour": "Broke in the last hour",
+    "today": "Broke today",
+    "slower": "Works, but slower",
+    "soon": "Runs out soon",
+    "days": "Broken for days",
+    "question": "Is this right?",
+    "solved": "Solved, last {days} [[day/days]]"
+  },
+  "kind": {
+    "application": "Application",
+    "workload": "Workload",
+    "container": "Container",
+    "service": "Service",
+    "process": "Process group",
+    "server": "Server",
+    "node": "Node",
+    "volume": "Volume",
+    "job": "Scheduled job",
+    "certificate": "Certificate",
+    "monitor": "Uptime monitor",
+    "destination": "Internet address",
+    "device": "Network device",
+    "cluster": "Cluster or fleet",
+    "composeService": "Compose service"
+  },
+  "when": {
+    "now": "Now",
+    "nowFor": "Now, for {d}",
+    "since": "Since {date}",
+    "killed": "Killed {d} ago",
+    "failed": "Failed {d} ago",
+    "justNow": "Just now",
+    "in": "In {d}",
+    "today": "Ends today",
+    "solvedAt": "Solved at {time}, after {d}",
+    "solvedOn": "Solved on {date}, after {d}",
+    "solvedAtPlain": "Solved at {time}",
+    "solvedOnPlain": "Solved on {date}",
+    "newSince": "Is this right? New since {date}"
+  },
+  "sub": {
+    "since": "Since {date}",
+    "times": "{n} [[time/times]]",
+    "solved": "Solved {when}",
+    "expires": "Expires {date}",
+    "expired": "Expired {date}",
+    "exit": "exit code {code}"
+  },
+  "ago": "{d} ago",
+  "span": {
+    "s": "{n} [[second/seconds]]",
+    "min": "{n} [[minute/minutes]]",
+    "h": "{n} [[hour/hours]]",
+    "d": "{n} [[day/days]]"
+  },
+  "card": {
+    "merged": "{n} alerts, one cause",
+    "back": "All problems",
+    "lead": "A lead to check, not confirmed.",
+    "none": "No clear cause.",
+    "noneChecks": "1 check, and it doesn’t explain it. | {n} checks, none explains it.",
+    "checks": "See what was checked",
+    "hideChecks": "Hide what was checked",
+    "therefore": "leads to",
+    "changed": "changed",
+    "lastError": "Its last error: {line}",
+    "fixTitle": "What to do",
+    "copy": "Copy the command",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy",
+    "ask": "Ask your AI",
+    "snooze": "Snooze",
+    "snoozed": "Snoozed. It is still tracked, and no messages are sent.",
+    "snoozeFailed": "Couldn't snooze it. Try again.",
+    "openAlert": "Open the alert",
+    "open": {
+      "alert": "Everything about this alert",
+      "application": "Open {name}",
+      "workload": "Open {name}",
+      "container": "Open {name}",
+      "service": "Open {name}",
+      "process": "Open {name}",
+      "server": "Open {name}",
+      "node": "Open {name}",
+      "volume": "Open {name}",
+      "job": "Open the job's page",
+      "certificate": "Open the certificates",
+      "monitor": "Open the monitor's page",
+      "destination": "Open it in Egress",
+      "device": "Open {name}",
+      "cluster": "Open {name}"
+    },
+    "command": "The command"
+  },
+  "chart": {
+    "names": {
+      "runs": "Its last {n} [[run/runs]]",
+      "validity": "Its {n} [[day/days]]",
+      "running": "When it ran",
+      "up": "When it answered",
+      "ready": "When it was ready",
+      "healthy": "When it was healthy",
+      "reporting": "When it sent data",
+      "reachable": "When it could be reached",
+      "node_ready": "When it was ready",
+      "pressure": "When it had room"
+    },
+    "on": {
+      "running": "running",
+      "up": "up",
+      "ready": "ready",
+      "healthy": "healthy",
+      "reporting": "sending",
+      "reachable": "reached",
+      "node_ready": "ready",
+      "pressure": "enough room"
+    },
+    "off": {
+      "running": "stopped",
+      "up": "down",
+      "ready": "not ready",
+      "healthy": "not healthy",
+      "reporting": "silent",
+      "reachable": "not reached",
+      "node_ready": "not ready",
+      "pressure": "too little"
+    },
+    "noData": "no data",
+    "now": "now",
+    "at": "at {time}",
+    "above": "Alert above {v}",
+    "below": "Alert below {v}",
+    "worked": "worked",
+    "failed": "failed",
+    "missed": "didn't run",
+    "running": "running now",
+    "failedRow": "{n} failed in a row",
+    "allFailed": "All of them failed",
+    "missedRow": "{n} missed",
+    "lastFailed": "the last one failed",
+    "lastWorked": "the last one worked",
+    "left": "{n} [[day/days]] left",
+    "leftHours": "less than a day left",
+    "expired": "expired",
+    "used": "used",
+    "leftLegend": "left",
+    "issued": "Issued {date}",
+    "expires": "Expires {date}",
+    "expiredOn": "Expired {date}",
+    "label": "{name}: {value}",
+    "summaryLine": "{name}, from {from} to {to}. Highest {max}, now {now}.",
+    "summaryStrip": "{name}, from {from} to {to}. Now {now}, stopped {n} [[time/times]].",
+    "marks": {
+      "killed": "Killed",
+      "restarted": "Restarted",
+      "release": "New version"
+    },
+    "lastRun": "Last run, {when}"
+  },
+  "again": {
+    "title": "Has this happened before?",
+    "times": "{n} [[time/times]]",
+    "inDays": "in the last {days} [[day/days]]",
+    "first": "First time in the last {days} [[day/days]]",
+    "last": "last began {when}",
+    "lastTime": "last time {when}",
+    "label": "Happened on {n} of the last {days} [[day/days]]",
+    "locked": "Pro shows how often it came back, and when.",
+    "upgrade": "See Pro"
+  },
+  "solved": {
+    "show": "Show {n}",
+    "hide": "Hide them",
+    "locked": "Pro lists what was solved, and what keeps coming back."
+  },
+  "question": {
+    "title": "{name} talks to {list} directly",
+    "titleNew": "{name} started talking to {list}",
+    "titleMany": "{name} talks to {n} addresses directly",
+    "titleNewMany": "{name} started talking to {n} new addresses",
+    "titleLarge": "{name} sends a lot of data to {list}",
+    "short": "{name} talks to {list}",
+    "shortMany": "{name} talks to {n} addresses",
+    "rate": "About {n} [[time/times]] a minute.",
+    "raw": "It uses the address itself, not a name. Many programs do this on purpose. If you didn’t set it up, it’s worth a look.",
+    "new": "It never did before. After a release that is often fine. If you didn’t expect it, it’s worth a look.",
+    "large": "It sent {size} there, and it is a new address. A backup would do that. If you didn’t set it up, it’s worth a look.",
+    "port": "port {port}",
+    "network": "{network}, port {port}",
+    "talks": "talks to it",
+    "yes": "Yes, that's right",
+    "no": "No, show me more",
+    "answered": "Got it. You won't be asked about this again. | Got it. You won't be asked about these {n} again.",
+    "still": "WatchLog still tells you if {name} starts talking to anyone else.",
+    "undo": "Undo",
+    "failed": "Couldn't save your answer. Try again.",
+    "onlyManagers": "Someone who may change settings can answer this.",
+    "members": "{n} sources"
+  },
+  "quiet": {
+    "title": "Nothing is broken right now",
+    "lead": "Every server, service, job and certificate was checked a moment ago."
+  },
+  "error": "Couldn't load the problems.",
+  "listLabel": "Open problems",
+  "cardLabel": "The picked problem",
+  "and": "{a} and {b}",
+  "andMore": "{a}, {b} and {n} more",
+  "metric": {
+    "postgres_blocked_longest": "Longest wait for a lock",
+    "mysql_blocked_longest": "Longest wait for a lock",
+    "node_cpu_utilization": "CPU in use",
+    "host_cpu_utilization": "CPU in use",
+    "node_memory_utilization": "Memory in use",
+    "host_memory_utilization": "Memory in use",
+    "node_filesystem_utilization": "Disk in use",
+    "host_filesystem_utilization": "Disk in use",
+    "pvc_utilization": "Volume in use",
+    "workload_container_cpu_throttled_share": "Time it has to wait for CPU",
+    "container_cpu_throttled_share": "Time it has to wait for CPU",
+    "unit_cpu_throttled_share": "Time it has to wait for CPU",
+    "unit_memory_utilization": "Memory of its limit",
+    "unit_memory_max_utilization": "Memory of its limit",
+    "workload_memory_working_set": "Memory it uses",
+    "container_memory_working_set": "Memory it uses",
+    "unit_memory_working_set": "Memory it uses",
+    "pod_memory_working_set": "Memory it uses",
+    "flow_failed_ratio": "Connections that fail",
+    "service_connect_time": "Time to connect",
+    "redis_memory_ratio": "Memory it uses of what it may",
+    "redis_evicted_rate": "Keys thrown away every second",
+    "redis_evicted_new": "Keys thrown away every second",
+    "redis_replica_down": "Copies that are gone",
+    "redis_save_failed": "Saves that failed",
+    "redis_blocked_clients": "Clients that wait",
+    "redis_main_thread_busy": "How busy it is",
+    "redis_stream_orphaned": "Streams nobody reads",
+    "redis_client_buffer_ratio": "The fullest waiting list of a client",
+    "postgres_connections_ratio": "Connections in use",
+    "postgres_query_longest": "Longest running query",
+    "postgres_replication_lag": "How far the copy is behind",
+    "postgres_xid_age": "Transactions since the last cleanup",
+    "postgres_deadlocks_rate": "Deadlocks every second",
+    "postgres_xact_oldest": "Oldest open transaction",
+    "postgres_statement_slower": "Times as slow as usual",
+    "postgres_slot_fill_eta": "Time until the disk is full",
+    "postgres_sequence_used": "Numbers used up",
+    "mysql_connections_ratio": "Connections in use",
+    "mysql_query_longest": "Longest running query",
+    "mysql_replication_stopped": "Copies that stopped",
+    "mysql_replication_lag": "How far the copy is behind",
+    "mysql_deadlocks_rate": "Deadlocks every second",
+    "mysql_xact_oldest": "Oldest open transaction",
+    "mysql_statement_slower": "Times as slow as usual",
+    "mysql_binlog_fill_eta": "Time until the disk is full",
+    "mongodb_primary_missing": "Without a primary",
+    "mongodb_replication_lag": "How far the copy is behind",
+    "mongodb_members_down": "Members that are down",
+    "mongodb_slow_ops_rate": "Slow operations a minute",
+    "mongodb_oplog_window": "How far back its changes go",
+    "mongodb_members_unhealthy": "Members that are down or behind",
+    "mongodb_cache_app_eviction": "Time spent making room in memory",
+    "mongodb_cache_app_evicted_pages": "Pages thrown out every second",
+    "mongodb_collscan_rate": "Whole-collection reads a minute",
+    "nginx_5xx_ratio": "Requests that fail",
+    "nginx_upstream_down": "Backends with nobody to answer",
+    "nginx_latency_vs_usual": "Time to answer, against usual",
+    "nginx_connections_dropped": "Connections dropped",
+    "nginx_reload_failed": "Reloads that failed",
+    "nginx_ratelimit_vs_usual": "Requests refused, against usual",
+    "rabbitmq_queue_unconsumed": "Messages waiting",
+    "rabbitmq_alarms": "Limits it has reached",
+    "rabbitmq_messages_unacked": "Messages handed out, not done yet",
+    "rabbitmq_dead_lettered_rate": "Messages given up every second",
+    "rabbitmq_queue_watermark_eta": "Time until memory is full",
+    "traefik_5xx_ratio": "Requests that fail",
+    "traefik_latency_p95": "Time to answer",
+    "traefik_services_down": "Services with nobody to answer",
+    "traefik_config_reload_failed": "Reloads that failed",
+    "kafka_partitions_offline": "Partitions that are offline",
+    "kafka_partitions_under_replicated": "Partitions with a copy missing",
+    "kafka_group_lag_growth": "Messages it falls behind a minute",
+    "kafka_group_lost": "Groups that lost their readers",
+    "php-fpm_max_children_reached_increase": "Times it ran out of workers",
+    "php-fpm_listen_queue": "Requests waiting",
+    "php-fpm_processes_busy_ratio": "Workers that are busy",
+    "service_reachable_ratio": "Members that answer",
+    "other": "The number behind it",
+    "uptime": "Time to answer"
+  }
+}

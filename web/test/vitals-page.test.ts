@@ -19,6 +19,7 @@ import VitalsPage from '@/views/VitalsPage.vue';
 import { mockFetch, USER, type Routes } from './fetch-mock';
 import { createPlugins } from './helpers';
 import kubeDep from './fixtures/causes/kube-dependency-down.json';
+import { problemItem } from './problem-fixture';
 
 const dep = kubeDep as unknown as Causes;
 const CONFIG: CloudConfig = {
@@ -74,7 +75,7 @@ function healthyOrg(): AllClusters {
 }
 const FIRST = DATA.problems[0]!;
 /** The first problem as its cluster's GET /problems has it: a likely cause with its chain. */
-const DETAIL: OverviewProblem = {
+const DETAIL: OverviewProblem = problemItem({
   id: FIRST.places[0]!.problemId,
   source: 'alert',
   severity: 'critical',
@@ -98,7 +99,7 @@ const DETAIL: OverviewProblem = {
   causeHeadline: dep.headline,
   causeAbout: dep.subject,
   causeChecked: 7,
-};
+});
 
 const all = `GET /api/v1${allClustersPath(86_400, 'all')}`;
 const problemsOf = (id: string) => `GET /api/v1/problems?cluster=${id}`;

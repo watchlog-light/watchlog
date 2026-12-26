@@ -18,7 +18,8 @@ export const useProblemsStore = defineStore('problems', () => {
   let countAt = 0;
 
   function setCount(scope: string, res: Pick<ClusterProblems, 'problems'>) {
-    count.value = res.problems.items.length;
+    // Rows, not items: an alert and its object, or two alerts of one cause, are one (ADR-334).
+    count.value = res.problems.rows;
     countFor.value = scope;
     countAt = Date.now();
   }
@@ -33,7 +34,7 @@ export const useProblemsStore = defineStore('problems', () => {
         : `/problems?cluster=${encodeURIComponent(scope)}&causes=0`,
     );
     setCount(scope, res);
-    return res.problems.items.length;
+    return res.problems.rows;
   }
 
   /** The list with each problem's cause, for the Problems page. */

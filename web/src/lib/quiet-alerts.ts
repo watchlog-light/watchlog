@@ -149,3 +149,24 @@ export function dayMonth(iso: string): string {
     ? iso
     : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
+
+/** A member's identity in the expectations' own words (the Egress page's source). */
+export function expectationSource(m: Record<string, string>): Record<string, string> {
+  const s: Record<string, string> = {};
+  if (m.namespace) s.namespace = m.namespace;
+  if (m.node) s.host = m.node;
+  if (m.workload) {
+    s.workload = m.workload;
+    if (m.workload_kind) s.workloadKind = m.workload_kind;
+  } else if (m.group) {
+    s.workload = m.group;
+    s.workloadKind = 'ProcessGroup';
+  } else if (m.unit) {
+    s.workload = m.unit;
+    s.workloadKind = 'Service';
+  }
+  if (m.compose_project) s.composeProject = m.compose_project;
+  if (m.compose_service) s.composeService = m.compose_service;
+  if (m.container) s.container = m.container;
+  return s;
+}

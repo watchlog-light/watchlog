@@ -16,6 +16,7 @@ import ProblemsPage from '@/views/ProblemsPage.vue';
 import UptimePage from '@/views/UptimePage.vue';
 import { mockFetch, USER, type Routes } from './fetch-mock';
 import { createPlugins } from './helpers';
+import { problemItem } from './problem-fixture';
 
 const cluster = (id: string, name: string, kind: Cluster['kind']): Cluster => ({
   id,
@@ -33,19 +34,20 @@ const cluster = (id: string, name: string, kind: Cluster['kind']): Cluster => ({
 const PROD = cluster('01a191fb-b18c-75a0-be51-47fcaa9eadde', 'prod', 'kubernetes');
 const FLEET = cluster('01a18f2a-22a8-7457-94af-5a66bca41e97', 'web-fleet', 'server');
 
-const problem = (over: Partial<OverviewProblem>): OverviewProblem => ({
-  id: 'p',
-  source: 'alert',
-  severity: 'critical',
-  type: 'other',
-  title: 'a problem',
-  why: null,
-  since: '2026-12-11T09:00:00Z',
-  alertId: '01a1c74f-028f-74f2-8692-f1b4c3e65d7e',
-  object: null,
-  related: 0,
-  ...over,
-});
+const problem = (over: Partial<OverviewProblem>): OverviewProblem =>
+  problemItem({
+    id: 'p',
+    source: 'alert',
+    severity: 'critical',
+    type: 'other',
+    title: 'a problem',
+    why: null,
+    since: '2026-12-11T09:00:00Z',
+    alertId: '01a1c74f-028f-74f2-8692-f1b4c3e65d7e',
+    object: null,
+    related: 0,
+    ...over,
+  });
 
 const monitor = (id: string, name: string, over: Partial<Monitor> = {}): Monitor => ({
   id,
@@ -135,7 +137,7 @@ afterEach(() => {
 });
 
 describe('Problems in Everything', () => {
-  it("lists every cluster's and monitor's, each row naming its cluster and opening in it", async () => {
+  it("lists every cluster's and monitor's, each row naming its cluster", async () => {
     const { plugins, calls } = await open('/problems?scope=all', true, {
       'GET /api/v1/problems/all': {
         status: 200,
@@ -180,12 +182,8 @@ describe('Problems in Everything', () => {
     expect(text).toContain('nginx.service failed');
     expect(text).toContain('landing is down');
     expect(text).toContain('web-fleet');
-    // A row with nothing to say but its cluster starts with the name, not a separator.
-    const metas = wrapper.findAll('[data-testid="problem-meta"]').map((m) => words(m.text()));
-    expect(metas).toContain('prod');
-    expect(metas.every((m) => !m.startsWith('·'))).toBe(true);
-    // No cause history: that is one cluster's.
-    expect(calls.some((c) => c.path.includes('/causes/history'))).toBe(false);
+    const subs = wrapper.findAll('[data-testid="problem-row-sub"]').map((m) => words(m.text()));
+    expect(subs.map((m) => m.split(' · ').at(-1)).sort()).toEqual(['Uptime', 'prod', 'web-fleet']);
   });
 
   it('opens a row in its own cluster; a monitor in Uptime', () => {
