@@ -266,6 +266,37 @@ describe('on a Server fleet', () => {
       ['alert', slow],
     ]);
   });
+
+  it("reads when an application's finding began, never from words for the reader", async () => {
+    const o = await createOrgCluster(db, 'server', 'fleet');
+    const at = Math.floor(Date.now() / 1000) - 180;
+    const iso = new Date(at * 1000).toISOString();
+    const app = (code: string, facts: object, reason?: object): ApplicationFinding =>
+      ({
+        id: newId(),
+        type: 'kafka',
+        name: 'kafka',
+        product: null,
+        cluster: { id: o.clusterId },
+        health: 'critical',
+        reason: reason ?? { code: 'connected', facts: {} },
+        finding: reason ? null : { code, facts },
+      }) as ApplicationFinding;
+    // Kafka's and RabbitMQ's pages write `since` for the reader, with the time in `sinceAt`.
+    const p = await listOf(o, 'server', [
+      app('group_no_members', { group: 'audit', since: '3 min ago', sinceAt: at }),
+      app('queue_no_consumers', { queue: 'mail', since: '3 min ago' }),
+      app('', {}, { code: 'collector_stopped', facts: { since: iso } }),
+      app('no_time', { since: null, sinceAt: null }),
+    ]);
+    const since = Object.fromEntries(p.items.map((i) => [i.facts.finding, i.since]));
+    expect(since).toEqual({
+      group_no_members: iso,
+      queue_no_consumers: null,
+      collector_stopped: iso,
+      no_time: null,
+    });
+  });
 });
 
 describe('on a Kubernetes cluster', () => {

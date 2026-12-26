@@ -88,6 +88,16 @@ export const noMuting = (): Muting => ({ silences: [], ruleIds: new Map() });
 /** The runs a failing job's streak and exit code are read from. */
 const RUNS = 50;
 
+/**
+ * When an application's finding began: `sinceAt` (unix seconds) where its page knows it, or a
+ * `since` that is a time. On some pages `since` is words for the reader ("3 min ago").
+ */
+function findingSince(facts: Record<string, unknown>): string | null {
+  if (typeof facts.sinceAt === 'number') return new Date(facts.sinceAt * 1000).toISOString();
+  const { since } = facts;
+  return typeof since === 'string' && /^\d{4}-\d\d-\d\dT/.test(since) ? since : null;
+}
+
 /** The findings of these clusters, in a few queries for all of them. */
 export async function loadFindings(
   db: Database,
@@ -430,7 +440,7 @@ export function findingProblems(input: {
       type: 'other',
       title: `${a.name} needs a look`,
       why: null,
-      since: typeof why.facts.since === 'string' ? why.facts.since : null,
+      since: findingSince(why.facts),
       alertId: null,
       object: { kind: 'Application', namespace: null, name: a.name },
       related: 0,
