@@ -39323,6 +39323,33 @@
                                         }
                                       }
                                     }
+                                  },
+                                  "lostClients": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["kind", "host", "name"],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["service"]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": ["process"]
+                                            }
+                                          ]
+                                        },
+                                        "host": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
                                   }
                                 }
                               },
@@ -40120,6 +40147,33 @@
                                         ]
                                       },
                                       "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "lostClients": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["kind", "host", "name"],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["service"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["process"]
+                                          }
+                                        ]
+                                      },
+                                      "host": {
                                         "type": "string"
                                       },
                                       "name": {
@@ -42260,6 +42314,33 @@
                                       }
                                     }
                                   }
+                                },
+                                "lostClients": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["kind", "host", "name"],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": ["service"]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["process"]
+                                          }
+                                        ]
+                                      },
+                                      "host": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             },
@@ -42436,6 +42517,33 @@
                                   ]
                                 },
                                 "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "lostClients": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "host", "name"],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": ["service"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["process"]
+                                    }
+                                  ]
+                                },
+                                "host": {
                                   "type": "string"
                                 },
                                 "name": {

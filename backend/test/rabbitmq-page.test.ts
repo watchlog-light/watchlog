@@ -1164,6 +1164,62 @@ describe('the RabbitMQ page', () => {
     expect(hero.numbers[3]!.value).toBe(2);
   });
 
+  // ADR-336: what left the broker, for the Problems page to put the queue in its row.
+  it('passes on the systemd services and process groups that left the broker', async () => {
+    const c = await cluster('lost-clients', 'server');
+    const workload = 'rabbitmq-server.service';
+    const id = (
+      await api('POST', '/applications', {
+        clusterId: c.id,
+        type: 'rabbitmq',
+        target: { kind: 'native', host: 'mq-01', source: 'service', workload, port: 5672 },
+      })
+    ).json().application.id as string;
+    await status(c.token, 'mq-01', [
+      { id, state: 'ok', service_version: '4.1.8', members: [{ name: 'mq-01', up: true }] },
+    ]);
+    await rabbitSeries(c.id, id, 'mq-01');
+    const flow = (name: string, kind: string, src: string, connected: (i: number) => boolean) => {
+      const labels = {
+        host: 'mq-01',
+        workload_kind: kind,
+        workload: src,
+        dst_kind: 'workload',
+        dst_workload_kind: 'Service',
+        dst_workload: workload,
+        dst_port: '5672',
+      };
+      let bytes = 0;
+      return write(c.id, name, labels, (i) =>
+        name.endsWith('bytes_total') ? (bytes += connected(i) ? 1500 : 0) : 1,
+      );
+    };
+    const sources: [string, string, (i: number) => boolean][] = [
+      ['Service', 'worker.service', (i) => i < 60],
+      ['ProcessGroup', 'mailer', (i) => i < 60],
+      ['Service', 'api.service', () => true],
+      ['Service', workload, (i) => i < 60],
+    ];
+    for (const [kind, src, connected] of sources) {
+      await flow('watchlog_flow_connections_total', kind, src, connected);
+      await flow('watchlog_flow_bytes_total', kind, src, connected);
+    }
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    // Not the one still connected, nor the broker's own unit.
+    const lost = [
+      { kind: 'process', host: 'mq-01', name: 'mailer' },
+      { kind: 'service', host: 'mq-01', name: 'worker.service' },
+    ];
+    const d = (await api('GET', `/applications/${id}`)).json();
+    expect(d.reasons.find((x: { code: string }) => x.code === 'queue_no_consumers')).toMatchObject({
+      lostClients: lost,
+      facts: { consumer: null },
+    });
+    // The list the Problems page reads has them too.
+    const list = (await api('GET', `/applications?cluster=${c.id}`)).json().applications;
+    expect(list[0].finding).toMatchObject({ code: 'queue_no_consumers', lostClients: lost });
+  });
+
   for (const kind of ['kubernetes', 'server'] as const) {
     it(`a restarted consumer that is connected again is no problem anywhere (${kind})`, async () => {
       const c = await cluster(`healthy-${kind}`, kind);

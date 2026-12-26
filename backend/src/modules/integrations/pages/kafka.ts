@@ -11,7 +11,7 @@ import { drawers, kafkaOnePage } from './kafka-page.js';
 import { duration } from './mysql.js';
 import { ago, bytes, ipOwners, type Owner } from './owners.js';
 import { lostAtOf } from './queue-clients.js';
-import { endedClients, endedOf, rankEnded, type Ended } from './rabbitmq.js';
+import { endedClients, endedOf, lostClients, rankEnded, type Ended } from './rabbitmq.js';
 import { instant, one, pointsOf, range, some, SPARK_RANGE, valueOf, peaks } from './query.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
 import type { IntegrationPage, PageContext, Panel, Reason, RowMetrics, Severity } from './types.js';
@@ -602,7 +602,10 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
     ]);
     const leftAt =
       since ?? (extra(ctx).last_members ?? []).find((m) => m.group === group)?.left_at ?? null;
-    const { ended, last } = await formerMembers(ctx, group, leftAt, owners);
+    const [{ ended, last }, left] = await Promise.all([
+      formerMembers(ctx, group, leftAt, owners),
+      lostClients(ctx),
+    ]);
     const first = ended[0];
     out.push({
       severity: 'critical',
@@ -619,6 +622,7 @@ async function reasons(ctx: PageContext): Promise<Reason[]> {
         when: first?.at ? ago(first.at, ctx.now) : null,
       },
       links: ended.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
+      ...(left.length ? { lostClients: left } : {}),
     });
   }
   const ur = valueOf(under) ?? 0;

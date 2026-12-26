@@ -26,6 +26,7 @@ import {
   type FindingInput,
   type Muting,
 } from './findings.js';
+import { lostReader, type LostReader } from './readers.js';
 import { assignRows } from './rows.js';
 
 export type ProblemType = 'crashloop' | 'oom' | 'connections' | 'nodes' | 'other';
@@ -111,7 +112,7 @@ export interface Problem {
   causeSubject?: Subject | null;
   /** For the row merge only (rows.ts): the recorded cause, and what else this is the row of. */
   recorded?: CauseSummary;
-  joins?: { subject?: string; certificate?: string };
+  joins?: { subject?: string; certificate?: string; lost?: LostReader };
 }
 
 /** What a caller that words its own items gives; buildProblems adds the rest. */
@@ -411,8 +412,15 @@ export function finishProblem(
     application: (id) => ctx.findings?.services.get(id),
   });
   const finding = typeof p.facts.finding === 'string' ? p.facts.finding : null;
+  const lost = lostReader(
+    { ruleKey: key, facts: p.facts, ...(p.recorded ? { recorded: p.recorded } : {}) },
+    p.labels.service
+      ? ctx.findings?.applications.find((a) => a.id === p.labels.service)?.finding
+      : null,
+  );
   return {
     ...p,
+    ...(lost ? { joins: { ...p.joins, lost } } : {}),
     facts: problemFacts(p.facts),
     class: finding ? applicationClass(p.severity, finding) : problemClass(key, p.facts),
     kind,

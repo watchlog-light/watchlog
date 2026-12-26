@@ -7,19 +7,14 @@
 //   - they are questions about one source (its destinations are one question);
 //   - a down monitor is explained by the other one's alert or object;
 //   - they are applications one silent collector stopped reading;
-//   - an application's finding is a certificate that has a row of its own.
+//   - an application's finding is a certificate that has a row of its own;
+//   - a queue lost its readers, and the reader has a row for the same failure (readers.ts).
 // The cause comes from what the alert-worker recorded, never from the answer worked out for this
 // response: the count, polled without causes, would otherwise say another number than the page.
 import type { CauseSummary } from '../causes/likely.js';
-import type { ObjectRef } from '../causes/types.js';
 import { PROBLEM_CLASSES } from './classes.js';
 import type { Problem } from './problems.js';
-
-/** An object as a merge key: a pod by its workload, so two pods of one workload are one. */
-function objectKey(o: ObjectRef): string {
-  if (o.kind === 'pod' && o.workload) return `pod:${o.ref.split('/')[0]}/${o.workload}`;
-  return `${o.kind}:${o.ref}`;
-}
+import { objectKey, readerProblem } from './readers.js';
 
 /** The key two problems share when they have the same cause on the same subject, else null. */
 export function causeKey(c: CauseSummary | undefined): string | null {
@@ -90,10 +85,17 @@ export function assignRows(items: Problem[]): number {
     }
   };
   const late: Problem[] = [];
+  // Queues whose lost reader has a row: they go in it once it exists, and never stand for it.
+  const lost = new Map<Problem, Problem>();
   for (const p of items) {
+    const reader = readerProblem(p, items);
+    if (reader) {
+      lost.set(p, reader);
+      continue;
+    }
     const scope = `${p.clusterId ?? ''}|`;
     if (p.class === 'question') add(scope + sourceKey(p), p);
-    else if (p.joins) late.push(p);
+    else if (p.joins?.subject || p.joins?.certificate) late.push(p);
     else {
       const key =
         causeKey(p.recorded) ??
@@ -103,6 +105,7 @@ export function assignRows(items: Problem[]): number {
       add(key && scope + key, p);
     }
   }
+  for (const [queue, reader] of lost) rows.find((r) => r.includes(reader))!.push(queue);
   for (const p of late) {
     const { subject, certificate } = p.joins!;
     const row = rows.find((r) =>
@@ -120,7 +123,7 @@ export function assignRows(items: Problem[]): number {
     else rows.push([p]);
   }
   for (const r of rows) {
-    const head = [...r].sort(headFirst)[0]!;
+    const head = r.filter((p) => !lost.has(p)).sort(headFirst)[0]!;
     for (const p of r) p.row = rowId(head);
   }
   return rows.length;

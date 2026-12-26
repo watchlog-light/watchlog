@@ -13,6 +13,7 @@ import { isSilenced, silenceTarget, type ActiveSilence } from '../alerts/silence
 import { alertText } from '../alerts/text.js';
 import { CERT_WARNING_DAYS, certStatus, RENEWAL_JOB } from '../certs-jobs/service.js';
 import type { FiringAlert, Problem, RawProblem } from './problems.js';
+import type { LostFinding } from './readers.js';
 
 /** The facts of an application these rows need, from GET /applications. */
 export interface ApplicationFinding {
@@ -23,7 +24,7 @@ export interface ApplicationFinding {
   cluster: { id: string };
   health: string;
   reason: { code: string; facts: Record<string, unknown> };
-  finding?: { code: string; facts: Record<string, unknown> } | null;
+  finding?: LostFinding | null;
 }
 
 export interface CertificateFinding {

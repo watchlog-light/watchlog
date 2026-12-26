@@ -13830,6 +13830,11 @@ export interface paths {
                     id: string;
                     name: string;
                   }[];
+                  lostClients?: {
+                    kind: 'service' | 'process';
+                    host: string;
+                    name: string;
+                  }[];
                 } | null;
                 /** @description The likely cause (ADR-148): only when one cause is likely; left out when causes are only possible, none is clear, or it was not worked out in time */
                 likelyCause?: {
@@ -14030,6 +14035,11 @@ export interface paths {
                   links?: {
                     kind: 'workload' | 'container' | 'alert';
                     id: string;
+                    name: string;
+                  }[];
+                  lostClients?: {
+                    kind: 'service' | 'process';
+                    host: string;
                     name: string;
                   }[];
                 } | null;
@@ -14912,6 +14922,11 @@ export interface paths {
                     id: string;
                     name: string;
                   }[];
+                  lostClients?: {
+                    kind: 'service' | 'process';
+                    host: string;
+                    name: string;
+                  }[];
                 } | null;
                 /** @description The likely cause (ADR-148): only when one cause is likely; left out when causes are only possible, none is clear, or it was not worked out in time */
                 likelyCause?: {
@@ -14950,6 +14965,11 @@ export interface paths {
                 links?: {
                   kind: 'workload' | 'container' | 'alert';
                   id: string;
+                  name: string;
+                }[];
+                lostClients?: {
+                  kind: 'service' | 'process';
+                  host: string;
                   name: string;
                 }[];
               }[];

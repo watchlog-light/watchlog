@@ -608,6 +608,18 @@ export interface Reason {
   facts: Record<string, string | number | null>;
   /** Workloads, containers or alerts it points to (ADR-137), for v0.4's probable cause. */
   links?: { kind: 'workload' | 'container' | 'alert'; id: string; name: string }[];
+  /**
+   * A queue or a consumer group without readers, on a server fleet: the systemd services and
+   * process groups that left the broker (ADR-336). Not in `links`: nothing says how they ended.
+   */
+  lostClients?: LostClient[];
+}
+
+/** A systemd service or process group that was connected and isn't now. */
+export interface LostClient {
+  kind: 'service' | 'process';
+  host: string;
+  name: string;
 }
 
 /** One of the three numbers on the list row. */

@@ -663,6 +663,16 @@ export const ReasonSchema = Type.Object({
       }),
     ),
   ),
+  /** Systemd services and process groups that left a broker whose queue or group has no readers. */
+  lostClients: Type.Optional(
+    Type.Array(
+      Type.Object({
+        kind: Type.Union([Type.Literal('service'), Type.Literal('process')]),
+        host: Type.String(),
+        name: Type.String(),
+      }),
+    ),
+  ),
 });
 
 export const KeyMetricSchema = Type.Object({

@@ -10,7 +10,7 @@
 // the queue's page in rabbitmq-queue.ts.
 import { genericPage } from './generic.js';
 import { publisherOf } from './client-role.js';
-import { destination, ownComponents, SOURCE } from './connected.js';
+import { destination, isServiceItself, ownComponents, SOURCE } from './connected.js';
 import { ago } from './owners.js';
 import { lostAtOf } from './queue-clients.js';
 import { instant, one, some, SPARK_RANGE, valueOf } from './query.js';
@@ -18,7 +18,7 @@ import { queueName, QBY, UNACKED_HIGH, watermarkIn } from './rabbitmq-queues.js'
 import { drawers, rabbitOnePage } from './rabbitmq-page.js';
 import { aligned, clientsTab, nodesTab, overview, queueCount, queuesTab } from './rabbitmq-tabs.js';
 import type { QuerySeries } from '../../../lib/victoria.js';
-import type { IntegrationPage, PageContext, Reason, RowMetrics } from './types.js';
+import type { IntegrationPage, LostClient, PageContext, Reason, RowMetrics } from './types.js';
 
 const P = 'integrations.rabbitmq.panels';
 const DAY = 86_400;
@@ -236,6 +236,38 @@ export async function endedClients(
   return rankEnded(out, lostAt);
 }
 
+/**
+ * The systemd services and process groups on servers that were connected in the last 24 hours
+ * and aren't now, by name, at most five (ADR-336). Their flows have a host and no namespace, and
+ * WatchLog doesn't read how they ended, so they are candidates, never named in a sentence.
+ */
+export async function lostClients(ctx: PageContext): Promise<LostClient[]> {
+  if (!ctx.vm) return [];
+  const dst = await destination(ctx);
+  if (!dst) return [];
+  const port = 'port' in ctx.row.target ? ctx.row.target.port : null;
+  const sel = `${dst}${port ? `,dst_port="${port}"` : ''},workload_kind=~"Service|ProcessGroup"`;
+  const by = 'host, workload_kind, workload';
+  const at = Math.floor(ctx.now / 1000);
+  const before = `max by (${by}) (present_over_time(watchlog_flow_connections_total{${sel}}[24h]))`;
+  const now = `sum by (${by}) (rate(watchlog_flow_bytes_total{${sel}}[2m])) > 0`;
+  const gone = await ctx.vm.query(ctx.scope, `${before} unless on (${by}) (${now})`, at);
+  return gone
+    .flatMap(({ labels: l }): LostClient[] =>
+      l.host && l.workload && !isServiceItself(ctx.row.target, l)
+        ? [
+            {
+              kind: l.workload_kind === 'ProcessGroup' ? 'process' : 'service',
+              host: l.host,
+              name: l.workload,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) || a.host.localeCompare(b.host))
+    .slice(0, 5);
+}
+
 /** The termination closest to when the consumers left (or the newest). */
 function pick(
   a: { how: string; at: number | null } | null,
@@ -298,11 +330,12 @@ async function reasons(input: PageContext): Promise<Reason[]> {
     const top = [...idle].sort((a, b) => (b.points[0]?.[1] ?? 0) - (a.points[0]?.[1] ?? 0))[0]!;
     const q = `vhost="${esc(top.labels.vhost ?? '/')}",queue="${esc(top.labels.queue ?? '')}"`;
     const lostAt = await lastConsumedAt(ctx, q);
-    const [ended, growth, eta, publisher] = await Promise.all([
+    const [ended, growth, eta, publisher, left] = await Promise.all([
       endedClients(ctx, lostAt),
       queueGrowth(ctx),
       watermarkIn(ctx),
       publisherOf(ctx),
+      lostClients(ctx),
     ]);
     const first = ended[0];
     const grows = (growth.get(queueName(top.labels)) ?? 0) > 0;
@@ -333,6 +366,7 @@ async function reasons(input: PageContext): Promise<Reason[]> {
         publisherRef: publisher?.ref ?? null,
       },
       links: ended.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
+      ...(left.length ? { lostClients: left } : {}),
     });
   }
   if (growing.length) {
