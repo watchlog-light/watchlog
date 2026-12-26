@@ -145,6 +145,34 @@ export async function resolveScope(
   return q;
 }
 
+/**
+ * What an application alert's chart reads: that one application, its queue or statement, and the
+ * item its rule is on, as the rule's own evaluation scopes them. Null for any other alert.
+ */
+export async function serviceChartScope(
+  db: Database,
+  clusterId: string,
+  metric: string | null,
+  labels: Record<string, string>,
+  ruleScope: unknown,
+): Promise<QueryScope | null> {
+  if (!metric || !labels.service) return null;
+  const rule = (ruleScope ?? {}) as ThresholdScope;
+  const statement = labels.queryid ?? labels.digest ?? labels.shape ?? rule.statement;
+  return resolveScope(
+    db,
+    clusterId,
+    {
+      service: labels.service,
+      ...(labels.queue ? { queue: { vhost: labels.vhost, name: labels.queue } } : {}),
+      ...(statement ? { statement } : {}),
+      ...(rule.table ? { table: rule.table } : {}),
+      ...(rule.nginx ? { nginx: rule.nginx } : {}),
+    },
+    metric,
+  );
+}
+
 export { formatMetricValue };
 
 /** Series labels as alert labels: Docker's `host` is the `node` (silences, links). */

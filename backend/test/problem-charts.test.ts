@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../src/db/index.js';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
+import { alertChart } from '../src/modules/alerts/alert-chart.js';
 import { DEFAULT_RULES } from '../src/modules/alerts/rules.js';
 import { alertDefaultByKey } from '../src/modules/integrations/alert-defaults.js';
 import { UPTIME_RULES } from '../src/modules/uptime/alerts.js';
@@ -437,6 +438,76 @@ describe('on a Server fleet', () => {
     expect(c[ids[3]!]).toBeNull();
   });
 
+  it('an application’s rule: that application only, on the page and on the alert', async () => {
+    const o = await createOrgCluster(db, 'server');
+    const app = async (type: string, name: string, target: object) => {
+      const id = newId();
+      await db
+        .insertInto('integrations')
+        .values({
+          id,
+          org_id: o.orgId,
+          cluster_id: o.clusterId,
+          type,
+          name,
+          target: JSON.stringify(target),
+        } as never)
+        .execute();
+      return id;
+    };
+    const busy = await app('redis', 'web-1/cache', { host: 'web-1', port: 6379 });
+    const calm = await app('redis', 'web-1/sessions', { host: 'web-1', port: 6380 });
+    const nginx = await app('nginx', 'web-1/nginx.service', {
+      kind: 'native',
+      host: 'web-1',
+      source: 'service',
+      workload: 'nginx.service',
+      port: 80,
+    });
+    const of = (service: string) => ({ service, service_type: 'redis' });
+    const nginxLabels = { host: 'web-1', workload_kind: 'Service', workload: 'nginx.service' };
+    await write(o.clusterId, [
+      ...gen('watchlog_redis_evicted_keys_total', of(busy), (m) => (m + 70) * 60 * 50),
+      ...gen('watchlog_redis_evicted_keys_total', of(calm), (m) => (m + 70) * 60 * 2),
+      ...gen(
+        'watchlog_nginx_requests_total',
+        { ...nginxLabels, code: '200' },
+        (m) => (m + 70) * 90,
+      ),
+      ...gen(
+        'watchlog_nginx_requests_total',
+        { ...nginxLabels, code: '502' },
+        (m) => (m + 70) * 10,
+      ),
+    ]);
+    const rule = (metric: string, value: number) => ({
+      rule: { type: 'threshold', metric, condition: JSON.stringify({ op: '>', value }) },
+    });
+    const evicting = await alertOf(
+      o,
+      null,
+      { service: calm, service_name: 'web-1/sessions', service_type: 'redis' },
+      rule('redis.evicted.rate', 0),
+    );
+    const errors = await alertOf(
+      o,
+      null,
+      { service: nginx, service_name: 'web-1/nginx.service', service_type: 'nginx' },
+      rule('nginx.5xx.ratio', 0.05),
+    );
+    const c = await chartsOf(o, 'server', [evicting, errors]);
+    // The calm one's own rate, not the busiest Redis of the fleet.
+    expect((c[evicting] as LineChart).points.at(-1)![1]).toBeCloseTo(2, 0);
+    // Nginx's series name its unit, not its id: they are found all the same.
+    expect((c[errors] as LineChart).points.at(-1)![1]).toBeCloseTo(0.1, 1);
+    const page = async (id: string) =>
+      (await alertChart({ db, victoria: vm }, o.orgId, id.slice('alert:'.length), { now: NOW }))!
+        .panels[0]!;
+    expect((await page(evicting)).lines).toHaveLength(1);
+    expect((await page(evicting)).lines[0]!.points.at(-1)![1]).toBeCloseTo(2, 0);
+    expect((await page(errors)).lines).toHaveLength(1);
+  });
+
   it('an application’s finding: the number behind it; a finding without one draws nothing', async () => {
     const o = await createOrgCluster(db, 'server');
     const c = await chartsOf(o, 'server', [
@@ -523,5 +594,56 @@ describe('GET /problems/charts', () => {
     }
     const many = Array.from({ length: CHART_IDS_MAX + 1 }, (_, i) => `object:Node:/n${i}`);
     expect((await get(`cluster=${mine}&ids=${many.join(',')}`, cookie)).statusCode).toBe(400);
+  });
+
+  it('sends each of the four kinds, a gap in a line included', async () => {
+    const cookie = await setupAdmin(ctx.app);
+    const org = await db.selectFrom('orgs').select('id').executeTakeFirstOrThrow();
+    const o = { orgId: org.id, clusterId: newId() };
+    await db
+      .insertInto('clusters')
+      .values({ id: o.clusterId, org_id: org.id, name: 'mine', kind: 'server' })
+      .execute();
+    const gap = (v: number) => (m: number) => (m > -40 && m < -20 ? null : v);
+    await write(o.clusterId, [
+      ...gen('watchlog_node_memory_bytes', { host: 'db-1', state: 'total' }, gap(100)),
+      ...gen('watchlog_node_memory_bytes', { host: 'db-1', state: 'available' }, gap(4)),
+      ...gen(
+        'watchlog_service_state',
+        { host: 'db-1', unit: 'pay.service', state: 'active' },
+        () => 1,
+      ),
+    ]);
+    await jobOf(o, 'db-1', NIGHTLY, 'failed', 0, ['success', 'failed']);
+    await db
+      .insertInto('certificates')
+      .values({
+        org_id: o.orgId,
+        cluster_id: o.clusterId,
+        node: 'db-1',
+        cert_id: 'c'.repeat(16),
+        fingerprint: 'f'.repeat(64),
+        names: ['shop.example'],
+        not_before: new Date(T(-80 * 1440)),
+        not_after: new Date(T(10 * 1440)),
+        chain: 'complete',
+        endpoints: '[]',
+      } as never)
+      .execute();
+    const line = await alertOf(o, 'server.memory.high', { node: 'db-1' });
+    const strip = await alertOf(o, 'server.unit.failed', { node: 'db-1', unit: 'pay.service' });
+    const runs = `object:Job:db-1/${NIGHTLY}`;
+    const life = `object:Certificate:db-1/${'c'.repeat(16)}`;
+    const ids = [line, strip, runs, life];
+    const res = await get(
+      `cluster=${o.clusterId}&ids=${ids.join(',')}&recent=${ids.join(',')}`,
+      cookie,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    const { charts } = res.json() as { charts: Record<string, ProblemChart> };
+    expect(ids.map((id) => charts[id]?.kind)).toEqual(['line', 'strip', 'runs', 'validity']);
+    const points = (charts[line] as LineChart).points;
+    expect(points.some(([, v]) => v === null)).toBe(true);
+    expect(points.findLast(([, v]) => v !== null)![1]).toBeCloseTo(0.96);
   });
 });

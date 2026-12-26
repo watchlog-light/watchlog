@@ -31,6 +31,7 @@ import {
   type Ctx,
 } from '../alerts/rule-charts.js';
 import { defaultRuleOf } from '../alerts/rules.js';
+import { serviceChartScope } from '../alerts/threshold.js';
 import { RECENT_RUNS } from '../certs-jobs/service.js';
 import { alertDefaultByKey } from '../integrations/alert-defaults.js';
 import { exprFor } from '../own-metrics/expr.js';
@@ -160,6 +161,7 @@ interface Subject extends ChartTarget {
   defaultKey: string | null;
   own: boolean;
   monitorId: string | null;
+  ruleScope: unknown;
   /** A solved alert's own window; null while it is open. */
   solved: { started: number; ended: number } | null;
 }
@@ -209,6 +211,7 @@ async function alertSubject(db: Database, orgId: string, id: string): Promise<Su
       'r.type',
       'r.metric',
       'r.condition',
+      'r.scope',
       'r.severity',
       'c.kind',
     ])
@@ -234,6 +237,7 @@ async function alertSubject(db: Database, orgId: string, id: string): Promise<Su
       condition && typeof condition === 'object' && 'value' in condition ? condition : null,
     severity: row.severity,
     monitorId: labels.monitor_id ?? null,
+    ruleScope: row.scope,
     solved: row.resolved_at ? { started: sec(row.started_at), ended: sec(row.resolved_at) } : null,
   };
 }
@@ -254,6 +258,7 @@ function objectSubject(
     defaultKey: null,
     own: false,
     monitorId: null,
+    ruleScope: null,
     solved: null,
   };
   const of = (ruleKey: string, labels: Record<string, string>, details = {}): Subject => {
@@ -399,7 +404,9 @@ async function chartOf(
   }
   if (s.own) return ownLine(db, c, s, w);
   if (!s.metric) return null;
-  const panel = (await ruleChart({ victoria, clusterId: s.clusterId, ...w }, s)).panels[0];
+  const scope = await serviceChartScope(db, s.clusterId, s.metric, s.labels, s.ruleScope);
+  const panel = (await ruleChart({ victoria, clusterId: s.clusterId, ...w }, { ...s, scope }))
+    .panels[0];
   if (!panel || panel.kind !== 'line') return null;
   const cond = s.condition;
   const line = worst(panel.lines, cond?.op ?? '>');

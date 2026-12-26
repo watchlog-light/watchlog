@@ -8369,7 +8369,7 @@ export interface paths {
                       to: number;
                       metric: string | null;
                       unit: string | null;
-                      points: [number, number | null][];
+                      points: (number | null)[][];
                       bad: {
                         op: '>' | '<';
                         value: number;

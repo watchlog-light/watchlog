@@ -11,6 +11,7 @@ import type { Condition } from './defaults.js';
 import type { RuleSnapshot } from './engine.js';
 import { alertingGaps } from './periods.js';
 import { ruleChart, STATE_STRIP_RULES, type ChartPanel } from './rule-charts.js';
+import { serviceChartScope } from './threshold.js';
 import { defaultRuleOf } from './rules.js';
 import { SILENCE_FIELDS, type SilenceMatchers } from './silences.js';
 
@@ -122,6 +123,7 @@ export async function alertChart(
       'r.rule_key',
       'r.metric',
       'r.condition',
+      'r.scope',
       'r.for_seconds',
       'r.severity as rule_severity',
       'c.kind as cluster_kind',
@@ -155,18 +157,23 @@ export async function alertChart(
   const [chart, notes, silences, episodes, gaps] = await Promise.all([
     // An organisation's own alert (Uptime, ADR-290) has no cluster and no rule chart.
     victoria && row.cluster_id
-      ? ruleChart(
-          { victoria, clusterId: row.cluster_id, ...window },
-          {
-            ruleKey: row.rule_key,
-            metric,
-            clusterKind: kind,
-            labels,
-            details: row.details as Record<string, unknown>,
-            condition:
-              condition && typeof condition === 'object' && 'value' in condition ? condition : null,
-            severity: snap?.severity ?? row.rule_severity,
-          },
+      ? serviceChartScope(db, row.cluster_id, metric, labels, row.scope).then((scope) =>
+          ruleChart(
+            { victoria, clusterId: row.cluster_id!, ...window },
+            {
+              ruleKey: row.rule_key,
+              metric,
+              clusterKind: kind,
+              labels,
+              details: row.details as Record<string, unknown>,
+              condition:
+                condition && typeof condition === 'object' && 'value' in condition
+                  ? condition
+                  : null,
+              severity: snap?.severity ?? row.rule_severity,
+              scope,
+            },
+          ),
         )
       : Promise.resolve({ panels: [], marks: [], silent: null }),
     db

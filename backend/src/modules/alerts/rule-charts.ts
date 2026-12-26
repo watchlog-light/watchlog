@@ -101,6 +101,8 @@ export interface ChartTarget {
   details: Record<string, unknown>;
   condition: Condition | null;
   severity: string;
+  /** An application alert's own scope (threshold.ts serviceChartScope), on top of its labels. */
+  scope?: QueryScope | null;
 }
 
 export interface ChartRange {
@@ -265,8 +267,14 @@ function sameObject(t: ChartTarget, series: Record<string, string>): boolean {
     series.container !== l.container
   )
     return false;
+  // An application's alert carries its series' labels: its member, pool or group.
+  if (l.service !== undefined)
+    for (const [k, v] of Object.entries(l))
+      if (!SERVICE_NAMING.has(k) && series[k] !== undefined && series[k] !== v) return false;
   return true;
 }
+/** Labels that name an application for people, and are no part of which series it is. */
+const SERVICE_NAMING = new Set(['service_name', 'service_type']);
 
 export function thresholdsOf(cond: Condition | null, severity: string): ChartThreshold[] {
   if (!cond) return [];
@@ -867,10 +875,16 @@ async function metricPanel(
   opts: { step?: boolean } = {},
 ): Promise<ChartPanel> {
   const key = t.metric as MetricKey;
-  const panel = await catalogPanel(c, 'metric', key, objectScope(t), {
-    step: opts.step,
-    filter: (l) => sameObject(t, l),
-  });
+  const panel = await catalogPanel(
+    c,
+    'metric',
+    key,
+    { ...objectScope(t), ...t.scope },
+    {
+      step: opts.step,
+      filter: (l) => sameObject(t, l),
+    },
+  );
   return {
     ...panel,
     metric: key,

@@ -207,7 +207,8 @@ const ProblemChartSchema = Type.Union([
       ...Window,
       metric: S,
       unit: S,
-      points: Type.Array(Type.Tuple([Type.Number(), N])),
+      // Not a tuple: the serializer refuses one whose second item may be null.
+      points: Type.Array(Type.Array(N)),
       bad: Type.Union([
         Type.Object({
           op: Type.Union([Type.Literal('>'), Type.Literal('<')]),
