@@ -144,7 +144,8 @@ export function stripPieces(c: StripChart): { from: number; to: number; on: bool
 export function drawStrip(c: StripChart, o: { small?: boolean } = {}): Drawing {
   const x = (t: number) => (100 * (t - c.from)) / (c.to - c.from);
   const [t0, t1] = o.small ? [24, 76] : [0, 100];
-  const min = o.small ? 1.6 : 0.5;
+  // Two pixels at least, in the row's 60 as in the card.
+  const min = o.small ? 3.4 : 0.5;
   const box = (g: { from: number; to: number }) => {
     // Never off the right edge: a crash in the last second is seen too.
     const a = Math.min(100 - min, Math.max(0, x(g.from)));
@@ -240,6 +241,10 @@ export function onAt(c: StripChart, ts: number): boolean | null {
   const hit = c.segments.find((s) => ts >= s.from && ts <= s.to);
   return hit ? hit.on : null;
 }
+
+/** When a strip's data ends. */
+export const stripEnd = (c: StripChart): number =>
+  c.segments.length ? Math.max(...c.segments.map((s) => s.to)) : c.to;
 
 /** A strip's state now: its last piece, however long ago the data ended. */
 export const lastOn = (c: StripChart): boolean =>

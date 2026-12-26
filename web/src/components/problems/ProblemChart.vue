@@ -8,6 +8,7 @@ import {
   fitMarks,
   isBad,
   lastOn,
+  stripEnd,
   lifeUsed,
   markPull,
   onAt,
@@ -160,7 +161,13 @@ const reading = computed<{ value: string; when: string; bad: boolean } | null>((
     const on = ts === null ? lastOn(c) : onAt(c, ts);
     if (on === null) return { value: t('problems.chart.noData'), when, bad: false };
     const words = t(`problems.chart.${on ? 'on' : 'off'}.${c.words}`);
-    return { value: words.charAt(0).toUpperCase() + words.slice(1), when, bad: !on };
+    const end = stripEnd(c);
+    const old = ts === null && c.to - end > 600;
+    return {
+      value: words.charAt(0).toUpperCase() + words.slice(1),
+      when: old ? t('problems.chart.at', { time: clock(end * 1000) }) : when,
+      bad: !on,
+    };
   }
   if (runs.value) {
     const list = runs.value;

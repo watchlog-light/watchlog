@@ -6,7 +6,7 @@
 import { formatBytes } from '@watchlog/cause-words';
 import type { ProblemRowView, ProblemsItem } from './problem-groups';
 import { rowItems } from './problem-groups';
-import type { ProblemKind, Speak } from './problem-words';
+import { plainName, type ProblemKind, type Speak } from './problem-words';
 import { expectationSource } from './quiet-alerts';
 
 /** Public resolvers people know by name, by the network an alert without a DNS name shows. */
@@ -99,7 +99,7 @@ export function questionOf(r: ProblemRowView): Question {
       : key.endsWith('large_upload_new')
         ? 'large'
         : 'raw',
-    source: p.about.name,
+    source: plainName(p.about.name),
     sourceKind: p.kind,
     members: num(p.facts.memberCount) ?? 1,
     destinations,

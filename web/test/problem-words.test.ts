@@ -10,6 +10,7 @@ import {
   drawStrip,
   fitMarks,
   lastOn,
+  stripEnd,
   lifeUsed,
   type LineChart,
   type StripChart,
@@ -22,7 +23,15 @@ import {
   problemRows,
   type ProblemsItem,
 } from '@/lib/problem-groups';
-import { CAUSE_CODES, problemWords, whenWords, type Speak } from '@/lib/problem-words';
+import {
+  CAUSE_CODES,
+  causeStateOf,
+  plainName,
+  problemWords,
+  subWords,
+  whenWords,
+  type Speak,
+} from '@/lib/problem-words';
 import { say } from '@/lib/causes';
 import { HEADLINES } from './fixtures/cause-headlines';
 import { problemItem } from './problem-fixture';
@@ -197,10 +206,126 @@ describe('words', () => {
     expect(w).toMatchObject({
       topic: 'own',
       title: 'Queue is long',
-      line: 'Above 100',
+      line: 'web · Above 100',
       tiles: null,
     });
     expect(fix).toBeNull();
+    // Its words may not say what it is about: the row does.
+    const node = problemItem({
+      kind: 'node',
+      about: { name: 'worker-1', where: null, id: null, type: null },
+      title: 'Node memory above 75%',
+      why: '76.4 %',
+      since: ago(14),
+      rule: { id: 'r', key: null, name: 'Node memory above 75%' },
+    });
+    expect(problemWords(s, node, NOW).line).toBe('worker-1 · 76.4 %');
+    const row = problemRows([node], NOW)[0]!;
+    expect(subWords(s, row, problemWords(s, node, NOW), NOW)).toBe('14 min · worker-1');
+  });
+
+  it('names an application without its place, and says what the application says of itself', () => {
+    const redis = problemItem({
+      class: 'slower',
+      kind: 'application',
+      about: { name: 'shop/redis', where: null, id: 'a1', type: 'redis' },
+      rule: { id: 'r', key: 'redis_evicting', name: 'Redis evicting keys' },
+      since: ago(2),
+      causeState: 'possible',
+      possibleCauses: [
+        {
+          rule: 'application_finding',
+          code: 'application_finding',
+          facts: { name: 'shop/redis', finding: 'memory_near_max' },
+          since: null,
+          where: {
+            code: 'app_finding',
+            facts: { pct: 100, member: 'redis-0', finding: 'memory_near_max', type: 'redis' },
+            name: 'shop/redis',
+            kind: 'application',
+          },
+        },
+      ],
+    } as never);
+    const w = problemWords(s, redis, NOW);
+    expect(w.title).toBe('redis is full, so it throws keys away');
+    expect(w.tiles?.from).toMatchObject({
+      name: 'Its own numbers',
+      words: 'Memory is at 100% of maxmemory',
+    });
+    expect(w.tiles?.to.name).toBe('redis');
+    expect(subWords(s, problemRows([redis], NOW)[0]!, w, NOW)).toBe('2 min · shop');
+    expect(plainName('web-1/pool www')).toBe('pool www');
+    expect(plainName('https://shop.example/pay')).toBe('https://shop.example/pay');
+    expect(plainName('registry.io/team/api')).toBe('registry.io/team/api');
+  });
+
+  it('shows no lead beside a certificate that runs out: its date is the reason', () => {
+    const cert = problemItem({
+      class: 'soon',
+      kind: 'application',
+      about: { name: 'web-1/nginx.service', where: null, id: 'a1', type: 'nginx' },
+      rule: { id: 'r', key: 'nginx_certificate_expiring', name: '' },
+      facts: { value: 10 * 86_400, unit: 'seconds' },
+      causeState: 'possible',
+      possibleCauses: [
+        { rule: 'application_finding', code: 'application_finding', facts: {}, since: null },
+      ],
+    } as never);
+    expect(causeStateOf(cert)).toBeNull();
+    const { w, fix } = texts(cert);
+    expect(w.title).toBe('A certificate of nginx.service ends in 10 days');
+    expect(w.tiles).toBeNull();
+    expect(fix?.why).toContain('web-1');
+  });
+
+  it('a run killed for memory says so in its lead', () => {
+    const job = problemItem({
+      kind: 'job',
+      about: { name: 'report', where: 'shop', id: 'j', type: null },
+      rule: { id: 'r', key: 'job.failed', name: '' },
+      facts: { failedRuns: 5 },
+      causeState: 'possible',
+      possibleCauses: [
+        {
+          rule: 'job_failed',
+          code: 'job_failed',
+          facts: {},
+          since: null,
+          where: {
+            code: 'job_pod_exit',
+            facts: { exitCode: 137, reason: 'OOMKilled' },
+            name: 'report-1-x',
+            kind: 'pod',
+            workload: 'report',
+          },
+        },
+      ],
+    } as never);
+    expect(problemWords(s, job, NOW).tiles?.from.words).toBe('ran out of memory');
+  });
+
+  it('a version that came after the problem began gets no time', () => {
+    const crash = (since: string) =>
+      problemItem({
+        kind: 'service',
+        about: { name: 'pay.service', where: 'web-1', id: null, type: null },
+        rule: { id: 'r', key: 'server.unit.failed', name: '' },
+        since,
+        causeState: 'likely',
+        causeHeadline: { code: 'bad_change_crash', facts: { name: 'pay.service', exitCode: 1 } },
+        causeChain: [
+          { code: 'unit_failed', object: { kind: 'host', name: 'pay.service' }, facts: {} },
+          {
+            code: 'change',
+            object: { kind: 'change', ref: 'Service/web-1/pay.service', name: 'pay.service' },
+            facts: {},
+            at: ago(20),
+          },
+        ],
+      } as never);
+    expect(problemWords(s, crash(ago(18)), NOW).tiles?.from.words).toMatch(/^went live \d\d:\d\d$/);
+    expect(problemWords(s, crash(ago(30_000)), NOW).tiles?.from.words).toBe('changed');
   });
 
   it('says when: now, a moment, a day, or how long is left', () => {
@@ -504,6 +629,7 @@ describe('charts', () => {
       for (const w of widths) expect(w).toBeGreaterThanOrEqual(small ? 1.59 : 0.49);
     }
     expect(lastOn(strip)).toBe(true);
+    expect(stripEnd(strip)).toBe(Math.max(...strip.segments.map((x) => x.to)));
   });
   it('keeps the newest marks when two would overlap, and says how much of a life is used', () => {
     const marks = [10, 85, 90].map((ts) => ({ ts, label: `${ts}` }));

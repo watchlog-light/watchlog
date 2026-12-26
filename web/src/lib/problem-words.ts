@@ -43,6 +43,34 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const pct = (v: unknown) => (num(v) === null ? null : `${Math.round(num(v)! * 100)}%`);
 
+// ---- names ----
+
+/**
+ * An application's or a caller's name without its place: "shop/postgres" is postgres, and the row
+ * says shop. Only a lone "place/name": an address or an image path keeps its own.
+ */
+export const plainName = (name: string): string => /^[^/\s:]+\/([^/]+)$/.exec(name)?.[1] ?? name;
+/** Where it is: its namespace, project or server; an application's is in its name. */
+export const placeOf = (p: ProblemsItem): string | null =>
+  p.about.where ??
+  (p.kind === 'application' ? (/^([^/\s:]+)\/[^/]+$/.exec(p.about.name)?.[1] ?? null) : null);
+/** The facts that name a thing by its place and name. */
+const NAMES = new Set(['name', 'consumer', 'member', 'holder', 'who', 'target', 'backend']);
+const plainNames = (facts: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(facts).map(([k, v]) => [
+      k,
+      NAMES.has(k) && typeof v === 'string' ? plainName(v) : v,
+    ]),
+  );
+
+/**
+ * How sure the cause is, for the card. A certificate that runs out needs none: the date is the
+ * reason, and what else is wrong with its server is no lead to it.
+ */
+export const causeStateOf = (p: ProblemsItem) =>
+  /cert(ificate)?[._]expiring$/.test(p.rule?.key ?? '') ? null : (p.causeState ?? null);
+
 // ---- time, in words ----
 
 /** "17 minutes", "3 hours", "11 days". */
@@ -250,11 +278,15 @@ function causeWords(s: Speak, p: ProblemsItem): Picked | null {
   const facts = Object.fromEntries(
     Object.entries(h.facts).map(([k, v]) => [k, typeof v === 'string' ? (names.get(v) ?? v) : v]),
   );
-  const values: Record<string, unknown> = { ...causeValues(facts as never) };
+  const values: Record<string, unknown> = { ...causeValues(plainNames(facts) as never) };
   const chain = chainOf(p);
   const root = chain.at(-1);
   // When the new version went live: the headline has no time, the chain's change has.
-  if (!values.time && root?.at) values.time = clock(root.at);
+  // A version that came after the problem began (the last of several) gets no time: it would read
+  // as if the problem were older than its cause.
+  const late = !!root?.at && !!p.since && Date.parse(root.at) > Date.parse(p.since) + 600_000;
+  if (late && /^(release|memRelease)/.test(CAUSE_TOPIC[h.code] ?? '')) delete values.time;
+  else if (!values.time && root?.at) values.time = clock(root.at);
   if (values.condition !== undefined) values.pressure = pressure(s, values.condition);
   if (h.code.startsWith('image_pull'))
     return { topic: PULL[root?.code ?? ''] ?? 'imageFailed', values };
@@ -409,17 +441,17 @@ function agoWords(s: Speak, iso: string, now: number): string {
   return s.t('problems.ago', { d: span(s, Math.max(0, age)) });
 }
 
-/** The application's own sentence ("What WatchLog sees"). */
-function findingSentence(s: Speak, p: ProblemsItem): string | null {
-  const code = str(p.facts.finding);
+/** The application's own sentence ("What WatchLog sees"); `from`: a problem's facts or a lead's. */
+function findingSentence(s: Speak, p: ProblemsItem, from: Facts = p.facts): string | null {
+  const code = str(from.finding);
   if (!code) return null;
   const facts = Object.fromEntries(
-    Object.entries(p.facts).filter(
-      ([k]) => !['finding', 'summary', 'health', 'product'].includes(k),
+    Object.entries(from).filter(
+      ([k]) => !['finding', 'summary', 'health', 'product', 'type'].includes(k),
     ),
   );
   const l = reasonLine(
-    { severity: p.severity, code, facts } as never,
+    { severity: p.severity, code, facts: plainNames(facts) } as never,
     { id: '', name: '', kind: 'kubernetes' },
     (iso) => clock(iso),
   );
@@ -465,10 +497,10 @@ const ownTile = (p: ProblemsItem, name: string, words: string): Tile => ({
 });
 
 function objectTile(o: Obj, words: string, p: ProblemsItem): Tile {
-  if (nameOf(o) === p.about.name) return ownTile(p, p.about.name, words);
+  if (nameOf(o) === p.about.name) return ownTile(p, plainName(p.about.name), words);
   const kind = objectKind(o);
   return {
-    name: nameOf(o),
+    name: plainName(nameOf(o)),
     words,
     icon: kind ? { kind, type: o.type ?? null } : { cause: 'alert' },
   };
@@ -510,7 +542,7 @@ function likelyTiles(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemWords['
     from:
       own !== null || names.first === names.root
         ? {
-            name: own ?? names.root,
+            name: own ?? plainName(names.root),
             words: from,
             icon: { cause: stepIcon({ code: root.code, object: root.object }) },
           }
@@ -521,30 +553,46 @@ function likelyTiles(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemWords['
 
 function leadTiles(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemWords['tiles'] {
   const lead = p.possibleCauses?.[0];
-  if (!lead) return null;
+  if (!lead || causeStateOf(p) !== 'possible') return null;
   const name =
     lead.where?.kind === 'pod' ? (lead.where.workload ?? lead.where.name) : lead.where?.name;
   const known = s.has(`problems.lead.other.${lead.rule}`) ? lead.rule : 'other';
   const selfRule = s.has(`problems.lead.self.${lead.rule}.name`) ? lead.rule : 'other';
   const self = !name || name === p.about.name || lead.where?.kind === 'container';
   const kind = lead.where ? objectKind(lead.where) : null;
+  const facts = (lead.where?.facts ?? {}) as Facts;
+  // What the application says of itself, or how the run ended, instead of "needs a look".
+  const seen = lead.rule === 'application_finding' ? findingSentence(s, p, facts) : null;
+  const words = seen
+    ? seen.replace(/\.$/, '')
+    : lead.rule === 'job_failed' && facts.reason === 'OOMKilled'
+      ? s.t('problems.lead.oom')
+      : null;
   const from: Tile = self
     ? {
         name: s.t(`problems.lead.self.${selfRule}.name`),
-        words: s.t(`problems.lead.self.${selfRule}.words`),
+        words: words ?? s.t(`problems.lead.self.${selfRule}.words`),
         icon: { cause: LEAD_ICON[lead.rule] ?? 'alert' },
       }
     : {
-        name,
-        words: s.t(`problems.lead.other.${known}`),
+        name: plainName(name),
+        words: words ?? s.t(`problems.lead.other.${known}`),
         icon: kind ? { kind } : { cause: LEAD_ICON[lead.rule] ?? 'alert' },
       };
   const to = `problems.topic.${w.topic}.to`;
   return {
     from,
-    to: ownTile(p, p.about.name, s.has(to) ? s.t(to, w.values) : s.t('problems.topic.appLook.to')),
+    to: ownTile(
+      p,
+      plainName(p.about.name),
+      s.has(to) ? s.t(to, w.values) : s.t('problems.topic.appLook.to'),
+    ),
   };
 }
+
+/** A rule people wrote has their words, which may not say what it is about. */
+const unnamed = (p: ProblemsItem) =>
+  !p.rule?.key && p.kind !== 'cluster' && !p.title.includes(plainName(p.about.name));
 
 /** Everything the row and the card say of a problem; in the past once it is `solved`. */
 export function problemWords(s: Speak, p: ProblemsItem, now: number, solved = false): ProblemWords {
@@ -557,15 +605,18 @@ export function problemWords(s: Speak, p: ProblemsItem, now: number, solved = fa
       topic: 'own',
       short: p.title,
       title: p.title,
-      line: p.why ? upper(p.why) : null,
+      line:
+        [unnamed(p) ? plainName(p.about.name) : null, p.why ? upper(p.why) : null]
+          .filter(Boolean)
+          .join(' · ') || null,
       tiles: null,
-      values: { name: p.about.name },
+      values: { name: plainName(p.about.name) },
     };
-    if (p.causeState === 'possible') out.tiles = leadTiles(s, p, out);
+    out.tiles = leadTiles(s, p, out);
     return out;
   }
   const values: Record<string, unknown> = {
-    name: p.about.name,
+    name: plainName(p.about.name),
     ...(known.values ?? {}),
   };
   const at = `problems.topic.${known.topic}`;
@@ -586,7 +637,7 @@ export function problemWords(s: Speak, p: ProblemsItem, now: number, solved = fa
     values,
   };
   if (cause) out.tiles = likelyTiles(s, p, out);
-  else if (p.causeState === 'possible') out.tiles = leadTiles(s, p, out);
+  else out.tiles = leadTiles(s, p, out);
   return out;
 }
 
@@ -622,7 +673,8 @@ export function subWords(
   else if (p.kind === 'job' && num(f.exitCode))
     parts.push(s.t('problems.sub.exit', { code: num(f.exitCode) }));
   else if (w.tiles && p.causeState === 'likely') parts.push(w.tiles.to.words);
-  else if (p.about.where) parts.push(p.about.where);
+  else if (w.topic === 'own' && unnamed(p)) parts.push(plainName(p.about.name));
+  else if (placeOf(p)) parts.push(placeOf(p)!);
   if (cluster) parts.push(cluster);
   return parts.join(' · ');
 }

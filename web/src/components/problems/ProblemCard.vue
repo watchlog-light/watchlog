@@ -23,7 +23,14 @@ import {
 import type { ProblemRowView } from '@/lib/problem-groups';
 import { rowItems } from '@/lib/problem-groups';
 import { solvedRow, solvedWhen, type HistoryView, type SolvedCause } from '@/lib/problem-history';
-import { clock, problemWords, whenWords, type Speak } from '@/lib/problem-words';
+import {
+  causeStateOf,
+  clock,
+  plainName,
+  problemWords,
+  whenWords,
+  type Speak,
+} from '@/lib/problem-words';
 import { useAuthStore } from '@/stores/auth';
 import ProblemChart from './ProblemChart.vue';
 import ProblemHistory from './ProblemHistory.vue';
@@ -83,7 +90,7 @@ const TONE = {
   calm: { text: 'text-text-muted', dot: 'bg-pb-calm-dot' },
   done: { text: 'text-pb-done', dot: 'bg-pb-done-dot' },
 };
-const state = computed(() => p.value.causeState ?? null);
+const state = computed(() => causeStateOf(p.value));
 const checked = computed(() => p.value.causeChecked ?? 0);
 
 const subject = computed(() => {
@@ -240,8 +247,13 @@ const link = computed<RouteLocationRaw | null>(() =>
 );
 const linkText = computed(() =>
   t(`problems.card.open.${p.value.alertId && !p.value.monitorId ? 'alert' : p.value.kind}`, {
-    name: p.value.about.name,
+    name: plainName(p.value.about.name),
   }),
+);
+/** An object without an alert may have nothing to copy, ask or snooze: only its link. */
+const hasButtons = computed(
+  () =>
+    !!(fix.value?.command || askCode.value || canSnooze.value || (props.solved && p.value.alertId)),
 );
 const PILL =
   'inline-flex min-h-11 items-center justify-center rounded-full text-14 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text';
@@ -338,7 +350,13 @@ const PILL =
       </div>
     </template>
 
-    <ProblemChart v-if="chart" :chart="chart" :marks="marks" :now="now" :about="p.about.name" />
+    <ProblemChart
+      v-if="chart"
+      :chart="chart"
+      :marks="marks"
+      :now="now"
+      :about="plainName(p.about.name)"
+    />
     <ProblemHistory
       v-if="solved || state === 'likely'"
       :history="history"
@@ -372,7 +390,7 @@ const PILL =
           data-testid="problem-command"
         ><code>{{ fix.command }}</code></pre>
       </template>
-      <div :class="['flex flex-wrap gap-2.5', fix ? 'mt-4' : '']">
+      <div v-if="hasButtons" :class="['flex flex-wrap gap-2.5', fix ? 'mt-4' : '']">
         <button
           v-if="fix?.command"
           type="button"
@@ -427,7 +445,10 @@ const PILL =
         <p class="text-13 text-text-muted">{{ $t('causes.panel.ask.description') }}</p>
         <CodeBlock v-if="askCode" :label="$t('causes.panel.ask.label')" :code="askCode" wrap />
       </div>
-      <p v-if="!solved && link" class="mt-4.5 flex flex-wrap gap-x-5 gap-y-1 text-14">
+      <p
+        v-if="!solved && link"
+        :class="['flex flex-wrap gap-x-5 gap-y-1 text-14', (fix || hasButtons) && 'mt-4.5']"
+      >
         <RouterLink
           :to="link"
           class="font-medium break-words text-text underline underline-offset-3 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
@@ -435,7 +456,7 @@ const PILL =
           >{{ linkText }}</RouterLink
         >
         <RouterLink
-          v-for="o in row.others.filter((x) => x.alertId)"
+          v-for="o in row.others"
           :key="o.id"
           :to="problemLink(o)"
           class="break-words text-text-muted underline underline-offset-3 hover:text-text max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"

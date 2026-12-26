@@ -8,7 +8,7 @@
 import type { CauseObject, Causes, ScenePlace } from '@watchlog/api-types';
 import { formatBytes } from '@watchlog/cause-words';
 import type { ProblemsItem } from './problem-groups';
-import type { ProblemWords, Speak } from './problem-words';
+import { placeOf, plainName, type ProblemWords, type Speak } from './problem-words';
 import { memoryCommands, remedySteps, sh } from './remedy';
 
 export interface ProblemFix {
@@ -458,7 +458,7 @@ function ruleStep(p: ProblemsItem): Step {
     case 'uptime.cert_expiring':
     case 'nginx_certificate_expiring':
     case 'traefik_certificate_expiring':
-      return ['renewAny', null, { host: p.about.name }];
+      return ['renewAny', null, { host: placeOf(p) ?? p.about.name }];
     case 'cert.problem': {
       const asked = Array.isArray(f.mismatch) ? str(f.mismatch[0]) : null;
       return p.labels.problem === 'name' && asked
@@ -492,7 +492,7 @@ export function problemFix(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemF
   // A cause with no step of its own falls back to what its rule's problems always need.
   const [id, command, values] = step ?? ruleStep(p) ?? [];
   if (!id) return null;
-  const v = { name: p.about.name, ...w.values, ...(values ?? {}) };
+  const v = { name: plainName(p.about.name), ...w.values, ...(values ?? {}) };
   const text = (part: string) => s.t(`problems.fix.${id}.${part}`, v);
   return { id, title: text('title'), why: text('why'), command: command ?? null };
 }

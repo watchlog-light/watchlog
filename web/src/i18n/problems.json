@@ -1784,7 +1784,7 @@
         "words": "down"
       },
       "application_finding": {
-        "name": "What it uses",
+        "name": "Its own numbers",
         "words": "needs a look"
       },
       "other": {
@@ -1811,7 +1811,8 @@
       "network_device_rebooted": "restarted",
       "network_uplink_errors": "loses packets",
       "other": "worth a look"
-    }
+    },
+    "oom": "ran out of memory"
   },
   "pressure": {
     "DiskPressure": "low on disk space",
