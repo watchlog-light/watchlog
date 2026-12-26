@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.27.1",
+      "date": "2026-12-26",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "Problems shows when a consumer left",
+      "summary": "On the Problems page, a Kafka group or a RabbitMQ queue that lost its consumers shows when that happened and is in the right group. In 1.27.0 it said \"NaN\"."
+    },
+    {
       "version": "1.27.0",
       "date": "2026-12-26",
       "kind": "feature",

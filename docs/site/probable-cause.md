@@ -203,6 +203,8 @@ beside it. A list is on the left, and the picked problem's card on the right. On
 is the page, and a row opens its card with a way back. The address keeps the picked problem, so
 you can send a link to it. In **Everything**, each row names its cluster or fleet.
 
+![The Problems page: the list grouped by what to do first, and the card of a lock in PostgreSQL with the service that holds it, how long queries wait, how often it came back and the command that ends it](../images/problems.png)
+
 The list holds the firing alerts, and what needs a look without one: pods, containers, volumes and
 nodes, [certificates and scheduled jobs](certificates-and-jobs.md),
 monitored applications, and every [Uptime](uptime.md) monitor that is down. An alert and
