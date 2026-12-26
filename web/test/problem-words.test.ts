@@ -634,8 +634,15 @@ describe('charts', () => {
         (m) => Number(m[2]) - Number(m[1]),
       );
       expect(widths).toHaveLength(2);
-      for (const w of widths) expect(w).toBeGreaterThanOrEqual(small ? 1.59 : 0.49);
+      for (const w of widths) expect(w).toBeGreaterThanOrEqual(small ? 3.39 : 0.49);
     }
+    // Forty short crashes in a day: seen, and still mostly green.
+    const many = { ...strip, crashes: Array.from({ length: 40 }, (_, i) => i * 2160 + 60) };
+    const total = [...drawStrip(many, { small: true }).off.matchAll(/M([\d.]+) \d+H([\d.]+)/g)]
+      .map((m) => Number(m[2]) - Number(m[1]))
+      .reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(20);
+    expect(total).toBeLessThan(50);
     expect(lastOn(strip)).toBe(true);
     expect(stripEnd(strip)).toBe(Math.max(...strip.segments.map((x) => x.to)));
   });

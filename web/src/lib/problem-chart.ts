@@ -144,15 +144,17 @@ export function stripPieces(c: StripChart): { from: number; to: number; on: bool
 export function drawStrip(c: StripChart, o: { small?: boolean } = {}): Drawing {
   const x = (t: number) => (100 * (t - c.from)) / (c.to - c.from);
   const [t0, t1] = o.small ? [24, 76] : [0, 100];
-  // Two pixels at least, in the row's 60 as in the card.
-  const min = o.small ? 3.4 : 0.5;
+  const pieces = stripPieces(c);
+  // A crash is two pixels wide in the row's 60, as in the card; with many of them, thinner, so
+  // that together they don't paint over the time it ran.
+  const stops = pieces.filter((g) => !g.on).length;
+  const min = o.small ? Math.min(3.4, Math.max(0.8, 40 / Math.max(1, stops))) : 0.5;
   const box = (g: { from: number; to: number }) => {
     // Never off the right edge: a crash in the last second is seen too.
     const a = Math.min(100 - min, Math.max(0, x(g.from)));
     const b = Math.min(100, Math.max(x(g.to), a + min));
     return `M${f(a)} ${t0}H${f(b)}V${t1}H${f(a)}Z`;
   };
-  const pieces = stripPieces(c);
   return {
     fine: '',
     bad: '',
