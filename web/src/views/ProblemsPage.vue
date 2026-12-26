@@ -8,7 +8,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { api, ApiError } from '@/api/client';
 import ProblemCard from '@/components/problems/ProblemCard.vue';
 import ProblemListRow from '@/components/problems/ProblemListRow.vue';
-import QuestionCard from '@/components/problems/QuestionCard.vue';
+import QuestionCard, { type AnsweredQuestion } from '@/components/problems/QuestionCard.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
 import { useLoader } from '@/composables/useLoader';
@@ -71,7 +71,14 @@ const page = useLoader(async () => {
 });
 const answer = computed(() => page.data.value ?? null);
 const clusterId = computed(() => answer.value?.cluster?.id ?? null);
-const rows = computed(() => problemRows(answer.value?.problems.items ?? [], now.value));
+const answered = shallowRef<AnsweredQuestion | null>(null);
+/** Answered questions: gone from the list at once, though an alert can take a minute to close. */
+const answeredRows = ref(new Set<string>());
+const rows = computed(() =>
+  problemRows(answer.value?.problems.items ?? [], now.value).filter(
+    (r) => !answeredRows.value.has(r.id),
+  ),
+);
 const groups = computed(() => groupRows(rows.value));
 const quiet = computed(() => isQuiet(rows.value));
 const header = computed(() =>
@@ -115,6 +122,9 @@ async function refresh() {
   await page.load();
   now.value = Date.now();
   if (!answer.value) return;
+  // Once the server drops an answered row it may come back: then it is a new question.
+  const listed = new Set(problemRows(answer.value.problems.items, now.value).map((r) => r.id));
+  for (const id of answeredRows.value) if (!listed.has(id)) answeredRows.value.delete(id);
   void loadCharts(
     rows.value.map((r) => r.head),
     clusterId.value,
@@ -248,10 +258,10 @@ async function toList() {
 }
 
 // ---- an answered question ----
-const answered = shallowRef<{ ids: string[]; name: string; count: number } | null>(null);
 const undoing = ref(false);
-function onAnswered(a: { ids: string[]; name: string; count: number }) {
+function onAnswered(a: AnsweredQuestion) {
   answered.value = a;
+  answeredRows.value.add(a.row);
   void router.replace(unpicked());
   void refresh();
 }
@@ -260,8 +270,9 @@ async function undo() {
   if (!a) return;
   undoing.value = true;
   try {
-    for (const id of a.ids) await api(`/egress/expected/${id}`, { method: 'DELETE' });
+    for (const path of a.undo) await api(path, { method: 'DELETE' });
     answered.value = null;
+    answeredRows.value.delete(a.row);
     toast.show(t('egress.expected.undone'));
     await refresh();
   } catch {
@@ -357,7 +368,11 @@ const PILL =
       >
         <div class="min-w-0 flex-1">
           <p class="text-16 font-semibold text-text">
-            {{ $t('problems.question.answered', { n: answered.count }, answered.count) }}
+            {{
+              answered.forADay
+                ? $t('problems.question.answeredDay')
+                : $t('problems.question.answered', { n: answered.count }, answered.count)
+            }}
           </p>
           <p class="mt-0.5 text-14 text-text-muted">
             {{ $t('problems.question.still', { name: answered.name }) }}

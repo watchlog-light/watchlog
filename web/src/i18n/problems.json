@@ -2027,6 +2027,7 @@
     "yes": "Yes, that's right",
     "no": "No, show me more",
     "answered": "Got it. You won't be asked about this again. | Got it. You won't be asked about these {n} again.",
+    "answeredDay": "Got it. You won't be asked about this for a day.",
     "still": "WatchLog still tells you if {name} starts talking to anyone else.",
     "undo": "Undo",
     "failed": "Couldn't save your answer. Try again.",

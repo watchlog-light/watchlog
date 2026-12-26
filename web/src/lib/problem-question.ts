@@ -167,7 +167,7 @@ export function expectedBodies(
   /** An alert's whole list, when its row carries only the first ten. */
   full: Map<string, Destination[]> = new Map(),
 ): Record<string, unknown>[] {
-  return q.items.flatMap((p) => {
+  const bodies = q.items.flatMap((p) => {
     const members = (Array.isArray(p.facts.members) ? p.facts.members : []) as {
       labels?: Record<string, string>;
     }[];
@@ -194,7 +194,20 @@ export function expectedBodies(
       ...(p.alertId ? { alertId: p.alertId } : {}),
     }));
   });
+  // Two alerts can name one destination (a raw address that is also new): marked once, since the
+  // server refuses the same expectation twice.
+  const seen = new Set<string>();
+  return bodies.filter((b) => {
+    const k = JSON.stringify({ ...b, alertId: null });
+    return !seen.has(k) && !!seen.add(k);
+  });
 }
+
+/**
+ * A large upload fires for an expected destination too (ADR-187), so its "Yes" is a silence, for
+ * as long as the destination counts as new.
+ */
+export const LARGE_QUIET_MINUTES = 1440;
 
 /** The Egress page's filters for this source. */
 export function egressQuery(q: Question): Record<string, string> {

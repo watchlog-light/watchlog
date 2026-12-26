@@ -575,6 +575,61 @@ describe('questions and the quiet page', () => {
     w.unmount();
   });
 
+  it('a large upload fires for expected destinations too: yes silences it for its source', async () => {
+    const large = {
+      ...question,
+      rule: rule('egress.large_upload_new'),
+      facts: { ...question.facts, sentBytes: 3e9 },
+    };
+    const { w, calls } = await page(FLEET, [large], {
+      handle: ({ method, url }) =>
+        method === 'POST' && url.pathname.endsWith('/silences')
+          ? { status: 201, body: { id: 's1' } }
+          : method === 'DELETE'
+            ? { status: 204 }
+            : undefined,
+    });
+    expect(w.get('[data-testid="question-title"]').text()).toBe(
+      'prober sends a lot of data to Google DNS',
+    );
+    await w.get('[data-testid="question-yes"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.find((x) => x.method === 'POST')).toMatchObject({
+      path: '/silences',
+      body: { durationMinutes: 1440, matchers: { compose_service: 'prober', cluster: FLEET.id } },
+    });
+    expect(w.get('[data-testid="question-answered"]').text()).toContain('about this for a day');
+    // Gone at once, though the server still lists it until its alert closes.
+    expect(w.find('[data-testid="question-card"]').exists()).toBe(false);
+    await w.get('[data-testid="question-undo"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.filter((x) => x.method === 'DELETE').map((x) => x.path)).toEqual(['/silences/s1']);
+    expect(w.find('[data-testid="question-card"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('two alerts about one destination: marked once', async () => {
+    const twin = {
+      ...question,
+      id: 'alert:n',
+      alertId: 'n',
+      row: question.row,
+      rule: rule('egress.new_destination'),
+    };
+    const { w, calls } = await page(FLEET, [question, twin], {
+      handle: ({ method }) =>
+        method === 'POST' ? { status: 201, body: { expectation: { id: 'e1' } } } : undefined,
+    });
+    await w.get('[data-testid="question-yes"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.filter((x) => x.method === 'POST')).toHaveLength(1);
+    expect(w.get('[data-testid="question-answered"]').text()).toContain('about this again');
+    w.unmount();
+  });
+
   it('nothing at all: only that', async () => {
     const { w } = await page(KIND, []);
     expect(w.get('[data-testid="problems-headline"]').text()).toBe('Nothing open.');

@@ -1,16 +1,18 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import type { AlertDetail, EgressExpectationCreated } from '@watchlog/api-types';
+import type { Alert, AlertDetail, EgressExpectationCreated, Silence } from '@watchlog/api-types';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { api } from '@/api/client';
+import { silenceMatchersFor } from '@/lib/alerts';
 import type { ProblemRowView } from '@/lib/problem-groups';
 import {
   cutAlerts,
   destinationLine,
   egressQuery,
   expectedBodies,
+  LARGE_QUIET_MINUTES,
   questionOf,
   questionWords,
   resolverName,
@@ -20,11 +22,21 @@ import { whenWords, type Speak } from '@/lib/problem-words';
 import { useAuthStore } from '@/stores/auth';
 import ProblemTile from './ProblemTile.vue';
 
+/** What was answered, and what takes it back: the paths to delete. */
+export interface AnsweredQuestion {
+  row: string;
+  undo: string[];
+  name: string;
+  count: number;
+  /** A silence that ends, not an expectation that stays. */
+  forADay: boolean;
+}
+
 // "Is this right?" (ADR-334): who talks to which addresses, and two answers. Yes marks them
 // expected through the Egress page's own action (ADR-186), and the page then offers an Undo; no
 // opens the source in Egress.
 const props = defineProps<{ row: ProblemRowView; clusterId: string | null; now: number }>();
-const emit = defineEmits<{ answered: [a: { ids: string[]; name: string; count: number }] }>();
+const emit = defineEmits<{ answered: [a: AnsweredQuestion] }>();
 const { t, te } = useI18n();
 const auth = useAuthStore();
 const s: Speak = {
@@ -54,37 +66,63 @@ async function yes() {
   if (!props.clusterId) return;
   busy.value = true;
   failed.value = false;
-  const ids: string[] = [];
+  const undo: string[] = [];
   try {
-    // The row lists ten destinations of an alert at most: the rest come from the alert itself.
-    const full = new Map<string, Destination[]>();
-    for (const id of cutAlerts(q.value)) {
-      const a = await api<AlertDetail>(`/alerts/${id}`);
-      const list = (a.alert as { destinations?: { destination: string; port: number }[] })
-        .destinations;
-      if (list?.length)
-        full.set(
-          id,
-          list.map((d) => ({
-            destination: d.destination,
-            port: d.port || null,
-            name: resolverName(d.destination) ?? d.destination,
-            alertId: id,
-          })),
-        );
-    }
-    for (const body of expectedBodies(q.value, props.clusterId, full)) {
-      const res = await api<EgressExpectationCreated>('/egress/expected', { method: 'POST', body });
-      ids.push(res.expectation.id);
-    }
-    emit('answered', { ids, name: q.value.source, count: ids.length });
+    const forADay = q.value.kind === 'large';
+    await (forADay ? quiet(undo) : expect(undo));
+    emit('answered', {
+      row: props.row.id,
+      undo,
+      name: q.value.source,
+      count: undo.length,
+      forADay,
+    });
   } catch {
     // Half an answer is none: what was marked is taken back.
-    for (const id of ids)
-      await api(`/egress/expected/${id}`, { method: 'DELETE' }).catch(() => undefined);
+    for (const path of undo) await api(path, { method: 'DELETE' }).catch(() => undefined);
     failed.value = true;
   } finally {
     busy.value = false;
+  }
+}
+/** Marks every destination expected for this source (ADR-186). */
+async function expect(undo: string[]) {
+  // The row lists ten destinations of an alert at most: the rest come from the alert itself.
+  const full = new Map<string, Destination[]>();
+  for (const id of cutAlerts(q.value)) {
+    const a = await api<AlertDetail>(`/alerts/${id}`);
+    const list = (a.alert as { destinations?: { destination: string; port: number }[] })
+      .destinations;
+    if (list?.length)
+      full.set(
+        id,
+        list.map((d) => ({
+          destination: d.destination,
+          port: d.port || null,
+          name: resolverName(d.destination) ?? d.destination,
+          alertId: id,
+        })),
+      );
+  }
+  for (const body of expectedBodies(q.value, props.clusterId!, full)) {
+    const res = await api<EgressExpectationCreated>('/egress/expected', { method: 'POST', body });
+    undo.push(`/egress/expected/${res.expectation.id}`);
+  }
+}
+/** Silences the upload's alert for its source (ADR-077). */
+async function quiet(undo: string[]) {
+  for (const p of q.value.items) {
+    if (!p.rule?.id) continue;
+    const alert = { rule: { id: p.rule.id }, cluster: { id: props.clusterId }, labels: p.labels };
+    const res = await api<Silence>('/silences', {
+      method: 'POST',
+      body: {
+        matchers: silenceMatchersFor(alert as unknown as Alert),
+        durationMinutes: LARGE_QUIET_MINUTES,
+        comment: '',
+      },
+    });
+    undo.push(`/silences/${res.id}`);
   }
 }
 const PILL =
