@@ -209,6 +209,9 @@ The list holds the firing alerts, and what needs a look without one: pods, conta
 nodes, [certificates and scheduled jobs](certificates-and-jobs.md),
 monitored applications, and every [Uptime](uptime.md) monitor that is down. An alert and
 the thing it is about are one row, and so are alerts with the same cause: "2 alerts, one cause".
+A RabbitMQ queue, Kafka group or Redis stream group that lost its consumer is in that consumer's
+row, when both come from the same failure: fix the consumer, and the queue is read again. This can
+take two minutes to show. If the queue still isn't read after that, it gets a row of its own.
 
 The groups say what to do first, not how sure WatchLog is. An empty one is hidden:
 
@@ -216,6 +219,7 @@ The groups say what to do first, not how sure WatchLog is. An empty one is hidde
 | -------------------------- | ------------------------------------------------------------------------------- |
 | **Broke in the last hour** | Something stopped or fails, and it began less than an hour ago                  |
 | **Broke today**            | The same, up to a day ago                                                       |
+| **Broken, start unknown**  | Something stopped or fails, and WatchLog didn't see when it began               |
 | **Works, but slower**      | A number is past its limit while the thing still works                          |
 | **Runs out soon**          | A date is ahead: a certificate expires, a disk or a volume fills up             |
 | **Broken for days**        | Something stopped or fails, and it began more than a day ago                    |

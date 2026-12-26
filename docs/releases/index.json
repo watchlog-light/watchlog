@@ -43,6 +43,14 @@
   ],
   "releases": [
     {
+      "version": "1.27.2",
+      "date": "2026-12-26",
+      "kind": "fix",
+      "categories": ["Platform"],
+      "title": "One row for a queue and the consumer it lost",
+      "summary": "On the Problems page, a queue whose consumer was killed is in that consumer's row, and a broken thing WatchLog didn't see begin says \"start unknown\" instead of being listed under today."
+    },
+    {
       "version": "1.27.1",
       "date": "2026-12-26",
       "kind": "fix",
