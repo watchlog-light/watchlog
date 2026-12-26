@@ -29,6 +29,8 @@ problem, or a job that is failing, missed or slow. A collapsed sidebar shows a d
   or fleet.
 - **Search** (⌘K) finds both by name, each with a status line: "expires in 9 days · Ingress
   shop/api", "Failing · every hour at :40".
+- **[Problems](probable-cause.md#the-problems-page)** lists the ones that need a look, also with
+  their alert rule off.
 - **Each server's page** shows its own certificates' and jobs' counts and problems.
 - **Vitals** (Pro) gives each cluster and fleet a Certificates and a Jobs row
   of tiles, the expiring and failing ones first ([Vitals](all-clusters.md)).

@@ -174,7 +174,7 @@ off, the answer says so, and those rules can't run.
 
 ## Where you see it
 
-- **Problems:** every open problem of the cluster or fleet, grouped by how sure the cause is (see
+- **Problems:** every open problem of the cluster or fleet, grouped by what to do first (see
   [the Problems page](#the-problems-page) below).
 - **Alert detail:** the card at the top: the sentence, the chain, the alert's chart under it and
   what was checked.
@@ -197,46 +197,77 @@ messages. A moment on another day carries its date ("restarted at Nov 10, 10:33"
 
 ## The Problems page
 
-**Problems** is the first item under **Investigate** in the sidebar, with the number of open
-problems beside it. It lists the same problems as the overview's Needs attention and the MCP
-tool `get_problems`, each with its cause, for a Kubernetes cluster or a Server fleet (its
-systemd services, process groups and containers alike).
+**Problems** in the sidebar lists everything that needs you in a Kubernetes cluster or a Server
+fleet (its systemd services, process groups and containers alike), with the number of open rows
+beside it. A list is on the left, and the picked problem's card on the right. On a phone the list
+is the page, and a row opens its card with a way back. The address keeps the picked problem, so
+you can send a link to it. In **Everything**, each row names its cluster or fleet.
 
-The page opens with one sentence: "5 things are broken. WatchLog knows why for 3." A thin bar in
-three parts shows the split, with a legend. Then three groups, each hidden when it is empty:
+The list holds the firing alerts, and what needs a look without one: pods, containers, volumes and
+nodes, [certificates and scheduled jobs](certificates-and-jobs.md),
+monitored applications, and every [Uptime](uptime.md) monitor that is down. An alert and
+the thing it is about are one row, and so are alerts with the same cause: "2 alerts, one cause".
 
-| Group              | What is in it                                                            |
-| ------------------ | ------------------------------------------------------------------------ |
-| **Knows why**      | One cause each, with the evidence beside it                              |
-| **Leads to check** | A possible cause, not confirmed                                          |
-| **No clear cause** | What was checked, to start from; also a cause not worked out in time yet |
+The groups say what to do first, not how sure WatchLog is. An empty one is hidden:
 
-Each problem is one row: a small icon, the cause's sentence, the cause as two chips
-("legacy-importer _because_ exits with code 1"), the alert and the cluster, and how long it has
-been open. Pods are named by their workload; the full pod name is in the chip's tooltip and on the
-alert page. Problems with the same cause on the same subject are one row, "2 alerts, one cause".
-Leads and problems with no clear cause get lighter, shorter rows. Each group shows its first
-three rows, then **Show N more**.
+| Group                      | What is in it                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| **Broke in the last hour** | Something stopped or fails, and it began less than an hour ago                  |
+| **Broke today**            | The same, up to a day ago                                                       |
+| **Works, but slower**      | A number is past its limit while the thing still works                          |
+| **Runs out soon**          | A date is ahead: a certificate expires, a disk or a volume fills up             |
+| **Broken for days**        | Something stopped or fails, and it began more than a day ago                    |
+| **Is this right?**         | Nothing is broken: a program talks to an address directly, or to a new one      |
+| **Solved, last 30 days**   | Pro: every cause that is over, the most frequent first. Click **Show N** to see |
 
-The whole row is a link: to the alert (the newest one, for a merged row), or to the object's page
-(pod, workload, container, service) when no alert covers it, which shows the same panel. With
-nothing broken the page says so, calmly. The page refreshes every 30 seconds.
+Only a container that runs can be unhealthy: a stopped one that failed its last health check is
+not on the list for it.
+
+### A problem's card
+
+- **When it began**, was killed, failed or ends, and how many alerts share the cause.
+- **One sentence** that names the cause when it is likely. For a crash, WatchLog reads the last
+  lines the container or service wrote when you open the card, and shows the last error among
+  them. It never stores them, and shows none where reading logs is turned off.
+- **How sure it is.** A likely cause is two tiles: where it starts and where it shows. A possible
+  one says "A lead to check, not confirmed." With no clear cause, **See what was checked** opens
+  the checks.
+- **One chart**, over the last hour when it began within it, else the last 24 hours. A number is a
+  line, orange while it is past its limit. Something that runs or stops is a strip, green while it
+  runs, and even a crash of a few seconds shows on it. A job shows its last runs, and a
+  certificate its whole life. A problem without data for any of them has no chart.
+- **Has this happened before?** Pro says how often in the last 30 days, on which days, and when it
+  last began.
+- **What to do:** a first step, with a command to copy when one is certain. It is built from the
+  real names, for `kubectl`, `docker`, `systemctl`, `journalctl` or the database's own client.
+  WatchLog runs none of it. When it can't say what to do, it shows only the buttons: **Ask your
+  AI**, and **Snooze**, which silences the alert for that one thing.
+
+### Is this right?
+
+A program that talks to an address without looking up a name, or to a destination it never used
+before, isn't broken. [Egress](egress.md) alerts about it are a question here. **Yes, that's
+right** marks the destinations as expected for that source, and **Undo** takes it back.
+For a large upload, it silences that alert for the source for
+a day, as long as the destination counts as new. **No, show me more** opens the source in Egress. Several destinations of one source are one
+question, and well-known resolvers go by name, such as Google DNS, Quad9 and Cloudflare DNS.
+
+With nothing broken, slower or running out, the page says "Nothing is broken right now", with any
+questions under it. It refreshes every 30 seconds.
 
 ## Has this happened before? (Pro)
 
-Under the problems, Pro lists which causes came back in the last 30 days, resolved ones included:
-one row per cause, with its sentence ("payments is OOM-killed when it reaches its 256 MiB memory
-limit"), "N times in the last 30 days · last at …", and a 30-day line with a dot for each time. It
-tells a one-off from a pattern.
+A problem's card says how often its cause came back in the last 30 days, and the list's last
+group, **Solved, last 30 days**, holds the causes that are over. It tells a one-off from a
+pattern.
 
 WatchLog keeps one row for each alert that resolved with a likely cause, for 30 days, whatever the
 alert history's retention is. Every firing alert's cause counts, whether or not its rule sends a
-message. Two rows are the same cause when the rule, the object it names and its target match. A
+message. Two alerts have the same cause when the rule, the object it names and its target match. A
 pod is named by its workload, so a crash that comes back in a new pod counts as the same cause.
 
-On Cloud Free the section shows only how many causes came back, over blurred example rows, with
-**Upgrade to Pro**; the causes themselves never leave the server. A self-hosted install without a
-Pro licence shows one line saying it is part of Pro.
+On Cloud Free and on a self-hosted install without a Pro licence, both are one line that says it is
+part of Pro.
 
 ## In alert messages
 

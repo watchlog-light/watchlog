@@ -162,6 +162,12 @@ nothing changes until you confirm.
 Owners and Admins mark and remove expectations; Viewers see them. Each change is in Users ›
 Recent changes. A cluster or fleet holds at most 1,000.
 
+### Answered on the Problems page
+
+An open egress alert is a question on [Problems](probable-cause.md#is-this-right), not breakage:
+**Yes, that's right** marks its destinations as expected for that source, as above. For a large
+upload, which fires for expected destinations too, it silences that alert for the source for a day.
+
 ## Alerts
 
 Three default rules, severity warning, on for every cluster and fleet. Like every rule, each

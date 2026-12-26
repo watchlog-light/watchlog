@@ -255,6 +255,14 @@ assistant the same evidence as the dashboard's "Likely cause" panel:
   sentences. `get_problems` gives each problem a `subject` to pass to `explain_problem`,
   for example `workload:shop/api` or `container:docker-01/shop-api-1`.
 
+**What to do first.** `get_problems` and `get_all_clusters` give each problem a `class`, the same
+one the [Problems page](probable-cause.md#the-problems-page) groups by: `broken` (it stopped or
+fails), `slower` (past its limit, but it works), `soon` (it runs out or expires) or `question`
+(nothing is broken: an address a program talks to). `kind` says what it is about: an application,
+a workload, a container, a service, a node, a server, a job, a certificate or a monitor.
+`get_problems` also lists certificates, scheduled jobs and applications that need a look without an
+alert.
+
 **Limits:**
 
 - **Tool calls:** 60 a minute per token.

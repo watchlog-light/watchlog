@@ -8467,3 +8467,54 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: a deploy takes about 5 minutes longer when the suite hasn't just run. The rule rests on
   whoever deploys following it; nothing enforces it for an image from CI. The scan costs one CI minute a
   push.
+
+## ADR-334: Problems is one list grouped by what to do first, and one card with everything about a problem
+
+- Date: 2026-12-26 · Status: accepted. Supersedes ADR-278's page (its groups by certainty and its bar) and the
+  separate "Has this happened before?" section of ADR-279 and ADR-287; ADR-286's one row per cause stays
+- Context: the page said "3 things are broken" when nothing was. It grouped problems by how sure WatchLog was of the
+  cause, not by what a person should do first. It listed a container that had stopped months ago as unhealthy, and two
+  egress alerts as breakage, and it left out the certificates, jobs and applications the sidebar marked red: those were
+  read only through alerts, and their rules can be off.
+- Decision:
+  - **The list holds what the sidebar's badges count.** Certificates, scheduled jobs and applications that need a look
+    are on it without an alert, and so is every down monitor. An alert and its object are one row, a silence hides
+    both, and a reader limited to namespaces sees only theirs. The sidebar's count is the number of open rows,
+    questions included.
+  - **Only what runs can be unhealthy.** The state is checked before the health, for containers, pods and units.
+  - **Every rule has one class,** in one table in the backend (`overview/classes.ts`):
+
+    | Class      | What it means                               | Rules, for example                                                                                                                                                                                                 |
+    | ---------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+    | `broken`   | Something stopped or fails                  | crash loop, OOM kill, failed unit or process, pending, image pull, unavailable, node not ready, job failed or missed, monitor down, a certificate that expired or is wrong, failed connections, a blocked database |
+    | `slower`   | A number past its limit, and it still works | CPU, memory and disk use, throttling, slow job or monitor, "unusual for this hour", most application thresholds, a rule people wrote                                                                               |
+    | `soon`     | A date ahead                                | a certificate that expires, a disk, volume, slot or log that fills by an estimate                                                                                                                                  |
+    | `question` | Nothing is wrong: is this right?            | egress to a raw IP, to a new destination, a large upload to a new one                                                                                                                                              |
+
+    A date that has passed is `broken`; a disk or volume is `soon` only when an estimate says when it is full. An
+    application without an alert is `broken` when it is critical, `soon` for a finding about a date, else `slower`.
+
+  - **The groups come from the class and the age:** Broke in the last hour (under 60 minutes), Broke today (up to 24
+    hours), Works, but slower, Runs out soon, Broken for days, Is this right?, and Solved, last 30 days (Pro). A broken
+    thing whose beginning nobody saw is in Broke today. How sure the cause is moved into the card.
+  - **Rows are formed from the causes recorded on the alerts** (ADR-313), not from the answer worked out for the page,
+    so that the count, which is read without causes, never says another number.
+  - **One chart, chosen by the problem's data,** from the alert's own queries: a line, a strip, a job's runs or a
+    certificate's life. The rows' small charts are read in one call for the whole list (`GET /problems/charts`).
+  - **What to do comes from a catalog** keyed by the cause, then by the rule, with a fallback per kind. A command is
+    built only from names WatchLog has, quoted for the shell (ADR-328); with one missing there is no command. A
+    problem with no certain step shows only the buttons.
+  - **The last error of a crash is read on demand** through the existing logs request when the card opens, and only a
+    line that reads like an error is shown. Nothing is stored.
+  - **"Yes, that's right" is the existing answer:** it marks the destinations expected for that source (ADR-186). A
+    large upload fires for expected destinations too (ADR-187), so there it silences the alert for the source for a
+    day (ADR-077), and the page says so. Both have an Undo.
+  - **`class`, `kind` and `row` are in the API and MCP.** No route or tool was renamed.
+- Alternatives: a class people can set per rule (rejected: a second thing to configure for a page that should need
+  none); the cause's certainty as a second level of groups (rejected: it is what made the page hard to act on); the
+  last log line even when it isn't an error (rejected: it misleads more often than it explains); an estimated command
+  with a placeholder (rejected by ADR-328).
+- Consequences: a fleet with its certificate and job rules off now sees those problems on the page and in the count, but
+  still gets no message about them. The count can go down where two alerts shared a cause, because it counts rows. The
+  history line and the solved group know only likely causes, the ones ADR-279 keeps. All clusters keeps its own way of
+  counting (ADR-317), without the questions.

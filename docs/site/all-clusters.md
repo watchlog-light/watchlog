@@ -231,11 +231,13 @@ one problem each: PostgreSQL's blocked session and its long query both name the 
 them as their cause. (Before 1.22.0 the page joined the alerts of one rule, of one application,
 or with the same cause into one problem.)
 
-The page counts problems the way the sidebar's **Problems** does, for the same scope: its alerts'
+The page counts what the sidebar's **Problems** holds, for the same scope: its alerts'
 problems, the findings no alert covers (a pod pending, a volume filling up that no rule watches),
-and each down [Uptime](uptime.md) monitor once. The findings have no card here; they are on each
-cluster's Problems page. A cluster's panel counts the same as its own Problems page, and a down
-monitor counts as critical in the clusters and fleets it is linked to.
+certificates, scheduled jobs and applications that need a look, and each down
+[Uptime](uptime.md) monitor once. The findings have no card here; they are on each cluster's
+Problems page. A question there ("Is this right?") isn't counted here, because nothing is wrong,
+and alerts with one cause, which are one row there, are counted one by one. A down monitor counts
+as critical in the clusters and fleets it is linked to.
 
 The drawer of a problem lists its alerts, where to look, and the button to open it. Silenced
 alerts are left out. A link to a problem from before 1.22.0 still opens: it names the problem's
