@@ -8518,3 +8518,35 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   still gets no message about them. The count can go down where two alerts shared a cause, because it counts rows. The
   history line and the solved group know only likely causes, the ones ADR-279 keeps. All clusters keeps its own way of
   counting (ADR-317), without the questions.
+
+## ADR-336: A queue and the reader it lost are one row, and a broken thing with no known start says so
+
+- Date: 2026-12-26 · Status: accepted. Amends ADR-286 and ADR-334: when two items are one row, and where a broken
+  thing whose beginning nobody saw is listed. ADR-335 is reserved for a text that isn't published yet
+- Context: one kill gave two rows. When a consumer runs out of memory, its own row says so, and RabbitMQ's row next to
+  it says that a queue lost its consumers. Their recorded causes start at the same kill, but on different subjects, so
+  ADR-286's rule kept them apart. A queue can also need a look before its alert fires, or with its rule off, and then no
+  cause is recorded at all. Separately, a broken thing with no known start was in "Broke today", which claims something
+  WatchLog doesn't know.
+- Decision:
+  - **A queue goes into its reader's row.** This covers RabbitMQ's queue without consumers, Kafka's group without
+    members and Redis's stream group whose consumer went quiet. The reader comes from the cause recorded on the queue's
+    alert, or else from the application's finding: the client whose end is closest to when the consumers left. The
+    reader's problem always stands for the row, because that is the thing to fix.
+  - **Only for the same failure.** The reader must have an open row in the same cluster or fleet, about itself, of class
+    `broken`, and one of these must hold: both recorded causes start at the same step; the reader was killed for memory
+    and the finding says so too; or the two began within 15 minutes of each other. Otherwise they stay two rows.
+  - **The queue outlives its reader's row.** When the reader's problem is solved and the queue still isn't read, the
+    queue has a row of its own again. Two queues that lost the same reader are both in the reader's row.
+  - **Services and process groups join by time only.** WatchLog doesn't read how they ended, so the finding passes them
+    on as candidates (`lostClients` on the application's reason, at most five) and no sentence names them.
+  - **The page, the sidebar's count, the API and MCP use the one rule** in `overview/rows.ts`.
+  - **"Broken, start unknown" is a group,** after Broke today and before Works, but slower. Its card says "Broken now.
+    WatchLog didn't see it start.", and its row says "start unknown" where the age would be.
+- Alternatives: the reader's name alone, without a check that it is the same failure (rejected: a worker that has crashed
+  for days would swallow a queue that lost another consumer today); the queue as the row's head (rejected: the queue is
+  the effect); a start guessed from when WatchLog first noticed (rejected: it is the same false claim as "today").
+- Consequences: the two rows become one within about two minutes of the kill, not at once: until then the reader's last
+  traffic still counts as connected and the finding names nobody. A service that publishes to the broker and breaks
+  within the same 15 minutes can be joined as if it had read the queue. All clusters keeps its own way of counting
+  (ADR-317). The number beside Problems can go down by one while nothing was solved.
