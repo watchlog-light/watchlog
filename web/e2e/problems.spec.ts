@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const)
       await page.setViewportSize({ width: 1440, height: 1010 });
       await mockProblems(page, BUSY);
       await page.goto('/problems');
-      await expect(page.getByTestId('problem-row')).toHaveCount(8);
+      await expect(page.getByTestId('problem-row')).toHaveCount(9);
       await expect(card(page)).toHaveAttribute('data-row', /pricing|lock|worker/);
       for (const [id, chart] of [
         ['lock', 'line'],
@@ -39,6 +39,12 @@ for (const theme of ['light', 'dark'] as const)
         expect(new URL(page.url()).searchParams.get('problem')).toBe(`alert:${id}`);
         await shot(page, `${theme}-${id}`);
       }
+      const unseen = page.locator('[data-row="application:unseen"]');
+      await expect(unseen).toContainText('start unknown');
+      await expect(page.getByTestId('problems-list')).toContainText('Broken, start unknown');
+      await unseen.click();
+      await expect(card(page)).toContainText("Broken now. WatchLog didn't see it start.");
+      await shot(page, `${theme}-unseen`);
       await page.locator('[data-row="alert:ask1"]').first().click();
       await expect(page.getByTestId('question-card')).toBeVisible();
       await shot(page, `${theme}-question`);
@@ -57,7 +63,7 @@ for (const theme of ['light', 'dark'] as const)
       const page = await context.newPage();
       await mockProblems(page, BUSY);
       await page.goto('/problems');
-      await expect(page.getByTestId('problem-row')).toHaveCount(8);
+      await expect(page.getByTestId('problem-row')).toHaveCount(9);
       await expect(card(page)).toHaveCount(0);
       await shot(page, `${theme}-phone-list`);
       await page.locator('[data-row="alert:worker"]').click();
@@ -65,7 +71,7 @@ for (const theme of ['light', 'dark'] as const)
       await expect(page.getByTestId('problems-list')).toHaveCount(0);
       await shot(page, `${theme}-phone-card`);
       await page.goBack();
-      await expect(page.getByTestId('problem-row')).toHaveCount(8);
+      await expect(page.getByTestId('problem-row')).toHaveCount(9);
       await context.close();
     });
 
@@ -92,6 +98,7 @@ test('the layout rules at every width', async ({ browser }) => {
       ...['lock', 'cert', 'job', 'legacy', 'ask1'].map(
         (id) => [BUSY, `/problems?problem=alert:${id}`] as const,
       ),
+      [BUSY, '/problems?problem=application:unseen'],
       [QUIET, '/problems'],
     ] as const) {
       await page.unrouteAll();

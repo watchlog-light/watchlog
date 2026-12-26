@@ -161,6 +161,21 @@ const job = item('job', 60 * 24 * 9, 'job.failed', 'backup-database-to-object-st
   causeState: 'none',
   causeHeadline: { code: 'none_found', facts: { name: 'backup', n: 6, found: 0 } },
 });
+/** A failed unit nobody saw begin: it has a group and words of its own (ADR-336). */
+const unseen = item('unseen', 0, 'systemd.failed', 'warehouse-stock-importer.service', {
+  id: 'application:unseen',
+  row: 'application:unseen',
+  alertId: null,
+  since: null,
+  kind: 'service',
+  about: { name: 'warehouse-stock-importer.service', where: 'web-01', id: null, type: null },
+  labels: {
+    host: 'web-01',
+    workload_kind: 'Service',
+    workload: 'warehouse-stock-importer.service',
+  },
+  causeState: 'none',
+});
 const question = (id: string, destination: string) =>
   item(id, 60 * 24 * 4, 'egress.raw_ip', 'prober', {
     row: 'alert:ask1',
@@ -187,6 +202,7 @@ export const BUSY = [
   cert,
   legacy,
   job,
+  unseen,
   ...QUESTIONS,
 ];
 
