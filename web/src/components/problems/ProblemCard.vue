@@ -26,6 +26,7 @@ import { solvedRow, solvedWhen, type HistoryView, type SolvedCause } from '@/lib
 import {
   causeStateOf,
   clock,
+  mergedWords,
   plainName,
   problemWords,
   whenWords,
@@ -275,7 +276,7 @@ const PILL =
         v-if="row.others.length"
         class="font-medium text-text-muted"
         data-testid="problem-merged"
-        >· {{ $t('problems.card.merged', { n: row.others.length + 1 }) }}</span
+        >· {{ mergedWords(s, row) }}</span
       >
     </p>
     <h2

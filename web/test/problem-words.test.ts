@@ -26,6 +26,7 @@ import {
 import {
   CAUSE_CODES,
   causeStateOf,
+  mergedWords,
   plainName,
   problemWords,
   subWords,
@@ -277,6 +278,13 @@ describe('words', () => {
     expect(w.title).toBe('A certificate of nginx.service ends in 10 days');
     expect(w.tiles).toBeNull();
     expect(fix?.why).toContain('web-1');
+  });
+
+  it('counts alerts as alerts, and things without one as problems', () => {
+    const one = problemItem();
+    const app = problemItem({ id: 'object:Application:a1', alertId: null });
+    expect(mergedWords(s, { head: one, others: [one] })).toBe('2 alerts, one cause');
+    expect(mergedWords(s, { head: app, others: [one, app] })).toBe('3 problems, one cause');
   });
 
   it('a run killed for memory says so in its lead', () => {

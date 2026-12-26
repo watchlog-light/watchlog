@@ -1892,6 +1892,7 @@
   },
   "card": {
     "merged": "{n} alerts, one cause",
+    "mergedThings": "{n} problems, one cause",
     "back": "All problems",
     "lead": "A lead to check, not confirmed.",
     "none": "No clear cause.",

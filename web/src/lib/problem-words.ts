@@ -641,6 +641,15 @@ export function problemWords(s: Speak, p: ProblemsItem, now: number, solved = fa
   return out;
 }
 
+/** "2 alerts, one cause"; "problems" when some of them have no alert. */
+export const mergedWords = (s: Speak, r: Pick<ProblemRowView, 'head' | 'others'>): string =>
+  s.t(
+    [r.head, ...r.others].every((x) => x.alertId)
+      ? 'problems.card.merged'
+      : 'problems.card.mergedThings',
+    { n: r.others.length + 1 },
+  );
+
 /** The row's muted line: how long, one thing worth knowing, and its cluster in Everything. */
 export function subWords(
   s: Speak,
@@ -669,7 +678,7 @@ export function subWords(
           : shortSpan(age),
     );
   }
-  if (r.others.length) parts.push(s.t('problems.card.merged', { n: r.others.length + 1 }));
+  if (r.others.length) parts.push(mergedWords(s, r));
   else if (p.kind === 'job' && num(f.exitCode))
     parts.push(s.t('problems.sub.exit', { code: num(f.exitCode) }));
   else if (w.tiles && p.causeState === 'likely') parts.push(w.tiles.to.words);
