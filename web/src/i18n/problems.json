@@ -1828,6 +1828,7 @@
     "start": {
       "hour": "Start with the one that broke in the last hour. | Start with the {n} that broke in the last hour.",
       "today": "Start with the one that broke today. | Start with the {n} that broke today.",
+      "unknown": "Start with the one that is broken now. | Start with the {n} that are broken now.",
       "slower": "Start with the one that works, but slower. | Start with the {n} that work, but slower.",
       "soon": "Start with the one that runs out soon. | Start with the {n} that run out soon.",
       "days": "Start with the one that has been broken for days. | Start with the {n} that have been broken for days.",
@@ -1837,6 +1838,7 @@
   "groups": {
     "hour": "Broke in the last hour",
     "today": "Broke today",
+    "unknown": "Broken, start unknown",
     "slower": "Works, but slower",
     "soon": "Runs out soon",
     "days": "Broken for days",
@@ -1863,6 +1865,7 @@
   "when": {
     "now": "Now",
     "nowFor": "Now, for {d}",
+    "unknown": "Broken now. WatchLog didn't see it start.",
     "since": "Since {date}",
     "killed": "Killed {d} ago",
     "failed": "Failed {d} ago",
@@ -1877,6 +1880,7 @@
   },
   "sub": {
     "since": "Since {date}",
+    "unknown": "start unknown",
     "times": "{n} [[time/times]]",
     "solved": "Solved {when}",
     "expires": "Expires {date}",

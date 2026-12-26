@@ -137,6 +137,7 @@ export function whenWords(s: Speak, r: ProblemRowView, now: number): string {
     const left = secondsLeft(p, now);
     if (left !== null && left > 0) return s.t('problems.when.in', { d: span(s, left) });
   }
+  if (r.group === 'unknown') return s.t('problems.when.unknown');
   if (!p.since) return s.t('problems.when.now');
   const age = (now - Date.parse(p.since)) / 1000;
   if (r.group === 'question')
@@ -677,7 +678,7 @@ export function subWords(
           ? s.t('problems.when.justNow')
           : shortSpan(age),
     );
-  }
+  } else if (r.group === 'unknown') parts.push(s.t('problems.sub.unknown'));
   if (r.others.length) parts.push(mergedWords(s, r));
   else if (p.kind === 'job' && num(f.exitCode))
     parts.push(s.t('problems.sub.exit', { code: num(f.exitCode) }));

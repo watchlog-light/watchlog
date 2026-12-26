@@ -223,6 +223,10 @@ describe('words', () => {
     expect(problemWords(s, node, NOW).line).toBe('worker-1 · 76.4 %');
     const row = problemRows([node], NOW)[0]!;
     expect(subWords(s, row, problemWords(s, node, NOW), NOW)).toBe('14 min · worker-1');
+    const [unseen] = problemRows([{ ...node, class: 'broken', since: null }], NOW);
+    expect(subWords(s, unseen!, problemWords(s, unseen!.head, NOW), NOW)).toBe(
+      'start unknown · worker-1',
+    );
   });
 
   it('names an application without its place, and says what the application says of itself', () => {
@@ -353,7 +357,8 @@ describe('words', () => {
         facts: { notAfter: new Date(NOW + 11 * 86_400_000).toISOString() },
       }),
     ).toBe('In 11 days');
-    expect(when({ since: null })).toBe('Now');
+    expect(when({ since: null })).toBe("Broken now. WatchLog didn't see it start.");
+    expect(when({ since: null, class: 'slower' })).toBe('Now');
   });
 });
 
@@ -364,6 +369,7 @@ describe('groups', () => {
     item('days', { since: ago(60 * 24 * 4) }),
     item('soon', { class: 'soon', since: ago(5) }),
     item('slower', { class: 'slower', since: ago(5) }),
+    item('unknown', { since: null }),
     item('today', { since: ago(60 * 5) }),
     item('hour-old', { since: ago(59), causeState: 'likely' }),
     item('hour-new', { since: ago(2), causeState: 'likely' }),
@@ -373,6 +379,7 @@ describe('groups', () => {
       [
         ['hour', ['hour-new', 'hour-old']],
         ['today', ['today']],
+        ['unknown', ['unknown']],
         ['slower', ['slower']],
         ['soon', ['soon']],
         ['days', ['days']],
@@ -381,7 +388,7 @@ describe('groups', () => {
     );
     expect(groupRows(problemRows([mixed[2]!], NOW)).map((g) => g.key)).toEqual(['soon']);
   });
-  it('cuts at one hour and at one day; an unknown start is today', () => {
+  it('cuts at one hour and at one day; an unknown start claims no day', () => {
     const at = (m: number) => groupOf({ class: 'broken', since: ago(m) }, NOW);
     expect([at(59.9), at(60), at(24 * 60), at(24 * 60 + 1)]).toEqual([
       'hour',
@@ -389,7 +396,8 @@ describe('groups', () => {
       'today',
       'days',
     ]);
-    expect(groupOf({ class: 'broken', since: null }, NOW)).toBe('today');
+    expect(groupOf({ class: 'broken', since: null }, NOW)).toBe('unknown');
+    expect(groupOf({ class: 'slower', since: null }, NOW)).toBe('slower');
   });
   it('makes one row of the items with one cause', () => {
     const rows = problemRows(
@@ -411,9 +419,11 @@ describe('groups', () => {
         .map((l) => say(s.t, l))
         .join(' ');
     expect(line(mixed)).toBe(
-      '7 open. WatchLog knows why for 2. Start with the 2 that broke in the last hour.',
+      '8 open. WatchLog knows why for 2. Start with the 2 that broke in the last hour.',
     );
     expect(line([mixed[3]!, mixed[2]!])).toBe('2 open. Start with the one that works, but slower.');
+    const unseen = item('unseen', { since: null });
+    expect(line([unseen, mixed[3]!])).toBe('2 open. Start with the one that is broken now.');
     expect(line([mixed[0]!])).toBe('Nothing open. One question for you.');
     expect(line([])).toBe('Nothing open.');
   });

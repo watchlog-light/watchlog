@@ -7,7 +7,15 @@ import type { Line } from './causes';
 
 export type ProblemsItem = ClusterProblems['problems']['items'][number];
 
-export const PROBLEM_GROUPS = ['hour', 'today', 'slower', 'soon', 'days', 'question'] as const;
+export const PROBLEM_GROUPS = [
+  'hour',
+  'today',
+  'unknown',
+  'slower',
+  'soon',
+  'days',
+  'question',
+] as const;
 export type ProblemGroupKey = (typeof PROBLEM_GROUPS)[number];
 
 /** A row: the item that stands for it, and the others with the same cause. */
@@ -25,8 +33,8 @@ const DAY = 24 * HOUR;
 /** The group of a problem: its class, and for a broken one how long ago it began. */
 export function groupOf(p: Pick<ProblemsItem, 'class' | 'since'>, now: number): ProblemGroupKey {
   if (p.class !== 'broken') return p.class;
-  // Broken since a moment nobody saw: not "in the last hour", and not "for days" either.
-  if (!p.since) return 'today';
+  // Broken since a moment nobody saw: a group of its own, that claims no day (ADR-336).
+  if (!p.since) return 'unknown';
   const age = now - Date.parse(p.since);
   return age < HOUR ? 'hour' : age <= DAY ? 'today' : 'days';
 }
