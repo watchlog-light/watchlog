@@ -263,6 +263,51 @@ describe('what is read and kept', () => {
     });
   });
 
+  it('a container that runs again: its end by its events, Docker has forgotten the code', async () => {
+    const id = await cluster('server');
+    const running = (name: string) =>
+      object(id, {
+        source: 'docker',
+        kind: 'DockerContainer',
+        name,
+        node: 'app-1',
+        status: { state: 'running', finished_at: at(10), exit_code: 0, oom_killed: false },
+      });
+    const died = (name: string, message: string) =>
+      ctx.db
+        .insertInto('k8s_events')
+        .values({
+          cluster_id: id,
+          day: at(10).slice(0, 10),
+          involved_key: `Container/app-1/${name}`,
+          involved_kind: 'Container',
+          involved_name: name,
+          host: 'app-1',
+          reason: 'Died',
+          type: 'Warning',
+          message,
+          count: 3,
+          first_ts: at(300),
+          last_ts: at(10),
+        })
+        .execute();
+    for (const name of ['api', 'stopped', 'silent']) await running(name);
+    await died('api', 'Exited with code 1');
+    await died('stopped', 'Exited with code 0');
+    const alerts: string[] = [];
+    for (const container of ['api', 'stopped', 'silent'])
+      alerts.push(await alert(id, 'docker.container.restarts', { node: 'app-1', container }));
+    answer = () => PORT_TAKEN;
+    await tick();
+    expect(asked.map((x) => x.spec.container)).toEqual(['api']);
+    expect((await row(alerts[0]!)).log_seen).toMatchObject({
+      object: { kind: 'container', host: 'app-1', name: 'api' },
+      code: 'port_in_use',
+      last: true,
+      exitCode: 1,
+    });
+  });
+
   it('a program whose name two services share: the journal of the alert’s own service', async () => {
     const id = await cluster('server');
     const of = (unit: string, group = 'index.js') =>

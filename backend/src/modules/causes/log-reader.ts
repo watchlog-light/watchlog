@@ -168,6 +168,26 @@ async function timerUnit(
   return row?.unit ?? null;
 }
 
+/** A container's newest end by its events, when it was a failure. */
+async function lastDeath(
+  db: Database,
+  clusterId: string,
+  host: string,
+  name: string,
+): Promise<{ at: string; exitCode: number } | null> {
+  const row = await db
+    .selectFrom('k8s_events')
+    .select(['message', 'last_ts'])
+    .where('cluster_id', '=', clusterId)
+    .where('involved_key', '=', `Container/${host}/${name}`)
+    .where('reason', '=', 'Died')
+    .orderBy('day', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  const exitCode = Number(/code (\d+)/.exec(row?.message ?? '')?.[1] ?? 0);
+  return row && exitCode ? { at: row.last_ts.toISOString(), exitCode } : null;
+}
+
 /** What an alert's run is read from; null when there is nothing to read. */
 export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
   const l = a.labels;
@@ -222,14 +242,22 @@ export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
       .where('deleted_at', 'is', null)
       .executeTakeFirst();
     const s = row?.status_summary as
-      { finished_at?: string; exit_code?: number; oom_killed?: boolean } | undefined;
-    if (!s?.exit_code || s.oom_killed) return null;
+      | { state?: string; finished_at?: string; exit_code?: number; oom_killed?: boolean }
+      | undefined;
+    if (!s || s.oom_killed) return null;
+    // Docker forgets the exit code as soon as the container runs again: its events still have it.
+    const end = s.exit_code
+      ? { at: s.finished_at ?? null, exitCode: s.exit_code }
+      : s.state === 'running' && s.finished_at
+        ? await lastDeath(db, a.cluster_id, host, l.container)
+        : null;
+    if (!end) return null;
     return {
       ...at,
       spec: specOf({ container: l.container }),
       object: { kind: 'container', host, name: l.container },
-      endedAt: s.finished_at ?? null,
-      exitCode: s.exit_code,
+      endedAt: end.at,
+      exitCode: end.exitCode,
     };
   }
   if (l.group) {
