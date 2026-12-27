@@ -382,7 +382,7 @@ export interface EvAlert {
   id: string;
   state: string;
   severity: string;
-  rule: { id: string; key: string | null; name: string };
+  rule: { id: string; key: string | null; name: string; metric?: string | null };
   labels: Record<string, string>;
   startedAt: string;
   firedAt: string | null;

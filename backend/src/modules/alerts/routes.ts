@@ -209,7 +209,7 @@ function toAlert(
     id: r.id,
     state: r.state as 'pending' | 'firing' | 'resolved',
     severity: r.severity as 'warning' | 'critical',
-    rule: { id: r.rule_id, key: r.rule_key, name: r.rule_name },
+    rule: { id: r.rule_id, key: r.rule_key, name: r.rule_name, metric: r.rule_metric },
     cluster:
       r.cluster_id === null
         ? { id: '', name: ORG_SCOPE.name, kind: ORG_SCOPE.kind }

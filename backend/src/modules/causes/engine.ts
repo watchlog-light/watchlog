@@ -67,6 +67,16 @@ export interface EngineOptions {
   now?: number;
 }
 
+/**
+ * The rules an alert may be explained by. A certificate runs out by itself: whatever else is
+ * wrong with the server that has it (its 5xx, say) is no cause of that.
+ */
+export function rulesFor(alert: Evidence['alert']): Rule[] {
+  if (isEgressAlert({ alert })) return EGRESS_CAUSE_RULES;
+  if (alert?.rule.metric?.endsWith('.certificate.expiry')) return [];
+  return RULES;
+}
+
 /** Explains one subject of one cluster, reading as the caller. */
 export async function explain(
   api: Reader,
@@ -79,7 +89,7 @@ export async function explain(
   const target = await resolveTarget(reader, cluster, subject);
   // An egress alert asks its own rule only, on the source itself (ADR-187).
   const egress = isEgressAlert(target);
-  const rules = opts.rules ?? (egress ? EGRESS_CAUSE_RULES : RULES);
+  const rules = opts.rules ?? rulesFor(target.alert);
   const end = target.resolvedAt ? Date.parse(target.resolvedAt) : now;
   const anchor = target.symptomAt ? Math.min(Date.parse(target.symptomAt), end) : end;
   const window = {

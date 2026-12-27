@@ -257,7 +257,10 @@ function unitDown(ev: Evidence): Match | null {
     since,
     chain: own ? tail(own.chain, 2) : [unitSymptom(ev, u, null)],
     complete: true,
-    headline: headline(name, target, own, { code: 'dependency_down', facts: { name, target } }),
+    headline: headline(name, target, own, {
+      code: 'dependency_down_unit',
+      facts: { name, target },
+    }),
     covers: OWN_CODES as RuleCode[],
     coversCaller: ['dependency_down', 'crash_exit', ...PROBES],
   };
@@ -286,7 +289,7 @@ function unit(ev: Evidence): Match | null {
       },
     ],
     complete: false,
-    headline: { code: 'dependency_down', facts: { name: u.name, target: c.to } },
+    headline: { code: 'dependency_down_unit', facts: { name: u.name, target: c.to } },
   };
 }
 

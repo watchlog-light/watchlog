@@ -9081,6 +9081,7 @@ export interface paths {
                   id: string;
                   key: string | null;
                   name: string;
+                  metric: string | null;
                 };
                 cluster: {
                   /** Format: uuid */
@@ -9506,6 +9507,7 @@ export interface paths {
                   id: string;
                   key: string | null;
                   name: string;
+                  metric: string | null;
                 };
                 cluster: {
                   /** Format: uuid */
@@ -9614,6 +9616,7 @@ export interface paths {
                   id: string;
                   key: string | null;
                   name: string;
+                  metric: string | null;
                 };
                 cluster: {
                   /** Format: uuid */
@@ -9683,6 +9686,7 @@ export interface paths {
                   id: string;
                   key: string | null;
                   name: string;
+                  metric: string | null;
                 };
                 cluster: {
                   /** Format: uuid */

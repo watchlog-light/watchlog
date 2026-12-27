@@ -428,11 +428,12 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": { "type": "string", "format": "uuid" },
                               "key": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                              "name": { "type": "string" }
+                              "name": { "type": "string" },
+                              "metric": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                             }
                           },
                           "cluster": {
@@ -721,11 +722,12 @@
                         },
                         "rule": {
                           "type": "object",
-                          "required": ["id", "key", "name"],
+                          "required": ["id", "key", "name", "metric"],
                           "properties": {
                             "id": { "type": "string", "format": "uuid" },
                             "key": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                            "name": { "type": "string" }
+                            "name": { "type": "string" },
+                            "metric": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                           }
                         },
                         "cluster": {
@@ -971,11 +973,12 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": { "type": "string", "format": "uuid" },
                               "key": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                              "name": { "type": "string" }
+                              "name": { "type": "string" },
+                              "metric": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                             }
                           },
                           "cluster": {
@@ -1130,11 +1133,12 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": { "type": "string", "format": "uuid" },
                               "key": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                              "name": { "type": "string" }
+                              "name": { "type": "string" },
+                              "metric": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                             }
                           },
                           "cluster": {
@@ -3618,7 +3622,7 @@
       "get": {
         "summary": "Probable cause of an alert, workload, pod, container, Compose service, edge or application",
         "tags": ["causes"],
-        "description": "Ranked probable causes (likely or possible, never a score), each with its evidence chain, and what was checked (ADR-146 to ADR-148). subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), edge:<source>><target>:<port> (the service map edge id), application:<id or name>. Answers are kept 15 s per subject.",
+        "description": "Ranked probable causes (likely or possible, never a score), each with its evidence chain, and what was checked (ADR-146 to ADR-148). subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), service:<server>/<unit>, process:<server>/<group>, edge:<source>><target>:<port> (the service map edge id), application:<id or name>. Answers are kept 15 s per subject.",
         "parameters": [
           {
             "schema": { "type": "string", "format": "uuid" },
@@ -3632,7 +3636,7 @@
             "in": "query",
             "name": "subject",
             "required": true,
-            "description": "subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), edge:<source>><target>:<port> (the service map edge id), application:<id or name>"
+            "description": "subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), service:<server>/<unit>, process:<server>/<group>, edge:<source>><target>:<port> (the service map edge id), application:<id or name>"
           }
         ],
         "responses": {
@@ -3667,6 +3671,8 @@
                             { "type": "string", "enum": ["workload"] },
                             { "type": "string", "enum": ["container"] },
                             { "type": "string", "enum": ["compose_service"] },
+                            { "type": "string", "enum": ["service"] },
+                            { "type": "string", "enum": ["process"] },
                             { "type": "string", "enum": ["edge"] },
                             { "type": "string", "enum": ["application"] },
                             { "type": "string", "enum": ["alert"] },
@@ -3678,7 +3684,7 @@
                         },
                         "ref": {
                           "type": "string",
-                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                         },
                         "name": { "type": "string" },
                         "platform": {
@@ -3716,6 +3722,8 @@
                                 { "type": "string", "enum": ["workload"] },
                                 { "type": "string", "enum": ["container"] },
                                 { "type": "string", "enum": ["compose_service"] },
+                                { "type": "string", "enum": ["service"] },
+                                { "type": "string", "enum": ["process"] },
                                 { "type": "string", "enum": ["edge"] },
                                 { "type": "string", "enum": ["application"] },
                                 { "type": "string", "enum": ["alert"] },
@@ -3727,7 +3735,7 @@
                             },
                             "ref": {
                               "type": "string",
-                              "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                              "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                             },
                             "name": { "type": "string" },
                             "platform": {
@@ -3870,6 +3878,8 @@
                                         { "type": "string", "enum": ["workload"] },
                                         { "type": "string", "enum": ["container"] },
                                         { "type": "string", "enum": ["compose_service"] },
+                                        { "type": "string", "enum": ["service"] },
+                                        { "type": "string", "enum": ["process"] },
                                         { "type": "string", "enum": ["edge"] },
                                         { "type": "string", "enum": ["application"] },
                                         { "type": "string", "enum": ["alert"] },
@@ -3881,7 +3891,7 @@
                                     },
                                     "ref": {
                                       "type": "string",
-                                      "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                      "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                     },
                                     "name": { "type": "string" },
                                     "platform": {
@@ -4159,6 +4169,8 @@
                                           { "type": "string", "enum": ["workload"] },
                                           { "type": "string", "enum": ["container"] },
                                           { "type": "string", "enum": ["compose_service"] },
+                                          { "type": "string", "enum": ["service"] },
+                                          { "type": "string", "enum": ["process"] },
                                           { "type": "string", "enum": ["edge"] },
                                           { "type": "string", "enum": ["application"] },
                                           { "type": "string", "enum": ["alert"] },
@@ -4170,7 +4182,7 @@
                                       },
                                       "ref": {
                                         "type": "string",
-                                        "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                        "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                       },
                                       "name": { "type": "string" },
                                       "platform": {
@@ -4296,6 +4308,8 @@
                                   { "type": "string", "enum": ["workload"] },
                                   { "type": "string", "enum": ["container"] },
                                   { "type": "string", "enum": ["compose_service"] },
+                                  { "type": "string", "enum": ["service"] },
+                                  { "type": "string", "enum": ["process"] },
                                   { "type": "string", "enum": ["edge"] },
                                   { "type": "string", "enum": ["application"] },
                                   { "type": "string", "enum": ["alert"] },
@@ -4307,7 +4321,7 @@
                               },
                               "ref": {
                                 "type": "string",
-                                "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                               },
                               "name": { "type": "string" },
                               "platform": {
@@ -4408,6 +4422,8 @@
                                       { "type": "string", "enum": ["workload"] },
                                       { "type": "string", "enum": ["container"] },
                                       { "type": "string", "enum": ["compose_service"] },
+                                      { "type": "string", "enum": ["service"] },
+                                      { "type": "string", "enum": ["process"] },
                                       { "type": "string", "enum": ["edge"] },
                                       { "type": "string", "enum": ["application"] },
                                       { "type": "string", "enum": ["alert"] },
@@ -4419,7 +4435,7 @@
                                   },
                                   "ref": {
                                     "type": "string",
-                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                   },
                                   "name": { "type": "string" },
                                   "platform": {
@@ -7971,6 +7987,8 @@
                                             { "type": "string", "enum": ["workload"] },
                                             { "type": "string", "enum": ["container"] },
                                             { "type": "string", "enum": ["compose_service"] },
+                                            { "type": "string", "enum": ["service"] },
+                                            { "type": "string", "enum": ["process"] },
                                             { "type": "string", "enum": ["edge"] },
                                             { "type": "string", "enum": ["application"] },
                                             { "type": "string", "enum": ["alert"] },
@@ -7982,7 +8000,7 @@
                                         },
                                         "ref": {
                                           "type": "string",
-                                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                          "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                         },
                                         "name": { "type": "string" },
                                         "platform": {
@@ -8099,6 +8117,8 @@
                                       { "type": "string", "enum": ["workload"] },
                                       { "type": "string", "enum": ["container"] },
                                       { "type": "string", "enum": ["compose_service"] },
+                                      { "type": "string", "enum": ["service"] },
+                                      { "type": "string", "enum": ["process"] },
                                       { "type": "string", "enum": ["edge"] },
                                       { "type": "string", "enum": ["application"] },
                                       { "type": "string", "enum": ["alert"] },
@@ -8110,7 +8130,7 @@
                                   },
                                   "ref": {
                                     "type": "string",
-                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                    "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                   },
                                   "name": { "type": "string" },
                                   "platform": {
@@ -10449,7 +10469,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["pod", "labels", "pvcs", "containers", "message", "events"],
+                  "required": [
+                    "pod",
+                    "labels",
+                    "pvcs",
+                    "claims",
+                    "containers",
+                    "message",
+                    "events"
+                  ],
                   "properties": {
                     "pod": {
                       "type": "object",
@@ -10522,6 +10550,64 @@
                     },
                     "labels": { "type": "object", "additionalProperties": { "type": "string" } },
                     "pvcs": { "type": "array", "items": { "type": "string" } },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "phase",
+                          "storageClass",
+                          "used",
+                          "fullSince",
+                          "events"
+                        ],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "storageClass": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "used": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "fullSince": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "type",
+                                "reason",
+                                "message",
+                                "count",
+                                "firstSeen",
+                                "lastSeen",
+                                "namespace",
+                                "involvedKind",
+                                "involvedName",
+                                "reportingController",
+                                "host"
+                              ],
+                              "properties": {
+                                "type": { "type": "string" },
+                                "reason": { "type": "string" },
+                                "message": { "type": "string" },
+                                "count": { "type": "integer" },
+                                "firstSeen": { "type": "string" },
+                                "lastSeen": { "type": "string" },
+                                "namespace": {
+                                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                },
+                                "involvedKind": { "type": "string" },
+                                "involvedName": { "type": "string" },
+                                "reportingController": {
+                                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                },
+                                "host": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "workload": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
                     "containers": {
                       "type": "array",
                       "items": {
@@ -12782,6 +12868,7 @@
         "summary": "One workload on a server: usage, the last hour of exits and restarts, connections",
         "tags": ["servers"],
         "parameters": [
+          { "schema": { "type": "boolean" }, "in": "query", "name": "evidence", "required": false },
           {
             "schema": { "type": "string", "format": "uuid" },
             "in": "path",
@@ -12817,6 +12904,9 @@
                     "crashLoopSince",
                     "connections",
                     "cause",
+                    "releaseAt",
+                    "throttledShare",
+                    "failure",
                     "events"
                   ],
                   "properties": {
@@ -13118,6 +13208,102 @@
                           }
                         }
                       }
+                    },
+                    "releaseAt": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "throttledShare": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "failure": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["result", "code", "what", "name"],
+                          "properties": {
+                            "result": { "type": "string" },
+                            "code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                            "what": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "name": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "evidence": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "step",
+                            "requests",
+                            "connections",
+                            "p95",
+                            "retransmits",
+                            "bytesSent",
+                            "dns",
+                            "dnsOthers"
+                          ],
+                          "properties": {
+                            "step": { "type": "integer" },
+                            "requests": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                              }
+                            },
+                            "connections": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                              }
+                            },
+                            "p95": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                              }
+                            },
+                            "retransmits": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                              }
+                            },
+                            "bytesSent": {
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                              }
+                            },
+                            "dns": {
+                              "type": "object",
+                              "required": [
+                                "requestsPerSecond",
+                                "nxdomainPerSecond",
+                                "servfailPerSecond",
+                                "timeoutPerSecond"
+                              ],
+                              "properties": {
+                                "requestsPerSecond": { "type": "number" },
+                                "nxdomainPerSecond": { "type": "number" },
+                                "servfailPerSecond": { "type": "number" },
+                                "timeoutPerSecond": { "type": "number" }
+                              }
+                            },
+                            "dnsOthers": {
+                              "type": "object",
+                              "required": ["lookingUp", "failing"],
+                              "properties": {
+                                "lookingUp": { "type": "integer" },
+                                "failing": { "type": "integer" }
+                              }
+                            }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
                     },
                     "events": {
                       "type": "array",
@@ -13801,6 +13987,7 @@
                     "latencyP95",
                     "bytesSent",
                     "bytesReceived",
+                    "retransmits",
                     "httpRequests",
                     "http4xx",
                     "http5xx",
@@ -13839,6 +14026,13 @@
                       }
                     },
                     "bytesReceived": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                      }
+                    },
+                    "retransmits": {
                       "type": "array",
                       "items": {
                         "type": "array",
@@ -14108,7 +14302,8 @@
                           "restartsInRange",
                           "cpuSeries",
                           "system",
-                          "lastRun"
+                          "lastRun",
+                          "autoscaler"
                         ],
                         "properties": {
                           "kind": { "type": "string" },
@@ -14195,6 +14390,26 @@
                                     ]
                                   },
                                   "at": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "autoscaler": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["name", "min", "max", "current", "lastScaleAt"],
+                                "properties": {
+                                  "name": { "type": "string" },
+                                  "min": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "max": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "current": {
+                                    "anyOf": [{ "type": "number" }, { "type": "null" }]
+                                  },
+                                  "lastScaleAt": {
+                                    "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                  }
                                 }
                               },
                               { "type": "null" }
@@ -17458,6 +17673,7 @@
                       { "type": "string", "enum": ["container.restarts"] },
                       { "type": "string", "enum": ["container.oom_kills"] },
                       { "type": "string", "enum": ["dns.nxdomain.rate"] },
+                      { "type": "string", "enum": ["dns.unanswered.rate"] },
                       { "type": "string", "enum": ["container.restarts.increase"] },
                       { "type": "string", "enum": ["unit.cpu.usage"] },
                       { "type": "string", "enum": ["unit.cpu.throttled_share"] },
@@ -18642,6 +18858,8 @@
                                           { "type": "string", "enum": ["workload"] },
                                           { "type": "string", "enum": ["container"] },
                                           { "type": "string", "enum": ["compose_service"] },
+                                          { "type": "string", "enum": ["service"] },
+                                          { "type": "string", "enum": ["process"] },
                                           { "type": "string", "enum": ["edge"] },
                                           { "type": "string", "enum": ["application"] },
                                           { "type": "string", "enum": ["alert"] },
@@ -18653,7 +18871,7 @@
                                       },
                                       "ref": {
                                         "type": "string",
-                                        "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                        "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
                                       },
                                       "name": { "type": "string" },
                                       "platform": {

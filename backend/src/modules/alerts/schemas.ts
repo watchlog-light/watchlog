@@ -28,7 +28,13 @@ export const AlertSchema = Type.Object({
   why: NullableString,
   state: Type.Union([Type.Literal('pending'), Type.Literal('firing'), Type.Literal('resolved')]),
   severity: Severity,
-  rule: Type.Object({ id: Id, key: NullableString, name: Type.String() }),
+  rule: Type.Object({
+    id: Id,
+    key: NullableString,
+    name: Type.String(),
+    /** The metric a threshold rule watches ("nginx.certificate.expiry"); null for a built-in rule. */
+    metric: NullableString,
+  }),
   /**
    * Where it fired. An uptime monitor's alert (ADR-290) belongs to the organisation, not to a
    * cluster: its id is empty, its name "Uptime", its kind "uptime" (GET /alerts lists those only

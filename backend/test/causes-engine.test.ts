@@ -3,9 +3,10 @@
 // → no clear cause with its checks; a rule at the far end of a failing edge → the edge put in
 // front of its chain (the two-hop walk), likely, with the rule's headline.
 import { describe, expect, it } from 'vitest';
-import { explain } from '../src/modules/causes/engine.js';
-import type { Reader } from '../src/modules/causes/evidence.js';
+import { explain, rulesFor } from '../src/modules/causes/engine.js';
+import type { Evidence, Reader } from '../src/modules/causes/evidence.js';
 import { gather } from '../src/modules/causes/gather.js';
+import { RULES } from '../src/modules/causes/rules.js';
 import { parseSubject } from '../src/modules/causes/subject.js';
 import { dependenciesOf, fitChain, throughEdge } from '../src/modules/causes/walk.js';
 import { ApiReadError } from '../src/modules/mcp/reader.js';
@@ -382,5 +383,18 @@ describe('an alert open for months, or a cluster with many changes (ADR-337)', (
   it('a year: read back half of it, and said to be cut', async () => {
     const { ev } = await run(365, false);
     expect(ev.changesCut).toBe(true);
+  });
+});
+
+describe('rulesFor', () => {
+  // The demo's server: nginx's certificate ran out while 5 % of its answers were 5xx.
+  it('explains an expiring certificate by nothing, and any other alert by every rule', () => {
+    const alert = (metric: string | null, key: string | null = null) =>
+      ({ rule: { id: 'r', key, name: 'x', metric } }) as Evidence['alert'];
+    expect(rulesFor(alert('nginx.certificate.expiry'))).toEqual([]);
+    expect(rulesFor(alert('traefik.certificate.expiry'))).toEqual([]);
+    expect(rulesFor(alert('nginx.requests.5xx_ratio'))).toBe(RULES);
+    expect(rulesFor(alert(null, 'k8s.container.oom_killed'))).toBe(RULES);
+    expect(rulesFor(null)).toBe(RULES);
   });
 });

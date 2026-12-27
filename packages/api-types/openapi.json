@@ -27157,7 +27157,7 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": {
                                 "type": "string",
@@ -27175,6 +27175,16 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "metric": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             }
                           },
@@ -28141,7 +28151,7 @@
                         },
                         "rule": {
                           "type": "object",
-                          "required": ["id", "key", "name"],
+                          "required": ["id", "key", "name", "metric"],
                           "properties": {
                             "id": {
                               "type": "string",
@@ -28159,6 +28169,16 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "metric": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           }
                         },
@@ -28634,7 +28654,7 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": {
                                 "type": "string",
@@ -28652,6 +28672,16 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "metric": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             }
                           },
@@ -28974,7 +29004,7 @@
                           },
                           "rule": {
                             "type": "object",
-                            "required": ["id", "key", "name"],
+                            "required": ["id", "key", "name", "metric"],
                             "properties": {
                               "id": {
                                 "type": "string",
@@ -28992,6 +29022,16 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "metric": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             }
                           },

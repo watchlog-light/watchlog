@@ -182,6 +182,7 @@ export const HEADLINES = {
   cpu_throttled: '{name} is CPU-throttled {pct}% of the time at its {cpuLimit} CPU limit.',
   cpu_throttled_share: '{name} is CPU-throttled {pct}% of the time at its CPU limit.',
   dependency_down: '{name} fails because {target} is down: none of its pods is ready.',
+  dependency_down_unit: '{name} fails because {target} is down.',
   dependency_down_scaled:
     '{name} fails because {target} was scaled to 0: nothing answers its calls.',
   dependency_down_scaled_back:
