@@ -2,7 +2,8 @@
 // GET /api/v1/cause-history?cluster=<id>: "Has this happened before?" for a cluster or a
 // server fleet, or for every one of them without `cluster` (ADR-334). The occurrences of the
 // last 30 days are the resolved alerts the writer copied plus the alerts firing now with a
-// likely cause, each keyed by causeKey, per cluster. Every cause is listed, one that happened
+// likely cause, each keyed by causeKey, per cluster; alerts of one cause that overlap in time
+// are one occurrence (ADR-337). Every cause is listed, one that happened
 // once included: the Problems page shows an open cause's days in its card, and those not open
 // now under "Solved, last 30 days". A cause came back when it has two or more. Pro (Cloud's Pro plan, the demo's org, a licence with `pro`) gets
 // the causes; Cloud Free gets only how many came back; self-hosted without `pro` gets what
@@ -21,7 +22,8 @@ import { DAYS, WINDOW_MS } from './writer.js';
 export const FEATURE = 'pro';
 /** The most causes not open now that are listed (every open one is). */
 export const MAX_CAUSES = 100;
-const DAY_MS = 86_400_000;
+/** Alerts of one cause this close are one occurrence: rules are evaluated half a minute apart. */
+const SAME_S = 60;
 
 type Req = FastifyRequest & { user: { org: { id: string } } | null };
 
@@ -74,7 +76,12 @@ const CauseRowSchema = {
       description: 'GET /causes?cluster=…&subject=<this>, as the newest occurrence had it',
     },
     name: { type: 'string', description: 'The object the cause is about (workload, container…)' },
-    count: { type: 'integer', minimum: 1, description: 'Occurrences in the last `days` days' },
+    count: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Occurrences in the last `days` days; alerts of this cause that overlap in time are one',
+    },
     days: {
       type: 'array',
       items: { type: 'integer' },
@@ -170,8 +177,6 @@ interface Newest {
   headline: { code: string; facts: Facts };
   subject: string;
   name: string;
-  at: number;
-  solvedAt: number | null;
   alertId: string | null;
   labels: Record<string, string>;
   ruleKey: string | null;
@@ -184,14 +189,14 @@ interface Acc {
   /** Occurrences per day, 0 the oldest of the 30. */
   days: number[];
   openAlertIds: string[];
+  /** The newest occurrence: when it began (ms), and ended (null while it is open). */
+  lastAt: number;
+  solvedAt: number | null;
+  /** Its newest alert. */
   newest: Newest;
 }
 
 const ms = (d: Date | string) => new Date(d).getTime();
-/** The day a start falls on, 0 to 29; one that began earlier and ended inside counts on the first. */
-const dayOf = (at: number, now: number) =>
-  Math.min(DAYS - 1, Math.max(0, DAYS - 1 - Math.floor((now - at) / DAY_MS)));
-
 function labelsOf(v: unknown): Record<string, string> {
   if (typeof v !== 'object' || v === null) return {};
   return Object.fromEntries(
@@ -245,95 +250,123 @@ export async function occurrences(
   // An alert a rejoin reopened (ADR-268) is firing again: counted once, as open.
   const openIds = open.map((o) => o.id);
   const since = new Date(now - WINDOW_MS);
-  const past = await sql<{
+  // One failure can raise two alerts (a crash loop and an unavailable Deployment): alerts of one
+  // cause that overlap in time are one occurrence (ADR-337), from the first's start to the
+  // last's end; it is open while one of them fires.
+  const counted = await sql<{
     cluster_id: string;
     cause_key: string;
     n: number;
     days: Record<string, number>;
+    last_start: Date;
+    last_end: Date | null;
+  }>`
+    WITH a AS (
+      SELECT cluster_id, cause_key, started_at, resolved_at, alert_id
+        FROM cause_history
+       WHERE org_id = ${orgId} AND cluster_id = ANY(${clusterIds}::uuid[])
+         AND resolved_at >= ${since} AND NOT (alert_id = ANY(${openIds}::uuid[]))
+      UNION ALL
+      SELECT * FROM unnest(
+        ${open.map((o) => o.cluster_id)}::uuid[], ${open.map((o) => o.key)}::text[],
+        ${open.map((o) => new Date(o.at).toISOString())}::timestamptz[],
+        ${open.map(() => 'infinity')}::timestamptz[], ${openIds}::uuid[])
+    ), b AS (
+      SELECT *, max(resolved_at) OVER (PARTITION BY cluster_id, cause_key
+                 ORDER BY started_at, alert_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+               ) AS until FROM a
+    ), c AS (
+      SELECT *, count(*) FILTER (
+                 WHERE until IS NULL OR started_at > until + interval '${sql.raw(String(SAME_S))} seconds'
+               ) OVER (PARTITION BY cluster_id, cause_key ORDER BY started_at, alert_id) AS nth
+        FROM b
+    ), o AS (
+      SELECT cluster_id, cause_key, nth, min(started_at) AS started_at, max(resolved_at) AS ended_at,
+             greatest(0, least(${sql.lit(DAYS - 1)}, ${sql.lit(DAYS - 1)} - floor(
+               extract(epoch FROM (${new Date(now)}::timestamptz - min(started_at))) / 86400)))::int
+               AS day
+        FROM c GROUP BY 1, 2, 3
+    ), d AS (
+      SELECT cluster_id, cause_key, day, count(*)::int AS n FROM o GROUP BY 1, 2, 3
+    ), l AS (
+      SELECT cluster_id, cause_key, max(started_at) AS last_start, max(ended_at) AS last_end
+        FROM o GROUP BY 1, 2
+    )
+    SELECT d.cluster_id, d.cause_key, sum(d.n)::int AS n, jsonb_object_agg(d.day, d.n) AS days,
+           l.last_start, nullif(l.last_end, 'infinity') AS last_end
+      FROM d JOIN l USING (cluster_id, cause_key) GROUP BY 1, 2, l.last_start, l.last_end`.execute(
+    db,
+  );
+  // The newest resolved alert of each cause: its sentence, its object and its labels.
+  const newest = await sql<{
+    cluster_id: string;
+    cause_key: string;
     rule: string;
     code: string;
     facts: unknown;
     headline: unknown;
     subject: string;
     name: string;
-    started_at: Date;
-    resolved_at: Date;
     alert_id: string | null;
     labels: unknown;
     rule_key: string | null;
   }>`
-    WITH h AS (
-      SELECT *, greatest(0, least(${sql.lit(DAYS - 1)}, ${sql.lit(DAYS - 1)} - floor(
-                 extract(epoch FROM (${new Date(now)}::timestamptz - started_at)) / 86400)))::int AS day
-        FROM cause_history
-       WHERE org_id = ${orgId} AND cluster_id = ANY(${clusterIds}::uuid[])
-         AND resolved_at >= ${since} AND NOT (alert_id = ANY(${openIds}::uuid[]))
-    ), d AS (
-      SELECT cluster_id, cause_key, day, count(*)::int AS n FROM h GROUP BY 1, 2, 3
-    ), k AS (
-      SELECT cluster_id, cause_key, sum(n)::int AS n, jsonb_object_agg(day, n) AS days
-        FROM d GROUP BY 1, 2
-    )
-    SELECT k.cluster_id, k.cause_key, k.n, k.days, l.rule, l.code, l.facts, l.headline, l.subject,
-           l.name, l.started_at, l.resolved_at, a.id AS alert_id, a.labels,
-           coalesce(r.rule_key, r.default_key) AS rule_key
-      FROM k CROSS JOIN LATERAL (
-        SELECT * FROM h WHERE h.cluster_id = k.cluster_id AND h.cause_key = k.cause_key
-         ORDER BY h.started_at DESC, h.alert_id LIMIT 1
+    SELECT l.cluster_id, l.cause_key, l.rule, l.code, l.facts, l.headline, l.subject, l.name,
+           a.id AS alert_id, a.labels, coalesce(r.rule_key, r.default_key) AS rule_key
+      FROM (
+        SELECT DISTINCT ON (cluster_id, cause_key) *
+          FROM cause_history
+         WHERE org_id = ${orgId} AND cluster_id = ANY(${clusterIds}::uuid[])
+           AND resolved_at >= ${since} AND NOT (alert_id = ANY(${openIds}::uuid[]))
+         ORDER BY cluster_id, cause_key, started_at DESC, alert_id
       ) l
       LEFT JOIN alert_states a ON a.id = l.alert_id AND a.org_id = ${orgId}
       LEFT JOIN alert_rules r ON r.id = a.rule_id`.execute(db);
 
-  for (const r of past.rows) {
+  const about = new Map<string, Newest>();
+  for (const r of newest.rows) {
     const head = (r.headline ?? {}) as { code?: unknown; facts?: unknown };
-    byKey.set(`${r.cluster_id}|${r.cause_key}`, {
+    about.set(`${r.cluster_id}|${r.cause_key}`, {
+      rule: r.rule,
+      code: r.code,
+      facts: cleanFacts(r.facts),
+      headline: {
+        code: typeof head.code === 'string' ? head.code : '',
+        facts: cleanFacts(head.facts),
+      },
+      subject: r.subject,
+      name: r.name,
+      alertId: r.alert_id,
+      labels: labelsOf(r.labels),
+      ruleKey: r.rule_key,
+    });
+  }
+  const openIdsOf = new Map<string, string[]>();
+  for (const o of [...open].sort((x, y) => x.at - y.at)) {
+    const id = `${o.cluster_id}|${o.key}`;
+    openIdsOf.set(id, [...(openIdsOf.get(id) ?? []), o.id]);
+    about.set(id, {
+      ...o.likely,
+      name: o.name,
+      alertId: o.id,
+      labels: o.labels,
+      ruleKey: o.rule_key,
+    });
+  }
+  for (const r of counted.rows) {
+    const id = `${r.cluster_id}|${r.cause_key}`;
+    const a = about.get(id);
+    if (!a) continue;
+    byKey.set(id, {
       key: r.cause_key,
       clusterId: r.cluster_id,
       count: r.n,
       days: Array.from({ length: DAYS }, (_, i) => r.days[i] ?? 0),
-      openAlertIds: [],
-      newest: {
-        rule: r.rule,
-        code: r.code,
-        facts: cleanFacts(r.facts),
-        headline: {
-          code: typeof head.code === 'string' ? head.code : '',
-          facts: cleanFacts(head.facts),
-        },
-        subject: r.subject,
-        name: r.name,
-        at: ms(r.started_at),
-        solvedAt: ms(r.resolved_at),
-        alertId: r.alert_id,
-        labels: labelsOf(r.labels),
-        ruleKey: r.rule_key,
-      },
+      openAlertIds: openIdsOf.get(id) ?? [],
+      lastAt: ms(r.last_start),
+      solvedAt: r.last_end === null ? null : ms(r.last_end),
+      newest: a,
     });
-  }
-  for (const o of open) {
-    const newest: Newest = {
-      ...o.likely,
-      name: o.name,
-      at: o.at,
-      solvedAt: null,
-      alertId: o.id,
-      labels: o.labels,
-      ruleKey: o.rule_key,
-    };
-    const id = `${o.cluster_id}|${o.key}`;
-    const acc = byKey.get(id) ?? {
-      key: o.key,
-      clusterId: o.cluster_id,
-      count: 0,
-      days: Array.from({ length: DAYS }, () => 0),
-      openAlertIds: [],
-      newest,
-    };
-    byKey.set(id, acc);
-    acc.count++;
-    acc.days[dayOf(o.at, now)]!++;
-    acc.openAlertIds.push(o.id);
-    if (o.at >= acc.newest.at) acc.newest = newest;
   }
   return byKey;
 }
@@ -341,15 +374,14 @@ export async function occurrences(
 /** The causes by count, then the newest first: every open one, MAX_CAUSES of the others. */
 export function causeRows(byKey: Map<string, Acc>): CauseRow[] {
   const rows = [...byKey.values()].map((a): CauseRow => {
-    const { at, solvedAt, ...n } = a.newest;
     const open = a.openAlertIds.length > 0;
     return {
       key: a.key,
-      ...n,
+      ...a.newest,
       count: a.count,
       days: a.days,
-      lastAt: new Date(at).toISOString(),
-      solvedAt: open || solvedAt === null ? null : new Date(solvedAt).toISOString(),
+      lastAt: new Date(a.lastAt).toISOString(),
+      solvedAt: open || a.solvedAt === null ? null : new Date(a.solvedAt).toISOString(),
       open,
       clusterId: a.clusterId,
       openAlertIds: a.openAlertIds,

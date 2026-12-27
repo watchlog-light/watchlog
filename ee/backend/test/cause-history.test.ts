@@ -592,6 +592,44 @@ describe('GET /api/v1/cause-history', () => {
     expect((await get(ctx, k8s)).statusCode).toBe(401);
   });
 
+  it('counts alerts of one cause that overlap in time once (ADR-337)', async () => {
+    ctx = await createTestContext(
+      { license: { key: licenseKey(NOW, { features: ['pro'] }) } } as Partial<Config>,
+      { licenseTest: { trusted: [TEST_KEYS.x], now: () => NOW }, now: () => NOW },
+    );
+    const cookie = await setupAdmin(ctx.app);
+    const orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
+    const c = await insertCluster(ctx.db, orgId, 'pairs', 'kubernetes');
+    const r = await rule(ctx.db, orgId);
+    const cause = { state: 'likely', ms: 1, likely: OOM('a1') };
+    const at = (startedAgo: number, resolvedAgo?: number) =>
+      alert(ctx!.db, orgId, c.id, r, {
+        state: resolvedAgo === undefined ? 'firing' : 'resolved',
+        cause,
+        startedAgo,
+        ...(resolvedAgo === undefined ? {} : { resolvedAgo }),
+      });
+    // Three hours ago: a crash loop and its Deployment, one inside the other, and a third that
+    // begins as they end. Two hours ago: one alone. Now: two, one of them already over.
+    await at(180, 150);
+    await at(175, 170);
+    await at(150, 145);
+    await at(120, 110);
+    await at(20, 5);
+    const open = await at(15);
+    await runCauseHistory(
+      hostFor(ctx.db, { edition: 'cloud', demoMode: false }),
+      { lastPrune: null },
+      NOW,
+    );
+
+    const [row] = (await get(ctx, c.id, cookie)).json().causes;
+    expect(row).toMatchObject({ count: 3, open: true, solvedAt: null, alertId: open });
+    expect(row.openAlertIds).toEqual([open]);
+    expect(row.lastAt).toBe(iso(20));
+    expect(row.days.reduce((n: number, d: number) => n + d, 0)).toBe(3);
+  });
+
   it('self-hosted without pro: 404 as if absent; an ended licence: 403 license-ended', async () => {
     for (const [license, status] of [
       [null, 404],
