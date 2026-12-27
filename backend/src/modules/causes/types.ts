@@ -122,6 +122,14 @@ export interface Candidate extends Sentence {
   chain: Step[];
   /** Every link of the chain is backed by evidence (ADR-147: a partial chain is possible). */
   complete: boolean;
+  /**
+   * ADR-337: this failure happens again and again (a job's runs, a pod replaced over and over),
+   * and the evidence is of its newest occurrence, at this time, which fails as the ones before
+   * it did. Ranking then compares `since` with this occurrence, not with the start of an alert
+   * that may be weeks older than the oldest evidence kept. Only a rule about the failure itself
+   * sets it (common.ts, `again`), never one about something that came later (a change).
+   */
+  again?: string | null;
   /** Edges followed to reach it: 0 on the subject itself, at most 2 (ADR-146). */
   hops: number;
   /** The panel's first sentence when this cause is the likely one. */

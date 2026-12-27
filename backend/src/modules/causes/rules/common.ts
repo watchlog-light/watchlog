@@ -48,6 +48,26 @@ export function failureSince(ev: Evidence, ...times: (string | null | undefined)
 }
 
 /**
+ * When a failure that repeats may be compared with its newest occurrence (Candidate.again,
+ * ADR-337): that occurrence's time, unless something of the object's own changed between the
+ * symptom's start and it, or the occurrences before it failed another way (`same` false).
+ * Then this failure may have begun after the symptom, and null keeps the strict comparison.
+ */
+export function again(ev: Evidence, at: string | null | undefined, same = true): string | null {
+  if (!at || !same || ev.changesCut) return null;
+  if (!ev.symptomAt) return at;
+  const from = ms(ev.symptomAt) + SAME_MS;
+  const changed = ev.changes.some(
+    (m) =>
+      ev.ownTargets.includes(m.target) &&
+      (VERSION_KINDS as readonly string[]).includes(m.kind) &&
+      ms(m.ts) > from &&
+      ms(m.ts) <= ms(at),
+  );
+  return changed ? null : at;
+}
+
+/**
  * The focus's first back-off event in the window (any of a workload's pods): a crash loop's
  * start, also for pods that were replaced since.
  */

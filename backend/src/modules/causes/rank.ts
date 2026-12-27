@@ -4,6 +4,8 @@
 //          2. when it began: before the symptom inside the window, with it, unknown, before
 //             the window, after the symptom; 3. a complete chain; 4. fewer hops; 5. the
 //             catalog's order.
+//   A failure that repeats is compared with its newest occurrence (ADR-337): an alert open for
+//   weeks began long before the oldest run WatchLog still has.
 //   Strength: the first is likely when it could be, unless the second could be too and
 //   ties with it on everything but the catalog's order: then both are possible. Every
 //   other cause is possible. At most three causes; at most one likely.
@@ -28,6 +30,16 @@ export function timing(since: string | null, symptomAt: string | null, windowFro
   return s >= Date.parse(windowFrom) ? Timing.before : Timing.old;
 }
 
+/**
+ * A candidate's timing: against the symptom, or, for a failure that repeats and whose newest
+ * occurrence came after the symptom began, against that occurrence (Candidate.again).
+ */
+export function timingOf(c: Candidate, symptomAt: string | null, windowFrom: string): Timing {
+  const t = timing(c.since, symptomAt, windowFrom);
+  if (t !== Timing.after || !c.again) return t;
+  return timing(c.since, c.again, windowFrom);
+}
+
 const eligible = (c: Candidate, t: Timing) => c.complete && t !== Timing.after;
 
 export interface Ranked {
@@ -42,7 +54,7 @@ export function rank(
   symptomAt: string | null,
   windowFrom: string,
 ): Ranked {
-  const scored = candidates.map((c) => ({ c, t: timing(c.since, symptomAt, windowFrom) }));
+  const scored = candidates.map((c) => ({ c, t: timingOf(c, symptomAt, windowFrom) }));
   scored.sort(
     (a, b) =>
       Number(eligible(b.c, b.t)) - Number(eligible(a.c, a.t)) ||

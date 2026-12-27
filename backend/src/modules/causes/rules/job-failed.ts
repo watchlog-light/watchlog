@@ -2,7 +2,8 @@
 // job_failed (ADR-150 #12, Kubernetes): a Job run that failed in the window — a failed Job, a
 // CronJob whose newest run failed, or a pod of one — with why the Job gave up (its backoff
 // limit, its deadline) and how its pods exited. Its cause covers crash_exit and oom_limit on
-// the same pods: the exits are a step of its chain.
+// the same pods: the exits are a step of its chain. Runs killed at their memory limit (ADR-337)
+// say so: the limit is where the chain starts, and the rule is oom_limit's.
 //
 // Docker has no Jobs. A one-shot container (no restart policy) that exited non-zero is
 // crash_exit's ("exited with code N and stays stopped"); there is no Docker form here.
@@ -11,7 +12,14 @@ import type { EvEvent, EvPod, Evidence } from '../evidence.js';
 import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { workloadObject } from '../resolve.js';
-import { earliest, podRef, terminations } from './common.js';
+import {
+  again,
+  earliest,
+  nodeShortOfMemory,
+  podMemoryLimit,
+  podRef,
+  terminations,
+} from './common.js';
 
 const JOB_KINDS = new Set(['Job', 'CronJob']);
 const GAVE_UP: Record<string, string> = {
@@ -62,6 +70,13 @@ export const jobFailed: Rule = {
     const last = mine[0];
     const t = last ? failedPod(last) : null;
     const name = shortName(ev);
+    // The runs before the newest one ended the same way, as far as they are still known: only
+    // then is an alert older than this run about the same failure (Candidate.again).
+    const exits = pods.map((p) => failedPod(p)).filter((x) => !!x);
+    const same = exits.every((x) => x.exitCode === t?.exitCode && x.reason === t.reason);
+    const newest = gaveUp?.lastSeen ?? t?.finishedAt ?? last?.createdAt ?? w?.lastRun?.at;
+    const limit =
+      last && t?.reason === 'OOMKilled' ? podMemoryLimit(last, t.container ?? null) : null;
     const object =
       f.kind === 'workload'
         ? workloadObject(f.namespace, f.workloadKind, f.name)
@@ -83,8 +98,10 @@ export const jobFailed: Rule = {
         ? {
             object: podRef(last),
             source: 'kubernetes',
-            code: 'job_pod_exit',
-            facts: { exitCode: t.exitCode, reason: t.reason, n: mine.length },
+            code: limit ? 'oom_killed' : 'job_pod_exit',
+            facts: limit
+              ? { container: t.container ?? last.name, limitBytes: limit }
+              : { exitCode: t.exitCode, reason: t.reason, n: mine.length },
             at: t.finishedAt,
             since: null,
             next: null,
@@ -97,14 +114,19 @@ export const jobFailed: Rule = {
         job,
         why: gaveUp?.reason ?? null,
         exitCode: t?.exitCode ?? null,
+        ...(limit ? { limitBytes: limit } : {}),
         attempts: mine.length,
       },
       since: earliest(...mine.map((p) => p.createdAt), gaveUp?.firstSeen),
+      again: again(ev, newest, same),
       chain: exitStep ? [runStep, exitStep] : [runStep],
-      complete: true,
-      headline: t
-        ? { code: 'job_failed_exit', facts: { name, job, exitCode: t.exitCode } }
-        : { code: 'job_failed', facts: { name, job } },
+      // Under node memory pressure the limit may not be why (as oom_limit has it).
+      complete: !(limit && nodeShortOfMemory(ev, last?.node ?? null)),
+      headline: limit
+        ? { code: 'job_failed_oom', facts: { name, job, limitBytes: limit } }
+        : t
+          ? { code: 'job_failed_exit', facts: { name, job, exitCode: t.exitCode } }
+          : { code: 'job_failed', facts: { name, job } },
       covers: ['crash_exit', 'oom_limit'],
     };
   },

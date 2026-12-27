@@ -510,9 +510,12 @@ export const whatChangedRoutes: FastifyPluginAsyncTypebox<{
       let likely: LikelyCause | null = built?.likely ?? null;
       if (!built?.story && subject && causes && wantsCause(request)) {
         try {
-          const [l] = await causes.likely(causeReader(app, request), orgId, [
-            { cluster: { id: row.id, name: row.name, kind }, subject: parseSubject(subject) },
-          ]);
+          const [l] = await causes.likely(
+            causeReader(app, request),
+            orgId,
+            [{ cluster: { id: row.id, name: row.name, kind }, subject: parseSubject(subject) }],
+            { kept: true },
+          );
           likely = l ?? null;
         } catch (err) {
           // The rows stand on their own: a failed cause leaves the card to GET /causes.

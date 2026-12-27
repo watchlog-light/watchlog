@@ -84,7 +84,9 @@ export const allClustersRoutes: FastifyPluginAsyncTypebox<{
         ...(causes && wantsCause(request)
           ? {
               explain: async (jobs) => {
-                const answers = await causes.answers(causeReader(app, request), orgId, jobs);
+                const answers = await causes.answers(causeReader(app, request), orgId, jobs, {
+                  kept: true,
+                });
                 return answers.map((a) => {
                   if (!a) return undefined;
                   const top =

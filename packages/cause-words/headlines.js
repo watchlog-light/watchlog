@@ -63,6 +63,8 @@ export const HEADLINES = {
   unschedulable_other: "{name} can't be scheduled. The scheduler says: {message}.",
   job_failed_exit:
     "{name}'s run {job} failed: its pods exited with code {exitCode} until it gave up.",
+  // ADR-337: its runs end OOM-killed at the memory limit.
+  job_failed_oom: "{name}'s runs are killed when they reach their {limit} memory limit.",
   job_failed: "{name}'s run {job} failed.",
   // 0.16 (ADR-233): the network under the node or server.
   network_port_down: '{name} fails since the switch port of {host} went down ({device} · {port}).',

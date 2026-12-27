@@ -42,6 +42,7 @@ import {
   containerRef,
   containerRestarts,
   earliest,
+  failureSince,
   HELD_BY_NODES,
   iso,
   memoryPoints,
@@ -340,7 +341,7 @@ function kubeOom(ev: Evidence, name: string): Match | null {
     return {
       code: 'node_or_host',
       facts: { name, node: p.node, how: 'oom', container, platform: 'kubernetes' },
-      since: earliest(iso(r?.first), t.finishedAt),
+      since: failureSince(ev, iso(r?.first), t.finishedAt),
       chain: node ? [kill, node] : [kill],
       complete: f.complete,
       headline: limit
@@ -549,7 +550,7 @@ function dockerOom(ev: Evidence, name: string): Match | null {
     return {
       code: 'node_or_host',
       facts: { name, host: c.host, how: 'oom', container: c.name, platform: 'server' },
-      since: earliest(iso(kills?.first), c.finishedAt),
+      since: failureSince(ev, iso(kills?.first), c.finishedAt),
       chain: [kill, host],
       complete: f.complete,
       headline: limit

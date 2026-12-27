@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { explain } from '../src/modules/causes/engine.js';
 import type { Reader } from '../src/modules/causes/evidence.js';
+import { gather } from '../src/modules/causes/gather.js';
 import { parseSubject } from '../src/modules/causes/subject.js';
 import { dependenciesOf, fitChain, throughEdge } from '../src/modules/causes/walk.js';
 import { ApiReadError } from '../src/modules/mcp/reader.js';
@@ -328,5 +329,58 @@ describe('a workload at 0 on purpose (ADR-321)', () => {
     );
     expect(web.headline.code).toBe('dependency_down');
     expect(web.atZero).toBeUndefined();
+  });
+});
+
+describe('an alert open for months, or a cluster with many changes (ADR-337)', () => {
+  const DAY = 86_400_000;
+  const run = async (days: number, truncated: boolean) => {
+    const inner = api(false);
+    const asked: Record<string, unknown>[] = [];
+    const reader: Reader = {
+      async get<T>(path: string, query: Record<string, unknown> = {}) {
+        if (!path.endsWith('/change-markers') && !path.endsWith('/events'))
+          return inner.get<T>(path, query as never);
+        const to = Number(query.to ?? NOW / 1000);
+        // As the routes answer: at most 31 days apart.
+        if (to - Number(query.from) > 31 * 86_400) throw new ApiReadError(400, 'too long');
+        if (path.endsWith('/events')) return { events: [] } as T;
+        asked.push(query);
+        const own = {
+          kind: 'image',
+          target: 'Deployment/causes-e2e/web',
+          namespace: 'causes-e2e',
+          details: { from: 'web:1', to: 'web:2' },
+          ts: new Date(NOW - (days - 1) * DAY).toISOString(),
+        };
+        const at = Date.parse(own.ts) / 1000;
+        const mine = query.target === own.target && at >= Number(query.from) && at <= to;
+        return { markers: mine ? [own] : [], truncated: truncated && !query.target } as T;
+      },
+    };
+    const ev = await gather(reader, {
+      clusterId: CLUSTER.id,
+      platform: 'kubernetes',
+      focus: { kind: 'workload', namespace: 'causes-e2e', workloadKind: 'Deployment', name: 'web' },
+      window: { from: new Date(NOW - days * DAY).toISOString(), to: new Date(NOW).toISOString() },
+      symptomAt: new Date(NOW - days * DAY + 3_600_000).toISOString(),
+      now: NOW,
+    });
+    return { ev, asked };
+  };
+
+  it.each([
+    [80, false],
+    [19, true],
+  ])('%i days: the own change is found by its target', async (days, truncated) => {
+    const { ev, asked } = await run(days, truncated);
+    expect(ev.changes.map((m) => m.target)).toEqual(['Deployment/causes-e2e/web']);
+    expect(ev.changesCut).toBe(false);
+    expect(asked.length).toBe(days > 30 ? 4 : 2);
+  });
+
+  it('a year: read back half of it, and said to be cut', async () => {
+    const { ev } = await run(365, false);
+    expect(ev.changesCut).toBe(true);
   });
 });

@@ -111,6 +111,7 @@ export function useNetworkEvidence(on = true): void {
 /** The evidence about one focus, with the network under its nodes or servers (ADR-233). */
 export async function gather(reader: Reader, input: GatherInput): Promise<Evidence> {
   const ev = await gatherFocus(reader, input);
+  if (ev.changesCut) await ownChanges(reader, ev);
   if (!networkEvidence) return ev;
   const names = [
     ...new Set([
@@ -126,8 +127,8 @@ export async function gather(reader: Reader, input: GatherInput): Promise<Eviden
         .get<{ events: EvEvent[] }>(`/clusters/${ev.clusterId}/events`, {
           kinds: NETWORK_EVENT_KINDS.join(','),
           hosts: names.slice(0, MAX_NODES).join(','),
-          from: sec(ev.window.from),
-          to: Math.max(sec(ev.window.to), sec(ev.window.from) + 1),
+          from: readFrom(ev.window),
+          to: Math.max(sec(ev.window.to), readFrom(ev.window) + 1),
           limit: 50,
         })
         .then((r) => r.events),
@@ -136,6 +137,58 @@ export async function gather(reader: Reader, input: GatherInput): Promise<Eviden
     if (events.length) ev.network = [...events].sort(byNewest);
   }
   return ev;
+}
+
+/** The most the events and changes routes take in one read (31 days), with a day to spare. */
+const READ_S = 30 * 86_400;
+/** Reads of READ_S back for the object's own changes: half a year. */
+const MAX_READS = 6;
+/** Objects whose own changes are read by themselves (a Compose service's containers). */
+const MAX_OWN_TARGETS = 4;
+
+/** Where a read of the window's events or changes begins: an alert open for months is longer. */
+const readFrom = (w: { from: string; to: string }) => Math.max(sec(w.from), sec(w.to) - READ_S);
+
+/**
+ * A long window has more changes than one read returns (ADR-337): 1,000 on a busy cluster,
+ * oldest first, or 31 days. The object's own are then read by themselves, so that none of
+ * them is missed; `changesCut` stays when even that isn't the whole window.
+ */
+async function ownChanges(reader: Reader, ev: Evidence): Promise<void> {
+  const own = ev.ownTargets.filter((t) => !t.startsWith('Node/'));
+  if (!own.length) return;
+  const from = sec(ev.window.from);
+  const slices: [number, number][] = [];
+  let to = Math.max(sec(ev.window.to), from + 1);
+  while (to > from && slices.length < MAX_READS) {
+    const start = Math.max(from, to - READ_S);
+    slices.push([start, to]);
+    to = start;
+  }
+  const targets = own.slice(0, MAX_OWN_TARGETS);
+  const reads = await Promise.all(
+    targets.flatMap((target) =>
+      slices.map(([start, end]) =>
+        soft(
+          reader.get<{ markers: EvMarker[]; truncated?: boolean }>(
+            `/clusters/${ev.clusterId}/change-markers`,
+            { from: start, to: end, target },
+          ),
+          null,
+        ),
+      ),
+    ),
+  );
+  const all = [...ev.changes, ...reads.flatMap((r) => r?.markers ?? [])];
+  const seen = new Set<string>();
+  ev.changes = all
+    .filter((m) => {
+      const k = `${m.ts} ${m.kind} ${m.target}`;
+      return !seen.has(k) && !!seen.add(k);
+    })
+    .sort((x, y) => Date.parse(x.ts) - Date.parse(y.ts));
+  ev.changesCut =
+    to > from || targets.length < own.length || reads.some((r) => !r || r.truncated === true);
 }
 
 async function gatherFocus(reader: Reader, input: GatherInput): Promise<Evidence> {
@@ -168,12 +221,19 @@ async function gatherFocus(reader: Reader, input: GatherInput): Promise<Evidence
   const markers = (namespaces?: string) =>
     soft(
       reader
-        .get<{ markers: EvMarker[] }>(`${base}/change-markers`, {
-          from: sec(window.from),
-          to: Math.max(sec(window.to), sec(window.from) + 1),
+        .get<{ markers: EvMarker[]; truncated?: boolean }>(`${base}/change-markers`, {
+          from: readFrom(window),
+          to: Math.max(sec(window.to), readFrom(window) + 1),
           namespaces,
         })
-        .then((r) => r.markers),
+        .then((r) => {
+          if (r.truncated || readFrom(window) > sec(window.from)) ev.changesCut = true;
+          return r.markers;
+        })
+        .catch((err: unknown) => {
+          ev.changesCut = true;
+          throw err;
+        }),
       [] as EvMarker[],
     );
   const nodes = (names: string[]) =>
@@ -256,7 +316,7 @@ async function gatherFocus(reader: Reader, input: GatherInput): Promise<Evidence
           reader.get<{ events: EvEvent[] }>(`${base}/events`, {
             namespaces: focus.namespace,
             q: w.name,
-            from: sec(window.from),
+            from: readFrom(window),
             limit: 100,
           }),
           { events: [] as EvEvent[] },
@@ -348,7 +408,7 @@ async function gatherFocus(reader: Reader, input: GatherInput): Promise<Evidence
                 .get<{ events: EvEvent[] }>(`${base}/events`, {
                   hosts: c.host,
                   name: c.name,
-                  from: sec(window.from),
+                  from: readFrom(window),
                   limit: 50,
                 })
                 .then((r) => r.events),

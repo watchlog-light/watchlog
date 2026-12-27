@@ -570,6 +570,62 @@ describe('job_failed', () => {
     expect(m.covers).toEqual(['crash_exit', 'oom_limit']);
   });
 
+  // ADR-337: runs killed at the memory limit, under an alert weeks older than any run kept.
+  const killed = (e: Evidence) => {
+    for (const p of e.pods) {
+      p.memoryLimitBytes = 67108864;
+      p.lastTermination = { reason: 'OOMKilled', exitCode: 137, finishedAt: null };
+      for (const c of p.containers ?? []) {
+        c.memoryLimitBytes = 67108864;
+        if (c.state === 'terminated') Object.assign(c, { reason: 'OOMKilled', exitCode: 137 });
+        if (c.lastTermination) Object.assign(c.lastTermination, p.lastTermination);
+      }
+    }
+  };
+  const old = (e: Evidence) => {
+    killed(e);
+    e.symptomAt = new Date(Date.parse(e.window.to) - 19 * 86_400_000).toISOString();
+    e.window.from = new Date(Date.parse(e.symptomAt) - 3_600_000).toISOString();
+  };
+  const strengthOf = (e: Evidence) => {
+    const m = jobFailed.match(e)!;
+    const c = { ...m, rule: 'job_failed' as const, hops: 0, explains: ['self' as const] };
+    return rank([c as Candidate], e.symptomAt, e.window.from).state;
+  };
+
+  it('runs killed at their memory limit say so, and are likely under an older alert', () => {
+    const e = evidence('kube-cronjob-failed', old);
+    const m = jobFailed.match(e)!;
+    expect(m.headline).toMatchObject({ code: 'job_failed_oom', facts: { limitBytes: 67108864 } });
+    expect(m.chain.map((s) => s.code)).toEqual(['job_backoff_limit', 'oom_killed']);
+    expect(strengthOf(e)).toBe('likely');
+  });
+
+  it('near misses: a change since the alert, a run that failed another way, a node short of memory', () => {
+    const changed = evidence('kube-cronjob-failed', old);
+    changed.changes = [
+      {
+        kind: 'image',
+        target: changed.ownTargets.find((t) => t.startsWith('CronJob/'))!,
+        namespace: 'x',
+        details: { from: 'a:1', to: 'a:2' },
+        ts: new Date(Date.parse(changed.symptomAt!) + 86_400_000).toISOString(),
+      },
+    ];
+    expect(strengthOf(changed)).toBe('possible');
+    const cut = evidence('kube-cronjob-failed', old);
+    cut.changesCut = true;
+    expect(strengthOf(cut)).toBe('possible');
+    const other = evidence('kube-cronjob-failed', old);
+    const p = other.pods.at(-1)!;
+    p.lastTermination = { reason: 'Error', exitCode: 2, finishedAt: null };
+    for (const c of p.containers ?? []) {
+      if (c.state === 'terminated') Object.assign(c, { reason: 'Error', exitCode: 2 });
+      if (c.lastTermination) Object.assign(c.lastTermination, p.lastTermination);
+    }
+    expect(strengthOf(other)).toBe('possible');
+  });
+
   it('a CronJob whose last run succeeded, or a Deployment, is no match', () => {
     expect(
       jobFailed.match(

@@ -11,6 +11,7 @@ import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { PULL_REASONS } from './bad-change.js';
 import {
+  again,
   changeStep,
   earliest,
   images,
@@ -95,6 +96,7 @@ export const imagePull: Rule = {
       code: 'image_pull',
       facts: { name, image: shown, reason, registry: cls.replace(/^pull_/, '') },
       since: change?.ts ?? step.since,
+      again: again(ev, failed[0]?.lastSeen ?? p.createdAt),
       chain: change ? [step, changeStep(ev, change)] : [step],
       complete: !!image,
       headline: change

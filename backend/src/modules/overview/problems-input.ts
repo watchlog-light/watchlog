@@ -243,6 +243,8 @@ export async function addCauses(
     causeReader(app, request),
     request.user!.org.id,
     jobs.map((j) => j.job),
+    // As the alert's own page answers (ADR-313): a surer cause seen earlier still stands.
+    { kept: true },
   );
   jobs.forEach(({ i }, n) => {
     const s = found[n];

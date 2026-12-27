@@ -15,7 +15,7 @@ import { shortName } from '../checks.js';
 import type { EvEvent, EvPod, Evidence } from '../evidence.js';
 import type { Match, Rule } from '../rules.js';
 import type { Facts, Step } from '../types.js';
-import { earliest, podEvents, podRef } from './common.js';
+import { again, earliest, podEvents, podRef } from './common.js';
 
 export type SchedulingReason =
   'cpu' | 'memory' | 'resource' | 'selector' | 'taint' | 'cordoned' | 'other';
@@ -157,6 +157,7 @@ export const unschedulable: Rule = {
         code: 'unschedulable',
         facts: { name, reason: r.reason, pod: p.name, message: s.message },
         since: earliest(e.firstSeen, p.createdAt),
+        again: again(ev, e.lastSeen),
         chain: [pending, why],
         // A cordoned node is where it starts: node_or_host's (see above).
         complete: r.reason !== 'cordoned',

@@ -369,6 +369,8 @@ export interface Evidence {
   events: EvEvent[];
   /** Change markers in the window, in its namespace (Kubernetes) or cluster (Docker). */
   changes: EvMarker[];
+  /** The window had more changes than were read: what isn't there may still have happened. */
+  changesCut?: boolean;
   /** Change marker targets that are the object itself (or its workload, its node). */
   ownTargets: string[];
   /** Kubernetes nodes under its pods; Docker hosts under its containers. */

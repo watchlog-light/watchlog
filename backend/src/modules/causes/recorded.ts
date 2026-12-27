@@ -45,6 +45,29 @@ export type RecordedAnswer = CausesAnswer & { recorded?: Recorded };
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
 
+/** A cause's start this long after the symptom came after it (rank.ts). */
+const AFTER_MS = 60_000;
+
+/**
+ * A kept answer as it may be said today (ADR-337). Before 1.28 a server's service or process
+ * group was called likely broken by a release that came after it had failed: a change after the
+ * symptom can't have caused it, so such an answer is only possible, and a later one replaces it.
+ */
+export function sound(a: CausesAnswer | null): CausesAnswer | null {
+  const top = a?.state === 'likely' ? a.causes.find((c) => c.strength === 'likely') : undefined;
+  if (!a || !top || top.rule !== 'bad_change' || !top.since || !a.symptomSince) return a;
+  if (Date.parse(top.since) <= Date.parse(a.symptomSince) + AFTER_MS) return a;
+  return {
+    ...a,
+    state: 'possible',
+    headline: {
+      code: 'possible',
+      facts: { name: a.headline.facts.name ?? a.subject.name, n: a.causes.length },
+    },
+    causes: a.causes.map((c) => ({ ...c, strength: 'possible' as const })),
+  };
+}
+
 /** Reads as the caller: the request's connection is scoped to its org (Row-Level Security). */
 export function dbRecorded(db: Database): RecordedCauses {
   return {
@@ -75,7 +98,7 @@ export function dbRecorded(db: Database): RecordedCauses {
         startedAt: iso(row.started_at)!,
         firedAt: iso(row.fired_at),
         resolvedAt: iso(row.resolved_at),
-        answer: (row.cause_seen as CausesAnswer | null) ?? null,
+        answer: sound((row.cause_seen as CausesAnswer | null) ?? null),
         at: iso(row.cause_seen_at),
       };
     },
@@ -121,5 +144,6 @@ export function notRecorded(rec: AlertRecord, cluster: ClusterRef, now: number):
 
 /** Whether a new answer replaces the kept one: none kept, or it is at least as sure. */
 export function keeps(next: CausesAnswer, kept: CausesAnswer | null): boolean {
-  return !kept || SURENESS[next.state] >= SURENESS[kept.state];
+  const was = sound(kept);
+  return !was || SURENESS[next.state] >= SURENESS[was.state];
 }

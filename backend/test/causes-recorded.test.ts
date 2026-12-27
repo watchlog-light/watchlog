@@ -15,7 +15,12 @@ import {
 } from '../src/modules/alerts/likely-cause.js';
 import { explain, type CausesAnswer } from '../src/modules/causes/engine.js';
 import { CausesService } from '../src/modules/causes/likely.js';
-import type { AlertRecord, RecordedCauses } from '../src/modules/causes/recorded.js';
+import {
+  keeps,
+  sound,
+  type AlertRecord,
+  type RecordedCauses,
+} from '../src/modules/causes/recorded.js';
 import { NotFoundError, type ClusterRef } from '../src/modules/causes/resolve.js';
 import { parseSubject } from '../src/modules/causes/subject.js';
 import {
@@ -48,6 +53,26 @@ let ctx: TestContext | undefined;
 afterEach(async () => {
   if (ctx) await closeTestContext(ctx);
   ctx = undefined;
+});
+
+describe('a kept answer from before 1.28 (ADR-337)', () => {
+  it('a release after the failure is no longer likely, and a later answer replaces it', async () => {
+    const base = await answerOf('docker-rabbit-consumer-change');
+    const change = (since: string): CausesAnswer => ({
+      ...as(base, 'likely', 'bad_change'),
+      symptomSince: '2026-12-08T21:29:29.000Z',
+      causes: [{ ...base.causes[0]!, rule: 'bad_change', strength: 'likely', since }],
+    });
+    // invoices.service on the review servers: failed for 19 days, released today.
+    const late = change('2026-12-27T05:15:10.000Z');
+    expect(sound(late)).toMatchObject({ state: 'possible', headline: { code: 'possible' } });
+    expect(sound(late)!.causes.map((c) => c.strength)).toEqual(['possible']);
+    expect(keeps(as(base, 'possible'), late)).toBe(true);
+    const before = change('2026-12-08T21:20:00.000Z');
+    expect(sound(before)).toBe(before);
+    expect(keeps(as(base, 'possible'), before)).toBe(false);
+    expect(sound(null)).toBeNull();
+  });
 });
 
 describe('CausesService.answer for an alert (ADR-313)', () => {
