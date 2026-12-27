@@ -496,7 +496,8 @@ function lastRows(id, [rule, code, not]) {
       id: `last-${id}`,
       on: 'process',
       break: `${write}
-sudo cp "$(readlink -f "$(command -v ${bin})")" /opt/failure-lab/flab-last-${id}
+# Its own name for the program, and the same file each time: another one is a new version.
+sudo sh -c 'cmp -s "$1" "$2" || cp "$1" "$2"' - "$(readlink -f "$(command -v ${bin})")" /opt/failure-lab/flab-last-${id}
 sudo tee /etc/supervisor/conf.d/flab-last-${id}.conf >/dev/null <<'CONF'
 [program:flab-last-${id}]
 command=/opt/failure-lab/flab-last-${id} ${host}
