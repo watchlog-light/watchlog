@@ -157,7 +157,12 @@ async function run() {
         delete r.error;
         const top = body.causes[0];
         for (const c of body.causes)
-          if (c.strength === 'likely' && row.never?.includes(c.rule)) wrong.add(row.id + row.on);
+          if (
+            c.strength === 'likely' &&
+            row.never?.includes(c.rule) &&
+            since(r) >= (row.neverAfter ?? 0)
+          )
+            wrong.add(row.id + row.on);
         const hit = row.rule && top?.rule === row.rule && top.strength === row.strength;
         if (hit && r.namedAfterSeconds === null) {
           r.namedAfterSeconds = since(r);

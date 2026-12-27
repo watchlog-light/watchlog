@@ -527,7 +527,8 @@ export const ROWS = [
   kube('account-missing', named('config_missing'), { pod: { serviceAccountName: 'nosuch' } }),
   kube(
     'secret-late',
-    never('config_missing'),
+    // Until it comes, 15 seconds later, the Secret is what is missing: judged once the pod runs.
+    { ...never('config_missing'), neverAfter: 90 },
     { env: [{ name: 'A', valueFrom: { secretKeyRef: { name: 'late', key: 'a' } } }] },
     {
       after: `(sleep 15; kubectl -n ${NS} create secret generic late --from-literal=a=b >/dev/null) &`,
