@@ -257,6 +257,7 @@ const CAUSE_TOPIC: Record<string, string> = {
   cpu_throttled_dependency: 'cpuDependency',
   cpu_throttled_dependency_share: 'cpuDependency',
   dependency_down: 'dep',
+  dependency_down_unit: 'dep',
   dependency_down_scaled: 'depScaled',
   dependency_down_scaled_back: 'depWas',
   dependency_down_oom: 'depOom',

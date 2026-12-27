@@ -176,7 +176,11 @@ describe('the labels of an egress alert', () => {
     });
     expect(
       isEgressAlert(
-        alert({ labels: {}, cluster: K8S, rule: { id: 'x', key: 'k8s.pod.crashloop', name: 'x' } }),
+        alert({
+          labels: {},
+          cluster: K8S,
+          rule: { id: 'x', key: 'k8s.pod.crashloop', name: 'x', metric: null },
+        }),
       ),
     ).toBe(false);
   });
@@ -295,7 +299,7 @@ describe('Where it talks, on the alert detail', () => {
         alert: alert({
           labels,
           cluster: FLEET,
-          rule: { id: 'r-raw', key: 'egress.raw_ip', name: 'Raw IP egress' },
+          rule: { id: 'r-raw', key: 'egress.raw_ip', name: 'Raw IP egress', metric: null },
         }),
         now: NOW,
       },

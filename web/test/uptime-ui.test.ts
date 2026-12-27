@@ -572,7 +572,12 @@ const DOWN_ALERT: Alert = {
   id: '01a19300-0000-7000-8000-000000000009',
   state: 'firing',
   severity: 'critical',
-  rule: { id: '01a19300-0000-7000-8000-0000000000cc', key: 'uptime.down', name: 'Monitor down' },
+  rule: {
+    id: '01a19300-0000-7000-8000-0000000000cc',
+    key: 'uptime.down',
+    name: 'Monitor down',
+    metric: null,
+  },
   // Uptime's alerts have no cluster (ADR-290).
   cluster: { id: '', name: 'Uptime', kind: 'uptime' },
   labels: { monitor_id: CHECKOUT.id, monitor: 'Checkout' },

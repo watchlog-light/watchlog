@@ -4455,6 +4455,7 @@
       "cpu_throttled": "its {cpuLimit} CPU limit",
       "cpu_throttled_share": "its CPU limit",
       "dependency_down": "{target} is down",
+      "dependency_down_unit": "{target} is down",
       "dependency_down_scaled": "{target} was scaled to 0",
       "dependency_down_scaled_back": "{target} was scaled to 0",
       "dependency_down_oom": "{target} is down",

@@ -166,6 +166,7 @@ export const HEADLINES: [string, Facts][] = [
   ['change_before_egress_compose', { name: 'web', n: 8, project: 'causes-e2e' }],
   // Slice 3: the rules across the map (measured on the kind and Docker e2e demos).
   ['dependency_down', { name: 'web', target: 'api' }],
+  ['dependency_down_unit', { name: 'nginx.service', target: 'orders.service' }],
   ['dependency_down_scaled', { name: 'web', target: 'api' }],
   ['dependency_down_scaled_back', { name: 'web', target: 'api' }],
   ['dependency_down_oom', { name: 'web', target: 'api', limitBytes: 268435456 }],
