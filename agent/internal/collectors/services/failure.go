@@ -5,6 +5,7 @@ package services
 import (
 	"bufio"
 	"debug/elf"
+	"encoding/binary"
 	"errors"
 	"io/fs"
 	"os"
@@ -19,7 +20,7 @@ import (
 
 // Why a service last failed (ADR-337): one series per failing unit, from systemd's Result and,
 // when systemd couldn't start it, from what the unit file names and this server doesn't have.
-// Only names and paths: an environment file is looked for, never opened; of an executable only
+// Only paths: user names never leave the server; an environment file is looked for, never opened; of an executable only
 // the first bytes are read; a command's arguments are never read.
 
 // failureKeep is how long a failure is still told while the unit is being restarted: systemd's
@@ -150,11 +151,11 @@ func (c *Collector) unusable(p Props, code int) (what, name string) {
 		}
 	case code == exitUser:
 		if u := p.Setup.User; named(u) && !c.known("passwd", u) {
-			return "user", u
+			return "user", ""
 		}
 	case code == exitGroup:
 		if g := p.Setup.Group; named(g) && !c.known("group", g) {
-			return "group", g
+			return "group", ""
 		}
 	}
 	return "", ""
@@ -240,7 +241,8 @@ func (c *Collector) badExec(path string) string {
 	head, _ := bufio.NewReaderSize(f, 256).Peek(256)
 	switch {
 	case strings.HasPrefix(string(head), elf.ELFMAG):
-		if e, err := elf.NewFile(f); err == nil && !runsHere(e.Machine) {
+		// The header's machine field, little-endian on every CPU the agent runs on.
+		if len(head) >= 20 && !runsHere(elf.Machine(binary.LittleEndian.Uint16(head[18:]))) {
 			return "exec_arch"
 		}
 	case strings.HasPrefix(string(head), "#!"):
