@@ -3379,6 +3379,7 @@ export interface paths {
                   lookingUp: number;
                   failing: number;
                 };
+                failedBeforeRelease: boolean;
               } | null;
               events: {
                 reason: string;

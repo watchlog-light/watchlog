@@ -35,11 +35,15 @@ export function unitFailedAt(u: EvUnit): number | null {
 /** That time against the symptom: unknown when the hour began after it (common.ts). */
 export const unitSince = (ev: Evidence, u: EvUnit) => failureSince(ev, iso(unitFailedAt(u)));
 
-/** Its executable was replaced shortly before it began to fail. */
+/**
+ * Its executable was replaced shortly before it began to fail. Not when what was replaced failed
+ * as well: a new copy of a broken program isn't what broke it.
+ */
 export function unitReleased(u: EvUnit): boolean {
   const failed = unitFailedAt(u);
   return (
     u.releaseAt !== null &&
+    !u.failedBeforeRelease &&
     failed !== null &&
     u.releaseAt <= failed + SLACK_S &&
     failed - u.releaseAt <= RELEASE_BEFORE_S

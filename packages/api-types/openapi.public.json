@@ -13238,7 +13238,8 @@
                             "retransmits",
                             "bytesSent",
                             "dns",
-                            "dnsOthers"
+                            "dnsOthers",
+                            "failedBeforeRelease"
                           ],
                           "properties": {
                             "step": { "type": "integer" },
@@ -13299,7 +13300,8 @@
                                 "lookingUp": { "type": "integer" },
                                 "failing": { "type": "integer" }
                               }
-                            }
+                            },
+                            "failedBeforeRelease": { "type": "boolean" }
                           }
                         },
                         { "type": "null" }

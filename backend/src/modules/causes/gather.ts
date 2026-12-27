@@ -750,6 +750,8 @@ interface UnitAnswer {
     bytesSent: Series;
     dns: Omit<EvDns, 'node' | 'searchMissPerSecond' | 'errorRatio'>;
     dnsOthers: { lookingUp: number; failing: number };
+    /** From backends since 1.29. */
+    failedBeforeRelease?: boolean;
   } | null;
 }
 type UnitFocus = Extract<Focus, { kind: 'service' | 'process' }>;
@@ -842,6 +844,7 @@ function unitSignals(ev: Evidence, x: NonNullable<UnitAnswer['evidence']>): void
   if (x.dns.requestsPerSecond > 0)
     ev.map.dns = [{ ...x.dns, node: ev.map.ids[0]!, searchMissPerSecond: 0, errorRatio: 0 }];
   ev.map.dnsOthers = x.dnsOthers;
+  if (ev.unit && x.failedBeforeRelease) ev.unit.failedBeforeRelease = true;
 }
 
 interface JobsAnswer {

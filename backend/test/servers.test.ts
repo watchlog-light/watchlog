@@ -900,6 +900,51 @@ describe('Server fleet routes', () => {
     }
   });
 
+  // The live demo after its server was rebuilt (2026-12-27): invoices.service had lain failed for
+  // weeks, and its new copy failed the same way.
+  it('says whether a service already failed before its last release (1.29.0)', async () => {
+    const now = Date.now();
+    const out: TestSeries[] = [];
+    const units = { 'lay.service': 'failed', 'fine.service': 'active' };
+    for (let i = 0; i <= 80; i++) {
+      const released = i > 60;
+      for (const [unit, before] of Object.entries(units)) {
+        const add = (name: string, labels: Record<string, string>, value: number) =>
+          out.push({
+            labels: { __name__: name, host: HOST, run: RUN, unit, ...labels },
+            value,
+            timestampMs: now - (80 - i) * 15_000,
+          });
+        add('watchlog_service_state', { state: released ? 'failed' : before, sub: 'x' }, 1);
+        add('watchlog_service_releases_total', {}, released ? 1 : 0);
+        add('watchlog_service_exits_total', { exit: 'error' }, released ? 3 : 0);
+      }
+    }
+    const w = await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/write',
+      headers: {
+        authorization: `Bearer ${cluster.token}`,
+        'x-watchlog-agent': HOST,
+        'content-type': 'application/x-protobuf',
+        'content-encoding': 'snappy',
+      },
+      payload: encode(out),
+    });
+    expect(w.statusCode).toBe(204);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    for (const [unit, failed] of [
+      ['lay.service', true],
+      ['fine.service', false],
+    ] as const) {
+      const d = (
+        await api(`/clusters/${cluster.id}/servers/${HOST}/workloads/service:${unit}?evidence=true`)
+      ).json();
+      expect(d.releaseAt, unit).toBeGreaterThan(now / 1000 - 400);
+      expect(d.evidence.failedBeforeRelease, unit).toBe(failed);
+    }
+  });
+
   // Lab, `surge` and `dns-down` on services: the agent gives an interpreter's flows to its script's
   // group ("work.py"), so the service that runs it looked as if nothing ever called it.
   it("a service's traffic is also that of the groups that run in it alone (ADR-337)", async () => {

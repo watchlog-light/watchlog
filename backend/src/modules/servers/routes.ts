@@ -204,6 +204,8 @@ const UnitEvidenceS = Type.Object({
   }),
   /** The fleet's other workloads that look names up, and those that get no answer. */
   dnsOthers: Type.Object({ lookingUp: Type.Integer(), failing: Type.Integer() }),
+  /** It already failed in the minutes before its last release: that release didn't bring it. */
+  failedBeforeRelease: Type.Boolean(),
 });
 
 type Server = Static<typeof ServerS>;
@@ -817,6 +819,8 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       start: number;
       end: number;
       step: number;
+      /** Whether it already failed before its last release; null when it had none. */
+      failedBefore: string | null;
     },
   ): Promise<Static<typeof UnitEvidenceS>> {
     const host = escapeLabelValue(u.host);
@@ -828,7 +832,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     const lookups = (more: string) =>
       `sum by (${by}) (rate(watchlog_dns_requests_total{rcode!="search_miss"${more}}[5m]))`;
     const others = `unless on (${by}) group by (${by}) (watchlog_dns_requests_total{${src}})`;
-    const [series, [dns, looking, failing]] = await Promise.all([
+    const [series, [dns, looking, failing, before]] = await Promise.all([
       ranged(
         scope,
         [
@@ -846,6 +850,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         `sum by (rcode) (rate(watchlog_dns_requests_total{${src}}[5m]))`,
         `count((${lookups('')} > 0) ${others})`,
         `count((${lookups(',rcode=~"SERVFAIL|timeout"')} / ${lookups('')} >= 0.05) ${others})`,
+        u.failedBefore,
       ]),
     ]);
     const points = series.map((s) => s[0]?.points ?? []);
@@ -868,6 +873,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       bytesSent: points[4]!,
       dns: own,
       dnsOthers: { lookingUp: count(looking), failing: count(failing) },
+      failedBeforeRelease: count(before) > 0,
     };
   }
 
@@ -1206,7 +1212,17 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         ...(request.query.evidence
           ? {
               evidence: owner
-                ? await unitEvidence(cluster.scope, { host: name, owner, start, end, step })
+                ? await unitEvidence(cluster.scope, {
+                    host: name,
+                    owner,
+                    start,
+                    end,
+                    step,
+                    failedBefore:
+                      releasedAt !== null && ref.source !== 'container'
+                        ? failedBeforeQuery(ref.source, sel, releasedAt)
+                        : null,
+                  })
                 : null,
             }
           : {}),
@@ -1243,6 +1259,26 @@ export function failureOf(l: Record<string, string> | undefined) {
  */
 export function lastReleaseQuery(releases: string): string {
   return `max(tlast_change_over_time(${releases}[6h]))`;
+}
+
+/** The release is seen up to this long after the last failure of what it replaced (seconds). */
+const SEEN_LATE_S = 20;
+
+/**
+ * How often a service or process group failed in the ten minutes before its release at `at` (unix
+ * s), a service that lay failed included: its state is there when nothing starts it any more.
+ */
+export function failedBeforeQuery(
+  source: 'service' | 'process',
+  selector: string,
+  at: number,
+): string {
+  const until = `[10m] @ ${Math.floor(at) - SEEN_LATE_S}`;
+  const exits = source === 'service' ? 'service' : 'process_group';
+  const crashed = `sum(increase(watchlog_${exits}_exits_total{${selector},exit=~"error|signal"}${until})) >= 1`;
+  return source === 'service'
+    ? `(${crashed}) or (count(count_over_time(watchlog_service_state{${selector},state="failed"}${until})) > 0)`
+    : crashed;
 }
 
 /**

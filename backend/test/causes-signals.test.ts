@@ -261,4 +261,11 @@ describe('a release of a service', () => {
     expect(release?.strength).not.toBe('likely');
     expect(badChange.platforms).toContain('server');
   });
+  it("isn't blamed for what already failed before it (invoices.service on the demo, 1.28.0)", () => {
+    const ev = failing(60, 62);
+    expect(badChange.match(ev)).not.toBeNull();
+    ev.unit!.failedBeforeRelease = true;
+    expect(badChange.match(ev)).toBeNull();
+    expect(ranked(ev).causes[0]).toMatchObject({ rule: 'crash_exit', strength: 'likely' });
+  });
 });

@@ -307,6 +307,8 @@ export interface EvUnit {
   crashLoopSince: number | null;
   /** When its executable was last replaced, within 6 hours (unix s). */
   releaseAt: number | null;
+  /** It failed in the minutes before that release too; absent from backends before 1.29. */
+  failedBeforeRelease?: boolean;
   /** The share of the time throttled at its CPUQuota (a service); null when unknown. */
   throttledShare: number | null;
   connections: { to: string; toKind?: string; port: number | null; rate: number; failed: number }[];

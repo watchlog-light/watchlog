@@ -9848,7 +9848,8 @@
                             "retransmits",
                             "bytesSent",
                             "dns",
-                            "dnsOthers"
+                            "dnsOthers",
+                            "failedBeforeRelease"
                           ],
                           "properties": {
                             "step": {
@@ -9968,6 +9969,9 @@
                                   "type": "integer"
                                 }
                               }
+                            },
+                            "failedBeforeRelease": {
+                              "type": "boolean"
                             }
                           }
                         },
