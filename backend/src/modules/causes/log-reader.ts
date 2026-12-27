@@ -7,8 +7,9 @@
 // code and its few allowed facts (log-lines.ts), when the run ended and its exit code.
 //
 // Bounds: one read per alert when it fires and at most one more while it stays open, ORG_PER_MIN
-// a minute per organisation and ALL_PER_MIN in all, AT_ONCE at the same time. Nothing is read
-// where log reading is off: in Settings (or left to Admins only, since a cause is shown to
+// a minute per organisation and ALL_PER_MIN in all, AT_ONCE at the same time. A request that no
+// agent took (it was being updated) is not a read, and is made again after AGAIN_MS. Nothing is
+// read where log reading is off: in Settings (or left to Admins only, since a cause is shown to
 // everybody), or at the agent's install.
 import { isManagerLine } from '@watchlog/cause-words';
 import { sql } from 'kysely';
@@ -359,7 +360,11 @@ export class LogReader {
       .where('r.rule_key', 'in', [...LOG_RULE_KEYS])
       .where((eb) =>
         eb.or([
-          eb('a.log_reads', '=', 0),
+          // Not read yet; one that no agent answered (it was being updated) waits before the next try.
+          eb.and([
+            eb('a.log_reads', '=', 0),
+            eb.or([eb('a.log_read_at', 'is', null), eb('a.log_read_at', '<=', again)]),
+          ]),
           // Once more, when the first read proved nothing (or never ended), or was of a pod that a
           // newer one has replaced (a release that crashes too, under the same alert).
           eb.and([
@@ -377,6 +382,8 @@ export class LogReader {
     if (skip.length) q = q.where('a.org_id', 'not in', skip);
     if (this.running.size) q = q.where('a.id', 'not in', [...this.running]);
     const rows = await q
+      // Tries again that no agent answered come last: a machine that is off holds up nobody.
+      .orderBy(sql`a.log_reads = 0 and a.log_read_at is not null`)
       .orderBy('a.log_reads')
       .orderBy('a.fired_at', 'desc')
       .limit(AT_ONCE * 2)
@@ -419,6 +426,8 @@ export class LogReader {
         if (!run) return null;
         if (await this.turnedOff(a.cluster_id, run.agent)) return null;
         let got = await this.lines(a.cluster_id, run);
+        // No agent took the request, so nothing was read: the alert keeps its reads.
+        if (got.error === 'no_agent') reads = a.log_reads;
         // The inventory is seconds old: the next run may have started since and be silent so far,
         // or the kubelet has dropped the previous one's log. The other of the two is then read;
         // it is the alert's second read, not one more.

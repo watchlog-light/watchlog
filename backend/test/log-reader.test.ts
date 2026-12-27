@@ -26,7 +26,7 @@ let ctx: TestContext;
 let cookie: string;
 let orgId: string;
 let asked: { clusterId: string; host: string; spec: LogSpec }[];
-let answer: (spec: LogSpec) => LogLine[] | 'never';
+let answer: (spec: LogSpec) => LogLine[] | 'never' | 'no_agent';
 /** What the agent knows of the run that wrote last to a file without times. */
 let over: LogChunk['ended'];
 let access: LogsAccess;
@@ -52,7 +52,8 @@ beforeEach(async () => {
       submit(clusterId: string, host: string, spec: LogSpec, sink: LogSink) {
         asked.push({ clusterId, host, spec });
         const lines = answer(spec);
-        if (lines !== 'never')
+        if (lines === 'no_agent') queueMicrotask(() => sink.end({ code: 'no_agent' }));
+        else if (lines !== 'never')
           queueMicrotask(() => {
             sink.chunk({ lines, ...(over ? { ended: over } : {}) });
             sink.end();
@@ -394,6 +395,24 @@ describe('how often', () => {
     now += 10 * AGAIN_MS;
     await tick();
     expect(asked).toHaveLength(2);
+  });
+  it('a request that no agent took is not a read: asked again, and both reads are kept', async () => {
+    const c = await crashing();
+    // The agents are being updated.
+    answer = () => 'no_agent';
+    await tick();
+    await tick();
+    expect(asked).toHaveLength(1);
+    expect(await row(c.alert)).toMatchObject({ log_reads: 0, log_seen: null });
+    now += AGAIN_MS + 1000;
+    answer = () => [{ ts: at(9), text: 'starting' }];
+    await tick();
+    expect((await row(c.alert)).log_reads).toBe(1);
+    now += AGAIN_MS + 1000;
+    answer = () => PORT_TAKEN;
+    await tick();
+    expect(asked).toHaveLength(3);
+    expect(await row(c.alert)).toMatchObject({ log_reads: 2, log_seen: { code: 'port_in_use' } });
   });
   it('not again when the first read proved it', async () => {
     await crashing();
