@@ -23,6 +23,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { headlineText } from '../../../packages/cause-words/index.js';
+import { MACHINE_SETUP, MACHINE_TEARDOWN } from './machine-rows.mjs';
 import { LAST_SETUP, LAST_TEARDOWN, ROWS, SETUP, TEARDOWN } from './rows.mjs';
 
 const url = process.env.WATCHLOG_URL ?? 'http://127.0.0.1:4080';
@@ -32,9 +33,11 @@ const command = args.shift() ?? 'list';
 const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const wanted = args.filter((a) => !a.startsWith('--'));
-const load = command === 'warm' || wanted.includes('load');
-const group = wanted.includes('last') ? 'last' : null;
-const names = wanted.filter((w) => w !== 'load' && w !== 'last');
+// The machine's rows (machine-rows.mjs) run by themselves: their disks and tables are shared.
+const GROUPS = ['load', 'last', 'machine'];
+const load = command === 'warm' || wanted.includes('load') || wanted.includes('machine');
+const group = GROUPS.find((g) => wanted.includes(g)) ?? (load ? 'load' : null);
+const names = wanted.filter((w) => !GROUPS.includes(w));
 const rows = ROWS.filter(
   (r) =>
     !!r.warm === load &&
@@ -206,8 +209,17 @@ if (command === 'list')
     console.log(
       `${r.on.padEnd(10)} ${r.id.padEnd(20)} ${r.rule ? `${r.rule} (${r.strength})` : `never likely: ${r.never.join(', ')}`}`,
     );
-else if (command === 'warm') await inVm([SETUP, ...rows.map((r) => r.warm)].join('\n'));
+else if (command === 'warm')
+  await inVm(
+    [
+      SETUP,
+      ...(group === 'machine' ? [LAST_SETUP, MACHINE_SETUP] : []),
+      ...rows.map((r) => r.warm),
+    ].join('\n'),
+  );
 else if (command === 'run') await run();
 else if (command === 'down')
-  await inVm(`${ROWS.map((r) => r.mend).join('\n')}\n${TEARDOWN}\n${LAST_TEARDOWN}`);
+  await inVm(
+    `${ROWS.map((r) => r.mend).join('\n')}\n${MACHINE_TEARDOWN}\n${TEARDOWN}\n${LAST_TEARDOWN}`,
+  );
 else throw new Error(`unknown command ${command}: list, warm, run or down`);

@@ -14,6 +14,7 @@
 //            `lab.mjs warm` starts all of them, `lab.mjs run load` breaks them later
 
 import { CLEAN, PREPARE } from './log-cases.mjs';
+import { MACHINE_ROWS } from './machine-rows.mjs';
 
 const NS = 'failure-lab';
 const json = (...objects) =>
@@ -834,4 +835,7 @@ docker run -d --name flab-sender --network flab busybox:1.37 sh -c '${SEND('flab
     'docker rm -f flab-sink flab-sender >/dev/null 2>&1; true',
     'container:{host}/flab-sender',
   ),
+
+  // ---- the machine under it (ADR-339) ----
+  ...MACHINE_ROWS,
 ];
