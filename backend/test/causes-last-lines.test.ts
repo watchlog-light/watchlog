@@ -4,6 +4,7 @@
 // what looks alike and must not be called likely.
 import { readFileSync, readdirSync } from 'node:fs';
 import { HEADLINES } from '@watchlog/cause-words';
+import { holderOf } from '../src/modules/causes/gather.js';
 import { describe, expect, it } from 'vitest';
 import {
   LAST_LINE_CODES,
@@ -151,6 +152,34 @@ describe('a second fact that agrees', () => {
       object: { name: 'nginx.service', ref: 'app-1' },
     });
     expect(a.kept[0]!.candidate.headline.code).toBe('port_in_use_by');
+  });
+  it('calls who listens by the name its owner looks for', () => {
+    const w = (
+      source: 'service' | 'process' | 'container',
+      name: string,
+      unit: string | null,
+      ...ports: number[]
+    ) => ({ source, name, unit, ports });
+    const me = { host: 'app-1', name: 'orders.service' };
+    const who = (...all: ReturnType<typeof w>[]) => holderOf(all, me, 8080)?.name ?? null;
+    expect(
+      who(
+        w('process', 'nginx', 'nginx.service', 8080),
+        w('service', 'nginx.service', 'nginx.service', 8080),
+      ),
+    ).toBe('nginx.service');
+    // Its only program: the service. One of pm2's several: the program.
+    expect(who(w('process', 'http.server', 'files.service', 8080))).toBe('files.service');
+    expect(
+      who(
+        w('process', 'api', 'pm2-app.service', 8080),
+        w('process', 'web', 'pm2-app.service', 3000),
+      ),
+    ).toBe('api');
+    expect(who(w('container', 'shop-web-1', null, 8080))).toBe('shop-web-1');
+    // Itself, an older copy that still runs; or nobody seen.
+    expect(who(w('service', 'orders.service', 'orders.service', 8080))).toBeNull();
+    expect(who(w('service', 'nginx.service', 'nginx.service', 80))).toBeNull();
   });
   it('knows the expired certificate, and not another name’s', () => {
     const cert = (names: string[]) => (ev: Evidence) => {

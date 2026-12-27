@@ -280,7 +280,35 @@ async function lastLines(reader: Reader, ev: Evidence): Promise<void> {
     );
 }
 
+interface Listening {
+  source: EvPortOwner['kind'];
+  name: string;
+  unit: string | null;
+  ports: number[];
+}
+
 /** Who listens on a port of the focus's server, other than itself: its service before its group. */
+export function holderOf(
+  workloads: readonly Listening[],
+  f: { host: string; name: string },
+  port: number,
+): EvPortOwner | null {
+  const holds = workloads.filter((w) => w.ports.includes(port));
+  // It listens there itself now (an older copy of it): nobody else took the port.
+  if (holds.some((w) => w.name === f.name)) return null;
+  const rank = { service: 0, container: 1, process: 2 };
+  const top = holds.sort((a, b) => rank[a.source] - rank[b.source])[0];
+  if (!top) return null;
+  // A service's only program goes by the service's name; one of several (pm2's) by its own.
+  const alone =
+    top.source === 'process' &&
+    !!top.unit?.endsWith('.service') &&
+    workloads.filter((w) => w.source === 'process' && w.unit === top.unit).length === 1;
+  return alone
+    ? { kind: 'service', host: f.host, name: top.unit!, port }
+    : { kind: top.source, host: f.host, name: top.name, port };
+}
+
 async function listenerOf(
   reader: Reader,
   ev: Evidence,
@@ -288,17 +316,12 @@ async function listenerOf(
   port: number,
 ): Promise<EvPortOwner | null> {
   const { workloads } = await soft(
-    reader.get<{ workloads: { source: EvPortOwner['kind']; name: string; ports: number[] }[] }>(
+    reader.get<{ workloads: Listening[] }>(
       `/clusters/${ev.clusterId}/servers/${encodeURIComponent(f.host)}/workloads`,
     ),
     { workloads: [] },
   );
-  const holds = workloads.filter((w) => w.ports.includes(port));
-  // It listens there itself now (an older copy of it): nobody else took the port.
-  if (holds.some((w) => w.name === f.name)) return null;
-  const rank = { service: 0, container: 1, process: 2 };
-  const top = holds.sort((a, b) => rank[a.source] - rank[b.source])[0];
-  return top ? { kind: top.source, host: f.host, name: top.name, port } : null;
+  return holderOf(workloads, f, port);
 }
 
 /** Edges that arrive at the focus whose hour is read for its traffic: the busiest. */
