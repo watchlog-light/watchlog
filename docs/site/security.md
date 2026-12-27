@@ -29,7 +29,7 @@ Two agents with separate permissions:
 
 It can also create TokenReviews, to check that a node agent is who it says, and use a Lease in its own namespace for leader election.
 
-While [logs on demand](logs.md) is on (the default), it can also `get` `pods/log`: it reads a container's last lines through the API server only when someone asks for them, redacts them, and keeps nothing. `logs.enabled: false` removes that permission.
+While [logs on demand](logs.md) is on (the default), it can also `get` `pods/log`: it reads a container's last lines through the API server only when someone asks for them, or when an alert says the container crashed ([why](logs.md#what-a-cause-keeps)), redacts them, and keeps no line. `logs.enabled: false` removes that permission.
 
 **No access** to Secrets, ConfigMaps, `nodes/proxy`, Ingresses or PersistentVolumes. Objects are trimmed before they're sent: no environment variables, commands, arguments, probe commands, termination messages or `managedFields`. Annotations are kept only from a short allow-list, such as the deployment revision.
 
@@ -83,14 +83,14 @@ and remove it on uninstall; `--no-docker` (`WATCHLOG_DOCKER=no` for the packages
 
 The `docker run` agent, and why each setting is there:
 
-| Setting                                                  | Why                                                                                                                                                                                                                   |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--user 0:65532 --cap-drop ALL` and five `--cap-add`     | `BPF` and `PERFMON` for eBPF, `SYS_PTRACE`, `DAC_READ_SEARCH` and `SYS_RESOURCE` as for the unit above. Every other capability is dropped; no `--privileged`.                                                         |
-| `--security-opt no-new-privileges`                       | No privilege gain through setuid binaries.                                                                                                                                                                            |
-| `-v /var/run/docker.sock:...:ro`                         | Only `/_ping`, `/version`, container list, inspect and stats, `/events`, and a container's logs when someone asks (`WATCHLOG_LOGS=false` turns that off) are called. The client refuses anything else before sending. |
-| `-v /proc`, `/sys`, `/` read-only                        | Host and container metrics, filesystem usage.                                                                                                                                                                         |
-| `--pid host --cgroupns host`, the D-Bus socket read-only | So the mounted `/proc` and cgroups describe the host, and systemd's units can be read, not only the agent's container.                                                                                                |
-| volume `watchlog-agent-state`                            | Buffer while the server is unreachable.                                                                                                                                                                               |
+| Setting                                                  | Why                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--user 0:65532 --cap-drop ALL` and five `--cap-add`     | `BPF` and `PERFMON` for eBPF, `SYS_PTRACE`, `DAC_READ_SEARCH` and `SYS_RESOURCE` as for the unit above. Every other capability is dropped; no `--privileged`.                                                                       |
+| `--security-opt no-new-privileges`                       | No privilege gain through setuid binaries.                                                                                                                                                                                          |
+| `-v /var/run/docker.sock:...:ro`                         | Only `/_ping`, `/version`, container list, inspect and stats, `/events`, and a container's logs when someone asks or it crashed (`WATCHLOG_LOGS=false` turns that off) are called. The client refuses anything else before sending. |
+| `-v /proc`, `/sys`, `/` read-only                        | Host and container metrics, filesystem usage.                                                                                                                                                                                       |
+| `--pid host --cgroupns host`, the D-Bus socket read-only | So the mounted `/proc` and cgroups describe the host, and systemd's units can be read, not only the agent's container.                                                                                                              |
+| volume `watchlog-agent-state`                            | Buffer while the server is unreachable.                                                                                                                                                                                             |
 
 Docker's inspect response contains a container's environment variables. The agent never decodes, stores, logs or sends them, nor the command line.
 
@@ -102,6 +102,7 @@ The last lines of a container's log, when someone opens its Logs panel or asks t
 
 - **Redacted in the agent.** Each line is redacted like health check output before it leaves your cluster or host, cut at 2 KB, with control characters removed.
 - **Never stored.** Lines pass through the server to the reader and are gone: not in the database, the metrics store, the agent's buffer, request logs or the MCP call log.
+- **Also read for a cause.** When something crashes, fails or keeps restarting, WatchLog reads its last lines at most twice per alert to say why. It keeps which known failure it was and a few facts from a fixed list, such as a port, a file's path or a variable's name. It never keeps the line, a value or a password. [The whole list](logs.md#what-a-cause-keeps).
 - **Who:** every role by default; Owners and Admins can limit it to themselves or turn it off in Settings. Every read is audited (who, which container, how many lines), never the lines.
 - **Off for an installation:** `logs.enabled: false` (Helm) or `WATCHLOG_LOGS=false` (Docker). The agent then refuses every request.
 

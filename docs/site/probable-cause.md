@@ -1,6 +1,6 @@
 ---
 title: Probable cause
-description: How WatchLog names the likely cause of an alert or a problem on Kubernetes, Docker and Linux servers, the 31 rules it uses, where the answer shows up, and the Problems page that lists every open problem with its cause.
+description: How WatchLog names the likely cause of an alert or a problem on Kubernetes, Docker and Linux servers, the 42 rules it uses, where the answer shows up, and the Problems page that lists every open problem with its cause.
 ---
 
 # Probable cause
@@ -189,6 +189,37 @@ containers, unless its row says which.
 | **The node or server** (`node_or_host`)                  | Its node is NotReady, cordoned, under memory, disk or PID pressure, or evicted its pods; a node reboot                                                                                                                    | The server stopped reporting, is out of memory or disk, or restarted                                             |
 | **The network under it** (`network_port`)                | The switch port, uplink or device its node is behind went down, restarted or drops packets ([Network devices](network.md))                                                                                                | The same                                                                                                         |
 | **A change before new traffic** (`change_before_egress`) | For [Egress](egress.md) alerts: what changed just before it first talked to that destination                                                                                                                              | The same                                                                                                         |
+| **Its port is taken** (`port_in_use`)                    | Its last error says that the port it wants is in use                                                                                                                                                                      | The same. For a service or a program it names who listens on that port                                           |
+| **It isn't allowed to** (`permission_denied`)            | Its last error says that it may not use a file, a folder or a port, or that the place is read-only                                                                                                                        | The same                                                                                                         |
+| **Its login is refused** (`auth_failed`)                 | Its last error says that PostgreSQL, MySQL or Redis refuses its login. A change of that database just before is named after it                                                                                            | The same                                                                                                         |
+| **Its database isn't ready for it** (`schema_missing`)   | Its last error says that a table, a column or the database it asks for doesn't exist                                                                                                                                      | The same                                                                                                         |
+| **A file it needs isn't there** (`file_missing`)         | Its last error says that a file or a module doesn't exist                                                                                                                                                                 | The same                                                                                                         |
+| **A variable isn't set** (`env_missing`)                 | Its last error names an environment variable it needs. Only the name is shown; WatchLog never reads a variable's value                                                                                                    | The same                                                                                                         |
+| **Its settings can't be read** (`config_invalid`)        | Its last error says that its settings file isn't right, with the file and line when it names them                                                                                                                         | The same                                                                                                         |
+| **A certificate it refuses** (`tls_error`)               | Its last error says that the certificate of what it calls has expired, isn't trusted or is for another name                                                                                                               | The same                                                                                                         |
+| **Too many open files** (`fd_exhausted`)                 | Its last error says that it reached its limit of open files                                                                                                                                                               | The same                                                                                                         |
+| **Its runtime's own memory limit** (`heap_exhausted`)    | Node.js, Java or PHP says that it used all the memory it allows itself, below the container's limit                                                                                                                       | The same                                                                                                         |
+| **What it calls doesn't answer** (`connect_timeout`)     | Its last error says that a connection timed out. When that service has a cause of its own, the chain goes on to it                                                                                                        | The same                                                                                                         |
+
+### What it wrote before it stopped
+
+When an alert says that something crashed, failed or keeps restarting, WatchLog reads its last
+lines once: the last run of a pod's container, a container's log, a service's journal, or the log
+files of pm2 and supervisord. Fixed patterns look for the eleven failures at the end of the table,
+in what Node.js, Python, Java, Go, PHP, nginx, PostgreSQL, MySQL, Redis and others really write.
+
+- **Likely** only when the line is the run's last error and the program ended by itself right after
+  it, or when a second fact agrees: who listens on the port, the certificate WatchLog knows, the
+  failing connection. Otherwise it is **Possible**.
+- **Two more lines help other rules.** "No space left on device" backs a full disk, and "connection
+  refused" leads on to what it calls.
+- **The line isn't kept.** WatchLog keeps which failure it was and at most a few facts: a port, a
+  path, a variable's name, a host, a table. Never the line, a value or a password.
+  [What is kept](logs.md#what-a-cause-keeps) has the whole list.
+- **At most two reads per alert:** one when it fires, one more if the first proved nothing and it
+  still fires. The alert message never waits longer for it than the 2 seconds it always had.
+- **Off when log reading is off,** and when it is limited to Owners and Admins, because everybody
+  sees a cause. The agent has to be 0.5.0 or newer.
 
 The rules that follow the service map need network flows (the agent's eBPF collector). With flows
 off, the answer says so, and those rules can't run.
@@ -210,7 +241,14 @@ off, the answer says so, and those rules can't run.
 - **What changed** (Pro): under the list of what left its usual range, for the alert or the first
   workload or container that moved ([What changed](what-changed.md)).
 
-**Copy as text** copies the sentence and the chain, for a ticket or a chat.
+**Copy as text** copies the sentence and the chain, for a ticket or a chat, with the last error
+line or the places to look when the page shows them.
+
+On an alert that fires, the card also shows **The last error it wrote**, when it has a log and a
+line in it reads like an error. The line is read when you open the page and kept nowhere.
+**Without a proven cause**, the card shows the three best places to look instead: that line, what
+else broke in the same minutes, and the last change before it began. They are leads. WatchLog
+says "none" only for what it could look at.
 
 Times in the sentences are in your browser's time zone in the dashboard and in UTC in alert
 messages. A moment on another day carries its date ("restarted at Nov 10, 10:33").
@@ -252,12 +290,14 @@ not on the list for it.
 ### A problem's card
 
 - **When it began**, was killed, failed or ends, and how many alerts share the cause.
-- **One sentence** that names the cause when it is likely. For a crash, WatchLog reads the last
-  lines the container or service wrote when you open the card, and shows the last error among
-  them. It never stores them, and shows none where reading logs is turned off.
+- **One sentence** that names the cause when it is likely.
+- **The last error it wrote,** for a crash or a failed run: read from its log when you open the
+  card, and not stored. There is no box where no line reads like an error, or where reading logs
+  is turned off.
 - **How sure it is.** A likely cause is two tiles: where it starts and where it shows. A possible
-  one says "A lead to check, not confirmed." With no clear cause, **See what was checked** opens
-  the checks.
+  one says "A lead to check, not confirmed." With no
+  proven cause, the card shows the three best places to look: the last error it wrote, what broke
+  at the same time and the last change before it. **See what was checked** opens the checks.
 - **One chart**, over the last hour when it began within it, else the last 24 hours. A number is a
   line, orange while it is past its limit. Something that runs or stops is a strip, green while it
   runs, and even a crash of a few seconds shows on it. A job shows its last runs, and a

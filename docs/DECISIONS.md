@@ -8604,3 +8604,40 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   unknown messages (rejected: no AI in the product, and the same facts must give the same answer).
 - Consequences: a component that changes its wording gives "No clear cause", not a wrong one; the lab finds it at the
   next release. An older agent sends none of the new fields, and its services keep the answers they had.
+
+## ADR-338: Eleven causes from a program's own last lines, without keeping a line
+
+- Date: 2026-12-27 · Status: accepted. Amends ADR-167 (who may start an on-demand read), ADR-150 (the catalog) and
+  ADR-334 (two parts of the Problems card)
+- Context: after ADR-337 most of what is left says only "exit code 1". The program itself said why, in its last lines.
+  WatchLog can read those on demand and promises never to store them.
+- Decision:
+  - **The backend reads the failed run once,** when an alert says that something crashed, failed or keeps restarting:
+    the previous run on Kubernetes, a container's log, a unit's journal, pm2's and supervisord's files. One more read
+    after 5 minutes when the first proved nothing and the alert still fires. At most 10 reads a minute per
+    organisation, 60 in all, 8 at once. An alert message waits no longer than the 2 seconds of ADR-157.
+  - **Fixed patterns in one table,** each with a recorded run of a real program. No pattern is written from memory.
+  - **What is kept is a code and facts from a fixed list** (`LogFacts`), each checked for its shape, cut short and left
+    out when it looks like a token. Never the line, a value, a user name or a password. A variable's name is kept.
+  - **Off means off:** no read when the Container logs setting is Off, or Owners and Admins only (everybody sees a
+    cause), or when the agent refuses logs.
+  - **Eleven rules:** port_in_use, permission_denied, auth_failed, schema_missing, file_missing, env_missing,
+    config_invalid, tls_error, fd_exhausted, heap_exhausted, connect_timeout. "Connection refused" and "no space left"
+    are no causes of their own: they lead on to what refuses, and back volume_full.
+  - **Likely only with proof:** the line is the run's last error and the process ended by itself within 10 seconds of
+    it, or a second fact agrees (the port's listener, the certificate WatchLog knows, the failing connection).
+    Otherwise possible. A process that was stopped from outside wrote its last error for another reason.
+  - **port_in_use names the holder** on a server for services and process groups, from the listeners the agent already
+    reports. Kubernetes and containers have no such list: there the sentence stops at the port.
+  - **One last error line everywhere:** `GET /alerts/:id/last-error` reads it live for the card, the alert page and Copy
+    as text, and MCP returns it as `lastError`. It has the access and the audit of any log read.
+  - **Without a proven cause, three places to look:** the last error, what else broke in the same minutes, the last
+    change in the 6 hours before. Never worded as a cause; "none" is said only for what could be looked at.
+- Both sides: every rule has a form for Kubernetes and for services, process groups and containers on servers. A program
+  started without systemd, pm2 or supervisord has no log WatchLog can read, so none of the eleven.
+- Alternatives: keeping the line with the alert (rejected: it breaks the promise, and a line can hold a customer's data);
+  matching in the agent (rejected: patterns would age with the agents, and an old agent would name less); reading every
+  container's log all the time (rejected: SPEC §2.5, no log management); a language model (rejected: ADR-337).
+- Consequences: a program that says nothing, or says it in words no pattern knows, keeps "exit code 1" and gets the three
+  places to look. A line written long before the end is only a lead. A log that rotated away before the read gives
+  nothing.

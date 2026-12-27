@@ -15,6 +15,10 @@ supervisord program's log files, or a container's log.
 **What it is:** the last lines of one container's log, read when you ask, passed through the
 WatchLog server to your browser, and then gone.
 
+**One more reader:** when something crashes, fails or keeps restarting, WatchLog reads its last
+lines once by itself, to say [why](probable-cause.md#what-it-wrote-before-it-stopped). It keeps
+[a few facts](#what-a-cause-keeps), never a line.
+
 **What it isn't:** log management. There is no search, no filter across containers, no
 history, no retention and no download of more than what you see. WatchLog never stores log
 lines: not in its database, not in its metrics store, not in the agent's buffer, not in request
@@ -86,6 +90,27 @@ Logs can contain things that metrics don't, so there are three switches.
   Owners and Admins change it. A Viewer who isn't allowed sees why in the panel.
 - **Every read is recorded** with who, which container, how many lines, whether it followed and
   when. The lines themselves are never recorded.
+
+## What a cause keeps
+
+For a crash or a failed run, WatchLog looks for known failures in the last lines, in memory, and
+drops the lines. With the alert it keeps:
+
+- **which failure it was,** such as "port in use" or "file missing", and whether it was the run's
+  last error;
+- **when the run ended,** its exit code, and which container, service or program it was;
+- **only these facts, where the line names them:** a port, a file's path and line number, a host, an
+  environment variable's name, a table, column or database name, a module's name, the runtime
+  (Node.js, Java or PHP) and its memory limit, the kind of database that refused a login, and why a
+  certificate was refused.
+
+Each fact must have the shape of what it is, is cut short, and is left out when it looks like a
+token. The line itself, a value, a user name or a password is never kept. The facts show in the
+cause, so also in its alert message, the API and MCP, and go when the alert's history goes.
+
+With the setting on _Owners and Admins only_ or _Off_, WatchLog doesn't read logs for a cause,
+because everybody sees causes. It reads at most twice per alert, 10 times a minute per
+organisation and 60 times a minute in all.
 
 ## Turn it off for an installation
 

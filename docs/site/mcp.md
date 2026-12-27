@@ -277,6 +277,9 @@ alert.
   (`until`), the `day` (1 to 7) and `hoursLearned` of the week's 168. It is part of Pro in WatchLog Cloud: on
   Cloud Free it answers that What changed is part of Pro, and a self-hosted Community install
   doesn't list it at all ([What changed](what-changed.md)).
+- **Causes:** for a firing alert, `explain_alert` and `explain_problem` also give `lastError`, the
+  last line that reads like an error, read when you ask and never stored. Without a likely cause
+  they give `around`: what broke in the same minutes, and the last change before it began.
 - **Logs:** at most 200 lines and 16 KB, newest last; the oldest are left out first. Lines are
   redacted in the agent and never stored, and the Container logs setting applies to the
   token's user ([logs on demand](logs.md)).
