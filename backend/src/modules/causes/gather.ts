@@ -342,7 +342,10 @@ async function machineLimits(reader: Reader, ev: Evidence): Promise<void> {
       case 'service':
         return f.kind === 'service' && f.name === o.name;
       case 'process':
-        return f.kind === 'process' ? f.name === o.name : f.kind === 'service' && l.unit === f.name;
+        return f.kind === 'process'
+          ? f.name === o.name
+          : f.kind === 'service' &&
+              (l.unit ? l.unit === f.name : !!ev.unit?.groups?.includes(o.name));
     }
   };
   const mine = all.filter(
@@ -972,6 +975,8 @@ interface UnitAnswer {
     dnsOthers: { lookingUp: number; failing: number };
     /** From backends since 1.29. */
     failedBeforeRelease?: boolean;
+    /** From backends since 1.30. */
+    groups?: string[];
   } | null;
 }
 type UnitFocus = Extract<Focus, { kind: 'service' | 'process' }>;
@@ -1065,6 +1070,7 @@ function unitSignals(ev: Evidence, x: NonNullable<UnitAnswer['evidence']>): void
     ev.map.dns = [{ ...x.dns, node: ev.map.ids[0]!, searchMissPerSecond: 0, errorRatio: 0 }];
   ev.map.dnsOthers = x.dnsOthers;
   if (ev.unit && x.failedBeforeRelease) ev.unit.failedBeforeRelease = true;
+  if (ev.unit && x.groups) ev.unit.groups = x.groups;
 }
 
 interface JobsAnswer {

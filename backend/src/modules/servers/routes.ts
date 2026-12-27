@@ -206,6 +206,8 @@ const UnitEvidenceS = Type.Object({
   dnsOthers: Type.Object({ lookingUp: Type.Integer(), failing: Type.Integer() }),
   /** It already failed in the minutes before its last release: that release didn't bring it. */
   failedBeforeRelease: Type.Boolean(),
+  /** The process groups whose traffic and listeners are its own (1.30): in no other service. */
+  groups: Type.Array(Type.String()),
 });
 
 type Server = Static<typeof ServerS>;
@@ -794,20 +796,26 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     scope: ClusterScope,
     host: string,
     ref: { source: 'service' | 'process'; name: string },
-  ): Promise<(label?: string) => string> {
+  ): Promise<{ sel: (label?: string) => string; groups: string[] }> {
     if (ref.source === 'process')
-      return (l = 'workload') => `${l}_kind="ProcessGroup",${l}="${escapeLabelValue(ref.name)}"`;
+      return {
+        sel: (l = 'workload') => `${l}_kind="ProcessGroup",${l}="${escapeLabelValue(ref.name)}"`,
+        groups: [ref.name],
+      };
     const h = `host="${escapeLabelValue(host)}"`;
     const groups = (more = '') =>
       `count by (group) (count by (group, unit) (last_over_time(watchlog_process_group_instances{${h}${more}}[1h])))`;
     const [own] = await instant(scope, [
       `${groups()} == 1 and on (group) ${groups(`,unit="${escapeLabelValue(ref.name)}"`)}`,
     ]);
-    const names = [ref.name, ...own!.map((s) => s.labels.group ?? '').filter(Boolean)];
+    const mine = own!.map((s) => s.labels.group ?? '').filter(Boolean);
     const any = escapeLabelValue(
-      names.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
+      [ref.name, ...mine].map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
     );
-    return (l = 'workload') => `${l}_kind=~"Service|ProcessGroup",${l}=~"${any}"`;
+    return {
+      sel: (l = 'workload') => `${l}_kind=~"Service|ProcessGroup",${l}=~"${any}"`,
+      groups: mine,
+    };
   }
 
   /** What the cause rules read of a service or process group (ADR-337), over the last hour. */
@@ -815,7 +823,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     scope: ClusterScope,
     u: {
       host: string;
-      owner: (label?: string) => string;
+      owner: Awaited<ReturnType<typeof flowOwner>>;
       start: number;
       end: number;
       step: number;
@@ -824,9 +832,9 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     },
   ): Promise<Static<typeof UnitEvidenceS>> {
     const host = escapeLabelValue(u.host);
-    const src = `host="${host}",${u.owner()}`;
+    const src = `host="${host}",${u.owner.sel()}`;
     // A connection between servers names its target's workload, and the server it is on.
-    const dst = `dst_kind="workload",${u.owner('dst_workload')},host="${host}"`;
+    const dst = `dst_kind="workload",${u.owner.sel('dst_workload')},host="${host}"`;
     const w = `[${Math.max(120, 2 * u.step)}s]`;
     const by = 'host, workload_kind, workload, container';
     const lookups = (more: string) =>
@@ -874,6 +882,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       dns: own,
       dnsOthers: { lookingUp: count(looking), failing: count(failing) },
       failedBeforeRelease: count(before) > 0,
+      groups: u.owner.groups,
     };
   }
 
@@ -1095,7 +1104,8 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
             ? [
                 `sum(increase(watchlog_process_group_exits_total{${sel},exit="error"}${w}))`,
                 `sum(increase(watchlog_process_group_exits_total{${sel},exit="signal"}${w}))`,
-                `sum(increase(watchlog_process_group_starts_total{${sel}}${w}))`,
+                // Its first start is no restart: only a group that was there a step before counts.
+                `sum(increase(watchlog_process_group_starts_total{${sel}}${w}) if (watchlog_process_group_starts_total{${sel}} offset ${step}s))`,
                 `sum(increase(watchlog_process_group_oom_kills_total{${sel}}${w}))`,
                 `sum(increase(watchlog_process_group_releases_total{${sel}}${w}))`,
               ]
@@ -1134,7 +1144,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         ref.source === 'container'
           ? null
           : await flowOwner(cluster.scope, name, { source: ref.source, name: ref.name });
-      const flowSel = owner ? `${h},${owner()}` : `${h},container="${n}"`;
+      const flowSel = owner ? `${h},${owner.sel()}` : `${h},container="${n}"`;
       const releasesOf =
         ref.source === 'service'
           ? `watchlog_service_releases_total{${sel}}`

@@ -157,10 +157,8 @@ export const HEADLINES = {
     '{name} fails because the connection table of {host} is full: the kernel drops new connections.',
   accept_queue_full:
     "{name} doesn't accept connections as fast as they arrive, so the kernel drops some.",
-  clock_ahead:
-    '{name} fails because the clock of {host} is {off} ahead: valid certificates look expired.',
-  clock_behind:
-    "{name} fails because the clock of {host} is {off} behind: valid certificates look like they aren't valid yet.",
+  clock_ahead: '{name} may refuse a valid certificate: the clock of {host} is {off} ahead.',
+  clock_behind: '{name} may refuse a valid certificate: the clock of {host} is {off} behind.',
   disk_slow: '{name} may wait for the disk of {host}: a request to {dev} takes {ms} ms.',
   fd_limit_near: '{name} has {pct}% of the files open that it may.',
   memory_thrash: '{name} may wait for memory: programs on {host} wait for it {pct}% of the time.',

@@ -700,6 +700,13 @@ describe('the catalog', () => {
 });
 
 describe('counts', () => {
+  it('says when the newest spell began, once there was an earlier one', () => {
+    const at = (...min: number[]) =>
+      increase([0, ...min].map((m, i) => [m * 60, i] as [number, number])).spell;
+    expect(at(5, 10, 40, 44, 49)).toBe(40 * 60);
+    // A back-off of 5 minutes, and a pause of 14, are one spell.
+    expect(at(5, 10, 24, 38)).toBeUndefined();
+  });
   it('a counter’s increase: rises, resets, and a series born inside the range', () => {
     expect(
       increase([

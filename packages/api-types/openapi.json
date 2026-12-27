@@ -9869,7 +9869,8 @@
                             "bytesSent",
                             "dns",
                             "dnsOthers",
-                            "failedBeforeRelease"
+                            "failedBeforeRelease",
+                            "groups"
                           ],
                           "properties": {
                             "step": {
@@ -9992,6 +9993,12 @@
                             },
                             "failedBeforeRelease": {
                               "type": "boolean"
+                            },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           }
                         },

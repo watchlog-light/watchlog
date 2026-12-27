@@ -89,7 +89,7 @@ export const RULE_MEANS: Record<string, string> = {
   accept_queue_full:
     'It does not accept connections as fast as they arrive: the kernel drops some, while its check or the calls to it fail.',
   clock_wrong:
-    'The clock of its node or server is wrong, so a certificate that is valid looks expired or not valid yet.',
+    'It refuses a certificate as expired or not valid yet while the clock of its node or server is wrong that way. Always a lead.',
   disk_slow: 'It is slow while requests to a disk of its machine take long. Always a lead.',
   fd_limit_near: 'It is slow or not ready with most of the files open that it may. Always a lead.',
   memory_thrash: 'It is slow while programs on its machine wait for memory. Always a lead.',

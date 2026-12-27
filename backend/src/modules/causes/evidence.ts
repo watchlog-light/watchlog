@@ -311,6 +311,8 @@ export interface EvUnit {
   releaseAt: number | null;
   /** It failed in the minutes before that release too; absent from backends before 1.29. */
   failedBeforeRelease?: boolean;
+  /** The process groups that run in it and in no other service; absent from older backends. */
+  groups?: string[];
   /** The share of the time throttled at its CPUQuota (a service); null when unknown. */
   throttledShare: number | null;
   connections: { to: string; toKind?: string; port: number | null; rate: number; failed: number }[];
@@ -400,6 +402,8 @@ export interface EvCount {
   last: number | null;
   /** When it last went up before the counter began again: a container's predecessor. */
   before?: number;
+  /** The first of the newest spell: rises with less than SPELL_S between them (counts.ts). */
+  spell?: number;
 }
 
 /**

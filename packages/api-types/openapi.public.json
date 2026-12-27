@@ -13902,7 +13902,8 @@
                             "bytesSent",
                             "dns",
                             "dnsOthers",
-                            "failedBeforeRelease"
+                            "failedBeforeRelease",
+                            "groups"
                           ],
                           "properties": {
                             "step": { "type": "integer" },
@@ -13964,7 +13965,8 @@
                                 "failing": { "type": "integer" }
                               }
                             },
-                            "failedBeforeRelease": { "type": "boolean" }
+                            "failedBeforeRelease": { "type": "boolean" },
+                            "groups": { "type": "array", "items": { "type": "string" } }
                           }
                         },
                         { "type": "null" }

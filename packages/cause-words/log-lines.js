@@ -24,7 +24,7 @@ const BEFORE = [
 const CALM =
   /^\W*(\S+\s+){0,3}\[?(INFO|DEBUG|TRACE|NOTICE|LOG)\b|\[(System|Note)\]|"level":\s*("(info|debug|trace)"|[1-3]0\b)|\blevel=(info|debug|trace)\b/i;
 const WORDS =
-  /\b(errors?|err|fatal|panic|critical|emerg|exception|fail(ed|ure|s)?|cannot|can['’]t|could not|couldn['’]t|unable|not found|missing|denied|refused|no such|not set|unbound|invalid|illegal|exhausted|out of memory|timed out|timeout|unexpected|unknown|undefined|unhandled|in use|does(n['’]t| not) exist|abort(ed|ing)?|too many|read-only|expired|self-signed|unresolved|bad directive)\b/i;
+  /\b(errors?|err|fatal|panic|critical|emerg|exception|fail(ed|ure|s)?|cannot|can['’]t|could not|couldn['’]t|unable|not found|missing|denied|refused|no such|not set|unbound|invalid|illegal|exhausted|out of memory|timed out|timeout|unexpected|unknown|undefined|unhandled|in use|does(n['’]t| not) exist|abort(ed|ing)?|too many|read-only|expired|self-signed|unresolved|bad directive|no space left)\b/i;
 /** bash's unbound variable, once the agent has hidden the word after a secret's name. */
 const HIDDEN = /: \*\*\* variable$/;
 /** KeyError, java.net.BindException, EADDRINUSE. */

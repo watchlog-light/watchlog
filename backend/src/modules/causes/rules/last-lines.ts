@@ -12,6 +12,7 @@
 // to what refuses (engine.ts), and back the full disk (volumes.ts) or the read-only one (machine.ts).
 import { shortName } from '../checks.js';
 import type { EvCertificate, EvEdge, EvLog, Evidence } from '../evidence.js';
+import type { MachineLimit } from '../limits.js';
 import { LAST_LINE_CODES, type LogCode } from '../log-lines.js';
 import type { RuleCode } from '../catalog.js';
 import { unitObject, containerObject } from '../resolve.js';
@@ -205,6 +206,20 @@ function badCertificate(ev: Evidence, l: EvLog): EvCertificate | null {
   );
 }
 
+/**
+ * The clock of its node or server is wrong in the direction that makes a valid certificate look
+ * expired (ahead) or not valid yet (behind): then the certificate may be fine (ADR-339).
+ */
+export function clockDoubt(ev: Evidence, l: EvLog): MachineLimit | null {
+  const { why } = l.facts;
+  if (l.code !== 'tls_error' || (why !== 'expired' && why !== 'early')) return null;
+  return (
+    (ev.limits ?? []).find(
+      (x) => x.limit === 'clock' && (why === 'expired' ? x.value > 0 : x.value < 0),
+    ) ?? null
+  );
+}
+
 /** A change of what refuses the login, in the hour before the failure began. */
 function targetChange(ev: Evidence, edge: EvEdge | null, since: string | null): Step | null {
   if (!edge) return null;
@@ -239,7 +254,14 @@ function agrees(
       return { yes: !!o, step: o?.step ?? null, ...(o ? { owner: o.name } : {}) };
     }
     case 'tls_error':
-      return { yes: !!badCertificate(ev, l), step: null };
+      // By WatchLog's own clock when the machine's is wrong.
+      return {
+        yes: !!badCertificate(
+          ev,
+          clockDoubt(ev, l) ? { ...l, endedAt: new Date(ev.now).toISOString() } : l,
+        ),
+        step: null,
+      };
     case 'connect_timeout':
       return { yes: (saidEdge(ev, l)?.failedPerSecond ?? 0) > 0, step: null };
     case 'auth_failed':
@@ -261,7 +283,8 @@ function rule(code: (typeof LAST_LINE_CODES)[number]): Rule {
       if (l?.code !== code) return null;
       const f = failure(ev);
       if (!f) return null;
-      const proof = isProof(l);
+      const doubt = clockDoubt(ev, l);
+      const proof = isProof(l) && !doubt;
       const more = byItself(l) ? agrees(ev, l, f.since) : { yes: false, step: null };
       const object = f.chain.at(-1)!.object;
       const said = saidStep(ev, l, object);

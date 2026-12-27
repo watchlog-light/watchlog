@@ -213,6 +213,59 @@
       ]
     },
     {
+      "case": "early",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "early",
+          "host": "early.test",
+          "port": 8445
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:37:10.954396142Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:37:10.950635378Z",
+          "text": "2026/12/27 13:37:10 Get \"https://early.test:8445/\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time 2026-12-27T13:37:10Z is before 2040-01-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "case": "inodes",
+      "expect": {
+        "code": "no_space",
+        "facts": {
+          "path": "/data/spool/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:37:10.881294575Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:37:10.880159808Z",
+          "text": "2026/12/27 13:37:10 open /data/spool/1: no space left on device"
+        }
+      ]
+    },
+    {
+      "case": "disk",
+      "expect": {
+        "code": "io_error",
+        "facts": {
+          "path": "/data/spool/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:37:10.939365881Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:37:10.934628853Z",
+          "text": "2026/12/27 13:37:10 open /data/spool/1: input/output error"
+        }
+      ]
+    },
+    {
       "case": "authority",
       "expect": {
         "code": "tls_error",

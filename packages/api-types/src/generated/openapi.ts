@@ -3385,6 +3385,7 @@ export interface paths {
                   failing: number;
                 };
                 failedBeforeRelease: boolean;
+                groups: string[];
               } | null;
               events: {
                 reason: string;

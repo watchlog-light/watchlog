@@ -41,7 +41,8 @@ export const EXPRS: Record<Exclude<Limit, 'clock'>, string> = {
   disk_wait: `1000 * ${rate('watchlog_node_disk_io_time_seconds_total', `${M}, dev`)} / (${rate('watchlog_node_disk_ios_total', `${M}, dev`)} > 1) >= 50`,
   io_stall: `${rate('watchlog_node_pressure_seconds_total{resource="io",kind="some"}', M)} >= 0.2`,
   memory_stall: `${rate('watchlog_node_pressure_seconds_total{resource="memory",kind="some"}', M)} >= 0.1`,
-  volume_inodes: `max by (namespace, persistentvolumeclaim) (watchlog_pod_volume_inodes_used_ratio) >= 0.9`,
+  // The kubelet stops measuring a volume once its pod has crashed: its last number stands.
+  volume_inodes: `max by (namespace, persistentvolumeclaim) (last_over_time(watchlog_pod_volume_inodes_used_ratio[1h])) >= 0.9`,
 };
 
 const QUERY = Object.entries(EXPRS)

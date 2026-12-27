@@ -163,6 +163,15 @@ describe('disk_read_only', () => {
     expect(strength(container(l, old), 'disk_read_only')).toBe('possible');
     expect(strength(unit(l, old), 'disk_read_only')).toBe('likely');
   });
+  it('a change shortly before is no better reason than the disk its last line names', () => {
+    const changed = evidence('docker-container-bad-recreate', (ev) => {
+      ev.log = log('io_error', { path: '/data/b' });
+      ev.limits = turned;
+    });
+    expect(rules(evidence('docker-container-bad-recreate'))).toContain('bad_change');
+    expect(answer(changed).causes[0]).toMatchObject({ rule: 'disk_read_only', strength: 'likely' });
+    expect(rules(changed)).not.toContain('bad_change');
+  });
   it('is not likely when the program failed before the disk did', () => {
     const l = log('permission_denied', { readOnly: 1 }, { endedAt: ago(10) });
     expect(
@@ -195,6 +204,26 @@ describe('conntrack_full', () => {
       rules(unit(log('connect_timeout'), [limit('conntrack', { value: 0.96 })])),
     ).not.toContain('conntrack_full');
   });
+  it('is not likely when it failed before the table was full', () => {
+    // It has failed for 10 minutes; its last run may well have ended after the table filled.
+    const l = log('connect_timeout', {}, { endedAt: ago(1) });
+    const since = (min: number) => unit(l, [limit('conntrack', { since: ago(min) })]);
+    expect(strength(since(8), 'conntrack_full')).toBe('possible');
+    expect(answer(since(8)).causes[0]).not.toMatchObject({ rule: 'conntrack_full' });
+    // A scrape sees the table up to a minute later than the program does.
+    expect(strength(since(9), 'conntrack_full')).toBe('likely');
+    expect(strength(since(11), 'conntrack_full')).toBe('likely');
+  });
+  it('goes by the newest spell of failures: one that was over long before is another', () => {
+    const l = log('connect_timeout', {}, { endedAt: ago(1) });
+    const at = (...min: number[]) =>
+      unit(l, [limit('conntrack', { since: ago(8) })], (ev) => {
+        ev.unit!.points = min.map((m) => [NOW / 1000 - m * 60, 1, 0, 0, 0]);
+      });
+    expect(strength(at(40, 35, 7, 3), 'conntrack_full')).toBe('likely');
+    // It has failed every ten minutes since before the table was full.
+    expect(strength(at(40, 31, 22, 13, 4), 'conntrack_full')).toBe('possible');
+  });
   it('has no Kubernetes form', () => {
     expect(rules(pod(log('connect_timeout'), full))).not.toContain('conntrack_full');
   });
@@ -222,6 +251,55 @@ describe('accept_queue_full', () => {
     expect(a.causes[0]).toMatchObject({ rule: 'accept_queue_full', strength: 'likely' });
     expect(a.causes[0]!.chain.map((s) => s.code)).toEqual(['probe_timeout', 'accept_queue_full']);
   });
+  it('is not likely for a few dropped connections', () => {
+    const few = [
+      limit('not_accepted_container', { object: { kind: 'container', name: 'x' }, value: 9 }),
+    ];
+    expect(strength(container(null, few, unhealthy('timed out')), 'accept_queue_full')).toBe(
+      'possible',
+    );
+  });
+  it('is not likely on a machine whose disk is slow or that is short of memory', () => {
+    const timedOut = unhealthy('timed out');
+    const disk = [limit('disk_wait', { at: 'sda', value: 400 }), limit('io_stall', { value: 0.6 })];
+    expect(strength(container(null, [...dropped, ...disk], timedOut), 'accept_queue_full')).toBe(
+      'possible',
+    );
+    expect(
+      strength(
+        container(null, [...dropped, limit('memory_stall', { value: 0.3 })], timedOut),
+        'accept_queue_full',
+      ),
+    ).toBe('possible');
+  });
+  it('waits, with a CPU limit, until its numbers can say whether that holds it up', () => {
+    const limited = (min: number, throttledFor = 0) =>
+      container(null, dropped, (ev) => {
+        const end = Date.parse(ev.window.to);
+        ev.symptomAt = new Date(end - min * 60_000).toISOString();
+        unhealthy('timed out')(ev);
+        const c = ev.containers[0]!;
+        c.cpuLimitCores = 0.5;
+        ev.metrics = {
+          from: new Date(end - 3_600_000).toISOString(),
+          to: ev.window.to,
+          step: 15,
+          restarts: {},
+          oomKills: {},
+          memory: {},
+          cpuThrottled: {
+            [`${c.host}/${c.name}`]: Array.from({ length: 240 }, (_, i) => [
+              end / 1000 - (239 - i) * 15,
+              i >= 240 - throttledFor * 4 ? 0.7 : 0,
+            ]),
+          },
+        } as unknown as Evidence['metrics'];
+      });
+    expect(strength(limited(1), 'accept_queue_full')).toBe('possible');
+    expect(strength(limited(10), 'accept_queue_full')).toBe('likely');
+    // Held at its limit in the last minute only: its five minutes don't show it yet.
+    expect(strength(limited(10, 1), 'accept_queue_full')).toBe('possible');
+  });
   it('is nothing when its check gets an answer, or nothing is dropped', () => {
     expect(
       rules(container(null, dropped, unhealthy('HTTP probe failed with statuscode: 500'))),
@@ -242,11 +320,40 @@ describe('accept_queue_full', () => {
     };
     expect(
       strength(
-        unit(null, [line, limit('not_accepted', { value: 9 })], called),
+        unit(null, [line, limit('not_accepted', { value: 90 })], called),
         'accept_queue_full',
       ),
     ).toBe('likely');
     expect(rules(unit(null, [line], called))).not.toContain('accept_queue_full');
+  });
+});
+
+describe('accept_queue_full on a server', () => {
+  it('is likely for a service whose own answers became slow, with its line full', () => {
+    const slow = unit(
+      null,
+      [
+        limit('waiting', {
+          object: { kind: 'service', name: 'orders.service' },
+          port: 8080,
+          value: 9,
+        }),
+        limit('not_accepted', { value: 40 }),
+      ],
+      (ev) => {
+        ev.unit!.problem = null;
+        ev.traffic = {
+          unit: 'requests',
+          usual: 14,
+          now: 1,
+          since: null,
+          slowSince: NOW / 1000 - 600,
+          p95Ms: 1500,
+          p95UsualMs: 4,
+        };
+      },
+    );
+    expect(answer(slow).causes[0]).toMatchObject({ rule: 'accept_queue_full', strength: 'likely' });
   });
 });
 
@@ -270,26 +377,26 @@ describe('clock_wrong', () => {
   const says = (why: LogFacts['why']) => log('tls_error', { why, host: 'pay.test', port: 443 });
   const ahead = [limit('clock', { value: 40 * DAY })];
   const behind = [limit('clock', { value: -40 * DAY })];
-  it.each(EACH)('is likely for %s that refuses a certificate which is valid', (_, of) => {
-    const a = answer(of(says('expired'), ahead, cert(30)));
-    expect(a.causes[0]).toMatchObject({ rule: 'clock_wrong', strength: 'likely' });
-    expect(a.causes[0]!.chain.at(-1)).toMatchObject({ code: 'clock_ahead' });
-    expect(answer(of(says('early'), behind, cert(30))).causes[0]).toMatchObject({
-      rule: 'clock_wrong',
-      strength: 'likely',
-    });
+  it.each(EACH)('is a lead for %s, and the certificate is no likely cause then', (_, of) => {
+    for (const [why, clock, code] of [
+      ['expired', ahead, 'clock_ahead'],
+      ['early', behind, 'clock_behind'],
+    ] as const) {
+      const ev = of(says(why), clock, cert(30));
+      expect(strength(ev, 'clock_wrong')).toBe('possible');
+      expect(strength(ev, 'tls_error')).toBe('possible');
+      const c = answer(ev).causes.find((x) => x.rule === 'clock_wrong')!;
+      expect(c.chain.at(-1)).toMatchObject({ code });
+      expect(strength(of(says(why), [], cert(30)), 'tls_error')).toBe('likely');
+    }
   });
-  it('is not likely when the certificate has expired, or would be valid by that clock too', () => {
-    for (const daysLeft of [-1, 60])
-      expect(strength(unit(says('expired'), ahead, cert(daysLeft)), 'clock_wrong')).not.toBe(
-        'likely',
-      );
-  });
-  it('is only a lead when WatchLog doesn’t know the certificate', () => {
-    expect(strength(unit(says('expired'), ahead), 'clock_wrong')).toBe('possible');
+  it('a certificate that has expired by WatchLog’s clock too is still the cause', () => {
+    expect(strength(unit(says('expired'), ahead, cert(-1)), 'tls_error')).toBe('likely');
   });
   it('is nothing when the clock is off the other way', () => {
-    expect(rules(unit(says('expired'), behind, cert(30)))).not.toContain('clock_wrong');
+    const ev = unit(says('expired'), behind, cert(30));
+    expect(rules(ev)).not.toContain('clock_wrong');
+    expect(strength(ev, 'tls_error')).toBe('likely');
   });
 });
 

@@ -12,6 +12,16 @@ export type Point = [number, number | null];
 /** A series whose first point comes this soon after the object's creation was born with it. */
 export const BORN_S = 300;
 
+/** Without a failure for longer than any restart's back-off, what fails next fails anew. */
+export const SPELL_S = 15 * 60;
+
+/** When the newest spell of these times began (ascending, unix s). */
+export function spellFrom(times: number[]): number | null {
+  let from = times.at(-1) ?? null;
+  for (let i = times.length - 2; i >= 0 && from! - times[i]! < SPELL_S; i--) from = times[i]!;
+  return from;
+}
+
 /**
  * The increase of a counter over its points: every rise, and the value after a reset (a
  * re-created container starts again from 0). The first point is the baseline, unless it is
@@ -25,11 +35,13 @@ export function increase(points: Point[], bornAt: number | null = null, step = 1
   let first: number | null = null;
   let last: number | null = null;
   let before: number | null = null;
+  const rises: number[] = [];
   const rise = (t: number, by: number) => {
     if (by <= 0) return;
     n += by;
     first ??= t;
     last = t;
+    rises.push(t);
   };
   // Born inside the range: its first point comes at its creation or soon after (not
   // before: those are a predecessor's of the same name). An object created before the
@@ -46,7 +58,15 @@ export function increase(points: Point[], bornAt: number | null = null, step = 1
     if (v < prev) before = last;
     rise(t, v >= prev ? v - prev : v);
   }
-  return { n: Math.round(n), first, last, ...(before ? { before } : {}) };
+  // Said only when the hour holds more than the newest spell.
+  const spell = spellFrom(rises);
+  return {
+    n: Math.round(n),
+    first,
+    last,
+    ...(before ? { before } : {}),
+    ...(spell !== null && spell !== first ? { spell } : {}),
+  };
 }
 
 /** Adds counts of several series (a workload's pods, a Compose service's containers). */
