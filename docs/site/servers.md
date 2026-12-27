@@ -82,7 +82,9 @@ everything is current: running it again repairs an install.
 - **What never leaves the server:** command lines, arguments, environment values, user names
   and process ids. A process group is sent as its derived name only, with secrets redacted,
   and the base name of the executable it runs (`node`, never a path); a cron job the same way
-  (`pg_dump`, `artisan schedule:run`), never its crontab line.
+  (`pg_dump`, `artisan schedule:run`), never its crontab line. Of a service that can't start, the
+  one path in its unit file that is missing on the server is sent (its command, folder,
+  environment file or mount), never what is in it.
 - The token is kept in `/etc/watchlog/agent.env`, mode 0640, owned by root and the `watchlog`
   group.
 

@@ -68,7 +68,9 @@ The unit adds `NoNewPrivileges`, a read-only system (`ProtectSystem=strict`), pr
 `environ`), the cgroups, systemd's unit states over D-Bus, which any user may read, and pm2's
 pid and log files in each account's home (only the home field of `/etc/passwd`).
 Command lines, arguments, process ids and user names never leave the server; a process group
-is sent as its derived name, redacted. The token is in `/etc/watchlog/agent.env`, mode 0640,
+is sent as its derived name, redacted. Of a service that can't start, the one path in its unit
+file that is missing on the server is sent (its command, folder, environment file or mount), so
+the cause can name it; the file is looked for, never opened. The token is in `/etc/watchlog/agent.env`, mode 0640,
 root and the `watchlog` group. The integrations collector runs with no capability.
 
 The Docker socket is read only when `watchlog` is in the `docker` group, which the script

@@ -8550,3 +8550,51 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   traffic still counts as connected and the finding names nobody. A service that publishes to the broker and breaks
   within the same 15 minutes can be joined as if it had read the queue. All clusters keeps its own way of counting
   (ADR-317). The number beside Problems can go down by one while nothing was solved.
+
+## ADR-337: Sixteen more causes from data that already arrives, one engine for services and containers, and a lab
+
+- Date: 2026-12-27 · Status: accepted. Amends ADR-147 (what a repeating failure is compared with), ADR-150 (the
+  catalog) and ADR-155 (which subjects the engine answers for)
+- Context: probable cause had 15 rules, so many failures ended as "No clear cause" or "exit code 1" although the
+  kubelet, the scheduler, admission, systemd or Docker had already said why. Four things also made its answers less
+  trustworthy: a failure that repeats for weeks was compared with the alert's start, so its cause was always "after"
+  and never likely; history counted alerts, not failures; failed runs stopped counting at 50; and a server's services
+  had a second, smaller catalog of their own.
+- Decision:
+  - **A repeating failure is compared with its newest occurrence,** not with the alert's start. A cause that truly began
+    after the first symptom stays "after", so a release weeks into an outage is not named.
+  - **Sixteen rules:** config_missing, volume_pending, volume_mount, start_command, start_identity, start_timeout,
+    quota_exceeded, admission_denied, volume_full, signal_crash, liveness_killed, readiness_failing, dns_failing,
+    hpa_at_max, traffic_surge and packet_loss. They read the component's own message through fixed patterns, recorded on
+    the oldest Kubernetes we support (1.26) and the newest, on systemd and on Docker. A message no pattern knows gives
+    no cause. The message is data (ADR-129): only its known parts are shown, capped.
+  - **Services and process groups go through the same engine** (`service:` and `process:` subjects, the same chain,
+    checks and card). `servers/cause.ts` stays only for the API field that older clients read.
+  - **The kubelet's and systemd's word beats the exit code.** A rule that names why drops crash_exit for the same
+    failure, so there is one answer.
+  - **A stuck rollout is a symptom.** Its chain leads on to why the new pods aren't ready.
+  - **New agent fields, each only where a rule can't work without one:** a service's `Result`, main exit code and signal,
+    and the path of the folder, command or environment file it lacks (of a missing user only that it is missing: user
+    names never leave a server, and a file is looked for, never opened); a pod's `not_ready_since`; a
+    CronJob's count of failed runs, which survives a restart. No env value, Secret or ConfigMap is read: "not found"
+    comes from the component's own message.
+  - **Problems without an alert:** a workload whose pods the cluster refuses, a pod not ready for 10 minutes, and a
+    container Docker couldn't start are on the Problems page. No alert was added.
+  - **The lab** (`deploy/test/failures/`): one row per failure and platform, broken for real, with near misses that may
+    never be called likely. It writes what WatchLog said and how long it took, misses included. Once per release.
+- No form on one side:
+  - quota_exceeded, admission_denied, hpa_at_max and volume_pending are Kubernetes only: a server has no namespace
+    limits, no admission, no autoscaler, and nothing that makes volumes on demand;
+  - volume_mount covers a service's mount unit; a container whose volume can't be mounted is refused to whoever runs
+    `docker run`, before a container exists;
+  - liveness_killed covers systemd's watchdog; Docker restarts nothing for a failed health check, so there it is
+    readiness_failing;
+  - a process group has no unit and no health check, so it has crash_exit, signal_crash, oom_limit and the rules about
+    connections, traffic and the machine.
+- Always a lead: packet_loss, because loss alone says nothing about where. dns_failing is likely only when at least two
+  others' lookups fail in the same minutes.
+- Alternatives: watching ConfigMaps and Secrets to know that one is missing (rejected: the agent must never read them,
+  and the kubelet says it); a second catalog for services (rejected: two places to keep right); a language model for
+  unknown messages (rejected: no AI in the product, and the same facts must give the same answer).
+- Consequences: a component that changes its wording gives "No clear cause", not a wrong one; the lab finds it at the
+  next release. An older agent sends none of the new fields, and its services keep the answers they had.
