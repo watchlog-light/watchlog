@@ -8645,3 +8645,49 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: a program that says nothing, or says it in words no pattern knows, keeps "exit code 1" and gets the three
   places to look. A line written long before the end is only a lead. A log that rotated away before the read gives
   nothing.
+
+## ADR-339: Eight causes about the machine under a failure, and four new default alerts
+
+- Date: 2026-12-27 · Status: accepted. Amends ADR-150 (the catalog)
+- Context: after ADR-338 a program that says "No space left on device" on a disk with room, or that times out on a server
+  whose connection table is full, still gets no cause: nothing we collected says what the machine ran out of.
+- Decision:
+  - **New collection, all of it from files the agent could already read,** with no new capability, mount or permission:
+    inodes and the read-only state per file system, disk requests and their time, stalls (PSI) for disk and memory, swap
+    traffic, connections the kernel dropped because nobody accepted them, the share of open files per container and
+    process group, a claim's inodes from the kubelet, and the connection table of the packaged server agent.
+  - **The clock is compared at the heartbeat.** The backend keeps how far an agent's clock is from its own in
+    `agent_instances.clock_offset_ms`. It is no series.
+  - **A disk that stopped after an error counts as read-only.** ext4 then answers every write with an error while the
+    mount table still says `rw`, so the agent also asks the file system itself.
+  - **One route says what is at its limit,** `GET /clusters/:id/machine-limits`: one range query, empty for a healthy
+    cluster and for older agents. Probable cause reads it only when something has failed or answers badly.
+  - **Four rules may say likely:** inodes_full, disk_read_only, conntrack_full, accept_queue_full. Each needs the machine's
+    trouble and a second fact of the failure's own: its last error, its check or its callers'. And the failure must have
+    begun after the machine's trouble (75 seconds' slack for a scrape): what failed before it has another reason. Such a
+    cause then also stands before "changed shortly before".
+  - **A disk has to be the failing program's disk.** A service names its path as the server has it. A container's path is
+    its own, so there the disk is sure only when it holds what containers write, or when it is the only one, broke within
+    the hour, and the failure began after it.
+  - **Four rules are leads and never likely:** disk_slow, fd_limit_near, memory_thrash, clock_wrong. Many programs share a
+    slow disk. WatchLog doesn't know when a certificate begins to be valid, so one that isn't valid yet and one that a slow
+    clock refuses look alike; with the clock off that way, "the certificate has expired" is only possible too. A machine
+    whose clock is ahead sends its own numbers from the future, so its failures show late: the alert about the clock is
+    what tells.
+  - **Four default alerts,** warnings that remind once: inodes over 90 %, a disk that turned read-only, a server's
+    connection table over 90 %, a clock a minute or more off. The other four are context for causes, not alerts.
+  - **accept_queue_full is likely only when nothing else holds the program up:** its CPU limit, more traffic, what it calls,
+    a slow disk or a machine short of memory. Throttling shows up to three minutes late, so until then a program with a CPU
+    limit gets it as a lead. The lab caught both: a program held at its limit, and one that waited for its disk.
+  - **A log request that no agent took is not a read** (amends ADR-338): while an agent is being updated nobody answers, and
+    the alert keeps both of its reads. It is asked again after 5 minutes.
+- Both sides: every rule has a form for Kubernetes and for services, process groups and containers on servers, except
+  conntrack_full, which is for servers only. The kernel counts connections per network namespace, so an agent in a pod reads
+  its own namespace's table and not the node's.
+- Alternatives: reading conntrack on a node through the host's network namespace (rejected: it needs a permission the agent
+  doesn't have); an alert for each of the eight (rejected: a slow disk or a busy queue without a failure is no problem to
+  wake up for); reading `dmesg` for disk errors (rejected: it needs `CAP_SYSLOG`).
+- Consequences: the agent costs no more than before. Side by side with 1.29.0 for three minutes, a server's agent used 0.67 %
+  of a core (0.73 % before) and 20.4 MB (20.0 MB); a node's 0.31 % and 0.16 % (0.33 % and 0.16 %) and 20 MB (18 to 23 MB).
+  About 20 more series a machine. A program whose callers give up before it answers has no slow answers to see, so
+  accept_queue_full needs its check or calls that fail to be named.
