@@ -340,7 +340,9 @@ describe('GET /alerts/:id/chart', () => {
         ...gen(
           'watchlog_kube_pod_container_restarts_total',
           { ...podLabels(p), container: 'main' },
-          (m) => Math.max(0, Math.floor((m + 40) / 5)) + i,
+          // The last a minute ago: the storage repeats its newest settled point for the last 30 s,
+          // and a restart there would show three times when the test runs slowly.
+          (m) => Math.max(0, Math.floor((m + 41) / 5)) + i,
         ),
         ...gen(
           'watchlog_container_cpu_seconds_total',
@@ -415,7 +417,7 @@ describe('GET /alerts/:id/chart', () => {
     const failed = strip.rows[0]!.segments[1]!;
     expect(failed.from).toBeGreaterThanOrEqual(sec(-30) - 15);
     expect(failed.from).toBeLessThanOrEqual(sec(-30) + 15);
-    // A restart every 5 minutes from -35: a tick each.
+    // A restart every 5 minutes from -36: a tick each.
     const ticks = strip.rows[0]!.ticks!;
     expect(ticks.length).toBeGreaterThanOrEqual(6);
     expect(ticks.length).toBeLessThanOrEqual(8);
