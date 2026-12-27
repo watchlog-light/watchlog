@@ -63,6 +63,7 @@ beforeEach(async () => {
     log: { info: note, warn: note },
     now: () => now,
     readMs: 200,
+    endEveryMs: 30,
   });
 });
 afterEach(() => closeTestContext(ctx));
@@ -401,6 +402,37 @@ describe('how often', () => {
     await tick();
     expect(asked.map((x) => x.spec.previous)).toEqual([true, false]);
     expect((await row(c.alert)).log_seen).toMatchObject({ code: 'port_in_use' });
+  });
+  it('it crashed again meanwhile: that run’s own end decides, once the inventory has it', async () => {
+    const ended = (finished_at: string) => ({
+      containers: [
+        {
+          name: 'app',
+          state: 'waiting',
+          last_termination: { reason: 'Error', exit_code: 1, finished_at },
+        },
+      ],
+    });
+    const c = await crashing({ last_termination: { exit_code: 2, finished_at: at(1) } });
+    answer = () => {
+      void ctx.db
+        .updateTable('objects')
+        .set({ status_summary: JSON.stringify(ended(at(11))) })
+        .where('cluster_id', '=', c.cluster)
+        .execute();
+      return PORT_TAKEN;
+    };
+    await tick();
+    expect(await row(c.alert)).toMatchObject({
+      log_seen: { code: 'port_in_use', last: true, endedAt: at(11), exitCode: 1 },
+      log_reads: 1,
+    });
+  });
+  it('a newer run that goes on after its error has no end, and nothing is proven', async () => {
+    const d = await crashing({ last_termination: { exit_code: 2, finished_at: at(1) } });
+    answer = () => PORT_TAKEN;
+    await tick();
+    expect((await row(d.alert)).log_seen).toMatchObject({ last: false, endedAt: null });
   });
   it('once more when a newer pod has replaced the one that was read', async () => {
     const c = await crashing();

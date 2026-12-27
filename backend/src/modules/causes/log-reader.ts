@@ -37,6 +37,10 @@ export const AT_ONCE = 8;
 export const AGAIN_MS = 5 * 60_000;
 /** A read an agent never answered is given up after this long. */
 const READ_MS = 15_000;
+/** The end of a run newer than the inventory's arrives in seconds: asked for this often… */
+const END_EVERY_MS = 4_000;
+/** …and this many times. */
+const END_ASKS = 5;
 const MAX_BYTES = 512 * 1024;
 export const LOG_READER_EVERY_MS = 1_000;
 
@@ -236,6 +240,13 @@ export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
   return { ...at, spec: specOf({ unit }), object: { kind: 'service', host, name: unit } };
 }
 
+/** Whether a pod's lines are of a run after the one whose end the inventory knew. */
+function ofNewerRun(run: Run, lines: LogLine[]): boolean {
+  if (!run.alone || !run.endedAt) return false;
+  const newest = lines.map((l) => l.ts).findLast((t) => !!t);
+  return !!newest && Date.parse(newest) > Date.parse(run.endedAt) + 1000;
+}
+
 /** What a run's lines say; null when no pattern fits them. */
 export function seenIn(run: Run, all: LogLine[], over?: LogChunk['ended']): LogSeen | null {
   // A log file without times: its last line has the time of the file's last write.
@@ -245,11 +256,8 @@ export function seenIn(run: Run, all: LogLine[], over?: LogChunk['ended']): LogS
     run.object.kind === 'service' || run.object.kind === 'process' ? journalEnd(lines) : null;
   let endedAt = journal?.at ?? over?.by ?? run.endedAt;
   const exitCode = journal ? journal.exitCode : (over?.exit_code ?? run.exitCode);
-  if (run.alone && endedAt) {
-    // The run after the one the inventory knew: its log is whole, its end isn't known yet.
-    const newest = lines.map((l) => l.ts).findLast((t) => !!t);
-    if (newest && Date.parse(newest) > Date.parse(endedAt) + 1000) endedAt = null;
-  }
+  // The run after the one the inventory knew: its log is whole, its end isn't known.
+  if (ofNewerRun(run, lines)) endedAt = null;
   if (!run.alone && endedAt && !endedRun(lines, endedAt).length) endedAt = null;
   const f = readEnd(lines, endedAt);
   return f && { object: run.object, code: f.code, facts: f.facts, last: f.last, endedAt, exitCode };
@@ -271,6 +279,7 @@ export interface LogReaderDeps {
   log: LogReaderLog;
   now?: () => number;
   readMs?: number;
+  endEveryMs?: number;
 }
 
 /** Reads within a minute, and how many more may start. */
@@ -399,7 +408,7 @@ export class LogReader {
     let reads = a.log_reads + 1;
     try {
       seen = await withOrg(a.org_id, async () => {
-        const run = await runOf(this.deps.db, a);
+        let run = await runOf(this.deps.db, a);
         if (!run) return null;
         if (await this.turnedOff(a.cluster_id, run.agent)) return null;
         let got = await this.lines(a.cluster_id, run);
@@ -415,6 +424,15 @@ export class LogReader {
           got = await this.lines(a.cluster_id, run);
         }
         error = got.error;
+        // It crashed again meanwhile: whether the line was that run's last is told by that
+        // run's own end, not by the one before.
+        for (let i = 0; i < END_ASKS && ofNewerRun(run, got.lines); i++) {
+          await new Promise((done) => setTimeout(done, this.deps.endEveryMs ?? END_EVERY_MS));
+          const now = await runOf(this.deps.db, a);
+          if (now?.object.name !== run.object.name) break;
+          if (JSON.stringify(now.object) === JSON.stringify(run.object))
+            run = { ...run, endedAt: now.endedAt, exitCode: now.exitCode };
+        }
         return got.lines.length ? seenIn(run, got.lines, got.ended) : null;
       });
     } catch (err) {
