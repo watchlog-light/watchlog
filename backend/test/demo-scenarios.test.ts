@@ -22,7 +22,8 @@ afterEach(async () => {
 });
 
 const DAY = 86_400_000;
-const NOW = Date.parse('2026-12-20T10:00:00.000Z');
+// The route reads the real clock: a fixed date falls out of its 7 days one morning.
+const NOW = Date.now();
 
 const api = (url: string, cookie?: string) =>
   ctx!.app.inject({

@@ -72,7 +72,7 @@ func (c *Collector) LastRun(name string, wrote time.Time) (over time.Time, code 
 		if n, _ := Name(p, procs[p.PPID].Comm, Unit(p.Cgroup), rules, hints); n != name {
 			continue
 		}
-		start := boot.Add(time.Duration(p.StartTicks) * (time.Second / ticksPerSecond))
+		start := boot.Add(time.Duration(p.StartTicks) * (time.Second / ticksPerSecond)) //nolint:gosec // ticks since boot: centuries away from an overflow
 		if !start.After(wrote) {
 			return time.Time{}, code, false
 		}
