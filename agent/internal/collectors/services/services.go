@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/containers"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/exits"
@@ -45,6 +46,10 @@ type Props struct {
 	Result string
 	// NeedReload is true once the unit file changed on disk (systemd's NeedDaemonReload).
 	NeedReload bool
+	// ExecStartUsec is when the main process of the last run was started.
+	ExecStartUsec uint64
+	// Setup is what the unit asks for; read only for a unit whose Result isn't success.
+	Setup Setup
 }
 
 // Bus is what the collector needs from systemd (the D-Bus client, or a fake in tests).
@@ -72,9 +77,15 @@ type Collector struct {
 	// Events, when set, receives the services' events (0.9.2): failed, started, stopped,
 	// restarted, the unit file changed, OOM-killed.
 	Events serverevents.Sink
+	// Root is the host's root filesystem (/ natively), where a failed unit's executable,
+	// directory and environment files are looked for (ADR-337); "" leaves that out.
+	Root string
+	// Now is the clock (tests); time.Now when nil.
+	Now func() time.Time
 
-	mainPID map[string]uint32
-	ex      map[string]*unitExits
+	failures map[string]*failure
+	mainPID  map[string]uint32
+	ex       map[string]*unitExits
 	// prev is each wanted unit's state at the last scrape (nil before the first).
 	prev map[string]unitState
 }
@@ -96,7 +107,11 @@ type unitExits struct {
 // Wanted reports whether a unit is a service the server is running or failing: loaded,
 // and running, starting, stopping, reloading or failed. A one-shot that ran and exited
 // ("active exited") is configuration, not a workload.
+// A mount unit counts only when it failed (ADR-337): what needs it doesn't start, and says nothing.
 func Wanted(u UnitStatus) bool {
+	if strings.HasSuffix(u.Name, ".mount") {
+		return u.LoadState == "loaded" && u.ActiveState == "failed"
+	}
 	if !strings.HasSuffix(u.Name, ".service") || u.LoadState != "loaded" {
 		return false
 	}
@@ -170,7 +185,11 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	var out []metrics.Sample
 	for _, r := range rows {
 		out = append(out, samples(r, c.ex[r.u.Name])...)
+		if f := c.failing(r); f != nil {
+			out = append(out, f.sample(r.u.Name))
+		}
 	}
+	c.forget(rows)
 	return out, errors.Join(errs...)
 }
 

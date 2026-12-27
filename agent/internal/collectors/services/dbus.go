@@ -114,6 +114,9 @@ func (b *DBus) Props(u UnitStatus) (Props, error) {
 		return Props{}, err
 	}
 	obj := conn.Object(dest, dbus.ObjectPath(u.Path))
+	if strings.HasSuffix(u.Name, ".mount") {
+		return mountProps(obj), nil
+	}
 	var svc, unit map[string]dbus.Variant
 	if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Service").Store(&svc); err != nil {
 		return Props{}, fmt.Errorf("%s: %w", u.Name, err)
@@ -132,8 +135,56 @@ func (b *DBus) Props(u UnitStatus) (Props, error) {
 		CPUQuotaCores:   usecToCores(u64(svc["CPUQuotaPerSecUSec"])),
 		Result:          str(svc["Result"]),
 		NeedReload:      boolean(unit["NeedDaemonReload"]),
+		ExecStartUsec:   u64(svc["ExecMainStartTimestamp"]),
+	}
+	if p.Result != "" && p.Result != "success" {
+		p.Setup = setupOf(svc)
 	}
 	return p, nil
+}
+
+// mountProps reads a failed mount unit's result and where it mounts; never its options, which
+// may hold a password.
+func mountProps(obj dbus.BusObject) Props {
+	const mount = "org.freedesktop.systemd1.Mount."
+	result, _ := obj.GetProperty(mount + "Result")
+	where, _ := obj.GetProperty(mount + "Where")
+	return Props{Result: str(result), Setup: Setup{Where: str(where)}}
+}
+
+// setupOf keeps the names and paths a unit file asks for (ADR-337): of its commands only the
+// path, never the arguments; of its environment only the files' paths.
+func setupOf(svc map[string]dbus.Variant) Setup {
+	s := Setup{
+		WorkingDirectory: strings.TrimPrefix(str(svc["WorkingDirectory"]), "!"),
+		User:             str(svc["User"]),
+		Group:            str(svc["Group"]),
+		OwnRoot:          str(svc["RootDirectory"]) != "" || str(svc["RootImage"]) != "" || boolean(svc["DynamicUser"]),
+	}
+	for _, k := range []string{"ExecStartPre", "ExecStart"} {
+		// (path, argv, ignore failure, start, stop, pid, code, status)
+		cmds, _ := svc[k].Value().([][]any)
+		for _, c := range cmds {
+			if len(c) < 3 {
+				continue
+			}
+			path, _ := c[0].(string)
+			if ignore, _ := c[2].(bool); path != "" && !ignore {
+				s.Execs = append(s.Execs, path)
+			}
+		}
+	}
+	files, _ := svc["EnvironmentFiles"].Value().([][]any)
+	for _, f := range files {
+		if len(f) < 2 {
+			continue
+		}
+		path, _ := f[0].(string)
+		if optional, _ := f[1].(bool); path != "" && !optional {
+			s.EnvironmentFiles = append(s.EnvironmentFiles, path)
+		}
+	}
+	return s
 }
 
 // Timers lists the server's timers (loaded, and disabled ones from their unit files) with

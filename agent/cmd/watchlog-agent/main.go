@@ -303,7 +303,7 @@ func run(args []string, stdout io.Writer) int {
 		sources = append(sources, runner.Source{Name: "server-info", Collect: services.ServerInfo(paths.RootFS, paths.Proc, bus.Version)})
 		if bus.Available() {
 			serverEvents = serverevents.New(*hostname)
-			svc := &services.Collector{Bus: bus, Cgroups: containers.NewReader(paths.Proc, paths.Sys), Events: serverEvents}
+			svc := &services.Collector{Bus: bus, Cgroups: containers.NewReader(paths.Proc, paths.Sys), Events: serverEvents, Root: paths.RootFS}
 			if feed != nil {
 				svc.Exits = feed.TakeAll
 			}
