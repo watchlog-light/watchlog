@@ -1101,6 +1101,33 @@
       "line": "When it is full, what runs there can no longer write.",
       "to": "{value} full"
     },
+    "r_node_inodes_usage": {
+      "title": "The disk of {name} has used {value} of its inodes",
+      "line": "Each file takes one. Without a free one no file can be made, whatever room is left.",
+      "to": "{value} of its inodes"
+    },
+    "r_node_disk_readonly": {
+      "title": "The disk of {name} turned read-only",
+      "line": "What runs there can read, but nothing can be written to {mount}.",
+      "to": "read-only"
+    },
+    "r_node_conntrack_usage": {
+      "title": "The connection table of {name} is {value} full",
+      "line": "When it is full, the kernel drops new connections.",
+      "to": "{value} full"
+    },
+    "r_node_clock_wrong": {
+      "title": "The clock of {name} is {off} behind",
+      "short": "The clock of {name} is wrong",
+      "line": "Logins and certificates may fail there, and its data is shown at the wrong time.",
+      "to": "wrong clock"
+    },
+    "r_node_clock_wrong_ahead": {
+      "title": "The clock of {name} is {off} ahead",
+      "short": "The clock of {name} is wrong",
+      "line": "Logins and certificates may fail there, and its data is shown at the wrong time.",
+      "to": "wrong clock"
+    },
     "r_k8s_pvc_usage": {
       "title": "The volume {name} is {value} full",
       "short": "{name} is {value} full",
@@ -2556,6 +2583,22 @@
     "disk": {
       "title": "See what fills the disk",
       "why": "The last lines are the largest. Logs, old images and backups are the usual ones."
+    },
+    "inodes": {
+      "title": "See where the many files are",
+      "why": "The last lines have the most files. Caches, sessions and mail queues are the usual ones."
+    },
+    "readOnly": {
+      "title": "Read why it stopped writing",
+      "why": "The kernel names the error. Check the disk before you mount it for writing again."
+    },
+    "conntrack": {
+      "title": "See how full the connection table is",
+      "why": "The first number is in use, the second is the most. A larger table takes a little more memory."
+    },
+    "clock": {
+      "title": "See whether it keeps its clock right",
+      "why": "It says whether the clock is synchronized, and by what."
     },
     "volume": {
       "title": "Make the volume bigger, or remove old data",

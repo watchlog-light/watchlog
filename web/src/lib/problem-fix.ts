@@ -562,6 +562,11 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
   trafficConns: () => ['traffic', null],
 };
 
+const INODES = (mount: string) =>
+  `sudo du --inodes -x --max-depth=2 ${sh(mount)} | sort -n | tail -20`;
+/** What the kernel says about its disks: why ext4 or XFS stopped writing. */
+const KERNEL_DISK = `sudo dmesg -T | grep -iE 'ext4|xfs|btrfs|i/o error' | tail -20`;
+const CONNTRACK = 'sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max';
 const DISK = (mount: string) => `sudo du -xh --max-depth=2 ${sh(mount)} | sort -h | tail -20`;
 
 /** The step for a rule's problem, when no cause is likely. */
@@ -644,6 +649,14 @@ function ruleStep(p: ProblemsItem): Step {
         : ['cpuNodes', 'kubectl top pods -A --sort-by=cpu'];
     case 'node.disk.usage':
       return ['disk', DISK(p.labels.mount ?? '/')];
+    case 'node.inodes.usage':
+      return ['inodes', INODES(p.labels.mount ?? '/')];
+    case 'node.disk.readonly':
+      return ['readOnly', KERNEL_DISK];
+    case 'node.conntrack.usage':
+      return ['conntrack', CONNTRACK];
+    case 'node.clock.wrong':
+      return ['clock', 'timedatectl status'];
     case 'k8s.pvc.usage':
       return p.labels.namespace && p.labels.pvc
         ? ['volume', kubectl(p.labels.namespace, `describe pvc ${sh(p.labels.pvc)}`)]

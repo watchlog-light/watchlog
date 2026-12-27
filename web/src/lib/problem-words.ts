@@ -469,6 +469,15 @@ function ruleWords(s: Speak, p: ProblemsItem, now: number): Picked | null {
       return left !== null && p.class === 'soon'
         ? { topic: `${topic}_soon`, values: { ...v, value: pct(f.value) } }
         : { topic, values: { value: pct(f.value) } };
+    case 'node.inodes.usage':
+    case 'node.conntrack.usage':
+      return { topic, values: { value: pct(f.value) } };
+    case 'node.disk.readonly':
+      return { topic, values: { mount: p.labels.mount ?? '/' } };
+    case 'node.clock.wrong': {
+      const off = num(f.offsetSeconds) ?? 0;
+      return { topic: off > 0 ? `${topic}_ahead` : topic, values: { off: span(s, Math.abs(off)) } };
+    }
     case 'job.failed': {
       const n = Math.max(num(f.failedRuns) ?? 1, num(f.streak) ?? 1);
       if (n < 2) return { topic };
