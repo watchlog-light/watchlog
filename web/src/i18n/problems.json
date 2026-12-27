@@ -2286,25 +2286,25 @@
       }
     },
     "clockAhead": {
-      "title": "{name} refuses a valid certificate: the clock of {host} is wrong",
-      "line": "It is {off} ahead, so the certificate looks expired.",
+      "title": "{name} may refuse a valid certificate: the clock of {host} is wrong",
+      "line": "It is {off} ahead, so a valid certificate can look expired.",
       "from": "{off} ahead",
       "to": "fails",
       "fromName": "The clock of {host}",
       "past": {
-        "title": "{name} refused a valid certificate: the clock of {host} was wrong",
-        "line": "It was {off} ahead, so the certificate looked expired."
+        "title": "{name} may have refused a valid certificate: the clock of {host} was wrong",
+        "line": "It was {off} ahead, so a valid certificate could look expired."
       }
     },
     "clockBehind": {
-      "title": "{name} refuses a valid certificate: the clock of {host} is wrong",
-      "line": "It is {off} behind, so the certificate isn't valid yet for it.",
+      "title": "{name} may refuse a valid certificate: the clock of {host} is wrong",
+      "line": "It is {off} behind, so a new certificate can look not valid yet.",
       "from": "{off} behind",
       "to": "fails",
       "fromName": "The clock of {host}",
       "past": {
-        "title": "{name} refused a valid certificate: the clock of {host} was wrong",
-        "line": "It was {off} behind, so the certificate wasn't valid yet for it."
+        "title": "{name} may have refused a valid certificate: the clock of {host} was wrong",
+        "line": "It was {off} behind, so a new certificate could look not valid yet."
       }
     },
     "diskSlow": {
