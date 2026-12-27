@@ -399,11 +399,15 @@ describe('one alert, one stream', () => {
     expect(back.results[0]).toMatchObject({
       action: 'update',
       notify: null,
-      episode: { state: 'firing', resolvedAt: null, details: { rejoined: true } },
+      // Open since this time, not since the first (ADR-341), which it still tells.
+      episode: {
+        state: 'firing',
+        resolvedAt: null,
+        startedAt: T0 + 3 * 3_600_000,
+        firedAt: T0 + 3 * 3_600_000,
+        details: { rejoined: true, firstStartedAt: new Date(resolved.startedAt).toISOString() },
+      },
     });
-    expect(back.results[0]!.action === 'update' && back.results[0]!.episode.firedAt).toBe(
-      resolved.firedAt,
-    );
     expect(back.notes).toEqual([]);
     expect(back.ep!.state).toBe('resolved');
     // After the window, or without one, or never announced: a new alert.
@@ -420,6 +424,36 @@ describe('one alert, one stream', () => {
     expect(
       run([true], { prev: unannounced, start: T0 + 3_600_000, rejoinMs: DAY }).results[0],
     ).toMatchObject({ action: 'insert' });
+  });
+
+  it('reopened again and again, it is open since the newest time and keeps its very first', () => {
+    const DAY = 86_400_000;
+    let ep = run([true, false, false], { rejoinMs: DAY }).ep!;
+    const first = new Date(ep.startedAt).toISOString();
+    for (let i = 1; i <= 5; i++) {
+      const start = T0 + i * HOUR;
+      ep = run([obs({ since: start - 25 * 60_000 }), true, false, false], {
+        prev: ep,
+        start,
+        rejoinMs: DAY,
+      }).ep!;
+      expect(ep).toMatchObject({
+        state: 'resolved',
+        startedAt: start - 25 * 60_000,
+        firedAt: start,
+        details: { rejoined: true, firstStartedAt: first },
+      });
+    }
+  });
+
+  it('an alert reopened before 1.30.2 and still open gets the start of the time it is open now', () => {
+    const old = { ...firing(T0), details: { rejoined: true }, quietSince: T0 };
+    const since = T0 + 5 * HOUR;
+    const { ep } = run([obs({ since }), obs({ since })], { prev: old, start: since + 60_000 });
+    expect(ep).toMatchObject({
+      startedAt: since,
+      details: { rejoined: true, firstStartedAt: new Date(old.startedAt).toISOString() },
+    });
   });
 
   it('a rejoined episode resolves without a message', () => {

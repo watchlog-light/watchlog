@@ -151,14 +151,17 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
 
   if (prev && prev.state === 'resolved' && rejoins(prev, ctx)) {
     // Back within the window: the same alert, firing again without a message, and quiet (its
-    // next resolve sends none either: the mark stays until then).
+    // next resolve sends none either: the mark stays until then). It is open since this time,
+    // not since its first (ADR-341); the first is kept in its details.
     const silencedNow = ctx.silenced(obs.labels, obs.severity);
     const episode: Episode = {
       ...prev,
       state: 'firing',
       severity: obs.severity,
       labels: obs.labels,
-      details: { ...obs.details, rejoined: true },
+      details: { ...obs.details, ...rejoinMarks(prev) },
+      startedAt: Math.min(now, obs.since ?? now),
+      firedAt: now,
       resolvedAt: null,
       falseSince: null,
       falseCycles: 0,
@@ -190,10 +193,14 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     : {
         ...prev!,
         labels: obs.labels,
-        // A rejoined episode keeps its mark until it resolves (no resolved message then).
-        details: prev!.details.rejoined ? { ...obs.details, rejoined: true } : obs.details,
+        // A rejoined episode keeps its marks until it resolves (no resolved message then).
+        details: prev!.details.rejoined ? { ...obs.details, ...rejoinMarks(prev!) } : obs.details,
         falseSince: null,
         falseCycles: 0,
+        // Reopened before 1.30.2, with its first start: from here on with this one's (ADR-341).
+        ...(prev!.details.rejoined && !prev!.details.firstStartedAt && obs.since !== undefined
+          ? { startedAt: Math.max(prev!.startedAt, Math.min(now, obs.since)) }
+          : {}),
       };
   const action = isNew ? 'insert' : 'update';
   const silenced = ctx.silenced(obs.labels, obs.severity);
@@ -255,6 +262,15 @@ export function step(prev: Episode | null, obs: Observation | null, ctx: StepCon
     if (policy.policy === 'once') ep.quietSince = now;
   }
   return { action, episode: notify ? notified(ep, now) : ep, notify };
+}
+
+/** What a rejoined episode's details keep beside the observation's: that it did, and its first start. */
+function rejoinMarks(prev: Episode): { rejoined: true; firstStartedAt: string } {
+  const first = prev.details.firstStartedAt;
+  return {
+    rejoined: true,
+    firstStartedAt: typeof first === 'string' ? first : new Date(prev.startedAt).toISOString(),
+  };
 }
 
 /** Whether a resolved, announced alert rejoins: its condition is back within the window. */

@@ -27574,6 +27574,10 @@
                           "startedAt": {
                             "type": "string"
                           },
+                          "firstStartedAt": {
+                            "type": "string",
+                            "description": "When the first time began, of an alert that closed and opened again; startedAt is the newest"
+                          },
                           "firedAt": {
                             "anyOf": [
                               {
@@ -28568,6 +28572,10 @@
                         "startedAt": {
                           "type": "string"
                         },
+                        "firstStartedAt": {
+                          "type": "string",
+                          "description": "When the first time began, of an alert that closed and opened again; startedAt is the newest"
+                        },
                         "firedAt": {
                           "anyOf": [
                             {
@@ -29071,6 +29079,10 @@
                           "startedAt": {
                             "type": "string"
                           },
+                          "firstStartedAt": {
+                            "type": "string",
+                            "description": "When the first time began, of an alert that closed and opened again; startedAt is the newest"
+                          },
                           "firedAt": {
                             "anyOf": [
                               {
@@ -29420,6 +29432,10 @@
                           },
                           "startedAt": {
                             "type": "string"
+                          },
+                          "firstStartedAt": {
+                            "type": "string",
+                            "description": "When the first time began, of an alert that closed and opened again; startedAt is the newest"
                           },
                           "firedAt": {
                             "anyOf": [
@@ -59023,6 +59039,10 @@
                               {
                                 "type": "string",
                                 "enum": ["io_error"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["env_file_missing"]
                               }
                             ]
                           },

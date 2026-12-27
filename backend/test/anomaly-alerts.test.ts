@@ -355,10 +355,14 @@ describe('the 25-minute hold and the 24-hour rejoin (ADR-268)', () => {
       expect(list[0]!.details).toMatchObject({ rejoined: true, period: second });
       const row = await ctx.db
         .selectFrom('alert_states')
-        .select(['resolved_at', 'quiet_since'])
+        .select(['resolved_at', 'quiet_since', 'started_at', 'fired_at'])
         .where('id', '=', alertId)
         .executeTakeFirstOrThrow();
       expect(row.resolved_at).toBeNull();
+      // Open since this period began, and still telling its first (ADR-341).
+      expect(row.started_at.getTime()).toBe(back);
+      expect(row.fired_at!.getTime()).toBe(back + 25 * MIN);
+      expect(list[0]!.details).toMatchObject({ firstStartedAt: new Date(T0).toISOString() });
       expect(await sent()).toEqual(['firing', 'resolved']);
       // Its next resolve sends nothing either.
       await end(second, back + 40 * MIN);
@@ -378,6 +382,58 @@ describe('the 25-minute hold and the 24-hour rejoin (ADR-268)', () => {
         (list.find((a) => a.state === 'firing')!.details as Record<string, unknown>).rejoined,
       ).toBeUndefined();
       expect(await sent()).toEqual(['firing', 'resolved', 'firing']);
+    });
+  }
+});
+
+// Production, 22–27 December: a queue that fills and drains every 30 minutes. Its period lasts 20
+// minutes and waits 10 more to end, so an alert opened at minute 25 with a number that was normal
+// again, 200 times, and each time as the alert of the first day (ADR-341).
+describe('a series that is back in its range opens nothing (ADR-341)', () => {
+  for (const kind of ['kubernetes', 'server'] as const) {
+    it(`${kind}: unusual for 20 of every 30 minutes, for a day: no alert, by the anomaly-worker's own periods`, async () => {
+      setAnomalyHold(ANOMALY_HOLD_MS);
+      const { orgId, clusterId } = await setup(kind);
+      await cycle(T0);
+      const shape = kind === 'kubernetes' ? P95 : DOCKER_MEM;
+      for (let start = T0; start < T0 + DAY; start += 30 * MIN) {
+        const id = await period(ctx.db, orgId, clusterId, { ...shape, startedAt: start });
+        await cycle(start + 11 * MIN);
+        await cycle(start + 20 * MIN);
+        // Back: the worker keeps the period open and writes the normal value.
+        await ctx.db
+          .updateTable('anomaly_periods')
+          .set({ last_value: shape.median, last_at: new Date(start + 21 * MIN) })
+          .where('id', '=', id)
+          .execute();
+        await cycle(start + 25 * MIN);
+        await cycle(start + 29 * MIN);
+        await ctx.db
+          .updateTable('anomaly_periods')
+          .set({ ended_at: new Date(start + 20 * MIN) })
+          .where('id', '=', id)
+          .execute();
+      }
+      expect(await anomalyAlerts(clusterId)).toEqual([]);
+    });
+
+    it(`${kind}: one still outside at 25 minutes opens, stays open while its value comes back, and closes with its period`, async () => {
+      setAnomalyHold(ANOMALY_HOLD_MS);
+      const { orgId, clusterId } = await setup(kind);
+      await cycle(T0);
+      const shape = kind === 'kubernetes' ? P95 : DOCKER_MEM;
+      const id = await period(ctx.db, orgId, clusterId, { ...shape, startedAt: T0 });
+      await cycle(T0 + 25 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['firing']);
+      const set = (v: object) =>
+        ctx.db.updateTable('anomaly_periods').set(v).where('id', '=', id).execute();
+      await set({ last_value: shape.median });
+      await cycle(T0 + 35 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['firing']);
+      await set({ ended_at: new Date(T0 + 30 * MIN) });
+      await cycle(T0 + 40 * MIN);
+      await cycle(T0 + 41 * MIN);
+      expect((await anomalyAlerts(clusterId)).map((a) => a.state)).toEqual(['resolved']);
     });
   }
 });

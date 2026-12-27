@@ -193,7 +193,12 @@ function toAlert(
   messages: Messages = { count: 0, types: [] },
   now = Date.now(),
 ) {
-  const details = (r.details ?? {}) as { summary?: unknown; pods?: unknown; podCount?: unknown };
+  const details = (r.details ?? {}) as {
+    summary?: unknown;
+    pods?: unknown;
+    podCount?: unknown;
+    firstStartedAt?: unknown;
+  };
   const text = alertText({
     ruleKey: r.rule_key,
     ruleName: r.rule_name,
@@ -219,6 +224,9 @@ function toAlert(
     pods: Array.isArray(details.pods) ? (details.pods as string[]) : [],
     podCount: typeof details.podCount === 'number' ? details.podCount : 0,
     startedAt: iso(r.started_at)!,
+    ...(typeof details.firstStartedAt === 'string'
+      ? { firstStartedAt: details.firstStartedAt }
+      : {}),
     firedAt: iso(r.fired_at),
     resolvedAt: iso(r.resolved_at),
     silenced: r.silenced,

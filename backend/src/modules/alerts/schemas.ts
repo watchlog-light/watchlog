@@ -47,6 +47,16 @@ export const AlertSchema = Type.Object({
   pods: Type.Array(Type.String()),
   podCount: Type.Integer(),
   startedAt: Type.String(),
+  /**
+   * "Unusual for this hour" back within a day reopens its alert (ADR-268): `startedAt` is when
+   * this time began, and this when the first did (ADR-341). Absent when it opened once.
+   */
+  firstStartedAt: Type.Optional(
+    Type.String({
+      description:
+        'When the first time began, of an alert that closed and opened again; startedAt is the newest',
+    }),
+  ),
   firedAt: NullableString,
   resolvedAt: NullableString,
   silenced: Type.Boolean(),

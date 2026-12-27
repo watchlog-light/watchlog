@@ -5,9 +5,12 @@
 // anomaly-worker's open unusual periods:
 //   - one alert per subject and metric (fingerprint `anomaly:<subject>:<key>`), opened once its
 //     period has lasted ANOMALY_HOLD_MS (25 minutes: the period's own 10, ADR-196, plus 15,
-//     ADR-268) and ended when it ends;
+//     ADR-268) and ended when it ends. It opens only while the value is outside the usual range
+//     it quotes: a period goes on for 10 minutes after the value is back, and those aren't
+//     unusual minutes (ADR-341);
 //   - back within ANOMALY_REJOIN_MS (24 hours) of its alert resolving, the same alert reopens
-//     with no message, and its next resolve sends none either (ADR-268, the engine's rejoin);
+//     with no message, and its next resolve sends none either (ADR-268, the engine's rejoin),
+//     open since this period's start (ADR-341);
 //   - quiet for 30 minutes after a change to the subject, its workload or Compose service: on
 //     Kubernetes a rollout or an image change, on Docker a re-created container, a new image or
 //     a Compose change (the change markers probable cause reads). An alert already open stays;
@@ -425,6 +428,8 @@ const anomalyEvaluator: RuleEvaluator = {
       if (!open.has(fingerprint)) {
         // Unusual for 25 minutes before it alerts (ADR-268); an alert already open stays.
         if (ctx.now - p.started_at.getTime() < anomalyHoldMs) continue;
+        // Its value is back already: the period only waits for its 10 minutes to end (ADR-341).
+        if (p.last_value >= p.usual_low && p.last_value <= p.usual_high) continue;
         // Quiet after a rollout: a new alert waits; one already open stays (ADR-200).
         if (inQuiet(kind, labels, containers as Containers, markers)) continue;
         // Another alert already firing on the subject: it is the incident's alert (slice 7b).

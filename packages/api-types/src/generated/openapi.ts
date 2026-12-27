@@ -9280,6 +9280,8 @@ export interface paths {
                 pods: string[];
                 podCount: number;
                 startedAt: string;
+                /** @description When the first time began, of an alert that closed and opened again; startedAt is the newest */
+                firstStartedAt?: string;
                 firedAt: string | null;
                 resolvedAt: string | null;
                 silenced: boolean;
@@ -9706,6 +9708,8 @@ export interface paths {
                 pods: string[];
                 podCount: number;
                 startedAt: string;
+                /** @description When the first time began, of an alert that closed and opened again; startedAt is the newest */
+                firstStartedAt?: string;
                 firedAt: string | null;
                 resolvedAt: string | null;
                 silenced: boolean;
@@ -9815,6 +9819,8 @@ export interface paths {
                 pods: string[];
                 podCount: number;
                 startedAt: string;
+                /** @description When the first time began, of an alert that closed and opened again; startedAt is the newest */
+                firstStartedAt?: string;
                 firedAt: string | null;
                 resolvedAt: string | null;
                 silenced: boolean;
@@ -9885,6 +9891,8 @@ export interface paths {
                 pods: string[];
                 podCount: number;
                 startedAt: string;
+                /** @description When the first time began, of an alert that closed and opened again; startedAt is the newest */
+                firstStartedAt?: string;
                 firedAt: string | null;
                 resolvedAt: string | null;
                 silenced: boolean;
@@ -19575,7 +19583,8 @@ export interface paths {
                   | 'connect_timeout'
                   | 'refused'
                   | 'no_space'
-                  | 'io_error';
+                  | 'io_error'
+                  | 'env_file_missing';
                 facts: {
                   port?: number;
                   path?: string;

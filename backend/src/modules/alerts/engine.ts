@@ -489,10 +489,6 @@ export async function applyObservations(
           const details = { ...res.episode.details };
           delete details.heldBy;
           res.episode.details = under ? { ...details, heldBy: under } : details;
-          // A quietly rejoined episode (anomaly) keeps its mark until it resolves.
-          if (res.action === 'update' && (row?.details as Record<string, unknown>)?.rejoined) {
-            res.episode.details = { ...res.episode.details, rejoined: true };
-          }
           if (under) res.episode.silenced = silenced(res.episode.labels, res.episode.severity);
         }
         if (res.action === 'none') continue;
