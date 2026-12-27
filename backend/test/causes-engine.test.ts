@@ -10,7 +10,7 @@ import { RULES } from '../src/modules/causes/rules.js';
 import { parseSubject } from '../src/modules/causes/subject.js';
 import { dependenciesOf, fitChain, throughEdge } from '../src/modules/causes/walk.js';
 import { ApiReadError } from '../src/modules/mcp/reader.js';
-import { candidate, evidence, fakeRule, step } from './support/causes.js';
+import { candidate, evidence, fakeRule, recording, replay, step } from './support/causes.js';
 
 const CLUSTER = {
   id: '00000000-0000-4000-8000-00000000000a',
@@ -260,6 +260,33 @@ describe('a program that ended because a call of its own failed (ADR-338)', () =
       strength: 'likely',
       facts: { target: '10.0.0.9:5432' },
     });
+  });
+});
+
+describe('a container that runs again after a crash (ADR-339)', () => {
+  // Recorded: Docker says "running, exit code 0" of a container whose events say how it ended.
+  const rec = recording('docker-refused');
+  const asks = async (died: boolean) => {
+    let asked = false;
+    const r = replay(rec, (reads) => {
+      for (const { body } of Object.values(reads)) {
+        const b = body as { events?: { reason: string }[] } | null;
+        if (!died && b?.events) b.events = b.events.filter((e) => e.reason !== 'Died');
+      }
+    });
+    const reader: Reader = {
+      ...r,
+      get: (path, query) => {
+        asked ||= path.endsWith('/log-findings');
+        return r.get(path, query);
+      },
+    };
+    await explain(reader, rec.cluster, parseSubject(rec.subject), { rules: [], now: rec.now });
+    return asked;
+  };
+  it('asks what its last lines said, though Docker has forgotten how it ended', async () => {
+    expect(await asks(true)).toBe(true);
+    expect(await asks(false)).toBe(false);
   });
 });
 

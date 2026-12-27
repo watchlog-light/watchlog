@@ -7,7 +7,7 @@ import { NETWORK_EVENT_KINDS } from '../events/kinds.js';
 import { ApiReadError } from '../mcp/reader.js';
 import { DNS_ERROR_RATIO, edgeTrouble } from './checks.js';
 import { increase, runFrom, sumCounts, type Point } from './counts.js';
-import { conditionTaint, HELD_BY_NODES, VERSION_KINDS } from './rules/common.js';
+import { conditionTaint, diedCode, HELD_BY_NODES, VERSION_KINDS } from './rules/common.js';
 import {
   type EvLog,
   type EvPortOwner,
@@ -255,6 +255,8 @@ function endedOnce(ev: Evidence): boolean {
       (p) => p.failing || p.phase === 'Failed' || (p.lastTermination?.exitCode ?? 0) > 0,
     ) ||
     ev.containers.some((c) => c.exitCode !== 0 || c.restarting) ||
+    // Running again: Docker has forgotten how it ended, its events have not.
+    ev.events.some((e) => (diedCode(e) ?? 0) > 0) ||
     (!!u && !!(u.problem || u.timer))
   );
 }
