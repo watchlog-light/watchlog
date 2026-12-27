@@ -623,11 +623,13 @@ ${callers('surge', 18081, 1)}`,
     named('dns_failing'),
     `${PY}
 ${DNSD}
-for x in a b c; do sudo systemd-run --quiet --collect --unit flab-look-$x.service python3 /opt/failure-lab/look.py; done`,
+for x in a b c; do sudo cp /opt/failure-lab/look.py /opt/failure-lab/look-$x.py; sudo systemd-run --quiet --collect --unit flab-look-$x.service python3 /opt/failure-lab/look-$x.py; done`,
     NODNS,
     `for x in a b c; do sudo systemctl stop flab-look-$x.service 2>/dev/null; done; docker rm -f flab-dnsd >/dev/null 2>&1; true`,
     'service:{host}/flab-look-a.service',
   ),
+  // In a cgroup of its own: the agent counts lookups by cgroup, so programs that share one (under
+  // pm2, in one login session) have theirs on the unit, if there is one.
   loadRow(
     'dns-down',
     'process',
@@ -635,9 +637,9 @@ for x in a b c; do sudo systemd-run --quiet --collect --unit flab-look-$x.servic
     `${PY}
 ${DNSD}
 sudo cp "$(readlink -f "$(command -v python3)")" /opt/failure-lab/flab-pdns
-sudo setsid nohup /opt/failure-lab/flab-pdns /opt/failure-lab/look.py >/dev/null 2>&1 </dev/null &`,
+sudo systemd-run --quiet --scope --unit flab-pdns /opt/failure-lab/flab-pdns /opt/failure-lab/look.py >/dev/null 2>&1 </dev/null &`,
     NODNS,
-    'sudo pkill -x flab-pdns; true',
+    'sudo systemctl stop flab-pdns.scope 2>/dev/null; true',
     'process:{host}/flab-pdns',
   ),
   loadRow(
