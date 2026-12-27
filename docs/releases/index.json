@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.28.0",
+      "date": "2026-12-27",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "Sixteen more causes, on Kubernetes and on servers",
+      "summary": "WatchLog names the reason for twice as many failures: what is missing when something doesn't start, what refuses it, what restarts it and what makes it slow. Services on servers get the same answers as pods.",
+      "highlights": [
+        "**31 causes,** each broken for real in our failure lab",
+        "**Services and process groups** on servers, explained step by step",
+        "**A Job killed at its memory limit** says so"
+      ]
+    },
+    {
       "version": "1.27.2",
       "date": "2026-12-26",
       "kind": "fix",
