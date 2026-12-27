@@ -1654,16 +1654,14 @@
       }
     },
     "mountUnit": {
-      "title": "{name} can't start: {path} isn't mounted",
-      "short": "{name} misses {path}",
-      "line": "It needs {path}, and mounting it failed.",
+      "title": "{path} couldn't be mounted",
+      "line": "What needs it can't start, or finds the folder empty.",
       "from": "couldn't be mounted",
-      "to": "can't start",
+      "to": "failed",
       "fromName": "{path}",
       "past": {
-        "title": "{name} couldn't start: {path} wasn't mounted",
-        "short": "{name} missed {path}",
-        "line": "It needed {path}, and mounting it failed."
+        "title": "{path} wasn't mounted",
+        "line": "What needed it couldn't start, or found the folder empty."
       }
     },
     "storageLimit": {
@@ -2334,7 +2332,7 @@
     },
     "mountUnit": {
       "title": "See why {path} isn't mounted",
-      "why": "Its last lines say what went wrong. Then start {name} again."
+      "why": "Its last lines say what went wrong."
     },
     "storageLimit": {
       "title": "Give it more storage, or let it write less",

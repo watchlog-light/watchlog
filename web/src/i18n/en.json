@@ -4508,7 +4508,7 @@
       "claim_unbound": "has no volume yet",
       "volume_attached": "another node still has it",
       "volume_not_mounted": "can't use its volume {volume}",
-      "mount_failed": "{path}, which it needs, couldn't be mounted",
+      "mount_failed": "{path} couldn't be mounted",
       "evicted_storage": "its {limit} storage limit",
       "volume_full": "its volume {claim} is {pct}% full",
       "start_command_missing": "its start command {command} doesn't exist",
