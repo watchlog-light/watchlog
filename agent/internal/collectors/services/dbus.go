@@ -19,7 +19,54 @@ const DefaultSocket = "/run/dbus/system_bus_socket"
 const (
 	dest       = "org.freedesktop.systemd1"
 	managerObj = dbus.ObjectPath("/org/freedesktop/systemd1")
+
+	serviceIface = "org.freedesktop.systemd1.Service"
+	unitIface    = "org.freedesktop.systemd1.Unit"
+	timerIface   = "org.freedesktop.systemd1.Timer"
 )
+
+// The properties the agent asks systemd for, each by its name (ADR-340). Never all of an
+// interface at once: a service's include Environment, the values its unit file sets. Neither
+// Environment nor EnvironmentFiles may be added here.
+var (
+	serviceProps = []string{"NRestarts", "ExecMainCode", "ExecMainStatus", "ExecMainStartTimestamp", "ControlGroup",
+		"MainPID", "MemoryMax", "CPUQuotaPerSecUSec", "Result"}
+	unitProps = []string{"ActiveEnterTimestamp", "NeedDaemonReload"}
+	// setupProps are read only of a unit that failed.
+	setupProps = []string{"WorkingDirectory", "User", "Group", "RootDirectory", "RootImage", "DynamicUser",
+		"ExecStartPre", "ExecStart"}
+	timerProps = []string{"Unit", "Persistent", "RandomizedDelayUSec", "NextElapseUSecRealtime", "LastTriggerUSec",
+		"TimersCalendar", "TimersMonotonic"}
+	timerUnitProps = []string{"UnitFileState", "ActiveState"}
+	runProps       = []string{"ExecMainStartTimestamp", "ExecMainExitTimestamp", "ExecMainCode", "ExecMainStatus", "Result"}
+	runUnitProps   = []string{"ActiveState"}
+)
+
+// properties reads the named properties of one interface. The calls go out together, so they
+// cost one wait and not one each. One that this systemd doesn't have is left out; when none can
+// be read (the unit is gone, the connection closed) it returns the first error.
+func properties(obj dbus.BusObject, iface string, names []string) (map[string]dbus.Variant, error) {
+	calls := make([]*dbus.Call, len(names))
+	for i, name := range names {
+		calls[i] = obj.Go("org.freedesktop.DBus.Properties.Get", 0, make(chan *dbus.Call, 1), iface, name)
+	}
+	out := make(map[string]dbus.Variant, len(names))
+	var first error
+	for i, call := range calls {
+		var v dbus.Variant
+		if err := (<-call.Done).Store(&v); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		out[names[i]] = v
+	}
+	if len(out) == 0 {
+		return nil, first
+	}
+	return out, nil
+}
 
 // DBus talks to systemd over the system bus. It reconnects after an error.
 type DBus struct {
@@ -117,11 +164,12 @@ func (b *DBus) Props(u UnitStatus) (Props, error) {
 	if strings.HasSuffix(u.Name, ".mount") {
 		return mountProps(obj), nil
 	}
-	var svc, unit map[string]dbus.Variant
-	if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Service").Store(&svc); err != nil {
+	svc, err := properties(obj, serviceIface, serviceProps)
+	if err != nil {
 		return Props{}, fmt.Errorf("%s: %w", u.Name, err)
 	}
-	if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Unit").Store(&unit); err != nil {
+	unit, err := properties(obj, unitIface, unitProps)
+	if err != nil {
 		return Props{}, fmt.Errorf("%s: %w", u.Name, err)
 	}
 	p := Props{
@@ -138,7 +186,10 @@ func (b *DBus) Props(u UnitStatus) (Props, error) {
 		ExecStartUsec:   u64(svc["ExecMainStartTimestamp"]),
 	}
 	if p.Result != "" && p.Result != "success" {
-		p.Setup = setupOf(svc)
+		// A unit whose setup can't be read still tells its result.
+		if setup, err := properties(obj, serviceIface, setupProps); err == nil {
+			p.Setup = setupOf(setup)
+		}
 	}
 	return p, nil
 }
@@ -153,7 +204,7 @@ func mountProps(obj dbus.BusObject) Props {
 }
 
 // setupOf keeps the names and paths a unit file asks for (ADR-337): of its commands only the
-// path, never the arguments; of its environment only the files' paths.
+// path, never the arguments; of its environment nothing (ADR-340).
 func setupOf(svc map[string]dbus.Variant) Setup {
 	s := Setup{
 		WorkingDirectory: strings.TrimPrefix(str(svc["WorkingDirectory"]), "!"),
@@ -172,16 +223,6 @@ func setupOf(svc map[string]dbus.Variant) Setup {
 			if ignore, _ := c[2].(bool); path != "" && !ignore {
 				s.Execs = append(s.Execs, path)
 			}
-		}
-	}
-	files, _ := svc["EnvironmentFiles"].Value().([][]any)
-	for _, f := range files {
-		if len(f) < 2 {
-			continue
-		}
-		path, _ := f[0].(string)
-		if optional, _ := f[1].(bool); path != "" && !optional {
-			s.EnvironmentFiles = append(s.EnvironmentFiles, path)
 		}
 	}
 	return s
@@ -226,11 +267,11 @@ func (b *DBus) Timers() ([]jobs.TimerInfo, error) {
 	out := make([]jobs.TimerInfo, 0, len(paths))
 	for name, path := range paths {
 		obj := conn.Object(dest, path)
-		var tp, up map[string]dbus.Variant
-		if obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Timer").Store(&tp) != nil {
+		tp, err := properties(obj, timerIface, timerProps)
+		if err != nil {
 			continue
 		}
-		_ = obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Unit").Store(&up)
+		up, _ := properties(obj, unitIface, timerUnitProps)
 		t := jobs.TimerInfo{
 			Name: name, Unit: str(tp["Unit"]), Persistent: boolean(tp["Persistent"]),
 			RandomDelayUsec: u64(tp["RandomizedDelayUSec"]), NextUsec: u64(tp["NextElapseUSecRealtime"]),
@@ -264,10 +305,9 @@ func (b *DBus) Timers() ([]jobs.TimerInfo, error) {
 		if t.Unit != "" {
 			var upath dbus.ObjectPath
 			if mgr.Call("org.freedesktop.systemd1.Manager.LoadUnit", 0, t.Unit).Store(&upath) == nil {
-				var svc, sunit map[string]dbus.Variant
 				uobj := conn.Object(dest, upath)
-				if uobj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Service").Store(&svc) == nil {
-					_ = uobj.Call("org.freedesktop.DBus.Properties.GetAll", 0, "org.freedesktop.systemd1.Unit").Store(&sunit)
+				if svc, err := properties(uobj, serviceIface, runProps); err == nil {
+					sunit, _ := properties(uobj, unitIface, runUnitProps)
 					t.Run = jobs.RunInfo{
 						StartUsec: u64(svc["ExecMainStartTimestamp"]), ExitUsec: u64(svc["ExecMainExitTimestamp"]),
 						Code: i32(svc["ExecMainCode"]), Status: i32(svc["ExecMainStatus"]), Result: str(svc["Result"]),

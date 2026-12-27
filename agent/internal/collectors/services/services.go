@@ -77,8 +77,8 @@ type Collector struct {
 	// Events, when set, receives the services' events (0.9.2): failed, started, stopped,
 	// restarted, the unit file changed, OOM-killed.
 	Events serverevents.Sink
-	// Root is the host's root filesystem (/ natively), where a failed unit's executable,
-	// directory and environment files are looked for (ADR-337); "" leaves that out.
+	// Root is the host's root filesystem (/ natively), where a failed unit's executable and
+	// directory are looked for (ADR-337); "" leaves that out.
 	Root string
 	// Now is the clock (tests); time.Now when nil.
 	Now func() time.Time

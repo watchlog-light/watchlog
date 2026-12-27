@@ -20,8 +20,9 @@ import (
 
 // Why a service last failed (ADR-337): one series per failing unit, from systemd's Result and,
 // when systemd couldn't start it, from what the unit file names and this server doesn't have.
-// Only paths: user names never leave the server; an environment file is looked for, never opened; of an executable only
-// the first bytes are read; a command's arguments are never read.
+// Only paths: user names never leave the server; of an executable only the first bytes are read;
+// a command's arguments are dropped at once. Nothing of its environment is asked for, not even
+// its files' names (ADR-340).
 
 // failureKeep is how long a failure is still told while the unit is being restarted: systemd's
 // Result reads "success" again for the moment each new try runs.
@@ -40,7 +41,6 @@ type Setup struct {
 	// Execs are the commands' paths (ExecStartPre and ExecStart), without those whose failure
 	// is ignored ("-/usr/bin/x"); never their arguments.
 	Execs            []string
-	EnvironmentFiles []string
 	WorkingDirectory string
 	User             string
 	Group            string
@@ -132,12 +132,6 @@ func (c *Collector) unusable(p Props, code int) (what, name string) {
 		return "", ""
 	}
 	switch {
-	case p.Result == "resources":
-		for _, f := range p.Setup.EnvironmentFiles {
-			if !strings.ContainsAny(f, "*?[") && c.missing(f) {
-				return "environment_file", f
-			}
-		}
 	case p.Result != "exit-code" || p.ExecMainCode != 1:
 	case code == exitExec:
 		for _, f := range p.Setup.Execs {

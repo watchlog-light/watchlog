@@ -4,6 +4,7 @@ package procs
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -676,5 +677,45 @@ func TestUnixSocketOwners(t *testing.T) {
 	}
 	if got := c2.UnixOwners(); got != nil {
 		t.Errorf("without SocketPaths: %v", got)
+	}
+}
+
+// noEnviron fails the test when a process's environment is opened.
+type noEnviron struct {
+	fstest.MapFS
+	t *testing.T
+}
+
+func (f noEnviron) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(name, "/environ") {
+		f.t.Errorf("%s was opened", name)
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f noEnviron) ReadFile(name string) ([]byte, error) {
+	if strings.HasSuffix(name, "/environ") {
+		f.t.Errorf("%s was read", name)
+	}
+	return f.MapFS.ReadFile(name)
+}
+
+// A process's environment is never opened (ADR-340).
+func TestNoEnvironmentFromProc(t *testing.T) {
+	tree := fstest.MapFS{}
+	for name, body := range map[string]string{
+		"stat": "812 (app) S 1 812 812 0 -1 0 0 0 0 0 5 3 0 0 20 0 4 0 100 0 0", "cmdline": "/opt/app\x00--port\x0080\x00",
+		"status": "VmRSS:\t100 kB\nUid:\t1000\t1000\t1000\t1000\n", "cgroup": "0::/system.slice/app.service\n",
+		"environ": "DATABASE_PASSWORD=canary-7f3a-value\x00", "smaps_rollup": "Pss: 90 kB\n", "limits": "",
+	} {
+		tree["proc/812/"+name] = &fstest.MapFile{Data: []byte(body)}
+	}
+	r := &Reader{FS: noEnviron{tree, t}, Root: "proc"}
+	p, ok := r.Read(812)
+	if !ok || p.Comm != "app" {
+		t.Fatalf("not read: %+v", p)
+	}
+	if strings.Contains(fmt.Sprintf("%+v", p), "canary") {
+		t.Errorf("an environment value was kept: %+v", p)
 	}
 }

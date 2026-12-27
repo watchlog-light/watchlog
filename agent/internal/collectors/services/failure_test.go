@@ -69,20 +69,18 @@ func TestUnusable(t *testing.T) {
 		"no directory":    {exit(200, Setup{WorkingDirectory: "/srv/nosuch"}), "directory", "/srv/nosuch"},
 		"no user":         {exit(217, Setup{User: "nosuch"}), "user", ""},
 		"no group":        {exit(216, Setup{Group: "nosuch"}), "group", ""},
-		"no env file":     {Props{Result: "resources", Setup: Setup{EnvironmentFiles: []string{"/etc/app/app.env", "/etc/app/nosuch.env"}}}, "environment_file", "/etc/app/nosuch.env"},
 		"start timeout":   {Props{Result: "timeout", ExecMainCode: 2, ExecMainStatus: 15, ExecStartUsec: 200, ActiveEnterUsec: 100}, "starting", ""},
 		"a failed mount":  {Props{Result: "exit-code", Setup: Setup{Where: "/data"}}, "mount", "/data"},
 		"a working group": {exit(216, Setup{Group: "www-data"}), "", ""},
 
 		// Near misses: the same results, and nothing this server shows to be missing.
-		"its own exit 203":    {exit(203, Setup{Execs: []string{"/opt/app/good"}}), "", ""},
-		"its own exit 3":      {exit(3, Setup{Execs: []string{"/opt/app/missing"}}), "", ""},
-		"a stop timeout":      {Props{Result: "timeout", ExecMainCode: 2, ExecMainStatus: 9, ExecStartUsec: 100, ActiveEnterUsec: 101}, "", ""},
-		"in its own root":     {exit(203, Setup{Execs: []string{"/opt/app/missing"}, OwnRoot: true}), "", ""},
-		"under /tmp":          {exit(203, Setup{Execs: []string{"/tmp/app"}}), "", ""},
-		"a glob of env files": {Props{Result: "resources", Setup: Setup{EnvironmentFiles: []string{"/etc/app/*.conf"}}}, "", ""},
-		"a numeric user":      {exit(217, Setup{User: "1234"}), "", ""},
-		"killed":              {Props{Result: "signal", ExecMainCode: 2, ExecMainStatus: 9, Setup: Setup{Execs: []string{"/opt/app/missing"}}}, "", ""},
+		"its own exit 203": {exit(203, Setup{Execs: []string{"/opt/app/good"}}), "", ""},
+		"its own exit 3":   {exit(3, Setup{Execs: []string{"/opt/app/missing"}}), "", ""},
+		"a stop timeout":   {Props{Result: "timeout", ExecMainCode: 2, ExecMainStatus: 9, ExecStartUsec: 100, ActiveEnterUsec: 101}, "", ""},
+		"in its own root":  {exit(203, Setup{Execs: []string{"/opt/app/missing"}, OwnRoot: true}), "", ""},
+		"under /tmp":       {exit(203, Setup{Execs: []string{"/tmp/app"}}), "", ""},
+		"a numeric user":   {exit(217, Setup{User: "1234"}), "", ""},
+		"killed":           {Props{Result: "signal", ExecMainCode: 2, ExecMainStatus: 9, Setup: Setup{Execs: []string{"/opt/app/missing"}}}, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			col := &Collector{Root: hostRoot(t)}
