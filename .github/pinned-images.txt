@@ -14,9 +14,21 @@ node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f0
 golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
 caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
-# Tests: the agent's PostgreSQL 17 and Redis with a password, the eBPF tests' container, and
-# the backend smoke test's PostgreSQL (the digest deploy/docker/compose.yaml pins, ADR-305)
+# --- Tests: mirrored to ghcr.io/watchlog-light/ci-images ---
+# Everything below this line is also copied to our own registry, by digest, and CI's tests pull
+# it from there (ADR-342): ECR Public refuses GitHub's shared runners at times. The weekly
+# workflow copies what is missing before it opens its pull request. After changing a line here by
+# hand, run that workflow on the branch first: gh workflow run refresh-pinned-digests.yml --ref <branch>
+#
+# Docker's official images (moved each week): PostgreSQL and Redis for the agent's integrations,
+# the backend's PostgreSQL 16 (the digest deploy/docker/compose.yaml pins, ADR-305), and the eBPF
+# tests' container
+postgres:13-alpine@sha256:fb9065b6e3e213bdc07edd372a5b2a26245840b7fb65d1fd8b6700106d51805c
+redis:6.2-alpine@sha256:3f9c6e23ed6bea3b41d0ef709fc164c1a0b7c00d5a21a60e0e9c33ada5496881
 postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 redis:7.2-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335
 busybox:latest@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
 postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+# Other publishers' (moved by hand, with the version WatchLog ships or supports; ADR-301)
+public.ecr.aws/valkey/valkey:8.0@sha256:c09bb4e75c4e5eef48b288b897055a0f93d8e3b693d1c85eb337f84243f612b2
+quay.io/victoriametrics/victoria-metrics:v1.155.0@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df

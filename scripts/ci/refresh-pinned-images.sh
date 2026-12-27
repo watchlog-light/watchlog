@@ -84,8 +84,9 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 moved=() kept=() failed=() same=()
 while IFS= read -r line <&3; do
-  if [[ ! $line =~ ^([a-z0-9._/-]+):([A-Za-z0-9._-]+)@(sha256:[0-9a-f]{64})$ ]]; then
-    printf '%s\n' "$line" >>"$tmp" # comments, blank lines
+  if [[ ! $line =~ ^([a-z0-9._-]+):([A-Za-z0-9._-]+)@(sha256:[0-9a-f]{64})$ ]]; then
+    # Comments, blank lines, and the images named with their registry, which are moved by hand.
+    printf '%s\n' "$line" >>"$tmp"
     continue
   fi
   name=${BASH_REMATCH[1]} tag=${BASH_REMATCH[2]} old=${BASH_REMATCH[3]}

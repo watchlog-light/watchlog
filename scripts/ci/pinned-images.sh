@@ -14,7 +14,8 @@
 #     context for each: <name>:<tag>=docker-image://<source>/<name>:<tag>@<digest>. A build
 #     that names exactly these finds them in the builder and asks no registry for them.
 #   pinned-images.sh pull <name>:<tag>...
-#     Pulls each into Docker and tags it <name>:<tag>, for `docker run --pull never`.
+#     Pulls each into Docker and tags it <name>:<tag>, for `docker run --pull never`. The tests'
+#     images come from our own copy first (ADR-342), else from the sources above.
 #
 # PINNED_IMAGE_SOURCES and PINNED_IMAGE_PAUSES (seconds) change the sources and the pauses,
 # for tests.
@@ -24,8 +25,10 @@ list=$(cd "$(dirname "$0")/../.." && pwd)/.github/pinned-images.txt
 read -r -a sources <<<"${PINNED_IMAGE_SOURCES:-public.ecr.aws/docker/library mirror.gcr.io/library}"
 read -r -a pauses <<<"${PINNED_IMAGE_PAUSES:-10 30}"
 
+mirror=${PINNED_IMAGE_MIRROR:-ghcr.io/watchlog-light/ci-images}
+
 usage() {
-  sed -n '10,17p' "$0" >&2
+  sed -n '10,18p' "$0" >&2
   exit 2
 }
 
@@ -116,6 +119,11 @@ pull() {
       echo "::error::$image is not pinned in .github/pinned-images.txt" >&2
       return 1
     }
+    if grep -q "@${ref#*@}\$" <<<"$("$(dirname "$0")/test-images.sh" refs)" && fetch "$mirror:any@${ref#*@}"; then
+      docker tag "$(docker image inspect --format '{{.Id}}' "$mirror@${ref#*@}")" "$image"
+      echo "$image: $mirror@${ref#*@}"
+      continue
+    fi
     got=$(first_source "$ref" fetch)
     got=${got%@*}
     docker tag "$(docker image inspect --format '{{.Id}}' "${got%:*}@${ref#*@}")" "$image"

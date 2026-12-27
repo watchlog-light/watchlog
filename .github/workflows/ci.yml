@@ -35,39 +35,60 @@ concurrency:
 # .github/pinned-images.txt and fetched by scripts/ci/pinned-images.sh, with retries and
 # mirror.gcr.io as a second source for the same digest, because ECR Public answers anonymous
 # pulls "429 Too Many Requests" at times (ADR-308). The builds swap the Dockerfiles' bases in by
-# name (buildx named contexts); the Dockerfiles stay as they are. Service containers name ECR
-# Public directly, by tag; the runner tries each pull three times.
-# The other publishers' images come from their own registries (quay.io, GHCR, Valkey's ECR)
-# and buildkit from mirror.gcr.io, each pinned by the digest of its Docker Hub tag (ADR-301).
+# name (buildx named contexts); the Dockerfiles stay as they are.
+# The images the tests run against come from our own copies, by digest: the public package
+# ghcr.io/watchlog-light/ci-images (ADR-342), which a pull request from a fork reads too. Which
+# digests is in that same list; the first job reads it, since a service container can't.
+# Mailpit comes from its publisher's GHCR and buildkit from mirror.gcr.io, each pinned by the
+# digest of its Docker Hub tag (ADR-301).
 
 jobs:
+  images-list:
+    name: Test images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      postgres_13_alpine: ${{ steps.refs.outputs.postgres_13_alpine }}
+      postgres_16_alpine: ${{ steps.refs.outputs.postgres_16_alpine }}
+      redis_6_2_alpine: ${{ steps.refs.outputs.redis_6_2_alpine }}
+      redis_7_2_alpine: ${{ steps.refs.outputs.redis_7_2_alpine }}
+      valkey_8_0: ${{ steps.refs.outputs.valkey_8_0 }}
+      victoria_metrics_v1_155_0: ${{ steps.refs.outputs.victoria_metrics_v1_155_0 }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tests' images, by digest, from our own registry (ADR-342)
+        id: refs
+        run: |
+          set -o pipefail
+          scripts/ci/test-images.sh refs | tee -a "$GITHUB_OUTPUT"
   go:
     name: Go (agent)
+    needs: images-list
     runs-on: ubuntu-24.04
     services:
       # remote_write round-trip test against a real VictoriaMetrics (ADR-021).
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
       # The Redis integration against real servers (v0.3 slice 7): Redis 6.2 and 7.2 and
       # Valkey 8; the one that requires a password starts in a step below.
       redis62:
-        image: public.ecr.aws/docker/library/redis:6.2-alpine
+        image: ${{ needs.images-list.outputs.redis_6_2_alpine }}
         ports:
           - 16380:6379
       redis72:
-        image: public.ecr.aws/docker/library/redis:7.2-alpine
+        image: ${{ needs.images-list.outputs.redis_7_2_alpine }}
         ports:
           - 16379:6379
       valkey8:
-        image: public.ecr.aws/valkey/valkey@sha256:c09bb4e75c4e5eef48b288b897055a0f93d8e3b693d1c85eb337f84243f612b2 # 8.0
+        image: ${{ needs.images-list.outputs.valkey_8_0 }}
         ports:
           - 16381:6379
       # The PostgreSQL integration (v0.3 slice 8): 13 without pg_stat_statements here,
       # 17 with it from a step below (a service can't pass server options).
       postgres13:
-        image: public.ecr.aws/docker/library/postgres:13-alpine
+        image: ${{ needs.images-list.outputs.postgres_13_alpine }}
         env:
           POSTGRES_PASSWORD: a-password-for-tests
         ports:
@@ -157,11 +178,12 @@ jobs:
     # mode as watchlog_app under Row-Level Security, two orgs, every route, MCP tool, query
     # key, ingest path and stream called across them. Its own job, so a red one is seen.
     name: Cross-org isolation (Cloud)
+    needs: images-list
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: ${{ needs.images-list.outputs.postgres_16_alpine }}
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -174,7 +196,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
     env:
@@ -189,11 +211,12 @@ jobs:
 
   ts:
     name: TypeScript (backend, web, packages)
+    needs: images-list
     runs-on: ubuntu-24.04
     services:
       # Backend integration tests run against real PostgreSQL (ADR-031).
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: ${{ needs.images-list.outputs.postgres_16_alpine }}
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -207,7 +230,7 @@ jobs:
           --health-retries 10
       # Ingest tests write to and read from a real VictoriaMetrics.
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
       # Alert emails go to Mailpit; no test reaches a real provider (ADR-082).
@@ -239,6 +262,8 @@ jobs:
         run: node --test scripts/release/releases-index.test.mjs
       - name: Telegram announcement of a release (ADR-282)
         run: node --test scripts/release/telegram-notify.test.mjs
+      - name: Test images come from our own copies (ADR-342)
+        run: node --test scripts/ci/test-images.test.mjs
       - name: Chart push retries
         run: node --test scripts/release/push-charts.test.mjs
       - name: Helm charts lint and render
@@ -262,10 +287,11 @@ jobs:
   # "Backend tests without ee" does the same for the backend's.
   core-without-ee:
     name: Core without ee
+    needs: images-list
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: ${{ needs.images-list.outputs.postgres_16_alpine }}
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -278,7 +304,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
       mailpit:
@@ -324,6 +350,7 @@ jobs:
   # test/isolation runs in its own job above, so not here.
   backend-tests:
     name: Backend tests (${{ matrix.shard }}/4)
+    needs: images-list
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -332,7 +359,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: ${{ needs.images-list.outputs.postgres_16_alpine }}
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -345,7 +372,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
       mailpit:
@@ -375,6 +402,7 @@ jobs:
   # The same with ee/ deleted (SPEC §3.4, ADR-232), the isolation suite included.
   backend-tests-core:
     name: Backend tests without ee (${{ matrix.shard }}/4)
+    needs: images-list
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -383,7 +411,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: ${{ needs.images-list.outputs.postgres_16_alpine }}
         env:
           POSTGRES_USER: watchlog
           POSTGRES_PASSWORD: watchlog
@@ -396,7 +424,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       victoriametrics:
-        image: quay.io/victoriametrics/victoria-metrics@sha256:f60dc268b54ecf87f6e09d740c2b732838aa9193090cc741417c9f6386a130df # v1.155.0
+        image: ${{ needs.images-list.outputs.victoria_metrics_v1_155_0 }}
         ports:
           - 8428:8428
       mailpit:

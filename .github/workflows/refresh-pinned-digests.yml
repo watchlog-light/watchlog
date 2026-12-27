@@ -6,6 +6,10 @@
 # it. Base images carry security fixes, and a release needs pins refreshed within the last two
 # weeks (docs/dev/releasing.md).
 #
+# It also keeps our own copies of the images CI's tests run against (ADR-342): before the pull
+# request it copies each digest that ghcr.io/watchlog-light/ci-images lacks, so CI finds it there.
+# Run by hand on another branch it does only that, for a list changed by hand.
+#
 # GitHub starts no workflow for a pull request that a workflow's token opens or updates, so CI
 # and the CLA check don't start by themselves on this one. Closing and reopening it starts both,
 # as the owner's events: the CLA check runs on `closed`, CI on `reopened`. The pull request's
@@ -14,8 +18,9 @@
 # the pull request by hand (then CI and the CLA check start as for any pull request).
 #
 # SECURITY: runs only on its schedule and by hand, never on a pull request or a push, with the
-# workflow token alone and no secret. The token may push the branch and open a pull request;
-# `main` is protected, so it can't change `main`.
+# workflow token alone and no secret. The token may push the branch, open a pull request and push
+# images to this repository's packages; `main` is protected, so it can't change `main`. CI's own
+# token can't push an image.
 name: Refresh pinned digests
 
 on:
@@ -39,12 +44,14 @@ jobs:
     permissions:
       contents: write # pushes the branch ci/pinned-digests
       pull-requests: write # opens or updates its pull request
+      packages: write # copies the tests' images to ghcr.io/watchlog-light/ci-images
     env:
       BRANCH: ci/pinned-digests
     steps:
       - uses: actions/checkout@v7
       - name: Look up each tag's current digest (ECR Public and Docker Hub)
         id: refresh
+        if: github.ref_name == github.event.repository.default_branch
         run: |
           status=0
           scripts/ci/refresh-pinned-images.sh "$RUNNER_TEMP/report.md" || status=$?
@@ -55,6 +62,13 @@ jobs:
           else
             echo 'moved=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Copy the tests' images our registry lacks (ADR-342)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          scripts/ci/test-images.sh mirror | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Open or update the pull request
         if: steps.refresh.outputs.moved == 'true'
         env:
@@ -102,7 +116,7 @@ jobs:
             exit 1
           fi
       - name: Fail when a tag couldn't be looked up
-        if: steps.refresh.outputs.status != '0'
+        if: steps.refresh.outputs.status != '0' && steps.refresh.conclusion != 'skipped'
         run: |
           echo "::error::Some tags couldn't be looked up, and their pins stay: the first step's log says which."
           exit 1
