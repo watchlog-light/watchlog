@@ -236,6 +236,7 @@ const ProblemChartSchema = Type.Union([
         Type.Literal('reachable'),
         Type.Literal('node_ready'),
         Type.Literal('pressure'),
+        Type.Literal('writable'),
       ]),
       segments: Type.Array(Type.Object({ ...Window, on: Type.Boolean() })),
       crashes: Type.Array(Type.Number()),

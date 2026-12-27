@@ -55,7 +55,15 @@ export interface LineChart {
 }
 /** What a strip's two colours mean: running or stopped, up or down, … */
 export type StripWords =
-  'running' | 'up' | 'ready' | 'healthy' | 'reporting' | 'reachable' | 'node_ready' | 'pressure';
+  | 'running'
+  | 'up'
+  | 'ready'
+  | 'healthy'
+  | 'reporting'
+  | 'reachable'
+  | 'node_ready'
+  | 'pressure'
+  | 'writable';
 export interface StripChart {
   kind: 'strip';
   from: number;
@@ -417,6 +425,14 @@ async function chartOf(
       w,
       'reachable',
       line.points.map(([t, v]) => [t, v === null ? null : v >= 1 ? 1 : 0]),
+      c.step,
+    );
+  // 1 while it is, 0.5 once it has been for an hour (the catalog): read-only either way.
+  if (key === 'node.disk.readonly')
+    return stripOfValues(
+      w,
+      'writable',
+      line.points.map(([t, v]) => [t, v === null ? null : v < 0.4 ? 1 : 0]),
       c.step,
     );
   return lineFrom(w, line.points, {

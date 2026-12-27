@@ -8641,7 +8641,8 @@ export interface paths {
                         | 'reporting'
                         | 'reachable'
                         | 'node_ready'
-                        | 'pressure';
+                        | 'pressure'
+                        | 'writable';
                       segments: {
                         from: number;
                         to: number;

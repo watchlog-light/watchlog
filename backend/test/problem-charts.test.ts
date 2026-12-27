@@ -281,6 +281,22 @@ describe('on a Kubernetes cluster', () => {
     expect(offFor(charts['object:Node:/w1'])).toBeGreaterThanOrEqual(19);
   });
 
+  it('a disk that turned read-only: off since then, also after its first hour', async () => {
+    const at = { node: 'w1', mount: '/data' };
+    const chart = async (value: (min: number) => number) => {
+      const o = await createOrgCluster(db);
+      await write(o.clusterId, gen('watchlog_node_filesystem_readonly', at, value));
+      const id = await alertOf(o, 'node.disk.readonly', at);
+      return (await chartsOf(o, 'kubernetes', [id]))[id];
+    };
+    const turned = await chart((m) => (m < -15 ? 0 : 1));
+    expect(turned).toMatchObject({ kind: 'strip', words: 'writable' });
+    expect(offFor(turned)).toBeGreaterThanOrEqual(14);
+    expect(offFor(turned)).toBeLessThanOrEqual(16);
+    // The catalog says 0.5 by then.
+    expect(offFor(await chart(() => 1))).toBeGreaterThanOrEqual(59);
+  });
+
   it('a cron job of the cluster: a block per run', async () => {
     const o = await createOrgCluster(db);
     await jobOf(o, '', CRON, 'failed', 0, ['success', 'failed']);

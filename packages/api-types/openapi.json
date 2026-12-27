@@ -25611,6 +25611,10 @@
                                   {
                                     "type": "string",
                                     "enum": ["pressure"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["writable"]
                                   }
                                 ]
                               },
