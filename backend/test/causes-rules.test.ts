@@ -666,6 +666,18 @@ describe('the catalog', () => {
       ['dns_failing', 'kubernetes+server'],
       ['hpa_at_max', 'kubernetes'],
       ['traffic_surge', 'kubernetes+server'],
+      // 1.29 (ADR-338): what its last log lines said.
+      ['port_in_use', 'kubernetes+server'],
+      ['permission_denied', 'kubernetes+server'],
+      ['auth_failed', 'kubernetes+server'],
+      ['schema_missing', 'kubernetes+server'],
+      ['file_missing', 'kubernetes+server'],
+      ['env_missing', 'kubernetes+server'],
+      ['config_invalid', 'kubernetes+server'],
+      ['tls_error', 'kubernetes+server'],
+      ['fd_exhausted', 'kubernetes+server'],
+      ['heap_exhausted', 'kubernetes+server'],
+      ['connect_timeout', 'kubernetes+server'],
       // 0.16 (ADR-233): the network under it, from the network module's events.
       ['network_port', 'kubernetes+server'],
       ['dependency_down', 'kubernetes+server'],

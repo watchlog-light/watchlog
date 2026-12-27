@@ -116,15 +116,17 @@ type termination struct {
 }
 
 type containerStatus struct {
-	Name            string       `json:"name"`
-	Init            bool         `json:"init,omitempty"`
-	Ready           bool         `json:"ready"`
-	RestartCount    int32        `json:"restart_count"`
-	State           string       `json:"state"` // running, waiting, terminated
-	Reason          string       `json:"reason,omitempty"`
-	Message         string       `json:"message,omitempty"`
-	ExitCode        *int32       `json:"exit_code,omitempty"`
-	StartedAt       *time.Time   `json:"started_at,omitempty"`
+	Name         string     `json:"name"`
+	Init         bool       `json:"init,omitempty"`
+	Ready        bool       `json:"ready"`
+	RestartCount int32      `json:"restart_count"`
+	State        string     `json:"state"` // running, waiting, terminated
+	Reason       string     `json:"reason,omitempty"`
+	Message      string     `json:"message,omitempty"`
+	ExitCode     *int32     `json:"exit_code,omitempty"`
+	StartedAt    *time.Time `json:"started_at,omitempty"`
+	// FinishedAt is when a terminated container ended (ADR-338).
+	FinishedAt      *time.Time   `json:"finished_at,omitempty"`
 	LastTermination *termination `json:"last_termination,omitempty"`
 }
 
@@ -140,7 +142,7 @@ func containerStatuses(ss []corev1.ContainerStatus, init bool) []containerStatus
 		case s.State.Terminated != nil:
 			t := s.State.Terminated
 			c.State, c.Reason, c.ExitCode = "terminated", t.Reason, &t.ExitCode
-			c.StartedAt = ts(&t.StartedAt)
+			c.StartedAt, c.FinishedAt = ts(&t.StartedAt), ts(&t.FinishedAt)
 		}
 		if t := s.LastTerminationState.Terminated; t != nil {
 			c.LastTermination = &termination{Reason: t.Reason, ExitCode: t.ExitCode, FinishedAt: ts(&t.FinishedAt)}

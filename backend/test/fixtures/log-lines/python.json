@@ -313,7 +313,7 @@
         },
         {
           "ts": "2026-12-27T09:38:23.582189337Z",
-          "text": "    psycopg.connect('postgresql://app:wrong@db/shop')"
+          "text": "    psycopg.connect('postgresql://app:***@db/shop')"
         },
         {
           "ts": "2026-12-27T09:38:23.582190127Z",
@@ -442,7 +442,7 @@
         },
         {
           "ts": "2026-12-27T09:38:23.700974333Z",
-          "text": "pymysql.err.OperationalError: (1045, \"Access denied for user 'app'@'172.19.0.8' (using password: YES)\")"
+          "text": "pymysql.err.OperationalError: (1045, \"Access denied for user 'app'@'172.19.0.8' (using password: ***\")"
         }
       ]
     },
@@ -2859,7 +2859,7 @@
         },
         {
           "ts": "2026-12-27T09:38:41.418662329Z",
-          "text": "\tIs the server running on that host and accepting TCP/IP connections?"
+          "text": " Is the server running on that host and accepting TCP/IP connections?"
         }
       ]
     },

@@ -26,6 +26,8 @@ import { ConfigNotifier } from './modules/integrations/notifier.js';
 import { installTarget } from './modules/clusters/install.js';
 import { connectRoutes } from './modules/integrations/connect.js';
 import { applicationRoutes } from './modules/integrations/routes.js';
+import { logFindingsRoutes } from './modules/causes/log-findings.js';
+import { LOG_READER_EVERY_MS, LogReader } from './modules/causes/log-reader.js';
 import { causesRoutes } from './modules/causes/routes.js';
 import { whatChangedRoutes } from './modules/anomaly/routes.js';
 import { allClustersRoutes } from './modules/all-clusters/routes.js';
@@ -189,6 +191,8 @@ export interface AppDeps {
    * the backend that serves the API.
    */
   serviceReads?: boolean;
+  /** Reads the last log lines of what a firing alert says failed (ADR-338): the server only. */
+  readsLogs?: boolean;
   /** Test hook: the `fetch` for Turnstile, Have I Been Pwned and OAuth (Cloud, ADR-175). */
   fetch?: typeof fetch;
   /** Test hook: the resolver Cloud's egress policy checks users' URLs with (ADR-181). */
@@ -627,6 +631,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         secretKey: config.secretKey,
       });
       await api.register(causesRoutes, { db: deps.db, causes });
+      await api.register(logFindingsRoutes, { db: deps.db, settings });
       // What changed (ADR-199, ADR-202): Pro only; Community answers 404.
       await api.register(whatChangedRoutes, {
         db: deps.db,
@@ -936,6 +941,23 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       timer = setInterval(() => void run(), 60_000);
       timer.unref();
       await run();
+    });
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+
+  // The last log lines of what just failed (ADR-338): here, where the agents fetch log requests.
+  if (deps.readsLogs) {
+    const reader = new LogReader({
+      systemDb,
+      db: deps.db,
+      broker: logBroker,
+      access: () => settings.logsAccess(),
+      log: app.log,
+    });
+    let timer: ReturnType<typeof setInterval> | undefined;
+    app.addHook('onReady', async () => {
+      timer = setInterval(() => void reader.tick(), LOG_READER_EVERY_MS);
+      timer.unref();
     });
     app.addHook('onClose', async () => clearInterval(timer));
   }

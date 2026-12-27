@@ -126,7 +126,7 @@
         },
         {
           "ts": "2026-12-27T09:41:44.896015719Z",
-          "text": "ERROR 1045 (28000): Access denied for user 'app'@'172.19.0.7' (using password: YES)"
+          "text": "ERROR 1045 (28000): Access denied for user 'app'@'172.19.0.7' (using password: ***"
         }
       ]
     },

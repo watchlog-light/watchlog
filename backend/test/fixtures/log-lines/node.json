@@ -992,7 +992,7 @@
         },
         {
           "ts": "2026-12-27T09:41:33.863451788Z",
-          "text": "Error: Access denied for user 'app'@'172.19.0.9' (using password: YES)"
+          "text": "Error: Access denied for user 'app'@'172.19.0.9' (using password: ***"
         },
         {
           "ts": "2026-12-27T09:41:33.863452580Z",
@@ -1092,7 +1092,7 @@
         },
         {
           "ts": "2026-12-27T09:41:33.863489827Z",
-          "text": "  sqlMessage: \"Access denied for user 'app'@'172.19.0.9' (using password: YES)\","
+          "text": "  sqlMessage: \"Access denied for user 'app'@'172.19.0.9' (using password: ***\","
         },
         {
           "ts": "2026-12-27T09:41:33.863490619Z",
@@ -1457,6 +1457,79 @@
       ]
     },
     {
+      "case": "env-secret",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "JWT_SECRET"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:50:07.918257038Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:50:07.910010312Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910032686Z",
+          "text": "if(!process.env.JWT_SECRET)throw new Error('JWT_SECRET is not set')"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910034311Z",
+          "text": "                           ^"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910035102Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910035769Z",
+          "text": "Error: JWT_SECRET is not set"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910036394Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:34)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910037436Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910038144Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910039144Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910039936Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910041269Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910042060Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910042894Z",
+          "text": "    at node:internal/main/run_main_module:33:47"
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910043685Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:50:07.910044352Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
       "case": "yaml",
       "expect": {
         "code": "config_invalid",
@@ -1474,11 +1547,11 @@
         },
         {
           "ts": "2026-12-27T09:38:12.444825152Z",
-          "text": "\t\tthrow new YAMLException(message, mark);"
+          "text": "  throw new YAMLException(message, mark);"
         },
         {
           "ts": "2026-12-27T09:38:12.444826605Z",
-          "text": "\t\t^"
+          "text": "  ^"
         },
         {
           "ts": "2026-12-27T09:38:12.444827394Z",

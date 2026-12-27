@@ -81,7 +81,7 @@
         },
         {
           "ts": "2026-12-27T09:38:45.404536741Z",
-          "text": "\t/s/main.go:14 +0x810"
+          "text": " /s/main.go:14 +0x810"
         }
       ]
     },
@@ -168,11 +168,11 @@
         },
         {
           "ts": "2026-12-27T09:38:46.306987684Z",
-          "text": "\t172.19.0.2:5432 (db): tls error: server refused TLS connection"
+          "text": " 172.19.0.2:5432 (db): tls error: server refused TLS connection"
         },
         {
           "ts": "2026-12-27T09:38:46.306988979Z",
-          "text": "\t172.19.0.2:5432 (db): failed SASL auth: FATAL: password authentication failed for user \"app\" (SQLSTATE 28P01)"
+          "text": " 172.19.0.2:5432 (db): failed SASL auth: FATAL: password authentication failed for user \"app\" (SQLSTATE 28P01)"
         }
       ]
     },

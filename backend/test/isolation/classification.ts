@@ -426,6 +426,7 @@ export const ROUTES: Record<string, RouteClass> = {
   'DELETE /api/v1/applications/:id/access': org,
   'PATCH /api/v1/applications/:id': org,
   'GET /api/v1/causes': org,
+  'GET /api/v1/clusters/:id/log-findings': org,
 
   // Your metrics (1.0.0, ADR-236): per cluster or fleet, behind clusterForOrg.
   'GET /api/v1/clusters/:id/own-metrics': org,

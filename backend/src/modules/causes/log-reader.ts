@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Reads the last lines of what just failed (ADR-338), so that its cause can say what the
+// program itself said: a port in use, a file that isn't there, a login refused. In the backend's
+// process, where readers and agents meet (logs/broker.ts), through the on-demand path a person's
+// read takes (ADR-167): the agent redacts the lines on the host, they pass through this
+// process's memory, and are dropped. Kept with the alert (alert_states.log_seen): the pattern's
+// code and its few allowed facts (log-lines.ts), when the run ended and its exit code.
+//
+// Bounds: one read per alert when it fires and at most one more while it stays open, ORG_PER_MIN
+// a minute per organisation and ALL_PER_MIN in all, AT_ONCE at the same time. Nothing is read
+// where log reading is off: in Settings (or left to Admins only, since a cause is shown to
+// everybody), or at the agent's install.
+import type { Database } from '../../db/index.js';
+import { withOrg } from '../../db/org-context.js';
+import type { LogBroker, LogLine, LogSpec } from '../logs/broker.js';
+import type { LogsAccess } from '../settings/service.js';
+import { endedRun, journalEnd, readEnd, type LogCode, type LogFacts } from './log-lines.js';
+
+/** Alerts about something that crashed, failed or was restarted. */
+export const LOG_RULE_KEYS = [
+  'k8s.pod.crashloop',
+  'docker.container.restarts',
+  'server.unit.failed',
+  'server.unit.crashloop',
+  'server.process.crashloop',
+  'job.failed',
+] as const;
+
+/** Lines asked for: a runtime's dump after its error can be long. */
+export const LINES = 200;
+export const ORG_PER_MIN = 10;
+export const ALL_PER_MIN = 60;
+export const AT_ONCE = 8;
+/** The second read, when the first proved nothing, comes this long after it. */
+export const AGAIN_MS = 5 * 60_000;
+/** A read an agent never answered is given up after this long. */
+const READ_MS = 15_000;
+const MAX_BYTES = 512 * 1024;
+export const LOG_READER_EVERY_MS = 1_000;
+
+/** What is kept of a read (alert_states.log_seen). */
+export interface LogSeen {
+  /** What was read, as a cause's subject names it. */
+  object:
+    | { kind: 'pod'; namespace: string; name: string; container: string }
+    | { kind: 'container' | 'service' | 'process'; host: string; name: string };
+  code: LogCode;
+  facts: LogFacts;
+  /** It was the run's last error, and the process ended right after it. */
+  last: boolean;
+  /** When that run ended, and with which code, when known. */
+  endedAt: string | null;
+  exitCode: number | null;
+}
+
+interface AlertRow {
+  id: string;
+  org_id: string;
+  cluster_id: string;
+  kind: string;
+  labels: Record<string, string>;
+  details: { jobId?: string };
+  log_reads: number;
+}
+
+/** A failed run to read: where, and what is known of its end. */
+export interface Run {
+  host: string;
+  /** The agent that reads it, as its heartbeats name it. */
+  agent: string;
+  spec: LogSpec;
+  object: LogSeen['object'];
+  endedAt: string | null;
+  exitCode: number | null;
+  /** The log is this one run and nothing else (Kubernetes keeps each run's apart). */
+  alone: boolean;
+}
+
+interface StoredTermination {
+  reason?: string;
+  exit_code?: number;
+  finished_at?: string;
+}
+interface StoredContainer {
+  name: string;
+  state?: string;
+  reason?: string;
+  exit_code?: number;
+  finished_at?: string;
+  last_termination?: StoredTermination;
+}
+
+/** The container of a pod whose failed run is read, with that run's end; null when none failed. */
+export function failedContainer(
+  containers: StoredContainer[],
+): { name: string; previous: boolean; endedAt: string | null; exitCode: number } | null {
+  const failed = containers.flatMap((c) => {
+    // Ended and not started again: the log is its current one.
+    if (c.state === 'terminated')
+      return c.exit_code && c.reason !== 'OOMKilled'
+        ? [
+            {
+              name: c.name,
+              previous: false,
+              endedAt: c.finished_at ?? null,
+              exitCode: c.exit_code,
+              waits: false,
+            },
+          ]
+        : [];
+    const t = c.last_termination;
+    return t?.exit_code && t.reason !== 'OOMKilled'
+      ? [
+          {
+            name: c.name,
+            previous: true,
+            endedAt: t.finished_at ?? null,
+            exitCode: t.exit_code,
+            waits: c.state === 'waiting',
+          },
+        ]
+      : [];
+  });
+  failed.sort(
+    (a, b) =>
+      Number(b.waits) - Number(a.waits) ||
+      Date.parse(b.endedAt ?? '') - Date.parse(a.endedAt ?? ''),
+  );
+  const top = failed[0];
+  return top
+    ? { name: top.name, previous: top.previous, endedAt: top.endedAt, exitCode: top.exitCode }
+    : null;
+}
+
+const specOf = (o: Partial<LogSpec>): LogSpec => ({
+  container: '',
+  previous: false,
+  lines: LINES,
+  follow: false,
+  ...o,
+});
+
+async function timerUnit(
+  db: Database,
+  clusterId: string,
+  node: string,
+  jobId: string | undefined,
+): Promise<string | null> {
+  if (!jobId) return null;
+  const row = await db
+    .selectFrom('scheduled_jobs')
+    .select('unit')
+    .where('cluster_id', '=', clusterId)
+    .where('node', '=', node)
+    .where('job_id', '=', jobId)
+    .where('kind', '=', 'timer')
+    .executeTakeFirst();
+  return row?.unit ?? null;
+}
+
+/** What an alert's run is read from; null when there is nothing to read. */
+export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
+  const l = a.labels;
+  if (a.kind === 'kubernetes') {
+    let q = db
+      .selectFrom('objects')
+      .select(['name', 'status_summary'])
+      .where('cluster_id', '=', a.cluster_id)
+      .where('kind', '=', 'Pod')
+      .where('namespace', '=', l.namespace ?? '')
+      .where('deleted_at', 'is', null);
+    if (l.pod) q = q.where('name', '=', l.pod);
+    // A CronJob's newest failed pod.
+    else if (l.workload && l.workload_kind === 'CronJob')
+      q = q.where(
+        'spec_summary',
+        '@>',
+        JSON.stringify({ workload: { kind: 'CronJob', name: l.workload } }),
+      );
+    else return null;
+    const pods = await q.limit(50).execute();
+    const runs = pods.flatMap((p) => {
+      const status = p.status_summary as { containers?: StoredContainer[] };
+      const c = failedContainer(status.containers ?? []);
+      return c ? [{ pod: p.name, ...c }] : [];
+    });
+    runs.sort((x, y) => Date.parse(y.endedAt ?? '') - Date.parse(x.endedAt ?? ''));
+    const r = runs[0];
+    if (!r) return null;
+    const namespace = l.namespace!;
+    return {
+      host: '',
+      agent: 'cluster-agent',
+      spec: specOf({ namespace, pod: r.pod, container: r.name, previous: r.previous }),
+      object: { kind: 'pod', namespace, name: r.pod, container: r.name },
+      endedAt: r.endedAt,
+      exitCode: r.exitCode,
+      alone: true,
+    };
+  }
+  const host = l.node ?? l.host;
+  if (!host) return null;
+  const at = { host, agent: host, endedAt: null, exitCode: null, alone: false };
+  if (l.container) {
+    const row = await db
+      .selectFrom('objects')
+      .select('status_summary')
+      .where('cluster_id', '=', a.cluster_id)
+      .where('kind', '=', 'DockerContainer')
+      .where('node', '=', host)
+      .where('name', '=', l.container)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    const s = row?.status_summary as
+      { finished_at?: string; exit_code?: number; oom_killed?: boolean } | undefined;
+    if (!s?.exit_code || s.oom_killed) return null;
+    return {
+      ...at,
+      spec: specOf({ container: l.container }),
+      object: { kind: 'container', host, name: l.container },
+      endedAt: s.finished_at ?? null,
+      exitCode: s.exit_code,
+    };
+  }
+  if (l.group)
+    return {
+      ...at,
+      spec: specOf({ group: l.group }),
+      object: { kind: 'process', host, name: l.group },
+    };
+  // A scheduled job: the service its timer starts. Cron keeps no output.
+  const unit = l.unit ?? (await timerUnit(db, a.cluster_id, host, a.details.jobId));
+  if (!unit?.endsWith('.service')) return null;
+  return { ...at, spec: specOf({ unit }), object: { kind: 'service', host, name: unit } };
+}
+
+/** What a run's lines say; null when no pattern fits them. */
+export function seenIn(run: Run, lines: LogLine[]): LogSeen | null {
+  const journal =
+    run.object.kind === 'service' || run.object.kind === 'process' ? journalEnd(lines) : null;
+  let endedAt = journal?.at ?? run.endedAt;
+  const exitCode = journal ? journal.exitCode : run.exitCode;
+  if (run.alone && endedAt) {
+    // The run after the one the inventory knew: its log is whole, its end isn't known yet.
+    const newest = lines.map((l) => l.ts).findLast((t) => !!t);
+    if (newest && Date.parse(newest) > Date.parse(endedAt) + 1000) endedAt = null;
+  }
+  if (!run.alone && endedAt && !endedRun(lines, endedAt).length) endedAt = null;
+  const f = readEnd(lines, endedAt);
+  return f && { object: run.object, code: f.code, facts: f.facts, last: f.last, endedAt, exitCode };
+}
+
+export interface LogReaderLog {
+  info(o: object, msg: string): void;
+  warn(o: object, msg: string): void;
+}
+
+export interface LogReaderDeps {
+  /** Finds the alerts of every organisation. */
+  systemDb: Database;
+  /** The organisation's own rows (inside withOrg). */
+  db: Database;
+  broker: LogBroker;
+  /** The organisation's Settings switch, inside withOrg. */
+  access: () => Promise<LogsAccess>;
+  log: LogReaderLog;
+  now?: () => number;
+  readMs?: number;
+}
+
+/** Reads within a minute, and how many more may start. */
+class Minute {
+  private times: number[] = [];
+  constructor(private readonly max: number) {}
+  room(now: number): boolean {
+    this.times = this.times.filter((t) => now - t < 60_000);
+    return this.times.length < this.max;
+  }
+  add(now: number): void {
+    this.times.push(now);
+  }
+  get idle(): boolean {
+    return this.times.length === 0;
+  }
+}
+
+export class LogReader {
+  private readonly all = new Minute(ALL_PER_MIN);
+  private readonly orgs = new Map<string, Minute>();
+  private readonly off = new Map<string, number>();
+  /** The alerts whose lines are being read now. */
+  private readonly running = new Set<string>();
+  private ticking = false;
+  private readonly now: () => number;
+
+  constructor(private readonly deps: LogReaderDeps) {
+    this.now = deps.now ?? Date.now;
+  }
+
+  /** Starts the reads that are due and may start; resolves when they are started. */
+  async tick(): Promise<Promise<void>[]> {
+    if (this.ticking) return [];
+    this.ticking = true;
+    try {
+      return await this.start();
+    } catch (err) {
+      this.deps.log.warn({ err: (err as Error).message }, 'last log lines could not be read');
+      return [];
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  private async start(): Promise<Promise<void>[]> {
+    const now = this.now();
+    if (this.running.size >= AT_ONCE || !this.all.room(now)) return [];
+    for (const [org, until] of this.off) if (until <= now) this.off.delete(org);
+    for (const [org, m] of this.orgs) if (m.room(now) && m.idle) this.orgs.delete(org);
+    const skip = [
+      ...this.off.keys(),
+      ...[...this.orgs].filter(([, m]) => !m.room(now)).map(([org]) => org),
+    ];
+    const again = new Date(now - AGAIN_MS);
+    let q = this.deps.systemDb
+      .selectFrom('alert_states as a')
+      .innerJoin('alert_rules as r', 'r.id', 'a.rule_id')
+      .innerJoin('clusters as c', 'c.id', 'a.cluster_id')
+      .select([
+        'a.id',
+        'a.org_id',
+        'a.cluster_id',
+        'a.labels',
+        'a.details',
+        'a.log_reads',
+        'c.kind',
+      ])
+      .where('a.state', '=', 'firing')
+      .where('r.rule_key', 'in', [...LOG_RULE_KEYS])
+      .where((eb) =>
+        eb.or([
+          eb('a.log_reads', '=', 0),
+          // Once more, when the first read proved nothing (or never ended).
+          eb.and([
+            eb('a.log_reads', '=', 1),
+            eb('a.fired_at', '<=', again),
+            eb.or([eb('a.log_read_at', 'is', null), eb('a.log_read_at', '<=', again)]),
+            eb.or([
+              eb('a.log_seen', 'is', null),
+              eb.not(eb('a.log_seen', '@>', JSON.stringify({ last: true }))),
+            ]),
+          ]),
+        ]),
+      );
+    if (skip.length) q = q.where('a.org_id', 'not in', skip);
+    if (this.running.size) q = q.where('a.id', 'not in', [...this.running]);
+    const rows = await q
+      .orderBy('a.log_reads')
+      .orderBy('a.fired_at', 'desc')
+      .limit(AT_ONCE * 2)
+      .execute();
+    const started: Promise<void>[] = [];
+    for (const row of rows) {
+      if (this.running.size >= AT_ONCE || !this.all.room(now)) break;
+      if (this.off.has(row.org_id)) continue;
+      const mine = this.orgs.get(row.org_id) ?? new Minute(ORG_PER_MIN);
+      if (!mine.room(now)) continue;
+      if ((await withOrg(row.org_id, this.deps.access)) !== 'all') {
+        this.off.set(row.org_id, now + 60_000);
+        continue;
+      }
+      // Claimed: another backend, or the next tick, leaves it alone.
+      const claimed = await this.deps.systemDb
+        .updateTable('alert_states')
+        .set({ log_reads: row.log_reads + 1, log_read_at: null })
+        .where('id', '=', row.id)
+        .where('log_reads', '=', row.log_reads)
+        .returning('id')
+        .executeTakeFirst();
+      if (!claimed) continue;
+      this.orgs.set(row.org_id, mine);
+      mine.add(now);
+      this.all.add(now);
+      this.running.add(row.id);
+      started.push(this.read(row as AlertRow).finally(() => this.running.delete(row.id)));
+    }
+    return started;
+  }
+
+  private async read(a: AlertRow): Promise<void> {
+    let seen: LogSeen | null = null;
+    let error: string | undefined;
+    try {
+      seen = await withOrg(a.org_id, async () => {
+        const run = await runOf(this.deps.db, a);
+        if (!run) return null;
+        if (await this.turnedOff(a.cluster_id, run.agent)) return null;
+        const got = await this.lines(a.cluster_id, run);
+        error = got.error;
+        return got.lines.length ? seenIn(run, got.lines) : null;
+      });
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    try {
+      await this.deps.systemDb
+        .updateTable('alert_states')
+        .set({
+          log_read_at: new Date(this.now()),
+          // A second read that found nothing leaves what the first one found.
+          ...(seen ? { log_seen: JSON.stringify(seen), cause_asked_at: null } : {}),
+        })
+        .where('id', '=', a.id)
+        .execute();
+    } catch (err) {
+      error ??= (err as Error).message;
+    }
+    // Never a line: what was found, or why nothing was read.
+    this.deps.log.info(
+      { alert: a.id, org: a.org_id, found: seen?.code ?? null, last: seen?.last, error },
+      'last log lines read for a firing alert',
+    );
+  }
+
+  private async turnedOff(clusterId: string, node: string): Promise<boolean> {
+    const row = await this.deps.db
+      .selectFrom('agent_instances')
+      .select('capabilities')
+      .where('cluster_id', '=', clusterId)
+      .where('node', '=', node)
+      .executeTakeFirst();
+    return (row?.capabilities as { logs?: string } | undefined)?.logs === 'off';
+  }
+
+  private lines(clusterId: string, run: Run): Promise<{ lines: LogLine[]; error?: string }> {
+    return new Promise((resolve) => {
+      const lines: LogLine[] = [];
+      let bytes = 0;
+      let leave = () => {};
+      const finish = (error?: string) => {
+        clearTimeout(timer);
+        leave();
+        resolve({ lines, ...(error ? { error } : {}) });
+      };
+      const timer = setTimeout(() => finish('timeout'), this.deps.readMs ?? READ_MS);
+      timer.unref?.();
+      leave = this.deps.broker.submit(clusterId, run.host, run.spec, {
+        chunk: (c) => {
+          for (const l of c.lines) {
+            bytes += l.text.length;
+            if (bytes <= MAX_BYTES) lines.push(l);
+          }
+        },
+        end: (error) => finish(error?.code),
+      });
+    });
+  }
+}

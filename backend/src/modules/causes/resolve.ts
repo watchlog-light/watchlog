@@ -247,6 +247,18 @@ export async function alertFocus(
         : { kind: 'service', host, name: l.unit! },
       edge: null,
     };
+  // A scheduled job that a timer starts is that timer's service (ADR-338); cron's has none.
+  if (l.job && host && ruleKey === 'job.failed') {
+    const d = await soft(
+      reader.get<{ jobs: { kind: string; name: string; unit: string }[] }>(
+        `/clusters/${cluster.id}/scheduled-jobs`,
+        { node: host },
+      ),
+      { jobs: [] },
+    );
+    const unit = d.jobs.find((j) => j.kind === 'timer' && j.name === l.job)?.unit;
+    if (unit) return { focus: { kind: 'service', host, name: unit }, edge: null };
+  }
   if (l.container && host)
     return { focus: { kind: 'container', host, name: l.container }, edge: null };
   const service = l.compose_service ?? l.service;

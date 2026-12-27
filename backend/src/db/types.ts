@@ -117,6 +117,9 @@ export interface AlertStates {
   id: string;
   labels: Generated<Json>;
   last_notified_at: Timestamp | null;
+  log_read_at: Timestamp | null;
+  log_reads: Generated<number>;
+  log_seen: Json | null;
   notified_firing: Generated<boolean>;
   notify_seq: Generated<number>;
   org_id: string;

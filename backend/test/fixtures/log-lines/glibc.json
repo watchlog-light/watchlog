@@ -160,6 +160,23 @@
       ]
     },
     {
+      "case": "shell-env-secret",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DB_PASSWORD"
+        }
+      },
+      "exitCode": 127,
+      "finishedAt": "2026-12-27T09:50:07.865069947Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:50:07.852514344Z",
+          "text": "bash: line 1: DB_PASSWORD: *** variable"
+        }
+      ]
+    },
+    {
       "case": "denied",
       "expect": {
         "code": "permission_denied",

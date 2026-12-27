@@ -31,7 +31,24 @@
       "lines": [
         {
           "ts": "2026-12-27T09:41:48.112300352Z",
-          "text": "sh: API_KEY: parameter not set or null"
+          "text": "sh: API_KEY: *** not set or null"
+        }
+      ]
+    },
+    {
+      "case": "env-secret",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "API_TOKEN"
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:50:07.885347255Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:50:07.882449699Z",
+          "text": "sh: API_TOKEN: *** not set"
         }
       ]
     },

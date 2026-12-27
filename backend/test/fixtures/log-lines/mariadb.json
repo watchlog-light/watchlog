@@ -34,7 +34,7 @@
         },
         {
           "ts": "2026-12-27T09:41:46.523144252Z",
-          "text": "\tYou need to specify one of MARIADB_ROOT_PASSWORD, MARIADB_ROOT_PASSWORD_HASH, MARIADB_ALLOW_EMPTY_ROOT_PASSWORD and MARIADB_RANDOM_ROOT_PASSWORD"
+          "text": " You need to specify one of MARIADB_ROOT_PASSWORD, MARIADB_ROOT_PASSWORD_HASH, MARIADB_ALLOW_EMPTY_ROOT_PASSWORD and MARIADB_RANDOM_ROOT_PASSWORD"
         }
       ]
     },
@@ -57,11 +57,11 @@
         },
         {
           "ts": "2026-12-27T09:41:46.716290294Z",
-          "text": "\tcommand was: mariadbd --inodb-buffer-pool-size=1G --verbose --help"
+          "text": " command was: mariadbd --inodb-buffer-pool-size=1G --verbose --help"
         },
         {
           "ts": "2026-12-27T09:41:46.716291710Z",
-          "text": "\t2026-12-27  9:41:46 0 [ERROR] mariadbd: unknown variable 'inodb-buffer-pool-size=1G'"
+          "text": " 2026-12-27  9:41:46 0 [ERROR] mariadbd: unknown variable 'inodb-buffer-pool-size=1G'"
         }
       ]
     }

@@ -22,7 +22,7 @@
         },
         {
           "ts": "2026-12-27T09:41:41.556422979Z",
-          "text": "       superuser. For example, \"-e POSTGRES_PASSWORD=password\" on \"docker run\"."
+          "text": "       superuser. For example, \"-e POSTGRES_PASSWORD=***\" on \"docker run\"."
         },
         {
           "ts": "2026-12-27T09:41:41.556424020Z",

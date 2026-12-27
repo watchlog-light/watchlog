@@ -21714,6 +21714,10 @@
                                         {
                                           "type": "string",
                                           "enum": ["application"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["log"]
                                         }
                                       ],
                                       "description": "Where the fact comes from"
@@ -23568,6 +23572,10 @@
                                         {
                                           "type": "string",
                                           "enum": ["application"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["log"]
                                         }
                                       ],
                                       "description": "Where the fact comes from"
@@ -24719,6 +24727,10 @@
                                         {
                                           "type": "string",
                                           "enum": ["application"]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["log"]
                                         }
                                       ],
                                       "description": "Where the fact comes from"
@@ -57185,6 +57197,10 @@
                                     {
                                       "type": "string",
                                       "enum": ["application"]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["log"]
                                     }
                                   ],
                                   "description": "Where the fact comes from"
@@ -58231,6 +58247,348 @@
                     },
                     "max": {
                       "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{id}/log-findings": {
+      "get": {
+        "summary": "What the last log lines of failed runs said, as codes (ADR-338)",
+        "tags": ["causes", "public"],
+        "description": "For the firing alerts about something that crashed: the pattern its last log lines matched and a few facts (a port, a path, a variable's name, a host, a table). Never a line, a value or a password. Empty when container logs are off, or for Admins only, in Settings.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["findings"],
+                  "properties": {
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "alertId",
+                          "object",
+                          "workload",
+                          "unit",
+                          "code",
+                          "facts",
+                          "last",
+                          "endedAt",
+                          "exitCode",
+                          "readAt"
+                        ],
+                        "properties": {
+                          "alertId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "object": {
+                            "type": "object",
+                            "required": ["kind", "name"],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": ["pod"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["container"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["service"]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["process"]
+                                  }
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "namespace": {
+                                "type": "string",
+                                "description": "A pod's namespace"
+                              },
+                              "container": {
+                                "type": "string",
+                                "description": "A pod's container"
+                              },
+                              "host": {
+                                "type": "string",
+                                "description": "The server"
+                              }
+                            }
+                          },
+                          "workload": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["kind", "name"],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "unit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "The service a process group's log is from"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "code": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["port_in_use"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["permission_denied"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["auth_failed"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["schema_missing"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["file_missing"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["env_missing"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["config_invalid"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["tls_error"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["fd_exhausted"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["heap_exhausted"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["connect_timeout"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["refused"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["no_space"]
+                              }
+                            ]
+                          },
+                          "facts": {
+                            "type": "object",
+                            "properties": {
+                              "port": {
+                                "type": "integer"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "line": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "A variable's name, never its value"
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "table": {
+                                "type": "string"
+                              },
+                              "column": {
+                                "type": "string"
+                              },
+                              "database": {
+                                "type": "string"
+                              },
+                              "module": {
+                                "type": "string"
+                              },
+                              "app": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              },
+                              "heap": {
+                                "type": "string"
+                              },
+                              "limitBytes": {
+                                "type": "integer"
+                              },
+                              "readOnly": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "last": {
+                            "type": "boolean",
+                            "description": "It was the run's last error, and the process ended right after it"
+                          },
+                          "endedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "exitCode": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "readAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }

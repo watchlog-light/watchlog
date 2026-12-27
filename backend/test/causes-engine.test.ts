@@ -185,6 +185,84 @@ describe('walk', () => {
   });
 });
 
+describe('a program that ended because a call of its own failed (ADR-338)', () => {
+  /** web crash-loops; its last line says that port `port` refused it (or something else). */
+  function crashing(failing: boolean, code: string, facts: object, last = true): Reader {
+    const base = api(failing);
+    const crash = evidence('kube-workload-crash').pods[0]!;
+    return {
+      async get<T>(path: string, query: Record<string, never> = {}) {
+        if (path === `/clusters/${CLUSTER.id}/pods` && String(query.workload) === 'web') {
+          const { pods } = await base.get<{ pods: object[] }>(path, query);
+          return {
+            pods: pods.map((p) => ({
+              ...p,
+              ready: false,
+              failing: crash.failing,
+              restarts: crash.restarts,
+              lastTermination: {
+                ...crash.lastTermination!,
+                finishedAt: '2026-11-10T10:09:00.000Z',
+              },
+            })),
+          } as T;
+        }
+        if (path === `/clusters/${CLUSTER.id}/log-findings`)
+          return {
+            findings: [
+              {
+                object: { kind: 'pod', namespace: 'causes-e2e', name: 'web-1', container: 'web' },
+                workload: { kind: 'Deployment', name: 'web' },
+                unit: null,
+                code,
+                facts,
+                last,
+                endedAt: '2026-11-10T10:09:00.000Z',
+                exitCode: null,
+              },
+            ],
+          } as T;
+        return base.get<T>(path, query);
+      },
+    };
+  }
+  const ask = (r: Reader) =>
+    explain(r, CLUSTER, parseSubject('workload:causes-e2e/web'), {
+      rules: [...RULES.filter((x) => x.code !== 'dependency_down'), apiDown],
+      now: NOW,
+    });
+
+  it.each(['refused', 'connect_timeout'])(
+    '%s: the cause is what it calls, not its own exit',
+    async (code) => {
+      const a = await ask(crashing(true, code, { host: 'api', port: 9898 }));
+      expect(a.state).toBe('likely');
+      expect(a.causes.map((c) => c.rule)).toEqual(['dependency_down']);
+    },
+  );
+  it('another port refused it: its own exit stays, and what it calls is not blamed for it', async () => {
+    const a = await ask(crashing(true, 'refused', { host: 'cache', port: 6379 }));
+    expect(a.causes.map((c) => c.rule)).toContain('crash_exit');
+  });
+  it('it ended on something else, or went on after the refusal: the walk stops at its own exit', async () => {
+    for (const r of [
+      crashing(true, 'file_missing', { path: '/etc/app.yaml' }),
+      crashing(true, 'refused', { host: 'api', port: 9898 }, false),
+    ]) {
+      const a = await ask(r);
+      expect(a.causes.map((c) => c.rule)).not.toContain('dependency_down');
+    }
+  });
+  it('nothing it calls fails: the timeout is the cause, with what it called', async () => {
+    const a = await ask(crashing(false, 'connect_timeout', { host: '10.0.0.9', port: 5432 }));
+    expect(a.causes[0]).toMatchObject({
+      rule: 'connect_timeout',
+      strength: 'likely',
+      facts: { target: '10.0.0.9:5432' },
+    });
+  });
+});
+
 describe('a workload at 0 on purpose (ADR-321)', () => {
   const TRAEFIK = '00000000-0000-4000-8000-0000000000aa';
   /** api scaled to 0 at 10:00:12 by a deploy; Traefik's finding names it; web calls it. */

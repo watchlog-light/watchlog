@@ -6,6 +6,10 @@
 // Nothing there is written from memory. To record again (a new version of a program):
 //
 //   VM=watchlog-demo node deploy/test/failures/record-logs.mjs [program or program/case…]
+//
+// Then make them what the agent sends, redacted (its test fails until they are):
+//
+//   (cd agent && go test ./internal/logs -run TestRecordedLines -update)
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { CASES, IMAGES, PREPARE, CLEAN } from './log-cases.mjs';

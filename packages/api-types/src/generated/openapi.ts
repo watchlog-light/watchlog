@@ -7541,7 +7541,8 @@ export interface paths {
                       | 'change_marker'
                       | 'metrics'
                       | 'dns'
-                      | 'application';
+                      | 'application'
+                      | 'log';
                     code: string;
                     /** @description The sentence's values; every placeholder of the code's sentence is here */
                     facts: {
@@ -7967,7 +7968,8 @@ export interface paths {
                       | 'change_marker'
                       | 'metrics'
                       | 'dns'
-                      | 'application';
+                      | 'application'
+                      | 'log';
                     code: string;
                     /** @description The sentence's values; every placeholder of the code's sentence is here */
                     facts: {
@@ -8290,7 +8292,8 @@ export interface paths {
                       | 'change_marker'
                       | 'metrics'
                       | 'dns'
-                      | 'application';
+                      | 'application'
+                      | 'log';
                     code: string;
                     /** @description The sentence's values; every placeholder of the code's sentence is here */
                     facts: {
@@ -18990,7 +18993,8 @@ export interface paths {
                     | 'change_marker'
                     | 'metrics'
                     | 'dns'
-                    | 'application';
+                    | 'application'
+                    | 'log';
                   code: string;
                   /** @description The sentence's values; every placeholder of the code's sentence is here */
                   facts: {
@@ -19225,6 +19229,139 @@ export interface paths {
               code?: string;
               limit?: string;
               max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/clusters/{id}/log-findings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the last log lines of failed runs said, as codes (ADR-338)
+     * @description For the firing alerts about something that crashed: the pattern its last log lines matched and a few facts (a port, a path, a variable's name, a host, a table). Never a line, a value or a password. Empty when container logs are off, or for Admins only, in Settings.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              findings: {
+                /** Format: uuid */
+                alertId: string;
+                object: {
+                  kind: 'pod' | 'container' | 'service' | 'process';
+                  name: string;
+                  /** @description A pod's namespace */
+                  namespace?: string;
+                  /** @description A pod's container */
+                  container?: string;
+                  /** @description The server */
+                  host?: string;
+                };
+                workload: {
+                  kind: string;
+                  name: string;
+                } | null;
+                unit: string | null;
+                code:
+                  | 'port_in_use'
+                  | 'permission_denied'
+                  | 'auth_failed'
+                  | 'schema_missing'
+                  | 'file_missing'
+                  | 'env_missing'
+                  | 'config_invalid'
+                  | 'tls_error'
+                  | 'fd_exhausted'
+                  | 'heap_exhausted'
+                  | 'connect_timeout'
+                  | 'refused'
+                  | 'no_space';
+                facts: {
+                  port?: number;
+                  path?: string;
+                  line?: number;
+                  /** @description A variable's name, never its value */
+                  name?: string;
+                  host?: string;
+                  table?: string;
+                  column?: string;
+                  database?: string;
+                  module?: string;
+                  app?: string;
+                  why?: string;
+                  heap?: string;
+                  limitBytes?: number;
+                  readOnly?: number;
+                };
+                /** @description It was the run's last error, and the process ended right after it */
+                last: boolean;
+                endedAt: string | null;
+                exitCode: number | null;
+                readAt: string | null;
+              }[];
             };
           };
         };

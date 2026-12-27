@@ -63,6 +63,23 @@ export const RULE_MEANS: Record<string, string> = {
     'Its DNS lookups get no answer or an error from the DNS server; likely only when others fail in the same minutes.',
   hpa_at_max: 'It is slow and its autoscaler already runs the maximum number of pods.',
   traffic_surge: 'It got slow when its traffic rose to several times the usual.',
+  port_in_use:
+    'It ended because the port it wants is taken (its last log line says so); on a server, the service that listens on it when WatchLog knows it.',
+  permission_denied:
+    'It ended because it is not allowed to use a file, a folder or a port (its last log line says so).',
+  auth_failed: 'A database or service it calls refused its login (its last log line says so).',
+  schema_missing:
+    'A table, column or database it needs does not exist, for example because a migration has not run (its last log line says so).',
+  file_missing: 'A file or module it needs is not there (its last log line says so).',
+  env_missing:
+    'An environment variable it needs is not set (its last log line names it; WatchLog never reads its value).',
+  config_invalid: 'It cannot read its own settings (its last log line says so).',
+  tls_error:
+    'It does not accept the certificate of a service it calls: expired, for another name, or signed by nobody it trusts (its last log line says so).',
+  fd_exhausted: 'It ran out of open files (its last log line says so).',
+  heap_exhausted:
+    'It filled the memory its own runtime allows it (a Java, Node.js or PHP limit, not its memory limit).',
+  connect_timeout: 'A service it calls did not answer in time (its last log line says so).',
   packet_loss: 'Many of its packets are sent again: the network loses them. Always a lead.',
   change_before_egress:
     'Egress alerts only: the source was rolled out, changed to a new image, re-created or brought up by Compose in the 60 minutes before its first connection to the destination.',

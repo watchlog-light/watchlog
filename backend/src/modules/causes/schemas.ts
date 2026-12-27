@@ -60,6 +60,8 @@ export const StepSchema = Type.Object({
       Type.Literal('metrics'),
       Type.Literal('dns'),
       Type.Literal('application'),
+      // 1.29 (ADR-338): the last log lines of the failed run, as a code and facts.
+      Type.Literal('log'),
     ],
     { description: 'Where the fact comes from' },
   ),

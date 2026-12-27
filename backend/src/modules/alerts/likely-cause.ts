@@ -9,13 +9,14 @@
 // (no channel, quiet, silenced) gets its cause kept too, a little after it fires
 // (`keepCauses`), so "Has this happened before?" (ADR-279) has every alert's cause.
 import type { FastifyInstance } from 'fastify';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { headlineText } from '@watchlog/cause-words';
 import type { Database } from '../../db/index.js';
 import type { Notifications } from '../../db/types.js';
 import { internalCallMark } from '../../lib/internal-call.js';
 import { SERVICE_ORG_HEADER } from '../../plugins/service-identity.js';
 import type { CausesAnswer } from '../causes/engine.js';
+import { LOG_RULE_KEYS } from '../causes/log-reader.js';
 import { keeps } from '../causes/recorded.js';
 import {
   likelyCause,
@@ -98,7 +99,53 @@ export function notifyCause(a: CausesAnswer): NotifyCause | undefined {
 }
 
 /** Answers for some alerts of one org, within a budget (undefined: none in time). */
-export type WorkOut = (orgId: string, jobs: ListJob[]) => Promise<(CausesAnswer | undefined)[]>;
+export type WorkOut = (
+  orgId: string,
+  jobs: ListJob[],
+  /** Part of the budget is spent already (a message that waited for the last log lines), ms. */
+  spentMs?: number,
+) => Promise<(CausesAnswer | undefined)[]>;
+
+/** A message waits this long, of its 2 s, for the last log lines of what failed (ADR-338). */
+export const LOG_WAIT_MS = 900;
+
+/**
+ * Waits until the backend has read the last log lines of these alerts, those whose rule has them
+ * read, at most `maxMs`. Returns how long it waited.
+ */
+export async function logsRead(
+  db: Database,
+  alertIds: string[],
+  maxMs = LOG_WAIT_MS,
+): Promise<number> {
+  const began = Date.now();
+  for (;;) {
+    const unread = await db
+      .selectFrom('alert_states as a')
+      .innerJoin('alert_rules as r', 'r.id', 'a.rule_id')
+      .select('a.id')
+      .where('a.id', 'in', alertIds)
+      .where('a.state', '=', 'firing')
+      .where('r.rule_key', 'in', [...LOG_RULE_KEYS])
+      .where('a.log_read_at', 'is', null)
+      // Not where log reading is off (Settings): nothing will be read.
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('server_settings as s')
+              .select('s.key')
+              .where('s.key', '=', 'logs')
+              .where(sql<string>`s.value->>'access'`, '<>', 'all'),
+          ),
+        ),
+      )
+      .limit(1)
+      .execute();
+    const spent = Date.now() - began;
+    if (!unread.length || spent >= maxMs) return spent;
+    await new Promise((r) => setTimeout(r, Math.min(100, maxMs - spent)));
+  }
+}
 
 /**
  * The worker's way to ask: its in-process app (buildApp with `serviceReads`) read as a viewer
@@ -110,13 +157,13 @@ export function workerCauses(
   service: CausesService,
   budgetMs = NOTIFY_BUDGET_MS,
 ): WorkOut {
-  return (orgId, jobs) => {
+  return (orgId, jobs, spentMs = 0) => {
     const reader = new ApiReader(app, {
       [SERVICE_ORG_HEADER]: orgId,
       ...internalCallMark(),
       [NO_CAUSE_HEADER]: '1',
     });
-    return service.answers(reader, orgId, jobs, { budgetMs });
+    return service.answers(reader, orgId, jobs, { budgetMs: budgetMs - spentMs });
   };
 }
 
@@ -179,6 +226,7 @@ async function workOutAndKeep(
   log: CauseLog,
   now: number,
   changesOut?: ChangesOut,
+  spentMs = 0,
 ): Promise<void> {
   await Promise.all(
     [...wanted.values()].map(async ({ orgId, jobs }) => {
@@ -192,7 +240,7 @@ async function workOutAndKeep(
           )
         : Promise.resolve(jobs.map(() => null));
       const [answers, changes] = await Promise.all([
-        workOut(orgId, jobs).catch((err: Error) => {
+        workOut(orgId, jobs, spentMs).catch((err: Error) => {
           log.warn({ err: err.message }, 'likely causes could not be worked out');
           return jobs.map(() => undefined);
         }),
@@ -442,7 +490,15 @@ export async function attachCauses(
         wanted.set(s.org_id, w);
       }
     }
-    await workOutAndKeep(db, workOut, wanted, log, now, changesOut);
+    if (wanted.size) {
+      // What the program wrote last, read by the backend as the alert fires (ADR-338): a moment
+      // for it, out of the same 2 s.
+      const waited = await logsRead(
+        db,
+        [...wanted.values()].flatMap((w) => w.jobs.map((j) => (j.subject as { id: string }).id)),
+      );
+      await workOutAndKeep(db, workOut, wanted, log, now, changesOut, waited);
+    }
 
     // Put what is kept on each message's items.
     const kept = await db

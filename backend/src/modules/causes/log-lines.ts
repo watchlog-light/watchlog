@@ -32,6 +32,10 @@ export const LOG_CODES = [
   'no_space',
 ] as const;
 export type LogCode = (typeof LOG_CODES)[number];
+/** Those that are causes of their own (rules/last-lines.ts). */
+export const LAST_LINE_CODES = LOG_CODES.filter(
+  (c): c is Exclude<LogCode, 'refused' | 'no_space'> => c !== 'refused' && c !== 'no_space',
+);
 
 /** The only facts that may be kept. */
 export interface LogFacts {
@@ -214,9 +218,7 @@ export const PATTERNS: Pattern[] = [
   {
     code: 'auth_failed',
     match: (t) =>
-      /Access denied for user '[^']*'@'[^']*' \(using password: (YES|NO)\)/.test(t)
-        ? { app: 'mysql' }
-        : null,
+      /Access denied for user '[^']*'@'[^']*' \(using password: /.test(t) ? { app: 'mysql' } : null,
   },
   {
     code: 'auth_failed',
@@ -345,7 +347,7 @@ export const PATTERNS: Pattern[] = [
   {
     code: 'env_missing',
     match: said(
-      /\b([A-Z][A-Z0-9_]+)(?: environment variable)? (?:is not set|is required|must be set)\b|(?:^|: )([A-Z][A-Z0-9_]+): (?:unbound variable|parameter (?:not set|null or not set))|required key ([A-Z][A-Z0-9_]+) missing value/,
+      /\b([A-Z][A-Z0-9_]+)(?: environment variable)? (?:is not set|is required|must be set)\b|(?:^|: )([A-Z][A-Z0-9_]+): (?:(?:unbound|\*\*\*) variable|(?:parameter|\*\*\*) (?:not set|null or not set))|required key ([A-Z][A-Z0-9_]+) missing value/,
       (_, m) => ({ name: nameFact(m.slice(1).find(Boolean)) }),
     ),
   },
@@ -461,6 +463,8 @@ const DURING = /^During handling of the above exception, another exception occur
 
 const ms = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 
+const EXITED = /: (Main|Control) process exited|: Failed with result|: Deactivated/;
+
 /**
  * The lines of the run that ended: up to its end (a container's log holds the runs after it as
  * well), and from its start where systemd's journal says it.
@@ -470,7 +474,7 @@ export function endedRun(lines: readonly Line[], ended: string | null): Line[] {
   let to = lines.length;
   if (!Number.isNaN(end)) while (to > 0 && ms(lines[to - 1]!.ts) > end + 1000) to--;
   for (let i = to - 1; i >= 0; i--)
-    if (/: Main process exited|: Failed with result|: Deactivated/.test(lines[i]!.text)) {
+    if (EXITED.test(lines[i]!.text)) {
       to = i + 1;
       break;
     }
@@ -481,6 +485,17 @@ export function endedRun(lines: readonly Line[], ended: string | null): Line[] {
       break;
     }
   return lines.slice(from, to);
+}
+
+/** A service's journal says itself when its last run ended, and with which code. */
+export function journalEnd(lines: readonly Line[]): { at: string; exitCode: number } | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!;
+    const m = /: (?:Main|Control) process exited, code=(\w+), status=(\d+)/.exec(l.text);
+    // Killed by a signal: the shell's way, as every other exit code here (128 and the signal).
+    if (m && l.ts) return { at: l.ts, exitCode: Number(m[2]) + (m[1] === 'exited' ? 0 : 128) };
+  }
+  return null;
 }
 
 /** Java's "Caused by:" often names less than the error it was wrapped in: what that one names. */

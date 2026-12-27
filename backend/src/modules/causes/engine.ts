@@ -23,6 +23,7 @@ import {
 } from './resolve.js';
 import { CALL_RULES, EGRESS_CAUSE_RULES, RULES, runRules, type Rule } from './rules.js';
 import { isEgressAlert } from './rules/change-before-egress.js';
+import { CRASH_RULES, isProof, logOf } from './rules/last-lines.js';
 import { linksOf, throughLink, type Link } from './rules/application-finding.js';
 import type { Subject } from './subject.js';
 import type { Candidate, Cause, Check, FlowsOff, ObjectRef, Sentence, State } from './types.js';
@@ -132,7 +133,15 @@ export async function explain(
    */
   const look = async (e: Evidence, hops: number, seen: Set<string>): Promise<Candidate[]> => {
     const own = runRules(e, rules, hops);
-    const blocks = own.some((c) => c.complete && !CALL_RULES.includes(c.rule));
+    // ADR-338: it ended because a call of its own failed, by its last line: what it calls may
+    // say why, so its own exit is no reason to stop here.
+    const call = failedCall(e);
+    const blocks = own.some(
+      (c) =>
+        c.complete &&
+        !CALL_RULES.includes(c.rule) &&
+        !(call && (CRASH_RULES as readonly string[]).includes(c.rule)),
+    );
     if (egress || hops >= MAX_HOPS || blocks) return own;
     const edges =
       e.map.mode === 'flows' ? dependenciesOf(e).filter((d) => !seen.has(d.target)) : [];
@@ -156,7 +165,13 @@ export async function explain(
           dnsErrorsPerSecond: dnsTotals(e).errors,
         });
         const found = await look(fe, hops + 1, new Set([...seen, d.target]));
-        return found.map((c) => ({ c, through: throughEdge(e, followed, c) }));
+        // The call that ended it, explained at its other end: more than its own exit says.
+        const ends =
+          !!call && (call.port === undefined ? edges.length === 1 : d.edge.port === call.port);
+        return found.map((c) => ({
+          c: ends ? { ...c, coversCaller: [...(c.coversCaller ?? []), ...ENDED_BY_CALL] } : c,
+          through: throughEdge(e, followed, c),
+        }));
       }),
       ...links.map(async (l) => {
         const focus = await linkFocus(reader, cluster, l);
@@ -225,6 +240,14 @@ export function closedSteps(c: Cause, end: string): Cause {
   if (!c.chain.some((s) => after(s.since))) return c;
   return { ...c, chain: c.chain.map((s) => (after(s.since) ? { ...s, since: null } : s)) };
 }
+
+/** The call its last line says it ended on: refused, or never answered; null for none. */
+function failedCall(e: Evidence): { port?: number } | null {
+  const l = logOf(e);
+  if (!l || !isProof(l) || (l.code !== 'refused' && l.code !== 'connect_timeout')) return null;
+  return l.facts.port === undefined ? {} : { port: l.facts.port };
+}
+const ENDED_BY_CALL: string[] = [...CRASH_RULES, 'connect_timeout'];
 
 /** A candidate as the caller keeps it: what it covered one hop back is done with. */
 function withoutCovers(c: Candidate): Candidate {

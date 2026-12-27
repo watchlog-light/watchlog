@@ -88,6 +88,8 @@ export const CALL_RULES: readonly string[] = [
   'start_timeout',
   'hpa_at_max',
   'traffic_surge',
+  // ADR-338: what it calls doesn't answer; the other end may say why.
+  'connect_timeout',
 ];
 
 /** Every rule that applies to the snapshot's object, asked in catalog order. */

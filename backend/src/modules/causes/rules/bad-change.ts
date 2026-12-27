@@ -20,8 +20,10 @@
 import { edgeTrouble, shortName } from '../checks.js';
 import { focusObject } from '../resolve.js';
 import type { EvContainer, EvMarker, EvPod, Evidence } from '../evidence.js';
+import { LAST_LINE_CODES } from '../log-lines.js';
 import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
+import { isProof, logOf, saidStep } from './last-lines.js';
 import { isUnit, unitExitCode, unitRef, unitReleased, unitSymptom } from './unit.js';
 import {
   changeStep,
@@ -95,6 +97,16 @@ const LOOPING_S = 5 * 60;
 function failedBefore(ev: Evidence, c: EvContainer, f: Failure): boolean {
   const last = (f.kind === 'oom' ? oomKills(ev, c) : containerRestarts(ev, c))?.before;
   return last !== undefined && last >= c.createdAt! - LOOPING_S;
+}
+
+/** The new version's failure, and what it wrote before it stopped (ADR-338), when that is proof. */
+function withLastLine(ev: Evidence, failure: Step): Step[] {
+  const l = logOf(ev);
+  if (!l || !isProof(l)) return [failure];
+  return [
+    { ...failure, next: 'because' },
+    { ...saidStep(ev, l, failure.object), next: 'after' },
+  ];
 }
 
 /** The failure of the version a change brought, when it fails; null otherwise. */
@@ -224,7 +236,7 @@ function unitChange(ev: Evidence): Match | null {
     facts: {},
     since: at,
     chain: [
-      unitSymptom(ev, u, 'after'),
+      ...withLastLine(ev, unitSymptom(ev, u, 'after')),
       {
         object: {
           ...unitRef(u),
@@ -244,7 +256,7 @@ function unitChange(ev: Evidence): Match | null {
       exitCode !== null
         ? { code: 'bad_change_crash', facts: { name, exitCode } }
         : { code: 'bad_change', facts: { name } },
-    covers: ['crash_exit', 'oom_limit', 'dependency_down', 'cpu_throttled'],
+    covers: ['crash_exit', 'oom_limit', 'dependency_down', 'cpu_throttled', ...LAST_LINE_CODES],
   };
 }
 
@@ -265,7 +277,7 @@ export const badChange: Rule = {
         code: 'bad_change',
         facts: { name, change: m.kind, target: m.target, failure: f.kind },
         since: m.ts,
-        chain: [failureStep(ev, f), change],
+        chain: [...withLastLine(ev, failureStep(ev, f)), change],
         complete: true,
         headline:
           f.kind === 'oom' && f.limit
@@ -273,7 +285,7 @@ export const badChange: Rule = {
             : f.kind === 'crash'
               ? { code: 'bad_change_crash', facts: { name, exitCode: f.exitCode } }
               : { code: 'bad_change', facts: { name } },
-        covers: ['crash_exit', 'oom_limit'],
+        covers: ['crash_exit', 'oom_limit', ...LAST_LINE_CODES],
       };
     }
     return slowAfterChange(ev);

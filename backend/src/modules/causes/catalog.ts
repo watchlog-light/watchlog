@@ -36,6 +36,18 @@ export const CATALOG = [
   'hpa_at_max',
   'traffic_surge',
   'packet_loss',
+  // 1.29 (ADR-338): what the program wrote before it stopped.
+  'port_in_use',
+  'permission_denied',
+  'auth_failed',
+  'schema_missing',
+  'file_missing',
+  'env_missing',
+  'config_invalid',
+  'tls_error',
+  'fd_exhausted',
+  'heap_exhausted',
+  'connect_timeout',
   // ADR-187: the egress alerts' own rule, asked only for them.
   'change_before_egress',
 ] as const;

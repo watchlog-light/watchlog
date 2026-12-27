@@ -61,6 +61,7 @@ const ALLOWED = [
   'GET /api/v1/clusters/:id/pods/:namespace/:name/logs',
   'GET /api/v1/clusters/:id/process-rules',
   'GET /api/v1/clusters/:id/right-sizing',
+  'GET /api/v1/clusters/:id/log-findings',
   'GET /api/v1/clusters/:id/scheduled-jobs',
   'GET /api/v1/clusters/:id/scheduled-jobs/:jobId',
   'GET /api/v1/clusters/:id/scheduled-jobs/timeline',

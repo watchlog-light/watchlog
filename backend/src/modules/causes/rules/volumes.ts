@@ -28,6 +28,7 @@ import {
 } from './common.js';
 import { missingRef } from './config-missing.js';
 import { cannotStart, podsDown, saidOf, still } from './starting.js';
+import { CRASH_RULES, isProof, logOf } from './last-lines.js';
 import { isUnit, unitFailedAt, unitRef, unitSince } from './unit.js';
 
 const MAX_SAID = 160;
@@ -208,6 +209,12 @@ function evicted(ev: Evidence, p: EvPod): Match | null {
   };
 }
 
+/** The program's last line was that no space is left. */
+const saysFull = (ev: Evidence) => {
+  const l = logOf(ev);
+  return l?.code === 'no_space' && isProof(l);
+};
+
 function kubeFull(ev: Evidence): Match | null {
   for (const p of ev.pods) {
     const m = evicted(ev, p);
@@ -221,6 +228,8 @@ function kubeFull(ev: Evidence): Match | null {
   );
   if (!p) return null;
   const pct = Math.floor((full.used ?? 0) * 100);
+  // Its last line says so too (ADR-338): then nearly full was full for what it wrote.
+  const proven = (full.used ?? 0) >= CLAIM_FULL || saysFull(ev);
   const facts: Facts = { name: shortName(ev), claim: full.name, pct };
   const restarts = podRestarts(ev, p);
   const steps: Step[] = [
@@ -252,11 +261,9 @@ function kubeFull(ev: Evidence): Match | null {
     facts,
     since: iso(full.fullSince) ?? failureSince(ev, iso(restarts?.first)),
     chain: steps,
-    complete: (full.used ?? 0) >= CLAIM_FULL,
+    complete: proven,
     headline: { code: 'volume_full', facts },
-    ...((full.used ?? 0) >= CLAIM_FULL
-      ? { covers: ['crash_exit', 'liveness_killed', 'readiness_failing'] }
-      : {}),
+    ...(proven ? { covers: ['crash_exit', 'liveness_killed', 'readiness_failing'] } : {}),
   };
 }
 
@@ -277,6 +284,7 @@ function serverFull(ev: Evidence): Match | null {
   if (!c && !u) return null;
   const pct = Math.floor((h.diskUtilization ?? 0) * 100);
   const facts: Facts = { name: shortName(ev), host: h.name, pct };
+  const said = saysFull(ev);
   return {
     code: 'volume_full',
     facts,
@@ -301,9 +309,10 @@ function serverFull(ev: Evidence): Match | null {
         next: null,
       },
     ],
-    complete: false,
-    headline: { code: 'node_or_host_host_disk', facts },
-    covers: ['node_or_host'],
+    // A full disk beside a failing service is a lead; its own last line makes it the cause.
+    complete: said,
+    headline: { code: said ? 'volume_full_host' : 'node_or_host_host_disk', facts },
+    covers: said ? ['node_or_host', ...CRASH_RULES] : ['node_or_host'],
     explains: ['host'],
   };
 }

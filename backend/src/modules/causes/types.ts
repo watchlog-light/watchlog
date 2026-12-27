@@ -57,7 +57,15 @@ export interface ObjectRef {
 
 /** Where a step's fact comes from: the panel's source chip. */
 export type Source =
-  'service_map' | 'kubernetes' | 'docker' | 'change_marker' | 'metrics' | 'dns' | 'application';
+  | 'service_map'
+  | 'kubernetes'
+  | 'docker'
+  | 'change_marker'
+  | 'metrics'
+  | 'dns'
+  | 'application'
+  /** ADR-338: a pattern that the last log lines of the failed run matched. */
+  | 'log';
 
 /** The words between two steps of a chain (the mock-up's hop words). */
 export type Connector = 'calls' | 'because' | 'consumed_by' | 'looks_up' | 'after';

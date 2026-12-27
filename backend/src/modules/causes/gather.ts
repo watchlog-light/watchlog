@@ -7,8 +7,10 @@ import { NETWORK_EVENT_KINDS } from '../events/kinds.js';
 import { ApiReadError } from '../mcp/reader.js';
 import { DNS_ERROR_RATIO, edgeTrouble } from './checks.js';
 import { increase, runFrom, sumCounts, type Point } from './counts.js';
-import { conditionTaint, HELD_BY_NODES } from './rules/common.js';
+import { conditionTaint, HELD_BY_NODES, VERSION_KINDS } from './rules/common.js';
 import {
+  type EvLog,
+  type EvPortOwner,
   COUNT_MS,
   emptyMap,
   MAX_EVENT_CONTAINERS,
@@ -148,6 +150,7 @@ export async function gather(reader: Reader, input: GatherInput): Promise<Eviden
   const ev = await gatherFocus(reader, input);
   await signals(reader, ev);
   if (ev.changesCut) await ownChanges(reader, ev);
+  await lastLines(reader, ev);
   if (!networkEvidence) return ev;
   const names = [
     ...new Set([
@@ -173,6 +176,129 @@ export async function gather(reader: Reader, input: GatherInput): Promise<Eviden
     if (events.length) ev.network = [...events].sort(byNewest);
   }
   return ev;
+}
+
+interface LogFinding extends EvLog {
+  object: { kind: string; namespace?: string; host?: string; name: string };
+  workload: { kind: string; name: string } | null;
+  unit: string | null;
+}
+
+/** The finding is about the focus: its pod or its workload's, its container, its unit. */
+function aboutFocus(ev: Evidence, l: LogFinding): boolean {
+  const f = ev.focus;
+  const o = l.object;
+  switch (f.kind) {
+    case 'pod': {
+      if (o.kind !== 'pod' || o.namespace !== f.namespace) return false;
+      const p = ev.pods[0];
+      return (
+        o.name === f.name ||
+        (!!p?.workload && l.workload?.name === p.workload && l.workload.kind === p.workloadKind)
+      );
+    }
+    case 'workload':
+      return (
+        o.kind === 'pod' &&
+        o.namespace === f.namespace &&
+        l.workload?.kind === f.workloadKind &&
+        l.workload.name === f.name
+      );
+    case 'container':
+      return o.kind === 'container' && o.host === f.host && o.name === f.name;
+    case 'compose_service':
+      return (
+        o.kind === 'container' && ev.containers.some((c) => c.host === o.host && c.name === o.name)
+      );
+    case 'service':
+      return (
+        o.host === f.host &&
+        ((o.kind === 'service' && o.name === f.name) || (o.kind === 'process' && l.unit === f.name))
+      );
+    case 'process':
+      return o.kind === 'process' && o.host === f.host && o.name === f.name;
+    default:
+      return false;
+  }
+}
+
+/** Something of the object's own was replaced after that run: its last lines are old news. */
+function replacedSince(ev: Evidence, at: string | null): boolean {
+  if (!at) return false;
+  const t = Date.parse(at);
+  const released = ev.unit?.releaseAt;
+  if (released && released * 1000 > t) return true;
+  return ev.changes.some(
+    (m) =>
+      ev.ownTargets.includes(m.target) &&
+      (VERSION_KINDS as readonly string[]).includes(m.kind) &&
+      Date.parse(m.ts) > t,
+  );
+}
+
+/** Something of the focus ended with an error: only then is there a last line to ask for. */
+function endedOnce(ev: Evidence): boolean {
+  const u = ev.unit;
+  return (
+    ev.pods.some(
+      (p) => p.failing || p.phase === 'Failed' || (p.lastTermination?.exitCode ?? 0) > 0,
+    ) ||
+    ev.containers.some((c) => c.exitCode !== 0 || c.restarting) ||
+    (!!u && !!(u.problem || u.timer))
+  );
+}
+
+/**
+ * ADR-338: what the last log lines of the focus's failed run said, and the second fact that may
+ * agree: who listens on the port it couldn't open (a server's own units share its ports; a
+ * container has its own), the certificate it didn't accept.
+ */
+async function lastLines(reader: Reader, ev: Evidence): Promise<void> {
+  const f = ev.focus;
+  if (ev.gone || !endedOnce(ev)) return;
+  const all = await soft(
+    reader
+      .get<{ findings: LogFinding[] }>(`/clusters/${ev.clusterId}/log-findings`)
+      .then((r) => r.findings),
+    [] as LogFinding[],
+  );
+  // The surest, then the newest (the route's order).
+  const mine = all
+    .filter((l) => aboutFocus(ev, l) && !replacedSince(ev, l.endedAt))
+    .sort((a, b) => Number(b.last) - Number(a.last))[0];
+  if (!mine) return;
+  const { code, facts, last, endedAt, exitCode } = mine;
+  ev.log = { code, facts, last, endedAt, exitCode };
+  if (code === 'port_in_use' && facts.port && (f.kind === 'service' || f.kind === 'process'))
+    ev.portOwner = await listenerOf(reader, ev, f, facts.port);
+  if (code === 'tls_error' && facts.host)
+    ev.certificates = await soft(
+      reader
+        .get<{ certificates: EvCertificate[] }>(`/clusters/${ev.clusterId}/certificates`)
+        .then((r) => r.certificates),
+      [] as EvCertificate[],
+    );
+}
+
+/** Who listens on a port of the focus's server, other than itself: its service before its group. */
+async function listenerOf(
+  reader: Reader,
+  ev: Evidence,
+  f: { host: string; name: string },
+  port: number,
+): Promise<EvPortOwner | null> {
+  const { workloads } = await soft(
+    reader.get<{ workloads: { source: EvPortOwner['kind']; name: string; ports: number[] }[] }>(
+      `/clusters/${ev.clusterId}/servers/${encodeURIComponent(f.host)}/workloads`,
+    ),
+    { workloads: [] },
+  );
+  const holds = workloads.filter((w) => w.ports.includes(port));
+  // It listens there itself now (an older copy of it): nobody else took the port.
+  if (holds.some((w) => w.name === f.name)) return null;
+  const rank = { service: 0, container: 1, process: 2 };
+  const top = holds.sort((a, b) => rank[a.source] - rank[b.source])[0];
+  return top ? { kind: top.source, host: f.host, name: top.name, port } : null;
 }
 
 /** Edges that arrive at the focus whose hour is read for its traffic: the busiest. */

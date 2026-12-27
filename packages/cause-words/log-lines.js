@@ -25,6 +25,8 @@ const CALM =
   /^\W*(\S+\s+){0,3}\[?(INFO|DEBUG|TRACE|NOTICE|LOG)\b|\[(System|Note)\]|"level":\s*("(info|debug|trace)"|[1-3]0\b)|\blevel=(info|debug|trace)\b/i;
 const WORDS =
   /\b(errors?|err|fatal|panic|critical|emerg|exception|fail(ed|ure|s)?|cannot|can['’]t|could not|couldn['’]t|unable|not found|missing|denied|refused|no such|not set|unbound|invalid|illegal|exhausted|out of memory|timed out|timeout|unexpected|unknown|undefined|unhandled|in use|does(n['’]t| not) exist|abort(ed|ing)?|too many|read-only|expired|self-signed|unresolved|bad directive)\b/i;
+/** bash's unbound variable, once the agent has hidden the word after a secret's name. */
+const HIDDEN = /: \*\*\* variable$/;
 /** KeyError, java.net.BindException, EADDRINUSE. */
 const NAMED = /[A-Za-z](Error|Exception)\b|\bE[A-Z]{4,}\b/;
 
@@ -70,7 +72,7 @@ export const isCalm = (raw) => CALM.test(raw.replace(COLOURS, ''));
 /** Whether a line reads like an error. */
 export function isErrorLine(raw) {
   const text = raw.replace(COLOURS, '');
-  return !CALM.test(text) && (WORDS.test(text) || NAMED.test(text));
+  return !CALM.test(text) && (WORDS.test(text) || NAMED.test(text) || HIDDEN.test(text));
 }
 
 /** A JSON log line's own message and error, as one text; null for any other line. */

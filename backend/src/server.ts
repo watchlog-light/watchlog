@@ -41,7 +41,7 @@ const pressure = watchPressure(config.shed, {
   metricWritesInFlight: victoriaWritesInFlight,
   dbWaiting: () => dbWaiting(db) + (systemDb === db ? 0 : dbWaiting(systemDb)),
 });
-const app = await buildApp(config, { db, systemDb, setup, seed, pressure });
+const app = await buildApp(config, { db, systemDb, setup, seed, pressure, readsLogs: true });
 app.addHook('onClose', async () => {
   pressure.stop();
   await db.destroy();

@@ -5,6 +5,7 @@
 // service-map and application routes); this module only asks them, so a cause can never
 // show more than the API shows the same user or token. Rules and checks are pure functions
 // of the snapshot: fixtures are snapshots (test/fixtures/causes/).
+import type { LogCode, LogFacts } from './log-lines.js';
 import type { Platform } from './types.js';
 
 /** What evidence is read with: the in-process API reader, or a fixture in tests. */
@@ -476,6 +477,28 @@ export interface Via {
   dnsErrorsPerSecond: number;
 }
 
+/**
+ * ADR-338: what the last log lines of the focus's failed run said (GET …/log-findings): a
+ * pattern's code and its few facts, never a line.
+ */
+export interface EvLog {
+  code: LogCode;
+  facts: LogFacts;
+  /** It was the run's last error, and the process ended right after it. */
+  last: boolean;
+  /** When that run ended, and with which code, when known. */
+  endedAt: string | null;
+  exitCode: number | null;
+}
+
+/** Who listens on the port a server's service or process group couldn't open. */
+export interface EvPortOwner {
+  kind: 'service' | 'process' | 'container';
+  host: string;
+  name: string;
+  port: number;
+}
+
 /** Everything the rules and checks may use about one focus. */
 export interface Evidence {
   platform: Platform;
@@ -537,6 +560,9 @@ export interface Evidence {
   claims?: EvClaim[];
   traffic?: EvTraffic | null;
   loss?: EvLoss | null;
+  /** ADR-338. */
+  log?: EvLog | null;
+  portOwner?: EvPortOwner | null;
 }
 
 /** A certificate as GET /clusters/:id/certificates lists it, as far as causes read it. */

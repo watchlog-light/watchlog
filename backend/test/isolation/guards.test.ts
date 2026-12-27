@@ -87,6 +87,8 @@ const SYSTEM_DB: Record<string, string> = {
   'ee-contract.d.ts': 'the type of what ee.ts hands a module (ADR-233)',
   'modules/uptime/engine.ts':
     "Uptime's checkers (ADR-290): the prober's work spans every org, each result is filed under its monitor's org",
+  'modules/causes/log-reader.ts':
+    'the last log lines of failed runs (ADR-338): finds the firing alerts of every org and marks them read; each org’s rows and setting under withOrg',
   'modules/uptime/routes.ts':
     'Uptime: the per-target limits count monitors of one host across orgs (numbers only), and the prober gaps every Cloud monitor shares',
   'modules/uptime/service.ts':

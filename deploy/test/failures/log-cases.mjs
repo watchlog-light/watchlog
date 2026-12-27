@@ -225,6 +225,12 @@ export const CASES = [
   },
   {
     program: 'node',
+    id: 'env-secret',
+    ...js(`if(!process.env.JWT_SECRET)throw new Error('JWT_SECRET is not set')`),
+    expect: { code: 'env_missing', facts: { name: 'JWT_SECRET' } },
+  },
+  {
+    program: 'node',
     id: 'yaml',
     files: {
       '/etc/app/config.yaml': 'a: 1\n b: [\n',
@@ -544,6 +550,12 @@ export const CASES = [
     id: 'shell-env',
     run: `bash -c 'set -u; echo "$DATABASE_URL"'`,
     expect: { code: 'env_missing', facts: { name: 'DATABASE_URL' } },
+  },
+  {
+    program: 'glibc',
+    id: 'shell-env-secret',
+    run: `bash -c 'set -u; echo "$DB_PASSWORD"'`,
+    expect: { code: 'env_missing', facts: { name: 'DB_PASSWORD' } },
   },
   {
     program: 'glibc',
@@ -989,6 +1001,12 @@ export const CASES = [
     id: 'env-asked',
     run: `sh -c ': "\${API_KEY:?}"'`,
     expect: { code: 'env_missing', facts: { name: 'API_KEY' } },
+  },
+  {
+    program: 'shell',
+    id: 'env-secret',
+    run: `sh -c 'set -u; echo "$API_TOKEN"'`,
+    expect: { code: 'env_missing', facts: { name: 'API_TOKEN' } },
   },
   {
     program: 'shell',
