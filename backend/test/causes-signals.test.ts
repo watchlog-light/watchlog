@@ -148,6 +148,8 @@ describe('hpa_at_max', () => {
       });
     // It got slow 10 minutes ago.
     expect(likely(since(14))).toMatchObject({ rule: 'hpa_at_max' });
+    // Lab: a quarter of an hour before is not "just before".
+    expect(likely(since(24))).toBeUndefined();
     // Lab, `most-pods-calm`: at its most from the start, slow because the machine was full.
     const old = ranked(since(300)).causes[0];
     expect(old).toMatchObject({ rule: 'hpa_at_max', strength: 'possible' });

@@ -11,8 +11,11 @@ export type Series = [number, number | null][];
 const SEGMENT_BYTES = 1448;
 /** The rate now: the mean of the newest 3 minutes. */
 const NOW_S = 180;
-/** Under this many segments a second a share says nothing. */
-const MIN_SEGMENTS = 5;
+/**
+ * Under this many segments a second a share says nothing. Low, because loss itself slows a
+ * connection: in the lab 15 % loss left 2 segments a second of the 25 there were.
+ */
+const MIN_SEGMENTS = 1;
 
 const known = (s: Series | undefined) =>
   (s ?? []).filter((p): p is [number, number] => p[1] !== null && Number.isFinite(p[1]));

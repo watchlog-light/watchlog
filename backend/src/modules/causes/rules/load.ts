@@ -118,7 +118,7 @@ export const trafficSurge: Rule = {
 };
 
 /** It reached its most replicas at most this long before it got slow. */
-const REACHED_MS = 15 * 60_000;
+const REACHED_MS = 5 * 60_000;
 
 /**
  * More pods would help: its pods use all the CPU they may, or it grew to its most replicas and
