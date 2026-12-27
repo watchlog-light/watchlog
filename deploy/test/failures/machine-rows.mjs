@@ -74,6 +74,9 @@ if mode == 'disk':
         f = os.open(sys.argv[3] + '/f', os.O_WRONLY | os.O_CREAT); os.write(f, b'x' * 4096); os.fsync(f); os.close(f)
     serve(arg, 64, work)
 if mode == 'open':
+    # A pod can't ask for a limit of its own, so the program takes one, as many do.
+    import resource
+    resource.setrlimit(resource.RLIMIT_NOFILE, (125, 125))
     keep = []
     def work():
         if not broken(): return
@@ -87,6 +90,18 @@ if mode == 'swap':
     def work():
         pages = 16000 if broken() else 2000
         for _ in range(20000): keep[random.randrange(pages) * 4096] = 1
+    serve(arg, 64, work)
+if mode == 'map':
+    # Without swap: a file it reads as memory, and then more of it than it may keep.
+    import mmap, random
+    with open('/tmp/map', 'wb') as f:
+        for _ in range(128): f.write(os.urandom(1 << 20))
+        f.flush(); os.fsync(f.fileno())
+    keep = mmap.mmap(os.open('/tmp/map', os.O_RDONLY), 0, prot=mmap.PROT_READ)
+    keep.madvise(mmap.MADV_RANDOM)
+    def work():
+        pages = 32000 if broken() else 2000
+        for _ in range(20000): keep[random.randrange(pages) * 4096]
     serve(arg, 64, work)
 `;
 const DIR = '/opt/failure-lab';
@@ -140,6 +155,7 @@ for i in $(seq 20); do SD=$(lsblk -dno NAME,MODEL | awk '/scsi_debug/{print $1}'
 sudo mkfs.ext4 -qF -O ^has_journal /dev/$SD
 sudo mkdir -p /mnt/flab-slow && sudo mount /dev/$SD /mnt/flab-slow && sudo chmod 777 /mnt/flab-slow
 fi
+docker exec ${NODE} mountpoint -q /mnt/flab-slow || docker exec ${NODE} sh -c "rm -f /dev/flab-slow; mknod /dev/flab-slow b $(mountpoint -d /mnt/flab-slow | tr : ' ') && mkdir -p /mnt/flab-slow && mount /dev/flab-slow /mnt/flab-slow"
 docker exec ${NODE} crictl images | grep -q '${IMAGE} ' || kind load docker-image --name demo ${IMAGE}:latest >/dev/null 2>&1
 kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: v1
@@ -178,6 +194,7 @@ export const MACHINE_TEARDOWN = `
 sudo sysctl -q -w net.netfilter.nf_conntrack_max=$(cat ${DIR}/table 2>/dev/null || echo 65536)
 sudo systemctl stop flab-flood 2>/dev/null
 kubectl -n ${NS} delete pvc flab-few --ignore-not-found --wait=false >/dev/null; kubectl delete pv flab-few --ignore-not-found --wait=false >/dev/null
+docker exec ${NODE} sh -c 'umount /mnt/flab-slow && rmdir /mnt/flab-slow; rm -f /dev/flab-slow' 2>/dev/null
 sudo umount /mnt/flab-slow 2>/dev/null; sudo rmdir /mnt/flab-slow 2>/dev/null; sudo modprobe -r scsi_debug 2>/dev/null
 ${DISKS.map(([n]) => noDisk(n)).join('\n')}
 ${inNode(NODE_DISKS.map(([n]) => noDisk(n, '')).join('\n') + '\nrm -rf /var/flab-clock')}
@@ -219,7 +236,7 @@ ${warm}`,
     `sudo systemctl stop flab-m-${id}.service 'flab-m-${id}-callers-*' 2>/dev/null; sudo rm -f /etc/systemd/system/flab-m-${id}.service ${DIR}/flab-m-${id}.py; sudo systemctl daemon-reload; sudo systemctl reset-failed flab-m-${id}.service 2>/dev/null; ${mend} true`,
     `service:{host}/flab-m-${id}.service`,
   );
-const process = (id, expect, args, breaks, { mend = '', warm = '' } = {}) =>
+const process = (id, expect, args, breaks, { under = '', mend = '', warm = '' } = {}) =>
   row(
     id,
     'process',
@@ -227,7 +244,7 @@ const process = (id, expect, args, breaks, { mend = '', warm = '' } = {}) =>
     `sudo sh -c 'cmp -s "$1" "$2" || cp "$1" "$2"' - "$(readlink -f /usr/bin/python3)" ${DIR}/flab-m-${id}
 sudo tee /etc/supervisor/conf.d/flab-m-${id}.conf >/dev/null <<'CONF'
 [program:flab-m-${id}]
-command=${DIR}/flab-m-${id} ${FILE} ${args}
+command=${under}${DIR}/flab-m-${id} ${FILE} ${args}
 autorestart=true
 startsecs=1
 startretries=1000
@@ -316,6 +333,22 @@ JSON`,
 const hostPath = (path) => ({
   pod: { volumes: [{ name: 'v', hostPath: { path } }] },
   main: { volumeMounts: [{ name: 'v', mountPath: '/data' }] },
+});
+
+/** A pod with a Service, callers and a readiness check that waits a second. */
+const checked = (callers, { pod, main } = {}) => ({
+  port: 8080,
+  callers,
+  pod,
+  main: {
+    ...main,
+    readinessProbe: {
+      httpGet: { port: 8080, path: '/' },
+      timeoutSeconds: 1,
+      periodSeconds: 5,
+      failureThreshold: 2,
+    },
+  },
 });
 
 /** Callers that run from the start, so that WatchLog knows how it usually answers. */
@@ -413,6 +446,8 @@ export const MACHINE_ROWS = [
   // ---- the connection table ----
   service('table', likely('conntrack_full'), `connect ${'TLS'}`, TABLE),
   process('table', likely('conntrack_full'), `connect ${'TLS'}`, 'true'),
+  // Through the server: containers of one network may reach each other without its table.
+  container('table', likely('conntrack_full'), 'connect 172.17.0.1:18090', 'true'),
   // It called what never answers, since before the table was full.
   service('no-answer', never('conntrack_full'), 'connect 10.255.255.1:5432', 'true'),
   // ---- connections nobody accepts ----
@@ -480,6 +515,20 @@ export const MACHINE_ROWS = [
       docker: '-v /mnt/flab-slow:/data',
     },
   ),
+  process(
+    'slow-disk',
+    { ...lead('disk_slow'), ...never('accept_queue_full') },
+    'disk 18206 /mnt/flab-slow',
+    'true',
+    { warm: callers('slow-disk', 18206, 3) },
+  ),
+  kube(
+    'slow-disk',
+    { ...lead('disk_slow'), ...never('accept_queue_full') },
+    'disk 8080 /data',
+    'true',
+    checked(12, hostPath('/mnt/flab-slow')),
+  ),
   service(
     'near-files',
     lead('fd_limit_near'),
@@ -495,6 +544,20 @@ export const MACHINE_ROWS = [
     warm: dockerCallers('near-files', 2),
     docker: '--ulimit nofile=125:125',
   }),
+  process(
+    'near-files',
+    lead('fd_limit_near'),
+    `open 18207 ${GO('files-p')}`,
+    `touch ${GO('files-p')}`,
+    { warm: callers('near-files', 18207, 3), mend: `rm -f ${GO('files-p')};` },
+  ),
+  kube(
+    'near-files',
+    lead('fd_limit_near'),
+    'open 8080 /tmp/go',
+    `kubectl -n ${NS} exec deploy/m-near-files -- touch /tmp/go`,
+    checked(2),
+  ),
   service(
     'memory',
     { ...lead('memory_thrash'), ...never('accept_queue_full') },
@@ -515,6 +578,24 @@ export const MACHINE_ROWS = [
       warm: dockerCallers('memory', 2),
       docker: `--memory 60m --memory-swap 200m --device-read-iops ${ROOT_DISK}:${SWAP_IOPS}`,
     },
+  ),
+  process(
+    'memory',
+    { ...lead('memory_thrash'), ...never('accept_queue_full') },
+    `swap 18208 ${GO('memory-p')}`,
+    `touch ${GO('memory-p')}`,
+    {
+      under: `systemd-run --scope --quiet --collect --unit flab-m-memory-p -p MemoryMax=60M -p "IOReadIOPSMax=ROOT_DISK ${SWAP_IOPS}" `,
+      warm: callers('memory', 18208, 3),
+      mend: `sudo rm -f ${GO('memory-p')};`,
+    },
+  ),
+  kube(
+    'memory',
+    { ...lead('memory_thrash'), ...never('accept_queue_full') },
+    'map 8080 /tmp/go',
+    `kubectl -n ${NS} exec deploy/m-memory -- touch /tmp/go`,
+    checked(4, { main: { resources: { limits: { memory: '60Mi' } } } }),
   ),
   // ---- a clock that is wrong: always a lead ----
   service('clock', clock, early('clock'), `${CLOCK}; touch ${GO('clock')}`, {
