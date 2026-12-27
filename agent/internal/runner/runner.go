@@ -116,6 +116,7 @@ func (r *Runner) tick(ctx context.Context, now time.Time) {
 	hb, _ := json.Marshal(sender.Heartbeat{
 		AgentVersion: r.Version, Mode: r.Mode, Node: r.Host,
 		Capabilities: r.capabilities(), Series: int(r.lastSeries.Load()),
+		SentAt: time.Now().UnixMilli(),
 	})
 	go r.Sender.SendHeartbeat(ctx, hb)
 	r.sendInventory(ctx, now)

@@ -31,6 +31,9 @@ const (
 type FsStats struct {
 	UsedBytes     *uint64 `json:"usedBytes"`
 	CapacityBytes *uint64 `json:"capacityBytes"`
+	// A volume without a fixed number of inodes says none.
+	Inodes     *uint64 `json:"inodes"`
+	InodesUsed *uint64 `json:"inodesUsed"`
 }
 
 // PodStats holds the fields WatchLog reads from one pod of /stats/summary
@@ -93,6 +96,9 @@ func (p PodStats) samples() []metrics.Sample {
 		}
 		if v.CapacityBytes != nil {
 			out = append(out, metrics.New("watchlog_pod_volume_bytes", float64(*v.CapacityBytes), "persistentvolumeclaim", v.PVCRef.Name, "state", "capacity"))
+		}
+		if v.Inodes != nil && v.InodesUsed != nil && *v.Inodes > 0 {
+			out = append(out, metrics.New("watchlog_pod_volume_inodes_used_ratio", float64(*v.InodesUsed)/float64(*v.Inodes), "persistentvolumeclaim", v.PVCRef.Name))
 		}
 	}
 	return out

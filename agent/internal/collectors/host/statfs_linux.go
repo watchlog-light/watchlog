@@ -16,5 +16,8 @@ func statfs(path string) (fsUsage, error) {
 		size:  float64(st.Blocks) * bsize,
 		free:  float64(st.Bfree) * bsize,
 		avail: float64(st.Bavail) * bsize,
+
+		inodes:     float64(st.Files),
+		inodesFree: float64(st.Ffree),
 	}, nil
 }

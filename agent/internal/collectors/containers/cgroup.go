@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Stats is one container's resource usage. Pointer fields are absent when unknown.
@@ -40,6 +42,11 @@ type Reader struct {
 	fsys     fs.FS
 	procRoot string
 	cgroup   string // <sys>/fs/cgroup
+
+	// The containers' limits, as last read (limits.go).
+	limitsMu sync.Mutex
+	limits   map[string]Limits
+	limitsAt time.Time
 }
 
 // NewReader returns a reader for the real filesystem; relative roots are made absolute.

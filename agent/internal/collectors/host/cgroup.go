@@ -114,7 +114,7 @@ func (c *Collector) collectCgroup() ([]metrics.Sample, error) {
 	var samples []metrics.Sample
 	var errs []error
 	for _, collect := range []func() ([]metrics.Sample, error){
-		c.cgroupCPU, c.cgroupMemory, c.cgroupIO, c.network, c.nodeStart,
+		c.cgroupCPU, c.cgroupMemory, c.cgroupIO, c.network, c.nodeStart, c.limits,
 	} {
 		s, err := collect()
 		samples = append(samples, s...)

@@ -247,6 +247,9 @@ type Heartbeat struct {
 	Node         string       `json:"node"`
 	Capabilities Capabilities `json:"capabilities"`
 	Series       int          `json:"series"`
+	// SentAt is this machine's own time, in Unix milliseconds: the backend compares it with
+	// its own and says when the clock is wrong (ADR-339). An older backend ignores it.
+	SentAt int64 `json:"sent_at,omitempty"`
 }
 
 // Capabilities reported in the heartbeat.

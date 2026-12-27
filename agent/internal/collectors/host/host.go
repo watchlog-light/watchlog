@@ -38,6 +38,8 @@ type Config struct {
 
 type fsUsage struct {
 	size, free, avail float64
+	// inodes is 0 on a filesystem without a fixed number of them (btrfs, vfat).
+	inodes, inodesFree float64
 }
 
 // Collector reads host metrics.
@@ -46,9 +48,13 @@ type Collector struct {
 	fsys   fs.FS // rooted at "/" so tests can substitute fixtures
 	statfs func(path string) (fsUsage, error)
 	now    func() time.Time
+	// ownNet says whether the agent runs in the host's own network namespace (limits.go).
+	ownNet func() bool
 
 	mu sync.Mutex
 	cg cgroupState
+	// errorsAt is how many errors a filesystem had when this mount of it was first seen.
+	errorsAt map[string]float64
 }
 
 // New returns a collector reading the real filesystem. Relative paths are
@@ -59,7 +65,9 @@ func New(cfg Config) *Collector {
 			*p = abs
 		}
 	}
-	return &Collector{cfg: cfg, fsys: os.DirFS("/"), statfs: statfs, now: time.Now}
+	c := &Collector{cfg: cfg, fsys: os.DirFS("/"), statfs: statfs, now: time.Now}
+	c.ownNet = sync.OnceValue(func() bool { return sameNetNS(cfg.ProcRoot) })
+	return c
 }
 
 // Collect returns one scrape of host metrics. Partial results are returned
@@ -71,7 +79,7 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	var samples []metrics.Sample
 	var errs []error
 	for _, collect := range []func() ([]metrics.Sample, error){
-		c.cpu, c.memory, c.load, c.disks, c.network, c.filesystems,
+		c.cpu, c.memory, c.load, c.disks, c.network, c.filesystems, c.limits,
 	} {
 		s, err := collect()
 		samples = append(samples, s...)
@@ -187,6 +195,9 @@ func (c *Collector) disks() ([]metrics.Sample, error) {
 		out = append(out,
 			metrics.New("watchlog_node_disk_io_bytes_total", d.readBytes, "dev", d.device, "dir", "read"),
 			metrics.New("watchlog_node_disk_io_bytes_total", d.writtenBytes, "dev", d.device, "dir", "write"),
+			// How long the disk took and for how many requests: their rates give one's time (ADR-339).
+			metrics.New("watchlog_node_disk_io_time_seconds_total", d.ioSeconds, "dev", d.device),
+			metrics.New("watchlog_node_disk_ios_total", d.ios, "dev", d.device),
 		)
 	}
 	return out, nil
@@ -262,7 +273,12 @@ func (c *Collector) filesystems() ([]metrics.Sample, error) {
 			metrics.New("watchlog_node_filesystem_bytes", usage.size, "mount", m.mountPoint, "state", "size"),
 			metrics.New("watchlog_node_filesystem_bytes", usage.free, "mount", m.mountPoint, "state", "free"),
 			metrics.New("watchlog_node_filesystem_bytes", usage.avail, "mount", m.mountPoint, "state", "avail"),
+			metrics.New("watchlog_node_filesystem_readonly", flag(m.readOnly || c.stopped(m)), "mount", m.mountPoint),
 		)
+		if usage.inodes > 0 {
+			out = append(out, metrics.New("watchlog_node_filesystem_inodes_used_ratio",
+				1-usage.inodesFree/usage.inodes, "mount", m.mountPoint))
+		}
 	}
 	return out, errors.Join(errs...)
 }

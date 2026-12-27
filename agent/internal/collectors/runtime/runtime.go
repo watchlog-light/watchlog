@@ -336,6 +336,11 @@ func (c *Collector) containerMetrics(s docker.ContainerSummary, st *inspected, l
 	if r := st.state.HostConfig.MemoryReservation; r > 0 {
 		out = append(out, metrics.New("watchlog_container_memory_reservation_bytes", float64(r), labels...))
 	}
+	if l, ok := c.cgroups.(interface {
+		Limits() map[string]containers.Limits
+	}); ok && st.state.State.Pid > 0 {
+		out = append(out, l.Limits()[s.ID].Samples(labels...)...)
+	}
 	// Host-network containers see the host's interfaces; their traffic is in the host metrics.
 	if s.HostConfig.NetworkMode != "host" && st.state.State.Pid > 0 {
 		rx, tx, err := c.cgroups.Network(st.state.State.Pid)

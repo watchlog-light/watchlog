@@ -113,17 +113,20 @@ type diskIO struct {
 	device       string
 	readBytes    float64
 	writtenBytes float64
+	// ios are the reads and writes that ended, ioSeconds the time they took together.
+	ios, ioSeconds float64
 }
 
 // parseDiskstats returns read/written bytes for devices accepted by keep.
-// Fields (Documentation/admin-guide/iostats.rst): 3 name, 6 sectors read, 10 sectors written.
+// Fields (Documentation/admin-guide/iostats.rst): 3 name, 4 reads, 6 sectors read, 7 ms
+// reading, 8 writes, 10 sectors written, 11 ms writing.
 func parseDiskstats(r io.Reader, keep func(device string) bool) ([]diskIO, error) {
 	const sectorBytes = 512
 	var out []diskIO
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) < 10 || !keep(f[2]) {
+		if len(f) < 11 || !keep(f[2]) {
 			continue
 		}
 		read, err1 := strconv.ParseFloat(f[5], 64)
@@ -131,7 +134,17 @@ func parseDiskstats(r io.Reader, keep func(device string) bool) ([]diskIO, error
 		if err1 != nil || err2 != nil {
 			return nil, fmt.Errorf("diskstats: bad counters for %s", f[2])
 		}
-		out = append(out, diskIO{device: f[2], readBytes: read * sectorBytes, writtenBytes: written * sectorBytes})
+		d := diskIO{device: f[2], readBytes: read * sectorBytes, writtenBytes: written * sectorBytes}
+		for _, i := range []int{3, 7} {
+			n, err1 := strconv.ParseFloat(f[i], 64)
+			ms, err2 := strconv.ParseFloat(f[i+3], 64)
+			if err1 != nil || err2 != nil {
+				return nil, fmt.Errorf("diskstats: bad counters for %s", f[2])
+			}
+			d.ios += n
+			d.ioSeconds += ms / 1000
+		}
+		out = append(out, d)
 	}
 	return out, sc.Err()
 }
@@ -170,9 +183,14 @@ func parseNetDev(r io.Reader, keep func(iface string) bool) ([]netIO, error) {
 }
 
 type mount struct {
+	id         string // unique to this mount until it is unmounted
 	device     string // major:minor
 	mountPoint string
 	fsType     string
+	// readOnly: the filesystem itself, not one bind mount of it.
+	readOnly bool
+	// stopsOnError: ext4 stops writing after an error (errors=remount-ro).
+	stopsOnError bool
 }
 
 // parseMountinfo reads /proc/<pid>/mountinfo (see proc(5)).
@@ -189,7 +207,19 @@ func parseMountinfo(r io.Reader) ([]mount, error) {
 		if len(lf) < 5 || len(rf) < 1 {
 			continue
 		}
-		out = append(out, mount{device: lf[2], mountPoint: unescapeOctal(lf[4]), fsType: rf[0]})
+		m := mount{id: lf[0], device: lf[2], mountPoint: unescapeOctal(lf[4]), fsType: rf[0]}
+		if len(rf) > 2 {
+			for _, o := range strings.Split(rf[2], ",") {
+				// ext4 says emergency_ro where newer kernels keep "rw" after an error.
+				if o == "ro" || o == "emergency_ro" {
+					m.readOnly = true
+				}
+				if o == "errors=remount-ro" {
+					m.stopsOnError = true
+				}
+			}
+		}
+		out = append(out, m)
 	}
 	return out, sc.Err()
 }

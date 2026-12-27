@@ -12,6 +12,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/containers"
 )
 
 // Proc is one process as the grouping needs it. Fields that couldn't be read are zero.
@@ -33,6 +35,8 @@ type Proc struct {
 	RSSBytes   uint64
 	PSSBytes   uint64 // 0 when smaps_rollup can't be read
 	OpenFiles  int    // -1 when /proc/<pid>/fd can't be read
+	// FilesLimit is how many files it may open; 0 when unknown or it is far from it.
+	FilesLimit int
 	UID        int
 	// Sockets are the socket inodes the process holds (listening ports), read locally.
 	Sockets []uint64
@@ -133,6 +137,11 @@ func (r *Reader) Read(pid int) (Proc, bool) {
 	}
 	if entries, err := fs.ReadDir(r.FS, path.Join(r.Root, strconv.Itoa(pid), "fd")); err == nil {
 		p.OpenFiles = len(entries)
+		if p.OpenFiles >= containers.ManyFiles {
+			if s, err := r.read(pid, "limits"); err == nil {
+				p.FilesLimit = containers.OpenFilesLimit(s)
+			}
+		}
 		p.Sockets = r.socketInodes(pid)
 	}
 	if r.Readlink != nil {

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/containers"
 	"github.com/watchlog-light/watchlog/agent/internal/metrics"
 	"github.com/watchlog-light/watchlog/agent/internal/serverevents"
 )
@@ -22,6 +23,9 @@ const Limit = 50
 
 // OtherGroup holds the processes over the limit.
 const OtherGroup = "other processes"
+
+// waitingSent is how many connections wait to be accepted before a listener's queue is sent.
+const waitingSent = 3
 
 // GoneKeep is how long a group whose every instance exited is still reported (instances 0),
 // so "a process group gone" can fire and resolve.
@@ -190,9 +194,11 @@ type group struct {
 	exeStart uint64
 	lastSeen time.Time
 	// this scrape
-	instances, threads   int
-	rss, pss             uint64
-	openFiles            int
+	instances, threads int
+	rss, pss           uint64
+	openFiles          int
+	// filesRatio is its fullest process's open files, as a share of that process's limit.
+	filesRatio           float64
 	liveTicks            uint64
 	pssKnown, filesKnown bool
 }
@@ -230,6 +236,7 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	now := c.now()
 	for _, g := range c.groups {
 		g.instances, g.threads, g.rss, g.pss, g.openFiles, g.liveTicks = 0, 0, 0, 0, 0, 0
+		g.filesRatio = 0
 		g.pssKnown, g.filesKnown = false, false
 	}
 
@@ -330,6 +337,9 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		if p.OpenFiles >= 0 {
 			g.openFiles += p.OpenFiles
 			g.filesKnown = true
+			if p.FilesLimit > 0 {
+				g.filesRatio = max(g.filesRatio, float64(p.OpenFiles)/float64(p.FilesLimit))
+			}
 		}
 		g.liveTicks += p.CPUTicks
 		g.lastSeen = now
@@ -404,6 +414,7 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 		unixOwners = map[string]Workload{}
 	}
 	byWorkload := map[Workload]map[Listener]bool{}
+	queues := map[Listener]int{}
 	addrs := map[Listener][]string{}
 	owners := map[string]Workload{}
 	pidOwners := map[int]Workload{}
@@ -423,6 +434,7 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 					byWorkload[w] = map[Listener]bool{}
 				}
 				byWorkload[w][l] = true
+				queues[l] = max(queues[l], b.Queue)
 				if b.Addr != "" && !slices.Contains(addrs[l], b.Addr) {
 					addrs[l] = append(addrs[l], b.Addr)
 				}
@@ -458,6 +470,11 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 		}
 		out = append(out, metrics.New("watchlog_listen_info", 1,
 			"source", source, "workload", l.Name, "proto", l.Proto, "port", strconv.Itoa(int(l.Port))))
+		// Sent only while some wait (ADR-339): a listener that keeps up has none, or one or two.
+		if q := queues[l]; q >= waitingSent {
+			out = append(out, metrics.New("watchlog_listen_queue", float64(q),
+				"source", source, "workload", l.Name, "proto", l.Proto, "port", strconv.Itoa(int(l.Port))))
+		}
 	}
 	return out
 }
@@ -638,6 +655,9 @@ func groupSamples(g *group) []metrics.Sample {
 	}
 	if g.filesKnown {
 		out = append(out, metrics.New("watchlog_process_group_open_files", float64(g.openFiles), l...))
+	}
+	if g.filesRatio >= containers.FilesRatioSent {
+		out = append(out, metrics.New("watchlog_process_group_open_files_ratio", g.filesRatio, l...))
 	}
 	for _, kind := range []string{"ok", "error", "signal", "unknown"} {
 		if g.exits[kind] > 0 {

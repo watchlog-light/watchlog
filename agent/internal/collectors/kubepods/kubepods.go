@@ -206,6 +206,12 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 	if err != nil {
 		errs = append(errs, fmt.Errorf("pod cgroups: %w", err))
 	}
+	var limits map[string]containers.Limits
+	if l, ok := c.cgroups.(interface {
+		Limits() map[string]containers.Limits
+	}); ok && len(found) > 0 {
+		limits = l.Limits()
+	}
 	for _, pc := range found {
 		if pc.Sandbox {
 			continue
@@ -241,7 +247,7 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 			errs = append(errs, fmt.Errorf("cgroup of %s: %w", pc.ContainerID[:12], err))
 			continue
 		}
-		samples := containerSamples(st)
+		samples := append(containerSamples(st), limits[pc.ContainerID].Samples()...)
 		if p := idx[pc.PodID]; p != nil && p.Containers[pc.ContainerID] != "" {
 			out = append(out, c.release(key, podLabels(p, p.Containers[pc.ContainerID]), samples)...)
 		} else {

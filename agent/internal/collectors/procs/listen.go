@@ -34,6 +34,8 @@ type Listener struct {
 type bound struct {
 	Listener
 	Addr string
+	// Queue is how many connections wait for the program to accept them.
+	Queue int
 }
 
 // listenAddr decodes /proc/net/tcp's hex address: 4 bytes little-endian for IPv4, four
@@ -82,7 +84,10 @@ func (r *Reader) listening() map[uint64]bound {
 			if err1 != nil || err2 != nil || inode == 0 {
 				continue
 			}
-			out[inode] = bound{Listener: Listener{Proto: proto, Port: uint16(port)}, Addr: listenAddr(addrHex)}
+			// Of a listening socket, rx_queue is its accept queue (tcp_get_info, inet_diag).
+			_, rx, _ := strings.Cut(fields[4], ":")
+			queue, _ := strconv.ParseUint(rx, 16, 32)
+			out[inode] = bound{Listener: Listener{Proto: proto, Port: uint16(port)}, Addr: listenAddr(addrHex), Queue: int(queue)}
 		}
 		_ = f.Close()
 	}
