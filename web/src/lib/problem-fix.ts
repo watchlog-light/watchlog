@@ -502,7 +502,7 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
   portAny: portStep,
   denied: (a) => {
     const path = str(a.f.path);
-    return onHost(a) && path ? ['allow', `ls -ld ${sh(path)}`] : ['allowAny', null];
+    return onHost(a) && path ? ['allow', `namei -l ${sh(path)}`] : ['allowAny', null];
   },
   deniedAny: () => ['allowAny', null],
   readOnly: writable,
@@ -513,7 +513,7 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
   noColumn: () => ['migrate', null],
   noDatabase: () => ['migrate', null],
   noSchema: () => ['migrate', null],
-  noFile: (a) => ['file', onHost(a) ? `ls -l ${sh(str(a.f.path)!)}` : null],
+  noFile: (a) => ['file', onHost(a) ? `namei -l ${sh(str(a.f.path)!)}` : null],
   noFileAny: () => ['fileAny', null],
   noModule: () => ['module', null],
   noVariable: (a) => {

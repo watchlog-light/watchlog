@@ -2743,7 +2743,7 @@
     },
     "allow": {
       "title": "Let it use {path}",
-      "why": "This shows who may use it. The service runs as the user in its file's “User=” line."
+      "why": "This shows who may use it and each folder above it. The service runs as the user in its file's “User=” line."
     },
     "allowAny": {
       "title": "Let it use what it needs",
@@ -2771,7 +2771,7 @@
     },
     "file": {
       "title": "Put {path} back, or correct the path",
-      "why": "This shows whether it is there."
+      "why": "This shows which part of the path is missing."
     },
     "fileAny": {
       "title": "Put the file back, or correct its path",
