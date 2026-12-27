@@ -10,6 +10,7 @@
 // a minute per organisation and ALL_PER_MIN in all, AT_ONCE at the same time. Nothing is read
 // where log reading is off: in Settings (or left to Admins only, since a cause is shown to
 // everybody), or at the agent's install.
+import { isManagerLine } from '@watchlog/cause-words';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
@@ -402,14 +403,15 @@ export class LogReader {
         if (!run) return null;
         if (await this.turnedOff(a.cluster_id, run.agent)) return null;
         let got = await this.lines(a.cluster_id, run);
-        // The inventory is seconds old: the next run may have started since and be silent so far.
-        // What failed is then the previous one. This is the alert's second read, not one more.
-        const restarts = run.alone && !!a.labels.pod && !run.spec.previous;
-        if (restarts && !got.lines.length && !got.error && reads === 1) {
+        // The inventory is seconds old: the next run may have started since and be silent so far,
+        // or the kubelet has dropped the previous one's log. The other of the two is then read;
+        // it is the alert's second read, not one more.
+        const nothing = got.lines.every((l) => isManagerLine(l.text));
+        if (run.alone && a.labels.pod && nothing && !got.error && reads === 1) {
           reads = 2;
           this.all.add(this.now());
           this.orgs.get(a.org_id)?.add(this.now());
-          run.spec = { ...run.spec, previous: true };
+          run.spec = { ...run.spec, previous: !run.spec.previous };
           got = await this.lines(a.cluster_id, run);
         }
         error = got.error;

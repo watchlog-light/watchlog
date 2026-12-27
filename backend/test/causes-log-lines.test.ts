@@ -104,3 +104,22 @@ describe('the line shown is the one the pattern read', () => {
     },
   );
 });
+
+it("the demo's importer: the path comes from the line just before", () => {
+  const lines = [
+    { ts: '2026-12-27T12:22:32.340259430Z', text: 'reading /etc/importer/config.yaml' },
+    { ts: '2026-12-27T12:22:37.341173144Z', text: 'config not found' },
+  ];
+  expect(readEnd(lines, '2026-12-27T12:22:37Z')).toEqual({
+    code: 'file_missing',
+    facts: { path: '/etc/importer/config.yaml' },
+    last: true,
+  });
+});
+
+it("what the kubelet says in place of a log is no program's last error", () => {
+  const text =
+    'unable to retrieve container logs for containerd://90d1626bede7795aa34ce331d8a4d5ee';
+  expect(lastErrorLine([{ text }])).toBeNull();
+  expect(readEnd([{ ts: null, text }], '2026-12-27T12:22:37Z')).toBeNull();
+});

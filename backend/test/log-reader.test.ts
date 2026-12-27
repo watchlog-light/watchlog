@@ -353,6 +353,7 @@ describe('what is read and kept', () => {
 describe('how often', () => {
   it('once, and once more after five minutes only when nothing was proven', async () => {
     const c = await crashing();
+    answer = () => [{ ts: at(9), text: 'starting' }];
     await tick();
     await tick();
     expect(asked).toHaveLength(1);
@@ -391,6 +392,15 @@ describe('how often', () => {
     now += 10 * AGAIN_MS;
     await tick();
     expect(asked).toHaveLength(2);
+  });
+  it("the other run at once, when the kubelet has dropped this one's log", async () => {
+    const c = await crashing();
+    const gone =
+      'unable to retrieve container logs for containerd://90d1626bede7795aa34ce331d8a4d5ee';
+    answer = (s) => (s.previous ? [{ ts: null, text: gone }] : PORT_TAKEN);
+    await tick();
+    expect(asked.map((x) => x.spec.previous)).toEqual([true, false]);
+    expect((await row(c.alert)).log_seen).toMatchObject({ code: 'port_in_use' });
   });
   it('once more when a newer pod has replaced the one that was read', async () => {
     const c = await crashing();

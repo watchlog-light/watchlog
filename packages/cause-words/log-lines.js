@@ -30,10 +30,16 @@ const HIDDEN = /: \*\*\* variable$/;
 /** KeyError, java.net.BindException, EADDRINUSE. */
 const NAMED = /[A-Za-z](Error|Exception)\b|\bE[A-Z]{4,}\b/;
 
-/** systemd's own lines about the unit, in its journal beside the program's. */
+/**
+ * Lines nobody's program wrote: systemd's own about the unit, in its journal beside the program's,
+ * and what the kubelet answers in place of a log that is gone.
+ */
 export function isManagerLine(text) {
   return (
     /^\S+\.(service|socket|mount|timer|scope): (Main process|Control process|Failed|Scheduled|Start |Deactivated|Succeeded|Consumed|Killing|State |Stopping|Watchdog|A process|Unit |Found left-over|Triggering|Service |Changed|Got |Current command|Referenced|Will not)/.test(
+      text,
+    ) ||
+    /^(unable to retrieve container logs for \w+:\/\/|failed to try resolving symlinks in path ")/.test(
       text,
     ) ||
     /^(Started|Stopped|Starting|Stopping|Reloading|Reloaded|Failed to start) \S+\.service\b/.test(
