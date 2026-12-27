@@ -874,6 +874,65 @@ describe('Server fleet routes', () => {
     }
   });
 
+  // Lab, `surge` and `dns-down` on services: the agent gives an interpreter's flows to its script's
+  // group ("work.py"), so the service that runs it looked as if nothing ever called it.
+  it("a service's traffic is also that of the groups that run in it alone (ADR-337)", async () => {
+    const now = Date.now();
+    const out: TestSeries[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const add = (name: string, labels: Record<string, string>, value: number) =>
+        out.push({
+          labels: { __name__: name, host: HOST, run: RUN, ...labels },
+          value,
+          timestampMs: now - (10 - i) * 60_000,
+        });
+      for (const [unit, group] of [
+        ['solo.service', 'solo.py'],
+        ['one.service', 'shared.py'],
+        ['two.service', 'shared.py'],
+      ] as const) {
+        add('watchlog_service_state', { unit, state: 'active', sub: 'running' }, 1);
+        add('watchlog_process_group_instances', { unit, group, by: 'script' }, 1);
+      }
+      for (const group of ['solo.py', 'shared.py']) {
+        const of = { workload_kind: 'ProcessGroup', workload: group };
+        add(
+          'watchlog_flow_connections_total',
+          { ...of, dst_kind: 'external', dst: 'db.example.com', dst_port: '5432' },
+          i * 60,
+        );
+        add('watchlog_dns_requests_total', { ...of, rcode: 'timeout' }, i * 60);
+      }
+    }
+    const w = await ctx.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/write',
+      headers: {
+        authorization: `Bearer ${cluster.token}`,
+        'x-watchlog-agent': HOST,
+        'content-type': 'application/x-protobuf',
+        'content-encoding': 'snappy',
+      },
+      payload: encode(out),
+    });
+    expect(w.statusCode).toBe(204);
+    await fetch(`${TEST_VM_URL}/internal/force_flush`);
+    const read = async (id: string) =>
+      (await api(`/clusters/${cluster.id}/servers/${HOST}/workloads/${id}?evidence=true`)).json();
+
+    const solo = await read('service:solo.service');
+    expect(solo.connections).toHaveLength(1);
+    expect(solo.connections[0]).toMatchObject({ from: 'solo.py', to: 'db.example.com' });
+    expect(solo.evidence.dns.timeoutPerSecond).toBeGreaterThan(0.5);
+    // The other one that looks names up; itself isn't one of the others.
+    expect(solo.evidence.dnsOthers).toEqual({ lookingUp: 1, failing: 1 });
+    // Two units run this script: nobody can say whose its traffic is.
+    const one = await read('service:one.service');
+    expect(one.connections).toEqual([]);
+    expect(one.evidence.dns.requestsPerSecond).toBe(0);
+    expect((await read('process:shared.py')).connections).toHaveLength(1);
+  });
+
   it('answers 404 and 400 where it should', async () => {
     await seed();
     expect((await api(`/clusters/${cluster.id}/servers/nope`)).statusCode).toBe(404);

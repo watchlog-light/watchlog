@@ -226,6 +226,13 @@ export function registerDemoQueryLimits(
   // After validation: query strings are numbers by now.
   app.addHook('preHandler', async (request, reply) => {
     if (!request.url.startsWith('/api/')) return;
+    // Probable cause asks for one object's own changes since its alert began (ADR-337): a few rows.
+    if (
+      isInternalCall(request) &&
+      request.routeOptions.url === '/api/v1/clusters/:id/change-markers' &&
+      (request.query as { target?: string }).target
+    )
+      return;
     const why = demoRangeProblem([request.query, request.body]);
     if (why) return sendProblem(reply, 400, why);
   });

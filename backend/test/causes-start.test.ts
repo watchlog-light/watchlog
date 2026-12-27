@@ -567,6 +567,18 @@ describe('a server’s services: systemd’s own results', () => {
     if (said) expect(Object.values(t!.facts)).toContain(said);
   });
 
+  it('a release long after it began to fail doesn’t hide that it keeps exiting', () => {
+    const name = 'lab-noenv-r.service';
+    const ev = unit(name, { lastExitCode: 1, releaseAt: NOW / 1000 - 545, failure: null }, (e) => {
+      // Failing for a month; the hour's newest crashes came with the release.
+      e.symptomAt = new Date(NOW - 30 * 86_400_000).toISOString();
+    });
+    expect(ranked(ev).causes.map((c) => [c.rule, c.strength])).toEqual([
+      ['crash_exit', 'likely'],
+      ['bad_change', 'possible'],
+    ]);
+  });
+
   it('near misses: the same results with nothing found missing are no start cause', () => {
     for (const name of ['lab-nocmd.service', 'lab-nouser.service', 'lab-noenv.service'])
       expect(ranked(unit(name, failure(name, null, null))).causes).toEqual([]);

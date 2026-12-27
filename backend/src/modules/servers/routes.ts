@@ -783,20 +783,51 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     },
   );
 
+  /**
+   * Whose flows are a service's or process group's (ADR-337), as a selector for `label`_kind
+   * and `label`. The agent gives the flows of an interpreter to its script's group ("app.py"), so
+   * a service also has those of the groups that run in it and in no other unit.
+   */
+  async function flowOwner(
+    scope: ClusterScope,
+    host: string,
+    ref: { source: 'service' | 'process'; name: string },
+  ): Promise<(label?: string) => string> {
+    if (ref.source === 'process')
+      return (l = 'workload') => `${l}_kind="ProcessGroup",${l}="${escapeLabelValue(ref.name)}"`;
+    const h = `host="${escapeLabelValue(host)}"`;
+    const groups = (more = '') =>
+      `count by (group) (count by (group, unit) (last_over_time(watchlog_process_group_instances{${h}${more}}[1h])))`;
+    const [own] = await instant(scope, [
+      `${groups()} == 1 and on (group) ${groups(`,unit="${escapeLabelValue(ref.name)}"`)}`,
+    ]);
+    const names = [ref.name, ...own!.map((s) => s.labels.group ?? '').filter(Boolean)];
+    const any = escapeLabelValue(
+      names.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
+    );
+    return (l = 'workload') => `${l}_kind=~"Service|ProcessGroup",${l}=~"${any}"`;
+  }
+
   /** What the cause rules read of a service or process group (ADR-337), over the last hour. */
   async function unitEvidence(
     scope: ClusterScope,
-    u: { host: string; kind: string; name: string; start: number; end: number; step: number },
+    u: {
+      host: string;
+      owner: (label?: string) => string;
+      start: number;
+      end: number;
+      step: number;
+    },
   ): Promise<Static<typeof UnitEvidenceS>> {
     const host = escapeLabelValue(u.host);
-    const n = escapeLabelValue(u.name);
-    const src = `host="${host}",workload_kind="${u.kind}",workload="${n}"`;
+    const src = `host="${host}",${u.owner()}`;
     // A connection between servers names its target's workload, and the server it is on.
-    const dst = `dst_kind="workload",dst_workload_kind="${u.kind}",dst_workload="${n}",host="${host}"`;
+    const dst = `dst_kind="workload",${u.owner('dst_workload')},host="${host}"`;
     const w = `[${Math.max(120, 2 * u.step)}s]`;
     const by = 'host, workload_kind, workload, container';
     const lookups = (more: string) =>
       `sum by (${by}) (rate(watchlog_dns_requests_total{rcode!="search_miss"${more}}[5m]))`;
+    const others = `unless on (${by}) group by (${by}) (watchlog_dns_requests_total{${src}})`;
     const [series, [dns, looking, failing]] = await Promise.all([
       ranged(
         scope,
@@ -813,8 +844,8 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       ),
       instant(scope, [
         `sum by (rcode) (rate(watchlog_dns_requests_total{${src}}[5m]))`,
-        `count(${lookups('')} > 0)`,
-        `count(${lookups(',rcode=~"SERVFAIL|timeout"')} / ${lookups('')} >= 0.05)`,
+        `count((${lookups('')} > 0) ${others})`,
+        `count((${lookups(',rcode=~"SERVFAIL|timeout"')} / ${lookups('')} >= 0.05) ${others})`,
       ]),
     ]);
     const points = series.map((s) => s[0]?.points ?? []);
@@ -828,8 +859,6 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       timeoutPerSecond: rate('timeout'),
     };
     const count = (s: QuerySeries[] | undefined) => Math.round(s?.[0]?.points[0]?.[1] ?? 0);
-    const failed = own.servfailPerSecond + own.timeoutPerSecond;
-    const ownFails = failed > 0 && failed / own.requestsPerSecond >= 0.05 ? 1 : 0;
     return {
       step: u.step,
       requests: points[0]!,
@@ -838,10 +867,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       retransmits: points[3]!,
       bytesSent: points[4]!,
       dns: own,
-      dnsOthers: {
-        lookingUp: Math.max(0, count(looking) - (own.requestsPerSecond > 0 ? 1 : 0)),
-        failing: Math.max(0, count(failing) - ownFails),
-      },
+      dnsOthers: { lookingUp: count(looking), failing: count(failing) },
     };
   }
 
@@ -1098,10 +1124,11 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
                 null,
                 `max(last_over_time(watchlog_container_cpu_limit_cores{${sel}}[2m]))`,
               ];
-      const flowSel =
+      const owner =
         ref.source === 'container'
-          ? `${h},container="${n}"`
-          : `${h},workload_kind="${ref.source === 'service' ? 'Service' : 'ProcessGroup'}",workload="${n}"`;
+          ? null
+          : await flowOwner(cluster.scope, name, { source: ref.source, name: ref.name });
+      const flowSel = owner ? `${h},${owner()}` : `${h},container="${n}"`;
       const releasesOf =
         ref.source === 'service'
           ? `watchlog_service_releases_total{${sel}}`
@@ -1178,17 +1205,9 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         failure: workload.problem ? failureOf(failureInfo?.[0]?.labels) : null,
         ...(request.query.evidence
           ? {
-              evidence:
-                ref.source === 'container'
-                  ? null
-                  : await unitEvidence(cluster.scope, {
-                      host: name,
-                      kind: ref.source === 'service' ? 'Service' : 'ProcessGroup',
-                      name: ref.name,
-                      start,
-                      end,
-                      step,
-                    }),
+              evidence: owner
+                ? await unitEvidence(cluster.scope, { host: name, owner, start, end, step })
+                : null,
             }
           : {}),
         events: await workloadEvents(cluster.id, name, ref),

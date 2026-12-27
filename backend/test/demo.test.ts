@@ -470,6 +470,24 @@ describe('demo query cost', () => {
     ).toBe(200);
   });
 
+  it('lets probable cause read one object’s own changes from before that day, and only it', async () => {
+    await demoContext();
+    const { cookie, clusterId } = await visitorWithCluster();
+    const read = async (query: string, headers: Record<string, string>) =>
+      (
+        await ctx.app.inject({
+          url: `/api/v1/clusters/${clusterId}/${query}&from=${nowS() - 20 * 86_400}&to=${nowS()}`,
+          cookies: { wl_session: cookie },
+          headers,
+        })
+      ).statusCode;
+    const own = 'change-markers?target=CronJob/shop/report-builder';
+    expect(await read(own, internalCallMark())).toBe(200);
+    expect(await read(own, {})).toBe(400);
+    expect(await read('change-markers?namespaces=shop', internalCallMark())).toBe(400);
+    expect(await read('events?namespaces=shop', internalCallMark())).toBe(400);
+  });
+
   it('leaves ranges alone outside demo mode', async () => {
     await demoContext(false);
     const cookie = await setupAdmin(ctx.app);

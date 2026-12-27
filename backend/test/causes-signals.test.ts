@@ -118,6 +118,19 @@ describe('hpa_at_max', () => {
       headline: { code: 'hpa_at_max_surge', facts: { max: 10, times: 6 } },
     });
   });
+  it('is likely when it grew to its most just before, only possible when it was there for long', () => {
+    const since = (minutes: number) =>
+      slow((ev) => {
+        ev.autoscalers = [
+          { ...at(10)[0]!, atMaxSince: new Date(ev.now - minutes * 60_000).toISOString() },
+        ];
+      });
+    // It got slow 10 minutes ago.
+    expect(likely(since(14))).toMatchObject({ rule: 'hpa_at_max' });
+    // Lab, `most-pods-calm`: at its most from the start, slow because the machine was full.
+    const old = ranked(since(300)).causes[0];
+    expect(old).toMatchObject({ rule: 'hpa_at_max', strength: 'possible' });
+  });
   it('near misses: room left, a fixed size, at its most and fast', () => {
     expect(rules(slow((ev) => (ev.autoscalers = at(9))))).not.toContain('hpa_at_max');
     expect(rules(slow((ev) => (ev.autoscalers = at(3, 3, 3))))).not.toContain('hpa_at_max');

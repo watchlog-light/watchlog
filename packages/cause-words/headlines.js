@@ -81,7 +81,7 @@ export const HEADLINES = {
   claim_unbound: '{name} waits for storage: a volume claim it uses has no volume yet.',
   volume_attached: "{name} can't get its volume {volume}: another node still has it, for {pods}.",
   volume_not_mounted: "{name} can't use its volume {volume}: “{said}”.",
-  mount_failed: "{name} can't start: {path}, which it needs, couldn't be mounted.",
+  mount_failed: "{name} failed: {path} couldn't be mounted.",
   evicted_storage: '{name} was evicted: it wrote more than its {limit} storage limit.',
   volume_full: '{name} fails while its volume {claim} is {pct}% full.',
   start_command_missing: "{name} can't start: its start command {command} doesn't exist.",

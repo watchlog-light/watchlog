@@ -4,7 +4,8 @@
 // better reason, and a workload at its most replicas that answers in time has no problem.
 //
 // Near misses: traffic that rose after it got slow (callers that try again); an autoscaler whose
-// least and most replicas are the same; one at its most while nothing is slow.
+// least and most replicas are the same; one at its most while nothing is slow; one that was at its
+// most long before it got slow, with the traffic it always has (possible, never likely).
 import { edgeTrouble, shortName } from '../checks.js';
 import type { Evidence } from '../evidence.js';
 import { focusObject, workloadObject } from '../resolve.js';
@@ -109,6 +110,23 @@ export const trafficSurge: Rule = {
   explains: ['cpu'],
 };
 
+/** It reached its most replicas at most this long before it got slow. */
+const REACHED_MS = 15 * 60_000;
+
+/**
+ * More pods would help: more is asked of it than usual, its pods use all the CPU they may, or it
+ * grew to its most replicas and then got slow. One that has been there for days and is slow only
+ * now has another reason (a node that is full, for one).
+ */
+function neededMore(ev: Evidence, atMaxSince: string | null, slowSince: string | null): boolean {
+  if (surge(ev) || throttled(ev)) return true;
+  return (
+    atMaxSince !== null &&
+    slowSince !== null &&
+    Date.parse(atMaxSince) >= Date.parse(slowSince) - REACHED_MS
+  );
+}
+
 export const hpaAtMax: Rule = {
   code: 'hpa_at_max',
   platforms: ['kubernetes'],
@@ -155,7 +173,7 @@ export const hpaAtMax: Rule = {
             ]
           : []),
       ],
-      complete: callsWell(ev),
+      complete: callsWell(ev) && neededMore(ev, a.atMaxSince, slow.since),
       headline: {
         code: s ? 'hpa_at_max_surge' : 'hpa_at_max',
         facts: { ...facts, ...(s?.facts ?? {}) },
