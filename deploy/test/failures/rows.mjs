@@ -132,6 +132,8 @@ sudo setsid nohup sh /opt/failure-lab/${id}.sh >/dev/null 2>&1 </dev/null &`,
 /** Namespaces with their own rules, a small full volume, a server that answers for admission. */
 export const SETUP = `
 sudo mkdir -p /opt/failure-lab
+# One that is still going away (after \`down\`) would take the new objects with it.
+kubectl wait --for=delete namespace -l failure-lab --field-selector status.phase=Terminating --timeout=60s >/dev/null 2>&1 || true
 for n in ${NS} ${NS}-quota ${NS}-range ${NS}-psa ${NS}-hook ${NS}-hookdown ${NS}-policy ${NS}-load; do
   kubectl create namespace $n --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl label namespace $n failure-lab=$n --overwrite >/dev/null
