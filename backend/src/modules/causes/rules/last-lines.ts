@@ -170,6 +170,7 @@ const SAYS: Record<LogCode, (l: EvLog, name: string) => Said> = {
     f.path ? say('no_space_path', { name, path: f.path }) : say('no_space', { name }),
   io_error: ({ facts: f }, name) =>
     f.path ? say('io_error_path', { name, path: f.path }) : say('io_error', { name }),
+  env_file_missing: (_, name) => say('config_missing_file_any', { name }),
 };
 
 /** Who listens on the port a server's service or process group wants. */

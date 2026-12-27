@@ -102,7 +102,7 @@ function failedBefore(ev: Evidence, c: EvContainer, f: Failure): boolean {
 /** The new version's failure, and what it wrote before it stopped (ADR-338), when that is proof. */
 function withLastLine(ev: Evidence, failure: Step): Step[] {
   const l = logOf(ev);
-  if (!l || !isProof(l)) return [failure];
+  if (!l || !isProof(l) || l.code === 'env_file_missing') return [failure];
   return [
     { ...failure, next: 'because' },
     { ...saidStep(ev, l, failure.object), next: 'after' },

@@ -2,6 +2,7 @@
 // The last log lines read when an alert about something that crashed fires (ADR-338): what is
 // asked of the agent, what is kept (a code and facts, never a line), how often, and when nothing
 // may be read. A stand-in for the broker answers with recorded lines.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ofOneService } from '../src/modules/causes/gather.js';
 import { newId } from '../src/lib/ids.js';
@@ -13,6 +14,7 @@ import {
   AT_ONCE,
   failedContainer,
 } from '../src/modules/causes/log-reader.js';
+import { envFileMissing } from '../src/modules/causes/log-lines.js';
 import { logsRead } from '../src/modules/alerts/likely-cause.js';
 import type { LogsAccess } from '../src/modules/settings/service.js';
 import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
@@ -234,6 +236,50 @@ describe('what is read and kept', () => {
       last: true,
       exitCode: 1,
     });
+  });
+
+  it("a service systemd couldn't start: its own line says that the environment file isn't there (ADR-340)", async () => {
+    const id = await cluster('server');
+    const recorded = JSON.parse(
+      readFileSync(new URL('./fixtures/failures/server.json', import.meta.url), 'utf8'),
+    ) as { units: Record<string, { journal: string[] }> };
+    for (const [unit, found] of [
+      ['lab-noenv.service', true],
+      ['lab-noenv-r.service', true],
+      ['lab-nodir.service', false],
+      ['lab-noexec.service', false],
+    ] as const) {
+      const a = await alert(id, 'server.unit.failed', { host: 'app-1', unit });
+      answer = () => recorded.units[unit]!.journal.map((text, i) => ({ ts: at(i), text }));
+      await tick();
+      const seen = (await row(a)).log_seen as { code: string } | null;
+      expect([unit, seen?.code === 'env_file_missing']).toEqual([unit, found]);
+      if (found)
+        expect(seen).toMatchObject({
+          object: { kind: 'service', host: 'app-1', name: unit },
+          facts: {},
+          last: true,
+          exitCode: null,
+        });
+    }
+  });
+
+  it('…and not when a later try got further: the file was put back', () => {
+    const line = (text: string, i: number) => ({ ts: at(i), text });
+    const missing = 'a.service: Failed to load environment files: No such file or directory';
+    expect(envFileMissing([missing, 'Stopped a.service.'].map(line))).toBe(at(0));
+    expect(envFileMissing([missing, 'Started a.service - A.'].map(line))).toBeNull();
+    expect(
+      envFileMissing(
+        [missing, 'a.service: Main process exited, code=exited, status=1/FAILURE'].map(line),
+      ),
+    ).toBeNull();
+    // A program that writes the words is not systemd.
+    expect(
+      envFileMissing(
+        ['error: Failed to load environment files: No such file or directory'].map(line),
+      ),
+    ).toBeNull();
   });
 
   it('a container and a process group, on their own host', async () => {

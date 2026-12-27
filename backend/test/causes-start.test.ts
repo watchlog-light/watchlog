@@ -567,6 +567,33 @@ describe('a server’s services: systemd’s own results', () => {
     if (said) expect(Object.values(t!.facts)).toContain(said);
   });
 
+  // Since 1.30.2 the agent asks nothing about environment files (ADR-340): systemd's line does.
+  it.each(['lab-noenv.service', 'lab-noenv-r.service'])(
+    '%s: from systemd’s own line, without the file’s name',
+    (name) => {
+      const said = {
+        code: 'env_file_missing' as const,
+        facts: {},
+        last: true,
+        endedAt: new Date(NOW - 60_000).toISOString(),
+        exitCode: null,
+      };
+      const t = top(unit(name, failure(name, null, null), (e) => void (e.log = said)));
+      expect(t).toMatchObject({
+        rule: 'config_missing',
+        strength: 'likely',
+        said: 'config_missing_file_any',
+      });
+      // Near misses: logs are off, or systemd stopped for another reason.
+      expect(top(unit(name, failure(name, null, null)))?.rule).not.toBe('config_missing');
+      const other = unit(name, {
+        failure: { result: 'exit-code', code: 1, what: null, name: null },
+      });
+      other.log = said;
+      expect(top(other)?.rule).not.toBe('config_missing');
+    },
+  );
+
   it('a release long after it began to fail doesn’t hide that it keeps exiting', () => {
     const name = 'lab-noenv-r.service';
     const ev = unit(name, { lastExitCode: 1, releaseAt: NOW / 1000 - 545, failure: null }, (e) => {

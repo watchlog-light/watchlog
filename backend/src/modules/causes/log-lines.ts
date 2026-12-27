@@ -31,12 +31,14 @@ export const LOG_CODES = [
   'refused',
   'no_space',
   'io_error',
+  // systemd's own line, not the program's: config_missing reads it (ADR-340).
+  'env_file_missing',
 ] as const;
 export type LogCode = (typeof LOG_CODES)[number];
 /** Those that are causes of their own (rules/last-lines.ts). */
 export const LAST_LINE_CODES = LOG_CODES.filter(
-  (c): c is Exclude<LogCode, 'refused' | 'no_space' | 'io_error'> =>
-    c !== 'refused' && c !== 'no_space' && c !== 'io_error',
+  (c): c is Exclude<LogCode, 'refused' | 'no_space' | 'io_error' | 'env_file_missing'> =>
+    c !== 'refused' && c !== 'no_space' && c !== 'io_error' && c !== 'env_file_missing',
 );
 
 /** The only facts that may be kept. */
@@ -515,6 +517,21 @@ export function journalEnd(lines: readonly Line[]): { at: string; exitCode: numb
     const m = /: (?:Main|Control) process exited, code=(\w+), status=(\d+)/.exec(l.text);
     // Killed by a signal: the shell's way, as every other exit code here (128 and the signal).
     if (m && l.ts) return { at: l.ts, exitCode: Number(m[2]) + (m[1] === 'exited' ? 0 : 128) };
+  }
+  return null;
+}
+
+/**
+ * When systemd's newest try to start the unit failed because an environment file its unit file
+ * names isn't there, by systemd's own line in the unit's journal; null when it didn't, or when a
+ * later try got further. The line doesn't name the file, and the agent doesn't ask (ADR-340).
+ */
+export function envFileMissing(lines: readonly Line[]): string | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const { ts, text } = lines[i]!;
+    if (/^Started \S+\.service\b|\.service: (Main|Control) process exited,/.test(text)) return null;
+    if (/^\S+\.service: Failed to load environment files: No such file or directory$/.test(text))
+      return ts;
   }
   return null;
 }

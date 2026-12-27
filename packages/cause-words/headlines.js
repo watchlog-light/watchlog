@@ -71,6 +71,7 @@ export const HEADLINES = {
   config_missing_key: "{name} needs the key {key} from the {kind} {ref}, and it isn't there.",
   config_missing_item: "{name} needs the key {key} from a {kind}, and it isn't there.",
   config_missing_file: "{name} needs its environment file {path}, and it isn't there.",
+  config_missing_file_any: "{name} needs an environment file that isn't there.",
   claim_no_class:
     "No storage was made for {name}: its volume claim {claim} asks for the storage class {storageClass}, which doesn't exist.",
   claim_no_volume:

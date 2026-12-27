@@ -99,8 +99,13 @@ function kube(ev: Evidence): Match | null {
 function unit(ev: Evidence): Match | null {
   const u = ev.unit;
   const f = u?.problem ? u.failure : null;
-  if (!u || !f || f.result !== 'resources' || f.what !== 'environment_file' || !f.name) return null;
-  const facts = { name: u.name, path: f.name };
+  if (!u || !f || f.result !== 'resources') return null;
+  // An agent before 1.30.2 named the file; since then systemd's own line says that one is missing.
+  const path = f.what === 'environment_file' ? f.name : null;
+  const said = ev.log?.code === 'env_file_missing';
+  if (!path && !said) return null;
+  const facts: Facts = path ? { name: u.name, path } : { name: u.name };
+  const code = path ? 'config_missing_file' : 'config_missing_file_any';
   return {
     code: 'config_missing',
     facts,
@@ -108,16 +113,16 @@ function unit(ev: Evidence): Match | null {
     chain: [
       {
         object: unitRef(u),
-        source: 'metrics',
-        code: 'config_missing_file',
-        facts: { path: f.name },
+        source: path ? 'metrics' : 'log',
+        code,
+        facts: path ? { path } : {},
         at: null,
         since: iso(unitFailedAt(u)),
         next: null,
       },
     ],
     complete: true,
-    headline: { code: 'config_missing_file', facts },
+    headline: { code, facts },
     covers: ['crash_exit', 'job_failed', 'dependency_down', 'cpu_throttled'],
   };
 }

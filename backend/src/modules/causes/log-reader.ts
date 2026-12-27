@@ -17,7 +17,14 @@ import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
 import type { LogBroker, LogChunk, LogLine, LogSpec } from '../logs/broker.js';
 import type { LogsAccess } from '../settings/service.js';
-import { endedRun, journalEnd, readEnd, type LogCode, type LogFacts } from './log-lines.js';
+import {
+  endedRun,
+  envFileMissing,
+  journalEnd,
+  readEnd,
+  type LogCode,
+  type LogFacts,
+} from './log-lines.js';
 
 /** Alerts about something that crashed, failed or was restarted. */
 export const LOG_RULE_KEYS = [
@@ -288,6 +295,17 @@ export function seenIn(run: Run, all: LogLine[], over?: LogChunk['ended']): LogS
   // A log file without times: its last line has the time of the file's last write.
   const lines =
     over && all.length ? [...all.slice(0, -1), { ...all.at(-1)!, ts: over.wrote }] : all;
+  // systemd never got as far as starting it: there is no run to read.
+  const noFile = run.object.kind === 'service' ? envFileMissing(lines) : null;
+  if (noFile)
+    return {
+      object: run.object,
+      code: 'env_file_missing',
+      facts: {},
+      last: true,
+      endedAt: noFile,
+      exitCode: null,
+    };
   const journal =
     run.object.kind === 'service' || run.object.kind === 'process' ? journalEnd(lines) : null;
   let endedAt = journal?.at ?? over?.by ?? run.endedAt;
