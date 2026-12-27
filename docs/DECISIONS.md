@@ -8593,6 +8593,12 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     connections, traffic and the machine.
 - Always a lead: packet_loss, because loss alone says nothing about where. dns_failing is likely only when at least two
   others' lookups fail in the same minutes.
+- Likely only with a second fact: traffic_surge and hpa_at_max, when it is held at its own CPU limit (or its autoscaler
+  reached the maximum just before it got slow). In the lab a neighbour that filled the machine made a pod slow in the
+  same minute its own traffic rose. Something without a CPU limit therefore gets "possible".
+- A certificate's own expiry alert is explained by nothing: it runs out by itself.
+- An interpreter's connections belong to its script's process group. A service also reads those of the groups that run
+  in it and in no other unit.
 - Alternatives: watching ConfigMaps and Secrets to know that one is missing (rejected: the agent must never read them,
   and the kubelet says it); a second catalog for services (rejected: two places to keep right); a language model for
   unknown messages (rejected: no AI in the product, and the same facts must give the same answer).
