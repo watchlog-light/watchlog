@@ -19,7 +19,7 @@ note's "In short") and ADR-309 (the pinned base images).
    note's In short, not the script.
 3. **Pinned digests refreshed within the last two weeks** (ADR-309). The images are built on
    the base images pinned in `.github/pinned-images.txt`, which carry their security fixes only
-   once the pins move. The "Refresh pinned digests" workflow must have passed in the last 14
+   once the pins move. The workflow also copies the tests' images to our own registry (ADR-342). The "Refresh pinned digests" workflow must have passed in the last 14
    days, and its pull request must be merged, or there must be none open:
    `gh run list --workflow refresh-pinned-digests.yml --status success --limit 1` and
    `gh pr list --head ci/pinned-digests`. Otherwise run it

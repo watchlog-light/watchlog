@@ -288,10 +288,12 @@ rule; the score of 4 and the 10 minutes aren't editable in 0.8.0.
 
 - **One alert per subject and metric,** opened when a period has been unusual for **25
   minutes** (since 1.8.1; 10 before), resolved when it ends. Silences, reminders and held
-  clusters work as for every rule.
+  clusters work as for every rule. It opens only while the value is outside its usual range
+  (since 1.30.2): one that is back to normal by then opens nothing.
 - **Back within a day, same alert:** if the same subject and metric is unusual again within 24
   hours of its alert resolving, that alert reopens with no new message, and its next resolve
-  sends none either. A metric that wanders out and back all day costs one firing and one
+  sends none either. The alert shows when it opened this time, and its timeline when it first
+  did (since 1.30.2). A metric that wanders out and back all day costs one firing and one
   resolve message, not one pair each time.
 - **Quiet after a change:** no anomaly alert opens on a subject within **30 minutes** of a
   change to it. On Kubernetes that is a rollout or image change of its workload; on Docker a

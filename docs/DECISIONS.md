@@ -3645,6 +3645,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Amended (0.9 slice 11): **logs on demand on servers**, read only when someone asks, redacted like container logs (ADR-167), never stored: a service's journal (`journalctl -u <unit> -o json`, run by the agent with its own capabilities; the unit name is checked, nothing from the request reaches the command otherwise); a process group's pm2 log files (`~/.pm2/logs/<app>-out.log`, `-error.log`) or supervisord's `stdout_logfile`/`stderr_logfile`, else its unit's journal; containers through Docker as before. A process started by hand has no log source and the page says so (`no_log_source`). The route is `GET /clusters/:id/servers/:server/workloads/:workload/logs`; support sessions are refused, as for other logs. **Right-sizing** covers services with a MemoryMax or CPUQuota (memory-limit and throttling hints, as for container limits); services without limits and the OS's own services are left out unless asked.
 - Amended (0.9.1): **WatchLog's own agent and collector are told by identity, never by a process's name**: the units `watchlog-agent.service` and `watchlog-integrations.service` running `/usr/bin/watchlog-agent` and `/usr/bin/watchlog-integrations` (the agent sends `watchlog_service_exe_info{unit, exe, own="true"}`), or for `docker run` the container's image (`…/watchlog-light/agent|integrations|cluster-agent`). A foreign process called `watchlog-agent` (another product's agent, by hand or under pm2) is an ordinary process group and is never hidden as system. Measured case: a 538 MiB `watchlog-agent` group on an owner's server was another product's agent, not ours (ours used 21 MiB). Also: groups carry `exe` (the executable's base name) on their instances series; a group at 0 instances for 10 minutes leaves the list (its history and the server's events stay); restarts in 24 h are a service's NRestarts increase and a group's smaller of starts and exits; per-step count keys (`unit.restarts.step`, `unit.exits.failed.step`, `unit.oom_kills.step`, `process.starts.step`, `process.exits.failed.step`, `process.oom_kills.step`) draw each event once, where the `.increase` keys count a trailing 10 minutes for rules.
 - Amended by ADR-214 (0.9.2): the agent also sends its services' and process groups' transitions as events (reasons, grouping and limits there), never with a pid or a command line.
+- Amended by ADR-340 (2026-12-27): systemd is asked for named properties, never for everything a unit has.
 
 ## ADR-209: Installing on a server: one command, deb and rpm, `docker run`; its own user and the fewest capabilities
 
@@ -4997,6 +4998,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     nothing, neither firing nor resolved. The 61 short alerts all resolved within 4 minutes;
     critical alerts send at once.
 - Consequences: an alert's page still lists every warning that fired, even when it sent nothing.
+- Amended by ADR-341 (2026-12-27): it opens, or opens again, only while the value is unusual, and a reopened alert is open since
+  the start of this time.
 
 ## ADR-269: What people did with alerts, recorded and shown only where pages already say who (1.8.1)
 
@@ -7124,6 +7127,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   no copy on ECR's Docker library. No Docker Hub login to remove: there never was one.
 - Amended by ADR-308 (2026-12-18): what CI pulls outside service containers is pinned by
   digest and fetched with retries, from ECR Public, else mirror.gcr.io.
+- Amended by ADR-342 (2026-12-27): service containers run from our own copies.
 
 ## ADR-301: CI pulls no image from Docker Hub; other publishers' images pinned by digest
 
@@ -7142,6 +7146,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Amended by ADR-308 (2026-12-18): the backend smoke test still pulled `postgres:16-alpine`
   from Docker Hub; it no longer does. The compose test (`compose-password.sh`) still pulls the
   images `deploy/docker/compose.yaml` names, PostgreSQL and VictoriaMetrics, from Docker Hub.
+- Amended by ADR-342 (2026-12-27): the tests' images come from our own copies on GHCR.
 
 ## ADR-302: Cloud admin outreach is hand-sent, one message per registrable domain
 
@@ -7486,6 +7491,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     takes seconds; golang is the largest.
 - Amended by ADR-309 (2026-12-18): the release builds on the same pins, and a weekly workflow
   opens a pull request when a tag's digest moves.
+- Amended by ADR-342 (2026-12-27): for the tests' images our own copy is the first source.
 
 ## ADR-309: The release builds on the pinned bases; a weekly pull request moves the pins
 
@@ -7562,6 +7568,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     three tries), the compose test (Docker Hub, as `deploy/docker/compose.yaml` names them),
     BuildKit's own image (mirror.gcr.io only) and the backend's runtime base (gcr.io distroless,
     by tag).
+- Amended by ADR-342 (2026-12-27): the weekly workflow also copies the tests' images to our package.
 
 ## ADR-310: Vitals' replay tells the story of one problem, on a map that doesn't move
 
@@ -8604,6 +8611,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   unknown messages (rejected: no AI in the product, and the same facts must give the same answer).
 - Consequences: a component that changes its wording gives "No clear cause", not a wrong one; the lab finds it at the
   next release. An older agent sends none of the new fields, and its services keep the answers they had.
+- Amended by ADR-340 (2026-12-27): a missing environment file is told by systemd's own line, without its name.
 
 ## ADR-338: Eleven causes from a program's own last lines, without keeping a line
 
@@ -8694,3 +8702,88 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   of a core (0.73 % before) and 20.4 MB (20.0 MB); a node's 0.31 % and 0.16 % (0.33 % and 0.16 %) and 20 MB (18 to 23 MB).
   About 20 more series a machine. A program whose callers give up before it answers has no slow answers to see, so
   accept_queue_full needs its check or calls that fail to be named.
+
+## ADR-340: The agent asks systemd for named properties, never for a unit's environment
+
+- Date: 2026-12-27 · Status: accepted (the owner, 2026-12-27). Amends ADR-208 and ADR-337
+- Context: the agent read a service through D-Bus with `Properties.GetAll`, which returns everything a unit has, its
+  `Environment` too: the values its unit file sets. They passed through the agent's memory and were dropped; none was kept,
+  logged or sent. That is so for services since 0.9.0 and for the services timers start since 0.10.0. SPEC says the agent
+  must never read environment values. In 1.28 it also began to use the paths in `EnvironmentFiles`.
+- Decision:
+  - **Each property by its name** (`Properties.Get`), from a fixed list in the code. `GetAll` is not used, and neither
+    `Environment` nor `EnvironmentFiles` is asked for. The calls of one unit go out together. What a unit asks for before it
+    runs (user, folder, commands) is read only of a unit that failed.
+  - **A missing environment file is told by systemd's own line.** The agent no longer knows the file's name, so
+    config_missing reads "Failed to load environment files: No such file or directory" in the unit's journal (ADR-338) and
+    says that a file is missing, not which. It needs log reading to be on. The path an older agent sends is still used.
+  - **A test per source** looks for a planted value in every byte the agent is given: systemd, `/proc`, Docker and
+    Kubernetes. Another fails on any source line that opens `/proc/<pid>/environ`, follows the kernel's pointers to it,
+    or calls `GetAll`.
+- Known and open, for the owner to decide; nothing was changed there:
+  - **Docker** (since 0.1.0): the inspect answer carries `Config.Env`, and the API can't leave it out.
+  - **Kubernetes** (since 0.1.0): the API server sends whole objects, so values written out in a pod's or a workload's spec
+    (`env: value:`), and in kubectl's last-applied annotation, arrive with them. They are dropped before the cache. A value
+    that comes from a Secret or ConfigMap is only a reference there; the agent has no right to read either and never asks.
+  - **Files that may hold such lines** and are read for something else: crontabs (since 0.10.0), supervisord's configuration
+    (since 0.9.0), PHP-FPM's (since 1.7.0). The line is skipped, after it was read.
+  - The Docker and Kubernetes tests don't pass: they report "known, open" as skipped, and fail with
+    `WATCHLOG_TEST_ENV_STRICT=1`. They also check, always, that nothing is kept.
+- Alternatives: `GetAll` with the environment dropped as it is decoded (rejected: the values still arrive); reading the unit
+  file for its `EnvironmentFile=` lines (rejected: `Environment=` lines stand beside them); a list of properties to leave out
+  (rejected: D-Bus has no such call).
+- Consequences: measured on Ubuntu 24.04 (systemd 255) with 100 services that each set a password: the value is in 1.30.1's
+  memory and not in 1.30.2's. The agent used 0.54 % of a core (0.80 % before), systemd and the bus together 0.69 % (0.66 %).
+  Agents have to be updated to stop receiving the values: the server can't do it for them.
+
+## ADR-341: "Unusual for this hour" opens only while its value is unusual, and is open since its own start
+
+- Date: 2026-12-27 · Status: accepted (the owner asked for the fix, 2026-12-27). Amends ADR-268
+- Context: an alert on a RabbitMQ queue read as open since 22 December with a normal number. It wasn't stuck. The queue
+  filled and drained every 30 minutes, and its alert opened and closed with it, for some minutes each time:
+  - A period (ADR-196) ends only after 10 minutes back in range. The 25-minute hold of ADR-268 counted those too, so a value
+    that was out of range for 20 minutes opened its alert at minute 25, when it had been normal for 5.
+  - An alert back within 24 hours is the same alert (ADR-268), and it kept the start of its first time.
+
+  In the same organization, 158 of 159 "connections" alerts of one MySQL lasted under 5 minutes, each opened with a normal
+  number, and the alerts that had reopened read as open for up to 11 days.
+
+- Decision:
+  - **It opens, or opens again, only while the value is outside the range the alert quotes.** The hold is as before. An alert
+    already open stays until its period ends, so a value that crosses the line back and forth is still one alert.
+  - **A reopened alert is open since the start of this time.** Its first start is kept (`firstStartedAt` in the API) and is
+    the first line of the alert page's timeline. Messages are as ADR-268 has them: none for a reopening or its end.
+  - An alert that reopened before the upgrade and is still open gets its right start at the next evaluation.
+- Every "Unusual for this hour" alert could do both, on every metric, for clusters and server fleets. No other rule can: only
+  this one reopens its alerts, and only its condition outlasts its value. "Outside its usual range" on a watched metric
+  (ADR-238) judges the value itself.
+- Alternatives: a new alert for each time (rejected: a queue like this one would list 48 a day); closing an open alert as soon
+  as its value is back (rejected: it would open and close with every swing); counting only minutes out of range towards the
+  hold (rejected for a patch: the period would have to keep them; the check at the opening gives the same answer for a value
+  that came back).
+- Consequences: fewer alerts. A period that goes on into another hour is still judged by the hour it began in: one whose
+  value is normal for that hour and unusual for the new one doesn't open an alert, though the page lists it.
+
+## ADR-342: CI's tests run against our own copies of their images
+
+- Date: 2026-12-27 · Status: accepted (the owner, 2026-12-27). Amends ADR-300, ADR-301, ADR-308 and ADR-309
+- Context: service containers still came from ECR Public by tag (ADR-300). In 1.30.1's release two jobs failed before any
+  test, because ECR refused GitHub's shared runners ("toomanyrequests: Data limit exceeded"), and had to be run again. The
+  retries and second source of ADR-308 don't reach service containers: the runner pulls those itself.
+- Decision:
+  - **One public package, `ghcr.io/watchlog-light/ci-images`,** holds a copy of each image the tests run against, with the
+    same digest and every platform: PostgreSQL 13, 16 and 17, Redis 6.2 and 7.2, Valkey 8.0, VictoriaMetrics and busybox.
+    Mailpit is on GHCR already. Pull requests from forks read it too, without a login.
+  - **The list stays in one place,** `.github/pinned-images.txt`, below a marker. A first job reads it and hands the
+    references to the others, since a service container can name only an expression or a fixed text, and a workflow's token
+    may not change a workflow file. A test compares the list with `ci.yml`.
+  - **Refreshed each week, by the workflow that moves the pins** (ADR-309, Mondays 04:23 UTC): it looks up the tags, copies
+    the digests our package lacks, then opens the pull request that moves them. So CI finds them when the pull request runs.
+    Nothing changes until the owner merges it. Valkey and VictoriaMetrics move by hand, with the version.
+  - A copy is never overwritten: each has a tag with its digest, so an older branch still finds its own.
+  - Images pulled by a step (PostgreSQL 17, Redis, busybox) come from the copy first, then from the sources of ADR-308.
+  - The bases of the images we ship keep ADR-308's sources, and the images users pull are unchanged.
+- Security: the weekly workflow gets `packages: write`; it runs only on its schedule and by hand. CI's own token can't push.
+  Because everything is named by digest, a changed copy can't be pulled in place of the original.
+- Consequences: a job of a few seconds before the others. The tests' images need ECR Public only once per new digest, with
+  retries, on a Monday.

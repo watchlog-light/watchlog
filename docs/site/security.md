@@ -69,7 +69,7 @@ The unit adds `NoNewPrivileges`, a read-only system (`ProtectSystem=strict`), pr
 pid and log files in each account's home (only the home field of `/etc/passwd`).
 Command lines, arguments, process ids and user names never leave the server; a process group
 is sent as its derived name, redacted. Of a service that can't start, the one path in its unit
-file that is missing on the server is sent (its command, folder, environment file or mount), so
+file that is missing on the server is sent (its command, folder or mount), so
 the cause can name it; the file is looked for, never opened. The token is in `/etc/watchlog/agent.env`, mode 0640,
 root and the `watchlog` group. The integrations collector runs with no capability.
 
