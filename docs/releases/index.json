@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.29.0",
+      "date": "2026-12-27",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "What a program said before it stopped",
+      "summary": "When a program crashes, WatchLog reads its last lines and names the reason it wrote there. When no cause is proven, it shows where to look; log lines are still never stored.",
+      "highlights": [
+        "**Eleven more causes,** from a port in use to a refused login",
+        "**The last error it wrote,** read live on the card and the alert's page",
+        "**Three places to look** when no cause is proven"
+      ]
+    },
+    {
       "version": "1.28.0",
       "date": "2026-12-27",
       "kind": "feature",
