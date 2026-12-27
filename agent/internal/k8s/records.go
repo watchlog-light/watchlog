@@ -177,9 +177,13 @@ func podRecord(p *corev1.Pod, owners Owners) Record {
 		spec["labels"] = p.Labels
 	}
 	ready := false
+	var notReadySince *time.Time
 	for _, c := range p.Status.Conditions {
 		if c.Type == corev1.PodReady {
 			ready = c.Status == corev1.ConditionTrue
+			if !ready {
+				notReadySince = ts(&c.LastTransitionTime)
+			}
 		}
 	}
 	status := map[string]any{
@@ -196,6 +200,10 @@ func podRecord(p *corev1.Pod, owners Owners) Record {
 	}
 	if t := ts(p.Status.StartTime); t != nil {
 		status["started_at"] = t
+	}
+	// A pod that ended is not ready either: only one that runs is waited for.
+	if notReadySince != nil && p.Status.Phase == corev1.PodRunning {
+		status["not_ready_since"] = notReadySince
 	}
 	if t := ts(p.DeletionTimestamp); t != nil {
 		status["deleting_since"] = t

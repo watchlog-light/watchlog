@@ -35,6 +35,7 @@ export const FAILING: Record<string, string> = {
   'docker.container.restarting': 'Restarting',
   'docker.container.unhealthy': 'Unhealthy',
   'docker.container.exited': 'Exited',
+  'docker.container.not_started': 'NotStarted',
 };
 
 /** Exited containers count for this long after they stopped. */
@@ -65,6 +66,8 @@ export function dockerProblem(
   now: number,
   memoryLimit?: string | null,
   withHost?: StoppedWithHost | null,
+  /** When it was made (its spec's `created_at`, unix seconds): one never started has no other time. */
+  spec?: unknown,
 ): DockerProblem | null {
   const restarts = st.restart_count ?? 0;
   const finished = Date.parse(st.finished_at ?? '');
@@ -116,6 +119,16 @@ export function dockerProblem(
       since: st.health_since ?? null,
     };
   }
+  // Made, and the daemon couldn't start it (ADR-337): it never ran, so nothing exited. One made
+  // on purpose without starting it has no error.
+  const createdAt = Number((spec as { created_at?: number } | null)?.created_at) * 1000;
+  if (st.state === 'created' && st.error && now - createdAt < EXITED_RECENT_MS)
+    return {
+      ruleKey: 'docker.container.not_started',
+      severity: 'warning',
+      details: { error: st.error },
+      since: new Date(createdAt).toISOString(),
+    };
   if (
     (st.state === 'exited' || st.state === 'dead') &&
     (st.exit_code ?? 0) !== 0 &&
@@ -153,6 +166,7 @@ export function dockerProblems(
       now,
       memoryLimit(c.node, c.name),
       withHost.get(`${c.node}\u0000${c.name}`),
+      c.spec_summary,
     );
     if (!p) continue;
     if (

@@ -177,6 +177,9 @@ const KIND_RULE: Record<AttentionItem['kind'], string> = {
   OOMKilled: 'k8s.container.oomkilled',
   ImagePull: 'k8s.pod.imagepull',
   PendingPod: 'k8s.pod.pending',
+  // Problems no alert covers, so rules of the Problems page alone (ADR-337).
+  NotReady: 'k8s.pod.not_ready',
+  CreateRefused: 'k8s.workload.refused',
   NodeNotReady: 'k8s.node.notready',
   PVCFull: 'k8s.pvc.usage',
 };
@@ -185,6 +188,8 @@ const KIND_RULE: Record<AttentionItem['kind'], string> = {
 function covers(a: FiringAlert, item: AttentionItem, workload: string | undefined): boolean {
   const l = a.labels;
   if (item.objectKind === 'Node') return l.node === item.name && !l.pod && !l.workload;
+  if (item.objectKind === 'Workload')
+    return l.namespace === item.namespace && l.workload === item.name;
   if (item.objectKind === 'PersistentVolumeClaim')
     return l.pvc === item.name && (l.namespace ?? null) === item.namespace;
   return (
@@ -279,7 +284,8 @@ export function buildProblems(input: {
       item.objectKind === 'Pod' ? podWorkload.get(`${item.namespace}/${item.name}`) : undefined;
     if (alerts.some((a) => covers(a, item, workload))) continue;
     const name = workload ?? item.name;
-    const key = `${item.objectKind}:${item.namespace ?? ''}/${name}`;
+    // A workload whose pods are refused is one row with its own pods' trouble.
+    const key = `${item.objectKind === 'Workload' ? 'Pod' : item.objectKind}:${item.namespace ?? ''}/${name}`;
     if (seen.has(key)) continue;
     seen.add(key);
     // A crash loop whose last exit was an OOM kill is named for the OOM, as alerts are.
@@ -294,14 +300,14 @@ export function buildProblems(input: {
           : {
               namespace: item.namespace ?? '',
               workload: name,
-              pod: item.name,
+              ...(item.objectKind === 'Pod' ? { pod: item.name } : {}),
               ...(item.workloadKind ? { workload_kind: item.workloadKind } : {}),
             };
     const text = alertText({
       ruleKey,
       ruleName: item.kind,
       labels,
-      details: { summary: item.detail },
+      details: { summary: item.detail, ...item.facts, since: item.since },
       cluster: { name: clusterName },
       now,
     });
@@ -314,7 +320,12 @@ export function buildProblems(input: {
       why: [item.namespace, item.detail].filter(Boolean).join(' · ') || null,
       since: item.since,
       alertId: null,
-      object: { kind: item.objectKind, namespace: item.namespace, name: item.name },
+      object: {
+        kind:
+          item.objectKind === 'Workload' ? (item.workloadKind ?? 'Deployment') : item.objectKind,
+        namespace: item.namespace,
+        name: item.name,
+      },
       related: 0,
       ruleKey,
       labels,

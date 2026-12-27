@@ -17,11 +17,15 @@ const byClass: Record<ProblemClass, string[]> = {
     'k8s.pod.crashloop',
     'k8s.container.oomkilled',
     'k8s.pod.pending',
+    // The Problems page's own, with no alert (ADR-337)
+    'k8s.pod.not_ready',
+    'k8s.workload.refused',
     'k8s.pod.imagepull',
     'k8s.deployment.unavailable',
     'k8s.node.notready',
     // Containers on servers
     'docker.container.exited',
+    'docker.container.not_started',
     'docker.container.oom',
     'docker.container.restarting',
     'docker.container.restarts',

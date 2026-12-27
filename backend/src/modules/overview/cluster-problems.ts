@@ -4,7 +4,12 @@
 // the two always list the same problems with the same text.
 import type { HostBoot } from '../docker/host-restart.js';
 import { stoppedWithHost } from '../docker/host-restart.js';
-import { needsAttention, type ObjectRow, type PodSpec } from '../kubernetes/views.js';
+import {
+  needsAttention,
+  type AttentionItem,
+  type ObjectRow,
+  type PodSpec,
+} from '../kubernetes/views.js';
 import { dockerProblems } from './docker-problems.js';
 import type { FindingInput, Muting } from './findings.js';
 import { buildProblems, type FiringAlert, type Problems, type RawProblem } from './problems.js';
@@ -31,6 +36,8 @@ export function kubernetesProblems(input: {
   nodes: ObjectRow[];
   pods: ObjectRow[];
   pvc: PvcUsage[];
+  /** Workloads whose pods the cluster refuses to make (refused.ts). */
+  refused?: AttentionItem[];
   clusterName: string;
   now: number;
   podWorkload?: Map<string, string>;
@@ -50,7 +57,7 @@ export function kubernetesProblems(input: {
   ).items;
   return buildProblems({
     alerts: input.alerts,
-    attention,
+    attention: [...attention, ...(input.refused ?? [])],
     podWorkload: input.podWorkload ?? podWorkloads(input.pods),
     clusterName: input.clusterName,
     now: input.now,

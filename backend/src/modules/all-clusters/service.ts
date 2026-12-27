@@ -13,6 +13,7 @@ import { CLUSTER_STALE_MS, clustersForOrg } from '../clusters/service.js';
 import { buildProblems, type Problem } from '../overview/problems.js';
 import { kubernetesProblems, serverProblems, type PvcUsage } from '../overview/cluster-problems.js';
 import { loadFindings, loadMuting, type ApplicationFinding } from '../overview/findings.js';
+import { refusedWorkloads } from '../overview/refused.js';
 import { BOOT_RECENT_S, hostBoots, type HostBoot } from '../docker/host-restart.js';
 import { scaledToZero, type ObjectRow } from '../kubernetes/views.js';
 import { containerAtRest } from '../servers/workloads.js';
@@ -581,11 +582,12 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
   // Problems (1.22.0, ADR-317): each cluster's alert items as its own Problems list builds them,
   // one problem each. Its findings with no alert are no row here, but they count (`findings`).
   // The certificates, jobs and applications each list holds (ADR-334), for every cluster at once.
-  const [found, muting] = await Promise.all([
+  const [found, muting, refused] = await Promise.all([
     Promise.resolve(input.applications?.() ?? []).then((apps) =>
       loadFindings(db, ids, nowMs, apps),
     ),
     loadMuting(db, orgId, nowMs),
+    refusedWorkloads(db, kubeIds, nowMs),
   ]);
   const units: Unit[] = [];
   const findings = new Map<string, { critical: number; warning: number }>();
@@ -615,6 +617,7 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             nodes: objs.filter((o) => o.kind === 'Node'),
             pods: objs.filter((o) => o.kind === 'Pod'),
             pvc: pvcOf.get(c.id) ?? [],
+            refused: refused.get(c.id),
             clusterName: c.name,
             now: nowMs,
             clusterId: c.id,

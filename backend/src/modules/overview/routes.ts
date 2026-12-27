@@ -982,6 +982,7 @@ export const overviewRoutes: FastifyPluginAsyncTypebox<{
         nowMs,
         undefined,
         withHost.get(`${c.node}\u0000${c.name}`),
+        c.spec_summary,
       );
       return p ? (FAILING[p.ruleKey] ?? null) : null;
     };

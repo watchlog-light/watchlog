@@ -58,6 +58,8 @@ export interface PodStatus {
   pod_ip?: string;
   started_at?: string;
   deleting_since?: string;
+  /** Since when its Ready condition is False (agent 1.28+). */
+  not_ready_since?: string;
 }
 export interface NodeCondition {
   type: string;
@@ -572,9 +574,17 @@ export type Severity = 'critical' | 'warning';
 
 export interface AttentionItem {
   severity: Severity;
-  kind: 'CrashLoopBackOff' | 'NodeNotReady' | 'OOMKilled' | 'PendingPod' | 'PVCFull' | 'ImagePull';
+  kind:
+    | 'CrashLoopBackOff'
+    | 'NodeNotReady'
+    | 'OOMKilled'
+    | 'PendingPod'
+    | 'NotReady'
+    | 'CreateRefused'
+    | 'PVCFull'
+    | 'ImagePull';
   /** Object the item is about: Pod/<ns>/<name>, Node/<name>, PersistentVolumeClaim/<ns>/<name>. */
-  objectKind: 'Pod' | 'Node' | 'PersistentVolumeClaim';
+  objectKind: 'Pod' | 'Node' | 'PersistentVolumeClaim' | 'Workload';
   namespace: string | null;
   name: string;
   detail: string;
@@ -588,6 +598,8 @@ export interface AttentionItem {
 /** An OOM kill counts as current for this long after the container finished. */
 export const OOM_RECENT_MS = 60 * 60 * 1000;
 export const PENDING_AFTER_MS = 5 * 60 * 1000;
+/** A pod that runs and isn't ready counts after this long: it may only be starting. */
+export const NOT_READY_AFTER_MS = 10 * 60 * 1000;
 /** A container that keeps failing counts as crash-looping for this long after a failure. */
 export const CRASH_RECENT_MS = 10 * 60 * 1000;
 const CRASH_RESTARTS = 3;
@@ -648,13 +660,15 @@ const SEVERITY_ORDER: Record<AttentionItem['kind'], number> = {
   OOMKilled: 2,
   ImagePull: 3,
   PendingPod: 4,
-  PVCFull: 5,
+  CreateRefused: 5,
+  NotReady: 6,
+  PVCFull: 7,
 };
 
 /**
  * "Needs attention" (SPEC §4.1): NotReady nodes, CrashLoopBackOff pods, OOMKilled
  * containers (now or within the last hour), image pull failures, pods pending for
- * more than 5 minutes, PVCs above 85 %. Ordered by severity, at most 10.
+ * more than 5 minutes, pods that run but aren't ready for 10, PVCs above 85 %. Ordered by severity, at most 10.
  */
 export function needsAttention(
   nodes: ObjectRow[],
@@ -767,7 +781,23 @@ export function needsAttention(
         since: spec.created_at ?? null,
         facts: { reason: st.reason ?? null, message: st.message ?? null },
       });
+      continue;
     }
+    // Runs, and gets no traffic (ADR-337): no alert says so while an older pod still serves.
+    const notReady = Date.parse(st.not_ready_since ?? '');
+    if (
+      st.phase === 'Running' &&
+      st.ready === false &&
+      spec.workload?.kind !== 'Job' &&
+      now - notReady > NOT_READY_AFTER_MS
+    )
+      items.push({
+        ...base,
+        severity: 'warning',
+        kind: 'NotReady',
+        detail: 'Runs, but is not ready',
+        since: st.not_ready_since ?? null,
+      });
   }
   for (const v of pvcUtilization) {
     if (v.ratio <= PVC_FULL_RATIO) continue;

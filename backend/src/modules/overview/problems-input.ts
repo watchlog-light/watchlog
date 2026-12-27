@@ -25,6 +25,7 @@ import {
   type Muting,
 } from './findings.js';
 import { kubernetesProblems, podWorkloads, serverProblems } from './cluster-problems.js';
+import { refusedWorkloads } from './refused.js';
 import { uptimeProblems } from '../uptime/problems.js';
 import { firingAlerts, type Problem, type Problems } from './problems.js';
 
@@ -120,7 +121,7 @@ export async function kubernetesProblemInput(
   applications?: ApplicationsOf,
 ) {
   const scope: QueryScope = namespaces ? { namespaces } : {};
-  const [alerts, nodes, pods, pvc, uptime, extras] = await Promise.all([
+  const [alerts, nodes, pods, pvc, uptime, extras, refused] = await Promise.all([
     firingAlerts(db, cluster.id),
     kubernetesObjects(db, cluster.id, ['Node']),
     kubernetesObjects(db, cluster.id, ['Pod'], namespaces),
@@ -128,6 +129,7 @@ export async function kubernetesProblemInput(
     // A namespace-scoped reader sees the cluster's own problems only.
     cluster.orgId && !namespaces ? uptimeProblems(db, cluster.orgId, cluster, nowMs) : [],
     extrasOf(db, cluster, nowMs, applications),
+    refusedWorkloads(db, [cluster.id], nowMs, namespaces),
   ]);
   const podWorkload = podWorkloads(pods);
   const problems = kubernetesProblems({
@@ -145,6 +147,7 @@ export async function kubernetesProblemInput(
             },
           ],
     ),
+    refused: refused.get(cluster.id),
     clusterName: cluster.name,
     now: nowMs,
     podWorkload,

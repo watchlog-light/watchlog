@@ -296,7 +296,7 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
           .execute(),
         db
           .selectFrom('objects')
-          .select(['node', 'name', 'namespace', 'status_summary'])
+          .select(['node', 'name', 'namespace', 'spec_summary', 'status_summary'])
           .where('cluster_id', '=', cluster.id)
           .where('kind', '=', 'DockerContainer')
           .where('deleted_at', 'is', null)
@@ -445,6 +445,7 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
                           now,
                           null,
                           withHost.get(`${name}\u0000${c.name}`),
+                          c.spec_summary,
                         ))
                     );
                   })
@@ -452,7 +453,13 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
                     const k = `${name}\u0000${c.name}`;
                     const used = cCpuBy.get(k) ?? null;
                     const lim = cLimitBy.get(k) ?? null;
-                    const p = dockerProblem(c.status_summary as never, now, null, withHost.get(k));
+                    const p = dockerProblem(
+                      c.status_summary as never,
+                      now,
+                      null,
+                      withHost.get(k),
+                      c.spec_summary,
+                    );
                     return {
                       namespace: c.namespace,
                       name: c.name,
@@ -607,7 +614,7 @@ export const dockerRoutes: FastifyPluginAsyncTypebox<{
         const key = `${r.node}\u0000${r.name}`;
         const stoppedWith = withHost.get(key);
         const p = live.has(r.node)
-          ? dockerProblem(st as never, now, memText(limitBy.get(key)), stoppedWith)
+          ? dockerProblem(st as never, now, memText(limitBy.get(key)), stoppedWith, spec)
           : null;
         const alert = alerts.find(
           (a) =>

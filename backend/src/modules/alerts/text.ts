@@ -108,6 +108,13 @@ export function alertText(a: AlertTextInput): AlertText {
         title: `${wl} is stuck in Pending`,
         why: [str(d.reason), str(d.message)].filter(Boolean).join(': ') || 'not scheduled yet',
       };
+    case 'k8s.pod.not_ready':
+      return {
+        title: `${wl} runs, but is not ready`,
+        why: d.since ? `not ready since ${ago(d.since, a.now)}` : 'its readiness check fails',
+      };
+    case 'k8s.workload.refused':
+      return { title: `${wl} can't get new pods`, why: str(d.message) ?? 'its pods are refused' };
     case 'k8s.pod.imagepull':
       return { title: `${wl} cannot pull its image`, why: join(str(d.image), str(d.reason)) };
     case 'k8s.node.notready':
@@ -158,6 +165,8 @@ export function alertText(a: AlertTextInput): AlertText {
         title: `${l.container} exited with code ${num(d.exitCode) ?? '?'}`,
         why: join(d.finishedAt ? `stopped ${ago(d.finishedAt, a.now)}` : null, str(d.error)),
       };
+    case 'docker.container.not_started':
+      return { title: `${l.container} couldn't be started`, why: str(d.error) ?? 'it never ran' };
     case 'docker.container.restarts':
       return {
         title: `${l.container} keeps restarting`,
