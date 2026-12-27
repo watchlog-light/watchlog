@@ -1778,27 +1778,27 @@
     "userMissing": {
       "title": "{name} should run as a user that doesn't exist",
       "short": "{name}'s user doesn't exist",
-      "line": "There is no user called {user} there.",
+      "line": "The user it should run as isn't there.",
       "from": "doesn't exist",
       "to": "can't start",
-      "fromName": "The user {user}",
+      "fromName": "Its user",
       "past": {
         "title": "{name} should have run as a user that didn't exist",
         "short": "{name}'s user didn't exist",
-        "line": "There was no user called {user} there."
+        "line": "The user it should run as wasn't there."
       }
     },
     "groupMissing": {
       "title": "{name} should run as a group that doesn't exist",
       "short": "{name}'s group doesn't exist",
-      "line": "There is no group called {group} there.",
+      "line": "The group it should run as isn't there.",
       "from": "doesn't exist",
       "to": "can't start",
-      "fromName": "The group {group}",
+      "fromName": "Its group",
       "past": {
         "title": "{name} should have run as a group that didn't exist",
         "short": "{name}'s group didn't exist",
-        "line": "There was no group called {group} there."
+        "line": "The group it should run as wasn't there."
       }
     },
     "folderMissing": {
