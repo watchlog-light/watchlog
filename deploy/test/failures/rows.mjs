@@ -13,6 +13,8 @@
 //   warm     what runs well for a quarter of an hour before `break`: traffic, lookups, a network.
 //            `lab.mjs warm` starts all of them, `lab.mjs run load` breaks them later
 
+import { CLEAN, PREPARE } from './log-cases.mjs';
+
 const NS = 'failure-lab';
 const json = (...objects) =>
   `kubectl apply -f - <<'JSON' >/dev/null\n${JSON.stringify({ apiVersion: 'v1', kind: 'List', items: objects })}\nJSON`;
@@ -360,7 +362,159 @@ const loss = (pid) => `sudo nsenter -t ${pid} -n tc qdisc add dev eth0 root nete
 const SEND = (to) => loop(`dd if=/dev/zero bs=64k count=60 2>/dev/null | nc -w 20 ${to} 9000`);
 const SINK = ['sh', '-c', 'while true; do nc -l -p 9000 > /dev/null; done'];
 
+// ---- what a program's last lines say (ADR-338): one small program per cause, the same one in a
+// pod, in a container, as a systemd service and as a program of supervisord ----
+
+/** The database and the TLS server of log-cases.mjs, reachable by name from all four, and a
+ * service that already listens on the port the `port` rows want. */
+const PORT = 18090;
+export const LAST_SETUP = `
+# A restart of the machine stops them, and empties /tmp.
+docker start wl-log-db wl-log-mysql wl-log-redis wl-log-tls >/dev/null 2>&1 || true
+[ "$(docker inspect -f '{{.State.Running}}' wl-log-tls 2>/dev/null)" = true ] || { docker rm -f wl-log-tls >/dev/null 2>&1; sudo rm -rf /tmp/wl-tls; }
+( ${PREPARE} )
+for x in db tls; do docker network connect kind wl-log-$x 2>/dev/null || true; done
+addr() { docker inspect -f "{{(index .NetworkSettings.Networks \\"$2\\").IPAddress}}" wl-log-$1; }
+sudo sed -i '/ wl-log-/d' /etc/hosts
+printf '%s wl-log-db\\n%s wl-log-tls\\n' $(addr db wl-logs) $(addr tls wl-logs) | sudo tee -a /etc/hosts >/dev/null
+for x in db:5432 tls:8444; do n=\${x%:*}; p=\${x#*:}
+kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Service
+metadata: { name: wl-log-$n, namespace: ${NS} }
+spec: { ports: [{ port: $p }] }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata: { name: wl-log-$n, namespace: ${NS}, labels: { kubernetes.io/service-name: wl-log-$n } }
+addressType: IPv4
+endpoints: [{ addresses: [$(addr $n kind)] }]
+ports: [{ port: $p }]
+YAML
+done
+for i in wl-logs-python wl-logs-node; do
+  docker exec demo-worker crictl images | grep -q "$i " || kind load docker-image --name demo $i:latest >/dev/null 2>&1
+done
+sudo systemctl reset-failed flab-holder.service 2>/dev/null
+systemctl is-active -q flab-holder.service || sudo systemd-run --quiet --unit flab-holder.service python3 -m http.server ${PORT} --directory /opt/failure-lab
+command -v supervisorctl node >/dev/null && python3 -c 'import psycopg2, requests, yaml' || echo 'the last-lines rows need: apt install supervisor nodejs python3-psycopg2 python3-requests python3-yaml' >&2
+`;
+export const LAST_TEARDOWN = `
+sudo systemctl stop flab-holder.service 2>/dev/null
+sudo sed -i '/ wl-log-/d' /etc/hosts
+${CLEAN}`;
+
+const PG = `try:
+    import psycopg
+except ImportError:
+    import psycopg2 as psycopg
+`;
+/** Each a program that runs three seconds, then fails in its runtime's own words. */
+const LAST = {
+  port: [
+    'port_in_use',
+    `import asyncio\nasyncio.run(asyncio.start_server(print, '0.0.0.0', ${PORT}))`,
+  ],
+  permission: [
+    'permission_denied',
+    `import os\nos.setgid(65534); os.setuid(65534)\nopen('/var/lib/flab.db', 'w')`,
+  ],
+  auth: ['auth_failed', `${PG}psycopg.connect('postgresql://app:wrong@wl-log-db/shop')`],
+  schema: [
+    'schema_missing',
+    `${PG}psycopg.connect('postgresql://app:right@wl-log-db/shop').cursor().execute('select * from orders')`,
+  ],
+  file: ['file_missing', `open('/etc/flab/config.yaml')`],
+  env: ['env_missing', `import os\nurl = os.environ['DATABASE_URL']`],
+  settings: [
+    'config_invalid',
+    `import yaml\nopen('/tmp/flab-app.yaml', 'w').write('a: 1\\n b: 2\\n')\nyaml.safe_load(open('/tmp/flab-app.yaml'))`,
+  ],
+  tls: ['tls_error', `import requests\nrequests.get('https://wl-log-tls:8444/')`],
+  files: [
+    'fd_exhausted',
+    `import resource\nresource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))\nk = []\nwhile True: k.append(open('/etc/hostname'))`,
+  ],
+  heap: ['heap_exhausted', null],
+  timeout: [
+    'connect_timeout',
+    `import requests\nrequests.get('http://10.255.255.1:8080/', timeout=2)`,
+  ],
+  // Near misses: words of a request, an error it got over, an error before somebody killed it.
+  quoted: [
+    null,
+    `import sys\nprint('INFO GET /search?q=address already in use :8080 200', flush=True)\nsys.exit(3)`,
+    ['port_in_use'],
+  ],
+  recovered: [
+    null,
+    `import sys, time\ntry:\n    open('/var/cache/flab/prices.json')\nexcept OSError as e:\n    print('ERROR', e, flush=True)\ntime.sleep(12)\nprint('ERROR checkout: the cart is empty', flush=True)\nsys.exit(3)`,
+    ['file_missing'],
+  ],
+  stopped: [
+    null,
+    `import os\ntry:\n    open('/var/cache/flab/prices.json')\nexcept OSError as e:\n    print('ERROR', e, flush=True)\nos.kill(os.getpid(), 9)`,
+    ['file_missing'],
+  ],
+};
+const HEAP = 'const a=[];setTimeout(()=>{for(;;)a.push(new Array(1e4).fill({}))},3000)';
+const quote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+function lastRows(id, [rule, code, not]) {
+  const expect = rule ? named(rule) : never(...not);
+  const text = `import time\ntime.sleep(3)\n${code}\n`;
+  const node = code === null;
+  const argv = node
+    ? ['node', '--max-old-space-size=32', '-e', HEAP]
+    : id === 'stopped'
+      ? // Under a shell: the first process of a container can't be killed from inside.
+        ['sh', '-c', `python -c ${quote(text)}; exit $?`]
+      : ['python', '-c', text];
+  const image = node ? 'wl-logs-node' : 'wl-logs-python';
+  const file = `/opt/failure-lab/last-${id}.${node ? 'js' : 'py'}`;
+  const write = `echo ${Buffer.from(node ? HEAP : text).toString('base64')} | base64 -d | sudo tee ${file} >/dev/null`;
+  const host = node ? `--max-old-space-size=32 ${file}` : file;
+  const bin = node ? 'node' : 'python3';
+  const sidecar = {
+    name: 'other',
+    image: 'busybox:1.37',
+    command: ['httpd', '-f', '-p', String(PORT), '-h', '/tmp'],
+  };
+  const pod = deployment(`last-${id}`, { image: `${image}:latest`, command: argv });
+  // The other container of the pod has the port first.
+  if (id === 'port') pod.spec.template.spec.containers.unshift(sidecar);
+  const net = id === 'port' ? '--network host' : '--network wl-logs';
+  return [
+    { ...kube(`last-${id}`, expect, {}), break: json(pod) },
+    unit(`last-${id}`, expect, service(`ExecStart=/usr/bin/${bin} ${host}`), { before: write }),
+    container(
+      `last-${id}`,
+      expect,
+      `--restart always ${net} --entrypoint ${argv[0]} ${image} ${argv.slice(1).map(quote).join(' ')}`,
+    ),
+    {
+      id: `last-${id}`,
+      on: 'process',
+      break: `${write}
+sudo cp "$(readlink -f "$(command -v ${bin})")" /opt/failure-lab/flab-last-${id}
+sudo tee /etc/supervisor/conf.d/flab-last-${id}.conf >/dev/null <<'CONF'
+[program:flab-last-${id}]
+command=/opt/failure-lab/flab-last-${id} ${host}
+autorestart=true
+startsecs=1
+startretries=1000
+CONF
+sudo supervisorctl update flab-last-${id} >/dev/null`,
+      mend: `sudo rm -f /etc/supervisor/conf.d/flab-last-${id}.conf; sudo supervisorctl update flab-last-${id} >/dev/null 2>&1; true`,
+      subject: `process:{host}/flab-last-${id}`,
+      ...expect,
+    },
+  ].map((r) => ({ ...r, group: 'last' }));
+}
+
 export const ROWS = [
+  ...Object.entries(LAST).flatMap(([id, x]) => lastRows(id, x)),
+
   // ---- Kubernetes: what the kubelet, the scheduler and admission say ----
   kube('secret-missing', named('config_missing'), {
     env: [{ name: 'A', valueFrom: { secretKeyRef: { name: 'nosecret', key: 'a' } } }],

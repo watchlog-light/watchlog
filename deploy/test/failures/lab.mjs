@@ -9,6 +9,7 @@
 //   node deploy/test/failures/lab.mjs run [id or platform…] [--out=results.json] [--minutes=4]
 //   node deploy/test/failures/lab.mjs warm            starts what must run well first (traffic, DNS)
 //   node deploy/test/failures/lab.mjs run load        a quarter of an hour later: breaks those
+//   node deploy/test/failures/lab.mjs run last        what a program's last lines say (ADR-338)
 //   node deploy/test/failures/lab.mjs down            mends every row and removes what `run` set up
 //
 // Each result: broken at, seconds until the Problems page showed it and until its cause was
@@ -22,7 +23,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { headlineText } from '../../../packages/cause-words/index.js';
-import { ROWS, SETUP, TEARDOWN } from './rows.mjs';
+import { LAST_SETUP, LAST_TEARDOWN, ROWS, SETUP, TEARDOWN } from './rows.mjs';
 
 const url = process.env.WATCHLOG_URL ?? 'http://127.0.0.1:4080';
 const vm = process.env.VM ?? 'watchlog-demo';
@@ -32,9 +33,13 @@ const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const wanted = args.filter((a) => !a.startsWith('--'));
 const load = command === 'warm' || wanted.includes('load');
-const names = wanted.filter((w) => w !== 'load');
+const group = wanted.includes('last') ? 'last' : null;
+const names = wanted.filter((w) => w !== 'load' && w !== 'last');
 const rows = ROWS.filter(
-  (r) => !!r.warm === load && (!names.length || names.some((w) => w === r.on || w === r.id)),
+  (r) =>
+    !!r.warm === load &&
+    (!group || r.group === group) &&
+    (!names.length || names.some((w) => w === r.on || w === r.id)),
 );
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -100,6 +105,7 @@ async function run() {
   const at = await clusters();
   const host = await inVm('hostname');
   await inVm(SETUP);
+  if (rows.some((r) => r.group === 'last')) await inVm(LAST_SETUP);
   // A few at a time: ssh in the VM refuses more sessions than ten.
   const results = [];
   const next = rows.entries();
@@ -197,5 +203,6 @@ if (command === 'list')
     );
 else if (command === 'warm') await inVm([SETUP, ...rows.map((r) => r.warm)].join('\n'));
 else if (command === 'run') await run();
-else if (command === 'down') await inVm(`${ROWS.map((r) => r.mend).join('\n')}\n${TEARDOWN}`);
+else if (command === 'down')
+  await inVm(`${ROWS.map((r) => r.mend).join('\n')}\n${TEARDOWN}\n${LAST_TEARDOWN}`);
 else throw new Error(`unknown command ${command}: list, warm, run or down`);
