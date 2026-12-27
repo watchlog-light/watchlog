@@ -3498,7 +3498,8 @@
       "reporting": "When it sent data",
       "reachable": "When it could be reached",
       "node_ready": "When it was ready",
-      "pressure": "When it had room"
+      "pressure": "When it had room",
+      "writable": "When it could be written to"
     },
     "on": {
       "running": "running",
@@ -3508,7 +3509,8 @@
       "reporting": "sending",
       "reachable": "reached",
       "node_ready": "ready",
-      "pressure": "enough room"
+      "pressure": "enough room",
+      "writable": "writable"
     },
     "off": {
       "running": "stopped",
@@ -3518,7 +3520,8 @@
       "reporting": "silent",
       "reachable": "not reached",
       "node_ready": "not ready",
-      "pressure": "too little"
+      "pressure": "too little",
+      "writable": "read-only"
     },
     "noData": "no data",
     "now": "now",
@@ -3611,6 +3614,9 @@
     "host_memory_utilization": "Memory in use",
     "node_filesystem_utilization": "Disk in use",
     "host_filesystem_utilization": "Disk in use",
+    "node_filesystem_inodes": "Inodes in use",
+    "host_filesystem_inodes": "Inodes in use",
+    "host_conntrack_utilization": "Connection table in use",
     "pvc_utilization": "Volume in use",
     "workload_container_cpu_throttled_share": "Time it has to wait for CPU",
     "container_cpu_throttled_share": "Time it has to wait for CPU",
