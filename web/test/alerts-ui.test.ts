@@ -26,6 +26,7 @@ const ALERT: Alert = {
     id: '01a19300-0000-7000-8000-0000000000aa',
     key: 'k8s.pod.crashloop',
     name: 'Pod CrashLoopBackOff',
+    metric: null,
   },
   cluster: CLUSTER,
   labels: { namespace: 'wl-test', workload: 'web', workload_kind: 'Deployment', pod: 'web-1' },
@@ -223,7 +224,12 @@ describe('Alerts page', () => {
     const silent: Alert = {
       ...ALERT,
       id: '01a19300-0000-7000-8000-000000000003',
-      rule: { id: 'r-agent', key: 'agent.not_reporting', name: 'Agent not reporting' },
+      rule: {
+        id: 'r-agent',
+        key: 'agent.not_reporting',
+        name: 'Agent not reporting',
+        metric: null,
+      },
       labels: { agent: 'all' },
       title: 'prod stopped reporting',
       why: 'all 3 agents are silent · last data 18 min ago',
