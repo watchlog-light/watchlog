@@ -6,7 +6,7 @@
 // longer shows what broke (the pod restarted, the release rolled back). A firing alert whose
 // cause no longer shows now keeps the surer answer recorded earlier, with when it was recorded.
 import type { Database } from '../../db/index.js';
-import { closedSteps, type CausesAnswer } from './engine.js';
+import { closedSteps, runsOut, type CausesAnswer } from './engine.js';
 import type { ClusterRef } from './resolve.js';
 
 /** How sure an answer is: a kept answer is replaced only by one at least as sure. */
@@ -80,6 +80,7 @@ export function dbRecorded(db: Database): RecordedCauses {
           'a.cluster_id',
           'a.state',
           'r.name as ruleName',
+          'r.metric',
           'a.started_at',
           'a.fired_at',
           'a.resolved_at',
@@ -98,7 +99,8 @@ export function dbRecorded(db: Database): RecordedCauses {
         startedAt: iso(row.started_at)!,
         firedAt: iso(row.fired_at),
         resolvedAt: iso(row.resolved_at),
-        answer: sound((row.cause_seen as CausesAnswer | null) ?? null),
+        // Kept before 1.28: a certificate's expiry was given its server's other findings.
+        answer: runsOut(row.metric) ? null : sound((row.cause_seen as CausesAnswer | null) ?? null),
         at: iso(row.cause_seen_at),
       };
     },

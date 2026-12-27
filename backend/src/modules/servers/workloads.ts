@@ -300,6 +300,14 @@ export function assembleWorkloads(
   const gOom10 = index(s.groupOom10m, 'host', 'group');
   const gChanged = index(s.groupChanged ?? [], 'host', 'group');
   const gRecent = index(s.groupRecent ?? [], 'host', 'group');
+  // One script may run in several units (catalog@3101, catalog@3102): its processes in all of them.
+  const running = new Map<string, { instances: number; units: number }>();
+  for (const g of s.groupInstances) {
+    const k = key(g.labels.host ?? '', g.labels.group ?? '');
+    const r = running.get(k) ?? { instances: 0, units: 0 };
+    const n = val(g) ?? 0;
+    running.set(k, { instances: r.instances + n, units: r.units + (n > 0 ? 1 : 0) });
+  }
   const seen = new Set<string>();
   for (const g of s.groupInstances) {
     const host = g.labels.host;
@@ -308,7 +316,7 @@ export function assembleWorkloads(
     const k = key(host, group);
     if (seen.has(k)) continue;
     seen.add(k);
-    const instances = val(g) ?? 0;
+    const { instances, units } = running.get(k)!;
     // A transient group (a cron job, a script that ended) leaves the list 10 minutes after
     // its last process; its history stays, and the server's events keep it.
     const recent = s.groupRecent ? (gRecent.get(k) ?? 0) : instances;
@@ -317,8 +325,10 @@ export function assembleWorkloads(
     // A user's own systemd instance is their session: not a service to nest under.
     const unit = raw && !USER_MANAGER.test(raw) ? raw : null;
     const uk = unit ? key(host, unit) : null;
+    // Its memory and CPU are those of all its units, so one unit's limit says nothing about them.
+    const limits = units <= 1 ? uk : null;
     const memNow = gMem.get(k) ?? null;
-    const memMax = uk ? (memLimit.get(uk) ?? null) : null;
+    const memMax = limits ? (memLimit.get(limits) ?? null) : null;
     const crashes = gFailed10.get(k) ?? 0;
     const problem: WorkloadProblem | null =
       crashes >= CRASH_LOOP
@@ -340,7 +350,7 @@ export function assembleWorkloads(
       problem,
       cpuCores: gCpu.get(k) ?? null,
       memoryBytes: memNow,
-      // Its unit's MemoryMax and CPUQuota: the limits it lives under.
+      // Its unit's MemoryMax and CPUQuota: the limits it lives under, when it has one unit.
       memoryLimitBytes: memMax,
       instances,
       ports: ports.get(key(host, 'process', group)) ?? [],
@@ -353,7 +363,7 @@ export function assembleWorkloads(
         SYSTEM_GROUPS.test(group) ||
         (!!unit && (isSystemUnit(unit) || (exe.get(uk!)?.own ?? false))),
       runs: g.labels.exe || null,
-      cpuLimitCores: uk ? (cpuLimit.get(uk) ?? null) : null,
+      cpuLimitCores: limits ? (cpuLimit.get(limits) ?? null) : null,
       changedAt: gChanged.get(k) ?? null,
       expected: null,
       parent: null,

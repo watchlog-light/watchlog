@@ -136,6 +136,32 @@ describe('workload assembly', () => {
     expect(by[0]!.problem?.kind).toBe('gone');
   });
 
+  // The demo's catalog.js: three units of one script, 160 MB in all, were "168 % of the limit"
+  // of the first one's 96 MiB.
+  it('a script that runs in several units has no one unit limit; in one, that unit has it', () => {
+    const units = (n: number) =>
+      ['catalog@1.service', 'catalog@2.service', 'catalog@3.service'].slice(0, n);
+    const of = (n: number) =>
+      assembleWorkloads(
+        {
+          ...empty,
+          serviceState: units(n).map((unit) =>
+            s({ host: HOST, unit, state: 'active', sub: 'running' }, 1),
+          ),
+          serviceMemoryLimit: units(n).map((unit) => s({ host: HOST, unit }, 100e6)),
+          groupInstances: units(n).map((unit) =>
+            s({ host: HOST, unit, group: 'catalog.js', by: 'script', exe: 'node' }, 1),
+          ),
+          groupMemory: [s({ host: HOST, group: 'catalog.js' }, n * 55e6)],
+        },
+        [],
+      )
+        .get(HOST)!
+        .find((w) => w.id === 'process:catalog.js')!;
+    expect(of(3)).toMatchObject({ instances: 3, memoryLimitBytes: null, problem: null });
+    expect(of(1)).toMatchObject({ instances: 1, memoryLimitBytes: 100e6, problem: null });
+  });
+
   it('a service that just failed is failed, not what it was a minute ago', () => {
     const unit = { host: HOST, unit: 'mailer.service' };
     const by = assembleWorkloads(

@@ -68,12 +68,16 @@ export interface EngineOptions {
 }
 
 /**
- * The rules an alert may be explained by. A certificate runs out by itself: whatever else is
- * wrong with the server that has it (its 5xx, say) is no cause of that.
+ * Whether a metric only runs out by itself, as a certificate does: whatever else is wrong with
+ * the server that has it (its 5xx, say) is no cause of that.
  */
+export const runsOut = (metric: string | null | undefined) =>
+  !!metric?.endsWith('.certificate.expiry');
+
+/** The rules an alert may be explained by. */
 export function rulesFor(alert: Evidence['alert']): Rule[] {
   if (isEgressAlert({ alert })) return EGRESS_CAUSE_RULES;
-  if (alert?.rule.metric?.endsWith('.certificate.expiry')) return [];
+  if (runsOut(alert?.rule.metric)) return [];
   return RULES;
 }
 
