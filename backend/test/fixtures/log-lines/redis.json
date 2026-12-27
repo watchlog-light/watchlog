@@ -1,0 +1,190 @@
+{
+  "image": "public.ecr.aws/docker/library/redis:8-alpine",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 6379
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.337868964Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.334008363Z",
+          "text": "1:C 27 Dec 2026 09:41:48.333 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334036655Z",
+          "text": "1:C 27 Dec 2026 09:41:48.333 * Redis version=8.12.2, bits=64, commit=00000000, modified=1, pid=1, just started"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334038238Z",
+          "text": "1:C 27 Dec 2026 09:41:48.333 # Warning: no config file specified, using the default config. In order to specify a config file use redis-server /path/to/redis.conf"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334118448Z",
+          "text": "1:M 27 Dec 2026 09:41:48.334 * Increased maximum number of open files to 10032 (it was originally set to 1024)."
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334121573Z",
+          "text": "1:M 27 Dec 2026 09:41:48.334 * monotonic clock: ARM CNTVCT @ 24 ticks/us"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334641623Z",
+          "text": "1:M 27 Dec 2026 09:41:48.334 * Running mode=standalone, port=6379."
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334774708Z",
+          "text": "1:M 27 Dec 2026 09:41:48.334 # Warning: Could not create server TCP listening socket *:6379: bind: Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.334777500Z",
+          "text": "1:M 27 Dec 2026 09:41:48.334 # Failed listening on port 6379 (tcp), aborting."
+        }
+      ]
+    },
+    {
+      "case": "directive",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:47.503231231Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:47.501371503Z",
+          "text": "1:C 27 Dec 2026 09:41:47.501 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.501393461Z",
+          "text": "1:C 27 Dec 2026 09:41:47.501 * Redis version=8.12.2, bits=64, commit=00000000, modified=1, pid=1, just started"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.501395128Z",
+          "text": "1:C 27 Dec 2026 09:41:47.501 * Configuration loaded"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502129844Z",
+          "text": "1:M 27 Dec 2026 09:41:47.501 * Increased maximum number of open files to 10032 (it was originally set to 1024)."
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502134553Z",
+          "text": "1:M 27 Dec 2026 09:41:47.501 * monotonic clock: ARM CNTVCT @ 24 ticks/us"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502135344Z",
+          "text": "1:M 27 Dec 2026 09:41:47.502 * Running mode=standalone, port=6379."
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502224095Z",
+          "text": "1:M 27 Dec 2026 09:41:47.502 # Unresolved Configuration(s) Detected:"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502225554Z",
+          "text": "1:M 27 Dec 2026 09:41:47.502 # >>> 'maxmemry 100mb'"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.502228095Z",
+          "text": "1:M 27 Dec 2026 09:41:47.502 # Module Configuration detected without loadmodule directive or no ApplyConfig call: aborting"
+        }
+      ]
+    },
+    {
+      "case": "directive-7",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "line": 2
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:44:03.364451617Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:44:03.359147746Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:44:03.359244033Z",
+          "text": "*** FATAL CONFIG FILE ERROR (Redis 7.4.12) ***"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.359246575Z",
+          "text": "Reading the configuration file, at line 2"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.359247366Z",
+          "text": ">>> 'maxmemry 100mb'"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.359248200Z",
+          "text": "Bad directive or wrong number of arguments"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/redis/redis.conf"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:47.742134253Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:47.740142690Z",
+          "text": "1:C 27 Dec 2026 09:41:47.740 # Fatal error, can't open config file '/etc/redis/redis.conf': No such file or directory"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:47.88665472Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:47.886089547Z",
+          "text": "1:C 27 Dec 2026 09:41:47.884 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886104756Z",
+          "text": "1:C 27 Dec 2026 09:41:47.884 * Redis version=8.12.2, bits=64, commit=00000000, modified=1, pid=1, just started"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886106131Z",
+          "text": "1:C 27 Dec 2026 09:41:47.884 * Configuration loaded"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886106881Z",
+          "text": "1:M 27 Dec 2026 09:41:47.884 * Increased maximum number of open files to 10032 (it was originally set to 1024)."
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886107672Z",
+          "text": "1:M 27 Dec 2026 09:41:47.884 * monotonic clock: ARM CNTVCT @ 24 ticks/us"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886108422Z",
+          "text": "1:M 27 Dec 2026 09:41:47.884 * Running mode=standalone, port=6379."
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886109089Z",
+          "text": "1:M 27 Dec 2026 09:41:47.885 * Server initialized"
+        },
+        {
+          "ts": "2026-12-27T09:41:47.886114547Z",
+          "text": "1:M 27 Dec 2026 09:41:47.885 # Can't open or create append-only dir appendonlydir: Permission denied"
+        }
+      ]
+    }
+  ]
+}

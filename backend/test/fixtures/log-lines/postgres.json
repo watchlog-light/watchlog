@@ -1,0 +1,429 @@
+{
+  "image": "public.ecr.aws/docker/library/postgres:17-alpine",
+  "runs": [
+    {
+      "case": "setup",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "POSTGRES_PASSWORD"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:41.557608497Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.556406521Z",
+          "text": "Error: Database is uninitialized and superuser password is not specified."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556421645Z",
+          "text": "       You must specify POSTGRES_PASSWORD to a non-empty value for the"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556422979Z",
+          "text": "       superuser. For example, \"-e POSTGRES_PASSWORD=password\" on \"docker run\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556424020Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556424645Z",
+          "text": "       You may also use \"POSTGRES_HOST_AUTH_METHOD=trust\" to allow all"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556426854Z",
+          "text": "       connections without a password. This is *not* recommended."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556428229Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556428854Z",
+          "text": "       See PostgreSQL documentation about \"trust\":"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.556429562Z",
+          "text": "       https://www.postgresql.org/docs/current/auth-trust.html"
+        }
+      ]
+    },
+    {
+      "case": "setting",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:42.035432777Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.581641605Z",
+          "text": "The files belonging to this database system will be owned by user \"postgres\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581656813Z",
+          "text": "This user must also own the server process."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581658271Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581659021Z",
+          "text": "The database cluster will be initialized with locale \"en_US.utf8\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581659855Z",
+          "text": "The default database encoding has accordingly been set to \"UTF8\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581660605Z",
+          "text": "The default text search configuration will be set to \"english\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581661313Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581661938Z",
+          "text": "Data page checksums are disabled."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581662605Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.581663188Z",
+          "text": "fixing permissions on existing directory /var/lib/postgresql/data ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.582081846Z",
+          "text": "creating subdirectories ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.582155220Z",
+          "text": "selecting dynamic shared memory implementation ... posix"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.591293164Z",
+          "text": "selecting default \"max_connections\" ... 100"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.600255070Z",
+          "text": "selecting default \"shared_buffers\" ... 128MB"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.637179590Z",
+          "text": "selecting default time zone ... UTC"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.637895493Z",
+          "text": "creating configuration files ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.712072693Z",
+          "text": "running bootstrap script ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.802334700Z",
+          "text": "sh: line 0: locale: not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.803538051Z",
+          "text": "2026-12-27 09:41:41.802 UTC [37] WARNING:  no usable system locales were found"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.986200023Z",
+          "text": "performing post-bootstrap initialization ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028337712Z",
+          "text": "syncing data to disk ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028348962Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028350504Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028351420Z",
+          "text": "Success. You can now start the database server using:"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028352462Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028353295Z",
+          "text": "    pg_ctl -D /var/lib/postgresql/data -l logfile start"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028354254Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028337670Z",
+          "text": "initdb: warning: enabling \"trust\" authentication for local connections"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.028358170Z",
+          "text": "initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb."
+        },
+        {
+          "ts": "2026-12-27T09:41:42.033649428Z",
+          "text": "2026-12-27 09:41:42.033 GMT [39] FATAL:  unrecognized configuration parameter \"shared_bufers\""
+        }
+      ]
+    },
+    {
+      "case": "conf",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/pg.conf",
+          "line": 2
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:42.278236394Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.847232312Z",
+          "text": "The files belonging to this database system will be owned by user \"postgres\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847250145Z",
+          "text": "This user must also own the server process."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847251687Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847884757Z",
+          "text": "The database cluster will be initialized with locale \"en_US.utf8\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847890924Z",
+          "text": "The default database encoding has accordingly been set to \"UTF8\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847892091Z",
+          "text": "The default text search configuration will be set to \"english\"."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847892924Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847893799Z",
+          "text": "Data page checksums are disabled."
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847894507Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:41.847895132Z",
+          "text": "fixing permissions on existing directory /var/lib/postgresql/data ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.848086420Z",
+          "text": "creating subdirectories ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.848129961Z",
+          "text": "selecting dynamic shared memory implementation ... posix"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.854884786Z",
+          "text": "selecting default \"max_connections\" ... 100"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.862948001Z",
+          "text": "selecting default \"shared_buffers\" ... 128MB"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.883579218Z",
+          "text": "selecting default time zone ... UTC"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.883942669Z",
+          "text": "creating configuration files ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.948355563Z",
+          "text": "running bootstrap script ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.032960604Z",
+          "text": "sh: line 0: locale: not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.034600123Z",
+          "text": "2026-12-27 09:41:42.032 UTC [41] WARNING:  no usable system locales were found"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.221704701Z",
+          "text": "performing post-bootstrap initialization ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271929026Z",
+          "text": "syncing data to disk ... ok"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271962942Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271965984Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271968150Z",
+          "text": "Success. You can now start the database server using:"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271970400Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271972317Z",
+          "text": "    pg_ctl -D /var/lib/postgresql/data -l logfile start"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271974359Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271951692Z",
+          "text": "initdb: warning: enabling \"trust\" authentication for local connections"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.271981150Z",
+          "text": "initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb."
+        },
+        {
+          "ts": "2026-12-27T09:41:42.277052953Z",
+          "text": "2026-12-27 09:41:42.276 GMT [43] LOG:  syntax error in file \"/etc/pg.conf\" line 2, near token \"=\""
+        },
+        {
+          "ts": "2026-12-27T09:41:42.277066119Z",
+          "text": "2026-12-27 09:41:42.276 GMT [43] FATAL:  configuration file \"/etc/pg.conf\" contains errors"
+        }
+      ]
+    },
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 5432
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:54.773942841Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:54.769918682Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] LOG:  starting PostgreSQL 17.12 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769940016Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] LOG:  could not bind IPv4 address \"0.0.0.0\": Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769941682Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] HINT:  Is another postmaster already running on port 5432? If not, wait a few seconds and retry."
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769957391Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] LOG:  could not bind IPv6 address \"::\": Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769958808Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] HINT:  Is another postmaster already running on port 5432? If not, wait a few seconds and retry."
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769975975Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] WARNING:  could not create listen socket for \"*\""
+        },
+        {
+          "ts": "2026-12-27T09:41:54.769978976Z",
+          "text": "2026-12-27 09:41:54.769 UTC [1] FATAL:  could not create any TCP/IP sockets"
+        },
+        {
+          "ts": "2026-12-27T09:41:54.770603667Z",
+          "text": "2026-12-27 09:41:54.770 UTC [1] LOG:  database system is shut down"
+        }
+      ]
+    },
+    {
+      "case": "psql-auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "postgres",
+          "host": "db",
+          "port": 5432
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:41:42.794208486Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:42.791780479Z",
+          "text": "psql: error: connection to server at \"db\" (172.19.0.2), port 5432 failed: FATAL:  password authentication failed for user \"app\""
+        }
+      ]
+    },
+    {
+      "case": "psql-schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:43.058720389Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:43.053355812Z",
+          "text": "ERROR:  relation \"orders\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.053365687Z",
+          "text": "LINE 1: select * from orders"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.053366604Z",
+          "text": "                      ^"
+        }
+      ]
+    },
+    {
+      "case": "psql-database",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "database": "nowhere"
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:41:44.005693224Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:44.004960268Z",
+          "text": "psql: error: connection to server at \"db\" (172.19.0.2), port 5432 failed: FATAL:  database \"nowhere\" does not exist"
+        }
+      ]
+    }
+  ]
+}

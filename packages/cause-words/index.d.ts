@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+export * from './log-lines.js';
 // Types of index.js (plain JavaScript, so the backend's image runs it as it is).
 export type Facts = Record<string, string | number | null>;
 

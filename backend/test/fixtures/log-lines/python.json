@@ -1,0 +1,2983 @@
+{
+  "image": "wl-logs-python",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:18.667393423Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:18.659765574Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661192310Z",
+          "text": "  File \"/app/main.py\", line 4, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661201626Z",
+          "text": "    http.server.HTTPServer(('',8000),http.server.SimpleHTTPRequestHandler)"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661202957Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661203997Z",
+          "text": "  File \"/usr/local/lib/python3.13/socketserver.py\", line 457, in __init__"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661204787Z",
+          "text": "    self.server_bind()"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661205452Z",
+          "text": "    ~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661206159Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/server.py\", line 140, in server_bind"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661206908Z",
+          "text": "    socketserver.TCPServer.server_bind(self)"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661207532Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661208156Z",
+          "text": "  File \"/usr/local/lib/python3.13/socketserver.py\", line 478, in server_bind"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661208946Z",
+          "text": "    self.socket.bind(self.server_address)"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661209570Z",
+          "text": "    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:18.661210235Z",
+          "text": "OSError: [Errno 98] Address in use"
+        }
+      ]
+    },
+    {
+      "case": "port-uvicorn",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8000
+        }
+      },
+      "exitCode": 3,
+      "finishedAt": "2026-12-27T09:38:19.820618486Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:19.806487114Z",
+          "text": "INFO:     Started server process [1]"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.806505957Z",
+          "text": "INFO:     Waiting for application startup."
+        },
+        {
+          "ts": "2026-12-27T09:38:19.808606135Z",
+          "text": "INFO:     Application startup complete."
+        },
+        {
+          "ts": "2026-12-27T09:38:19.808612874Z",
+          "text": "ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', 8000): [errno 98] address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.808614205Z",
+          "text": "INFO:     Waiting for application shutdown."
+        },
+        {
+          "ts": "2026-12-27T09:38:19.808615079Z",
+          "text": "INFO:     Application shutdown complete."
+        }
+      ]
+    },
+    {
+      "case": "port-gunicorn",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8000
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:25.963726841Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:20.937540190Z",
+          "text": "[2026-12-27 09:38:20 +0000] [1] [INFO] Starting gunicorn 27.0.1"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.938545316Z",
+          "text": "[2026-12-27 09:38:20 +0000] [1] [ERROR] Connection in use: ('0.0.0.0', 8000)"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.938555550Z",
+          "text": "[2026-12-27 09:38:20 +0000] [1] [ERROR] connection to ('0.0.0.0', 8000) failed: [Errno 98] Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:21.939338044Z",
+          "text": "[2026-12-27 09:38:21 +0000] [1] [ERROR] Connection in use: ('0.0.0.0', 8000)"
+        },
+        {
+          "ts": "2026-12-27T09:38:21.939384479Z",
+          "text": "[2026-12-27 09:38:21 +0000] [1] [ERROR] connection to ('0.0.0.0', 8000) failed: [Errno 98] Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.940005552Z",
+          "text": "[2026-12-27 09:38:22 +0000] [1] [ERROR] Connection in use: ('0.0.0.0', 8000)"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.940047331Z",
+          "text": "[2026-12-27 09:38:22 +0000] [1] [ERROR] connection to ('0.0.0.0', 8000) failed: [Errno 98] Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.940491587Z",
+          "text": "[2026-12-27 09:38:23 +0000] [1] [ERROR] Connection in use: ('0.0.0.0', 8000)"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.940579857Z",
+          "text": "[2026-12-27 09:38:23 +0000] [1] [ERROR] connection to ('0.0.0.0', 8000) failed: [Errno 98] Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:24.940849495Z",
+          "text": "[2026-12-27 09:38:24 +0000] [1] [ERROR] Connection in use: ('0.0.0.0', 8000)"
+        },
+        {
+          "ts": "2026-12-27T09:38:24.940881667Z",
+          "text": "[2026-12-27 09:38:24 +0000] [1] [ERROR] connection to ('0.0.0.0', 8000) failed: [Errno 98] Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:25.941317417Z",
+          "text": "[2026-12-27 09:38:25 +0000] [1] [ERROR] Can't connect to ('0.0.0.0', 8000)"
+        }
+      ]
+    },
+    {
+      "case": "port-flask",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 5000
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:21.360673641Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:21.343357243Z",
+          "text": " * Serving Flask app 'm'"
+        },
+        {
+          "ts": "2026-12-27T09:38:21.343382624Z",
+          "text": " * Debug mode: off"
+        },
+        {
+          "ts": "2026-12-27T09:38:21.344498432Z",
+          "text": "Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:38:21.344506879Z",
+          "text": "Port 5000 is in use by another program. Either identify and stop that program, or start the server with a different port."
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:20.959786542Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:20.949663271Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.954014183Z",
+          "text": "  File \"<string>\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.954027413Z",
+          "text": "    open('/srv/data/out.txt','w')"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.954029410Z",
+          "text": "    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:20.954034028Z",
+          "text": "PermissionError: [Errno 13] Permission denied: '/srv/data/out.txt'"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:22.199021306Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:22.193344634Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.194973656Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.194978317Z",
+          "text": "    open('/etc/app/config.yaml')"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.194979149Z",
+          "text": "    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.194979856Z",
+          "text": "FileNotFoundError: [Errno 2] No such file or directory: '/etc/app/config.yaml'"
+        }
+      ]
+    },
+    {
+      "case": "module",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "module": "django"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:22.44180291Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:22.436476868Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.438223738Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.438230313Z",
+          "text": "    import django"
+        },
+        {
+          "ts": "2026-12-27T09:38:22.438231395Z",
+          "text": "ModuleNotFoundError: No module named 'django'"
+        }
+      ]
+    },
+    {
+      "case": "auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "postgres",
+          "host": "172.19.0.2",
+          "port": 5432
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:23.606173041Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:23.582121002Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582187339Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582189337Z",
+          "text": "    psycopg.connect('postgresql://app:wrong@db/shop')"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582190127Z",
+          "text": "    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582190877Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/connection.py\", line 126, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582191667Z",
+          "text": "    raise last_ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.582192375Z",
+          "text": "psycopg.OperationalError: connection failed: connection to server at \"172.19.0.2\", port 5432 failed: FATAL:  password authentication failed for user \"app\""
+        }
+      ]
+    },
+    {
+      "case": "auth-mysql",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "mysql"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:23.704014834Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:23.696287378Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698445472Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698450216Z",
+          "text": "    pymysql.connect(host='mysql',user='app',password='wrong')"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698451215Z",
+          "text": "    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698452214Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/connections.py\", line 378, in __init__"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698453046Z",
+          "text": "    self.connect()"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698453754Z",
+          "text": "    ~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698454420Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/connections.py\", line 712, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698455169Z",
+          "text": "    self._request_authentication()"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698455835Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698456459Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/connections.py\", line 1073, in _request_authentication"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698457208Z",
+          "text": "    auth_packet = _auth.caching_sha2_password_auth(self, auth_packet)"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698458082Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/_auth.py\", line 256, in caching_sha2_password_auth"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698458831Z",
+          "text": "    return _roundtrip(conn, conn.password + b\"\\0\")"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698460288Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/_auth.py\", line 119, in _roundtrip"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698463159Z",
+          "text": "    pkt = conn._read_packet()"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698463867Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/connections.py\", line 820, in _read_packet"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698464616Z",
+          "text": "    packet.raise_for_error()"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698465240Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698465906Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/protocol.py\", line 219, in raise_for_error"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698466614Z",
+          "text": "    err.raise_mysql_exception(self._data)"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698467321Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698467987Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pymysql/err.py\", line 154, in raise_mysql_exception"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.698468736Z",
+          "text": "    raise errorclass(errno, errval, sqlstate=sqlstate)"
+        },
+        {
+          "ts": "2026-12-27T09:38:23.700974333Z",
+          "text": "pymysql.err.OperationalError: (1045, \"Access denied for user 'app'@'172.19.0.8' (using password: YES)\")"
+        }
+      ]
+    },
+    {
+      "case": "auth-redis",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "redis"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:37.592107634Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:37.564005275Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564006025Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/commands/core.py\", line 2118, in ping"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564006900Z",
+          "text": "    return self.execute_command(\"PING\", **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564007650Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564010900Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/client.py\", line 957, in execute_command"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564011942Z",
+          "text": "    return self._execute_command(*args, **options)"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564012608Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564013233Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/client.py\", line 963, in _execute_command"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564013983Z",
+          "text": "    conn = self.connection or pool.get_connection()"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564014608Z",
+          "text": "                              ~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564017442Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/utils.py\", line 377, in wrapper"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564020691Z",
+          "text": "    return func(*args, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564023150Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 4413, in get_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564024400Z",
+          "text": "    self.ensure_connection(connection)"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564025025Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564027816Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 4430, in ensure_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564029983Z",
+          "text": "    connection.connect()"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564030608Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564065231Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1288, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564068273Z",
+          "text": "    self.retry.call_with_retry("
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564069064Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564069773Z",
+          "text": "        lambda: self.connect_check_health("
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564071689Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564073272Z",
+          "text": "    ...<2 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564074022Z",
+          "text": "        lambda error: self.disconnect(error),"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564074731Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564075397Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564075981Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564076606Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/retry.py\", line 162, in call_with_retry"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564077356Z",
+          "text": "    raise error"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564077981Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/retry.py\", line 142, in call_with_retry"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564082022Z",
+          "text": "    return do()"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564082772Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1289, in <lambda>"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564083605Z",
+          "text": "    lambda: self.connect_check_health("
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564084272Z",
+          "text": "            ~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564084897Z",
+          "text": "        check_health=True, retry_socket_connect=False"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564085605Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564087439Z",
+          "text": "    ),"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564089272Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564089897Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1353, in connect_check_health"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564090647Z",
+          "text": "    self.on_connect_check_health(check_health=check_health)"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564091355Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564092022Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1501, in on_connect_check_health"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564092730Z",
+          "text": "    self.handshake_metadata = self.read_response()"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564093397Z",
+          "text": "                              ~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564094063Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1765, in read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564096855Z",
+          "text": "    response = self._parser.read_response("
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564098021Z",
+          "text": "        disable_decoding=disable_decoding,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564100438Z",
+          "text": "        push_request=push_request,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564101146Z",
+          "text": "        timeout=timeout,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564101813Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564102396Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/_parsers/resp3.py\", line 42, in read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564103146Z",
+          "text": "    result = self._read_response("
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564103771Z",
+          "text": "        disable_decoding=disable_decoding,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564104438Z",
+          "text": "        push_request=push_request,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564105396Z",
+          "text": "        timeout=timeout,"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564106021Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564106604Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/_parsers/resp3.py\", line 85, in _read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564107354Z",
+          "text": "    raise error"
+        },
+        {
+          "ts": "2026-12-27T09:41:37.564108104Z",
+          "text": "redis.exceptions.AuthenticationError: invalid username-password pair or user is disabled."
+        }
+      ]
+    },
+    {
+      "case": "auth-none-redis",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "redis"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:39.756042992Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.734158261Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734159136Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/commands/core.py\", line 2118, in ping"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734160094Z",
+          "text": "    return self.execute_command(\"PING\", **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734161010Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734164677Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/client.py\", line 957, in execute_command"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734165677Z",
+          "text": "    return self._execute_command(*args, **options)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734166510Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734167302Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/client.py\", line 963, in _execute_command"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734168177Z",
+          "text": "    conn = self.connection or pool.get_connection()"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734168969Z",
+          "text": "                              ~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734169719Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/utils.py\", line 377, in wrapper"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734170593Z",
+          "text": "    return func(*args, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734171385Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 4413, in get_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734172260Z",
+          "text": "    self.ensure_connection(connection)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734173093Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734227175Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 4430, in ensure_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734230550Z",
+          "text": "    connection.connect()"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734231550Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734232300Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1288, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734233175Z",
+          "text": "    self.retry.call_with_retry("
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734236508Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734237716Z",
+          "text": "        lambda: self.connect_check_health("
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734238508Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734239258Z",
+          "text": "    ...<2 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734240091Z",
+          "text": "        lambda error: self.disconnect(error),"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734240883Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734241966Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734255841Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734258299Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/retry.py\", line 162, in call_with_retry"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734259174Z",
+          "text": "    raise error"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734259924Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/retry.py\", line 142, in call_with_retry"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734272090Z",
+          "text": "    return do()"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734273757Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1289, in <lambda>"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734274715Z",
+          "text": "    lambda: self.connect_check_health("
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734277257Z",
+          "text": "            ~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734278882Z",
+          "text": "        check_health=True, retry_socket_connect=False"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734279715Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734280465Z",
+          "text": "    ),"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734283798Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734294798Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1353, in connect_check_health"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734296173Z",
+          "text": "    self.on_connect_check_health(check_health=check_health)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734297006Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734297756Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1521, in on_connect_check_health"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734298673Z",
+          "text": "    self.handshake_metadata = self.read_response()"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734299464Z",
+          "text": "                              ~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734300214Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/connection.py\", line 1765, in read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734301089Z",
+          "text": "    response = self._parser.read_response("
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734301839Z",
+          "text": "        disable_decoding=disable_decoding,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734302589Z",
+          "text": "        push_request=push_request,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734303339Z",
+          "text": "        timeout=timeout,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734304089Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734304798Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/_parsers/resp3.py\", line 42, in read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734308714Z",
+          "text": "    result = self._read_response("
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734309506Z",
+          "text": "        disable_decoding=disable_decoding,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734310464Z",
+          "text": "        push_request=push_request,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734311214Z",
+          "text": "        timeout=timeout,"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734311922Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734313172Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/redis/_parsers/resp3.py\", line 85, in _read_response"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734314089Z",
+          "text": "    raise error"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.734314839Z",
+          "text": "redis.exceptions.AuthenticationError: HELLO must be called with the client already authenticated, otherwise the HELLO <proto> AUTH <user> <pass> option can be used to authenticate the client and select the RESP protocol version at the same time"
+        }
+      ]
+    },
+    {
+      "case": "schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:27.32403255Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:27.309036714Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309240571Z",
+          "text": "  File \"/app/main.py\", line 3, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309243527Z",
+          "text": "    c.execute('select * from orders')"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309244359Z",
+          "text": "    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309245067Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/connection.py\", line 316, in execute"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309245941Z",
+          "text": "    raise ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309246607Z",
+          "text": "psycopg.errors.UndefinedTable: relation \"orders\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309247356Z",
+          "text": "LINE 1: select * from orders"
+        },
+        {
+          "ts": "2026-12-27T09:38:27.309248022Z",
+          "text": "                      ^"
+        }
+      ]
+    },
+    {
+      "case": "schema-column",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "column": "price"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:28.570028476Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:28.552659991Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552881676Z",
+          "text": "  File \"/app/main.py\", line 4, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552884965Z",
+          "text": "    c.execute('select price from t')"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552886131Z",
+          "text": "    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552886880Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/connection.py\", line 316, in execute"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552887754Z",
+          "text": "    raise ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552888420Z",
+          "text": "psycopg.errors.UndefinedColumn: column \"price\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552889503Z",
+          "text": "LINE 1: select price from t"
+        },
+        {
+          "ts": "2026-12-27T09:38:28.552890169Z",
+          "text": "               ^"
+        }
+      ]
+    },
+    {
+      "case": "schema-alchemy",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:29.908722144Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:29.876567333Z",
+          "text": "                      ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877567647Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877571810Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877572809Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877573642Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877574433Z",
+          "text": "  File \"/app/main.py\", line 3, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877575515Z",
+          "text": "    with e.connect() as c: c.execute(s.text('select * from orders where id=7'))"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877576390Z",
+          "text": "                           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877577306Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1494, in execute"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877578221Z",
+          "text": "    return meth("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877578971Z",
+          "text": "        self,"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877579720Z",
+          "text": "        distilled_parameters,"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877580511Z",
+          "text": "        execution_options or NO_OPTIONS,"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877581344Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877582093Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/sql/elements.py\", line 534, in _execute_on_connection"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877583009Z",
+          "text": "    return connection._execute_clauseelement("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877583800Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877586631Z",
+          "text": "        self, distilled_params, execution_options"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877587464Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877588255Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877589004Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877593418Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1714, in _execute_clauseelement"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877594542Z",
+          "text": "    ret = self._execute_context("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877595458Z",
+          "text": "        dialect,"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877596623Z",
+          "text": "    ...<9 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877597414Z",
+          "text": "        param_dict=param_dict,"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877598122Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877598830Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1868, in _execute_context"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877599662Z",
+          "text": "    return self._exec_single_context("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877600370Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877601078Z",
+          "text": "        dialect, context, statement, parameters"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877601911Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877602702Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877603451Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877604159Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1996, in _exec_single_context"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877605075Z",
+          "text": "    self._handle_dbapi_exception("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877605824Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877606574Z",
+          "text": "        e, str_statement, effective_parameters, cursor, context"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877607406Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877608197Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877608905Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877609654Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 2351, in _handle_dbapi_exception"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877610570Z",
+          "text": "    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877611445Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/base.py\", line 1977, in _exec_single_context"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877612319Z",
+          "text": "    self.dialect.do_execute("
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877613068Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877613984Z",
+          "text": "        cursor, str_statement, effective_parameters, context"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877614817Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877615649Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877616399Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877617107Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/sqlalchemy/engine/default.py\", line 1192, in do_execute"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877617981Z",
+          "text": "    cursor.execute(statement, parameters)"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877618772Z",
+          "text": "    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877619521Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/cursor.py\", line 117, in execute"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877620396Z",
+          "text": "    raise ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877621187Z",
+          "text": "sqlalchemy.exc.ProgrammingError: (psycopg.errors.UndefinedTable) relation \"orders\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877622810Z",
+          "text": "LINE 1: select * from orders where id=7"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877623518Z",
+          "text": "                      ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877624143Z",
+          "text": "[SQL: select * from orders where id=7]"
+        },
+        {
+          "ts": "2026-12-27T09:38:29.877624767Z",
+          "text": "(Background on this error at: https://sqlalche.me/e/21/f405)"
+        }
+      ]
+    },
+    {
+      "case": "schema-sqlite",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:30.867704927Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:30.862291605Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.863183333Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.863306530Z",
+          "text": "    sqlite3.connect(':memory:').execute('select * from orders')"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.863308112Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.863308944Z",
+          "text": "sqlite3.OperationalError: no such table: orders"
+        }
+      ]
+    },
+    {
+      "case": "env",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:30.982188197Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:30.974543597Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.975051871Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.975065278Z",
+          "text": "    url = os.environ['DATABASE_URL']"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.975067026Z",
+          "text": "          ~~~~~~~~~~^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.975070815Z",
+          "text": "  File \"<frozen os>\", line 717, in __getitem__"
+        },
+        {
+          "ts": "2026-12-27T09:38:30.975090050Z",
+          "text": "KeyError: 'DATABASE_URL'"
+        }
+      ]
+    },
+    {
+      "case": "env-pydantic",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:32.292439723Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:32.277376130Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277582889Z",
+          "text": "  File \"/app/main.py\", line 4, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277586048Z",
+          "text": "    Settings()"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277586933Z",
+          "text": "    ~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277587607Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pydantic_settings/main.py\", line 292, in __init__"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277588491Z",
+          "text": "    super().__init__(**__pydantic_self__.__class__._settings_build_values(sources, init_kwargs))"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277589208Z",
+          "text": "    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277589924Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/pydantic/main.py\", line 280, in __init__"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277590640Z",
+          "text": "    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277591398Z",
+          "text": "pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277592072Z",
+          "text": "database_url"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277592704Z",
+          "text": "  Field required [type=missing, input_value={}, input_type=dict]"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.277593378Z",
+          "text": "    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+        }
+      ]
+    },
+    {
+      "case": "key",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:32.221278204Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:32.216548412Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.217169151Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.217173574Z",
+          "text": "    print(row['PRICE'])"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.217174964Z",
+          "text": "          ~~~^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:32.217175723Z",
+          "text": "KeyError: 'PRICE'"
+        }
+      ]
+    },
+    {
+      "case": "yaml",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/app/config.yaml",
+          "line": 2
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:33.30489824Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:33.296447967Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299459560Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299497677Z",
+          "text": "    yaml.safe_load(open('/etc/app/config.yaml'))"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299501001Z",
+          "text": "    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299502852Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/__init__.py\", line 125, in safe_load"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299504577Z",
+          "text": "    return load(stream, SafeLoader)"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299506091Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/__init__.py\", line 81, in load"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299508195Z",
+          "text": "    return loader.get_single_data()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299510299Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299511645Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/constructor.py\", line 49, in get_single_data"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299513033Z",
+          "text": "    node = self.get_single_node()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299514253Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/composer.py\", line 36, in get_single_node"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299515684Z",
+          "text": "    document = self.compose_document()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299516904Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/composer.py\", line 55, in compose_document"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299518292Z",
+          "text": "    node = self.compose_node(None, None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299519554Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/composer.py\", line 84, in compose_node"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299520901Z",
+          "text": "    node = self.compose_mapping_node(anchor)"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299522163Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/composer.py\", line 127, in compose_mapping_node"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299523593Z",
+          "text": "    while not self.check_event(MappingEndEvent):"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299524771Z",
+          "text": "              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299525991Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/parser.py\", line 98, in check_event"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299527380Z",
+          "text": "    self.current_event = self.state()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299528600Z",
+          "text": "                         ~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299529862Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/parser.py\", line 428, in parse_block_mapping_key"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299531250Z",
+          "text": "    if self.check_token(KeyToken):"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299532470Z",
+          "text": "       ~~~~~~~~~~~~~~~~^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299533691Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/scanner.py\", line 116, in check_token"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299535079Z",
+          "text": "    self.fetch_more_tokens()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299536257Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299537477Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/scanner.py\", line 223, in fetch_more_tokens"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299538907Z",
+          "text": "    return self.fetch_value()"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299540085Z",
+          "text": "           ~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299565876Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/yaml/scanner.py\", line 577, in fetch_value"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299568694Z",
+          "text": "    raise ScannerError(None, None,"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299569957Z",
+          "text": "            \"mapping values are not allowed here\","
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299571303Z",
+          "text": "            self.get_mark())"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299573448Z",
+          "text": "yaml.scanner.ScannerError: mapping values are not allowed here"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.299574837Z",
+          "text": "  in \"/etc/app/config.yaml\", line 2, column 3"
+        }
+      ]
+    },
+    {
+      "case": "json",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:33.441991145Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:33.433924568Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435859372Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435863873Z",
+          "text": "    json.loads('')"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435864673Z",
+          "text": "    ~~~~~~~~~~^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435865388Z",
+          "text": "  File \"/usr/local/lib/python3.13/json/__init__.py\", line 352, in loads"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435866187Z",
+          "text": "    return _default_decoder.decode(s)"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435866903Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435867534Z",
+          "text": "  File \"/usr/local/lib/python3.13/json/decoder.py\", line 345, in decode"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435868249Z",
+          "text": "    obj, end = self.raw_decode(s, idx=_w(s, 0).end())"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435868964Z",
+          "text": "               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435869595Z",
+          "text": "  File \"/usr/local/lib/python3.13/json/decoder.py\", line 363, in raw_decode"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435870310Z",
+          "text": "    raise JSONDecodeError(\"Expecting value\", s, err.value) from None"
+        },
+        {
+          "ts": "2026-12-27T09:38:33.435871110Z",
+          "text": "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+        }
+      ]
+    },
+    {
+      "case": "expired",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "expired",
+          "host": "expired.test",
+          "port": 8443
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:35.186416148Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:35.164039874Z",
+          "text": "        ^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164041458Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164042083Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164042666Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1087, in _create"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164043416Z",
+          "text": "    self.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164043999Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164044624Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1383, in do_handshake"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164045291Z",
+          "text": "    self._sslobj.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164045916Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164049416Z",
+          "text": "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164084664Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164086164Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164086955Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164087538Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164318609Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 783, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164321359Z",
+          "text": "    response = self._make_request("
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164322067Z",
+          "text": "        conn,"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164322733Z",
+          "text": "    ...<10 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164323400Z",
+          "text": "        **response_kw,"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164324067Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164324692Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 494, in _make_request"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164325442Z",
+          "text": "    raise new_e"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164353523Z",
+          "text": "urllib3.exceptions.SSLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164355565Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164356190Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164356940Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164357523Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164674922Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 696, in send"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164678088Z",
+          "text": "    resp = conn.urlopen("
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164678797Z",
+          "text": "        method=request.method,"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164679463Z",
+          "text": "    ...<9 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164680130Z",
+          "text": "        chunked=chunked,"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164680755Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164681380Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 837, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164682130Z",
+          "text": "    retries = retries.increment("
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164682755Z",
+          "text": "        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164683463Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164685755Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/retry.py\", line 564, in increment"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164686546Z",
+          "text": "    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164687296Z",
+          "text": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164714211Z",
+          "text": "urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='expired.test', port=8443): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1035)')))"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164717878Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164718503Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164719211Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:35.164719836Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165002362Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165005528Z",
+          "text": "    requests.get('https://expired.test:8443/')"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165008611Z",
+          "text": "    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165009695Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 87, in get"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165012653Z",
+          "text": "    return request(\"get\", url, params=params, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165015861Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 71, in request"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165016652Z",
+          "text": "    return session.request(method=method, url=url, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165017319Z",
+          "text": "           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165022360Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 651, in request"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165025360Z",
+          "text": "    resp = self.send(prep, **send_kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165031943Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 784, in send"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165033735Z",
+          "text": "    r = adapter.send(request, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165059233Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 727, in send"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165067691Z",
+          "text": "    raise SSLError(e, request=request)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.165109647Z",
+          "text": "requests.exceptions.SSLError: HTTPSConnectionPool(host='expired.test', port=8443): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1035)')))"
+        }
+      ]
+    },
+    {
+      "case": "authority",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "authority"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:34.700637388Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:34.693382722Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693383395Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1432, in _send_request"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693384445Z",
+          "text": "    self.endheaders(body, encode_chunked=encode_chunked)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693385160Z",
+          "text": "    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693385790Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1381, in endheaders"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693386547Z",
+          "text": "    self._send_output(message_body, encode_chunked=encode_chunked)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693387219Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693387849Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1141, in _send_output"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693388564Z",
+          "text": "    self.send(msg)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693389194Z",
+          "text": "    ~~~~~~~~~^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693389824Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1085, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693390497Z",
+          "text": "    self.connect()"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693391085Z",
+          "text": "    ~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693391673Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1527, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693392346Z",
+          "text": "    self.sock = self._context.wrap_socket(self.sock,"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693393018Z",
+          "text": "                ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693393607Z",
+          "text": "                                          server_hostname=server_hostname)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693394573Z",
+          "text": "                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693395246Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 469, in wrap_socket"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693395960Z",
+          "text": "    return self.sslsocket_class._create("
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693396632Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693397263Z",
+          "text": "        sock=sock,"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693397851Z",
+          "text": "        ^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693398439Z",
+          "text": "    ...<5 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693399406Z",
+          "text": "        session=session"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693402936Z",
+          "text": "        ^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693403692Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693404323Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693404911Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1087, in _create"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693405625Z",
+          "text": "    self.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693406214Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693406844Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1383, in do_handshake"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693407516Z",
+          "text": "    self._sslobj.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693408147Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693408945Z",
+          "text": "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693409744Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693410374Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693411046Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693411635Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693771149Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693774133Z",
+          "text": "    urllib.request.urlopen('https://tls.test:8444/')"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693774889Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693775856Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 189, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693776612Z",
+          "text": "    return opener.open(url, data, timeout)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693777285Z",
+          "text": "           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693777915Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 489, in open"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693778587Z",
+          "text": "    response = self._open(req, data)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693779218Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 506, in _open"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693779932Z",
+          "text": "    result = self._call_chain(self.handle_open, protocol, protocol +"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693780604Z",
+          "text": "                              '_open', req)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693781277Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 466, in _call_chain"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693781991Z",
+          "text": "    result = func(*args)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693782580Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 1379, in https_open"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693783252Z",
+          "text": "    return self.do_open(http.client.HTTPSConnection, req,"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693783966Z",
+          "text": "           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693784597Z",
+          "text": "                        context=self._context)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693785227Z",
+          "text": "                        ^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693785857Z",
+          "text": "  File \"/usr/local/lib/python3.13/urllib/request.py\", line 1334, in do_open"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693786488Z",
+          "text": "    raise URLError(err)"
+        },
+        {
+          "ts": "2026-12-27T09:38:34.693787118Z",
+          "text": "urllib.error.URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1035)>"
+        }
+      ]
+    },
+    {
+      "case": "name",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "name",
+          "host": "other.test",
+          "port": 8444
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:35.78167537Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:35.767533790Z",
+          "text": "        ^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767534630Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767535259Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767535889Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1087, in _create"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767536561Z",
+          "text": "    self.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767537191Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767537820Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1383, in do_handshake"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767538492Z",
+          "text": "    self._sslobj.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767539122Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767539961Z",
+          "text": "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'other.test'. (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767540885Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767541515Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767542228Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767542816Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767543446Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 783, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767544202Z",
+          "text": "    response = self._make_request("
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767544831Z",
+          "text": "        conn,"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767545461Z",
+          "text": "    ...<10 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767546217Z",
+          "text": "        **response_kw,"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767546972Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767552514Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 494, in _make_request"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767553270Z",
+          "text": "    raise new_e"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767553941Z",
+          "text": "urllib3.exceptions.SSLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'other.test'. (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767554781Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767555369Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767556124Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767556712Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767608518Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 696, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767611582Z",
+          "text": "    resp = conn.urlopen("
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767612422Z",
+          "text": "        method=request.method,"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767613220Z",
+          "text": "    ...<9 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767614017Z",
+          "text": "        chunked=chunked,"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767614647Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767615235Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 837, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767615949Z",
+          "text": "    retries = retries.increment("
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767616662Z",
+          "text": "        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767619349Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767638367Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/retry.py\", line 564, in increment"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767639626Z",
+          "text": "    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767640382Z",
+          "text": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767641180Z",
+          "text": "urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='other.test', port=8444): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, \"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'other.test'. (_ssl.c:1035)\")))"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767642397Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767642985Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767643615Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767644202Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767874767Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767876992Z",
+          "text": "    requests.get('https://other.test:8444/',verify='/t/tls.crt')"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767877705Z",
+          "text": "    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767879804Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 87, in get"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767880770Z",
+          "text": "    return request(\"get\", url, params=params, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767883625Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 71, in request"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767884464Z",
+          "text": "    return session.request(method=method, url=url, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767885178Z",
+          "text": "           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767895212Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 651, in request"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767896471Z",
+          "text": "    resp = self.send(prep, **send_kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767897185Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 784, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767897940Z",
+          "text": "    r = adapter.send(request, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767900082Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 727, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767900963Z",
+          "text": "    raise SSLError(e, request=request)"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.767912088Z",
+          "text": "requests.exceptions.SSLError: HTTPSConnectionPool(host='other.test', port=8444): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, \"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'other.test'. (_ssl.c:1035)\")))"
+        }
+      ]
+    },
+    {
+      "case": "files",
+      "expect": {
+        "code": "fd_exhausted",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:35.865958135Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:35.862081701Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.862098955Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:35.862100677Z",
+          "text": "OSError: [Errno 24] No file descriptors available: '/etc/hostname'"
+        }
+      ]
+    },
+    {
+      "case": "timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:40.032405118Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:40.023957011Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025814848Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025831667Z",
+          "text": "    socket.create_connection(('10.255.255.1',5432))"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025836437Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025837734Z",
+          "text": "  File \"/usr/local/lib/python3.13/socket.py\", line 868, in create_connection"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025838738Z",
+          "text": "    raise exceptions[0]"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025839575Z",
+          "text": "  File \"/usr/local/lib/python3.13/socket.py\", line 853, in create_connection"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025840453Z",
+          "text": "    sock.connect(sa)"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025841206Z",
+          "text": "    ~~~~~~~~~~~~^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:40.025841959Z",
+          "text": "TimeoutError: [Errno 110] Operation timed out"
+        }
+      ]
+    },
+    {
+      "case": "timeout-requests",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {
+          "host": "10.255.255.1",
+          "port": 8080
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:39.150881633Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:39.135131043Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135131796Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135132592Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135133345Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connection.py\", line 593, in request"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135134182Z",
+          "text": "    self.endheaders()"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135134852Z",
+          "text": "    ~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135135522Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1381, in endheaders"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135136317Z",
+          "text": "    self._send_output(message_body, encode_chunked=encode_chunked)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135140838Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135141717Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1141, in _send_output"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135142512Z",
+          "text": "    self.send(msg)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135143140Z",
+          "text": "    ~~~~~~~~~^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135143852Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/client.py\", line 1085, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135144564Z",
+          "text": "    self.connect()"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135145233Z",
+          "text": "    ~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135145903Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connection.py\", line 411, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135146698Z",
+          "text": "    self.sock = self._new_conn()"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135147368Z",
+          "text": "                ~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135148038Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connection.py\", line 261, in _new_conn"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135148791Z",
+          "text": "    raise ConnectTimeoutError("
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135149503Z",
+          "text": "    ...<2 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135150173Z",
+          "text": "    ) from e"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135150884Z",
+          "text": "urllib3.exceptions.ConnectTimeoutError: (<HTTPConnection(host='10.255.255.1', port=8080) at 0xecae870474d0>, 'Connection to 10.255.255.1 timed out. (connect timeout=2)')"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135151931Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135152643Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135153396Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135154024Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135398068Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 696, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135400956Z",
+          "text": "    resp = conn.urlopen("
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135401752Z",
+          "text": "        method=request.method,"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135402463Z",
+          "text": "    ...<9 lines>..."
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135403259Z",
+          "text": "        chunked=chunked,"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135403970Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135404682Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 837, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135406063Z",
+          "text": "    retries = retries.increment("
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135406775Z",
+          "text": "        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135407612Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135408282Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/retry.py\", line 564, in increment"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135409119Z",
+          "text": "    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135409914Z",
+          "text": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135410752Z",
+          "text": "urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='10.255.255.1', port=8080): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPConnection(host='10.255.255.1', port=8080) at 0xecae870474d0>, 'Connection to 10.255.255.1 timed out. (connect timeout=2)'))"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135414770Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135415524Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135416319Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135416989Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135692553Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135697158Z",
+          "text": "    requests.get('http://10.255.255.1:8080/',timeout=2)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135698079Z",
+          "text": "    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135698832Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 87, in get"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135699669Z",
+          "text": "    return request(\"get\", url, params=params, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135700465Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 71, in request"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135701260Z",
+          "text": "    return session.request(method=method, url=url, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135702014Z",
+          "text": "           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135702725Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 651, in request"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135703562Z",
+          "text": "    resp = self.send(prep, **send_kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135704274Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 784, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135705069Z",
+          "text": "    r = adapter.send(request, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135705781Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 717, in send"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135708418Z",
+          "text": "    raise ConnectTimeout(e, request=request)"
+        },
+        {
+          "ts": "2026-12-27T09:38:39.135710051Z",
+          "text": "requests.exceptions.ConnectTimeout: HTTPConnectionPool(host='10.255.255.1', port=8080): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPConnection(host='10.255.255.1', port=8080) at 0xecae870474d0>, 'Connection to 10.255.255.1 timed out. (connect timeout=2)'))"
+        }
+      ]
+    },
+    {
+      "case": "timeout-psycopg",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:42.504104581Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:42.472357398Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472382187Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472383984Z",
+          "text": "    psycopg.connect('postgresql://app@10.255.255.1/shop',connect_timeout=2)"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472384820Z",
+          "text": "    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472385531Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/connection.py\", line 126, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472386325Z",
+          "text": "    raise last_ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.472387036Z",
+          "text": "psycopg.errors.ConnectionTimeout: connection timeout expired"
+        }
+      ]
+    },
+    {
+      "case": "refused",
+      "expect": {
+        "code": "refused",
+        "facts": {
+          "host": "172.19.0.2",
+          "port": 5433
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:41.435087853Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:41.418453859Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418652418Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418655764Z",
+          "text": "    psycopg.connect('postgresql://app@db:5433/shop')"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418656642Z",
+          "text": "    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418657395Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/psycopg/connection.py\", line 126, in connect"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418658231Z",
+          "text": "    raise last_ex.with_traceback(None)"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418659402Z",
+          "text": "psycopg.OperationalError: connection failed: connection to server at \"172.19.0.2\", port 5433 failed: Connection refused"
+        },
+        {
+          "ts": "2026-12-27T09:38:41.418662329Z",
+          "text": "\tIs the server running on that host and accepting TCP/IP connections?"
+        }
+      ]
+    },
+    {
+      "case": "space",
+      "expect": {
+        "code": "no_space",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:42.510210674Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:42.503587185Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.503615653Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.503617910Z",
+          "text": "    open('/data/out.bin','wb').write(b'0'*10**6)"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.503618830Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:42.503619582Z",
+          "text": "OSError: [Errno 28] No space left on device"
+        }
+      ]
+    },
+    {
+      "case": "chained",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:43.607171213Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:43.600525691Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.601988335Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602001624Z",
+          "text": "    open('/etc/app/config.yaml')"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602003087Z",
+          "text": "    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602004132Z",
+          "text": "FileNotFoundError: [Errno 2] No such file or directory: '/etc/app/config.yaml'"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602005093Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602005928Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602006848Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602008269Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602107767Z",
+          "text": "  File \"/app/main.py\", line 4, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602113994Z",
+          "text": "    raise RuntimeError('cannot start') from e"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.602115582Z",
+          "text": "RuntimeError: cannot start"
+        }
+      ]
+    },
+    {
+      "case": "plain",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:43.732185549Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:43.726158165Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.727788256Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.727796363Z",
+          "text": "    raise ValueError('cart is empty')"
+        },
+        {
+          "ts": "2026-12-27T09:38:43.727797575Z",
+          "text": "ValueError: cart is empty"
+        }
+      ]
+    }
+  ]
+}

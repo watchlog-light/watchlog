@@ -1,0 +1,183 @@
+{
+  "image": "public.ecr.aws/docker/library/php:8.4-cli-alpine",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8080
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:39.012306064Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.007355219Z",
+          "text": "[Sun Dec 27 09:41:39 2026] Failed to listen on 0.0.0.0:8080 (reason: Address in use)"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/app/vendor/autoload.php"
+        }
+      },
+      "exitCode": 255,
+      "finishedAt": "2026-12-27T09:41:38.031755868Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:38.030155386Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030175969Z",
+          "text": "Warning: require(/app/vendor/autoload.php): Failed to open stream: No such file or directory in /app/index.php on line 2"
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030177469Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030178177Z",
+          "text": "Fatal error: Uncaught Error: Failed opening required '/app/vendor/autoload.php' (include_path='.:/usr/local/lib/php') in /app/index.php:2"
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030179136Z",
+          "text": "Stack trace:"
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030179802Z",
+          "text": "#0 {main}"
+        },
+        {
+          "ts": "2026-12-27T09:41:38.030180427Z",
+          "text": "  thrown in /app/index.php on line 2"
+        }
+      ]
+    },
+    {
+      "case": "entry",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/app/artisan"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:39.28314217Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.280297425Z",
+          "text": "Could not open input file: /app/artisan"
+        }
+      ]
+    },
+    {
+      "case": "heap",
+      "expect": {
+        "code": "heap_exhausted",
+        "facts": {
+          "heap": "php",
+          "limitBytes": 16777216
+        }
+      },
+      "exitCode": 255,
+      "finishedAt": "2026-12-27T09:41:39.370619931Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.366740178Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:39.366769677Z",
+          "text": "Fatal error: Allowed memory size of 16777216 bytes exhausted (tried to allocate 2097152 bytes) in /app/index.php on line 2"
+        }
+      ]
+    },
+    {
+      "case": "schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 255,
+      "finishedAt": "2026-12-27T09:41:39.552892143Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.549944235Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:39.549966734Z",
+          "text": "Fatal error: Uncaught PDOException: SQLSTATE[HY000]: General error: 1 no such table: orders in /app/index.php:2"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.549968234Z",
+          "text": "Stack trace:"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.549968984Z",
+          "text": "#0 /app/index.php(2): PDO->query('select * from o...')"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.549970068Z",
+          "text": "#1 {main}"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.549970693Z",
+          "text": "  thrown in /app/index.php on line 2"
+        }
+      ]
+    },
+    {
+      "case": "syntax",
+      "expect": null,
+      "exitCode": 255,
+      "finishedAt": "2026-12-27T09:41:40.351711485Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:40.348974930Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:40.348992388Z",
+          "text": "Parse error: syntax error, unexpected token \";\" in /app/index.php on line 2"
+        }
+      ]
+    },
+    {
+      "case": "plain",
+      "expect": null,
+      "exitCode": 255,
+      "finishedAt": "2026-12-27T09:41:40.600623568Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:40.597592812Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:40.597613561Z",
+          "text": "Fatal error: Uncaught RuntimeException: cart is empty in /app/index.php:2"
+        },
+        {
+          "ts": "2026-12-27T09:41:40.597615103Z",
+          "text": "Stack trace:"
+        },
+        {
+          "ts": "2026-12-27T09:41:40.597615895Z",
+          "text": "#0 {main}"
+        },
+        {
+          "ts": "2026-12-27T09:41:40.597616561Z",
+          "text": "  thrown in /app/index.php on line 2"
+        }
+      ]
+    }
+  ]
+}

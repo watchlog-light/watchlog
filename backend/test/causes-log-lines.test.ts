@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The log patterns (ADR-338) on what real programs wrote before they stopped, recorded by
+// deploy/test/failures/record-logs.mjs with what each must be recognised as (null: nothing).
+import { readdirSync, readFileSync } from 'node:fs';
+import { lastErrorLine } from '@watchlog/cause-words';
+import { describe, expect, it } from 'vitest';
+import { type Line, LOG_CODES, type LogFacts, readEnd } from '../src/modules/causes/log-lines.js';
+
+interface Run {
+  case: string;
+  expect: { code: string; facts: LogFacts; last?: boolean } | null;
+  exitCode: number;
+  finishedAt: string;
+  lines: Line[];
+}
+const dir = new URL('./fixtures/log-lines/', import.meta.url);
+const programs = readdirSync(dir).map((f) => ({
+  program: f.replace('.json', ''),
+  runs: (JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as { runs: Run[] }).runs,
+}));
+
+describe.each(programs)('$program', ({ runs }) => {
+  it.each(runs.map((r) => [r.case, r] as const))('%s', (_, r) => {
+    const want = r.expect && { last: true, ...r.expect };
+    expect(readEnd(r.lines, r.finishedAt)).toEqual(want);
+  });
+});
+
+/** A recorded run by its program and case. */
+function run(program: string, id: string): Run {
+  return structuredClone(
+    programs.find((p) => p.program === program)!.runs.find((r) => r.case === id)!,
+  );
+}
+const later = (iso: string, s: number) => new Date(Date.parse(iso) + s * 1000).toISOString();
+
+describe('a line is proof only at the end of its run', () => {
+  const r = run('go', 'port');
+
+  it('is no proof when the process went on for longer than a few seconds', () => {
+    expect(readEnd(r.lines, later(r.finishedAt, 9))?.last).toBe(true);
+    expect(readEnd(r.lines, later(r.finishedAt, 60))?.last).toBe(false);
+  });
+  it('is no proof without the time of the line or of the end', () => {
+    expect(readEnd(r.lines, null)?.last).toBe(false);
+    expect(
+      readEnd(
+        r.lines.map((l) => ({ ...l, ts: null })),
+        r.finishedAt,
+      )?.last,
+    ).toBe(false);
+  });
+  it('is no proof when the program said something else after it', () => {
+    const lines = [...r.lines, { ts: r.finishedAt, text: 'serving the old release instead' }];
+    expect(readEnd(lines, r.finishedAt)).toMatchObject({ code: 'port_in_use', last: false });
+  });
+  it('is nothing when another error came after it', () => {
+    const lines = [...r.lines, ...run('python', 'plain').lines.map((l) => ({ ...l, ts: null }))];
+    expect(readEnd(lines, r.finishedAt)).toBeNull();
+  });
+  it('reads the run that ended, not the one after it', () => {
+    const next = run('go', 'file').lines.map((l) => ({ ...l, ts: later(r.finishedAt, 30) }));
+    expect(readEnd([...r.lines, ...next], r.finishedAt)).toMatchObject({
+      code: 'port_in_use',
+      last: true,
+    });
+  });
+});
+
+describe('only the allow-list leaves a line', () => {
+  const ALLOWED = new Set([
+    ...['port', 'path', 'line', 'name', 'host', 'table', 'column', 'database', 'module'],
+    ...['app', 'why', 'heap', 'limitBytes', 'readOnly'],
+  ]);
+  it.each(programs.flatMap((p) => p.runs.map((r) => [`${p.program}/${r.case}`, r] as const)))(
+    '%s',
+    (_, r) => {
+      const f = readEnd(r.lines, r.finishedAt);
+      if (!f) return;
+      expect(LOG_CODES).toContain(f.code);
+      for (const [k, v] of Object.entries(f.facts)) {
+        expect(ALLOWED).toContain(k);
+        // Short, and never a sentence.
+        expect(String(v)).toMatch(/^[\w@./:$+-]{1,120}$/);
+      }
+    },
+  );
+  it('leaves out a path that may hold a token, and what is no name', () => {
+    const at = '2026-12-27T10:00:00.000Z';
+    const said = (text: string) => readEnd([{ ts: at, text }], at)?.facts;
+    expect(said('open /run/k/9f86d081884c7d659a2feaa0c55ad015: permission denied')).toEqual({});
+    expect(said('cannot open: open /srv/data/out.txt: permission denied')).toEqual({
+      path: '/srv/data/out.txt',
+    });
+    expect(said('relation "a b; drop" does not exist')).toEqual({});
+  });
+});
+
+describe('the line shown is the one the pattern read', () => {
+  it.each(programs.flatMap((p) => p.runs.map((r) => [`${p.program}/${r.case}`, r] as const)))(
+    '%s',
+    (_, r) => {
+      expect(lastErrorLine(r.lines)).toMatch(/^\S.{3,159}$/);
+    },
+  );
+});

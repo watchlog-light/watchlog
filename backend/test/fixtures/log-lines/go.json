@@ -1,0 +1,286 @@
+{
+  "image": "wl-logs-go",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8080
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:44.826608259Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:44.824838920Z",
+          "text": "2026/12/27 09:38:44 listen tcp :8080: bind: address already in use"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:44.924825748Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:44.921029856Z",
+          "text": "2026/12/27 09:38:44 open /srv/data/out.txt: permission denied"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:45.162041072Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:45.161301039Z",
+          "text": "2026/12/27 09:38:45 reading configuration: open /etc/app/config.yaml: no such file or directory"
+        }
+      ]
+    },
+    {
+      "case": "panicfile",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:38:45.404498985Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:45.404510512Z",
+          "text": "panic: open /etc/app/config.yaml: no such file or directory"
+        },
+        {
+          "ts": "2026-12-27T09:38:45.404533901Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:45.404535321Z",
+          "text": "goroutine 1 [running]:"
+        },
+        {
+          "ts": "2026-12-27T09:38:45.404536031Z",
+          "text": "main.main()"
+        },
+        {
+          "ts": "2026-12-27T09:38:45.404536741Z",
+          "text": "\t/s/main.go:14 +0x810"
+        }
+      ]
+    },
+    {
+      "case": "slog",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:45.620500151Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:45.619400314Z",
+          "text": "{\"time\":\"2026-12-27T09:38:45.619227323Z\",\"level\":\"ERROR\",\"msg\":\"cannot start\",\"err\":\"open /etc/app/config.yaml: no such file or directory\"}"
+        }
+      ]
+    },
+    {
+      "case": "yaml",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/app/config.yaml",
+          "line": 2
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:45.912026764Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:45.908290264Z",
+          "text": "2026/12/27 09:38:45 cannot parse /etc/app/config.yaml: yaml: line 2: mapping values are not allowed in this context"
+        }
+      ]
+    },
+    {
+      "case": "json",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.050644632Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.049547931Z",
+          "text": "2026/12/27 09:38:46 unexpected end of JSON input"
+        }
+      ]
+    },
+    {
+      "case": "env",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.16321767Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.160727219Z",
+          "text": "2026/12/27 09:38:46 required key DATABASE_URL missing value"
+        }
+      ]
+    },
+    {
+      "case": "auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "postgres",
+          "host": "172.19.0.2",
+          "port": 5432
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.309547991Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.306964176Z",
+          "text": "2026/12/27 09:38:46 Unable to connect to database: failed to connect to `user=app database=shop`:"
+        },
+        {
+          "ts": "2026-12-27T09:38:46.306987684Z",
+          "text": "\t172.19.0.2:5432 (db): tls error: server refused TLS connection"
+        },
+        {
+          "ts": "2026-12-27T09:38:46.306988979Z",
+          "text": "\t172.19.0.2:5432 (db): failed SASL auth: FATAL: password authentication failed for user \"app\" (SQLSTATE 28P01)"
+        }
+      ]
+    },
+    {
+      "case": "schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.419919733Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.417650043Z",
+          "text": "2026/12/27 09:38:46 ERROR: relation \"orders\" does not exist (SQLSTATE 42P01)"
+        }
+      ]
+    },
+    {
+      "case": "expired",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "expired",
+          "host": "expired.test",
+          "port": 8443
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.580411098Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.579206208Z",
+          "text": "2026/12/27 09:38:46 Get \"https://expired.test:8443/\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time 2026-12-27T09:38:46Z is after 2026-12-26T09:38:07Z"
+        }
+      ]
+    },
+    {
+      "case": "authority",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "authority",
+          "host": "tls.test",
+          "port": 8444
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:46.683104592Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:46.681560274Z",
+          "text": "2026/12/27 09:38:46 Get \"https://tls.test:8444/\": tls: failed to verify certificate: x509: certificate signed by unknown authority"
+        }
+      ]
+    },
+    {
+      "case": "timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {
+          "host": "10.255.255.1",
+          "port": 5432
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:50.78756196Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:50.785663205Z",
+          "text": "2026/12/27 09:38:50 dial tcp 10.255.255.1:5432: i/o timeout"
+        }
+      ]
+    },
+    {
+      "case": "refused",
+      "expect": {
+        "code": "refused",
+        "facts": {
+          "host": "172.19.0.2",
+          "port": 5433
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:47.879046939Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:47.877339788Z",
+          "text": "2026/12/27 09:38:47 dial tcp 172.19.0.2:5433: connect: connection refused"
+        }
+      ]
+    },
+    {
+      "case": "files",
+      "expect": {
+        "code": "fd_exhausted",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:48.097155383Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:48.096319719Z",
+          "text": "2026/12/27 09:38:48 open /etc/hostname: too many open files"
+        }
+      ]
+    }
+  ]
+}

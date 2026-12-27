@@ -1,0 +1,332 @@
+{
+  "image": "public.ecr.aws/docker/library/nginx:1.29-alpine",
+  "runs": [
+    {
+      "case": "env",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:41:47.993009277Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:47.992064642Z",
+          "text": "sh: DATABASE_URL: parameter not set"
+        }
+      ]
+    },
+    {
+      "case": "env-asked",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "API_KEY"
+        }
+      },
+      "exitCode": 2,
+      "finishedAt": "2026-12-27T09:41:48.112812402Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.112300352Z",
+          "text": "sh: API_KEY: parameter not set or null"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.223396757Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.222285865Z",
+          "text": "cat: can't open '/etc/app/config.yaml': No such file or directory"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.346098006Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.343732720Z",
+          "text": "sh: can't create /srv/data/out.txt: Permission denied"
+        }
+      ]
+    },
+    {
+      "case": "denied-dir",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/cache"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.492689828Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.491399891Z",
+          "text": "mkdir: can't create directory '/srv/data/cache': Permission denied"
+        }
+      ]
+    },
+    {
+      "case": "readonly",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/var/run/app.pid",
+          "readOnly": 1
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.630101468Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.628680279Z",
+          "text": "touch: /var/run/app.pid: Read-only file system"
+        }
+      ]
+    },
+    {
+      "case": "library",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "module": "libpcre2-8.so.0"
+        }
+      },
+      "exitCode": 127,
+      "finishedAt": "2026-12-27T09:41:48.651180873Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.648098826Z",
+          "text": "Error loading shared library libpcre2-8.so.0: No such file or directory (needed by /tmp/nginx)"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648785295Z",
+          "text": "Error relocating /tmp/nginx: pcre2_get_ovector_count_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648789670Z",
+          "text": "Error relocating /tmp/nginx: pcre2_config_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648790628Z",
+          "text": "Error relocating /tmp/nginx: pcre2_get_ovector_pointer_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648791378Z",
+          "text": "Error relocating /tmp/nginx: pcre2_code_free_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648792086Z",
+          "text": "Error relocating /tmp/nginx: pcre2_jit_compile_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648792753Z",
+          "text": "Error relocating /tmp/nginx: pcre2_compile_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648793420Z",
+          "text": "Error relocating /tmp/nginx: pcre2_get_error_message_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648794211Z",
+          "text": "Error relocating /tmp/nginx: pcre2_compile_context_create_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648794920Z",
+          "text": "Error relocating /tmp/nginx: pcre2_general_context_free_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648797712Z",
+          "text": "Error relocating /tmp/nginx: pcre2_match_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648806712Z",
+          "text": "Error relocating /tmp/nginx: pcre2_match_data_free_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648816045Z",
+          "text": "Error relocating /tmp/nginx: pcre2_match_data_create_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648826254Z",
+          "text": "Error relocating /tmp/nginx: pcre2_compile_context_free_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648934880Z",
+          "text": "Error relocating /tmp/nginx: pcre2_pattern_info_8: symbol not found"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.648936880Z",
+          "text": "Error relocating /tmp/nginx: pcre2_general_context_create_8: symbol not found"
+        }
+      ]
+    },
+    {
+      "case": "config",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/importer/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.766552176Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.765872583Z",
+          "text": "reading /etc/importer/config.yaml"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.765966667Z",
+          "text": "config not found"
+        }
+      ]
+    },
+    {
+      "case": "config-other",
+      "expect": {
+        "code": "file_missing",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:48.897712054Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:48.895564146Z",
+          "text": "reading /etc/importer/users.csv"
+        },
+        {
+          "ts": "2026-12-27T09:41:48.895679315Z",
+          "text": "config not found"
+        }
+      ]
+    },
+    {
+      "case": "curl-timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {}
+      },
+      "exitCode": 28,
+      "finishedAt": "2026-12-27T09:41:50.960393262Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:50.953029461Z",
+          "text": "curl: (28) Connection timed out after 2001 milliseconds"
+        }
+      ]
+    },
+    {
+      "case": "curl-refused",
+      "expect": {
+        "code": "refused",
+        "facts": {
+          "host": "db",
+          "port": 5433
+        }
+      },
+      "exitCode": 7,
+      "finishedAt": "2026-12-27T09:41:49.022876143Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:49.019411075Z",
+          "text": "curl: (7) Failed to connect to db port 5433 after 1 ms: Could not connect to server"
+        }
+      ]
+    },
+    {
+      "case": "curl-expired",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "expired"
+        }
+      },
+      "exitCode": 60,
+      "finishedAt": "2026-12-27T09:44:03.40712045Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:44:03.405057299Z",
+          "text": "curl: (60) SSL certificate OpenSSL verify result: certificate has expired (10)"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.405071673Z",
+          "text": "More details here: https://curl.se/docs/sslcerts.html"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.405072923Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:44:03.405073798Z",
+          "text": "curl failed to verify the legitimacy of the server and therefore could not"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.405074548Z",
+          "text": "establish a secure connection to it. To learn more about this situation and"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.405075257Z",
+          "text": "how to fix it, please visit the webpage mentioned above."
+        }
+      ]
+    },
+    {
+      "case": "curl-authority",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "authority"
+        }
+      },
+      "exitCode": 60,
+      "finishedAt": "2026-12-27T09:44:03.385856093Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:44:03.385424405Z",
+          "text": "curl: (60) SSL certificate OpenSSL verify result: self-signed certificate (18)"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.385449321Z",
+          "text": "More details here: https://curl.se/docs/sslcerts.html"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.385452571Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:44:03.385453321Z",
+          "text": "curl failed to verify the legitimacy of the server and therefore could not"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.385454029Z",
+          "text": "establish a secure connection to it. To learn more about this situation and"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.385454737Z",
+          "text": "how to fix it, please visit the webpage mentioned above."
+        }
+      ]
+    }
+  ]
+}

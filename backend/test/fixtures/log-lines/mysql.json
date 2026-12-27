@@ -1,0 +1,155 @@
+{
+  "image": "public.ecr.aws/docker/library/mysql:8.4",
+  "runs": [
+    {
+      "case": "setup",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "MYSQL_ROOT_PASSWORD"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:44.46548627Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:44.254172031Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.4.13.1-1.el9 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.370006424Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.373392453Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.4.13.1-1.el9 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.464831939Z",
+          "text": "2026-12-27 09:41:44+00:00 [ERROR] [Entrypoint]: Database is uninitialized and password option is not specified"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.464846356Z",
+          "text": "    You need to specify one of the following as an environment variable:"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.464847522Z",
+          "text": "    - MYSQL_ROOT_PASSWORD"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.464848272Z",
+          "text": "    - MYSQL_ALLOW_EMPTY_PASSWORD"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.464848981Z",
+          "text": "    - MYSQL_RANDOM_ROOT_PASSWORD"
+        }
+      ]
+    },
+    {
+      "case": "setting",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:46.471910693Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:44.268786017Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.4.13.1-1.el9 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.370024674Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.373333328Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.4.13.1-1.el9 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.465026980Z",
+          "text": "2026-12-27 09:41:44+00:00 [Note] [Entrypoint]: Initializing database files"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.473740614Z",
+          "text": "2026-12-27T09:41:44.471784Z 0 [System] [MY-015017] [Server] MySQL Server Initialization - start."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.473752489Z",
+          "text": "2026-12-27T09:41:44.472431Z 0 [System] [MY-013169] [Server] /usr/sbin/mysqld (mysqld 8.4.13) initializing of server in progress as process 81"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.473754197Z",
+          "text": "2026-12-27T09:41:44.472433Z 0 [System] [MY-015150] [Server] Server version with update: '8.4.13.1'"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.476355020Z",
+          "text": "2026-12-27T09:41:44.476303Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.613727249Z",
+          "text": "2026-12-27T09:41:44.613616Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended."
+        },
+        {
+          "ts": "2026-12-27T09:41:45.043599203Z",
+          "text": "2026-12-27T09:41:45.043518Z 0 [ERROR] [MY-000067] [Server] unknown variable 'inodb-buffer-pool-size=1G'."
+        },
+        {
+          "ts": "2026-12-27T09:41:45.043731286Z",
+          "text": "2026-12-27T09:41:45.043689Z 0 [ERROR] [MY-013236] [Server] The designated data directory /var/lib/mysql/ is unusable. You can remove all files that the server added to it."
+        },
+        {
+          "ts": "2026-12-27T09:41:45.043736536Z",
+          "text": "2026-12-27T09:41:45.043701Z 0 [ERROR] [MY-010119] [Server] Aborting"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.454036793Z",
+          "text": "2026-12-27T09:41:46.453961Z 0 [System] [MY-015018] [Server] MySQL Server Initialization - end."
+        }
+      ]
+    },
+    {
+      "case": "client-auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "mysql"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:44.896981174Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:44.884511846Z",
+          "text": "mysql: [Warning] Using a password on the command line interface can be insecure."
+        },
+        {
+          "ts": "2026-12-27T09:41:44.896015719Z",
+          "text": "ERROR 1045 (28000): Access denied for user 'app'@'172.19.0.7' (using password: YES)"
+        }
+      ]
+    },
+    {
+      "case": "client-schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:45.48731811Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:45.475040512Z",
+          "text": "mysql: [Warning] Using a password on the command line interface can be insecure."
+        },
+        {
+          "ts": "2026-12-27T09:41:45.485841650Z",
+          "text": "ERROR 1146 (42S02) at line 1: Table 'shop.orders' doesn't exist"
+        }
+      ]
+    }
+  ]
+}

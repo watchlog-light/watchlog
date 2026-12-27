@@ -1,0 +1,180 @@
+{
+  "image": "public.ecr.aws/docker/library/python:3.13-slim",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:35.216125339Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:35.197948036Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.207997258Z",
+          "text": "  File \"/app/main.py\", line 4, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208008799Z",
+          "text": "    http.server.HTTPServer(('',8000),http.server.SimpleHTTPRequestHandler)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208012716Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208014465Z",
+          "text": "  File \"/usr/local/lib/python3.13/socketserver.py\", line 457, in __init__"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208018382Z",
+          "text": "    self.server_bind()"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208020340Z",
+          "text": "    ~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208023340Z",
+          "text": "  File \"/usr/local/lib/python3.13/http/server.py\", line 140, in server_bind"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208025840Z",
+          "text": "    socketserver.TCPServer.server_bind(self)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208028881Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208029590Z",
+          "text": "  File \"/usr/local/lib/python3.13/socketserver.py\", line 478, in server_bind"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208030298Z",
+          "text": "    self.socket.bind(self.server_address)"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208030965Z",
+          "text": "    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:35.208031589Z",
+          "text": "OSError: [Errno 98] Address already in use"
+        }
+      ]
+    },
+    {
+      "case": "timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:39.443078997Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:39.429009562Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438256106Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438265647Z",
+          "text": "    socket.create_connection(('10.255.255.1',5432))"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438267064Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438268064Z",
+          "text": "  File \"/usr/local/lib/python3.13/socket.py\", line 868, in create_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438269147Z",
+          "text": "    raise exceptions[0]"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438269981Z",
+          "text": "  File \"/usr/local/lib/python3.13/socket.py\", line 853, in create_connection"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438270897Z",
+          "text": "    sock.connect(sa)"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438271689Z",
+          "text": "    ~~~~~~~~~~~~^^^^"
+        },
+        {
+          "ts": "2026-12-27T09:41:39.438272481Z",
+          "text": "TimeoutError: [Errno 110] Connection timed out"
+        }
+      ]
+    },
+    {
+      "case": "files",
+      "expect": {
+        "code": "fd_exhausted",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:36.294312343Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:36.290568947Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T09:41:36.290588821Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T09:41:36.290590571Z",
+          "text": "OSError: [Errno 24] Too many open files: '/etc/hostname'"
+        }
+      ]
+    },
+    {
+      "case": "shell-env",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        }
+      },
+      "exitCode": 127,
+      "finishedAt": "2026-12-27T09:41:37.521957983Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:37.521332719Z",
+          "text": "bash: line 1: DATABASE_URL: unbound variable"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:37.762275342Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:37.760067105Z",
+          "text": "bash: line 1: /srv/data/out.txt: Permission denied"
+        }
+      ]
+    }
+  ]
+}

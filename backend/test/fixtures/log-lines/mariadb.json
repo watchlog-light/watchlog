@@ -1,0 +1,69 @@
+{
+  "image": "public.ecr.aws/docker/library/mariadb:11.8",
+  "runs": [
+    {
+      "case": "setup",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "MARIADB_ROOT_PASSWORD"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:46.524570386Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:46.110704761Z",
+          "text": "2026-12-27 09:41:46+00:00 [Note] [Entrypoint]: Entrypoint script for MariaDB Server 1:11.8.10+maria~ubu2404 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:46.352081594Z",
+          "text": "2026-12-27 09:41:46+00:00 [Warn] [Entrypoint]: /sys/fs/cgroup///memory.pressure not writable, functionality unavailable to MariaDB"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.353124808Z",
+          "text": "2026-12-27 09:41:46+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.359189387Z",
+          "text": "2026-12-27 09:41:46+00:00 [Note] [Entrypoint]: Entrypoint script for MariaDB Server 1:11.8.10+maria~ubu2404 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:46.523135377Z",
+          "text": "2026-12-27 09:41:46+00:00 [ERROR] [Entrypoint]: Database is uninitialized and password option is not specified"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.523144252Z",
+          "text": "\tYou need to specify one of MARIADB_ROOT_PASSWORD, MARIADB_ROOT_PASSWORD_HASH, MARIADB_ALLOW_EMPTY_ROOT_PASSWORD and MARIADB_RANDOM_ROOT_PASSWORD"
+        }
+      ]
+    },
+    {
+      "case": "setting",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:46.71709834Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:46.683046968Z",
+          "text": "2026-12-27 09:41:46+00:00 [Note] [Entrypoint]: Entrypoint script for MariaDB Server 1:11.8.10+maria~ubu2404 started."
+        },
+        {
+          "ts": "2026-12-27T09:41:46.716273377Z",
+          "text": "2026-12-27 09:41:46+00:00 [ERROR] [Entrypoint]: mariadbd failed while attempting to check config"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.716290294Z",
+          "text": "\tcommand was: mariadbd --inodb-buffer-pool-size=1G --verbose --help"
+        },
+        {
+          "ts": "2026-12-27T09:41:46.716291710Z",
+          "text": "\t2026-12-27  9:41:46 0 [ERROR] mariadbd: unknown variable 'inodb-buffer-pool-size=1G'"
+        }
+      ]
+    }
+  ]
+}

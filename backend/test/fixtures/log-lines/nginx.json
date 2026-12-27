@@ -1,0 +1,189 @@
+{
+  "image": "public.ecr.aws/docker/library/nginx:1.29-alpine",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8080
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:44.112533402Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.600388359Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.600966098Z",
+          "text": "nginx: [emerg] bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.103298059Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.103313850Z",
+          "text": "nginx: [emerg] bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.603422752Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:42.603445376Z",
+          "text": "nginx: [emerg] bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.102229541Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.102240416Z",
+          "text": "nginx: [emerg] bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.602801226Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:43.602833851Z",
+          "text": "nginx: [emerg] bind() to 0.0.0.0:8080 failed (98: Address in use)"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.103264728Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: still could not bind()"
+        },
+        {
+          "ts": "2026-12-27T09:41:44.103279562Z",
+          "text": "nginx: [emerg] still could not bind()"
+        }
+      ]
+    },
+    {
+      "case": "directive",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/nginx/nginx.conf",
+          "line": 3
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:40.763097059Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:40.762146083Z",
+          "text": "2026/12/27 09:41:40 [emerg] 1#1: unknown directive \"servr_tokens\" in /etc/nginx/nginx.conf:3"
+        },
+        {
+          "ts": "2026-12-27T09:41:40.762164208Z",
+          "text": "nginx: [emerg] unknown directive \"servr_tokens\" in /etc/nginx/nginx.conf:3"
+        }
+      ]
+    },
+    {
+      "case": "brace",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/nginx/nginx.conf",
+          "line": 6
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:40.851955756Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:40.850497002Z",
+          "text": "2026/12/27 09:41:40 [emerg] 1#1: unexpected end of file, expecting \"}\" in /etc/nginx/nginx.conf:6"
+        },
+        {
+          "ts": "2026-12-27T09:41:40.850525584Z",
+          "text": "nginx: [emerg] unexpected end of file, expecting \"}\" in /etc/nginx/nginx.conf:6"
+        }
+      ]
+    },
+    {
+      "case": "certificate",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/ssl/site.pem"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:41.006557143Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.003600826Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: cannot load certificate \"/etc/ssl/site.pem\": BIO_new_file() failed (SSL: error:80000002:system library::No such file or directory:calling fopen(/etc/ssl/site.pem, r) error:10000080:BIO routines::no such file)"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.003627284Z",
+          "text": "nginx: [emerg] cannot load certificate \"/etc/ssl/site.pem\": BIO_new_file() failed (SSL: error:80000002:system library::No such file or directory:calling fopen(/etc/ssl/site.pem, r) error:10000080:BIO routines::no such file)"
+        }
+      ]
+    },
+    {
+      "case": "include",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/nginx/extra.conf"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:41.170203407Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.164860846Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: open() \"/etc/nginx/extra.conf\" failed (2: No such file or directory) in /etc/nginx/nginx.conf:2"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.164881762Z",
+          "text": "nginx: [emerg] open() \"/etc/nginx/extra.conf\" failed (2: No such file or directory) in /etc/nginx/nginx.conf:2"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/var/cache/nginx/client_temp"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:44:03.368209854Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:44:03.364540321Z",
+          "text": "2026/12/27 09:44:03 [emerg] 1#1: mkdir() \"/var/cache/nginx/client_temp\" failed (13: Permission denied)"
+        },
+        {
+          "ts": "2026-12-27T09:44:03.364559362Z",
+          "text": "nginx: [emerg] mkdir() \"/var/cache/nginx/client_temp\" failed (13: Permission denied)"
+        }
+      ]
+    },
+    {
+      "case": "upstream",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:41.689561721Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:41.687758590Z",
+          "text": "2026/12/27 09:41:41 [emerg] 1#1: host not found in upstream \"nowhere.test\" in /etc/nginx/nginx.conf:2"
+        },
+        {
+          "ts": "2026-12-27T09:41:41.687777673Z",
+          "text": "nginx: [emerg] host not found in upstream \"nowhere.test\" in /etc/nginx/nginx.conf:2"
+        }
+      ]
+    }
+  ]
+}

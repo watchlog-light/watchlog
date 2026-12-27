@@ -8,6 +8,7 @@
 import { HEADLINES } from './headlines.js';
 
 export { HEADLINES };
+export * from './log-lines.js';
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 

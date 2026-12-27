@@ -1,0 +1,2701 @@
+{
+  "image": "wl-logs-node",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 8080
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:08.43508653Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:08.431537952Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431564676Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431566913Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431567618Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431568322Z",
+          "text": "Error: listen EADDRINUSE: address already in use :::8080"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431569026Z",
+          "text": "    at Server.setupListenHandle [as _listen2] (node:net:2390:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431569731Z",
+          "text": "    at listenInCluster (node:net:2504:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431570394Z",
+          "text": "    at Server.listen (node:net:2629:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431571347Z",
+          "text": "    at Server.<anonymous> (/app/index.js:1:75)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431572341Z",
+          "text": "    at Server.wrapper (node:events:639:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431573004Z",
+          "text": "    at Server.emit (node:events:526:24)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431573667Z",
+          "text": "    at emitListeningNT (node:net:2490:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431574330Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431575076Z",
+          "text": "Emitted 'error' event on Server instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431575697Z",
+          "text": "    at emitErrorNT (node:net:2483:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431576360Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431577064Z",
+          "text": "  code: 'EADDRINUSE',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431577686Z",
+          "text": "  errno: -98,"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431579965Z",
+          "text": "  syscall: 'listen',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431580586Z",
+          "text": "  address: '::',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431581249Z",
+          "text": "  port: 8080"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431581871Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431704635Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431706956Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "port-express",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {
+          "port": 3000
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:08.539226785Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:08.536622166Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536638697Z",
+          "text": "const e=require('express');e().listen(3000,(x)=>{if(x)throw x;e().listen(3000,(y)=>{if(y)throw y})});"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536641929Z",
+          "text": "                                                                                         ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536642799Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536643462Z",
+          "text": "Error: listen EADDRINUSE: address already in use :::3000"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536644167Z",
+          "text": "    at Server.setupListenHandle [as _listen2] (node:net:2390:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536644912Z",
+          "text": "    at listenInCluster (node:net:2504:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536645575Z",
+          "text": "    at Server.listen (node:net:2629:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536648434Z",
+          "text": "    at app.listen (/app/node_modules/express/lib/application.js:605:24)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536649594Z",
+          "text": "    at Server.<anonymous> (/app/index.js:1:67)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536650381Z",
+          "text": "    at Server.f (/app/node_modules/once/once.js:25:25)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536651044Z",
+          "text": "    at Server.wrapper (node:events:639:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536651707Z",
+          "text": "    at Server.emit (node:events:526:24)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536652370Z",
+          "text": "    at emitListeningNT (node:net:2490:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536653033Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:89:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536653779Z",
+          "text": "  code: 'EADDRINUSE',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536654442Z",
+          "text": "  errno: -98,"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536655105Z",
+          "text": "  syscall: 'listen',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536655726Z",
+          "text": "  address: '::',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536656348Z",
+          "text": "  port: 3000"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536656969Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536657632Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.536658254Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:08.421387794Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:08.413826718Z",
+          "text": "node:fs:2490"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413864960Z",
+          "text": "    return binding.writeFileUtf8("
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413869311Z",
+          "text": "                   ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413870595Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413871258Z",
+          "text": "Error: EACCES: permission denied, open '/srv/data/out.txt'"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413873412Z",
+          "text": "    at Object.writeFileSync (node:fs:2490:20)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413876147Z",
+          "text": "    at [eval]:1:15"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413878923Z",
+          "text": "    at runScriptInThisContext (node:internal/vm:219:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413881450Z",
+          "text": "    at node:internal/process/execution:451:12"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413882528Z",
+          "text": "    at [eval]-wrapper:6:24"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413883605Z",
+          "text": "    at runScriptInContext (node:internal/process/execution:449:60)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413884765Z",
+          "text": "    at evalFunction (node:internal/process/execution:283:30)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413885718Z",
+          "text": "    at evalTypeScript (node:internal/process/execution:295:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413886547Z",
+          "text": "    at node:internal/main/eval_string:71:3 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413887499Z",
+          "text": "  errno: -13,"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413888162Z",
+          "text": "  code: 'EACCES',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413888825Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413889488Z",
+          "text": "  path: '/srv/data/out.txt'"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413890151Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413890773Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.413891353Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "denied-port",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "port": 80
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:08.435934448Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:08.431547399Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431564842Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431567121Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431567866Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431568571Z",
+          "text": "Error: listen EACCES: permission denied 0.0.0.0:80"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431569275Z",
+          "text": "    at Server.setupListenHandle [as _listen2] (node:net:2368:21)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431569979Z",
+          "text": "    at listenInCluster (node:net:2504:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431570642Z",
+          "text": "    at Server.listen (node:net:2629:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431571305Z",
+          "text": "    at [eval]:1:32"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431571968Z",
+          "text": "    at runScriptInThisContext (node:internal/vm:219:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431572672Z",
+          "text": "    at node:internal/process/execution:451:12"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431573501Z",
+          "text": "    at [eval]-wrapper:6:24"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431574164Z",
+          "text": "    at runScriptInContext (node:internal/process/execution:449:60)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431574951Z",
+          "text": "    at evalFunction (node:internal/process/execution:283:30)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431575656Z",
+          "text": "    at evalTypeScript (node:internal/process/execution:295:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431576319Z",
+          "text": "Emitted 'error' event on Server instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431576981Z",
+          "text": "    at emitErrorNT (node:net:2483:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431577644Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431578349Z",
+          "text": "  code: 'EACCES',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431579012Z",
+          "text": "  errno: -13,"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431579716Z",
+          "text": "  syscall: 'listen',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431580338Z",
+          "text": "  address: '0.0.0.0',"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431581622Z",
+          "text": "  port: 80"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431582285Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431582948Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:08.431583528Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "readonly",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/var/out.txt",
+          "readOnly": 1
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:09.72996363Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:09.707019002Z",
+          "text": "node:fs:2490"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707044582Z",
+          "text": "    return binding.writeFileUtf8("
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707045992Z",
+          "text": "                   ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707046862Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707047609Z",
+          "text": "Error: EROFS: read-only file system, open '/var/out.txt'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707048355Z",
+          "text": "    at Object.writeFileSync (node:fs:2490:20)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707049018Z",
+          "text": "    at [eval]:1:15"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707049682Z",
+          "text": "    at runScriptInThisContext (node:internal/vm:219:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707050345Z",
+          "text": "    at node:internal/process/execution:451:12"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707051008Z",
+          "text": "    at [eval]-wrapper:6:24"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707051672Z",
+          "text": "    at runScriptInContext (node:internal/process/execution:449:60)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707052377Z",
+          "text": "    at evalFunction (node:internal/process/execution:283:30)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707053081Z",
+          "text": "    at evalTypeScript (node:internal/process/execution:295:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707053745Z",
+          "text": "    at node:internal/main/eval_string:71:3 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707054367Z",
+          "text": "  errno: -30,"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707054989Z",
+          "text": "  code: 'EROFS',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707055610Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707056274Z",
+          "text": "  path: '/var/out.txt'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707056896Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707058015Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707058637Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.json"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:09.718235222Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:09.707257310Z",
+          "text": "node:fs:625"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707264482Z",
+          "text": "  return binding.open("
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707265394Z",
+          "text": "                 ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707266058Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707266762Z",
+          "text": "Error: ENOENT: no such file or directory, open '/etc/app/config.json'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707267509Z",
+          "text": "    at Object.openSync (node:fs:625:18)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707268172Z",
+          "text": "    at Object.readFileSync (node:fs:491:35)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707268835Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:15)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707269747Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707270452Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707271116Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707271820Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707272484Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707273230Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707273935Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707274598Z",
+          "text": "  errno: -2,"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707275220Z",
+          "text": "  code: 'ENOENT',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707275883Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707276505Z",
+          "text": "  path: '/etc/app/config.json'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.707277127Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.711977528Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.711987230Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "module",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "module": "left-pad"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:09.736150636Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:09.732106327Z",
+          "text": "node:internal/modules/cjs/loader:1580"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732122579Z",
+          "text": "  throw err;"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732124030Z",
+          "text": "  ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732124777Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732125564Z",
+          "text": "Error: Cannot find module 'left-pad'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732126311Z",
+          "text": "Require stack:"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732126932Z",
+          "text": "- /app/index.js"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732127596Z",
+          "text": "    at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732128342Z",
+          "text": "    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732129088Z",
+          "text": "    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732129752Z",
+          "text": "    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732130498Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1343:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732131161Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732131825Z",
+          "text": "    at Module.require (node:internal/modules/cjs/loader:1686:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732132778Z",
+          "text": "    at require (node:internal/modules/helpers:157:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732133483Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:1)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732134229Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732134976Z",
+          "text": "  code: 'MODULE_NOT_FOUND',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732135639Z",
+          "text": "  requireStack: [ '/app/index.js' ]"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732136302Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732136966Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.732137546Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "entry",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/app/server.js"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:09.73784748Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:09.729583407Z",
+          "text": "node:internal/modules/cjs/loader:1580"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729633988Z",
+          "text": "  throw err;"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729636724Z",
+          "text": "  ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729638134Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729639502Z",
+          "text": "Error: Cannot find module '/app/server.js'"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729640828Z",
+          "text": "    at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729642114Z",
+          "text": "    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729643399Z",
+          "text": "    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729644684Z",
+          "text": "    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729645928Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1343:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729647255Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729648498Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729649784Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729651027Z",
+          "text": "  code: 'MODULE_NOT_FOUND',"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729652230Z",
+          "text": "  requireStack: []"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729653888Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729655215Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:09.729658573Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "postgres"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:11.071028522Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:11.064423530Z",
+          "text": "/app/node_modules/pg-protocol/dist/parser.js:306"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064448598Z",
+          "text": "        : new messages_1.DatabaseError(messageValue, LATEINIT_LENGTH, name);"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064450673Z",
+          "text": "          ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064451420Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064452084Z",
+          "text": "error: password authentication failed for user \"app\""
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064452914Z",
+          "text": "    at parseErrorMessage (/app/node_modules/pg-protocol/dist/parser.js:306:11)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064453661Z",
+          "text": "    at Parser.handlePacket (/app/node_modules/pg-protocol/dist/parser.js:143:27)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064454408Z",
+          "text": "    at Parser.parse (/app/node_modules/pg-protocol/dist/parser.js:37:38)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064455114Z",
+          "text": "    at Socket.<anonymous> (/app/node_modules/pg-protocol/dist/index.js:12:42)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064456110Z",
+          "text": "    at Socket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064457978Z",
+          "text": "    at addChunk (node:internal/streams/readable:575:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064458683Z",
+          "text": "    at readableAddChunkPushByteMode (node:internal/streams/readable:526:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064459389Z",
+          "text": "    at Readable.push (node:internal/streams/readable:406:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064462543Z",
+          "text": "    at TCP.onStreamRead (node:internal/stream_base_commons:194:23) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064463995Z",
+          "text": "  length: 99,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064471674Z",
+          "text": "  severity: 'FATAL',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064472836Z",
+          "text": "  code: '28P01',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064473500Z",
+          "text": "  detail: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064474205Z",
+          "text": "  hint: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064474828Z",
+          "text": "  position: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064475492Z",
+          "text": "  internalPosition: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064476156Z",
+          "text": "  internalQuery: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064476778Z",
+          "text": "  where: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064477401Z",
+          "text": "  schema: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064478023Z",
+          "text": "  table: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064478854Z",
+          "text": "  column: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064479476Z",
+          "text": "  dataType: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064480099Z",
+          "text": "  constraint: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064480721Z",
+          "text": "  file: 'auth.c',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064481344Z",
+          "text": "  line: '329',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064484456Z",
+          "text": "  routine: 'auth_failed'"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064485162Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064485785Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:11.064487984Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "auth-mysql",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "mysql"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:33.868258032Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:33.863428415Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863448538Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863450288Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863451080Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863451788Z",
+          "text": "Error: Access denied for user 'app'@'172.19.0.9' (using password: YES)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863452580Z",
+          "text": "    at Packet.asError (/app/node_modules/mysql2/lib/packets/packet.js:1059:17)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863453288Z",
+          "text": "    at ClientHandshake.execute (/app/node_modules/mysql2/lib/commands/command.js:29:26)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863454038Z",
+          "text": "    at Connection.handlePacket (/app/node_modules/mysql2/lib/base/connection.js:620:32)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863454746Z",
+          "text": "    at PacketParser.onPacket (/app/node_modules/mysql2/lib/base/connection.js:126:14)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863455413Z",
+          "text": "    at PacketParser.executeStart (/app/node_modules/mysql2/lib/packet_parser.js:148:16)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863456121Z",
+          "text": "    at TLSSocket.<anonymous> (/app/node_modules/mysql2/lib/base/connection.js:509:25)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863457121Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863457788Z",
+          "text": "    at addChunk (node:internal/streams/readable:575:12)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863458788Z",
+          "text": "    at readableAddChunkPushByteMode (node:internal/streams/readable:526:3)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863459496Z",
+          "text": "    at Readable.push (node:internal/streams/readable:406:5)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863472912Z",
+          "text": "Emitted 'error' event on Connection instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863474911Z",
+          "text": "    at Connection._notifyError (/app/node_modules/mysql2/lib/base/connection.js:330:12)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863475745Z",
+          "text": "    at Connection._handleFatalError (/app/node_modules/mysql2/lib/base/connection.js:252:10)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863476453Z",
+          "text": "    at Connection.handlePacket (/app/node_modules/mysql2/lib/base/connection.js:654:12)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863477161Z",
+          "text": "    at PacketParser.onPacket (/app/node_modules/mysql2/lib/base/connection.js:126:14)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863477870Z",
+          "text": "    at PacketParser.executeStart (/app/node_modules/mysql2/lib/packet_parser.js:148:16)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863478953Z",
+          "text": "    at TLSSocket.<anonymous> (/app/node_modules/mysql2/lib/base/connection.js:509:25)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863484827Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863485744Z",
+          "text": "    at addChunk (node:internal/streams/readable:575:12)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863486452Z",
+          "text": "    at readableAddChunkPushByteMode (node:internal/streams/readable:526:3)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863487119Z",
+          "text": "    at Readable.push (node:internal/streams/readable:406:5) {"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863487827Z",
+          "text": "  code: 'ER_ACCESS_DENIED_ERROR',"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863488494Z",
+          "text": "  errno: 1045,"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863489160Z",
+          "text": "  sqlState: '28000',"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863489827Z",
+          "text": "  sqlMessage: \"Access denied for user 'app'@'172.19.0.9' (using password: YES)\","
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863490619Z",
+          "text": "  sql: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863491244Z",
+          "text": "  fatal: true"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863494993Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863520408Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:33.863523866Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "auth-redis",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "redis"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:33.815056248Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:33.810520193Z",
+          "text": "SimpleError [ReplyError]: WRONGPASS invalid username-password pair or user is disabled."
+        },
+        {
+          "ts": "2026-12-27T09:41:33.810569398Z",
+          "text": "    at #decodeSimpleError (/app/node_modules/ioredis/built/resp/decoder.js:429:15)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.810572231Z",
+          "text": "    at #decodeTypeValue (/app/node_modules/ioredis/built/resp/decoder.js:111:91) {"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.810573106Z",
+          "text": "  command: { name: 'hello', args: [ '3', 'AUTH', '[REDACTED]', '[REDACTED]' ] }"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.810573856Z",
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "case": "schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:11.198688832Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:11.195609684Z",
+          "text": "/app/node_modules/pg/lib/client.js:694"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195617819Z",
+          "text": "          Error.captureStackTrace(err)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195619106Z",
+          "text": "                ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195619853Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195620558Z",
+          "text": "error: relation \"orders\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195621264Z",
+          "text": "    at /app/node_modules/pg/lib/client.js:694:17"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195622011Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195622716Z",
+          "text": "    at async /app/index.js:1:135 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195623339Z",
+          "text": "  length: 105,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195624044Z",
+          "text": "  severity: 'ERROR',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195624708Z",
+          "text": "  code: '42P01',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195625331Z",
+          "text": "  detail: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195625953Z",
+          "text": "  hint: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195626576Z",
+          "text": "  position: '15',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195627199Z",
+          "text": "  internalPosition: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195627821Z",
+          "text": "  internalQuery: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195628444Z",
+          "text": "  where: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195629025Z",
+          "text": "  schema: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195629647Z",
+          "text": "  table: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195630270Z",
+          "text": "  column: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195630892Z",
+          "text": "  dataType: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195631515Z",
+          "text": "  constraint: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195632096Z",
+          "text": "  file: 'parse_relation.c',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195632760Z",
+          "text": "  line: '1449',"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195633383Z",
+          "text": "  routine: 'parserOpenTable'"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195634005Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195634628Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:11.195635209Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "schema-mysql",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:12.3405476Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:12.336716638Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336733703Z",
+          "text": "const c=require('mysql2').createConnection({host:'mysql',user:'app',password:'right',database:'shop'});c.query('select * from orders',e=>{if(e)throw e})"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336735281Z",
+          "text": "                                                                                                                                               ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336736153Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336736776Z",
+          "text": "Error: Table 'shop.orders' doesn't exist"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336737481Z",
+          "text": "    at Packet.asError (/app/node_modules/mysql2/lib/packets/packet.js:1059:17)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336738229Z",
+          "text": "    at Query.execute (/app/node_modules/mysql2/lib/commands/command.js:29:26)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336738893Z",
+          "text": "    at Connection.handlePacket (/app/node_modules/mysql2/lib/base/connection.js:620:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336739599Z",
+          "text": "    at PacketParser.onPacket (/app/node_modules/mysql2/lib/base/connection.js:126:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336740263Z",
+          "text": "    at PacketParser.executeStart (/app/node_modules/mysql2/lib/packet_parser.js:148:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336740928Z",
+          "text": "    at Socket.<anonymous> (/app/node_modules/mysql2/lib/base/connection.js:137:25)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336741675Z",
+          "text": "    at Socket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336742298Z",
+          "text": "    at addChunk (node:internal/streams/readable:575:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336742962Z",
+          "text": "    at readableAddChunkPushByteMode (node:internal/streams/readable:526:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336743668Z",
+          "text": "    at Readable.push (node:internal/streams/readable:406:5) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336744332Z",
+          "text": "  code: 'ER_NO_SUCH_TABLE',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336744955Z",
+          "text": "  errno: 1146,"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336745578Z",
+          "text": "  sqlState: '42S02',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336746242Z",
+          "text": "  sqlMessage: \"Table 'shop.orders' doesn't exist\","
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336746990Z",
+          "text": "  sql: 'select * from orders',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336747654Z",
+          "text": "  fatal: true"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336748235Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336748858Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.336749439Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "env",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:12.324218284Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:12.318980680Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318991932Z",
+          "text": "if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is not set')"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318993385Z",
+          "text": "                             ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318994215Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318994880Z",
+          "text": "Error: DATABASE_URL is not set"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318995544Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:36)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318996416Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318997122Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318998077Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318998783Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.318999405Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.319000111Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.319000817Z",
+          "text": "    at node:internal/main/run_main_module:33:47"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.319004928Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.319005717Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "yaml",
+      "expect": {
+        "code": "config_invalid",
+        "facts": {
+          "path": "/etc/app/config.yaml",
+          "line": 2
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:12.447670782Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:12.444807215Z",
+          "text": "/app/node_modules/js-yaml/dist/js-yaml.cjs.js:1348"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444825152Z",
+          "text": "\t\tthrow new YAMLException(message, mark);"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444826605Z",
+          "text": "\t\t^"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444827394Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444828058Z",
+          "text": "YAMLException: bad indentation of a mapping entry in \"/etc/app/config.yaml\" (2:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444828888Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444829470Z",
+          "text": " 1 | a: 1"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444830176Z",
+          "text": " 2 |  b: ["
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444830757Z",
+          "text": "-------^"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444831380Z",
+          "text": "    at YAMLException.throwAt (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:1348:9)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444832127Z",
+          "text": "    at throwError (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2026:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444832874Z",
+          "text": "    at readBlockMapping (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2577:80)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444833580Z",
+          "text": "    at parseNode (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2633:82)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444860029Z",
+          "text": "    at readDocument (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2725:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444861939Z",
+          "text": "    at parseEvents (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2768:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444862686Z",
+          "text": "    at loadDocuments (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2783:29)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444863434Z",
+          "text": "    at Module.load (/app/node_modules/js-yaml/dist/js-yaml.cjs.js:2824:20)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444864098Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:30)"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444864970Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444865676Z",
+          "text": "  reason: 'bad indentation of a mapping entry',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444866340Z",
+          "text": "  mark: {"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444866963Z",
+          "text": "    name: '/etc/app/config.yaml',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444867627Z",
+          "text": "    buffer: 'a: 1\\n b: [\\n',"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444868292Z",
+          "text": "    position: 7,"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444868956Z",
+          "text": "    line: 1,"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444869620Z",
+          "text": "    column: 2,"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444870285Z",
+          "text": "    snippet: ' 1 | a: 1\\n 2 |  b: [\\n-------^'"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444870991Z",
+          "text": "  }"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444871613Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444872195Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:12.444872776Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "json",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:13.489768995Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:13.477539954Z",
+          "text": "<anonymous_script>:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477570442Z",
+          "text": "{\"a\":"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477574347Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477575302Z",
+          "text": "SyntaxError: Unexpected end of JSON input"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477576133Z",
+          "text": "    at JSON.parse (<anonymous>)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477576963Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:6)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477577753Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477578583Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477579331Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477580079Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477580826Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477581574Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477582405Z",
+          "text": "    at node:internal/main/run_main_module:33:47"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477583111Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:13.477583817Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "expired",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "expired"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:41:33.833643727Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:41:33.820186094Z",
+          "text": "node:internal/process/promises:394"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820216758Z",
+          "text": "    triggerUncaughtException(err, true /* fromPromise */);"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820220133Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820220966Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820221675Z",
+          "text": "[TypeError: fetch failed] {"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820222341Z",
+          "text": "  [cause]: Error: certificate has expired"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820223049Z",
+          "text": "      at TLSSocket.onConnectSecure (node:internal/tls/wrap:1872:34)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820223758Z",
+          "text": "      at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820224424Z",
+          "text": "      at TLSSocket._finishInit (node:internal/tls/wrap:1296:8)"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820225091Z",
+          "text": "      at ssl.onhandshakedone (node:internal/tls/wrap:1077:12) {"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820226799Z",
+          "text": "    code: 'CERT_HAS_EXPIRED'"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820228799Z",
+          "text": "  }"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820229466Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820230049Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:41:33.820230674Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "authority",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "authority"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:13.709884669Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:13.706362543Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706386717Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706388753Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706389542Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706390248Z",
+          "text": "Error: self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706391079Z",
+          "text": "    at TLSSocket.onConnectSecure (node:internal/tls/wrap:1872:34)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706391743Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706392449Z",
+          "text": "    at TLSSocket._finishInit (node:internal/tls/wrap:1296:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706393114Z",
+          "text": "    at ssl.onhandshakedone (node:internal/tls/wrap:1077:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706393779Z",
+          "text": "Emitted 'error' event on ClientRequest instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706394443Z",
+          "text": "    at emitErrorEvent (node:_http_client:115:11)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706395066Z",
+          "text": "    at TLSSocket.socketErrorListener (node:_http_client:792:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706395731Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706396395Z",
+          "text": "    at emitErrorNT (node:internal/streams/destroy:170:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706397018Z",
+          "text": "    at emitErrorCloseNT (node:internal/streams/destroy:129:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706397725Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706398431Z",
+          "text": "  code: 'DEPTH_ZERO_SELF_SIGNED_CERT'"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706399054Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706399677Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:13.706400508Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "name",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "name",
+          "host": "other.test"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:44:15.78486562Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:44:15.778736882Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778788672Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778790880Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778791672Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778792464Z",
+          "text": "Error [ERR_TLS_CERT_ALTNAME_INVALID]: Hostname/IP does not match certificate's altnames: Host: other.test. is not in the cert's altnames: DNS:tls.test"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778793380Z",
+          "text": "    at Object.checkServerIdentity (node:tls:537:12)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778794089Z",
+          "text": "    at TLSSocket.onConnectSecure (node:internal/tls/wrap:1878:27)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778794839Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778795505Z",
+          "text": "    at TLSSocket._finishInit (node:internal/tls/wrap:1296:8)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778796172Z",
+          "text": "    at ssl.onhandshakedone (node:internal/tls/wrap:1077:12)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778798797Z",
+          "text": "Emitted 'error' event on ClientRequest instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778799964Z",
+          "text": "    at emitErrorEvent (node:_http_client:115:11)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778800589Z",
+          "text": "    at TLSSocket.socketErrorListener (node:_http_client:792:5)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778801297Z",
+          "text": "    at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778802005Z",
+          "text": "    at emitErrorNT (node:internal/streams/destroy:170:8)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778802630Z",
+          "text": "    at emitErrorCloseNT (node:internal/streams/destroy:129:3)"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778803339Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778804089Z",
+          "text": "  code: 'ERR_TLS_CERT_ALTNAME_INVALID',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778804713Z",
+          "text": "  reason: \"Host: other.test. is not in the cert's altnames: DNS:tls.test\","
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778805547Z",
+          "text": "  host: 'other.test',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778806172Z",
+          "text": "  cert: <ref *1> {"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778807130Z",
+          "text": "    subject: [Object: null prototype] { CN: 'tls.test' },"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778807797Z",
+          "text": "    issuer: [Object: null prototype] { CN: 'tls.test' },"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778808463Z",
+          "text": "    subjectaltname: 'DNS:tls.test',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778809130Z",
+          "text": "    infoAccess: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778809838Z",
+          "text": "    ca: true,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778818422Z",
+          "text": "    modulus: 'B88794F18358454B4343BCCB1C212B549448F85ADD0BA36DDB77A4208A38FE8F8F912396BF1066BD7C996CD7EBD20E02F3BEB05F8FFF36A66D9C5DD9365FE7C4353439A2B7499EC280156C2352B73621EBA3AD16BB97AD0302D9BD7D200724E5358332FE5EE59094E9E051DA0C7333EFB2A0B7A9D73C2810F95A6B5272CA188E2945BA9F14FCF22537FC1A95A54B1D6FC302825778D32FA96D0EFD33D97B01917EC7AD0879389A2F8E7321EE822B1CC1184EF67F09D57A03C271D128947F0600C65C766D8D90B754C471EB15BCB74BBE00FD7884241117468611125AD9EB25CCC7981C3047708B96E272667605114F30E42A75CCF606A9E7948CB52F99D938AD',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778840796Z",
+          "text": "    exponent: '0x10001',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778842629Z",
+          "text": "    pubkey: Buffer(294) [Uint8Array] ["
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778848921Z",
+          "text": "       48, 130,   1,  34,  48,  13,   6,   9,  42, 134,  72, 134,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778850671Z",
+          "text": "      247,  13,   1,   1,   1,   5,   0,   3, 130,   1,  15,   0,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778854796Z",
+          "text": "       48, 130,   1,  10,   2, 130,   1,   1,   0, 184, 135, 148,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778856587Z",
+          "text": "      241, 131,  88,  69,  75,  67,  67, 188, 203,  28,  33,  43,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778857296Z",
+          "text": "       84, 148,  72, 248,  90, 221,  11, 163, 109, 219, 119, 164,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778858004Z",
+          "text": "       32, 138,  56, 254, 143, 143, 145,  35, 150, 191,  16, 102,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778858629Z",
+          "text": "      189, 124, 153, 108, 215, 235, 210,  14,   2, 243, 190, 176,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778859296Z",
+          "text": "       95, 143, 255,  54, 166, 109, 156,  93, 217,  54,  95, 231,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778859962Z",
+          "text": "      196,  53,  52,  57,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778860629Z",
+          "text": "      ... 194 more items"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778861254Z",
+          "text": "    ],"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778861921Z",
+          "text": "    bits: 2048,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778862546Z",
+          "text": "    valid_from: 'Dec 27 09:38:07 2026 GMT',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778863254Z",
+          "text": "    valid_to: 'Jan 26 09:38:07 2027 GMT',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778863879Z",
+          "text": "    fingerprint: '7B:B7:03:65:7B:37:4A:B7:CA:6C:1F:1B:FC:C6:7F:09:8C:7C:4A:E2',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778864629Z",
+          "text": "    fingerprint256: 'E9:02:1C:F0:5D:EC:E1:EA:2F:36:38:D8:5D:4C:E4:88:39:D1:DD:6A:AC:C5:7C:9B:AA:2C:19:68:F9:AA:39:A7',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778865420Z",
+          "text": "    fingerprint512: '94:C5:41:4C:CB:12:72:8D:B6:25:16:16:F5:D3:69:53:84:28:0C:33:BE:C9:59:B0:05:AD:39:DF:0B:5D:B6:25:06:E5:90:E0:37:D2:6B:E6:4E:68:50:62:A8:28:BA:D1:40:76:28:83:56:2E:1F:0B:95:7F:47:92:B1:72:8D:64',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778866295Z",
+          "text": "    ext_key_usage: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778866962Z",
+          "text": "    serialNumber: '9FB184442732E13B01E490504581FE42422ACB',"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778867629Z",
+          "text": "    raw: Buffer(800) [Uint8Array] ["
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778868295Z",
+          "text": "      48, 130,   3,  28,  48, 130,   2,   4, 160,   3,   2,  1,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778868962Z",
+          "text": "       2,   2,  20,   0, 159, 177, 132,  68,  39,  50, 225, 59,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778869670Z",
+          "text": "       1, 228, 144,  80,  69, 129, 254,  66,  66,  42, 203, 48,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778870337Z",
+          "text": "      13,   6,   9,  42, 134,  72, 134, 247,  13,   1,   1, 11,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778870962Z",
+          "text": "       5,   0,  48,  19,  49,  17,  48,  15,   6,   3,  85,  4,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778871587Z",
+          "text": "       3,  12,   8, 116, 108, 115,  46, 116, 101, 115, 116, 48,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778872254Z",
+          "text": "      30,  23,  13,  50,  54,  49,  50,  50,  55,  48,  57, 51,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778872879Z",
+          "text": "      56,  48,  55,  90,  23,  13,  50,  55,  48,  49,  50, 54,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778873545Z",
+          "text": "      48,  57,  51,  56,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778874170Z",
+          "text": "      ... 700 more items"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778874795Z",
+          "text": "    ],"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778875420Z",
+          "text": "    asn1Curve: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778876045Z",
+          "text": "    nistCurve: undefined,"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778876670Z",
+          "text": "    issuerCertificate: [Circular *1]"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778877337Z",
+          "text": "  }"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778878878Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778921294Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:44:15.778926419Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "files",
+      "expect": {
+        "code": "fd_exhausted",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:14.775180542Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:14.772345077Z",
+          "text": "node:fs:625"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772365437Z",
+          "text": "  return binding.open("
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772366766Z",
+          "text": "                 ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772367597Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772368262Z",
+          "text": "Error: EMFILE: too many open files, open '/etc/hostname'"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772368969Z",
+          "text": "    at Object.openSync (node:fs:625:18)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772369633Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:34)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772370589Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772371295Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772372002Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772372667Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772373456Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772374121Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772374827Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772375492Z",
+          "text": "  errno: -24,"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772376323Z",
+          "text": "  code: 'EMFILE',"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772376988Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772377569Z",
+          "text": "  path: '/etc/hostname'"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772378193Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772378816Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:14.772379439Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "heap",
+      "expect": {
+        "code": "heap_exhausted",
+        "facts": {
+          "heap": "node"
+        }
+      },
+      "exitCode": 139,
+      "finishedAt": "2026-12-27T09:38:15.075619138Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:14.947527175Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947550775Z",
+          "text": "<--- Last few GCs --->"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947552770Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947554307Z",
+          "text": "[1:0xfe3b6fc20000]       36 ms: Mark-Compact 23.6 (51.3) -> 23.0 (57.6) MB, pooled: 0 MB, 2.71 / 0.00 ms  (+ 0.8 ms in 77 steps since start of marking, biggest step 0.3 ms, walltime since start of marking 7 ms) (average mu = 0.891, current mu = 0.891) fin[1:0xfe3b6fc20000]       60 ms: Mark-Compact 39.0 (57.6) -> 37.7 (105.6) MB, pooled: 0 MB, 20.42 / 0.00 ms  (average mu = 0.575, current mu = 0.156) allocation failure; scavenge might not succeed"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947556675Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947557340Z",
+          "text": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947558088Z",
+          "text": "----- Native stack trace -----"
+        },
+        {
+          "ts": "2026-12-27T09:38:14.947558753Z",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "case": "timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {
+          "host": "10.255.255.1",
+          "port": 5432
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:19.094750151Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:19.091021127Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091064304Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091067424Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091068589Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091069712Z",
+          "text": "Error: connect ETIMEDOUT 10.255.255.1:5432"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091070918Z",
+          "text": "    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091072124Z",
+          "text": "Emitted 'error' event on Socket instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091073248Z",
+          "text": "    at emitErrorNT (node:internal/streams/destroy:170:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091074329Z",
+          "text": "    at emitErrorCloseNT (node:internal/streams/destroy:129:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091075494Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091076659Z",
+          "text": "  errno: -110,"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091077740Z",
+          "text": "  code: 'ETIMEDOUT',"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091078822Z",
+          "text": "  syscall: 'connect',"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091079861Z",
+          "text": "  address: '10.255.255.1',"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091080860Z",
+          "text": "  port: 5432"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091081941Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091082898Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:19.091083896Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "refused",
+      "expect": {
+        "code": "refused",
+        "facts": {
+          "host": "172.19.0.2",
+          "port": 5433
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:16.057587431Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:16.051327476Z",
+          "text": "node:events:505"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051353334Z",
+          "text": "    throw er; // Unhandled 'error' event"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051356037Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051357242Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051358115Z",
+          "text": "Error: connect ECONNREFUSED 172.19.0.2:5433"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051359113Z",
+          "text": "    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2083:16)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051360069Z",
+          "text": "Emitted 'error' event on Socket instance at:"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051360900Z",
+          "text": "    at emitErrorNT (node:internal/streams/destroy:170:8)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051361774Z",
+          "text": "    at emitErrorCloseNT (node:internal/streams/destroy:129:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051362605Z",
+          "text": "    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051363353Z",
+          "text": "  errno: -111,"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051363977Z",
+          "text": "  code: 'ECONNREFUSED',"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051364642Z",
+          "text": "  syscall: 'connect',"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051365390Z",
+          "text": "  address: '172.19.0.2',"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051366305Z",
+          "text": "  port: 5433"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051367178Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051367968Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:16.051368716Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "space",
+      "expect": {
+        "code": "no_space",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:16.163329534Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:16.161073515Z",
+          "text": "node:internal/fs/utils:349"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161098708Z",
+          "text": "    throw err;"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161100330Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161101120Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161101785Z",
+          "text": "Error: ENOSPC: no space left on device, write"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161102491Z",
+          "text": "    at Object.writeSync (node:fs:981:3)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161103157Z",
+          "text": "    at Object.writeFileSync (node:fs:2510:26)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161103822Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:15)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161104570Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161105402Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161114672Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161115795Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161116501Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161117167Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161117873Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161118538Z",
+          "text": "  errno: -28,"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161119120Z",
+          "text": "  syscall: 'write',"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161119786Z",
+          "text": "  code: 'ENOSPC'"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161120409Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161121033Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:16.161121615Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "plain",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:17.280864536Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:17.278432130Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278450093Z",
+          "text": "throw new Error('cart is empty')"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278451840Z",
+          "text": "^"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278452547Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278453212Z",
+          "text": "Error: cart is empty"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278453877Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278454792Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278455499Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278456206Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278456871Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278457536Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278458243Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278458992Z",
+          "text": "    at node:internal/main/run_main_module:33:47"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278459657Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:17.278461528Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "handled",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:17.69541356Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:17.386218109Z",
+          "text": "optional file: ENOENT: no such file or directory, open '/etc/app/extra.json'"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.688981948Z",
+          "text": "/app/index.js:1"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.688995920Z",
+          "text": "require('fs').readFile('/etc/app/extra.json',(e)=>{console.error('optional file:',e.message);setTimeout(()=>{throw new TypeError('x is not a function')},300)})"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.688998706Z",
+          "text": "                                                                                                             ^"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689000328Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689001575Z",
+          "text": "TypeError: x is not a function"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689002906Z",
+          "text": "    at Timeout._onTimeout (/app/index.js:1:116)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689004236Z",
+          "text": "    at listOnTimeout (node:internal/timers:685:17)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689005525Z",
+          "text": "    at process.processTimers (node:internal/timers:618:7)"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689006814Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T09:38:17.689007979Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "goes-on",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/extra.json"
+        },
+        "last": false
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:17.700136162Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:17.392898212Z",
+          "text": "[Error: ENOENT: no such file or directory, open '/etc/app/extra.json'] {"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.392910313Z",
+          "text": "  errno: -2,"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.392911560Z",
+          "text": "  code: 'ENOENT',"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.392912309Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.392912974Z",
+          "text": "  path: '/etc/app/extra.json'"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.392913639Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T09:38:17.694702138Z",
+          "text": "giving up: no licence"
+        }
+      ]
+    },
+    {
+      "case": "long-ago",
+      "expect": {
+        "code": "env_missing",
+        "facts": {
+          "name": "DATABASE_URL"
+        },
+        "last": false
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:38:30.540882533Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:38:18.524588950Z",
+          "text": "Error: DATABASE_URL is not set"
+        }
+      ]
+    }
+  ]
+}

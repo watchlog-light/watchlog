@@ -1,0 +1,900 @@
+{
+  "image": "wl-logs-java",
+  "runs": [
+    {
+      "case": "port",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.058466971Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.040572535Z",
+          "text": "Exception in thread \"main\" java.net.BindException: Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040604995Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind0(Native Method)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040608246Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind(Net.java:577)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040608996Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind(Net.java:566)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040609704Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:636)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040610412Z",
+          "text": "\tat java.base/java.net.ServerSocket.bind(ServerSocket.java:391)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040611121Z",
+          "text": "\tat java.base/java.net.ServerSocket.<init>(ServerSocket.java:278)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040611871Z",
+          "text": "\tat java.base/java.net.ServerSocket.<init>(ServerSocket.java:171)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.040612913Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "denied",
+      "expect": {
+        "code": "permission_denied",
+        "facts": {
+          "path": "/srv/data/out.txt"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.043838801Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.020858807Z",
+          "text": "Exception in thread \"main\" java.nio.file.AccessDeniedException: /srv/data/out.txt"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021331131Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.translateToIOException(UnixException.java:90)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021333423Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.rethrowAsIOException(UnixException.java:106)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021335673Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.rethrowAsIOException(UnixException.java:111)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021350591Z",
+          "text": "\tat java.base/sun.nio.fs.UnixFileSystemProvider.newByteChannel(UnixFileSystemProvider.java:261)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021454931Z",
+          "text": "\tat java.base/java.nio.file.spi.FileSystemProvider.newOutputStream(FileSystemProvider.java:482)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021472766Z",
+          "text": "\tat java.base/java.nio.file.Files.newOutputStream(Files.java:228)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021504351Z",
+          "text": "\tat java.base/java.nio.file.Files.write(Files.java:3505)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021993510Z",
+          "text": "\tat java.base/java.nio.file.Files.writeString(Files.java:3727)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021996052Z",
+          "text": "\tat java.base/java.nio.file.Files.writeString(Files.java:3667)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.022109268Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "file",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.040274681Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.021028277Z",
+          "text": "Exception in thread \"main\" java.nio.file.NoSuchFileException: /etc/app/config.yaml"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021099824Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.translateToIOException(UnixException.java:92)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021102949Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.rethrowAsIOException(UnixException.java:106)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021103866Z",
+          "text": "\tat java.base/sun.nio.fs.UnixException.rethrowAsIOException(UnixException.java:111)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021106616Z",
+          "text": "\tat java.base/sun.nio.fs.UnixFileSystemProvider.newByteChannel(UnixFileSystemProvider.java:261)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021147702Z",
+          "text": "\tat java.base/java.nio.file.Files.newByteChannel(Files.java:380)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021149535Z",
+          "text": "\tat java.base/java.nio.file.Files.newByteChannel(Files.java:432)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021150285Z",
+          "text": "\tat java.base/java.nio.file.Files.readAllBytes(Files.java:3281)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021151077Z",
+          "text": "\tat java.base/java.nio.file.Files.readString(Files.java:3359)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021153327Z",
+          "text": "\tat java.base/java.nio.file.Files.readString(Files.java:3318)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.021163995Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "file-stream",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/etc/app/config.yaml"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.018252087Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.009086499Z",
+          "text": "Exception in thread \"main\" java.io.FileNotFoundException: /etc/app/config.yaml (No such file or directory)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.009149379Z",
+          "text": "\tat java.base/java.io.FileInputStream.open0(Native Method)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.009154379Z",
+          "text": "\tat java.base/java.io.FileInputStream.open(FileInputStream.java:213)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.009155337Z",
+          "text": "\tat java.base/java.io.FileInputStream.<init>(FileInputStream.java:152)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.009156171Z",
+          "text": "\tat java.base/java.io.FileInputStream.<init>(FileInputStream.java:106)"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.009156921Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "jar",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "path": "/app/app.jar"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.62924251Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.628482208Z",
+          "text": "Error: Unable to access jarfile /app/app.jar"
+        }
+      ]
+    },
+    {
+      "case": "class",
+      "expect": {
+        "code": "file_missing",
+        "facts": {
+          "module": "com.acme.Main"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:03.740803373Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:03.729775033Z",
+          "text": "Error: Could not find or load main class com.acme.Main"
+        },
+        {
+          "ts": "2026-12-27T09:42:03.729789450Z",
+          "text": "Caused by: java.lang.ClassNotFoundException: com.acme.Main"
+        }
+      ]
+    },
+    {
+      "case": "auth",
+      "expect": {
+        "code": "auth_failed",
+        "facts": {
+          "app": "postgres"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:04.447573839Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:04.418157741Z",
+          "text": "Exception in thread \"main\" org.postgresql.util.PSQLException: FATAL: password authentication failed for user \"app\""
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418304126Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.doAuthentication(ConnectionFactoryImpl.java:777)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418341129Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.tryConnect(ConnectionFactoryImpl.java:234)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418371547Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.openConnectionImpl(ConnectionFactoryImpl.java:289)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418398049Z",
+          "text": "\tat org.postgresql.core.ConnectionFactory.openConnection(ConnectionFactory.java:57)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418416259Z",
+          "text": "\tat org.postgresql.jdbc.PgConnection.<init>(PgConnection.java:277)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418437594Z",
+          "text": "\tat org.postgresql.Driver.makeConnection(Driver.java:448)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418463304Z",
+          "text": "\tat org.postgresql.Driver.connect(Driver.java:298)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418487222Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:683)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418503015Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:230)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.418530184Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "schema",
+      "expect": {
+        "code": "schema_missing",
+        "facts": {
+          "table": "orders"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:04.456481433Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:04.440383660Z",
+          "text": "Exception in thread \"main\" org.postgresql.util.PSQLException: ERROR: relation \"orders\" does not exist"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440413953Z",
+          "text": "  Position: 15"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440415745Z",
+          "text": "\tat org.postgresql.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:2734)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440429038Z",
+          "text": "\tat org.postgresql.core.v3.QueryExecutorImpl.processResults(QueryExecutorImpl.java:2421)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440430538Z",
+          "text": "\tat org.postgresql.core.v3.QueryExecutorImpl.execute(QueryExecutorImpl.java:372)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440431330Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.executeInternal(PgStatement.java:518)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440432080Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.execute(PgStatement.java:435)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440432788Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.executeWithFlags(PgStatement.java:357)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440433497Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.executeCachedSql(PgStatement.java:342)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440434163Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.executeWithFlags(PgStatement.java:318)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440434872Z",
+          "text": "\tat org.postgresql.jdbc.PgStatement.executeQuery(PgStatement.java:267)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.440444289Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "expired",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "authority"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:05.019130335Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:04.696281167Z",
+          "text": "Exception in thread \"main\" javax.net.ssl.SSLHandshakeException: (certificate_unknown) PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696321712Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.HttpClientImpl.send(HttpClientImpl.java:960)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696323879Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.HttpClientFacade.send(HttpClientFacade.java:133)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696324795Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696325546Z",
+          "text": "Caused by: javax.net.ssl.SSLHandshakeException: (certificate_unknown) PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696326504Z",
+          "text": "\tat java.base/sun.security.ssl.Alert.createSSLException(Alert.java:130)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696327254Z",
+          "text": "\tat java.base/sun.security.ssl.TransportContext.fatal(TransportContext.java:383)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696328004Z",
+          "text": "\tat java.base/sun.security.ssl.TransportContext.fatal(TransportContext.java:326)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696328671Z",
+          "text": "\tat java.base/sun.security.ssl.TransportContext.fatal(TransportContext.java:321)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696329379Z",
+          "text": "\tat java.base/sun.security.ssl.CertificateMessage$T13CertificateConsumer.checkServerCerts(CertificateMessage.java:1287)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696330129Z",
+          "text": "\tat java.base/sun.security.ssl.CertificateMessage$T13CertificateConsumer.onConsumeCertificate(CertificateMessage.java:1164)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696330921Z",
+          "text": "\tat java.base/sun.security.ssl.CertificateMessage$T13CertificateConsumer.consume(CertificateMessage.java:1107)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696331671Z",
+          "text": "\tat java.base/sun.security.ssl.SSLHandshake.consume(SSLHandshake.java:393)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696332338Z",
+          "text": "\tat java.base/sun.security.ssl.HandshakeContext.dispatch(HandshakeContext.java:477)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696333046Z",
+          "text": "\tat java.base/sun.security.ssl.SSLEngineImpl$DelegatedTask$DelegatedAction.run(SSLEngineImpl.java:1274)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696364798Z",
+          "text": "\tat java.base/sun.security.ssl.SSLEngineImpl$DelegatedTask$DelegatedAction.run(SSLEngineImpl.java:1261)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696367715Z",
+          "text": "\tat java.base/java.security.AccessController.doPrivileged(AccessController.java:714)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696368507Z",
+          "text": "\tat java.base/sun.security.ssl.SSLEngineImpl$DelegatedTask.run(SSLEngineImpl.java:1206)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696369215Z",
+          "text": "\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696370090Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SSLFlowDelegate.lambda$executeTasks$3(SSLFlowDelegate.java:1156)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696371007Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.HttpClientImpl$DelegatingExecutor.execute(HttpClientImpl.java:177)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696371799Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SSLFlowDelegate.executeTasks(SSLFlowDelegate.java:1151)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696372507Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SSLFlowDelegate.doHandshake(SSLFlowDelegate.java:1117)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696373257Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SSLFlowDelegate$Reader.processData(SSLFlowDelegate.java:513)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696377716Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SSLFlowDelegate$Reader$ReaderDownstreamPusher.run(SSLFlowDelegate.java:283)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696378549Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SequentialScheduler$LockingRestartableTask.run(SequentialScheduler.java:182)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696379299Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SequentialScheduler$CompleteRestartableTask.run(SequentialScheduler.java:149)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696380091Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SequentialScheduler$TryEndDeferredCompleter.complete(SequentialScheduler.java:324)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696380841Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SequentialScheduler$CompleteRestartableTask.run(SequentialScheduler.java:151)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696381550Z",
+          "text": "\tat java.net.http/jdk.internal.net.http.common.SequentialScheduler$SchedulableTask.run(SequentialScheduler.java:207)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696382300Z",
+          "text": "\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696383008Z",
+          "text": "\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696383716Z",
+          "text": "\tat java.base/java.lang.Thread.run(Thread.java:1583)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696384591Z",
+          "text": "Caused by: sun.security.validator.ValidatorException: PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696385466Z",
+          "text": "\tat java.base/sun.security.validator.PKIXValidator.doBuild(PKIXValidator.java:388)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696386175Z",
+          "text": "\tat java.base/sun.security.validator.PKIXValidator.engineValidate(PKIXValidator.java:271)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696386883Z",
+          "text": "\tat java.base/sun.security.validator.Validator.validate(Validator.java:256)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696387550Z",
+          "text": "\tat java.base/sun.security.ssl.X509TrustManagerImpl.checkTrusted(X509TrustManagerImpl.java:284)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696388258Z",
+          "text": "\tat java.base/sun.security.ssl.X509TrustManagerImpl.checkServerTrusted(X509TrustManagerImpl.java:144)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696389092Z",
+          "text": "\tat java.base/sun.security.ssl.CertificateMessage$T13CertificateConsumer.checkServerCerts(CertificateMessage.java:1265)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696389842Z",
+          "text": "\t... 23 more"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696390508Z",
+          "text": "Caused by: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696391259Z",
+          "text": "\tat java.base/sun.security.provider.certpath.SunCertPathBuilder.build(SunCertPathBuilder.java:148)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696391967Z",
+          "text": "\tat java.base/sun.security.provider.certpath.SunCertPathBuilder.engineBuild(SunCertPathBuilder.java:129)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696392675Z",
+          "text": "\tat java.base/java.security.cert.CertPathBuilder.build(CertPathBuilder.java:297)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696393384Z",
+          "text": "\tat java.base/sun.security.validator.PKIXValidator.doBuild(PKIXValidator.java:383)"
+        },
+        {
+          "ts": "2026-12-27T09:42:04.696394092Z",
+          "text": "\t... 28 more"
+        }
+      ]
+    },
+    {
+      "case": "heap",
+      "expect": {
+        "code": "heap_exhausted",
+        "facts": {
+          "heap": "java"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:05.543069562Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:05.526827860Z",
+          "text": "Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.526872572Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.526877239Z",
+          "text": "\tat java.base/java.lang.invoke.LambdaForm$DMH/0x000000f001031000.invokeStatic(LambdaForm$DMH)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.526891115Z",
+          "text": "\tat java.base/java.lang.invoke.LambdaForm$MH/0x000000f001145400.invoke(LambdaForm$MH)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.526892448Z",
+          "text": "\tat java.base/java.lang.invoke.Invokers$Holder.invokeExact_MT(Invokers$Holder)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.526897782Z",
+          "text": "\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invokeImpl(DirectMethodHandleAccessor.java:154)"
+        }
+      ]
+    },
+    {
+      "case": "timeout",
+      "expect": {
+        "code": "connect_timeout",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:07.442068412Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:07.425954638Z",
+          "text": "Exception in thread \"main\" java.net.SocketTimeoutException: Connect timed out"
+        },
+        {
+          "ts": "2026-12-27T09:42:07.426019102Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:546)"
+        },
+        {
+          "ts": "2026-12-27T09:42:07.426023560Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:592)"
+        },
+        {
+          "ts": "2026-12-27T09:42:07.426050479Z",
+          "text": "\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:351)"
+        },
+        {
+          "ts": "2026-12-27T09:42:07.426071648Z",
+          "text": "\tat java.base/java.net.Socket.connect(Socket.java:751)"
+        },
+        {
+          "ts": "2026-12-27T09:42:07.426073398Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "refused",
+      "expect": {
+        "code": "refused",
+        "facts": {
+          "port": 5433,
+          "host": "db"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:05.524542316Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:05.508748606Z",
+          "text": "Exception in thread \"main\" org.postgresql.util.PSQLException: Connection to db:5433 refused. Check that the hostname and port are correct and that the postmaster is accepting TCP/IP connections."
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508843738Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.openConnectionImpl(ConnectionFactoryImpl.java:373)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508847196Z",
+          "text": "\tat org.postgresql.core.ConnectionFactory.openConnection(ConnectionFactory.java:57)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508883449Z",
+          "text": "\tat org.postgresql.jdbc.PgConnection.<init>(PgConnection.java:277)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508888199Z",
+          "text": "\tat org.postgresql.Driver.makeConnection(Driver.java:448)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508891324Z",
+          "text": "\tat org.postgresql.Driver.connect(Driver.java:298)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508921868Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:683)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508923702Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:230)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.508926285Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509007125Z",
+          "text": "Caused by: java.net.ConnectException: Connection refused (connect failed)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509009167Z",
+          "text": "\tat java.base/sun.nio.ch.Net.pollConnect(Native Method)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509009958Z",
+          "text": "\tat java.base/sun.nio.ch.Net.pollConnectNow(Net.java:694)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509010708Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:542)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509026209Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:592)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509035669Z",
+          "text": "\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:351)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509060170Z",
+          "text": "\tat java.base/java.net.Socket.connect(Socket.java:751)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509062671Z",
+          "text": "\tat org.postgresql.core.PGStream.createSocket(PGStream.java:261)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509079505Z",
+          "text": "\tat org.postgresql.core.PGStream.<init>(PGStream.java:122)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509098048Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.tryConnect(ConnectionFactoryImpl.java:146)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509110424Z",
+          "text": "\tat org.postgresql.core.v3.ConnectionFactoryImpl.openConnectionImpl(ConnectionFactoryImpl.java:289)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509123133Z",
+          "text": "\tat org.postgresql.core.ConnectionFactory.openConnection(ConnectionFactory.java:57)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509135718Z",
+          "text": "\tat org.postgresql.jdbc.PgConnection.<init>(PgConnection.java:277)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509158928Z",
+          "text": "\tat org.postgresql.Driver.makeConnection(Driver.java:448)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509161261Z",
+          "text": "\tat org.postgresql.Driver.connect(Driver.java:298)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509356276Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:683)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509361109Z",
+          "text": "\tat java.sql/java.sql.DriverManager.getConnection(DriverManager.java:230)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509362484Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509363318Z",
+          "text": "\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509370693Z",
+          "text": "\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509371693Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.execute(Main.java:484)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509372485Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.run(Main.java:208)"
+        },
+        {
+          "ts": "2026-12-27T09:42:05.509373193Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.main(Main.java:135)"
+        }
+      ]
+    },
+    {
+      "case": "wrapped",
+      "expect": {
+        "code": "port_in_use",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:06.724644807Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:06.702632830Z",
+          "text": "Exception in thread \"main\" java.lang.RuntimeException: Failed to start the server"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702695418Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702700586Z",
+          "text": "Caused by: java.net.BindException: Address in use"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702702627Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind0(Native Method)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702706419Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind(Net.java:577)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702709628Z",
+          "text": "\tat java.base/sun.nio.ch.Net.bind(Net.java:566)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702710336Z",
+          "text": "\tat java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:636)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702711086Z",
+          "text": "\tat java.base/java.net.ServerSocket.bind(ServerSocket.java:391)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702711753Z",
+          "text": "\tat java.base/java.net.ServerSocket.<init>(ServerSocket.java:278)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702712545Z",
+          "text": "\tat java.base/java.net.ServerSocket.<init>(ServerSocket.java:171)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702713336Z",
+          "text": "\tat Main.main(Main.java:2)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702713962Z",
+          "text": "\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702714712Z",
+          "text": "\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702715378Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.execute(Main.java:484)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702716420Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.run(Main.java:208)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.702717128Z",
+          "text": "\tat jdk.compiler/com.sun.tools.javac.launcher.Main.main(Main.java:135)"
+        }
+      ]
+    },
+    {
+      "case": "files",
+      "expect": {
+        "code": "fd_exhausted",
+        "facts": {}
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:06.791653021Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:06.786688557Z",
+          "text": "Exception in thread \"main\" java.io.FileNotFoundException: /etc/hostname (No file descriptors available)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.786741228Z",
+          "text": "\tat java.base/java.io.FileInputStream.open0(Native Method)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.786770105Z",
+          "text": "\tat java.base/java.io.FileInputStream.open(FileInputStream.java:213)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.786803399Z",
+          "text": "\tat java.base/java.io.FileInputStream.<init>(FileInputStream.java:152)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.786824068Z",
+          "text": "\tat java.base/java.io.FileInputStream.<init>(FileInputStream.java:106)"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.786841569Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    },
+    {
+      "case": "plain",
+      "expect": null,
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T09:42:06.795731291Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T09:42:06.792202854Z",
+          "text": "Exception in thread \"main\" java.lang.IllegalStateException: cart is empty"
+        },
+        {
+          "ts": "2026-12-27T09:42:06.792221231Z",
+          "text": "\tat Main.main(Main.java:2)"
+        }
+      ]
+    }
+  ]
+}
