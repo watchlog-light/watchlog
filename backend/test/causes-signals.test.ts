@@ -68,6 +68,20 @@ const surge = (ev: Evidence, from: number, rose = 48, times = 6) => {
     SURGE_FACTOR,
   );
 };
+/** Held at its CPU limit half the time, since it got slow: it can't do more by itself. */
+const held = (ev: Evidence, from: number) => {
+  const p = ev.pods[0]!;
+  const key = `${p.namespace}/${p.name}/${p.containers?.[0]?.name ?? 'web'}`;
+  ev.metrics = {
+    from: new Date(from * 1000).toISOString(),
+    step: STEP,
+    cpuThrottled: { [key]: hour(from, (m) => (m < 50 ? 0 : 0.5)) },
+  } as unknown as Evidence['metrics'];
+};
+const surgeAtLimit = (ev: Evidence, from: number) => {
+  surge(ev, from);
+  held(ev, from);
+};
 const ranked = (ev: Evidence) => rank(runRules(ev), ev.symptomAt, ev.window.from);
 /** The likely cause, with its sentence. */
 const likely = (ev: Evidence) => {
@@ -78,16 +92,23 @@ const rules = (ev: Evidence) => ranked(ev).causes.map((c) => c.rule);
 
 describe('traffic_surge', () => {
   it('names a rise to several times the usual that came before the slow answers', () => {
-    expect(likely(slow(surge))).toMatchObject({
+    expect(likely(slow(surgeAtLimit))).toMatchObject({
       rule: 'traffic_surge',
       headline: { code: 'traffic_rose', facts: { usual: 20, now: 120, times: 6 } },
+    });
+  });
+  // Lab, `surge-calm`: the machine was full of its neighbours' work when its own traffic rose.
+  it('is only possible when it is not held at a CPU limit of its own', () => {
+    expect(ranked(slow(surge)).causes[0]).toMatchObject({
+      rule: 'traffic_surge',
+      strength: 'possible',
     });
   });
   it('near misses: twice the usual, a rise after it got slow, slow callees, nothing slow', () => {
     expect(rules(slow((ev, from) => surge(ev, from, 48, 2)))).not.toContain('traffic_surge');
     expect(rules(slow((ev, from) => surge(ev, from, 57)))).not.toContain('traffic_surge');
     const callee = slow((ev, from) => {
-      surge(ev, from);
+      surgeAtLimit(ev, from);
       ev.map.outgoing = [failingCall];
     });
     expect(likely(callee)?.rule).not.toBe('traffic_surge');
@@ -110,7 +131,7 @@ describe('hpa_at_max', () => {
     });
     expect(ranked(plain).causes[0]).toMatchObject({ rule: 'hpa_at_max' });
     const busy = slow((ev, from) => {
-      surge(ev, from);
+      surgeAtLimit(ev, from);
       ev.autoscalers = at(10);
     });
     expect(likely(busy)).toMatchObject({

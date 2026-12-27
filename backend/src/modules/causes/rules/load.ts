@@ -3,6 +3,10 @@
 // because it can't grow any more. Both are about slowness only: something that crashes has a
 // better reason, and a workload at its most replicas that answers in time has no problem.
 //
+// Both are likely only with the proof that the workload itself can't do more: it is held at its CPU
+// limit (or it just grew to its most replicas). In the lab, a neighbour that filled the machine made
+// a pod slow just when its own traffic rose; without a limit there is no telling, so: possible.
+//
 // Near misses: traffic that rose after it got slow (callers that try again); an autoscaler whose
 // least and most replicas are the same; one at its most while nothing is slow; one that was at its
 // most long before it got slow, with the traffic it always has (possible, never likely).
@@ -64,6 +68,9 @@ function slowness(ev: Evidence): Slow | null {
   };
 }
 
+/** Held at its own CPU limit: more work is what it can't do. */
+const atItsLimit = (ev: Evidence) => !!throttled(ev) || (!!ev.unit && !!unitThrottled(ev.unit));
+
 /** Nothing it calls fails or is slow: then the slowness is its own. */
 const callsWell = (ev: Evidence) =>
   !ev.map.outgoing.some((e) => edgeTrouble(e)) && !ev.unit?.connections.some((c) => c.failed > 0);
@@ -102,7 +109,7 @@ export const trafficSurge: Rule = {
         slow.step,
         { ...slow.step, source: 'service_map', code, facts: s.facts, since: s.since, next: null },
       ],
-      complete: first && callsWell(ev),
+      complete: first && callsWell(ev) && atItsLimit(ev),
       headline: { code, facts },
       ...(first ? { covers: ['cpu_throttled'] } : {}),
     };
@@ -114,12 +121,12 @@ export const trafficSurge: Rule = {
 const REACHED_MS = 15 * 60_000;
 
 /**
- * More pods would help: more is asked of it than usual, its pods use all the CPU they may, or it
- * grew to its most replicas and then got slow. One that has been there for days and is slow only
- * now has another reason (a node that is full, for one).
+ * More pods would help: its pods use all the CPU they may, or it grew to its most replicas and
+ * then got slow. One that has been there for days and is slow only now may have another reason (a
+ * node that is full, for one).
  */
 function neededMore(ev: Evidence, atMaxSince: string | null, slowSince: string | null): boolean {
-  if (surge(ev) || throttled(ev)) return true;
+  if (atItsLimit(ev)) return true;
   return (
     atMaxSince !== null &&
     slowSince !== null &&
