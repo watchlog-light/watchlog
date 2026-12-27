@@ -64,8 +64,8 @@ function texts(p: ProblemsItem, solved = false) {
       w.tiles?.to.words,
       fix?.title,
       fix?.why,
-      // A command's own spacing is right as it is.
-      fix?.command?.replace(/\s+/g, ' '),
+      // A command's own spacing is right as it is, and so are a Go template's braces.
+      fix?.command?.replace(/\{\{[^}]*\}\}/g, '').replace(/\s+/g, ' '),
     ].filter((x): x is string => typeof x === 'string'),
   };
 }

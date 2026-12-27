@@ -29,6 +29,9 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : nul
 /** Where an object of a chain runs, as the commands name it. */
 export function placeOfObject(o: Obj, container: string | null): ScenePlace | null {
   const parts = o.ref.split('/');
+  // A server's service: the host it runs on, under its own name (ADR-213).
+  if (o.kind === 'host' && o.name !== o.ref && /\.service$/.test(o.name))
+    return { runtime: 'host', host: o.ref, unit: o.name };
   const [a, b] = parts;
   const rest = parts.slice(2).join('/');
   if (!a || !b) return null;
@@ -353,6 +356,7 @@ function causeStep(p: ProblemsItem, w: ProblemWords): Step {
     const command = logsCommand(null, pod, false);
     return command ? ['logs', command] : null;
   }
+  if (NEW_STEPS[t]) return NEW_STEPS[t]({ place, pod, f, logs });
   if (t.startsWith('jobTimer')) {
     const job = str(f.job);
     const unit = job && /\.timer$/.test(job) ? job.replace(/\.timer$/, '.service') : null;
@@ -360,6 +364,128 @@ function causeStep(p: ProblemsItem, w: ProblemWords): Step {
   }
   return null;
 }
+
+interface At {
+  place: ScenePlace | null;
+  pod: { namespace: string; pod: string } | null;
+  f: Record<string, unknown>;
+  logs: () => Step;
+}
+const inNamespace = (a: At, rest: string) => {
+  const ns = a.place?.runtime === 'kubernetes' ? a.place.namespace : a.pod?.namespace;
+  return ns ? kubectl(ns, rest) : null;
+};
+/** The unit's own file: its ExecStart, User, EnvironmentFile and mounts. */
+const unitFile = (a: At) =>
+  a.place?.runtime === 'host' && a.place.unit ? `systemctl cat ${sh(a.place.unit)}` : null;
+const RESOURCE: Record<string, string> = {
+  Secret: 'secret',
+  ConfigMap: 'configmap',
+  ServiceAccount: 'serviceaccount',
+};
+const claimStep = (a: At): Step => [
+  'claim',
+  str(a.f.claim) ? inNamespace(a, `describe pvc ${sh(str(a.f.claim)!)}`) : null,
+];
+const user = (a: At): Step => (unitFile(a) ? ['userUnit', unitFile(a)] : ['user', null]);
+const program = (a: At): Step =>
+  unitFile(a)
+    ? ['startCommandUnit', unitFile(a)]
+    : [
+        'startCommand',
+        a.place?.runtime === 'docker' && a.place.container
+          ? `docker inspect --format '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' ${sh(a.place.container)}`
+          : (describePod(a.pod) ?? null),
+      ];
+const REFUSED = 'get events --field-selector reason=FailedCreate';
+
+/** 1.28's causes (ADR-337). Each command only reads, and was run in the failure lab. */
+const NEW_STEPS: Record<string, (a: At) => Step> = {
+  needRef: (a) => {
+    const kind = RESOURCE[str(a.f.kind) ?? ''];
+    return ['needRef', kind ? inNamespace(a, `get ${kind}`) : null];
+  },
+  needKey: (a) => {
+    const kind = RESOURCE[str(a.f.kind) ?? ''];
+    const ref = str(a.f.ref);
+    // `describe` prints a ConfigMap's values; its keys alone are asked for.
+    return [
+      'needKey',
+      kind && ref
+        ? inNamespace(
+            a,
+            `get ${kind} ${sh(ref)} -o go-template='{{range $k, $v := .data}}{{$k}}{{"\\n"}}{{end}}'`,
+          )
+        : null,
+    ];
+  },
+  needItem: (a) => (describePod(a.pod) ? ['describe', describePod(a.pod)] : null),
+  needFile: (a) => ['needFile', unitFile(a)],
+  storageClass: () => ['storageClass', 'kubectl get storageclass'],
+  storageNone: claimStep,
+  storageFailed: claimStep,
+  storageMissing: (a) => ['claimMissing', inNamespace(a, 'get pvc')],
+  volumeTaken: (a) => ['volumeTaken', inNamespace(a, 'get pods -o wide')],
+  volumeMount: (a) => (describePod(a.pod) ? ['describe', describePod(a.pod)] : null),
+  mountUnit: (a) => ['mountUnit', str(a.f.path) ? `systemctl status ${sh(str(a.f.path)!)}` : null],
+  storageLimit: () => ['storageLimit', null],
+  volumeFull: (a) => [
+    'volume',
+    str(a.f.claim) ? inNamespace(a, `describe pvc ${sh(str(a.f.claim)!)}`) : null,
+  ],
+  startMissing: program,
+  startInterpreter: program,
+  startRefused: program,
+  startArch: () => ['startArch', null],
+  startDenied: (a) =>
+    a.place?.runtime === 'host' && str(a.f.command)
+      ? ['startDenied', `ls -l ${sh(str(a.f.command)!)}`]
+      : ['startDeniedImage', null],
+  userRoot: user,
+  userNamed: user,
+  userMissing: user,
+  groupMissing: user,
+  folderMissing: user,
+  codeCrash: (a) => a.logs(),
+  codeCrashOnce: (a) => a.logs(),
+  codeMemory: (a) => a.logs(),
+  codeMemoryOnce: (a) => a.logs(),
+  watchdog: (a) => a.logs(),
+  healthKilled: (a) => ['check', describePod(a.pod)],
+  notReady: (a) => ['check', describePod(a.pod)],
+  startSlow: (a) => ['startSlow', logsCommand(a.place, a.pod, true)],
+  startSlowUnit: (a) => ['startSlow', logsCommand(a.place, a.pod, true)],
+  unhealthy: (a) => [
+    'health',
+    a.place?.runtime === 'docker' && a.place.container
+      ? `docker inspect --format '{{json .State.Health.Log}}' ${sh(a.place.container)}`
+      : null,
+  ],
+  quota: (a) => [
+    'quota',
+    str(a.f.quota) ? inNamespace(a, `describe quota ${sh(str(a.f.quota)!)}`) : null,
+  ],
+  quotaUnset: (a) => [
+    'quota',
+    str(a.f.quota) ? inNamespace(a, `describe quota ${sh(str(a.f.quota)!)}`) : null,
+  ],
+  limitRange: (a) => ['limitRange', inNamespace(a, 'describe limitrange')],
+  ruleLevel: (a) => ['rule', inNamespace(a, REFUSED)],
+  rulePolicy: (a) => ['rule', inNamespace(a, REFUSED)],
+  ruleWebhook: (a) => ['rule', inNamespace(a, REFUSED)],
+  ruleDown: () => [
+    'ruleDown',
+    'kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations',
+  ],
+  dnsServer: (a) =>
+    a.place?.runtime === 'kubernetes'
+      ? ['dnsKube', 'kubectl -n kube-system get pods -l k8s-app=kube-dns']
+      : ['dnsHost', 'cat /etc/resolv.conf'],
+  atMax: (a) => ['maxPods', inNamespace(a, 'get hpa')],
+  atMaxTraffic: (a) => ['maxPods', inNamespace(a, 'get hpa')],
+  traffic: () => ['traffic', null],
+  trafficConns: () => ['traffic', null],
+};
 
 const DISK = (mount: string) => `sudo du -xh --max-depth=2 ${sh(mount)} | sort -h | tail -20`;
 

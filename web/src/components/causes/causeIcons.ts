@@ -2,7 +2,10 @@
 // The lucide icon of each kind of circle in a cause chain (lib/cause-chain.ts) and of each
 // result in "What we checked"'s strip (1.12.0, ADR-278).
 import {
+  Activity,
   ArrowDown,
+  ArrowRightLeft,
+  Ban,
   Bell,
   Box,
   CalendarClock,
@@ -11,8 +14,11 @@ import {
   Clock,
   Cpu,
   Database,
+  FileXCorner,
+  Gauge,
   GitCommitHorizontal,
   Globe,
+  HardDrive,
   Layers,
   Link2,
   ListChecks,
@@ -25,8 +31,12 @@ import {
   Route,
   Server,
   ShieldX,
+  StepForward,
+  TrendingUp,
   TriangleAlert,
   Unlink,
+  User,
+  Zap,
 } from '@lucide/vue';
 import type { CauseCheck } from '@watchlog/api-types';
 import type { Component } from 'vue';
@@ -50,6 +60,17 @@ export const CHAIN_ICON: Record<ChainIcon, Component> = {
   job: CalendarClock,
   certificate: ShieldX,
   network: Network,
+  config: FileXCorner,
+  storage: HardDrive,
+  start: StepForward,
+  user: User,
+  health: Activity,
+  late: Clock,
+  quota: Gauge,
+  refused: Ban,
+  crash: Zap,
+  traffic: TrendingUp,
+  loss: ArrowRightLeft,
   alert: Bell,
   cluster: Layers,
   checks: ListChecks,

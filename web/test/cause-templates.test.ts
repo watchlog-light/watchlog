@@ -28,6 +28,7 @@ const CHECKS: [CauseCheck['topic'], string, Facts][] = [
   ['self', 'self_restarts_code', { name: 'crasher', n: 77, exitCode: 3 }],
   ['self', 'self_oom_killed', { name: 'hog', n: null }],
   ['self', 'self_oom_killed', { name: 'causes-e2e-hog-1', n: 18 }],
+  ['self', 'self_near_limit', { name: 'cache.service' }],
   ['self', 'self_failing', { name: 'crasher', reason: 'CrashLoopBackOff' }],
   ['self', 'self_pending', { name: 'pinned', pod: 'pinned-84d487d85-2rnrx' }],
   ['self', 'self_not_ready', { name: 'api', ready: 0, desired: 2 }],
@@ -209,6 +210,70 @@ const STEPS: [string, Facts][] = [
   ['cpu_throttled', { container: 'hot', pct: 98, limitCores: 0.02 }],
   ['cpu_throttled_share', { container: 'causes-e2e-hot-1', pct: 100 }],
   ['egress_first_connection', { destination: 'cdn-update-check.xyz:443' }],
+  // 1.28 (ADR-337).
+  ['config_missing_key', { key: 'API_URL', kind: 'ConfigMap', ref: 'cart-config' }],
+  ['config_missing_item', { key: 'token', kind: 'Secret' }],
+  ['config_missing_file', { path: '/etc/billing/env' }],
+  ['claim_no_class', { claim: 'data', storageClass: 'fast-ssd' }],
+  ['claim_no_volume', { claim: 'data' }],
+  [
+    'claim_failed',
+    { claim: 'data', said: 'failed to provision volume with StorageClass "x": quota exceeded' },
+  ],
+  ['claim_missing', { claim: 'data' }],
+  ['claim_pending', { claim: 'data' }],
+  ['claim_unbound', {}],
+  ['volume_attached', { volume: 'pvc-3f0d', pods: 'postgres-0' }],
+  ['volume_not_mounted', { volume: 'nfs', said: 'mount.nfs: Connection refused' }],
+  ['mount_failed', { path: '/mnt/files' }],
+  ['evicted_storage', { limit: '64Mi' }],
+  ['start_command_missing', { command: '/app/wroker' }],
+  ['start_command_denied', { command: '/app/run.sh' }],
+  ['start_command_arch', { command: '/app/run' }],
+  ['start_command_interpreter', { command: '/opt/worker/run.py' }],
+  ['start_command_refused', { said: 'mkdir /data: read-only file system' }],
+  ['start_command_exit_missing', { exitCode: 127 }],
+  ['start_command_exit_denied', { exitCode: 126 }],
+  ['start_identity_root', {}],
+  ['start_identity_named', { user: 'node' }],
+  ['start_identity_user', { user: 'mailer' }],
+  ['start_identity_group', { group: 'mail2' }],
+  ['start_identity_directory', { path: '/srv/mailer' }],
+  ['signal_crash', { signal: 'SIGABRT' }],
+  ['watchdog_killed', {}],
+  ['start_timeout_unit', {}],
+  [
+    'quota_exceeded',
+    { quota: 'team', resource: 'requests.cpu', requested: '500m', used: '3800m', limited: '4' },
+  ],
+  ['quota_unset', { quota: 'team', resource: 'limits.memory' }],
+  ['limit_range', { rule: 'maximum memory usage per Container is 128Mi', asked: '256Mi' }],
+  [
+    'admission_denied_level',
+    { level: 'restricted:latest', said: 'allowPrivilegeEscalation != false' },
+  ],
+  ['admission_denied_policy', { policy: 'no-latest', said: 'Images need a version' }],
+  ['admission_denied_webhook', { webhook: 'check.example.test', said: 'no owner label' }],
+  ['admission_webhook_down', { webhook: 'check.example.test' }],
+  ['dns_failing', { perMinute: 24, others: 0 }],
+  ['dns_failing_others', { perMinute: 24, others: 8 }],
+  ['hpa_at_max', { max: 10 }],
+  ['traffic_rose', { usual: 20, now: 120, times: 6 }],
+  ['traffic_rose_connections', { usual: 2, now: 12, times: 6 }],
+  ['config_missing', { kind: 'Secret', ref: 'report-db' }],
+  ['rollout_waits', { ready: 1, desired: 2 }],
+  ['pods_not_ready', { ready: 0, desired: 1 }],
+  ['claim_full', { claim: 'data', pct: 99 }],
+  ['killed_by_probe', { probe: 'liveness' }],
+  ['probe_status', { probe: 'readiness', status: 503 }],
+  ['probe_refused', { probe: 'readiness', port: 8080 }],
+  ['probe_timeout', { probe: 'liveness' }],
+  ['probe_said', { probe: 'health', said: 'curl: (7) Failed to connect' }],
+  ['probe_failed', { probe: 'startup' }],
+  ['answers_slowly', { p95Ms: 900, fromMs: 80 }],
+  ['answers_slowly_now', { p95Ms: 900 }],
+  ['packets_resent', { pct: 6.2 }],
+  ['memory_near_limit', { pct: 97, limitBytes: 134217728 }],
 ];
 
 /** Causes of the catalog's rules: the short line (Needs attention, notifications). */
@@ -217,6 +282,23 @@ const CAUSES: [string, Facts][] = [
   ['network_device_rebooted', { host: 'db-1', device: 'sw-access-2' }],
   ['network_uplink_errors', { host: 'db-1', device: 'sw-access-2', port: 'Te1/1/1' }],
   ['server_oom', { name: 'worker' }],
+  // 1.28 (ADR-337).
+  ['config_missing', {}],
+  ['volume_pending', {}],
+  ['volume_mount', {}],
+  ['start_command', {}],
+  ['start_identity', {}],
+  ['start_timeout', {}],
+  ['quota_exceeded', {}],
+  ['admission_denied', {}],
+  ['volume_full', {}],
+  ['liveness_killed', {}],
+  ['readiness_failing', {}],
+  ['dns_failing', {}],
+  ['packet_loss', {}],
+  ['signal_crash', { name: 'x', signal: 'SIGSEGV' }],
+  ['hpa_at_max', { name: 'web', max: 10 }],
+  ['traffic_surge', { name: 'api', usual: 20, now: 120, times: 6 }],
   [
     'oom_limit',
     { name: 'hog', container: 'hog', limitBytes: 50331648, n: null, platform: 'kubernetes' },
@@ -384,18 +466,6 @@ describe('cause sentences', () => {
       (c) => !(c in (en.causes.headline as Record<string, unknown>)),
     );
     expect(extra).toEqual([]);
-  });
-
-  it("a server's cause card underlines its key phrase too (ADR-286)", () => {
-    // servers.cause.key.<code> is a part of servers.cause.headline.<code>, word for word, so it
-    // renders inside the sentence for any values; "none" has no cause to underline.
-    const headlines = en.servers.cause.headline as Record<string, string>;
-    const keys = en.servers.cause.key as Record<string, string>;
-    const wrong = Object.keys(headlines)
-      .filter((code) => code !== 'none')
-      .filter((code) => !keys[code] || !headlines[code]!.includes(keys[code]!));
-    expect(wrong).toEqual([]);
-    expect(Object.keys(keys).filter((c) => !(c in headlines))).toEqual([]);
   });
 
   it('a moment on another day than today reads with its date, in the dashboard and in UTC', () => {

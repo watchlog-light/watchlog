@@ -43,6 +43,17 @@ export type ChainIcon =
   | 'job'
   | 'certificate'
   | 'network'
+  | 'config'
+  | 'storage'
+  | 'start'
+  | 'user'
+  | 'health'
+  | 'late'
+  | 'quota'
+  | 'refused'
+  | 'crash'
+  | 'traffic'
+  | 'loss'
   | 'alert'
   | 'cluster'
   | 'checks';
@@ -101,6 +112,22 @@ const RELEASE = new Set([
   'executable_changed',
 ]);
 
+/** 1.28's causes (ADR-337): what each is about, as the approved design draws it. */
+const ABOUT: [RegExp, ChainIcon][] = [
+  [/^config_missing/, 'config'],
+  [/^(claim_|volume_|mount_failed|evicted_storage)/, 'storage'],
+  [/^start_command/, 'start'],
+  [/^start_identity/, 'user'],
+  [/^start_timeout/, 'late'],
+  [/^(killed_by_)?probe|^watchdog_/, 'health'],
+  [/^(quota_|limit_range)/, 'quota'],
+  [/^admission_/, 'refused'],
+  [/^signal_crash/, 'crash'],
+  [/^dns_failing/, 'dns'],
+  [/^(hpa_at_max|traffic_rose)/, 'traffic'],
+  [/^packets_/, 'loss'],
+];
+
 /** The icon of an object by its kind alone (a subject with no step). */
 export function objectIcon(kind: CauseObject['kind'] | string): ChainIcon {
   switch (kind) {
@@ -125,6 +152,8 @@ export function objectIcon(kind: CauseObject['kind'] | string): ChainIcon {
 /** A step's icon: what its fact is about (a limit, a release, DNS), else its object's kind. */
 export function stepIcon(s: { code: string; object: { kind: string } }): ChainIcon {
   const c = s.code;
+  const about = ABOUT.find(([re]) => re.test(c));
+  if (about) return about[1];
   if (s.object.kind === 'edge' || c.startsWith('edge_')) {
     if (c === 'edge_gone_dns') return 'dns';
     if (FAILING_EDGE.has(c)) return 'connection';

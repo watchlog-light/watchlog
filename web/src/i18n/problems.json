@@ -1530,6 +1530,561 @@
     "own": {
       "title": "{title}",
       "line": "{why}"
+    },
+    "needKey": {
+      "title": "{name} needs the key {key}, and it isn't there",
+      "short": "{name} misses the key {key}",
+      "line": "It should come from the {kind} {ref}.",
+      "from": "not there",
+      "to": "can't start",
+      "fromName": "The key {key}",
+      "past": {
+        "title": "{name} needed the key {key}, and it wasn't there",
+        "short": "{name} missed the key {key}",
+        "line": "It should have come from the {kind} {ref}."
+      }
+    },
+    "needItem": {
+      "title": "{name} needs the key {key}, and it isn't there",
+      "short": "{name} misses the key {key}",
+      "line": "It should come from a {kind}.",
+      "from": "not there",
+      "to": "can't start",
+      "fromName": "The key {key}",
+      "past": {
+        "title": "{name} needed the key {key}, and it wasn't there",
+        "short": "{name} missed the key {key}",
+        "line": "It should have come from a {kind}."
+      }
+    },
+    "needRef": {
+      "title": "{name} needs {ref}, and it isn't there",
+      "short": "{name} misses {ref}",
+      "line": "There is no {kind} with that name in its namespace.",
+      "from": "not there",
+      "to": "can't start",
+      "fromName": "{ref}",
+      "past": {
+        "title": "{name} needed {ref}, and it wasn't there",
+        "short": "{name} missed {ref}",
+        "line": "There was no {kind} with that name in its namespace."
+      }
+    },
+    "needFile": {
+      "title": "{name} can't find its environment file",
+      "short": "{name} misses its environment file",
+      "line": "It should be at {path}.",
+      "from": "not there",
+      "to": "can't start",
+      "fromName": "Its environment file",
+      "past": {
+        "title": "{name} couldn't find its environment file",
+        "short": "{name} missed its environment file",
+        "line": "It should have been at {path}."
+      }
+    },
+    "storageClass": {
+      "title": "No storage was made for {name}",
+      "line": "It asks for the storage class {storageClass}, which doesn't exist.",
+      "from": "class not found",
+      "to": "waits to start",
+      "fromName": "Its volume",
+      "past": {
+        "title": "No storage was made for {name}",
+        "line": "It asked for the storage class {storageClass}, which didn't exist."
+      }
+    },
+    "storageNone": {
+      "title": "No storage was made for {name}",
+      "line": "No volume fits its claim {claim}, and there is no default storage class to make one.",
+      "from": "none fits",
+      "to": "waits to start",
+      "fromName": "Its volume",
+      "past": {
+        "title": "No storage was made for {name}",
+        "line": "No volume fitted its claim {claim}, and there was no default storage class to make one."
+      }
+    },
+    "storageFailed": {
+      "title": "No storage was made for {name}",
+      "line": "{said}",
+      "from": "couldn't be made",
+      "to": "waits to start",
+      "fromName": "Its volume",
+      "past": {
+        "title": "No storage was made for {name}",
+        "line": "{said}"
+      }
+    },
+    "storageMissing": {
+      "title": "{name} can't start: its volume claim doesn't exist",
+      "short": "{name} misses its volume claim",
+      "line": "It asks for {claim}, and there is no such claim in its namespace.",
+      "from": "not there",
+      "to": "waits to start",
+      "fromName": "Its volume claim",
+      "past": {
+        "title": "{name} couldn't start: its volume claim didn't exist",
+        "short": "{name} missed its volume claim",
+        "line": "It asked for {claim}, and there was no such claim in its namespace."
+      }
+    },
+    "volumeTaken": {
+      "title": "{name} can't get its volume: another node still has it",
+      "short": "{name} waits for its volume",
+      "line": "It is still attached there for {pods}.",
+      "from": "still on another node",
+      "to": "waits to start",
+      "fromName": "Its volume",
+      "past": {
+        "title": "{name} couldn't get its volume: another node still had it",
+        "short": "{name} waited for its volume",
+        "line": "It was still attached there for {pods}."
+      }
+    },
+    "volumeMount": {
+      "title": "{name} can't use its volume",
+      "line": "{said}",
+      "from": "can't be mounted",
+      "to": "waits to start",
+      "fromName": "Its volume",
+      "past": {
+        "title": "{name} couldn't use its volume",
+        "line": "{said}"
+      }
+    },
+    "mountUnit": {
+      "title": "{name} can't start: {path} isn't mounted",
+      "short": "{name} misses {path}",
+      "line": "It needs {path}, and mounting it failed.",
+      "from": "couldn't be mounted",
+      "to": "can't start",
+      "fromName": "{path}",
+      "past": {
+        "title": "{name} couldn't start: {path} wasn't mounted",
+        "short": "{name} missed {path}",
+        "line": "It needed {path}, and mounting it failed."
+      }
+    },
+    "storageLimit": {
+      "title": "{name} wrote more than it may",
+      "line": "It was removed at its {limit} storage limit.",
+      "from": "{limit}",
+      "to": "removed",
+      "fromName": "Storage limit",
+      "past": {
+        "title": "{name} wrote more than it might",
+        "line": "It was removed at its {limit} storage limit."
+      }
+    },
+    "volumeFull": {
+      "title": "The volume of {name} is full",
+      "line": "{claim} is {pct}% full, and {name} fails.",
+      "from": "{pct}% full",
+      "to": "fails",
+      "fromName": "Its volume",
+      "past": {
+        "title": "The volume of {name} was full",
+        "line": "{claim} was {pct}% full, and {name} failed."
+      }
+    },
+    "startMissing": {
+      "title": "{name}'s start command doesn't exist",
+      "line": "It should run {command}, and that isn't there.",
+      "from": "not found",
+      "to": "can't start",
+      "fromName": "Its start command",
+      "past": {
+        "title": "{name}'s start command didn't exist",
+        "line": "It should have run {command}, and that wasn't there."
+      }
+    },
+    "startDenied": {
+      "title": "{name} isn't allowed to run its start command",
+      "short": "{name} may not run its start command",
+      "line": "{command} is there, but it may not be run.",
+      "from": "not allowed",
+      "to": "can't start",
+      "fromName": "Its start command",
+      "past": {
+        "title": "{name} wasn't allowed to run its start command",
+        "short": "{name} couldn't run its start command",
+        "line": "{command} was there, but it couldn't be run."
+      }
+    },
+    "startArch": {
+      "title": "{name}'s start command doesn't run on this machine",
+      "short": "{name}'s start command doesn't run here",
+      "line": "{command} is built for another processor, or it isn't a program.",
+      "from": "can't run here",
+      "to": "can't start",
+      "fromName": "Its start command",
+      "past": {
+        "title": "{name}'s start command didn't run on this machine",
+        "short": "{name}'s start command didn't run here",
+        "line": "{command} was built for another processor, or it wasn't a program."
+      }
+    },
+    "startInterpreter": {
+      "title": "{name}'s start script needs a program that isn't there",
+      "short": "{name}'s start script can't run",
+      "line": "The first line of {command} names it.",
+      "from": "not found",
+      "to": "can't start",
+      "fromName": "The script's program",
+      "past": {
+        "title": "{name}'s start script needed a program that wasn't there",
+        "short": "{name}'s start script couldn't run",
+        "line": "The first line of {command} named it."
+      }
+    },
+    "startRefused": {
+      "title": "{name} couldn't be started",
+      "line": "{said}",
+      "from": "refused",
+      "to": "can't start",
+      "fromName": "Its start",
+      "past": {
+        "title": "{name} couldn't be started",
+        "line": "{said}"
+      }
+    },
+    "userRoot": {
+      "title": "{name} can't start: it may not run as root",
+      "short": "{name} may not run as root",
+      "line": "Its image runs as root, and its own settings forbid that.",
+      "from": "root",
+      "to": "can't start",
+      "fromName": "Its user",
+      "past": {
+        "title": "{name} couldn't start: it might not run as root",
+        "short": "{name} might not run as root",
+        "line": "Its image ran as root, and its own settings forbade that."
+      }
+    },
+    "userNamed": {
+      "title": "{name} can't start: its user may be root",
+      "short": "{name}'s user may be root",
+      "line": "It may not run as root, and its image says {user} instead of a number.",
+      "from": "{user}",
+      "to": "can't start",
+      "fromName": "Its user",
+      "past": {
+        "title": "{name} couldn't start: its user could be root",
+        "short": "{name}'s user could be root",
+        "line": "It couldn't run as root, and its image said {user} instead of a number."
+      }
+    },
+    "userMissing": {
+      "title": "{name} should run as a user that doesn't exist",
+      "short": "{name}'s user doesn't exist",
+      "line": "There is no user called {user} there.",
+      "from": "doesn't exist",
+      "to": "can't start",
+      "fromName": "The user {user}",
+      "past": {
+        "title": "{name} should have run as a user that didn't exist",
+        "short": "{name}'s user didn't exist",
+        "line": "There was no user called {user} there."
+      }
+    },
+    "groupMissing": {
+      "title": "{name} should run as a group that doesn't exist",
+      "short": "{name}'s group doesn't exist",
+      "line": "There is no group called {group} there.",
+      "from": "doesn't exist",
+      "to": "can't start",
+      "fromName": "The group {group}",
+      "past": {
+        "title": "{name} should have run as a group that didn't exist",
+        "short": "{name}'s group didn't exist",
+        "line": "There was no group called {group} there."
+      }
+    },
+    "folderMissing": {
+      "title": "{name} should run in a folder that doesn't exist",
+      "short": "{name}'s folder doesn't exist",
+      "line": "There is no {path} on its server.",
+      "from": "doesn't exist",
+      "to": "can't start",
+      "fromName": "Its folder",
+      "past": {
+        "title": "{name} should have run in a folder that didn't exist",
+        "short": "{name}'s folder didn't exist",
+        "line": "There was no {path} on its server."
+      }
+    },
+    "codeCrash": {
+      "title": "{name} crashes on an error in its code",
+      "line": "The system stops it with {signal}.",
+      "from": "{signal}",
+      "to": "keeps crashing",
+      "fromName": "Its own code",
+      "past": {
+        "title": "{name} crashed on an error in its code",
+        "line": "The system stopped it with {signal}."
+      }
+    },
+    "codeCrashOnce": {
+      "title": "{name} crashed on an error in its code",
+      "line": "The system stopped it with {signal}.",
+      "from": "{signal}",
+      "to": "crashed",
+      "fromName": "Its own code",
+      "past": {
+        "title": "{name} crashed on an error in its code",
+        "line": "The system stopped it with {signal}."
+      }
+    },
+    "codeMemory": {
+      "title": "{name} crashes on a memory error in its code",
+      "line": "It uses memory that isn't its own, and the system stops it ({signal}).",
+      "from": "{signal}",
+      "to": "keeps crashing",
+      "fromName": "Its own code",
+      "past": {
+        "title": "{name} crashed on a memory error in its code",
+        "line": "It used memory that wasn't its own, and the system stopped it ({signal})."
+      }
+    },
+    "codeMemoryOnce": {
+      "title": "{name} crashed on a memory error in its code",
+      "line": "It used memory that wasn't its own, and the system stopped it ({signal}).",
+      "from": "{signal}",
+      "to": "crashed",
+      "fromName": "Its own code",
+      "past": {
+        "title": "{name} crashed on a memory error in its code",
+        "line": "It used memory that wasn't its own, and the system stopped it ({signal})."
+      }
+    },
+    "healthKilled": {
+      "title": "{name} is restarted because its health check fails",
+      "short": "{name}'s health check fails",
+      "line": "Kubernetes restarts it each time the check fails too often.",
+      "from": "fails",
+      "to": "restarted",
+      "fromName": "Its health check",
+      "past": {
+        "title": "{name} was restarted because its health check failed",
+        "short": "{name}'s health check failed",
+        "line": "Kubernetes restarted it each time the check failed too often."
+      }
+    },
+    "watchdog": {
+      "title": "{name} stopped answering, so systemd stopped it",
+      "short": "{name} stopped answering",
+      "line": "It should report that it is alive, and it no longer did.",
+      "from": "no longer answered",
+      "to": "stopped",
+      "fromName": "Its watchdog",
+      "past": {
+        "title": "{name} stopped answering, so systemd stopped it",
+        "short": "{name} stopped answering",
+        "line": "It should have reported that it was alive, and it no longer did."
+      }
+    },
+    "startSlow": {
+      "title": "{name} isn't up in time",
+      "short": "{name} takes too long to start",
+      "line": "Its startup check fails, so Kubernetes starts it again.",
+      "from": "fails",
+      "to": "restarted",
+      "fromName": "Its startup check",
+      "past": {
+        "title": "{name} wasn't up in time",
+        "short": "{name} took too long to start",
+        "line": "Its startup check failed, so Kubernetes started it again."
+      }
+    },
+    "startSlowUnit": {
+      "title": "{name} takes too long to start",
+      "line": "It didn't say that it was up in time, so systemd stopped it.",
+      "from": "too long",
+      "to": "stopped",
+      "fromName": "Its start",
+      "past": {
+        "title": "{name} took too long to start",
+        "line": "It didn't say that it was up in time, so systemd stopped it."
+      }
+    },
+    "notReady": {
+      "title": "{name} runs, but it isn't ready for traffic",
+      "short": "{name} isn't ready for traffic",
+      "line": "Its readiness check fails.",
+      "from": "fails",
+      "to": "not ready",
+      "fromName": "Its readiness check",
+      "past": {
+        "title": "{name} ran, but it wasn't ready for traffic",
+        "short": "{name} wasn't ready for traffic",
+        "line": "Its readiness check failed."
+      }
+    },
+    "unhealthy": {
+      "title": "{name} runs, but its health check fails",
+      "short": "{name}'s health check fails",
+      "line": "Docker keeps it running and only marks it as unhealthy.",
+      "from": "fails",
+      "to": "unhealthy",
+      "fromName": "Its health check",
+      "past": {
+        "title": "{name} ran, but its health check failed",
+        "short": "{name}'s health check failed",
+        "line": "Docker kept it running and only marked it as unhealthy."
+      }
+    },
+    "quota": {
+      "title": "{name} can't get new pods: its namespace is at its limit",
+      "short": "No quota left for {name}",
+      "line": "{quota} allows {limited} for {resource}. {used} is in use, and one more pod asks for {requested}.",
+      "from": "{used} of {limited}",
+      "to": "gets no new pods",
+      "fromName": "The quota {quota}",
+      "past": {
+        "title": "{name} couldn't get new pods: its namespace was at its limit",
+        "short": "No quota was left for {name}",
+        "line": "{quota} allowed {limited} for {resource}. {used} was in use, and one more pod asked for {requested}."
+      }
+    },
+    "quotaUnset": {
+      "title": "{name} can't get new pods: it doesn't set {resource}",
+      "short": "{name} doesn't set {resource}",
+      "line": "The quota {quota} only takes pods that say how much they need.",
+      "from": "refuses its pods",
+      "to": "gets no new pods",
+      "fromName": "The quota {quota}",
+      "past": {
+        "title": "{name} couldn't get new pods: it didn't set {resource}",
+        "short": "{name} didn't set {resource}",
+        "line": "The quota {quota} only took pods that said how much they needed."
+      }
+    },
+    "limitRange": {
+      "title": "{name} can't get new pods: it asks for more or less than allowed",
+      "short": "{name} asks for what isn't allowed",
+      "line": "The namespace says “{rule}”, and it asks for {asked}.",
+      "from": "asks for {asked}",
+      "to": "gets no new pods",
+      "fromName": "Its namespace's limit",
+      "past": {
+        "title": "{name} couldn't get new pods: it asked for more or less than allowed",
+        "short": "{name} asked for what wasn't allowed",
+        "line": "The namespace said “{rule}”, and it asked for {asked}."
+      }
+    },
+    "ruleLevel": {
+      "title": "A cluster rule refuses the new pods of {name}",
+      "short": "A cluster rule refuses {name}",
+      "line": "Pod Security “{level}”: {said}.",
+      "from": "refuses them",
+      "to": "gets no new pods",
+      "fromName": "Pod Security",
+      "past": {
+        "title": "A cluster rule refused the new pods of {name}",
+        "short": "A cluster rule refused {name}",
+        "line": "Pod Security “{level}”: {said}."
+      }
+    },
+    "rulePolicy": {
+      "title": "A cluster rule refuses the new pods of {name}",
+      "short": "A cluster rule refuses {name}",
+      "line": "{said}",
+      "from": "refuses them",
+      "to": "gets no new pods",
+      "fromName": "{policy}",
+      "past": {
+        "title": "A cluster rule refused the new pods of {name}",
+        "short": "A cluster rule refused {name}",
+        "line": "{said}"
+      }
+    },
+    "ruleWebhook": {
+      "title": "A cluster rule refuses the new pods of {name}",
+      "short": "A cluster rule refuses {name}",
+      "line": "{said}",
+      "from": "refuses them",
+      "to": "gets no new pods",
+      "fromName": "{webhook}",
+      "past": {
+        "title": "A cluster rule refused the new pods of {name}",
+        "short": "A cluster rule refused {name}",
+        "line": "{said}"
+      }
+    },
+    "ruleDown": {
+      "title": "{name} can't get new pods: a cluster check fails",
+      "short": "A cluster check blocks {name}",
+      "line": "The cluster must ask {webhook} before it makes a pod, and calling it fails.",
+      "from": "can't be called",
+      "to": "gets no new pods",
+      "fromName": "{webhook}",
+      "past": {
+        "title": "{name} couldn't get new pods: a cluster check failed",
+        "short": "A cluster check blocked {name}",
+        "line": "The cluster had to ask {webhook} before it made a pod, and calling it failed."
+      }
+    },
+    "dnsServer": {
+      "title": "The DNS server doesn't answer {name} and {others} others",
+      "short": "DNS fails for {name} and {others} others",
+      "line": "Their lookups fail in the same minutes, so it isn't {name} alone.",
+      "from": "doesn't answer",
+      "to": "its lookups fail",
+      "fromName": "The DNS server",
+      "past": {
+        "title": "The DNS server didn't answer {name} and {others} others",
+        "short": "DNS failed for {name} and {others} others",
+        "line": "Their lookups failed in the same minutes, so it wasn't {name} alone."
+      }
+    },
+    "atMax": {
+      "title": "{name} is slow and already runs its maximum of {max} [[pod/pods]]",
+      "short": "{name} is slow at its maximum of {max} [[pod/pods]]",
+      "line": "Its autoscaler may not start more.",
+      "from": "{max} [[pod/pods]]",
+      "to": "slow",
+      "fromName": "Its maximum",
+      "past": {
+        "title": "{name} was slow and already ran its maximum of {max} [[pod/pods]]",
+        "short": "{name} was slow at its maximum of {max} [[pod/pods]]",
+        "line": "Its autoscaler couldn't start more."
+      }
+    },
+    "atMaxTraffic": {
+      "title": "{name} is slow and already runs its maximum of {max} [[pod/pods]]",
+      "short": "{name} is slow at its maximum of {max} [[pod/pods]]",
+      "line": "It gets {times} [[time/times]] its usual traffic, and its autoscaler may not start more.",
+      "from": "{max} [[pod/pods]]",
+      "to": "slow",
+      "fromName": "Its maximum",
+      "past": {
+        "title": "{name} was slow and already ran its maximum of {max} [[pod/pods]]",
+        "short": "{name} was slow at its maximum of {max} [[pod/pods]]",
+        "line": "It got {times} [[time/times]] its usual traffic, and its autoscaler couldn't start more."
+      }
+    },
+    "traffic": {
+      "title": "{name} gets {times} [[time/times]] its usual traffic",
+      "line": "{now} requests a second instead of {usual}, and it got slow.",
+      "from": "{times} [[time/times]] the usual",
+      "to": "slow",
+      "fromName": "Its traffic",
+      "past": {
+        "title": "{name} got {times} [[time/times]] its usual traffic",
+        "line": "{now} requests a second instead of {usual}, and it got slow."
+      }
+    },
+    "trafficConns": {
+      "title": "{name} gets {times} [[time/times]] its usual traffic",
+      "line": "{now} new connections a second instead of {usual}, and it got slow.",
+      "from": "{times} [[time/times]] the usual",
+      "to": "slow",
+      "fromName": "Its traffic",
+      "past": {
+        "title": "{name} got {times} [[time/times]] its usual traffic",
+        "line": "{now} new connections a second instead of {usual}, and it got slow."
+      }
     }
   },
   "fix": {
@@ -1733,6 +2288,110 @@
       "title": "Let it run more workers",
       "why": "Raise pm.max_children in its pool if the server has memory to spare."
     },
+    "needRef": {
+      "title": "Create {ref}, or correct its name",
+      "why": "The name must be the same in {name} and in the cluster. This lists the ones that are there."
+    },
+    "needKey": {
+      "title": "Add {key} to {ref}, or correct its name",
+      "why": "This lists the keys that are there, without their values."
+    },
+    "needFile": {
+      "title": "Put {path} back, or take it out of the service",
+      "why": "This shows the service's own file, with the line that asks for it."
+    },
+    "claim": {
+      "title": "See what its volume claim waits for",
+      "why": "The last lines say it in full, under “Events”."
+    },
+    "storageClass": {
+      "title": "Correct the storage class, or create {storageClass}",
+      "why": "This lists the ones the cluster has. A claim's class can't be changed: make the claim again."
+    },
+    "claimMissing": {
+      "title": "Create {claim}, or correct its name",
+      "why": "This lists the claims that are there."
+    },
+    "volumeTaken": {
+      "title": "See which node still has the volume",
+      "why": "It comes free when the pod that uses it there is gone."
+    },
+    "mountUnit": {
+      "title": "See why {path} isn't mounted",
+      "why": "Its last lines say what went wrong. Then start {name} again."
+    },
+    "storageLimit": {
+      "title": "Give it more storage, or let it write less",
+      "why": "Raise its ephemeral storage limit, or send what it writes to a volume."
+    },
+    "startCommand": {
+      "title": "Correct its start command",
+      "why": "Compare the command in its settings with what is really in the image."
+    },
+    "startCommandUnit": {
+      "title": "Correct its start command",
+      "why": "This shows the service's own file. Look at the line “ExecStart”."
+    },
+    "startArch": {
+      "title": "Use a build for this machine's processor",
+      "why": "A script needs a first line such as “#!/bin/sh”."
+    },
+    "startDenied": {
+      "title": "Let it run {command}",
+      "why": "This shows who may run the file. It needs the right to execute (x)."
+    },
+    "startDeniedImage": {
+      "title": "Let it run {command}",
+      "why": "Make the file executable in the image (chmod +x), and build it again."
+    },
+    "user": {
+      "title": "Correct the user it runs as",
+      "why": "Give it a user by its number, or add the user to the image."
+    },
+    "userUnit": {
+      "title": "Create it, or correct the service",
+      "why": "This shows the service's own file. Look at “User”, “Group” and “WorkingDirectory”."
+    },
+    "check": {
+      "title": "See what its check gets",
+      "why": "The last lines say it, under “Events”. A check that is only too strict needs more time."
+    },
+    "startSlow": {
+      "title": "Read what it does while it starts",
+      "why": "Its last lines show how far it got."
+    },
+    "quota": {
+      "title": "Raise the quota, or ask for less",
+      "why": "This shows what the quota allows and what is in use."
+    },
+    "limitRange": {
+      "title": "Ask for an amount that is allowed",
+      "why": "This shows the limits of the namespace."
+    },
+    "rule": {
+      "title": "Change what the rule refuses",
+      "why": "This shows what it says about each new pod, in full."
+    },
+    "ruleDown": {
+      "title": "Look at what answers {webhook}",
+      "why": "This lists the checks the cluster asks. Its service must run, or no new pod is made."
+    },
+    "dnsKube": {
+      "title": "Look at the DNS server first",
+      "why": "This lists the cluster's own DNS pods. Once they answer, {name} does too."
+    },
+    "dnsHost": {
+      "title": "Look at the DNS server first",
+      "why": "This shows which one the server asks. See whether it runs and can be reached."
+    },
+    "maxPods": {
+      "title": "Let it run more pods",
+      "why": "Raise the maximum of its autoscaler if the nodes have room. This shows it."
+    },
+    "traffic": {
+      "title": "See who sends the traffic",
+      "why": "The service map shows who calls {name}. If it is real, give {name} more room."
+    },
     "solved": {
       "title": "Nothing to do now",
       "why": "It is over. If it comes back, it shows up here again, with its cause."
@@ -1800,6 +2459,70 @@
         "name": "Its own numbers",
         "words": "needs a look"
       },
+      "config_missing": {
+        "name": "Its settings",
+        "words": "something isn't there"
+      },
+      "volume_pending": {
+        "name": "Its volume",
+        "words": "not made yet"
+      },
+      "volume_mount": {
+        "name": "Its volume",
+        "words": "can't be mounted"
+      },
+      "start_command": {
+        "name": "Its start command",
+        "words": "may be wrong"
+      },
+      "start_identity": {
+        "name": "Its user",
+        "words": "may be wrong"
+      },
+      "start_timeout": {
+        "name": "Its start",
+        "words": "may take too long"
+      },
+      "quota_exceeded": {
+        "name": "Its namespace's limits",
+        "words": "no room left"
+      },
+      "admission_denied": {
+        "name": "A cluster rule",
+        "words": "refuses its pods"
+      },
+      "volume_full": {
+        "name": "Its disk",
+        "words": "almost full"
+      },
+      "signal_crash": {
+        "name": "Its own code",
+        "words": "it crashes"
+      },
+      "liveness_killed": {
+        "name": "Its health check",
+        "words": "fails"
+      },
+      "readiness_failing": {
+        "name": "Its readiness check",
+        "words": "fails"
+      },
+      "dns_failing": {
+        "name": "DNS",
+        "words": "its lookups fail"
+      },
+      "hpa_at_max": {
+        "name": "Its autoscaler",
+        "words": "at its maximum"
+      },
+      "traffic_surge": {
+        "name": "Its traffic",
+        "words": "more than usual"
+      },
+      "packet_loss": {
+        "name": "Its connections",
+        "words": "lose packets"
+      },
       "other": {
         "name": "A lead",
         "words": "not confirmed"
@@ -1823,6 +2546,22 @@
       "network_port_down": "a port went down",
       "network_device_rebooted": "restarted",
       "network_uplink_errors": "loses packets",
+      "config_missing": "misses something it needs",
+      "volume_pending": "waits for its volume",
+      "volume_mount": "can't get its volume",
+      "start_command": "can't start",
+      "start_identity": "can't start",
+      "start_timeout": "isn't up in time",
+      "quota_exceeded": "no room left",
+      "admission_denied": "refuses its pods",
+      "volume_full": "almost full",
+      "signal_crash": "crashes on an error in its code",
+      "liveness_killed": "its health check fails",
+      "readiness_failing": "isn't ready",
+      "dns_failing": "its lookups fail",
+      "hpa_at_max": "runs its maximum of pods",
+      "traffic_surge": "gets more traffic than usual",
+      "packet_loss": "loses packets",
       "other": "worth a look"
     },
     "oom": "ran out of memory"

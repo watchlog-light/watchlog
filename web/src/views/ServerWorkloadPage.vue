@@ -5,9 +5,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
-import { Check, Copy, Route, ScrollText } from '@lucide/vue';
-import CauseChain from '@/components/causes/CauseChain.vue';
-import { CHECK_STATUS } from '@/components/causes/causeIcons';
+import CausePanel from '@/components/causes/CausePanel.vue';
 import TonePill from '@/components/kube/TonePill.vue';
 import LogsPanel from '@/components/logs/LogsPanel.vue';
 import SourceChip from '@/components/servers/SourceChip.vue';
@@ -17,8 +15,6 @@ import LoadingIndicator from '@/components/ui/LoadingIndicator.vue';
 import SkeletonDetailHeader from '@/components/ui/SkeletonDetailHeader.vue';
 import { useLoader } from '@/composables/useLoader';
 import { usePolling } from '@/composables/usePolling';
-import { checksNode, type Chain, type ChainIcon } from '@/lib/cause-chain';
-import { splitPhrase } from '@/lib/causes';
 import { formatWhen } from '@/lib/format';
 import { formatCores } from '@/lib/resources';
 import { portsText, timelineBars, workloadLink } from '@/lib/servers';
@@ -29,7 +25,7 @@ import { useFleetStore } from '@/stores/fleet';
 // against limits, the last hour of exits and restarts from the kernel with the releases
 // marked, what it runs in or holds, and its connections. Aggregates only, never PIDs.
 const REFRESH_MS = 30_000;
-const { t, te } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const server = computed(() => String(route.params.server));
 const id = computed(() => String(route.params.workload));
@@ -155,138 +151,9 @@ const at = (unix: number) => {
   return `${((unix - tl.start) / (tl.end - tl.start)) * 100}%`;
 };
 const rate = (v: number) => (v >= 10 ? Math.round(v).toString() : v.toFixed(v >= 1 ? 1 : 2));
-// The probable-cause card (ADR-213; the canvas): the cause's headline and what was checked.
-const cause = computed(() => d.value?.cause);
-const showCause = computed(() => !!w.value?.problem && !!cause.value);
-const factVals = (f: Record<string, string | number | null>) => ({
-  ...f,
-  at: typeof f.releaseAt === 'number' ? clock(f.releaseAt) : '–',
-  usage: typeof f.usage === 'number' ? formatBytes(f.usage) : '–',
-  limit: typeof f.limit === 'number' ? formatBytes(f.limit) : '–',
-  to: f.to ?? '–',
-});
-// The headline as a key and its values, so its cause's own words can be underlined (ADR-286):
-// servers.cause.key.<code> is that phrase, in the same words as the sentence.
-const causeSay = computed<{ key: string; values: Record<string, unknown> } | null>(() => {
-  const c = cause.value;
-  const x = w.value;
-  if (!c || !x) return null;
-  const code = typeof c.symptom.exitCode === 'number' ? c.symptom.exitCode : null;
-  const base = { name: x.name, ...factVals(c.facts) };
-  const pick = (key: string, values: Record<string, unknown> = base) => ({
-    key: `servers.cause.headline.${key}`,
-    values,
-  });
-  switch (c.code) {
-    case 'release':
-      return pick(code !== null ? 'release' : 'release_nocode', {
-        ...base,
-        code,
-        minutes: c.facts.minutesAfter ?? 0,
-      });
-    case 'memory_limit':
-      return Number(c.facts.oomKills ?? 0) > 0
-        ? pick('memory_limit', { ...base, n: c.facts.oomKills })
-        : pick('memory_near');
-    case 'oom':
-      return pick('oom');
-    case 'dependency':
-      return pick('dependency');
-    case 'cpu_limit':
-      return pick('cpu_limit');
-    default:
-      return pick('none');
-  }
-});
-const causeHeadline = computed(() =>
-  causeSay.value ? t(causeSay.value.key, causeSay.value.values) : '',
-);
-const causeParts = computed(() => {
-  const s = causeSay.value;
-  if (!s) return null;
-  const key = s.key.replace('.headline.', '.key.');
-  return te(key) ? splitPhrase(causeHeadline.value, t(key, s.values)) : null;
-});
-const causeChecks = computed(() =>
-  (cause.value?.checks ?? []).map((c) => {
-    let key = `servers.cause.check.${c.topic}_${c.result}`;
-    if (c.topic === 'memory' && c.result === 'ok' && typeof c.facts.limit !== 'number')
-      key = 'servers.cause.check.memory_ok_nolimit';
-    return {
-      key,
-      result: c.result,
-      ok: c.result === 'ok',
-      explains: c.result === 'explains',
-      possible: c.result === 'possible',
-      vals: factVals(c.facts),
-    };
-  }),
-);
-// The card in the panel's language (1.12.0, ADR-278): the sentence, the symptom's circle
-// joined to the cause's (or to its checks when nothing explains it), the checks as a strip.
-const SYMPTOM_ICON: Record<string, ChainIcon> = {
-  crash_looping: 'restart',
-  restarting: 'restart',
-  failed: 'restart',
-  exited: 'restart',
-  oom_killed: 'memory',
-  unhealthy: 'workload',
-};
-const CAUSE_ICON: Record<string, ChainIcon> = {
-  release: 'release',
-  memory_limit: 'memory',
-  oom: 'memory',
-  dependency: 'connection',
-  cpu_limit: 'cpu',
-};
-const causeChain = computed<Chain>(() => {
-  const c = cause.value;
-  const x = w.value;
-  if (!c || !x?.problem) return { nodes: [], links: [] };
-  const code = typeof c.symptom.exitCode === 'number' ? c.symptom.exitCode : null;
-  const symptom = {
-    icon: SYMPTOM_ICON[x.problem.kind] ?? 'workload',
-    tone: 'symptom' as const,
-    name: x.name,
-    fact:
-      code !== null
-        ? { key: 'servers.cause.exits', values: { code } }
-        : { key: `servers.cause.symptomLine.${x.problem.kind}`, values: {} },
-  };
-  const explains = causeChecks.value.find((k) => k.explains || k.possible);
-  if (!c.code) {
-    return {
-      nodes: [symptom, checksNode(causeChecks.value.length)],
-      links: [{ word: null, kind: 'neutral' }],
-    };
-  }
-  const likely = c.state === 'likely';
-  return {
-    nodes: [
-      symptom,
-      {
-        icon: CAUSE_ICON[c.code] ?? 'change',
-        tone: likely ? 'root' : 'possible',
-        name: { key: `servers.cause.what.${c.code}`, values: {} },
-        nameSans: true,
-        ...(explains ? { fact: { key: explains.key, values: explains.vals } } : {}),
-        ...(likely ? { root: true } : {}),
-      },
-    ],
-    links: [{ word: 'causes.connector.because', kind: likely ? 'toRoot' : 'possible' }],
-  };
-});
-const copied = ref(false);
-async function copyCause() {
-  const lines = [causeHeadline.value, ...causeChecks.value.map((c) => `- ${t(c.key, c.vals)}`)];
-  try {
-    await navigator.clipboard.writeText(lines.join('\n'));
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 2000);
-  } catch {
-    // The clipboard can be refused (an insecure origin): nothing to do.
-  }
-}
+// Its probable cause (ADR-337): the shared panel, so this page, the alert and the Problems card
+// give one answer.
+const showCause = computed(() => !!w.value?.problem && w.value.problem.kind !== 'gone');
 
 const rulesLink = computed(() =>
   fleetStore.fleet
@@ -390,114 +257,13 @@ onMounted(() => {
       <p class="text-15 text-text">{{ stoppedLine }}</p>
     </section>
 
-    <section
-      v-if="showCause && w && cause"
-      class="flex flex-col gap-6 rounded-card border border-border bg-surface-1 px-8 py-7 max-md:gap-5 max-md:px-4 max-md:py-4"
-      data-testid="cause-card"
-    >
-      <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Route
-          :class="[
-            'size-4.5 shrink-0',
-            !cause.code
-              ? 'text-text-muted'
-              : cause.state === 'likely'
-                ? 'text-link'
-                : 'text-warning-text',
-          ]"
-          aria-hidden="true"
-          data-testid="cause-icon"
-        />
-        <h3 class="text-14 font-semibold text-text">
-          {{
-            $t('servers.cause.title', {
-              name: w.name,
-              symptom: $t(`servers.cause.symptom.${w.problem!.kind}`),
-            })
-          }}
-        </h3>
-        <span
-          v-if="cause.code"
-          :class="['text-12', cause.state === 'likely' ? 'text-text-muted' : 'text-warning-text']"
-          data-testid="cause-state"
-          >{{
-            $t(`servers.cause.${cause.state === 'likely' ? 'likely' : 'possible'}`, {
-              what: $t(`servers.cause.what.${cause.code}`),
-            })
-          }}</span
-        >
-        <span class="ml-auto flex flex-wrap gap-2 max-md:w-full">
-          <a
-            href="#logs"
-            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
-            ><ScrollText class="size-3.5" aria-hidden="true" />{{ $t('servers.cause.seeLog') }}</a
-          >
-          <button
-            type="button"
-            class="inline-flex h-8 items-center gap-1.5 rounded-control border border-border-strong bg-surface-2 px-2.5 text-12 font-medium text-text hover:bg-surface-3 max-lg:min-h-11"
-            @click="copyCause"
-          >
-            <Check v-if="copied" class="size-3.5 text-ok-text" aria-hidden="true" />
-            <Copy v-else class="size-3.5" aria-hidden="true" />
-            {{ copied ? $t('servers.cause.copied') : $t('servers.cause.copy') }}
-          </button>
-        </span>
-      </header>
-      <p
-        class="max-w-[55rem] text-24 leading-[1.18] font-bold tracking-tight text-pretty text-text md:text-32"
-        data-testid="cause-headline"
-      >
-        <template v-if="causeParts"
-          >{{ causeParts[0]
-          }}<span
-            class="underline decoration-primary decoration-[3px] underline-offset-[7px]"
-            data-testid="cause-key"
-            >{{ causeParts[1] }}</span
-          >{{ causeParts[2] }}</template
-        >
-        <template v-else>{{ causeHeadline }}</template>
-      </p>
-      <CauseChain
-        :chain="causeChain"
-        :cluster-id="fleetStore.fleet?.id ?? ''"
-        :severity="w.problem!.kind === 'unhealthy' ? 'warning' : 'critical'"
-      />
-      <!-- One row, as the panel's (ADR-286): the title, then each check's round mark and line. -->
-      <section
-        class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-5"
-        data-testid="cause-checks"
-      >
-        <h4 class="text-14 font-semibold text-text">{{ $t('causes.panel.checks') }}</h4>
-        <ul class="flex flex-wrap items-center gap-x-5 gap-y-2.5" data-testid="cause-strip">
-          <li
-            v-for="c in causeChecks"
-            :key="c.key"
-            class="flex items-center gap-2.5 text-13 leading-tight"
-            :class="c.explains ? 'text-text' : 'text-text-muted'"
-            :data-result="c.result"
-            data-testid="cause-strip-item"
-          >
-            <span
-              :class="[
-                'flex size-7.5 shrink-0 items-center justify-center rounded-full',
-                CHECK_STATUS[c.result].circle,
-              ]"
-              aria-hidden="true"
-            >
-              <component
-                :is="CHECK_STATUS[c.result].icon"
-                :class="['size-3.5', CHECK_STATUS[c.result].icon_]"
-                :stroke-width="1.8"
-              />
-            </span>
-            <span class="break-words"
-              ><span class="sr-only">{{ $t(`causes.panel.checkResult.${c.result}`) }}: </span
-              >{{ $t(c.key, c.vals) }}</span
-            >
-          </li>
-        </ul>
-      </section>
-    </section>
+    <CausePanel
+      v-if="showCause && w && fleetStore.fleet"
+      :cluster-id="fleetStore.fleet.id"
+      :subject="`${w.source}:${server}/${w.name}`"
+      :name="w.name"
+      :severity="w.problem!.kind === 'unhealthy' ? 'warning' : 'critical'"
+    />
 
     <dl v-if="tiles.length" class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       <div

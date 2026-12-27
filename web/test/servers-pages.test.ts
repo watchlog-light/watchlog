@@ -103,6 +103,56 @@ const SERVER = {
   problemCount: 1,
 };
 
+/** GET /causes of a process group whose new release crashes, as the engine sends it. */
+const API_OBJECT = { kind: 'host', ref: 'app-1', name: 'api', platform: 'server', host: 'app-1' };
+const RELEASE_ANSWER = {
+  subject: { ...API_OBJECT, kind: 'process', ref: 'app-1/api' },
+  object: API_OBJECT,
+  cluster: { id: FLEET.id, name: FLEET.name, kind: 'server' },
+  state: 'likely',
+  checkedAt: '2026-12-27T08:00:00.000Z',
+  symptomSince: '2026-12-27T07:50:00.000Z',
+  resolvedAt: null,
+  window: { from: '2026-12-27T07:00:00.000Z', to: '2026-12-27T08:00:00.000Z' },
+  headline: { code: 'bad_change_crash', facts: { name: 'api', exitCode: 1 } },
+  causes: [
+    {
+      rule: 'bad_change',
+      strength: 'likely',
+      code: 'bad_change',
+      facts: {},
+      since: '2026-12-27T07:49:00.000Z',
+      chain: [
+        {
+          object: API_OBJECT,
+          source: 'metrics',
+          code: 'exit_code_docker',
+          facts: { exitCode: 1 },
+          at: null,
+          since: '2026-12-27T07:50:00.000Z',
+          next: 'after',
+        },
+        {
+          object: {
+            kind: 'change',
+            ref: 'ProcessGroup/app-1/api',
+            name: 'api',
+            platform: 'server',
+          },
+          source: 'metrics',
+          code: 'executable_changed',
+          facts: {},
+          at: '2026-12-27T07:49:00.000Z',
+          since: null,
+          next: null,
+        },
+      ],
+    },
+  ],
+  checks: [],
+  flowsOff: null,
+};
+
 describe('server helpers', () => {
   it('group process groups under the service they run in, system services folded', () => {
     const rows = groupByUnit(WORKLOADS as never).map((r) => `${r.child ? '  ' : ''}${r.w.name}`);
@@ -244,32 +294,11 @@ describe('Servers pages', () => {
           crashLoopSince: end - 600,
           connections: [],
           events: [],
-          cause: {
-            state: 'likely',
-            code: 'release',
-            since: end - 600,
-            symptom: { exitCode: 1, failedExits: 10, restarts: 10 },
-            facts: { releaseAt: end - 660, minutesAfter: 1 },
-            checks: [
-              {
-                topic: 'changes',
-                result: 'explains',
-                facts: { releaseAt: end - 660, since: end - 600 },
-              },
-              {
-                topic: 'memory',
-                result: 'ok',
-                facts: { oomKills: 0, usage: 1073741824, limit: null },
-              },
-              {
-                topic: 'dependencies',
-                result: 'not_run',
-                facts: { to: null, port: null, failed: 0 },
-              },
-            ],
-          },
+          cause: null,
         },
       },
+      [`GET /api/v1/causes?cluster=${encodeURIComponent(FLEET.id)}&subject=${encodeURIComponent('process:app-1/api')}`]:
+        { status: 200, body: RELEASE_ANSWER },
     });
     const { wrapper: w } = await mountPage(
       ServerWorkloadPage,
@@ -279,17 +308,14 @@ describe('Servers pages', () => {
     const tight = header.replace(/\s+/g, '');
     expect(tight).toMatch(/^apiProcess.?Crash-loopingsince\d\d:\d\d/);
     expect(header).toContain('inside pm2-app.service on app-1. Grouped by: pm2.');
-    expect(w.get('[data-testid="cause-headline"]').text()).toMatch(
-      /^api exits with code 1 since its executable changed at \d\d:\d\d.*a new release, 1 min before the first crash\.$/,
+    // The shared panel's answer (ADR-337): the same as the alert's and the card's.
+    await vi.waitFor(() =>
+      expect(w.get('[data-testid="cause-headline"]').text()).toBe(
+        'api fails since its last change: the new version exits with code 1.',
+      ),
     );
-    // The cause's own words are underlined (ADR-286), and the icon is the brand's, not blue.
-    expect(w.get('[data-testid="cause-key"]').text()).toMatch(
-      /^its executable changed at \d\d?:\d\d( [AP]M)?$/,
-    );
-    expect(w.get('[data-testid="cause-icon"]').classes()).toContain('text-link');
-    const card = w.get('[data-testid="cause-card"]').text();
-    expect(card).toContain('Likely · the release');
-    expect(card).toContain('Not memory: no OOM kill');
+    expect(w.get('[data-testid="cause-key"]').text()).toBe('its last change');
+    expect(w.get('[data-testid="cause-panel"]').text()).toContain('Its executable changed on disk');
     expect(w.findAll('[data-testid="release-marker"]')).toHaveLength(1);
     expect(w.get('[data-testid="exit-timeline"]').findAll('.bg-critical')).toHaveLength(10);
     expect(w.text()).toContain('Command lines stay on the server');

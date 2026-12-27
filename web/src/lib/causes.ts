@@ -195,7 +195,21 @@ export function objectLink(o: CauseObject, clusterId: string): RouteLocationRaw 
     case 'node':
       return { name: 'node', params: { name: o.ref }, query: cluster };
     case 'host':
+      // One of its services, under its own name (ADR-213); a process group's kind isn't told.
+      if (o.name !== o.ref && o.name.endsWith('.service'))
+        return {
+          name: 'server-workload',
+          params: { server: o.ref, workload: `service:${o.name}` },
+          query: cluster,
+        };
       return { name: 'server', params: { server: o.ref }, query: cluster };
+    case 'service':
+    case 'process':
+      return {
+        name: 'server-workload',
+        params: { server: parts[0], workload: `${o.kind}:${parts.slice(1).join('/')}` },
+        query: cluster,
+      };
     case 'edge':
       return { name: 'service-map', query: { ...cluster, edge: o.ref } };
     case 'application':
@@ -234,9 +248,10 @@ export function objectLink(o: CauseObject, clusterId: string): RouteLocationRaw 
   }
 }
 
-/** The page of an object that has its logs (a pod, a Docker container), at its Logs panel. */
+/** The page of an object that has its logs (a pod, a Docker container, a service), at its Logs panel. */
 export function logsLink(o: CauseObject, clusterId: string): RouteLocationRaw | undefined {
-  if (o.kind !== 'pod' && o.kind !== 'container') return undefined;
+  const unit = o.kind === 'host' && o.name !== o.ref && o.name.endsWith('.service');
+  if (o.kind !== 'pod' && o.kind !== 'container' && !unit) return undefined;
   const to = objectLink(o, clusterId);
   return to && typeof to === 'object' ? { ...to, hash: '#logs' } : undefined;
 }
