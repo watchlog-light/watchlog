@@ -43,6 +43,19 @@
   ],
   "releases": [
     {
+      "version": "1.30.0",
+      "date": "2026-12-27",
+      "kind": "feature",
+      "categories": ["Platform", "Servers"],
+      "title": "When the machine is the reason",
+      "summary": "WatchLog tells when a failure comes from the machine under it: a disk that stopped writing, no inodes left or a full connection table. Four new warnings say so before something fails.",
+      "highlights": [
+        "**Eight more causes,** 50 in all, about the node or server under what failed",
+        "**Four new alerts,** from a disk that turned read-only to a wrong clock",
+        "**Leads, not guesses,** where the machine may be the reason but nothing proves it"
+      ]
+    },
+    {
       "version": "1.29.0",
       "date": "2026-12-27",
       "kind": "feature",
