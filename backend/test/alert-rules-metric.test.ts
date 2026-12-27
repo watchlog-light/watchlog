@@ -293,6 +293,56 @@ describe('metric rules: trigger and resolve', () => {
     expect((await alerts()).map((a) => a.state)).toEqual(['resolved']);
   });
 
+  it('node.inodes.usage: above 90 % for 5 min, on a node and on a server', async () => {
+    await setup('node.inodes.usage');
+    const used = (t: number) => (t < A + 15 * MIN ? 0.97 : 0.2);
+    await write('watchlog_node_filesystem_inodes_used_ratio', { node: 'n1', mount: '/' }, used);
+    await write(
+      'watchlog_node_filesystem_inodes_used_ratio',
+      { node: 'n1', mount: '/data' },
+      () => 0.5,
+    );
+    await evaluate(2, 10);
+    expect(await alerts()).toMatchObject([
+      { state: 'firing', fingerprint: 'node:n1:/', severity: 'warning', labels: { mount: '/' } },
+    ]);
+    await evaluate(16, 17);
+    expect((await alerts()).map((a) => a.state)).toEqual(['resolved']);
+  });
+
+  it('node.disk.readonly: one that turned read-only, for as long as it is; never one that always was', async () => {
+    await setup('node.disk.readonly', 'server');
+    const metric = 'watchlog_node_filesystem_readonly';
+    await write(metric, { host: 'h1', mount: '/' }, (t) => (t < A + 70 * MIN ? 1 : 0), [5, 80]);
+    await write(metric, { host: 'h1', mount: '/' }, () => 0, [-10, 4.75]);
+    await write(metric, { host: 'h1', mount: '/media/iso' }, () => 1, [-70, 80]);
+    await evaluate(0, 4);
+    expect(await alerts()).toEqual([]);
+    await evaluate(6, 10);
+    expect(await alerts()).toMatchObject([
+      { state: 'firing', fingerprint: 'host:h1:/', details: { summary: '/ is read-only' } },
+    ]);
+    // More than an hour later nothing of the hour was written: still the same open alert.
+    await evaluate(67, 69);
+    expect((await alerts()).map((a) => a.state)).toEqual(['firing']);
+    await evaluate(71, 72);
+    expect((await alerts()).map((a) => a.state)).toEqual(['resolved']);
+  });
+
+  it('node.conntrack.usage: a server’s connection table above 90 %', async () => {
+    await setup('node.conntrack.usage', 'server');
+    await write('watchlog_node_conntrack_used_ratio', { host: 'h1' }, () => 0.99);
+    await write('watchlog_node_conntrack_used_ratio', { host: 'h2' }, () => 0.4);
+    await evaluate(2, 6);
+    expect(await alerts()).toMatchObject([
+      {
+        state: 'firing',
+        fingerprint: 'host:h1',
+        details: { summary: 'connection table 99% full' },
+      },
+    ]);
+  });
+
   it('node.disk.usage: a disk filling steadily says when it will be full (ADR-095)', async () => {
     await setup('node.disk.usage');
     // 86 % at A rising 6 points an hour: 89.5 % after 35 min.

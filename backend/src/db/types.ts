@@ -31,6 +31,7 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 export interface AgentInstances {
   agent_version: string;
   capabilities: Generated<Json>;
+  clock_offset_ms: Int8 | null;
   cluster_id: string;
   created_at: Generated<Timestamp>;
   id: string;

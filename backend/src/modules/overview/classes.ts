@@ -39,6 +39,9 @@ const byClass: Record<ProblemClass, string[]> = {
     'server.process.gone',
     // WatchLog itself no longer sees something
     'agent.not_reporting',
+    // Its machine (ADR-339)
+    'node.disk.readonly',
+    'node.clock.wrong',
     'watchlog.ingest.failing',
     // Connections, jobs, certificates, sites
     'network.connections.failed',
@@ -90,6 +93,8 @@ const byClass: Record<ProblemClass, string[]> = {
     'k8s.pvc.usage',
     'node.cpu.high',
     'node.disk.usage',
+    'node.inodes.usage',
+    'node.conntrack.usage',
     'server.memory.high',
     'server.unit.memory',
     'server.unit.throttling',

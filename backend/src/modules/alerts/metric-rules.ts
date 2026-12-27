@@ -270,6 +270,52 @@ export const METRIC_RULES: DefaultRule[] = [
     }),
   },
   {
+    // ADR-339. A disk with room and no inodes left: "no space left on device" all the same.
+    key: 'node.inodes.usage',
+    metrics: { kubernetes: 'node.filesystem.inodes', server: 'host.filesystem.inodes' },
+    unit: 'ratio',
+    name: 'Disk almost out of inodes',
+    severity: 'warning',
+    forSeconds: 300,
+    condition: { op: '>', value: 0.9 },
+    evaluator: metricRule({
+      metric: { kubernetes: 'node.filesystem.inodes', server: 'host.filesystem.inodes' },
+      scope: (l) => nodeScope(l, 'mount'),
+      summary: (v, l) => `${l.mount} ${pct(v)} of its inodes used`,
+    }),
+  },
+  {
+    // ADR-339. It was written to within the hour and is read-only now; firing, it stays open
+    // while it is (0.5, below the threshold and above the resolve level).
+    key: 'node.disk.readonly',
+    metrics: { kubernetes: 'node.filesystem.readonly', server: 'host.filesystem.readonly' },
+    unit: 'count',
+    name: 'Disk turned read-only',
+    severity: 'warning',
+    forSeconds: 60,
+    condition: { op: '>', value: 0.9, clear: 0.4 },
+    evaluator: metricRule({
+      metric: { kubernetes: 'node.filesystem.readonly', server: 'host.filesystem.readonly' },
+      scope: (l) => nodeScope(l, 'mount'),
+      summary: (_v, l) => `${l.mount} is read-only`,
+    }),
+  },
+  {
+    // ADR-339. Servers only: from a pod the kernel shows the pod's own table, not the node's.
+    key: 'node.conntrack.usage',
+    metrics: { server: 'host.conntrack.utilization' },
+    unit: 'ratio',
+    name: 'Connection table almost full',
+    severity: 'warning',
+    forSeconds: 120,
+    condition: { op: '>', value: 0.9 },
+    evaluator: metricRule({
+      metric: { server: 'host.conntrack.utilization' },
+      scope: (l) => nodeScope(l),
+      summary: (v) => `connection table ${pct(v)} full`,
+    }),
+  },
+  {
     key: 'k8s.pvc.usage',
     metrics: { kubernetes: 'pvc.utilization' },
     unit: 'ratio',

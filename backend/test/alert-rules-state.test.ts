@@ -404,6 +404,39 @@ describe('state rules: trigger and resolve', () => {
     expect(await states('docker.container.unhealthy')).toEqual(['resolved']);
   });
 
+  it('node.clock.wrong: a clock a minute or more off, by the agents that say their time', async () => {
+    await setup();
+    const clockOf = (node: string, ms: number | null, seen = clock.now) =>
+      agent(node, node === 'cluster-agent' ? 'cluster' : 'node', seen).then(() =>
+        ctx.db
+          .updateTable('agent_instances')
+          .set({ clock_offset_ms: ms })
+          .where('node', '=', node)
+          .execute(),
+      );
+    const beat = async (slow: number) => {
+      await clockOf('worker-1', slow);
+      await clockOf('worker-2', 1_200);
+      await clockOf('worker-3', null); // an agent before 1.30
+      await clockOf('cluster-agent', -900_000);
+    };
+    await beat(-300_400);
+    await cycles(3);
+    await beat(-300_900);
+    await cycles(3);
+    expect(await alerts('node.clock.wrong')).toMatchObject([
+      {
+        state: 'firing',
+        fingerprint: 'clock:worker-1',
+        labels: { node: 'worker-1' },
+        details: { offsetSeconds: -300 },
+      },
+    ]);
+    await beat(-200);
+    await cycles(2);
+    expect(await states('node.clock.wrong')).toEqual(['resolved']);
+  });
+
   it('agent.not_reporting: fires after 3 min without a heartbeat, ignores removed nodes', async () => {
     await setup();
     await put('Node', 'worker-1', { status: { conditions: [] } });

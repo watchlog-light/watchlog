@@ -107,6 +107,7 @@ const OTHER_STRIPS = new Set([
   'k8s.node.pressure',
   'k8s.deployment.unavailable',
   'agent.not_reporting',
+  'node.disk.readonly',
   'watchlog.ingest.failing',
   'uptime.down',
   'unreachable',
@@ -119,7 +120,7 @@ const OTHER_STRIPS = new Set([
  */
 export function chartKind(key: string | null, hasMetric: boolean): ProblemChart['kind'] | null {
   if (key) {
-    if (key.startsWith('egress.')) return null;
+    if (key.startsWith('egress.') || key === 'node.clock.wrong') return null;
     if (key.startsWith('job.')) return 'runs';
     if (key.startsWith('cert.') || /(\.cert|certificate)_expiring$/.test(key)) return 'validity';
     if (key in STRIPS || OTHER_STRIPS.has(key)) return 'strip';

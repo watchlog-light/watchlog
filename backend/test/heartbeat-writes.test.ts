@@ -94,6 +94,30 @@ const clusterRow = (c: TestContext, id: string) =>
   c.db.selectFrom('clusters').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
 describe('what a heartbeat writes', () => {
+  it("keeps how far the machine's clock is from ours; a clock that turned wrong at once", async () => {
+    const { c, cluster } = await cloud();
+    const { owner } = await cluster('clocks', 'server');
+    const t0 = hourOf(Date.now()).getTime() - 30 * 60_000;
+    const at = (s: number) => new Date(t0 + s * 1000);
+    const send = (s: number, off: number | null) =>
+      recordHeartbeat(
+        c.db,
+        owner,
+        { ...beat('h1'), ...(off === null ? {} : { sent_at: at(s).getTime() + off }) },
+        at(s),
+      );
+    const stored = async () => (await agentRow(c, owner.clusterId, 'h1')).clock_offset_ms;
+    await send(0, null);
+    expect(await stored()).toBeNull();
+    await send(60, -40);
+    expect(Number(await stored())).toBe(-40);
+    // A few milliseconds more: nothing is written for it. A wrong clock is.
+    expect((await send(75, -900)).agent).toBeNull();
+    expect((await send(90, 300_000)).agent).toBe('updated');
+    expect(Number(await stored())).toBe(300_000);
+    expect((await send(105, 10)).agent).toBe('updated');
+    expect(Number(await stored())).toBe(10);
+  });
   it('writes the times at most once a minute, a change of state at once', async () => {
     const { c, cluster } = await cloud();
     const { owner } = await cluster('fleet', 'server');

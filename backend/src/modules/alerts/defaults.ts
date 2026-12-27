@@ -15,6 +15,7 @@ import type { EvalContext, RuleEvaluator } from './engine.js';
 import { AGENT_SILENT_MS, CLUSTER_FINGERPRINT, clusterReporting } from './holding.js';
 import type { Observation, Severity } from './state-machine.js';
 import { ingestFailures } from '../ingest/errors.js';
+import { CLOCK_WRONG_MS } from '../ingest/heartbeat.js';
 
 export interface Condition {
   op: '>' | '<';
@@ -363,6 +364,41 @@ const ingestFailing: RuleEvaluator = {
 };
 
 /** The state rules; metric rules are added by metric-rules.ts. */
+/**
+ * A machine whose clock is a minute or more from WatchLog's (ADR-339), measured at its agent's
+ * heartbeats. Logins, tokens and certificates fail for no visible reason there, and what it
+ * measures is drawn at the wrong time.
+ */
+const clockWrong: RuleEvaluator = {
+  kinds: ['kubernetes', 'server'],
+  async evaluate(ctx) {
+    const rows = await ctx.db
+      .selectFrom('agent_instances')
+      .select(['node', 'clock_offset_ms'])
+      .where('cluster_id', '=', ctx.cluster.id)
+      .where('mode', '<>', 'cluster')
+      .where('last_seen_at', '>', new Date(ctx.now - AGENT_SILENT_MS))
+      .where('clock_offset_ms', 'is not', null)
+      .execute();
+    return rows.flatMap((r) => {
+      // Whole tens of seconds: the alert isn't rewritten for a few milliseconds.
+      const offsetSeconds = Math.round(Number(r.clock_offset_ms) / 10_000) * 10;
+      if (Math.abs(Number(r.clock_offset_ms)) < CLOCK_WRONG_MS) return [];
+      return [
+        {
+          fingerprint: `clock:${r.node}`,
+          severity: ctx.rule.severity as Severity,
+          labels: { node: r.node },
+          details: {
+            summary: `clock ${Math.abs(offsetSeconds)} s ${offsetSeconds > 0 ? 'ahead' : 'behind'}`,
+            offsetSeconds,
+          },
+        },
+      ];
+    });
+  },
+};
+
 export const STATE_RULES: DefaultRule[] = [
   {
     key: 'k8s.pod.crashloop',
@@ -426,6 +462,13 @@ export const STATE_RULES: DefaultRule[] = [
     severity: 'critical',
     forSeconds: 0,
     evaluator: agentNotReporting,
+  },
+  {
+    key: 'node.clock.wrong',
+    name: 'Clock is wrong',
+    severity: 'warning',
+    forSeconds: 120,
+    evaluator: clockWrong,
   },
   {
     key: INGEST_FAILING_RULE,

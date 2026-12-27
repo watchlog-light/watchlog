@@ -115,11 +115,33 @@ const ENTRIES = {
     expr: (s, _r, a) =>
       `1 - ${a} by (host, mount) (watchlog_node_filesystem_bytes${s('state="avail"')}) / ${a} by (host, mount) (watchlog_node_filesystem_bytes${s('state="size"')})`,
   },
+  /** ADR-339: the share of a filesystem's inodes in use: at 1 no file can be made. */
+  'host.filesystem.inodes': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, _r, a) => `${a} by (host, mount) (watchlog_node_filesystem_inodes_used_ratio${s()})`,
+  },
+  /**
+   * ADR-339: 1 while a filesystem that was written to within the hour is read-only, 0.5 when it
+   * has been read-only for longer (one mounted that way on purpose always is), else 0.
+   */
+  'host.filesystem.readonly': {
+    unit: 'count',
+    agg: 'max',
+    expr: (s, _r, a) =>
+      `${a} by (host, mount) (watchlog_node_filesystem_readonly${s()} * (1 - 0.5 * min_over_time(watchlog_node_filesystem_readonly${s()}[1h])))`,
+  },
   'host.root_filesystem.utilization': {
     unit: 'ratio',
     agg: 'max',
     expr: (s, _r, a) =>
       `1 - ${a} by (host) (watchlog_node_filesystem_bytes${s('mount="/"', 'state="avail"')}) / ${a} by (host) (watchlog_node_filesystem_bytes${s('mount="/"', 'state="size"')})`,
+  },
+  /** ADR-339: the share of the kernel's connection table in use: at 1 new connections are dropped. */
+  'host.conntrack.utilization': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, _r, a) => `${a} by (host) (watchlog_node_conntrack_used_ratio${s()})`,
   },
   'container.cpu.usage': {
     unit: 'cores',
@@ -501,6 +523,22 @@ const ENTRIES = {
     agg: 'max',
     expr: (s, _r, a) =>
       `1 - ${a} by (node, mount) (watchlog_node_filesystem_bytes${s('state="avail"')}) / ${a} by (node, mount) (watchlog_node_filesystem_bytes${s('state="size"')})`,
+  },
+  /** ADR-339: the share of a filesystem's inodes in use: at 1 no file can be made. */
+  'node.filesystem.inodes': {
+    unit: 'ratio',
+    agg: 'max',
+    expr: (s, _r, a) => `${a} by (node, mount) (watchlog_node_filesystem_inodes_used_ratio${s()})`,
+  },
+  /**
+   * ADR-339: 1 while a filesystem that was written to within the hour is read-only, 0.5 when it
+   * has been read-only for longer (one mounted that way on purpose always is), else 0.
+   */
+  'node.filesystem.readonly': {
+    unit: 'count',
+    agg: 'max',
+    expr: (s, _r, a) =>
+      `${a} by (node, mount) (watchlog_node_filesystem_readonly${s()} * (1 - 0.5 * min_over_time(watchlog_node_filesystem_readonly${s()}[1h])))`,
   },
   'node.root_filesystem.utilization': {
     unit: 'ratio',

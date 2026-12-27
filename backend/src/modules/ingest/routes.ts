@@ -272,6 +272,8 @@ const HeartbeatBody = Type.Object({
     { additionalProperties: false },
   ),
   series: Type.Integer({ minimum: 0, maximum: 1_000_000 }),
+  /** The machine's own time in Unix milliseconds (ADR-339): its clock is compared with ours. */
+  sent_at: Type.Optional(Type.Integer({ minimum: 0, maximum: 2 ** 52 })),
 });
 
 /** The detail of a problem+json answer, for the error's message. */

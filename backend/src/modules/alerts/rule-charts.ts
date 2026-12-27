@@ -770,6 +770,15 @@ export const RULE_CHARTS: Record<string, Definition> = {
     };
   },
 
+  // A wrong clock (ADR-339) has no series of its own: what arrives from the machine, at the times
+  // it gave it.
+  'node.clock.wrong': (c, t) =>
+    RULE_CHARTS['agent.not_reporting']!(c, {
+      ...t,
+      labels: { ...t.labels, agent: t.clusterKind === 'kubernetes' ? 'node' : 'docker' },
+      details: {},
+    }),
+
   // Ingest failing (ADR-117): what the cluster's agents still deliver, per agent.
   'watchlog.ingest.failing': async (c) => {
     const step = Math.max(60, c.step);

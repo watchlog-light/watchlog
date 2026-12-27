@@ -17,6 +17,11 @@ import { newId } from '../../lib/ids.js';
 
 /** A heartbeat's time is written when the stored one is at least this old. */
 export const LAST_SEEN_WRITE_MS = 60_000;
+/**
+ * A machine's clock is wrong from here (ADR-339): tokens and certificates are checked to the
+ * minute, and a heartbeat that takes long to arrive isn't a wrong clock.
+ */
+export const CLOCK_WRONG_MS = 60_000;
 /** An agent silent this long counts again in the cluster's node count when it comes back. */
 const AGENT_STALE_MS = 3 * 60_000;
 const HOUR_MS = 3_600_000;
@@ -27,6 +32,8 @@ export interface Heartbeat {
   node: string;
   capabilities: Record<string, unknown>;
   series: number;
+  /** The machine's own time when it sent this (Unix ms); absent from agents before 1.30. */
+  sent_at?: number;
 }
 
 export interface HeartbeatOwner {
@@ -79,6 +86,7 @@ export async function recordHeartbeat(
       'a.agent_version',
       'a.capabilities',
       'a.last_seen_at as agentSeen',
+      'a.clock_offset_ms',
     ])
     .where('c.id', '=', owner.clusterId)
     .executeTakeFirst();
@@ -87,8 +95,12 @@ export async function recordHeartbeat(
 
   const capabilities = stableJson(hb.capabilities);
   const isNew = !state.agentId;
+  const offset = hb.sent_at === undefined ? null : Math.round(hb.sent_at - now.getTime());
+  const wrong = (ms: number | null) => ms !== null && Math.abs(ms) >= CLOCK_WRONG_MS;
+  const stored = state.clock_offset_ms === null ? null : Number(state.clock_offset_ms);
   const changed =
     isNew ||
+    wrong(offset) !== wrong(stored) ||
     state.mode !== hb.mode ||
     state.agent_version !== hb.agent_version ||
     stableJson(state.capabilities) !== capabilities;
@@ -117,6 +129,7 @@ export async function recordHeartbeat(
           capabilities,
           series: hb.series,
           last_seen_at: now,
+          clock_offset_ms: offset,
         })
         .onConflict((oc) =>
           oc.columns(['cluster_id', 'node']).doUpdateSet({
@@ -125,6 +138,7 @@ export async function recordHeartbeat(
             capabilities,
             series: hb.series,
             last_seen_at: now,
+            clock_offset_ms: offset,
           }),
         )
         .execute();

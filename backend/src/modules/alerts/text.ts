@@ -410,6 +410,32 @@ export function alertText(a: AlertTextInput): AlertText {
           num(d.fullInSeconds) !== null && `full in ~${humanDuration(num(d.fullInSeconds)!)}`,
         ),
       };
+    case 'node.inodes.usage':
+      return {
+        title: `Disk on ${l.node} has used ${pct(d.value)} of its inodes`,
+        why: join(
+          `threshold ${pct(d.threshold)}`,
+          l.mount && l.mount !== '/' ? `mount ${l.mount}` : null,
+          'without a free inode no file can be made, whatever room is left',
+        ),
+      };
+    case 'node.disk.readonly':
+      return {
+        title: `Disk on ${l.node} turned read-only`,
+        why: join(`mount ${l.mount ?? '/'}`, 'nothing can be written to it'),
+      };
+    case 'node.conntrack.usage':
+      return {
+        title: `Connection table on ${l.node} is ${pct(d.value)} full`,
+        why: join(`threshold ${pct(d.threshold)}`, 'when it is full, new connections are dropped'),
+      };
+    case 'node.clock.wrong': {
+      const s = num(d.offsetSeconds) ?? 0;
+      return {
+        title: `Clock on ${l.node} is wrong`,
+        why: `${humanDuration(Math.abs(s))} ${s > 0 ? 'ahead' : 'behind'}`,
+      };
+    }
     case 'network.connections.failed': {
       const dst =
         l.dst_workload ??
