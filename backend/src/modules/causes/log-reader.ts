@@ -138,6 +138,9 @@ export function failedContainer(
     : null;
 }
 
+/** The services of pm2 and supervisord, by the names they are installed under. */
+const MANAGER_UNIT = /^(pm2|supervisor)/;
+
 const specOf = (o: Partial<LogSpec>): LogSpec => ({
   container: '',
   previous: false,
@@ -228,12 +231,16 @@ export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
       exitCode: s.exit_code,
     };
   }
-  if (l.group)
+  if (l.group) {
+    // Two services may run a program of the same name (index.js): the journal of the alert's own.
+    // Only pm2 and supervisord keep a file of each group.
+    const own = l.unit?.endsWith('.service') && !MANAGER_UNIT.test(l.unit);
     return {
       ...at,
-      spec: specOf({ group: l.group }),
+      spec: specOf(own ? { unit: l.unit! } : { group: l.group }),
       object: { kind: 'process', host, name: l.group },
     };
+  }
   // A scheduled job: the service its timer starts. Cron keeps no output.
   const unit = l.unit ?? (await timerUnit(db, a.cluster_id, host, a.details.jobId));
   if (!unit?.endsWith('.service')) return null;

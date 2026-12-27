@@ -222,6 +222,15 @@ function aboutFocus(ev: Evidence, l: LogFinding): boolean {
   }
 }
 
+/**
+ * Programs of one name (index.js) in several services are one process group to the page: the lines
+ * of the alert's own service, and nobody's when the question doesn't say which.
+ */
+export function ofOneService<T extends { unit: string | null }>(found: T[], unit?: string): T[] {
+  if (unit) return found.filter((l) => l.unit === unit);
+  return new Set(found.map((l) => l.unit)).size > 1 ? [] : found;
+}
+
 /** Something of the object's own was replaced after that run: its last lines are old news. */
 function replacedSince(ev: Evidence, at: string | null): boolean {
   if (!at) return false;
@@ -262,10 +271,11 @@ async function lastLines(reader: Reader, ev: Evidence): Promise<void> {
       .then((r) => r.findings),
     [] as LogFinding[],
   );
+  const about = all.filter((l) => aboutFocus(ev, l) && !replacedSince(ev, l.endedAt));
   // The surest, then the newest (the route's order).
-  const mine = all
-    .filter((l) => aboutFocus(ev, l) && !replacedSince(ev, l.endedAt))
-    .sort((a, b) => Number(b.last) - Number(a.last))[0];
+  const mine = (f.kind === 'process' ? ofOneService(about, ev.alert?.labels.unit) : about).sort(
+    (a, b) => Number(b.last) - Number(a.last),
+  )[0];
   if (!mine) return;
   const { code, facts, last, endedAt, exitCode } = mine;
   ev.log = { code, facts, last, endedAt, exitCode };

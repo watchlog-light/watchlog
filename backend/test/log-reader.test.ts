@@ -3,6 +3,7 @@
 // asked of the agent, what is kept (a code and facts, never a line), how often, and when nothing
 // may be read. A stand-in for the broker answers with recorded lines.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ofOneService } from '../src/modules/causes/gather.js';
 import { newId } from '../src/lib/ids.js';
 import type { LogBroker, LogChunk, LogLine, LogSink, LogSpec } from '../src/modules/logs/broker.js';
 import {
@@ -261,6 +262,33 @@ describe('what is read and kept', () => {
     });
   });
 
+  it('a program whose name two services share: the journal of the alert’s own service', async () => {
+    const id = await cluster('server');
+    const of = (unit: string, group = 'index.js') =>
+      alert(id, 'server.process.crashloop', { node: 'app-1', group, unit });
+    const shop = await of('shop.service');
+    await of('mail.service');
+    // pm2 and supervisord keep a file of each group instead.
+    await of('pm2-root.service', 'api');
+    await of('supervisor.service', 'worker');
+    answer = (s) => (s.unit === 'shop.service' ? PORT_TAKEN : []);
+    await tick();
+    expect(asked.map((x) => x.spec.unit ?? x.spec.group).sort()).toEqual([
+      'api',
+      'mail.service',
+      'shop.service',
+      'worker',
+    ]);
+    expect((await row(shop)).log_seen).toMatchObject({
+      object: { kind: 'process', host: 'app-1', name: 'index.js' },
+      code: 'port_in_use',
+    });
+    const found = [{ unit: 'shop.service' }, { unit: 'mail.service' }];
+    expect(ofOneService(found, 'mail.service')).toEqual([{ unit: 'mail.service' }]);
+    // Asked about the name alone: neither service's line stands for both.
+    expect(ofOneService(found)).toEqual([]);
+    expect(ofOneService(found.slice(1))).toEqual([{ unit: 'mail.service' }]);
+  });
   it('a process group: its log file has no times, so the agent says when that run was over', async () => {
     const id = await cluster('server');
     const read = async (group: string) => {
