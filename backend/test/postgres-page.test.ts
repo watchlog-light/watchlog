@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { lookupEvaluator } from '../src/modules/alerts/rules.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -351,7 +351,7 @@ describe('the PostgreSQL page', () => {
     });
     expect(reasons.find((r) => r.code === 'lock_waits')!.facts.who).toBe('shop/checkout');
     // MCP explains each reason in a sentence; the facts carry the numbers and names.
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
     expect(reasons.find((r) => r.code === 'wraparound_risk')).toMatchObject({
       severity: 'critical',
       facts: { db: 'shop', n: '1600 M' },

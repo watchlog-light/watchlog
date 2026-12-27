@@ -10,7 +10,7 @@ import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import type { Evidence } from '../src/modules/causes/evidence.js';
 import { findingStep, linksOf } from '../src/modules/causes/rules/application-finding.js';
 import { foldPermissions } from '../src/modules/integrations/pages/reasons.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -266,7 +266,7 @@ describe('the MySQL page', () => {
       table: 'shop.stock',
       held: '23 s',
     });
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
 
     const panels = async (tab: string) =>
       (await api('GET', `/applications/${id}/panels?tab=${tab}`)).json().panels as Panel[];

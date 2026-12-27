@@ -18,7 +18,7 @@ export const RULE_MEANS: Record<string, string> = {
   bad_change:
     'A rollout, image change or re-create, of it or of what it calls, came before the problem, and the new version fails or is slower.',
   oom_limit: 'It is OOM-killed when it reaches its own memory limit.',
-  crash_exit: 'Its process exits with an error code (facts.exitCode).',
+  crash_exit: 'Its process exits with an error code.',
   image_pull: 'Kubernetes cannot pull its image (a missing tag, or the registry refuses).',
   unschedulable: 'The scheduler cannot place its pod (CPU, memory, node selector or taints).',
   node_or_host:
@@ -26,19 +26,18 @@ export const RULE_MEANS: Record<string, string> = {
   network_port:
     'The switch port, uplink or switch a node or server sits behind went down, drops packets or rebooted (from the network module).',
   application_finding:
-    "A monitored service it uses (or the service asked about) has an active finding (facts.finding), followed to the object the finding names when there is one; Traefik answering 503 for a backend with no server up leads on to the backend's own cause, or to its scale to 0.",
+    "A monitored service it uses (or the service asked about) has an active finding, followed to the object the finding names when there is one; Traefik answering 503 for a backend with no server up leads on to the backend's own cause, or to its scale to 0.",
   certificate_bad:
-    'What it calls serves an expired certificate, or one that does not cover a name it is served for, on the port its connections fail or answer errors on (facts.cert).',
+    'What it calls serves an expired certificate, or one that does not cover a name it is served for, on the port its connections fail or answer errors on.',
   connection_refused:
     'Its connections to what it calls fail while that runs: nothing accepts them on that port.',
   dns_nxdomain:
     'A name it looks up does not exist (NXDOMAIN). WatchLog does not record which name.',
-  cpu_throttled:
-    'Its CPU limit throttles it (facts.pct % of the time) while it, or what calls it, is slow.',
+  cpu_throttled: 'Its CPU limit throttles it while it, or what calls it, is slow.',
   job_failed:
     "A Job or CronJob run failed (its exit codes and its back-off), or the systemd timer that starts a server's service failed its last run.",
   change_before_egress:
-    'Egress alerts only: the source was rolled out, changed to a new image, re-created or brought up by Compose in the 60 minutes before its first connection to the destination (facts.minutes).',
+    'Egress alerts only: the source was rolled out, changed to a new image, re-created or brought up by Compose in the 60 minutes before its first connection to the destination.',
 };
 
 /** How to read a cause, for the tool descriptions. */

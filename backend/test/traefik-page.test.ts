@@ -9,7 +9,7 @@ import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import type { Evidence } from '../src/modules/causes/evidence.js';
 import { linksOf } from '../src/modules/causes/rules/application-finding.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -256,7 +256,7 @@ describe('the Traefik page', () => {
       reasons.find((r) => r.code === 'certificate_expiring')!.facts.days as number,
     ).toBeGreaterThanOrEqual(4);
     expect(reasons.some((r) => r.code === 'metrics_off')).toBe(false);
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
     expect(reasonSentence(none)).toContain('503');
 
     const panels = async (tab: string) =>

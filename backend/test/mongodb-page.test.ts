@@ -8,7 +8,7 @@ import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import type { Evidence } from '../src/modules/causes/evidence.js';
 import { linksOf } from '../src/modules/causes/rules/application-finding.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -445,7 +445,7 @@ describe('the MongoDB page', () => {
       pct: 93,
       top: 'shop/analytics (54), shop/api (2)',
     });
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
 
     const panels = async (tab: string, q = '') =>
       (await api('GET', `/applications/${id}/panels?tab=${tab}${q}`)).json().panels as Panel[];

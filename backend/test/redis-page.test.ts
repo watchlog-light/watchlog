@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
 import { authorisedScope, VictoriaQueryClient } from '../src/lib/victoria.js';
 import { lookupEvaluator } from '../src/modules/alerts/rules.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -725,7 +725,7 @@ describe('the Redis page', () => {
     expect(by('thp_always')).toBeTruthy();
     // A bind to loopback only: no "no password" finding.
     expect(by('no_password')).toBeUndefined();
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
     const panels = async (tab: string, q = '') =>
       (await api('GET', `/applications/${id}/panels?tab=${tab}${q}`)).json().panels as {
         id: string;

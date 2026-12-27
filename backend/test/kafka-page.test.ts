@@ -11,7 +11,7 @@ import type { Evidence } from '../src/modules/causes/evidence.js';
 import { linksOf } from '../src/modules/causes/rules/application-finding.js';
 import { connectCommand } from '../src/modules/integrations/credentials.js';
 import { kindOfImage, kindOfPorts } from '../src/modules/integrations/discovery.js';
-import { reasonSentence } from '../src/modules/mcp/tools/applications.js';
+import { NO_SENTENCE, reasonSentence } from '../src/modules/mcp/tools/applications.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -252,7 +252,7 @@ describe('the Kafka page', () => {
     ]);
     // The lost group isn't also "lagging with members".
     expect(reasons.map((r) => r.code)).not.toContain('group_lag_growing');
-    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe('See the facts.');
+    for (const r of reasons) expect(reasonSentence(r), r.code).not.toBe(NO_SENTENCE);
 
     const panels = async (tab: string) =>
       (await api('GET', `/applications/${id}/panels?tab=${tab}`)).json().panels as Panel[];

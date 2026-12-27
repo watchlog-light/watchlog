@@ -54,163 +54,222 @@ interface ApiDetail {
 const fact = (v: string | number | null | undefined, max = 253) =>
   typeof v === 'number' ? v : text(v, max);
 
-/** Integrations' own reasons (SPEC §4.12): what the code means; the facts say how much. */
+/**
+ * Integrations' own reasons (SPEC §4.12): what the code means. `{fact}` takes a number or a
+ * measure ("3 GiB", "7 min") of the facts, never a name: names come from the cluster and stay in
+ * the facts beside the sentence (ADR-129). A `[part]` is left out when one of its facts is missing.
+ */
 const INTEGRATION_SENTENCES: Record<string, string> = {
   // Redis
-  memory_near_max: 'Memory is near maxmemory (facts.pct).',
-  evicting: 'Keys are being evicted to make room (facts.n in 15 minutes).',
+  memory_near_max: 'Memory is near maxmemory[ ({pct}%)].',
+  evicting: 'Keys are being evicted to make room[: {n} in 15 minutes].',
   no_maxmemory: "No maxmemory is set: memory can grow until the container's limit.",
   slow_keys_command: 'KEYS appears in the slow log; it blocks the server while it walks every key.',
   replica_down: 'A replica is disconnected from its primary.',
   save_failed: 'The last RDB save or AOF write failed.',
-  clients_rejected: 'Connections were refused at maxclients (facts.n in 15 minutes).',
+  clients_rejected: 'Connections were refused at maxclients[: {n} in 15 minutes].',
   clients_blocked: 'Clients are blocked waiting (BLPOP, XREAD, WAIT).',
   // PostgreSQL
-  connections_near_max:
-    'Connections are near max_connections (facts.pct); facts.top names the clients holding most.',
-  long_query: 'A client query has been running longer than 5 minutes (facts.duration).',
+  connections_near_max: 'Connections are near max_connections[ ({pct}%)].',
+  long_query: 'A client query has been running longer than 5 minutes[ ({duration})].',
   idle_in_transaction:
-    'Sessions are idle inside a transaction (facts.n, the longest facts.duration): they hold locks and block vacuum.',
+    'Sessions are idle inside a transaction[ ({n}, the longest for {duration})]: they hold locks and block vacuum.',
   lock_waits:
-    "Sessions are waiting for locks (facts.n); facts.who holds them (facts.holder, its workload or container), with facts.table, how long the worst one waited (facts.duration or facts.longest) and how long the holder's transaction has been open (facts.held); facts.idle is 1 when the holder sits idle in its transaction.",
+    "Sessions are waiting for locks[ ({n})] that another session holds[; the longest has waited {duration}][; the holder's transaction has been open for {held}].",
   // PostgreSQL and MySQL, 1.2
   statement_slower:
-    'A top statement (facts.statement: facts.query) runs facts.x times slower than its usual (mean facts.mean), with no rise in calls, since facts.sinceAt (unix seconds).',
+    'A top statement runs[ {x} times] slower than its usual[ (mean {mean})], with no rise in calls.',
   long_transaction:
-    'A transaction of facts.who (facts.holder) has been open for facts.age (idle for facts.idle when set) and blocks facts.blocks sessions; facts.xmin is 1 when it holds back vacuum (PostgreSQL), facts.history is the undo it keeps (MySQL).',
+    'A transaction has been open for a long time[ ({age})][ and blocks {blocks} sessions].',
   slot_fills_disk:
-    "Replication slot facts.slot keeps WAL that fills the data volume in facts.eta at its last hour's growth.",
+    "A replication slot keeps WAL that fills the data volume[ in {eta}] at its last hour's growth.",
   waits_mostly:
-    'Over the last 15 minutes facts.pct% of the active sessions waited on facts.wait (facts.sessions active on average).',
-  sequence_near_max:
-    'Sequence facts.sequence is at facts.pct% of its maximum: inserts fail when it runs out.',
-  setting_risky: 'A setting that risks data or performance is set: facts.name.',
-  pending_restart: 'facts.n settings were changed and wait for a restart.',
+    'Over the last 15 minutes most active sessions waited on one thing[ ({pct}% of them)][; {sessions} were active on average].',
+  sequence_near_max: 'A sequence is near its maximum[ ({pct}%)]: inserts fail when it runs out.',
+  setting_risky: 'A setting that risks data or performance is set.',
+  pending_restart: 'Changed settings wait for a restart[ ({n})].',
   connections_vs_memory:
-    'max_connections (facts.max) with work_mem and shared_buffers could need facts.need, above twice the memory limit (facts.mem).',
+    'max_connections[ ({max})] with work_mem and shared_buffers could need[ {need},] more than twice the memory limit[ ({mem})].',
   connection_leak:
-    'facts.who (facts.holder) keeps facts.n connections that all sit idle for at least facts.idle: probably a connection leak; connections are at facts.pct% of the limit.',
+    'One client keeps[ {n}] connections that all sit idle[ for at least {idle}]: probably a connection leak[; connections are at {pct}% of the limit].',
   history_list_long:
-    "InnoDB's history list is long (facts.n): a long transaction keeps purge from cleaning up.",
-  binlog_fills_disk:
-    "The binary logs fill the data volume in facts.eta at their last hour's growth.",
+    "InnoDB's history list is long[ ({n})]: a long transaction keeps purge from cleaning up.",
+  binlog_fills_disk: "The binary logs fill the data volume[ in {eta}] at their last hour's growth.",
   buffer_pool_vs_memory:
-    'innodb_buffer_pool_size (facts.pool) is close to the memory limit (facts.mem).',
+    'innodb_buffer_pool_size[ ({pool})] is close to the memory limit[ ({mem})].',
   redo_nearly_full:
-    "The redo log is facts.pct% full: writes stall when the checkpoint can't keep up.",
-  deadlocks: 'Deadlocks happened in the last 15 minutes (facts.n).',
-  replica_lag: 'A replica is behind its primary (facts.duration).',
-  slot_retains_wal: 'An inactive replication slot (facts.slot) keeps WAL on disk (facts.size).',
+    "The redo log is nearly full[ ({pct}%)]: writes stall when the checkpoint can't keep up.",
+  deadlocks: 'Deadlocks happened in the last 15 minutes[ ({n})].',
+  replica_lag: 'A replica is behind its primary[ by {duration}].',
+  slot_retains_wal: 'An inactive replication slot keeps WAL on disk[ ({size})].',
   wraparound_risk:
-    'Transaction ID age is high (facts.db, facts.n): at 2,000 M PostgreSQL stops accepting writes.',
-  cache_hit_low: 'Few reads come from shared buffers (facts.pct%).',
-  autovacuum_not_finishing:
-    'Autovacuum is not finishing on some tables (facts.n, for example facts.table).',
+    "A database's transaction ID age is high[ ({n})]: at 2,000 M PostgreSQL stops accepting writes.",
+  cache_hit_low: 'Few reads come from shared buffers[ ({pct}%)].',
+  autovacuum_not_finishing: 'Autovacuum is not finishing on some tables[ ({n})].',
   statements_unavailable: 'pg_stat_statements is not installed, so query statistics are missing.',
   // MySQL and MariaDB (the codes above that PostgreSQL shares mean the same)
   connections_refused:
-    'Connections were refused at max_connections (facts.n in 15 minutes, max facts.max).',
-  replica_stopped:
-    'Replication stopped on facts.member: its facts.thread thread is not running (facts.error).',
-  buffer_pool_hit_low: 'Few reads come from the InnoDB buffer pool (facts.pct%).',
+    'Connections were refused at max_connections[ ({max})][: {n} in 15 minutes].',
+  replica_stopped: 'Replication stopped on a replica: its IO or SQL thread is not running.',
+  buffer_pool_hit_low: 'Few reads come from the InnoDB buffer pool[ ({pct}%)].',
   tmp_disk_tables_high:
-    'Queries create temporary tables on disk (facts.perSec a second): sorts or GROUP BY that outgrow memory.',
+    'Queries create temporary tables on disk[ ({perSec} a second)]: sorts or GROUP BY that outgrow memory.',
   performance_schema_off:
     "performance_schema is off (MariaDB's default), so statement statistics are missing; performance_schema=ON and a restart turn it on.",
   table_stats_unavailable:
     "The user can't read mysql.innodb_table_stats, so table sizes are missing.",
   // MongoDB (replica_lag and connections_near_max above mean the same)
-  no_primary: 'The replica set (facts.set) has no primary: writes fail until one is elected.',
+  no_primary: 'The replica set has no primary: writes fail until one is elected.',
   slow_collscan:
-    'Slow operations scan whole collections (facts.perMin a minute, COLLSCAN on facts.ns, mean facts.mean): facts.client sends most of them (facts.holder, its workload or container).',
+    'Slow operations scan whole collections[ ({perMin} a minute, mean {mean})]: an index on the fields they filter by would stop it.',
   cache_pressure:
-    'The WiredTiger cache is under pressure (facts.pct% used, facts.dirtyPct% dirty): operations wait for eviction.',
-  operations_queued: 'Operations wait for a ticket (facts.n queued).',
+    'The WiredTiger cache is under pressure[ ({pct}% used, {dirtyPct}% dirty)]: operations wait for eviction.',
+  operations_queued: 'Operations wait for a ticket[ ({n} queued)].',
   collscan_fills_cache:
-    'Collection scans on facts.ns, sent by facts.client (facts.holder, its workload or container), fill the WiredTiger cache (facts.cachePct%): facts.perMin slow ones a minute, each reading about facts.examined documents.',
+    'Collection scans by one client fill the WiredTiger cache[ ({cachePct}%)][: {perMin} slow ones a minute, each reading about {examined} documents].',
   cursors_no_timeout:
-    'Cursors that never time out are idle (facts.n, on facts.ns, idle facts.idle): each keeps its resources until its client closes it.',
+    'Cursors that never time out are idle[ ({n})][, for {idle}]: each keeps its resources until its client closes it.',
   indexes_unused:
-    'Indexes unused since the server started (facts.n; the largest facts.index on facts.ns).',
+    'Indexes are unused since the server started[ ({n})]: each slows every write and takes cache.',
   access_control_off:
     'Access control is off: anyone who reaches the port can read and change data.',
   voting_members_even:
-    'The replica set has an even number of voting members (facts.n): it can split with no majority.',
-  single_member_set: 'The replica set (facts.set) has a single member: no failover.',
-  fcv_behind: 'The feature compatibility version (facts.fcv) is behind the binary (facts.version).',
+    'The replica set has an even number of voting members[ ({n})]: it can split with no majority.',
+  single_member_set: 'The replica set has a single member: no failover.',
+  fcv_behind: "The feature compatibility version is behind the server's version.",
   mongos_only: "A mongos: only its own operations and connections are seen, not the shards'.",
   // Redis and Valkey (1.4, ADR-247)
   prefix_fills_memory:
-    'Memory is at facts.memPct% of maxmemory and keys are evicted (facts.evictPerMin a minute, policy facts.policy): keys under facts.prefix grew from facts.from% to facts.pct% of memory in two hours; facts.noTtl% of them have no TTL.',
+    'Memory is near maxmemory[ ({memPct}%)] and keys are evicted[ ({evictPerMin} a minute)]: the keys of one prefix grew[ from {from}% to {pct}% of memory] in two hours[; {noTtl}% of them have no TTL].',
   prefix_holds_memory:
-    'Memory is at facts.memPct% of maxmemory and keys are evicted (facts.evictPerMin a minute, policy facts.policy): keys under facts.prefix hold facts.pct% of memory; facts.noTtl% of them have no TTL.',
+    'Memory is near maxmemory[ ({memPct}%)] and keys are evicted[ ({evictPerMin} a minute)]: the keys of one prefix hold much of it[ ({pct}%)][; {noTtl}% of them have no TTL].',
   main_thread_saturated:
-    'The main thread is saturated (facts.pct% of one core); the costliest command in the slow log is facts.cmd, sent by facts.client.',
+    'The main thread is saturated[ ({pct}% of one core)]: Redis is at its limit whatever the memory says.',
   save_wont_fit:
-    "The next save's fork needs about facts.need of copy-on-write and facts.left is left under the memory limit: it may be killed.",
+    "The next save's fork may not fit under the memory limit[: it needs about {need}, and {left} is left]; it may be killed.",
   stream_group_orphaned:
-    'A stream group (facts.group on facts.stream, lag facts.lag) has no consumer reading: facts.consumer has read nothing for facts.idle (facts.holder, its workload or container).',
+    'A stream group has no consumer reading[ (lag {lag})][: its last consumer has read nothing for {idle}].',
   client_buffer_near_limit:
-    'A client (facts.client) has its output buffer at facts.pct% of its facts.class limit: Redis disconnects it at the limit.',
+    "A client's output buffer is near its limit[ ({pct}%)]: Redis disconnects it at the limit.",
   backlog_short:
-    'The replication backlog (facts.size) holds about facts.seconds s of writes: a longer disconnect forces a full resync.',
-  cluster_unhealthy: 'The cluster is unhealthy: facts.failing slots fail.',
+    'The replication backlog[ ({size})] is short[: about {seconds} s of writes]; a longer disconnect forces a full resync.',
+  cluster_unhealthy: 'The cluster is unhealthy[: {failing} slots fail].',
   sentinel_master_down: 'Sentinel considers a master down.',
-  no_password: 'No password, and it listens on facts.bind.',
+  no_password: 'Redis needs no password, and it listens beyond this host.',
   noeviction_cache:
-    'Policy noeviction on an instance used as a cache (facts.pct% of keys with a TTL): writes fail when full.',
+    'The policy is noeviction on an instance used as a cache[ ({pct}% of its keys have a TTL)]: writes fail when it is full.',
   no_persistence_store:
-    'No persistence at all on an instance used as a store: a restart loses facts.keys keys (facts.size).',
+    'No persistence at all on an instance used as a store: a restart loses its data[ ({keys} keys, {size})].',
   thp_always: 'Transparent huge pages are always on this host.',
   overcommit_off: 'vm.overcommit_memory is 0 on this host: a save may fail to fork.',
   oplog_window_short:
-    'The oplog holds only facts.duration of writes: a secondary down longer than that needs a full resync.',
+    'The oplog holds few writes[ ({duration})]: a secondary down longer than that needs a full resync.',
   // Nginx
-  errors_high:
-    'Requests answer 5xx (facts.pct%); facts.upstream sends most of them (facts.upstreamPct%), facts.rollout its last rollout.',
-  upstream_no_endpoints:
-    'An upstream (facts.upstream) has no ready endpoint, so requests to it fail.',
-  latency_high: 'The p95 response time is high (facts.p95).',
+  errors_high: 'Many requests answer 5xx[ ({pct}%)][; one upstream sends {upstreamPct}% of them].',
+  upstream_no_endpoints: 'An upstream has no ready endpoint, so requests to it fail.',
+  latency_high: 'The p95 response time is high[ ({p95})].',
   connections_dropped:
-    'Nginx dropped connections (facts.n in 15 minutes): worker_connections is reached.',
-  certificate_expiring:
-    'A certificate ingress-nginx or Traefik serves (facts.host) expires soon (facts.days days).',
+    'Nginx dropped connections[: {n} in 15 minutes]; worker_connections is reached.',
+  certificate_expiring: 'A certificate it serves expires soon[ (in {days} days)].',
   ingress_metrics_off:
-    "ingress-nginx doesn't serve its metrics (--enable-metrics): requests come from eBPF and connections are missing; facts.command turns them on.",
-  stub_status_missing:
-    'Plain Nginx has no stub_status, so its connections are missing; facts.command is the configuration to add.',
+    "ingress-nginx doesn't serve its metrics (--enable-metrics): requests come from eBPF and connections are missing.",
+  stub_status_missing: 'Plain Nginx has no stub_status, so its connections are missing.',
   no_http_source: 'Added by address: no agent sees its HTTP traffic.',
+  nginx_log_5xx:
+    'Many requests answer 5xx[ ({pct}%)][; one upstream sends {upstreamPct}% of them].',
+  nginx_server_refuses:
+    'Nginx answers 502 because a server of an upstream refuses connections[ ({up} of {of} servers answer)].',
+  nginx_server_times_out: 'A server of an upstream times out[ ({up} of {of} servers answer)].',
+  nginx_server_fails: "A server of an upstream can't be reached[ ({up} of {of} servers answer)].",
+  nginx_upstream_none: 'An upstream has no server answering: every request to it fails.',
+  nginx_504_url: 'Requests to one URL answer 504: the backend takes too long[ (over {seconds} s)].',
+  nginx_clients_give_up:
+    'Clients give up waiting (499) on one URL[: {pct}% of its requests][, its p95 is {p95}].',
+  nginx_worker_connections: 'worker_connections is reached[: {n} connections dropped a minute].',
+  nginx_one_address: 'One address sends much of the traffic[ ({pct}% of all requests)].',
+  nginx_cache_drop: 'The share of requests the cache answers fell[ from {before}% to {now}%].',
+  nginx_reload_failed: 'A reload failed: Nginx still runs the old configuration.',
+  nginx_log_off: 'access_log is off: sites, URLs, latency and clients are missing.',
+  nginx_log_syslog: "The access log goes to syslog, which WatchLog doesn't read.",
+  nginx_log_unreadable: 'WatchLog may not read the access log.',
+  nginx_log_missing: "The access log's file isn't there yet.",
+  nginx_log_none: 'No access log was found for this Nginx.',
+  nginx_log_format_unknown: "WatchLog doesn't recognise the access log's format.",
+  nginx_log_no_times: 'The access log has no timings, so there is no latency.',
+  // PHP-FPM
+  phpfpm_status_off: "The pool's status page is off, so WatchLog sees only that it answers.",
+  phpfpm_max_children:
+    'Every worker was busy in the last 10 minutes (pm.max_children reached)[; {queue} requests are waiting].',
+  phpfpm_queue: 'Requests are waiting for a free worker[ ({queue})].',
+  phpfpm_busy: 'Nearly all workers are busy[ ({busy}%)]: close to pm.max_children.',
+  phpfpm_slow:
+    'Requests took longer than request_slowlog_timeout in the last 10 minutes[ ({slow})].',
   // Traefik (errors_high, latency_high and certificate_expiring above mean the same)
   no_server_up:
-    "Traefik answers 503 itself (facts.answered a second): its service facts.service has no server up, so facts.backend (linked) gets no requests; the backend's own state says why.",
+    "Traefik answers 503 itself[ ({answered} a second)]: a service it routes to has no server up, so its backend gets no requests; the backend's own state says why.",
   config_reload_failed:
-    "Traefik's last configuration reload failed (facts.at); it keeps serving the configuration loaded facts.lastOk.",
+    "Traefik's last configuration reload failed; it keeps serving the one it loaded before.",
   metrics_off:
-    "Traefik doesn't serve its Prometheus metrics: requests come from eBPF (plain HTTP only), and TLS traffic and Traefik's own 502/503/504 are missing; facts.command (facts.how) turns them on.",
+    "Traefik doesn't serve its Prometheus metrics: requests come from eBPF (plain HTTP only), and TLS traffic and Traefik's own 502/503/504 are missing.",
   // RabbitMQ
   queue_no_consumers:
-    'A queue (facts.queue, facts.ready messages, +facts.perMin a minute) has no consumers since facts.since; facts.consumer, a client that was connected to RabbitMQ, ended facts.how facts.when (links: the likely former consumers, ranked by when they ended).',
-  queue_growing: 'A queue (facts.queue) grows although it has consumers (+facts.perMin a minute).',
-  memory_alarm: 'A node (facts.member) is in a memory alarm: publishers are blocked.',
-  disk_alarm: 'A node (facts.member) is in a disk alarm: publishers are blocked.',
-  unacked_high: 'Many messages are delivered but not acknowledged (facts.n).',
-  dead_letters_growing:
-    'Messages are being dead-lettered (facts.n in 15 minutes, or facts.queue grows).',
+    'A queue has no consumers[ ({ready} messages ready)][ and grows by {perMin} a minute]; the links, when there are any, are the clients that ended when it lost them.',
+  queue_growing: 'A queue grows although it has consumers[ (by {perMin} a minute)].',
+  memory_alarm: 'A node is in a memory alarm: publishers are blocked.',
+  disk_alarm: 'A node is in a disk alarm: publishers are blocked.',
+  unacked_high: 'Many messages are delivered but not acknowledged[ ({n})].',
+  dead_letters_growing: 'Messages are being dead-lettered[: {n} in 15 minutes].',
   prometheus_plugin_off:
-    'The rabbitmq_prometheus plugin is off on facts.n nodes; facts.command enables it, with no restart.',
+    'The rabbitmq_prometheus plugin is off[ on {n} nodes]; enabling it needs no restart.',
   // Kafka (ADR-166)
   offline_partitions:
-    'Kafka partitions have no leader (facts.n, e.g. in facts.topic): they can be neither written nor read.',
-  under_replicated:
-    'Kafka partitions have fewer in-sync replicas than replicas (facts.n, e.g. in facts.topic).',
-  broker_down: 'Kafka brokers are missing from the cluster (facts.n fewer than in the last hour).',
+    'Kafka partitions have no leader[ ({n})]: they can be neither written nor read.',
+  under_replicated: 'Kafka partitions have fewer in-sync replicas than replicas[ ({n})].',
+  broker_down: 'Kafka brokers are missing from the cluster[ ({n} fewer than in the last hour)].',
   group_lag_growing:
-    'A consumer group (facts.group) falls behind on facts.topic: lag facts.lag, growing by facts.perMin a minute, while it has members.',
+    'A consumer group falls behind while it has members[ (lag {lag})][, growing by {perMin} a minute].',
   group_no_members:
-    'A consumer group (facts.group, lag facts.lag, +facts.perMin a minute) has had no members since facts.since; facts.member, a member until then, ended facts.how facts.when (links: the likely former members, closest first).',
+    'A consumer group has no members[ (lag {lag})][ and falls behind by {perMin} a minute]; the links, when there are any, are the clients that ended when it lost them.',
 };
 
+/** A number, or a measure WatchLog formatted: "75", "3.2 GiB", "7 min", "2 h 5 min". */
+const MEASURE = /^[<>~≈]?\s?\d[\d.,]*\s?(%|[a-zA-Zµ]{1,7})?(\s\d[\d.,]*\s?[a-zA-Z]{1,7})?$/;
+const measure = (v: unknown): string | null =>
+  typeof v === 'number' && Number.isFinite(v)
+    ? String(v)
+    : typeof v === 'string' && MEASURE.test(v)
+      ? v
+      : null;
+
+/** A sentence with its numbers filled in; a `[part]` without one of its own is left out. */
+function filled(sentence: string, facts: Record<string, unknown>): string {
+  return sentence.replace(/\[([^\]]*)\]/g, (_m, part: string) => {
+    let whole = true;
+    const said = part.replace(/\{(\w+)\}/g, (_f, k: string) => {
+      const v = measure(facts[k]);
+      whole &&= v !== null;
+      return v ?? '';
+    });
+    return whole ? said : '';
+  });
+}
+
 /** WatchLog's sentence for a reason code; the facts come with it, cleaned. */
+export const REASON_CODES = Object.keys(INTEGRATION_SENTENCES);
+/** A code this version has no sentence for (a newer finding): its code and facts stand alone. */
+export const NO_SENTENCE = 'WatchLog sees something about it; the code says what.';
+/** The same finding with more or less known about it (`nginx_server_fails_backend`). */
+const VARIANT =
+  /_(backend|plain|upstream|rollout|reload|for|unknown|nowhen|long|last|held|open|tried|queue)$/;
+
+function sentenceOf(code: string): string {
+  for (let c = code; ; c = c.replace(VARIANT, '')) {
+    const said = INTEGRATION_SENTENCES[c];
+    if (said) return said;
+    if (!VARIANT.test(c)) return NO_SENTENCE;
+  }
+}
+
 export function reasonSentence(r: { code: string; facts: Record<string, unknown> }): string {
   const f = r.facts;
   switch (r.code) {
@@ -232,10 +291,10 @@ export function reasonSentence(r: { code: string; facts: Record<string, unknown>
         : 'The collector connects to it.';
     case 'no_metrics':
       return f.hint
-        ? `Connected, but none of its key numbers has data; not healthy until one does. The fix is the integration's hint (${String(f.hint)}): facts.command when given.`
-        : "Connected, but none of its key numbers has data; not healthy until one does. Check the integrations collector's log (facts.command; on a server in Docker: docker logs --tail 50 watchlog-integrations).";
+        ? 'Connected, but none of its key numbers has data; not healthy until one does. Its hint, beside this, names what to fix, with a command when there is one.'
+        : "Connected, but none of its key numbers has data; not healthy until one does. Check the integrations collector's log (on a server in Docker: docker logs --tail 50 watchlog-integrations).";
     case 'paused':
-      return 'Monitoring is paused (facts.by, facts.at): nothing is read until someone resumes it in the service settings.';
+      return 'Monitoring is paused: nothing is read until someone resumes it in the service settings.';
     case 'member_down':
       return "One member can't be reached.";
     case 'needs_permission':
@@ -243,7 +302,7 @@ export function reasonSentence(r: { code: string; facts: Record<string, unknown>
     case 'source_unsupported':
       return "A tab can't be filled: the server doesn't have the command it reads (a managed service).";
     default:
-      return INTEGRATION_SENTENCES[r.code] ?? 'See the facts.';
+      return filled(sentenceOf(r.code), f);
   }
 }
 
