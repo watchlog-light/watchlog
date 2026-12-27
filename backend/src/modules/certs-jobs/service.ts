@@ -346,7 +346,7 @@ function jobView(
     nextWindowSec: next?.windowSec ?? 0,
     everySec: Number(r.every_sec),
     state: r.state,
-    failedStreak: r.failed_streak,
+    failedStreak: Math.max(r.failed_streak, r.failed_runs),
     lastGoodAt: unix(r.last_good_at),
     missedRuns: r.missed_runs,
     missedWhy: r.missed_why,

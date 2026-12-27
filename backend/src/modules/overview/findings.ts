@@ -8,7 +8,7 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { loadSilences } from '../alerts/engine.js';
-import { failureStreak } from '../alerts/certs-jobs-rules.js';
+import { failedInARow, failureStreak } from '../alerts/certs-jobs-rules.js';
 import { isSilenced, silenceTarget, type ActiveSilence } from '../alerts/silences.js';
 import { alertText } from '../alerts/text.js';
 import { CERT_WARNING_DAYS, certStatus, RENEWAL_JOB } from '../certs-jobs/service.js';
@@ -50,6 +50,8 @@ export interface JobFinding {
   schedule: string;
   state: string;
   failed_streak: number;
+  failed_runs: number;
+  failed_since: Date | null;
   last_good_at: Date | null;
   missed_runs: number;
   missed_at: Date | null;
@@ -149,6 +151,8 @@ export async function loadFindings(
         'schedule',
         'state',
         'failed_streak',
+        'failed_runs',
+        'failed_since',
         'last_good_at',
         'missed_runs',
         'missed_at',
@@ -377,12 +381,10 @@ export function findingProblems(input: {
     const id = `object:Job:${j.node}/${j.job_id}`;
     if (j.state === 'failed') {
       const s = failureStreak(j.runs);
-      const failedRuns = Math.max(j.failed_streak, s.failedRuns, 1);
-      // The stored runs may begin after the streak did: then the last good run says since when.
-      const since =
-        failedRuns > s.failedRuns
-          ? (iso(j.last_good_at) ?? iso(j.first_seen))
-          : iso(s.firstFailedAt);
+      const row = failedInARow(j, s, Math.max(j.failed_streak, 1));
+      const failedRuns = row.failedRuns;
+      // The counted runs may begin after the streak did: then the last good run says since when.
+      const since = iso(row.firstFailedAt) ?? iso(j.last_good_at) ?? iso(j.first_seen);
       push(
         id,
         'job.failed',

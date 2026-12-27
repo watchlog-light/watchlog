@@ -35,6 +35,8 @@ interface JobRow {
   schedule: string;
   frequent: boolean;
   failed_streak: number;
+  failed_runs: number;
+  failed_since: Date | null;
   last_good_at: Date | null;
   missed_at: Date | null;
   missed_why: string | null;
@@ -80,6 +82,8 @@ async function loadJobs(db: Database, clusterId: string): Promise<Map<string, Jo
       'schedule',
       'frequent',
       'failed_streak',
+      'failed_runs',
+      'failed_since',
       'last_good_at',
       'missed_at',
       'missed_why',
@@ -106,7 +110,7 @@ async function lastRun(ctx: EvalContext, node: string, jobId: string) {
     .executeTakeFirst();
 }
 
-/** The runs a job's failure streak reads: the last 50, newest first. */
+/** A job's last ended runs, newest first: its last one, and the streak of a job not counted yet. */
 async function recentRuns(ctx: EvalContext, node: string, jobId: string) {
   return ctx.db
     .selectFrom('job_runs')
@@ -145,6 +149,23 @@ export function failureStreak(runs: { started_at: Date; result: string }[]): {
     lastRunAt: last?.started_at ?? null,
     lastRunFailed: last?.result === 'failed',
   };
+}
+
+/**
+ * How many runs in a row failed and since when (ADR-337): the count kept with the job as its
+ * runs ended, else (none kept) the longest the stored runs or the agent's own streak show. The
+ * agent's series may be ahead of its snapshot: the newest runs then, not the streak's start.
+ */
+export function failedInARow(
+  job: { failed_runs: number; failed_since: Date | string | null } | null,
+  streak: ReturnType<typeof failureStreak>,
+  agent: number,
+): { failedRuns: number; firstFailedAt: Date | null } {
+  const best =
+    job && job.failed_since && job.failed_runs >= streak.failedRuns
+      ? { failedRuns: job.failed_runs, firstFailedAt: new Date(job.failed_since) }
+      : { failedRuns: streak.failedRuns, firstFailedAt: streak.firstFailedAt };
+  return agent > best.failedRuns ? { ...best, failedRuns: agent } : best;
 }
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : undefined);
@@ -291,7 +312,7 @@ export const CERT_JOB_RULES: DefaultRule[] = [
       const streak = failureStreak(runs);
       // One alert while runs keep failing, until one succeeds (ADR-268): the agent's streak
       // counts every failed run since the last good one, so the alert stays open across runs.
-      const failedRuns = Math.max(Math.round(hit.value), streak.failedRuns);
+      const { failedRuns, firstFailedAt } = failedInARow(job, streak, Math.round(hit.value));
       return {
         fingerprint: `job:${l.host ?? l.namespace ?? ''}/${l.job_id}`,
         labels: jobLabels(ctx, l),
@@ -302,7 +323,7 @@ export const CERT_JOB_RULES: DefaultRule[] = [
           ...thresholds(ctx),
           streak: Math.round(hit.value),
           failedRuns,
-          firstFailedAt: iso(streak.firstFailedAt),
+          firstFailedAt: iso(firstFailedAt),
           lastRunAt: iso(streak.lastRunAt),
           lastRunFailed: streak.lastRunFailed,
           exitCode: run?.code ?? undefined,

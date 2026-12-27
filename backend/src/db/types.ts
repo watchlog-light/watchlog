@@ -915,6 +915,8 @@ export interface ScheduledJobs {
   cluster_id: string;
   enabled: boolean;
   every_sec: Generated<Int8>;
+  failed_runs: Generated<number>;
+  failed_since: Timestamp | null;
   failed_streak: Generated<number>;
   first_seen: Generated<Timestamp>;
   frequent: Generated<boolean>;

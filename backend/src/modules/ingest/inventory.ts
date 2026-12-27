@@ -581,6 +581,70 @@ async function storeJobs(
 }
 
 /**
+ * A job's failed runs in a row (ADR-337), counted as each run is first seen ended, so neither
+ * the agent's restart nor the runs dropped since (100 kept, 14 of a frequent job) lower it. A
+ * run that didn't fail starts it again; so does a good run only the job itself still knows of
+ * (`lastGood`: a CronJob that keeps no successful Jobs).
+ */
+async function countFailedRuns(
+  trx: Database,
+  clusterId: string,
+  node: string,
+  jobs: Static<typeof Job>[],
+  ended: { job: Static<typeof Job>; run: Static<typeof Run> }[],
+): Promise<void> {
+  const counted = new Map(
+    (
+      await trx
+        .selectFrom('scheduled_jobs')
+        .select(['job_id', 'failed_runs', 'failed_since'])
+        .where('cluster_id', '=', clusterId)
+        .where('node', '=', node)
+        .where(
+          'job_id',
+          'in',
+          jobs.map((j) => j.id),
+        )
+        .execute()
+    ).map((r) => [r.job_id, r]),
+  );
+  for (const j of jobs) {
+    const was = counted.get(j.id);
+    if (!was) continue;
+    let n = was.failed_runs;
+    const wasSince = was.failed_since ? new Date(was.failed_since).getTime() / 1000 : null;
+    let since = wasSince;
+    const good = j.lastGood ?? 0;
+    if (since !== null && good > since) {
+      const after = (j.runs ?? []).filter((r) => r.result === 'failed' && r.start > good);
+      const fresh = new Set(ended.filter((w) => w.job.id === j.id).map((w) => w.run.start));
+      const known = after.filter((r) => !fresh.has(r.start));
+      n = known.length;
+      since = known[0]?.start ?? null;
+    }
+    for (const { run } of ended
+      .filter((w) => w.job.id === j.id)
+      .sort((a, b) => a.run.start - b.run.start)) {
+      if (run.result !== 'failed') {
+        n = 0;
+        since = null;
+      } else {
+        n++;
+        since ??= run.start;
+      }
+    }
+    if (n === was.failed_runs && since === wasSince) continue;
+    await trx
+      .updateTable('scheduled_jobs')
+      .set({ failed_runs: n, failed_since: since === null ? null : new Date(since * 1000) })
+      .where('cluster_id', '=', clusterId)
+      .where('node', '=', node)
+      .where('job_id', '=', j.id)
+      .execute();
+  }
+}
+
+/**
  * Only runs newer than the newest stored, or stored as running, are written: the agent
  * resends a job's last 30 every snapshot. A run counts in its hour when it is first seen ended.
  */
@@ -636,6 +700,13 @@ async function storeRuns(
       write.push({ job: j, run: r, ended: r.result !== 'running' });
     }
   }
+  await countFailedRuns(
+    trx,
+    clusterId,
+    node,
+    jobs,
+    write.filter((w) => w.ended),
+  );
   if (write.length === 0) return;
   await trx
     .insertInto('job_runs')

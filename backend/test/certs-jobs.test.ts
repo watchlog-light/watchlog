@@ -379,6 +379,64 @@ describe('scheduled jobs (ADR-223, ADR-224)', () => {
     expect(d.body.hours.reduce((n: number, h: { runs: number }) => n + h.runs, 0)).toBe(30);
   });
 
+  it('counts failed runs in a row past the stored ones and an agent restart (ADR-337)', async () => {
+    const { id, post, get } = await setup('server');
+    const t = Math.floor(Date.now() / 1000) - 200 * 3600;
+    const run = (i: number, result = 'failed') => ({
+      start: t + i * 3600,
+      end: t + i * 3600 + 5,
+      code: result === 'failed' ? 1 : 0,
+      result,
+    });
+    const send = async (runs: object[], over: object = {}) =>
+      expect(
+        (
+          await post({
+            node: 'web-1',
+            jobs: [
+              job('bbbbbbbbbbbbbbbb', 'backup.timer', runs, {
+                every: 3600,
+                state: 'failed',
+                failedStreak: runs.length,
+                ...over,
+              }),
+            ],
+          })
+        ).statusCode,
+      ).toBe(204);
+    const counted = () =>
+      ctx.db
+        .selectFrom('scheduled_jobs')
+        .select(['failed_runs', 'failed_since'])
+        .where('cluster_id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    // 150 failed runs, sent as the agent does: its last 30 every time.
+    for (let i = 29; i < 150; i += 10)
+      await send(Array.from({ length: 30 }, (_, k) => run(i - 29 + k)));
+    expect(await counted()).toEqual({ failed_runs: 150, failed_since: new Date(t * 1000) });
+    expect((await get('/scheduled-jobs')).body.jobs[0].failedStreak).toBe(150);
+    // The agent restarted: it knows nothing of the runs before, then sees one more fail.
+    await send([], { state: 'new', failedStreak: 0 });
+    await send([run(150)], { failedStreak: 1 });
+    await send([run(150)], { failedStreak: 1 });
+    expect((await counted()).failed_runs).toBe(151);
+    // A running run doesn't end it; a good one does, and the next failure starts at one.
+    await send([run(150), { start: t + 151 * 3600, result: 'running' }]);
+    expect((await counted()).failed_runs).toBe(151);
+    await send([run(151, 'success'), run(152)], { failedStreak: 1 });
+    expect(await counted()).toEqual({
+      failed_runs: 1,
+      failed_since: new Date((t + 152 * 3600) * 1000),
+    });
+    // A good run that left no trace but its time (a CronJob that keeps no successful Jobs).
+    await send([run(152), run(155)], { lastGood: t + 154 * 3600, failedStreak: 1 });
+    expect(await counted()).toEqual({
+      failed_runs: 1,
+      failed_since: new Date((t + 155 * 3600) * 1000),
+    });
+  });
+
   it("a Kubernetes cluster's CronJobs and certificates have no server", async () => {
     const { post, get } = await setup('kubernetes');
     const now = Math.floor(Date.now() / 1000);
