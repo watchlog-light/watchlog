@@ -203,6 +203,10 @@ Every Server fleet has these default rules, which you can tune or turn off in **
 | Service CPU-throttled           | throttled more than 25 % of the time at `CPUQuota` for 15 minutes; resolves below 12 %     |
 | Server memory high              | above 90 % for 10 minutes                                                                  |
 | Node CPU high, disk usage       | as on Kubernetes nodes                                                                     |
+| Disk almost out of inodes       | more than 90 % of a disk's inodes in use for 5 minutes                                     |
+| Disk turned read-only           | a disk that could be written to is read-only, or gives errors, for 1 minute                |
+| Connection table almost full    | above 90 % for 2 minutes                                                                   |
+| Clock is wrong                  | 1 minute or more off for 2 minutes                                                         |
 | Certificate expiring            | 14 days left (warning); 3 days left or expired (critical)                                  |
 | Certificate name or chain wrong | a name it is served for isn't covered, or the chain is incomplete, for 10 minutes          |
 | Scheduled job failed            | its last run failed (a warning however many fail); a job every 5 minutes or more only at 3 |

@@ -7,8 +7,12 @@ import { CATALOG } from '../src/modules/causes/catalog.js';
 import { RULES } from '../src/modules/causes/rules.js';
 
 const doc = readFileSync(new URL('../../docs/site/probable-cause.md', import.meta.url), 'utf8');
-const rows = [...doc.matchAll(/^\| \*\*[^|]+\*\* \(`([a-z_]+)`\) *\|[^|]+\|([^|]+)\|$/gm)].map(
-  ([, code, servers]) => ({ code: code!, kubernetesOnly: servers!.includes('Kubernetes only') }),
+const rows = [...doc.matchAll(/^\| \*\*[^|]+\*\* \(`([a-z_]+)`\) *\|([^|]+)\|([^|]+)\|$/gm)].map(
+  ([, code, kubernetes, servers]) => ({
+    code: code!,
+    serversOnly: kubernetes!.includes('Servers only'),
+    kubernetesOnly: servers!.includes('Kubernetes only'),
+  }),
 );
 
 describe('the rules in docs/site/probable-cause.md', () => {
@@ -19,6 +23,11 @@ describe('the rules in docs/site/probable-cause.md', () => {
   it('says which rules have no form on servers', () => {
     const only = RULES.filter((r) => !r.platforms.includes('server')).map((r) => r.code);
     expect(new Set(rows.filter((r) => r.kubernetesOnly).map((r) => r.code))).toEqual(new Set(only));
+  });
+
+  it('says which rules have no form on Kubernetes', () => {
+    const only = RULES.filter((r) => !r.platforms.includes('kubernetes')).map((r) => r.code);
+    expect(new Set(rows.filter((r) => r.serversOnly).map((r) => r.code))).toEqual(new Set(only));
   });
 
   it('gives their number', () => {

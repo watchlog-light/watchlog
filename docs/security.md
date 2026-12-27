@@ -188,7 +188,7 @@ Uptime monitors check addresses users type. Two checkers run the same Go engine 
 
 Every 15 s, over HTTPS with `Authorization: Bearer <cluster token>`:
 
-- `POST /ingest/v1/write` (remote_write, snappy): host metrics `watchlog_node_*` (CPU time by mode, CPU count, memory, load, disk I/O bytes per whole disk, network bytes per physical interface, filesystem size/free/avail per local mount) and the agent's own `watchlog_agent_*` metrics. Every series carries a `host` label (the host's `/etc/hostname`). No process names, command lines, environment variables, file contents or IP addresses.
+- `POST /ingest/v1/write` (remote_write, snappy): host metrics `watchlog_node_*` (CPU time by mode, CPU count, memory, load, disk I/O bytes per whole disk, network bytes per physical interface, filesystem size/free/avail per local mount; since 1.30.0 also its share of inodes in use and whether it is read-only, disk times, the kernel's stall times, dropped connections and, on a packaged server agent, the share of the connection table in use) and the agent's own `watchlog_agent_*` metrics. Every series carries a `host` label (the host's `/etc/hostname`). No process names, command lines, environment variables, file contents or IP addresses.
 - `POST /ingest/v1/heartbeat` (JSON): `agent_version`, `mode`, `node` (host name), `capabilities` (`ebpf`; when not enabled or partly enabled, `ebpf_reason` and the code `ebpf_cause`; `cgroup`; the Helm release and chart names the chart passes in, and a Docker agent's own container ID, so the UI can show the exact fix, ADR-107), `series` (count).
 - Request header `X-WatchLog-Agent: <host name>` (rate-limit key, ADR-027).
 

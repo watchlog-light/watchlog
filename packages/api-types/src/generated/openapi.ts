@@ -2210,7 +2210,10 @@ export interface paths {
               | 'host.network.bytes'
               | 'host.disk.io'
               | 'host.filesystem.utilization'
+              | 'host.filesystem.inodes'
+              | 'host.filesystem.readonly'
               | 'host.root_filesystem.utilization'
+              | 'host.conntrack.utilization'
               | 'container.cpu.usage'
               | 'container.cpu.throttled'
               | 'container.cpu.throttled_share'
@@ -2267,6 +2270,8 @@ export interface paths {
               | 'node.network.bytes'
               | 'node.disk.io'
               | 'node.filesystem.utilization'
+              | 'node.filesystem.inodes'
+              | 'node.filesystem.readonly'
               | 'node.root_filesystem.utilization'
               | 'node.condition'
               | 'pod.cpu.usage'
@@ -19567,7 +19572,8 @@ export interface paths {
                   | 'heap_exhausted'
                   | 'connect_timeout'
                   | 'refused'
-                  | 'no_space';
+                  | 'no_space'
+                  | 'io_error';
                 facts: {
                   port?: number;
                   path?: string;
@@ -19590,6 +19596,115 @@ export interface paths {
                 endedAt: string | null;
                 exitCode: number | null;
                 readAt: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/clusters/{id}/machine-limits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the nodes or servers have run out of, or wait for (ADR-339)
+     * @description Only what is at or near its limit: inodes, read-only disks, the connection table, connections nobody accepts, open files, slow disks, stalls and wrong clocks. Empty when nothing is, and for agents before 1.30.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Unix seconds; now by default */
+          to?: number;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              limits: {
+                limit:
+                  | 'inodes'
+                  | 'read_only'
+                  | 'conntrack'
+                  | 'not_accepted'
+                  | 'not_accepted_container'
+                  | 'waiting'
+                  | 'open_files'
+                  | 'open_files_group'
+                  | 'disk_wait'
+                  | 'io_stall'
+                  | 'memory_stall'
+                  | 'volume_inodes'
+                  | 'clock';
+                machine: string | null;
+                at: string | null;
+                object: {
+                  kind: 'pod' | 'container' | 'service' | 'process' | 'claim';
+                  name: string;
+                  namespace?: string;
+                } | null;
+                unit: string | null;
+                port: number | null;
+                /** @description A share (0 to 1) of what there is, or of the time; milliseconds a request (disk_wait); connections (waiting, not_accepted); seconds ahead, negative when behind (clock) */
+                value: number;
+                since: string | null;
               }[];
             };
           };

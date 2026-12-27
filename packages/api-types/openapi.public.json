@@ -7256,7 +7256,8 @@
                               { "type": "string", "enum": ["heap_exhausted"] },
                               { "type": "string", "enum": ["connect_timeout"] },
                               { "type": "string", "enum": ["refused"] },
-                              { "type": "string", "enum": ["no_space"] }
+                              { "type": "string", "enum": ["no_space"] },
+                              { "type": "string", "enum": ["io_error"] }
                             ]
                           },
                           "facts": {
@@ -7295,6 +7296,179 @@
                           "readAt": {
                             "anyOf": [
                               { "type": "string", "format": "date-time" },
+                              { "type": "null" }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
+    "/api/v1/clusters/{id}/machine-limits": {
+      "get": {
+        "summary": "What the nodes or servers have run out of, or wait for (ADR-339)",
+        "tags": ["causes"],
+        "description": "Only what is at or near its limit: inodes, read-only disks, the connection table, connections nobody accepts, open files, slow disks, stalls and wrong clocks. Empty when nothing is, and for agents before 1.30.",
+        "parameters": [
+          {
+            "schema": { "type": "integer", "minimum": 0 },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "Unix seconds; now by default"
+          },
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["limits"],
+                  "properties": {
+                    "limits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "limit",
+                          "machine",
+                          "at",
+                          "object",
+                          "unit",
+                          "port",
+                          "value",
+                          "since"
+                        ],
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["inodes"] },
+                              { "type": "string", "enum": ["read_only"] },
+                              { "type": "string", "enum": ["conntrack"] },
+                              { "type": "string", "enum": ["not_accepted"] },
+                              { "type": "string", "enum": ["not_accepted_container"] },
+                              { "type": "string", "enum": ["waiting"] },
+                              { "type": "string", "enum": ["open_files"] },
+                              { "type": "string", "enum": ["open_files_group"] },
+                              { "type": "string", "enum": ["disk_wait"] },
+                              { "type": "string", "enum": ["io_stall"] },
+                              { "type": "string", "enum": ["memory_stall"] },
+                              { "type": "string", "enum": ["volume_inodes"] },
+                              { "type": "string", "enum": ["clock"] }
+                            ]
+                          },
+                          "machine": {
+                            "anyOf": [
+                              { "type": "string", "description": "The node or server" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "at": {
+                            "anyOf": [
+                              { "type": "string", "description": "The mount point or the disk" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "object": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["kind", "name"],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["pod"] },
+                                      { "type": "string", "enum": ["container"] },
+                                      { "type": "string", "enum": ["service"] },
+                                      { "type": "string", "enum": ["process"] },
+                                      { "type": "string", "enum": ["claim"] }
+                                    ]
+                                  },
+                                  "name": { "type": "string" },
+                                  "namespace": { "type": "string" }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "unit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "The service a process group belongs to"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "port": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                          "value": {
+                            "type": "number",
+                            "description": "A share (0 to 1) of what there is, or of the time; milliseconds a request (disk_wait); connections (waiting, not_accepted); seconds ahead, negative when behind (clock)"
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "Null when it began over an hour before"
+                              },
                               { "type": "null" }
                             ]
                           }
@@ -18152,7 +18326,10 @@
                       { "type": "string", "enum": ["host.network.bytes"] },
                       { "type": "string", "enum": ["host.disk.io"] },
                       { "type": "string", "enum": ["host.filesystem.utilization"] },
+                      { "type": "string", "enum": ["host.filesystem.inodes"] },
+                      { "type": "string", "enum": ["host.filesystem.readonly"] },
                       { "type": "string", "enum": ["host.root_filesystem.utilization"] },
+                      { "type": "string", "enum": ["host.conntrack.utilization"] },
                       { "type": "string", "enum": ["container.cpu.usage"] },
                       { "type": "string", "enum": ["container.cpu.throttled"] },
                       { "type": "string", "enum": ["container.cpu.throttled_share"] },
@@ -18209,6 +18386,8 @@
                       { "type": "string", "enum": ["node.network.bytes"] },
                       { "type": "string", "enum": ["node.disk.io"] },
                       { "type": "string", "enum": ["node.filesystem.utilization"] },
+                      { "type": "string", "enum": ["node.filesystem.inodes"] },
+                      { "type": "string", "enum": ["node.filesystem.readonly"] },
                       { "type": "string", "enum": ["node.root_filesystem.utilization"] },
                       { "type": "string", "enum": ["node.condition"] },
                       { "type": "string", "enum": ["pod.cpu.usage"] },
