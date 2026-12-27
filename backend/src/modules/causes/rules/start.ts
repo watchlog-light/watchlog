@@ -107,24 +107,24 @@ function docker(ev: Evidence, rule: string): Match | null {
   return null;
 }
 
-/** systemd's own exit statuses, and what each couldn't use. */
-const UNIT_FORMS: Record<string, { rule: string; code: string; fact: string }> = {
+/** systemd's own exit statuses, and what each couldn't use. Of a user, no name: none leaves a server. */
+const UNIT_FORMS: Record<string, { rule: string; code: string; fact?: string }> = {
   exec: { rule: 'start_command', code: 'start_command_missing', fact: 'command' },
   exec_denied: { rule: 'start_command', code: 'start_command_denied', fact: 'command' },
   exec_arch: { rule: 'start_command', code: 'start_command_arch', fact: 'command' },
   exec_interpreter: { rule: 'start_command', code: 'start_command_interpreter', fact: 'command' },
   directory: { rule: 'start_identity', code: 'start_identity_directory', fact: 'path' },
-  user: { rule: 'start_identity', code: 'start_identity_user', fact: 'user' },
-  group: { rule: 'start_identity', code: 'start_identity_group', fact: 'group' },
+  user: { rule: 'start_identity', code: 'start_identity_user' },
+  group: { rule: 'start_identity', code: 'start_identity_group' },
 };
 
 function unit(ev: Evidence, rule: string): Match | null {
   const u = ev.unit;
   const f = u?.problem ? u.failure : null;
-  if (!u || !f?.what || !f.name) return null;
-  const form = UNIT_FORMS[f.what];
-  if (!form || form.rule !== rule) return null;
-  const facts: Facts = { name: u.name, [form.fact]: f.name };
+  const form = f?.what ? UNIT_FORMS[f.what] : undefined;
+  if (!u || !f || form?.rule !== rule || (form.fact && !f.name)) return null;
+  const missing: Facts = form.fact ? { [form.fact]: f.name } : {};
+  const facts: Facts = { name: u.name, ...missing };
   return {
     code: rule,
     facts,
@@ -134,7 +134,7 @@ function unit(ev: Evidence, rule: string): Match | null {
         object: unitRef(u),
         source: 'metrics',
         code: form.code,
-        facts: { [form.fact]: f.name },
+        facts: missing,
         at: null,
         since: iso(unitFailedAt(u)),
         next: null,

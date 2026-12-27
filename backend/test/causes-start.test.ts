@@ -405,6 +405,31 @@ describe('near misses on Kubernetes', () => {
     });
   });
 
+  it('a new version its liveness check kills: one chain, from the check back to the change', () => {
+    const ev = kube(f.liveness!, 'liveness', (e) => {
+      e.changes = [
+        {
+          kind: 'rollout',
+          target: 'Deployment/lab/liveness',
+          namespace: 'lab',
+          details: { from: '1', to: '2' },
+          ts: ago(9.2),
+        },
+      ];
+      for (const p of e.pods) p.createdAt = ago(9.1);
+    });
+    expect(top(ev)).toMatchObject({ rule: 'liveness_killed', strength: 'likely' });
+    expect(top(ev)!.chain.at(-1)).toBe('rolled_out');
+    expect(ranked(ev).causes.map((c) => c.rule)).not.toContain('bad_change');
+  });
+
+  it('a pod that fails its readiness check for a minute may only be starting', () => {
+    const ev = kube(f.readiness!, 'readiness', (e) => {
+      for (const x of e.events) x.firstSeen = ago(1);
+    });
+    expect(top(ev)).toMatchObject({ rule: 'readiness_failing', strength: 'possible' });
+  });
+
   it('the names come from the refusal, cut and as data', () => {
     const ev = kube(f.denied!, 'denied', (e) => {
       e.events[0]!.message =
@@ -509,8 +534,8 @@ describe('a server’s services: systemd’s own results', () => {
       'start_command',
       'start_command_missing',
     ],
-    ['lab-nouser.service', 'user', 'nosuchuser', 'start_identity', 'start_identity_user'],
-    ['lab-nogroup.service', 'group', 'nosuchgroup', 'start_identity', 'start_identity_group'],
+    ['lab-nouser.service', 'user', null, 'start_identity', 'start_identity_user'],
+    ['lab-nogroup.service', 'group', null, 'start_identity', 'start_identity_group'],
     [
       'lab-nodir.service',
       'directory',
@@ -635,6 +660,29 @@ describe('containers: what Docker said', () => {
     ['x-unhealthy', 'readiness_failing', 'readiness_failing_container', {}],
   ] as const)('%s → %s', (name, rule, said, facts) => {
     expect(top(container(name))).toMatchObject({ rule, strength: 'likely', said, facts });
+  });
+
+  it('a container that failed before it was made again isn’t broken by that change', () => {
+    const made = (failedBefore: boolean) => {
+      const ev = container('x-segv');
+      const c = ev.containers[0]!;
+      const at = Date.parse(ev.window.to) - 600_000;
+      c.createdAt = at / 1000;
+      ev.changes = [
+        {
+          kind: 'recreate',
+          target: `Container/${c.host}/${c.name}`,
+          namespace: '',
+          details: { image: c.image },
+          ts: new Date(at).toISOString(),
+        },
+      ];
+      ev.ownTargets = [`Container/${c.host}/${c.name}`];
+      if (failedBefore) ev.metrics!.restarts[`${c.host}/${c.name}`]!.before = at / 1000 - 40;
+      return ranked(ev).causes.map((x) => x.rule);
+    };
+    expect(made(false)).toContain('bad_change');
+    expect(made(true)).not.toContain('bad_change');
   });
 
   it('near misses: a network that isn’t there and a taken port are no command’s fault', () => {

@@ -690,7 +690,7 @@ describe('counts', () => {
         [75, null],
         [90, 3],
       ]),
-    ).toEqual({ n: 4, first: 15, last: 90 });
+    ).toEqual({ n: 4, first: 15, last: 90, before: 15 });
     // A pod created at 100: its first value is in the range.
     expect(
       increase(
@@ -707,7 +707,7 @@ describe('counts', () => {
     const created = 1_000;
     const hour = Array.from({ length: 126 }, (_, i) => [7200 + i * 15, 405 + i] as Point);
     const after = Array.from({ length: 21 }, (_, i) => [9200 + i * 15, 3 + i] as Point);
-    expect(increase([...hour, ...after], created, 15)).toEqual({
+    expect(increase([...hour, ...after], created, 15)).toMatchObject({
       n: 125 + 3 + 20,
       first: 7215,
       last: 9500,

@@ -229,3 +229,16 @@ export function replay(
     },
   };
 }
+
+/**
+ * docker-rabbit-consumer-change with a consumer that ran well until it was made again: in the
+ * recording it had already been killed for memory a minute before (ADR-337).
+ */
+export const healthyBeforeChange = (reads: Recording['reads']) => {
+  for (const [k, r] of Object.entries(reads))
+    if (k.includes('container.oom_kills'))
+      for (const s of (r.body as { series: { points: [number, number | null][] }[] }).series)
+        s.points = s.points.map(([t, v], i, all) =>
+          all.slice(i).some(([, x]) => x === 0) ? [t, 0] : [t, v],
+        );
+};

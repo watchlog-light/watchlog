@@ -12,14 +12,15 @@ import {
   BEFORE_SLICE_4,
   beforeSlice4,
   evidence,
+  healthyBeforeChange,
   recording,
   replay,
   type RecordingName,
 } from './support/causes.js';
 
-async function answer(name: RecordingName) {
+async function answer(name: RecordingName, patch?: Parameters<typeof replay>[1]) {
   const rec = recording(name);
-  const reader = replay(rec, undefined, beforeSlice4(rec) ? BEFORE_SLICE_4 : undefined);
+  const reader = replay(rec, patch, beforeSlice4(rec) ? BEFORE_SLICE_4 : undefined);
   return explain(reader, rec.cluster, parseSubject(rec.subject), { now: rec.now });
 }
 
@@ -54,8 +55,11 @@ describe('the scene of a likely cause', () => {
   });
 
   it('no other cause has one', async () => {
-    for (const name of ['kube-dependency-down', 'docker-rabbit-consumer-change'] as const)
-      for (const c of (await answer(name)).causes) expect(c.scene).toBeUndefined();
+    for (const a of [
+      await answer('kube-dependency-down'),
+      await answer('docker-rabbit-consumer-change', healthyBeforeChange),
+    ])
+      for (const c of a.causes) expect(c.scene).toBeUndefined();
   });
 
   const lock = (type: string, facts: Record<string, string | number | null>) => {

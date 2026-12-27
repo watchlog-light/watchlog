@@ -394,6 +394,8 @@ export interface EvCount {
   n: number;
   first: number | null;
   last: number | null;
+  /** When it last went up before the counter began again: a container's predecessor. */
+  before?: number;
 }
 
 /**

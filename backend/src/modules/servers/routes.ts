@@ -270,7 +270,8 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
       `{${[...extra, ...(server ? [`host="${escapeLabelValue(server)}"`] : [])].join(',')}}`;
     const q = (k: Parameters<typeof buildQuery>[0]) => buildQuery(k, sc, 60).expr;
     const results = await instant(scope, [
-      `max by (host, unit, state, sub) (last_over_time(watchlog_service_state${sel()}[2m]))`,
+      // When each state was last reported: the newest is the unit's state now.
+      `max by (host, unit, state, sub) (tlast_over_time(watchlog_service_state${sel()}[2m]))`,
       q('unit.cpu.usage'),
       q('unit.memory.working_set'),
       q('unit.memory.limit'),

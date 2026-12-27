@@ -136,6 +136,21 @@ describe('workload assembly', () => {
     expect(by[0]!.problem?.kind).toBe('gone');
   });
 
+  it('a service that just failed is failed, not what it was a minute ago', () => {
+    const unit = { host: HOST, unit: 'mailer.service' };
+    const by = assembleWorkloads(
+      {
+        ...empty,
+        serviceState: [
+          s({ ...unit, state: 'activating', sub: 'start' }, 1_798_000_000),
+          s({ ...unit, state: 'failed', sub: 'failed' }, 1_798_000_015),
+        ],
+      },
+      [],
+    ).get(HOST)!;
+    expect(by.map((w) => [w.state, w.problem?.kind])).toEqual([['failed', 'failed']]);
+  });
+
   it("nests pm2's apps under pm2 outside systemd, under their unit inside it", () => {
     const by = assembleWorkloads(
       {

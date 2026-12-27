@@ -239,14 +239,18 @@ export function assembleWorkloads(
       exe: e.labels.exe || null,
       own: e.labels.own === 'true',
     });
-  const seen = new Set<string>();
+  // One state at a time: after a change both are in the window, and the newest counts.
+  const states = new Map<string, QuerySeries>();
   for (const st of s.serviceState) {
-    const host = st.labels.host;
-    const unit = st.labels.unit;
-    if (!host || !unit || val(st) !== 1) continue;
+    const { host, unit } = st.labels;
+    if (!host || !unit || !(val(st) ?? 0)) continue;
     const k = key(host, unit);
-    if (seen.has(k)) continue; // one state at a time; a change mid-window keeps the first
-    seen.add(k);
+    const known = states.get(k);
+    if (!known || val(st)! > val(known)!) states.set(k, st);
+  }
+  for (const [k, st] of states) {
+    const host = st.labels.host!;
+    const unit = st.labels.unit!;
     const state = st.labels.state ?? '';
     const sub = st.labels.sub ?? '';
     const code = lastExit.get(k) ?? null;
@@ -296,13 +300,14 @@ export function assembleWorkloads(
   const gOom10 = index(s.groupOom10m, 'host', 'group');
   const gChanged = index(s.groupChanged ?? [], 'host', 'group');
   const gRecent = index(s.groupRecent ?? [], 'host', 'group');
+  const seen = new Set<string>();
   for (const g of s.groupInstances) {
     const host = g.labels.host;
     const group = g.labels.group;
     if (!host || !group) continue;
     const k = key(host, group);
-    if (seen.has(`g${k}`)) continue;
-    seen.add(`g${k}`);
+    if (seen.has(k)) continue;
+    seen.add(k);
     const instances = val(g) ?? 0;
     // A transient group (a cron job, a script that ended) leaves the list 10 minutes after
     // its last process; its history stays, and the server's events keep it.

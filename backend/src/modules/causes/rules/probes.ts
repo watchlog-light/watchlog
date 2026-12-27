@@ -15,6 +15,7 @@ import type { RuleCode } from '../catalog.js';
 import type { Facts, Sentence, Step } from '../types.js';
 import {
   again,
+  changeStep,
   containerRef,
   failureSince,
   iso,
@@ -28,6 +29,8 @@ import { isUnit, unitFailedAt, unitRef, unitSince } from './unit.js';
 
 export type Probe = 'liveness' | 'readiness' | 'startup';
 const MAX_SAID = 120;
+/** A pod that starts may fail its readiness check this long before it means anything. */
+const STARTING_MS = 2 * 60_000;
 
 /** What a probe got, from the kubelet's words after "… probe failed: " or a health check's output. */
 export function probeGot(output: string): Sentence {
@@ -87,6 +90,7 @@ function killedFor(ev: Evidence, probe: 'liveness' | 'startup'): Match | null {
     // It mostly ends by itself: the probe isn't what restarts it.
     if (restarts && restarts.n >= 2 * Math.max(1, kill.count) + 2) continue;
     const n = restarts?.n ?? 0;
+    const change = broughtBy(ev, p);
     const name = shortName(ev);
     const killed: Step = {
       object: podRef(p),
@@ -98,7 +102,8 @@ function killedFor(ev: Evidence, probe: 'liveness' | 'startup'): Match | null {
       next: e ? 'because' : null,
     };
     const chain: Step[] = [
-      ...(n
+      // Three steps at most: with a change, the chain ends at it.
+      ...(n && !(e && change)
         ? [
             {
               object: podRef(p),
@@ -112,19 +117,26 @@ function killedFor(ev: Evidence, probe: 'liveness' | 'startup'): Match | null {
           ]
         : []),
       killed,
-      ...(e ? [gotStep(p, probe, e)] : []),
+      ...(e ? [gotStep(p, probe, e, change ? 'after' : null)] : []),
+      ...(e && change ? [changeStep(ev, change)] : []),
     ];
     const code: RuleCode = probe === 'liveness' ? 'liveness_killed' : 'start_timeout';
     return {
       code,
       facts: { name, probe, ...(e ? probeGot(e.message.replace(PREFIX[probe], '')).facts : {}) },
-      since: failureSince(ev, kill.firstSeen, iso(restarts?.first)),
+      since: change?.ts ?? failureSince(ev, kill.firstSeen, iso(restarts?.first)),
       again: again(ev, kill.lastSeen),
       chain,
       // A node short of memory may be what makes it too slow to answer.
       complete: !!e && !nodeShortOfMemory(ev, p.node),
       headline: { code, facts: { name } },
-      covers: ['crash_exit', 'signal_crash', 'readiness_failing'],
+      covers: [
+        'crash_exit',
+        'signal_crash',
+        'readiness_failing',
+        ...(change ? ['bad_change' as const] : []),
+      ],
+      explains: change ? ['self', 'events', 'changes'] : ['self', 'events'],
     };
   }
   return null;
@@ -192,8 +204,13 @@ function notReady(ev: Evidence): Match | null {
       facts: { name, probe: 'readiness' },
       since: change?.ts ?? failureSince(ev, e.firstSeen, p.createdAt),
       again: again(ev, e.lastSeen),
-      chain: [...(waits ? [waits] : []), gotStep(p, 'readiness', e)],
-      complete: true,
+      chain: [
+        ...(waits ? [waits] : []),
+        gotStep(p, 'readiness', e, change ? 'after' : null),
+        ...(change ? [changeStep(ev, change)] : []),
+      ],
+      // Until then it may only need more time to start.
+      complete: Date.parse(ev.window.to) - Date.parse(e.firstSeen) >= STARTING_MS,
       headline: { code: 'readiness_failing', facts: { name } },
       explains: change ? ['self', 'events', 'changes'] : ['self', 'events'],
     };

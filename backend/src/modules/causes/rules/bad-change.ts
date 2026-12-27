@@ -88,6 +88,15 @@ export function containerFailure(ev: Evidence, c: EvContainer): Failure | null {
   return null;
 }
 
+/** A crash loop goes on when it last failed this shortly before; its back-off is a minute at most. */
+const LOOPING_S = 5 * 60;
+
+/** The container this change replaced was failing right up to it: the change didn't bring it. */
+function failedBefore(ev: Evidence, c: EvContainer, f: Failure): boolean {
+  const last = (f.kind === 'oom' ? oomKills(ev, c) : containerRestarts(ev, c))?.before;
+  return last !== undefined && last >= c.createdAt! - LOOPING_S;
+}
+
 /** The failure of the version a change brought, when it fails; null otherwise. */
 export function newVersionFailure(ev: Evidence, m: EvMarker): Failure | null {
   const at = Date.parse(m.ts);
@@ -115,6 +124,7 @@ export function newVersionFailure(ev: Evidence, m: EvMarker): Failure | null {
         : m.target === `Container/${c.host}/${c.name}`;
     if (!mine || !c.createdAt || Math.abs(c.createdAt - at / 1000) > RECREATE_SLACK_S) continue;
     const f = containerFailure(ev, c);
+    if (f && failedBefore(ev, c, f)) return null;
     if (f) return f;
   }
   return null;

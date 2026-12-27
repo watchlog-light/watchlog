@@ -98,9 +98,8 @@ export const HEADLINES = {
   start_identity_root: "{name} can't start: it may not run as root, and its image does.",
   start_identity_named:
     "{name} can't start: it may not run as root, and its image names the user {user} without a number, so nothing proves it isn't root.",
-  start_identity_user: "{name} can't start: it should run as the user {user}, who doesn't exist.",
-  start_identity_group:
-    "{name} can't start: it should run as the group {group}, which doesn't exist.",
+  start_identity_user: "{name} can't start: the user it should run as doesn't exist.",
+  start_identity_group: "{name} can't start: the group it should run as doesn't exist.",
   start_identity_directory:
     "{name} can't start: the folder it should run in, {path}, doesn't exist.",
   signal_crash: '{name} keeps crashing on an error in its code ({signal}).',

@@ -33,6 +33,7 @@ import { edgeHistory, runFrom, type EdgeSeries } from '../src/modules/causes/wal
 import {
   BEFORE_SLICE_4,
   beforeSlice4,
+  healthyBeforeChange,
   evidence,
   recording,
   replay,
@@ -61,7 +62,6 @@ describe('the scenarios: the top cause on each platform, replayed', () => {
     ['docker-pg-leak', 'application_finding', 'app_pg_held'],
     ['kube-rabbit-consumer-oom', 'application_finding', 'app_consumer_oom'],
     ['docker-rabbit-consumer-oom', 'application_finding', 'app_consumer_oom'],
-    ['docker-rabbit-consumer-change', 'application_finding', 'app_consumer_change'],
   ])('%s: %s, likely (%s)', async (name, rule, headline) => {
     const { a, rec, missed } = await answer(name);
     expect(missed).toEqual([]);
@@ -164,12 +164,19 @@ describe('the scenarios: the top cause on each platform, replayed', () => {
   );
 
   it('a consumer re-created shortly before its OOM kills: its new version fails (bad_change)', async () => {
-    const { a } = await answer('docker-rabbit-consumer-change');
+    const { a } = await answer('docker-rabbit-consumer-change', healthyBeforeChange);
+    expect(a.headline.code).toBe('app_consumer_change');
     expect(a.causes[0]!.chain.map((s) => [s.object.kind, s.code])).toEqual([
       ['application', 'queue_no_consumers'],
       ['container', 'new_version_oom'],
       ['change', 'recreated'],
     ]);
+  });
+
+  it('a consumer that was killed for memory before it was made again: not the change', async () => {
+    const { a } = await answer('docker-rabbit-consumer-change');
+    expect(a).toMatchObject({ state: 'likely', headline: { code: 'app_consumer_oom' } });
+    expect(a.causes[0]!.chain.map((s) => s.code)).not.toContain('recreated');
   });
 
   it('a queue whose consumer is unknown or ended without a cause of its own', async () => {

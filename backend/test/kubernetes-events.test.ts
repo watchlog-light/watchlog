@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { changeMarkers } from '../src/modules/ingest/kubernetes-objects.js';
 import { sql } from 'kysely';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -120,6 +121,19 @@ describe('Kubernetes events and change markers', () => {
         })
       ).statusCode,
     ).toBe(400);
+  });
+
+  it('a new Deployment getting its first revision is no rollout', () => {
+    const at = (revision?: string) => ({
+      spec: { replicas: 1, ...(revision === undefined ? {} : { revision }) },
+      status: {},
+      deleted: false,
+    });
+    const kinds = (a?: string, b?: string) =>
+      changeMarkers('Deployment', 'shop', 'web', at(a), at(b), true).map((m) => m.kind);
+    expect(kinds('', '1')).toEqual([]);
+    expect(kinds(undefined, '1')).toEqual([]);
+    expect(kinds('1', '2')).toEqual(['rollout']);
   });
 
   it('derives rollout, image, scale, node and namespace markers from object changes', async () => {

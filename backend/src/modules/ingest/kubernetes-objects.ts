@@ -102,8 +102,9 @@ export function changeMarkers(
   const revision = (s: Summary, st: Summary) =>
     kind === 'Deployment' ? s.revision : kind === 'StatefulSet' ? st.update_revision : s.generation;
   const [r0, r1] = [revision(prev.spec, prev.status), revision(next.spec, next.status)];
-  if (r1 !== undefined && r1 !== '' && r0 !== r1)
-    out.push({ kind: 'rollout', target, namespace, details: { from: r0 ?? null, to: r1 } });
+  // Without a number before, the controller gave a new object its first one: no change (ADR-337).
+  if (r0 && r1 && r0 !== r1)
+    out.push({ kind: 'rollout', target, namespace, details: { from: r0, to: r1 } });
   if (kind !== 'DaemonSet' && prev.spec.replicas !== next.spec.replicas)
     out.push({
       kind: 'scale',

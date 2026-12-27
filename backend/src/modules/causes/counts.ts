@@ -24,6 +24,7 @@ export function increase(points: Point[], bornAt: number | null = null, step = 1
   let n = 0;
   let first: number | null = null;
   let last: number | null = null;
+  let before: number | null = null;
   const rise = (t: number, by: number) => {
     if (by <= 0) return;
     n += by;
@@ -41,9 +42,11 @@ export function increase(points: Point[], bornAt: number | null = null, step = 1
   for (let i = 1; i < pts.length; i++) {
     const [t, v] = pts[i]!;
     const prev = pts[i - 1]![1];
+    // Made again: what the one before it did last.
+    if (v < prev) before = last;
     rise(t, v >= prev ? v - prev : v);
   }
-  return { n: Math.round(n), first, last };
+  return { n: Math.round(n), first, last, ...(before ? { before } : {}) };
 }
 
 /** Adds counts of several series (a workload's pods, a Compose service's containers). */
