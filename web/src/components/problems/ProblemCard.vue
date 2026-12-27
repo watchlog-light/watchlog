@@ -8,20 +8,21 @@ import { api } from '@/api/client';
 import CauseChecks from '@/components/causes/CauseChecks.vue';
 import CodeBlock from '@/components/ui/CodeBlock.vue';
 import { useCopy } from '@/composables/useCopy';
+import { useLastError } from '@/composables/useLastError';
 import { changeTarget } from '@/lib/cause-scene';
 import { problemLink } from '@/lib/overview';
 import type { Mark, ProblemChart as Chart } from '@/lib/problem-chart';
 import {
-  lastErrorLine,
-  logsPath,
   needsScene,
   placeOfProblem,
   problemFix,
   sceneFix,
+  wroteLines,
   type ProblemFix,
 } from '@/lib/problem-fix';
 import type { ProblemRowView } from '@/lib/problem-groups';
 import { rowItems } from '@/lib/problem-groups';
+import { leadRows } from '@/lib/problem-leads';
 import { solvedRow, solvedWhen, type HistoryView, type SolvedCause } from '@/lib/problem-history';
 import {
   causeStateOf,
@@ -33,8 +34,10 @@ import {
   type Speak,
 } from '@/lib/problem-words';
 import { useAuthStore } from '@/stores/auth';
+import LastError from './LastError.vue';
 import ProblemChart from './ProblemChart.vue';
 import ProblemHistory from './ProblemHistory.vue';
+import ProblemLeads from './ProblemLeads.vue';
 import ProblemTile from './ProblemTile.vue';
 import SnoozeMenu from './SnoozeMenu.vue';
 
@@ -102,9 +105,18 @@ const subject = computed(() => {
 });
 
 // ---- read when the card opens ----
-const errorLine = ref<string | null>(null);
+/** The alert whose failed run wrote something; null for any other problem. */
+const wrote = computed(() => (!props.solved && wroteLines(p.value) ? p.value.alertId : null));
+const { line: errorLine, done: errorRead } = useLastError(() => wrote.value ?? null);
 const changes = shallowRef<Mark[]>([]);
 const checksOpen = ref(false);
+/** No cause is proven for this alert: the card says where to look instead (ADR-338). */
+const unproven = computed(() => !props.solved && state.value === 'none' && !!p.value.alertId);
+const leads = computed(() =>
+  unproven.value && answer.value && (!wrote.value || errorRead.value)
+    ? leadRows(s, answer.value, wrote.value ? errorLine.value : undefined, props.now)
+    : [],
+);
 const checksFailed = ref(false);
 const askOpen = ref(false);
 const checksId = useId();
@@ -121,17 +133,6 @@ async function readAnswer(): Promise<void> {
     if (mine === seq) answer.value = a;
   } catch {
     if (mine === seq) checksFailed.value = true;
-  }
-}
-async function readLogs(mine: number) {
-  const path = props.clusterId && !props.solved ? logsPath(p.value, props.clusterId) : null;
-  // The demo reads no logs from its cluster: the card does without the line there.
-  if (!path || auth.demoMode) return;
-  try {
-    const res = await api<{ lines: { text: string }[] }>(path);
-    if (mine === seq) errorLine.value = lastErrorLine(res.lines);
-  } catch {
-    // Logs turned off, not allowed, or the agent didn't answer: no line.
   }
 }
 async function readChanges(mine: number) {
@@ -155,15 +156,14 @@ async function readChanges(mine: number) {
 watch(
   () => row.value.id,
   () => {
-    const mine = ++seq;
+    ++seq;
     answer.value = null;
-    errorLine.value = null;
     changes.value = [];
     checksOpen.value = false;
     checksFailed.value = false;
     askOpen.value = false;
-    void readLogs(mine);
-    if (props.solved ? props.solved.alertId : needsScene(w.value)) void readAnswer();
+    if (props.solved ? props.solved.alertId : needsScene(w.value) || unproven.value)
+      void readAnswer();
   },
   { immediate: true },
 );
@@ -180,14 +180,7 @@ function toggleChecks() {
   }
 }
 
-// ---- the tiles, with the line it died with when there is one ----
-const CRASH =
-  /^(crash|crashEvery|crashOnce|r_k8s_pod_crashloop|r_docker_container_(exited|restart\w*)|r_server_(unit|process)_(failed|crashloop)|own|job\w+|r_job_failed)$/;
-const line = computed(() =>
-  errorLine.value && CRASH.test(w.value.topic)
-    ? t('problems.card.lastError', { line: errorLine.value })
-    : w.value.line,
-);
+const line = computed(() => w.value.line);
 const tiles = computed(() => w.value.tiles);
 
 // ---- marks: the kill and the release the cause names, and the changes recorded meanwhile ----
@@ -323,6 +316,7 @@ const PILL =
       </svg>
       <ProblemTile :tile="tiles.to" />
     </div>
+    <LastError v-if="errorLine && !leads.length" :line="errorLine" class="mt-4.5" />
     <template v-if="!solved && state && state !== 'likely' && checked > 0">
       <p
         :class="['text-14 leading-normal text-text-muted', state === 'none' ? 'mt-4' : 'mt-2.5']"
@@ -330,7 +324,11 @@ const PILL =
       >
         <template v-if="state === 'none'">
           <strong class="font-semibold text-text">{{ $t('problems.card.none') }}</strong>
-          {{ ` ${$t('problems.card.noneChecks', { n: checked }, checked)} ` }}
+          {{
+            leads.length
+              ? ` ${$t('problems.card.nonePlaces', { n: leads.length }, leads.length)} `
+              : ` ${$t('problems.card.noneChecks', { n: checked }, checked)} `
+          }}
         </template>
         <button
           type="button"
@@ -350,6 +348,7 @@ const PILL =
         </p>
       </div>
     </template>
+    <ProblemLeads v-if="leads.length" :rows="leads" class="mt-3" />
 
     <ProblemChart
       v-if="chart"

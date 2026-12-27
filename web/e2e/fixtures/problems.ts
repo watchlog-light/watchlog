@@ -161,6 +161,65 @@ const job = item('job', 60 * 24 * 9, 'job.failed', 'backup-database-to-object-st
   causeState: 'none',
   causeHeadline: { code: 'none_found', facts: { name: 'backup', n: 6, found: 0 } },
 });
+const unit = (name: string) => ({
+  kind: 'host',
+  ref: 'web-01',
+  name,
+  platform: 'server',
+  host: 'web-01',
+});
+/** What its last log line said (ADR-338): another service has its port. */
+const port = item('port', 6, 'server.unit.failed', 'orders.service', {
+  kind: 'service',
+  about: { name: 'orders.service', where: 'web-01', id: null, type: null },
+  labels: { host: 'web-01', unit: 'orders.service' },
+  ...likely('port_in_use_by', { name: 'orders.service', port: 8080, owner: 'nginx.service' }, [
+    [unit('orders.service'), 'exited_code', { exitCode: 1 }],
+    [unit('orders.service'), 'said_port_in_use', { name: 'orders.service', port: 8080 }],
+    [unit('nginx.service'), 'listens_on', { port: 8080 }],
+  ]),
+});
+/** Nothing proven (ADR-338): where to look instead. */
+const indexer = item('indexer', 9, 'server.unit.crashloop', 'search-indexer.service', {
+  kind: 'service',
+  about: { name: 'search-indexer.service', where: 'web-01', id: null, type: null },
+  labels: { host: 'web-01', unit: 'search-indexer.service' },
+  facts: { value: 5 },
+  causeState: 'none',
+  causeHeadline: { code: 'none_found', facts: { name: 'search-indexer', n: 6, found: 0 } },
+});
+const UNPROVEN = {
+  subject: { kind: 'alert', ref: 'indexer', name: 'search-indexer.service', platform: 'server' },
+  object: null,
+  cluster: { ...CLUSTER, kind: 'server' },
+  state: 'none',
+  checkedAt: iso(0),
+  symptomSince: iso(9),
+  resolvedAt: null,
+  window: { from: iso(69), to: iso(0) },
+  headline: { code: 'none_found', facts: { name: 'search-indexer', n: 6, found: 0 } },
+  causes: [],
+  checks: [],
+  flowsOff: null,
+  around: {
+    broke: [
+      {
+        alertId: 'redis',
+        title: 'redis-session-store.service on web-01 keeps restarting',
+        name: 'web-01/redis-session-store.service',
+        rule: 'Service keeps restarting',
+        at: iso(10),
+      },
+    ],
+    change: null,
+    hours: 6,
+  },
+};
+const LAST_ERROR: Record<string, string> = {
+  port: 'listen EADDRINUSE: address already in use :::8080',
+  indexer:
+    'json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0) in /var/lib/search-indexer/segments/2026-12-25/part-000417.json',
+};
 /** A failed unit nobody saw begin: it has a group and words of its own (ADR-336). */
 const unseen = item('unseen', 0, 'systemd.failed', 'warehouse-stock-importer.service', {
   id: 'application:unseen',
@@ -194,6 +253,8 @@ const question = (id: string, destination: string) =>
   });
 const QUESTIONS = [question('ask1', '8.8.8.0/24'), question('ask2', '9.9.9.0/24')];
 export const BUSY = [
+  port,
+  indexer,
   lock,
   { ...lockTwin, row: lock.row },
   worker,
@@ -245,6 +306,16 @@ const strip = (
   crashes,
 });
 const CHARTS: Record<string, unknown> = {
+  'alert:port': strip('running', from, [
+    [from, E - 360, true],
+    [E - 360, E, false],
+  ]),
+  'alert:indexer': strip(
+    'running',
+    from,
+    [[from, E, true]],
+    [E - 540, E - 420, E - 300, E - 180, E - 60],
+  ),
   'alert:lock': line('postgres.blocked.longest', 'seconds', saw(1180), 60),
   'alert:worker': strip('running', from, [[from, E, true]], [E - 2280, E - 480]),
   'alert:pricing': strip('running', from, [
@@ -385,13 +456,15 @@ export async function mockProblems(page: Page, items: unknown[], user: Any = {})
               .map((id) => [id, CHARTS[id] ?? null]),
           ),
         });
+      case '/causes':
+        return json(UNPROVEN);
       case '/cause-history':
         return json(HISTORY);
       case '/applications':
         return json({ applications: [] });
       default:
-        return at.endsWith('/logs')
-          ? json({ lines: [{ ts: iso(1), stream: 'stderr', text: 'ERROR: config not found' }] })
+        return at.endsWith('/last-error')
+          ? json({ line: LAST_ERROR[at.split('/')[2]!] ?? 'config not found', readAt: iso(0) })
           : json({ type: 'about:blank', title: 'Not Found', status: 404 }, 404);
     }
   });

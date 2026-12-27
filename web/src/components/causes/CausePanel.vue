@@ -19,6 +19,10 @@ import { api } from '@/api/client';
 import CodeBlock from '@/components/ui/CodeBlock.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
 import { useCopy } from '@/composables/useCopy';
+import { useLastError } from '@/composables/useLastError';
+import LastError from '@/components/problems/LastError.vue';
+import ProblemLeads from '@/components/problems/ProblemLeads.vue';
+import { leadRows } from '@/lib/problem-leads';
 import { useLoader } from '@/composables/useLoader';
 import { duration } from '@/lib/alerts';
 import { answerChain, stepIcon } from '@/lib/cause-chain';
@@ -110,6 +114,17 @@ function callerLine(c: Caller): string {
     ? t('causes.panel.atZero.edge', { pct: c.pct })
     : t('causes.panel.atZero.edgeAny');
 }
+// A firing alert's last error line, and where to look when no cause is proven (ADR-338).
+const { line: errorLine, done: errorRead } = useLastError(() =>
+  props.alert && !props.alert.resolvedAt && !props.compact && props.subject.startsWith('alert:')
+    ? props.subject.slice('alert:'.length)
+    : null,
+);
+const leads = computed(() =>
+  a.value && state.value === 'none' && !props.compact && errorRead.value
+    ? leadRows({ t: tr, has: te }, a.value, errorLine.value ?? undefined, Date.now())
+    : [],
+);
 const chain = computed(() => (a.value ? answerChain(a.value, time) : { nodes: [], links: [] }));
 /** The alert page's scene, for a likely cause that has one (ADR-328). */
 const scene = computed(() =>
@@ -214,7 +229,8 @@ const logs = computed(() =>
 
 const { state: copyState, copy } = useCopy();
 function copyText() {
-  if (a.value) void copy(causesText(a.value, tr, time));
+  if (a.value)
+    void copy(causesText(a.value, tr, time, { lastError: errorLine.value, leads: leads.value }));
 }
 
 // "Ask your AI": what the alert page's section shows, the MCP call for this answer.
@@ -472,6 +488,14 @@ const BUTTON =
           :severity="severity ?? 'critical'"
           :muted="state === 'was'"
         />
+
+        <div v-if="leads.length" class="flex flex-col gap-2.5" data-testid="cause-leads">
+          <h3 class="text-13 font-semibold text-text-muted">
+            {{ $t('causes.panel.leads', { n: leads.length }, leads.length) }}
+          </h3>
+          <ProblemLeads :rows="leads" />
+        </div>
+        <LastError v-else-if="!compact && errorLine" :line="errorLine" />
 
         <!-- Beside the likely cause, the weaker ones, quietly. -->
         <div v-if="!compact && also.length" class="flex flex-col gap-2.5" data-testid="cause-also">

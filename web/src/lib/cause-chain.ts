@@ -54,6 +54,14 @@ export type ChainIcon =
   | 'crash'
   | 'traffic'
   | 'loss'
+  | 'port'
+  | 'permission'
+  | 'login'
+  | 'table'
+  | 'settings'
+  | 'files'
+  | 'heap'
+  | 'timeout'
   | 'alert'
   | 'cluster'
   | 'checks';
@@ -126,6 +134,19 @@ const ABOUT: [RegExp, ChainIcon][] = [
   [/^dns_failing/, 'dns'],
   [/^(hpa_at_max|traffic_rose)/, 'traffic'],
   [/^packets_/, 'loss'],
+  // 1.29 (ADR-338): what its last log lines said.
+  [/^(said_port_|listens_on)/, 'port'],
+  [/^said_permission_/, 'permission'],
+  [/^said_auth_/, 'login'],
+  [/^said_schema_/, 'table'],
+  [/^said_file_/, 'config'],
+  [/^said_(env|config)_/, 'settings'],
+  [/^said_tls_/, 'certificate'],
+  [/^said_fd_/, 'files'],
+  [/^said_heap_/, 'heap'],
+  [/^said_connect_/, 'timeout'],
+  [/^said_refused/, 'connection'],
+  [/^said_no_space/, 'storage'],
 ];
 
 /** The icon of an object by its kind alone (a subject with no step). */

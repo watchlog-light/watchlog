@@ -15,7 +15,7 @@ import {
   type LineChart,
   type StripChart,
 } from '@/lib/problem-chart';
-import { lastErrorLine, logsPath, problemFix } from '@/lib/problem-fix';
+import { problemFix, wroteLines } from '@/lib/problem-fix';
 import {
   groupOf,
   groupRows,
@@ -554,28 +554,22 @@ describe('what to do', () => {
     expect(step({ rule: rule('server.unit.failed'), labels: {} })).toBeNull();
     expect(step({ class: 'question', rule: rule('egress.raw_ip') })).toBeNull();
   });
-  it('reads the last error line of what crashed, on servers and in clusters', () => {
-    const p = (over: object) => problemItem(over as never);
-    expect(
-      logsPath(
-        p({ rule: rule('server.unit.failed'), labels: { node: 'web-1', unit: 'mail.service' } }),
-        'c1',
-      ),
-    ).toBe('/clusters/c1/servers/web-1/workloads/service%3Amail.service/logs?lines=50');
-    expect(
-      logsPath(
-        p({ rule: rule('k8s.pod.crashloop'), labels: { namespace: 'shop', pod: 'web-1' } }),
-        'c1',
-      ),
-    ).toBe('/clusters/c1/pods/shop/web-1/logs?lines=50&previous=true');
-    expect(
-      logsPath(p({ rule: rule('node.cpu.high'), labels: { node: 'web-1' } }), 'c1'),
-    ).toBeNull();
-    const lines = ['starting', '2026-12-25T11:59:58Z ERROR: config not found', 'bye'].map(
-      (text) => ({ text }),
-    );
-    expect(lastErrorLine(lines)).toBe('config not found');
-    expect(lastErrorLine([{ text: 'all good' }])).toBeNull();
+  it('reads the last error line only of what crashed or failed, on servers and in clusters', () => {
+    const wrote = (key: string, alertId: string | null = 'a1') =>
+      wroteLines(problemItem({ rule: rule(key), alertId } as never));
+    for (const key of [
+      'server.unit.failed',
+      'server.unit.crashloop',
+      'server.process.crashloop',
+      'k8s.pod.crashloop',
+      'docker.container.exited',
+      'docker.container.restarts',
+      'job.failed',
+    ])
+      expect(wrote(key), key).toBe(true);
+    for (const key of ['node.cpu.high', 'k8s.pod.not_ready', 'job.missed'])
+      expect(wrote(key), key).toBe(false);
+    expect(wrote('server.unit.failed', null)).toBe(false);
   });
 });
 

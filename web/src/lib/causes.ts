@@ -375,7 +375,13 @@ export function say(t: Translate, l: Line): string {
  * "Copy as text": the headline and the chain in plain words, for an AI chat or a ticket.
  * The possible causes follow when none is likely.
  */
-export function causesText(a: Causes, t: Translate, format: (iso: string) => string): string {
+export function causesText(
+  a: Causes,
+  t: Translate,
+  format: (iso: string) => string,
+  /** What the page read beside the answer (ADR-338): the last error line, where to look. */
+  beside: { lastError?: string | null; leads?: { head: string; say: string }[] } = {},
+): string {
   const lines = [
     t('causes.text.header', {
       state: t(panelTitleKey(a)),
@@ -409,6 +415,9 @@ export function causesText(a: Causes, t: Translate, format: (iso: string) => str
       }),
     );
   }
+  if (beside.leads?.length)
+    for (const l of beside.leads) lines.push(t('causes.text.lead', { head: l.head, say: l.say }));
+  else if (beside.lastError) lines.push(t('causes.text.lastError', { line: beside.lastError }));
   if (a.recorded?.at) lines.push(t('causes.panel.recordedAt', { time: format(a.recorded.at) }));
   if (a.resolvedAt) lines.push(t('causes.panel.resolved', { time: format(a.resolvedAt) }));
   lines.push(t('causes.text.footer'));

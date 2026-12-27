@@ -22,8 +22,8 @@ for (const theme of ['light', 'dark'] as const)
       await page.setViewportSize({ width: 1440, height: 1010 });
       await mockProblems(page, BUSY);
       await page.goto('/problems');
-      await expect(page.getByTestId('problem-row')).toHaveCount(9);
-      await expect(card(page)).toHaveAttribute('data-row', /pricing|lock|worker/);
+      await expect(page.getByTestId('problem-row')).toHaveCount(11);
+      await expect(card(page)).toHaveAttribute('data-row', /pricing|lock|worker|port/);
       for (const [id, chart] of [
         ['lock', 'line'],
         ['worker', 'strip'],
@@ -39,6 +39,16 @@ for (const theme of ['light', 'dark'] as const)
         expect(new URL(page.url()).searchParams.get('problem')).toBe(`alert:${id}`);
         await shot(page, `${theme}-${id}`);
       }
+      // The last error it wrote, in its box; with no proven cause, the three places to look.
+      await page.locator('[data-row="alert:port"]').click();
+      await expect(card(page).getByTestId('last-error')).toContainText('EADDRINUSE');
+      await expect(card(page)).toContainText('nginx.service has the port that orders.service');
+      await shot(page, `${theme}-port`);
+      await page.locator('[data-row="alert:indexer"]').click();
+      await expect(card(page).getByTestId('problem-lead-row')).toHaveCount(3);
+      await expect(card(page)).toContainText('No proven cause.');
+      await expect(card(page).getByTestId('last-error')).toHaveCount(0);
+      await shot(page, `${theme}-indexer`);
       const unseen = page.locator('[data-row="application:unseen"]');
       await expect(unseen).toContainText('start unknown');
       await expect(page.getByTestId('problems-list')).toContainText('Broken, start unknown');
@@ -63,15 +73,20 @@ for (const theme of ['light', 'dark'] as const)
       const page = await context.newPage();
       await mockProblems(page, BUSY);
       await page.goto('/problems');
-      await expect(page.getByTestId('problem-row')).toHaveCount(9);
+      await expect(page.getByTestId('problem-row')).toHaveCount(11);
       await expect(card(page)).toHaveCount(0);
       await shot(page, `${theme}-phone-list`);
       await page.locator('[data-row="alert:worker"]').click();
       await expect(card(page)).toBeVisible();
       await expect(page.getByTestId('problems-list')).toHaveCount(0);
       await shot(page, `${theme}-phone-card`);
-      await page.goBack();
-      await expect(page.getByTestId('problem-row')).toHaveCount(9);
+      for (const id of ['port', 'indexer']) {
+        await page.goto(`/problems?problem=alert:${id}`);
+        await expect(card(page)).toContainText('The last error it wrote');
+        await shot(page, `${theme}-phone-${id}`);
+      }
+      await page.goto('/problems');
+      await expect(page.getByTestId('problem-row')).toHaveCount(11);
       await context.close();
     });
 
@@ -95,7 +110,7 @@ test('the layout rules at every width', async ({ browser }) => {
     const page = await context.newPage();
     for (const [items, path] of [
       [BUSY, '/problems'],
-      ...['lock', 'cert', 'job', 'legacy', 'ask1'].map(
+      ...['port', 'indexer', 'lock', 'cert', 'job', 'legacy', 'ask1'].map(
         (id) => [BUSY, `/problems?problem=alert:${id}`] as const,
       ),
       [BUSY, '/problems?problem=application:unseen'],

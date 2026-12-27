@@ -397,6 +397,25 @@ const program = (a: At): Step =>
           ? `docker inspect --format '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' ${sh(a.place.container)}`
           : (describePod(a.pod) ?? null),
       ];
+/** The service it is, on a server; null in a container or a pod, whose files are its own. */
+const onHost = (a: At) => (a.place?.runtime === 'host' ? (a.place.unit ?? null) : null);
+/** Who listens: on a server a command shows it; a pod's and a container's ports are their own. */
+const portStep = (a: At): Step => {
+  const port = num(a.f.port);
+  if (a.place?.runtime === 'kubernetes') return ['portPod', null];
+  if (a.place?.runtime === 'docker') return ['portContainer', null];
+  return port ? ['port', `sudo ss -ltnp 'sport = :${port}'`] : a.logs();
+};
+const writable = (a: At): Step => (unitFile(a) ? ['writable', unitFile(a)] : ['writableAny', null]);
+const settings = (a: At): Step => {
+  const lines = a.logs();
+  return ['settings', lines?.[1] ?? null];
+};
+const HEAP_FIX: Record<string, string> = {
+  'Node.js': 'heapNode',
+  Java: 'heapJava',
+  PHP: 'heapPhp',
+};
 const REFUSED = 'get events --field-selector reason=FailedCreate';
 
 /** 1.28's causes (ADR-337). Each command only reads, and was run in the failure lab. */
@@ -477,6 +496,62 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
     'ruleDown',
     'kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations',
   ],
+  // 1.29 (ADR-338): what its last log lines said.
+  portTaken: portStep,
+  port: portStep,
+  portAny: portStep,
+  denied: (a) => {
+    const path = str(a.f.path);
+    return onHost(a) && path ? ['allow', `ls -ld ${sh(path)}`] : ['allowAny', null];
+  },
+  deniedAny: () => ['allowAny', null],
+  readOnly: writable,
+  readOnlyAny: writable,
+  deniedPort: () => ['openPort', null],
+  login: () => ['login', null],
+  noTable: () => ['migrate', null],
+  noColumn: () => ['migrate', null],
+  noDatabase: () => ['migrate', null],
+  noSchema: () => ['migrate', null],
+  noFile: (a) => ['file', onHost(a) ? `ls -l ${sh(str(a.f.path)!)}` : null],
+  noFileAny: () => ['fileAny', null],
+  noModule: () => ['module', null],
+  noVariable: (a) => {
+    const unit = onHost(a);
+    return unit
+      ? ['variableUnit', `systemctl show -p FragmentPath,DropInPaths,EnvironmentFiles ${sh(unit)}`]
+      : ['variable', null];
+  },
+  noVariableAny: (a) => a.logs(),
+  badConfig: (a) =>
+    onHost(a) && /^\/etc\/nginx\//.test(str(a.f.path) ?? '')
+      ? ['nginxSettings', 'sudo nginx -t']
+      : settings(a),
+  badConfigLine: settings,
+  badConfigAny: settings,
+  tlsExpired: (a) => {
+    const [, host, port] = /^([\w.-]+):(\d+)$/.exec(str(a.f.host) ?? '') ?? [];
+    return [
+      'certRenew',
+      host && port
+        ? `echo | openssl s_client -connect ${host}:${port} -servername ${host} | openssl x509 -noout -subject -dates`
+        : null,
+    ];
+  },
+  tlsExpiredAny: (a) => a.logs(),
+  tlsAuthority: () => ['certTrust', null],
+  tlsAuthorityAny: () => ['certTrust', null],
+  tlsName: () => ['certName', null],
+  tlsNameAny: () => ['certName', null],
+  files: (a) => {
+    const unit = onHost(a);
+    return unit ? ['files', `systemctl show -p LimitNOFILE ${sh(unit)}`] : ['filesAny', null];
+  },
+  heap: (a) => [HEAP_FIX[str(a.f.runtime) ?? ''] ?? 'memoryUnset', null],
+  heapLimit: () => ['heapPhp', null],
+  noAnswer: () => ['noAnswer', null],
+  noAnswerAny: (a) => a.logs(),
+  hostFull: () => ['disk', DISK('/')],
   dnsServer: (a) =>
     a.place?.runtime === 'kubernetes'
       ? ['dnsKube', 'kubectl -n kube-system get pods -l k8s-app=kube-dns']
@@ -632,43 +707,9 @@ export function problemFix(s: Speak, p: ProblemsItem, w: ProblemWords): ProblemF
   return { id, title: text('title'), why: text('why'), command: command ?? null };
 }
 
-/** Whether to read the last lines it wrote (on demand, never stored): it crashed or failed. */
-export function logsPath(p: ProblemsItem, clusterId: string): string | null {
-  const key = p.rule?.key ?? '';
-  if (!/(crashloop|unit\.failed|container\.(exited|restart))/.test(key) && key !== 'job.failed')
-    return null;
-  const at = `/clusters/${encodeURIComponent(clusterId)}`;
-  const place = placeOfProblem(p);
-  const e = encodeURIComponent;
-  if (place?.runtime === 'kubernetes') {
-    const pod = podOf(p, null);
-    if (!pod) return null;
-    const c = place.container ? `&container=${e(place.container)}` : '';
-    return `${at}/pods/${e(pod.namespace)}/${e(pod.pod)}/logs?lines=50${key === 'k8s.pod.crashloop' ? '&previous=true' : ''}${c}`;
-  }
-  if (place?.runtime === 'docker' && place.container)
-    return `${at}/servers/${e(place.host)}/workloads/${e(`container:${place.container}`)}/logs?lines=50`;
-  if (place?.runtime === 'host' && place.unit)
-    return `${at}/servers/${e(place.host)}/workloads/${e(`service:${place.unit}`)}/logs?lines=50`;
-  const unit = str(p.facts.unit);
-  if (key === 'job.failed' && p.labels.node && unit && /\.service$/.test(unit))
-    return `${at}/servers/${e(p.labels.node)}/workloads/${e(`service:${unit}`)}/logs?lines=50`;
-  return null;
-}
-
-// eslint-disable-next-line no-control-regex -- a log line's colours
-const COLOURS = /\u001b\[[0-9;]*m/g;
-const ERROR =
-  /\b(error|err|fatal|panic|critical|exception|failed|failure|cannot|can't|not found|denied|refused|no such)\b/i;
-/** The last line that says what went wrong, short enough for the card. */
-export function lastErrorLine(lines: { text: string }[]): string | null {
-  const text = lines.map((l) => l.text.trim()).filter(Boolean);
-  // Without a line that reads like an error, nothing: the last line alone would only mislead.
-  const hit = text.reverse().find((l) => ERROR.test(l));
-  if (!hit) return null;
-  const clean = hit
-    .replace(COLOURS, '')
-    .replace(/^\[?\d{4}[-/]\d\d[-/]\d\d[T ][\d:.,]+(Z|[+-]\d\d:?\d\d)?\]?\s*/, '')
-    .replace(/^(\[?(error|err|fatal|panic|critical)\]?:?\s+)/i, '');
-  return clean.length > 160 ? `${clean.slice(0, 157)}…` : clean;
-}
+/** Whether it wrote something before it failed: its last error line is read when it is shown. */
+export const wroteLines = (p: Pick<ProblemsItem, 'rule' | 'alertId'>): boolean =>
+  !!p.alertId && FAILED_RULE.test(p.rule?.key ?? '');
+/** As the route that reads it (GET /alerts/:id/last-error) has it. */
+export const FAILED_RULE =
+  /crashloop$|^server\.unit\.failed$|^docker\.container\.(exited|restart)|^job\.failed$/;

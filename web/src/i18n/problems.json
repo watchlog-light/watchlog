@@ -1856,6 +1856,397 @@
         "line": "It used memory that wasn't its own, and the system stopped it ({signal})."
       }
     },
+    "portTaken": {
+      "title": "{owner} has the port that {name} needs",
+      "line": "Both want port {port} on the same server, and {owner} has it.",
+      "from": "has port {port}",
+      "to": "can't start",
+      "fromName": "{owner}",
+      "past": {
+        "title": "{owner} had the port that {name} needed",
+        "line": "Both wanted port {port} on the same server, and {owner} had it."
+      }
+    },
+    "port": {
+      "title": "{name} can't start: port {port} is in use",
+      "short": "Port {port} for {name} is in use",
+      "line": "Something else already listens on port {port}. It says so in its last log line.",
+      "from": "already in use",
+      "to": "can't start",
+      "fromName": "Port {port}",
+      "past": {
+        "title": "{name} couldn't start: port {port} was in use",
+        "short": "Port {port} for {name} was in use",
+        "line": "Something else already listened on port {port}. It said so in its last log line."
+      }
+    },
+    "portAny": {
+      "title": "{name} can't start: its port is in use",
+      "line": "Something else already listens on the port it wants. It says so in its last log line.",
+      "from": "already in use",
+      "to": "can't start",
+      "fromName": "Its port",
+      "past": {
+        "title": "{name} couldn't start: its port was in use",
+        "line": "Something else already listened on the port it wanted. It said so in its last log line."
+      }
+    },
+    "denied": {
+      "title": "{name} isn't allowed to use {path}",
+      "short": "{name} may not use a path it needs",
+      "line": "It says so in its last log line.",
+      "from": "not allowed",
+      "to": "fails",
+      "fromName": "{path}",
+      "past": {
+        "title": "{name} wasn't allowed to use {path}",
+        "short": "{name} might not use a path it needed",
+        "line": "It said so in its last log line."
+      }
+    },
+    "readOnly": {
+      "title": "{name} can't write to {path}",
+      "short": "{name} writes to a read-only place",
+      "line": "That place is read-only. It says so in its last log line.",
+      "from": "read-only",
+      "to": "fails",
+      "fromName": "{path}",
+      "past": {
+        "title": "{name} couldn't write to {path}",
+        "short": "{name} wrote to a read-only place",
+        "line": "That place was read-only. It said so in its last log line."
+      }
+    },
+    "readOnlyAny": {
+      "title": "{name} writes to a place that is read-only",
+      "line": "It says so in its last log line.",
+      "from": "read-only",
+      "to": "fails",
+      "fromName": "The place it writes to",
+      "past": {
+        "title": "{name} wrote to a place that was read-only",
+        "line": "It said so in its last log line."
+      }
+    },
+    "deniedPort": {
+      "title": "{name} isn't allowed to open port {port}",
+      "short": "{name} may not open port {port}",
+      "line": "It says so in its last log line.",
+      "from": "not allowed",
+      "to": "can't start",
+      "fromName": "Port {port}",
+      "past": {
+        "title": "{name} wasn't allowed to open port {port}",
+        "short": "{name} might not open port {port}",
+        "line": "It said so in its last log line."
+      }
+    },
+    "deniedAny": {
+      "title": "{name} isn't allowed to do something it needs",
+      "short": "{name} lacks a permission",
+      "line": "Its last log line says that permission was denied.",
+      "from": "denied",
+      "to": "fails",
+      "fromName": "A permission",
+      "past": {
+        "title": "{name} wasn't allowed to do something it needed",
+        "short": "{name} lacked a permission",
+        "line": "Its last log line said that permission was denied."
+      }
+    },
+    "login": {
+      "title": "{app} refuses the login of {name}",
+      "line": "{app} answers, but doesn't accept the user or password.",
+      "from": "refuses the login",
+      "to": "fails",
+      "fromName": "{app}",
+      "past": {
+        "title": "{app} refused the login of {name}",
+        "line": "{app} answered, but didn't accept the user or password."
+      }
+    },
+    "noTable": {
+      "title": "The table {table} that {name} needs doesn't exist",
+      "short": "{name} misses a database table",
+      "line": "It says so in its last log line.",
+      "from": "doesn't exist",
+      "to": "fails",
+      "fromName": "{table}",
+      "past": {
+        "title": "The table {table} that {name} needed didn't exist",
+        "short": "{name} missed a database table",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noColumn": {
+      "title": "The column {column} that {name} needs doesn't exist",
+      "short": "{name} misses a database column",
+      "line": "It says so in its last log line.",
+      "from": "doesn't exist",
+      "to": "fails",
+      "fromName": "{column}",
+      "past": {
+        "title": "The column {column} that {name} needed didn't exist",
+        "short": "{name} missed a database column",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noDatabase": {
+      "title": "The database {database} that {name} needs doesn't exist",
+      "short": "{name} misses its database",
+      "line": "It says so in its last log line.",
+      "from": "doesn't exist",
+      "to": "fails",
+      "fromName": "{database}",
+      "past": {
+        "title": "The database {database} that {name} needed didn't exist",
+        "short": "{name} missed its database",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noSchema": {
+      "title": "{name} misses something in its database",
+      "line": "It says so in its last log line.",
+      "from": "not there",
+      "to": "fails",
+      "fromName": "Its database",
+      "past": {
+        "title": "{name} missed something in its database",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noFile": {
+      "title": "{name} can't find {path}",
+      "short": "{name} can't find a file it needs",
+      "line": "It says so in its last log line.",
+      "from": "not there",
+      "to": "fails",
+      "fromName": "{path}",
+      "past": {
+        "title": "{name} couldn't find {path}",
+        "short": "{name} couldn't find a file it needed",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noModule": {
+      "title": "{name} can't find the module {module}",
+      "short": "{name} can't find a module it needs",
+      "line": "It says so in its last log line.",
+      "from": "not there",
+      "to": "fails",
+      "fromName": "{module}",
+      "past": {
+        "title": "{name} couldn't find the module {module}",
+        "short": "{name} couldn't find a module it needed",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noFileAny": {
+      "title": "{name} can't find a file it needs",
+      "line": "It says so in its last log line.",
+      "from": "not there",
+      "to": "fails",
+      "fromName": "A file",
+      "past": {
+        "title": "{name} couldn't find a file it needed",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noVariable": {
+      "title": "{variable} isn't set for {name}",
+      "short": "{name} misses a variable it needs",
+      "line": "It says so in its last log line.",
+      "from": "isn't set",
+      "to": "fails",
+      "fromName": "{variable}",
+      "past": {
+        "title": "{variable} wasn't set for {name}",
+        "short": "{name} missed a variable it needed",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noVariableAny": {
+      "title": "A variable that {name} needs isn't set",
+      "line": "It says so in its last log line.",
+      "from": "isn't set",
+      "to": "fails",
+      "fromName": "A variable",
+      "past": {
+        "title": "A variable that {name} needed wasn't set",
+        "line": "It said so in its last log line."
+      }
+    },
+    "badConfig": {
+      "title": "{name} can't read line {line} of its settings",
+      "line": "The file is {path}. It says so in its last log line.",
+      "from": "line {line}",
+      "to": "fails",
+      "fromName": "Its settings",
+      "past": {
+        "title": "{name} couldn't read line {line} of its settings",
+        "line": "The file was {path}. It said so in its last log line."
+      }
+    },
+    "badConfigLine": {
+      "title": "{name} can't read line {line} of its settings",
+      "line": "It says so in its last log line.",
+      "from": "line {line}",
+      "to": "fails",
+      "fromName": "Its settings",
+      "past": {
+        "title": "{name} couldn't read line {line} of its settings",
+        "line": "It said so in its last log line."
+      }
+    },
+    "badConfigAny": {
+      "title": "{name} can't use its settings",
+      "line": "It says so in its last log line.",
+      "from": "not right",
+      "to": "fails",
+      "fromName": "Its settings",
+      "past": {
+        "title": "{name} couldn't use its settings",
+        "line": "It said so in its last log line."
+      }
+    },
+    "tlsExpired": {
+      "title": "The certificate that {name} gets from {host} has expired",
+      "short": "{name} refuses a certificate",
+      "line": "{name} calls {host}, and ends when it can't trust the answer.",
+      "from": "expired",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "The certificate that {name} got from {host} had expired",
+        "short": "{name} refused a certificate",
+        "line": "{name} called {host}, and ended when it couldn't trust the answer."
+      }
+    },
+    "tlsExpiredAny": {
+      "title": "{name} gets a certificate that has expired",
+      "line": "It says so in its last log line.",
+      "from": "expired",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} got a certificate that had expired",
+        "line": "It said so in its last log line."
+      }
+    },
+    "tlsAuthority": {
+      "title": "{name} doesn't trust the certificate of {host}",
+      "short": "{name} refuses a certificate",
+      "line": "{name} calls {host}, and ends when it can't trust the answer.",
+      "from": "not trusted",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} didn't trust the certificate of {host}",
+        "short": "{name} refused a certificate",
+        "line": "{name} called {host}, and ended when it couldn't trust the answer."
+      }
+    },
+    "tlsAuthorityAny": {
+      "title": "{name} gets a certificate it doesn't trust",
+      "line": "It says so in its last log line.",
+      "from": "not trusted",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} got a certificate it didn't trust",
+        "line": "It said so in its last log line."
+      }
+    },
+    "tlsName": {
+      "title": "The certificate of {host} is for another name",
+      "short": "{name} refuses a certificate",
+      "line": "{name} calls {host}, and ends when it can't trust the answer.",
+      "from": "for another name",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "The certificate of {host} was for another name",
+        "short": "{name} refused a certificate",
+        "line": "{name} called {host}, and ended when it couldn't trust the answer."
+      }
+    },
+    "tlsNameAny": {
+      "title": "{name} gets a certificate for another name",
+      "line": "It says so in its last log line.",
+      "from": "for another name",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} got a certificate for another name",
+        "line": "It said so in its last log line."
+      }
+    },
+    "files": {
+      "title": "{name} has too many files open",
+      "line": "Connections count as files too. It says so in its last log line.",
+      "from": "too many",
+      "to": "fails",
+      "fromName": "Its open files",
+      "past": {
+        "title": "{name} had too many files open",
+        "line": "Connections count as files too. It said so in its last log line."
+      }
+    },
+    "heap": {
+      "title": "{name} fills its {runtime} heap",
+      "line": "{runtime} has its own memory limit, apart from the server's or the container's.",
+      "from": "full",
+      "to": "fails",
+      "fromName": "Its {runtime} heap",
+      "past": {
+        "title": "{name} filled its {runtime} heap",
+        "line": "{runtime} has its own memory limit, apart from the server's or the container's."
+      }
+    },
+    "heapLimit": {
+      "title": "{name} fills the {limit} its runtime allows it",
+      "line": "The runtime has its own memory limit, apart from the server's or the container's.",
+      "from": "full at {limit}",
+      "to": "fails",
+      "fromName": "Its runtime's memory",
+      "past": {
+        "title": "{name} filled the {limit} its runtime allowed it",
+        "line": "The runtime has its own memory limit, apart from the server's or the container's."
+      }
+    },
+    "noAnswer": {
+      "title": "{name} can't reach {target}",
+      "line": "Its connections to {target} get no answer in time.",
+      "from": "doesn't answer",
+      "to": "fails",
+      "fromName": "{target}",
+      "past": {
+        "title": "{name} couldn't reach {target}",
+        "line": "Its connections to {target} got no answer in time."
+      }
+    },
+    "noAnswerAny": {
+      "title": "{name} can't reach a service it calls",
+      "line": "It says so in its last log line.",
+      "from": "doesn't answer",
+      "to": "fails",
+      "fromName": "A service it calls",
+      "past": {
+        "title": "{name} couldn't reach a service it called",
+        "line": "It said so in its last log line."
+      }
+    },
+    "hostFull": {
+      "title": "{name} fails because {host} has no space left",
+      "line": "Its disk is {pct}% full, and the last log line says so too.",
+      "from": "{pct}% full",
+      "to": "fails",
+      "fromName": "The disk of {host}",
+      "past": {
+        "title": "{name} failed because {host} had no space left",
+        "line": "Its disk was {pct}% full, and the last log line said so too."
+      }
+    },
     "healthKilled": {
       "title": "{name} is restarted because its health check fails",
       "short": "{name}'s health check fails",
@@ -2338,6 +2729,110 @@
       "title": "Give it more storage, or let it write less",
       "why": "Raise its ephemeral storage limit, or send what it writes to a volume."
     },
+    "port": {
+      "title": "See what listens on port {port}",
+      "why": "Stop that program, or give {name} another port."
+    },
+    "portPod": {
+      "title": "Look for two programs on one port",
+      "why": "Something in the same pod already listens on it: often a second container, or the program started twice."
+    },
+    "portContainer": {
+      "title": "Look for two programs on one port",
+      "why": "Something in the same container already listens on it, often the program started twice."
+    },
+    "allow": {
+      "title": "Let it use {path}",
+      "why": "This shows who may use it. The service runs as the user in its file's “User=” line."
+    },
+    "allowAny": {
+      "title": "Let it use what it needs",
+      "why": "Look at the user it runs as, and at who may use the file or folder."
+    },
+    "writable": {
+      "title": "Let it write there",
+      "why": "The place is mounted read-only, or the service's own file keeps it so (“ProtectSystem”, “ReadOnlyPaths”)."
+    },
+    "writableAny": {
+      "title": "Let it write there",
+      "why": "Give it a volume it may write to for that folder."
+    },
+    "openPort": {
+      "title": "Give it a port above 1023",
+      "why": "Ports below 1024 need extra rights."
+    },
+    "login": {
+      "title": "Check the user and password it logs in with",
+      "why": "Often one side was changed and the other wasn't. WatchLog never reads a password."
+    },
+    "migrate": {
+      "title": "Run its database migrations",
+      "why": "Or check that it uses the right database."
+    },
+    "file": {
+      "title": "Put {path} back, or correct the path",
+      "why": "This shows whether it is there."
+    },
+    "fileAny": {
+      "title": "Put the file back, or correct its path",
+      "why": "Look at what its last change took away."
+    },
+    "module": {
+      "title": "Install the module {module}",
+      "why": "It isn't in what {name} runs with. Often its build left it out."
+    },
+    "variable": {
+      "title": "Set {variable} for {name}",
+      "why": "WatchLog knows the name from the log. It never reads a value."
+    },
+    "variableUnit": {
+      "title": "Set {variable} for {name}",
+      "why": "This shows where the service reads its variables from. WatchLog never reads a value."
+    },
+    "nginxSettings": {
+      "title": "Correct line {line} of {path}",
+      "why": "This tests nginx's settings without loading them."
+    },
+    "settings": {
+      "title": "Correct its settings",
+      "why": "These lines say what it couldn't read."
+    },
+    "certRenew": {
+      "title": "Renew the certificate of {host}",
+      "why": "This shows until when it is valid."
+    },
+    "certTrust": {
+      "title": "Let {name} trust who signed it",
+      "why": "Add the authority to what {name} trusts. Don't turn the check off."
+    },
+    "certName": {
+      "title": "Call it by a name its certificate has",
+      "why": "Or get a certificate for the name {name} uses."
+    },
+    "files": {
+      "title": "Find what it leaves open, or raise its limit",
+      "why": "This shows the service's limit of open files."
+    },
+    "filesAny": {
+      "title": "Find what it leaves open, or raise its limit",
+      "why": "Files and connections it never closes add up until the limit is reached."
+    },
+    "heapNode": {
+      "title": "Give Node.js a bigger heap",
+      "why": "Set “--max-old-space-size”, below the memory limit it runs with."
+    },
+    "heapJava": {
+      "title": "Give Java a bigger heap",
+      "why": "Raise “-Xmx”, below the memory limit it runs with."
+    },
+    "heapPhp": {
+      "title": "Raise PHP's memory limit",
+      "why": "It is “memory_limit” in PHP's settings."
+    },
+    "noAnswer": {
+      "title": "See why {target} doesn't answer",
+      "why": "A firewall or a network policy that drops packets looks like this too."
+    },
     "startCommand": {
       "title": "Correct its start command",
       "why": "Compare the command in its settings with what is really in the image."
@@ -2537,6 +3032,50 @@
         "name": "Its traffic",
         "words": "more than usual"
       },
+      "port_in_use": {
+        "name": "Its port",
+        "words": "already in use"
+      },
+      "permission_denied": {
+        "name": "A permission",
+        "words": "denied"
+      },
+      "auth_failed": {
+        "name": "Its login",
+        "words": "refused"
+      },
+      "schema_missing": {
+        "name": "Its database",
+        "words": "misses something"
+      },
+      "file_missing": {
+        "name": "A file",
+        "words": "not there"
+      },
+      "env_missing": {
+        "name": "A variable",
+        "words": "isn't set"
+      },
+      "config_invalid": {
+        "name": "Its settings",
+        "words": "can't be read"
+      },
+      "tls_error": {
+        "name": "A certificate",
+        "words": "not accepted"
+      },
+      "fd_exhausted": {
+        "name": "Its open files",
+        "words": "too many"
+      },
+      "heap_exhausted": {
+        "name": "Its runtime's memory",
+        "words": "full"
+      },
+      "connect_timeout": {
+        "name": "A service it calls",
+        "words": "doesn't answer"
+      },
       "packet_loss": {
         "name": "Its connections",
         "words": "lose packets"
@@ -2579,6 +3118,17 @@
       "dns_failing": "its lookups fail",
       "hpa_at_max": "runs its maximum of pods",
       "traffic_surge": "gets more traffic than usual",
+      "port_in_use": "its port is taken",
+      "permission_denied": "lacks a permission",
+      "auth_failed": "its login is refused",
+      "schema_missing": "its database misses something",
+      "file_missing": "misses a file",
+      "env_missing": "misses a variable",
+      "config_invalid": "can't read its settings",
+      "tls_error": "refuses a certificate",
+      "fd_exhausted": "has too many files open",
+      "heap_exhausted": "fills its runtime's memory",
+      "connect_timeout": "gets no answer",
       "packet_loss": "loses packets",
       "other": "worth a look"
     },
@@ -2669,13 +3219,12 @@
     "mergedThings": "{n} problems, one cause",
     "back": "All problems",
     "lead": "A lead to check, not confirmed.",
-    "none": "No clear cause.",
+    "none": "No proven cause.",
     "noneChecks": "1 check, and it doesn’t explain it. | {n} checks, none explains it.",
     "checks": "See what was checked",
     "hideChecks": "Hide what was checked",
     "therefore": "leads to",
     "changed": "changed",
-    "lastError": "Its last error: {line}",
     "fixTitle": "What to do",
     "copy": "Copy the command",
     "copied": "Copied",
@@ -2702,7 +3251,22 @@
       "device": "Open {name}",
       "cluster": "Open {name}"
     },
-    "command": "The command"
+    "command": "The command",
+    "nonePlaces": "This is the best place to look. | These are the {n} best places to look.",
+    "lastErrorTitle": "The last error it wrote",
+    "lastErrorNote": "Read from its log just now, not stored",
+    "leads": {
+      "error": "The last error it wrote",
+      "broke": "What broke at the same time",
+      "change": "The last change before it",
+      "noError": "No line in its log reads like an error",
+      "noBroke": "Nothing else in the same minutes",
+      "noChange": "None seen in the last {n} [[hour/hours]]",
+      "at": "at {time}",
+      "same": "at {time}, in the same minute",
+      "before": "at {time}, {d} before",
+      "after": "at {time}, {d} after"
+    }
   },
   "chart": {
     "names": {

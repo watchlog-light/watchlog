@@ -574,6 +574,20 @@ describe('Copy as text', () => {
     expect(button.text()).toBe('Copied');
   });
 
+  it('carries the last error line, or the places to look when no cause is proven', () => {
+    const t = createAppI18n().global.t as unknown as Parameters<typeof causesText>[1];
+    const line = 'config not found';
+    expect(causesText(answer(kubeDep), t, (x) => x, { lastError: line })).toContain(
+      'The last error it wrote: config not found',
+    );
+    const leads = [
+      { head: 'The last error it wrote', say: line },
+      { head: 'The last change before it', say: 'None seen in the last 6 hours' },
+    ];
+    const text = causesText(none(answer(dockerDep)), t, (x) => x, { lastError: line, leads });
+    expect(text.split('config not found')).toHaveLength(2);
+    expect(text).toContain('The last change before it: None seen in the last 6 hours');
+  });
   it('possible causes are listed when none is likely', () => {
     const t = (k: string, v?: Record<string, unknown>) => `${k}${v ? JSON.stringify(v) : ''}`;
     const text = causesText(possible(answer(dockerDep)), t, (x) => x);

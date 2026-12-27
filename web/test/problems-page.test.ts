@@ -406,7 +406,7 @@ describe('the card', () => {
     });
     const c = card(w);
     expect(text(c.get('[data-testid="problem-none"]'))).toBe(
-      'No clear cause. 6 checks, none explains it. See what was checked',
+      'No proven cause. 6 checks, none explains it. See what was checked',
     );
     expect(c.find('[data-testid="problem-tiles"]').exists()).toBe(false);
     await c.get('[data-testid="problem-checks-toggle"]').trigger('click');
@@ -418,20 +418,93 @@ describe('the card', () => {
     w.unmount();
   });
 
-  it('a crash: its last error line, read when the card opens', async () => {
-    const { w, calls } = await page(FLEET, [none], {
-      handle: ({ url }) =>
-        url.pathname.includes('/logs')
-          ? {
-              status: 200,
-              body: { lines: [{ text: 'starting' }, { text: 'ERROR: config not found' }] },
-            }
-          : undefined,
-    });
-    expect(calls.filter((x) => x.path.endsWith('/logs')).map((x) => x.path)).toEqual([
-      `/clusters/${FLEET.id}/servers/web-01/workloads/service%3Amail.service/logs`,
+  const lastError = (line: string | null) => (url: URL) =>
+    url.pathname.endsWith('/last-error')
+      ? { status: 200, body: { line, readAt: NOW_ISO } }
+      : undefined;
+  const NOW_ISO = new Date().toISOString();
+
+  it('a crash with a cause: its last error in a box, read when the card opens', async () => {
+    const line = lastError('listen EADDRINUSE: address already in use :::8080');
+    const { w, calls } = await page(
+      FLEET,
+      [
+        {
+          ...none,
+          causeState: 'likely',
+          causeHeadline: {
+            code: 'port_in_use_by',
+            facts: { name: 'mail.service', port: 8080, owner: 'nginx.service' },
+          },
+        } as typeof none,
+      ],
+      { handle: ({ url }) => line(url) },
+    );
+    expect(calls.filter((x) => x.path.endsWith('/last-error')).map((x) => x.path)).toEqual([
+      `/alerts/${none.alertId}/last-error`,
     ]);
-    expect(card(w).get('[data-testid="problem-line"]').text()).toContain('config not found');
+    const c = card(w);
+    expect(c.get('[data-testid="problem-title"]').text()).toBe(
+      'nginx.service has the port that mail.service needs',
+    );
+    expect(text(c.get('[data-testid="last-error"]'))).toBe(
+      'The last error it wroteRead from its log just now, not storedlisten EADDRINUSE: address already in use :::8080',
+    );
+    expect(c.find('[data-testid="problem-leads"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('no readable error line, or logs refused: no box', async () => {
+    for (const answer of [
+      { status: 200, body: { line: null, readAt: NOW_ISO } },
+      { status: 403, body: { status: 403, code: 'logs_off' } },
+    ]) {
+      const { w } = await page(FLEET, [none], {
+        handle: ({ url }) => (url.pathname.endsWith('/last-error') ? answer : undefined),
+      });
+      expect(card(w).find('[data-testid="last-error"]').exists()).toBe(false);
+      w.unmount();
+    }
+  });
+
+  it('no proven cause: the three best places to look, none of them called a cause', async () => {
+    const began = new Date(Date.now() - 9 * 60_000).toISOString();
+    const answer = {
+      ...(kubeDep as unknown as Causes),
+      state: 'none',
+      symptomSince: began,
+      around: {
+        broke: [
+          {
+            alertId: 'a2',
+            title: 'redis keeps restarting',
+            name: 'web-01/redis',
+            rule: 'Keeps restarting',
+            at: new Date(Date.parse(began) - 60_000).toISOString(),
+          },
+        ],
+        change: null,
+        hours: 6,
+      },
+    };
+    const line = lastError('unexpected end of JSON input');
+    const { w } = await page(FLEET, [none], {
+      handle: ({ url }) =>
+        line(url) ?? (url.pathname.endsWith('/causes') ? { status: 200, body: answer } : undefined),
+    });
+    await flushPromises();
+    const c = card(w);
+    expect(text(c.get('[data-testid="problem-none"]'))).toBe(
+      'No proven cause. These are the 3 best places to look. See what was checked',
+    );
+    const rows = c.findAll('[data-testid="problem-lead-row"]').map((x) => text(x));
+    expect(rows[0]).toBe('The last error it wroteunexpected end of JSON input');
+    expect(rows[1]).toMatch(
+      /^What broke at the same timeredis keeps restarting, at .*\d\d:\d\d, 1 minute before$/,
+    );
+    expect(rows[2]).toBe('The last change before itNone seen in the last 6 hours');
+    // The line is in its row, not in a box as well.
+    expect(c.find('[data-testid="last-error"]').exists()).toBe(false);
     w.unmount();
   });
 
