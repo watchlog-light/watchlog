@@ -315,6 +315,8 @@ export interface EvUnit {
   groups?: string[];
   /** The share of the time throttled at its CPUQuota (a service); null when unknown. */
   throttledShare: number | null;
+  /** Its CPUQuota (a service); null or absent without one. */
+  cpuLimitCores?: number | null;
   connections: { to: string; toKind?: string; port: number | null; rate: number; failed: number }[];
   /** Null when it doesn't fail, or its agent is older than 1.28.0. */
   failure: EvUnitFailure | null;

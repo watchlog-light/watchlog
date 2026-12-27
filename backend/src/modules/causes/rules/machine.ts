@@ -262,7 +262,9 @@ const THROTTLE_SEEN_MS = 3 * 60_000;
  */
 function maybeThrottled(ev: Evidence, sinces: (string | null)[]): boolean {
   if (atItsLimit(ev) || throttlings(ev)?.some((t) => t.since !== null)) return true;
-  if (!hasCpuLimit(ev) && typeof ev.unit?.throttledShare !== 'number') return false;
+  const limited =
+    hasCpuLimit(ev) || (ev.unit?.cpuLimitCores ?? 0) > 0 || (ev.unit?.throttledShare ?? 0) > 0;
+  if (!limited) return false;
   const began = sinces.filter((t): t is string => !!t).map((t) => Date.parse(t));
   return began.length > 0 && Date.parse(ev.window.to) - Math.max(...began) < THROTTLE_SEEN_MS;
 }

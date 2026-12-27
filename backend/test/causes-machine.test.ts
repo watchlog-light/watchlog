@@ -329,8 +329,8 @@ describe('accept_queue_full', () => {
 });
 
 describe('accept_queue_full on a server', () => {
-  it('is likely for a service whose own answers became slow, with its line full', () => {
-    const slow = unit(
+  const slowFor = (min: number, patch: Partial<NonNullable<Evidence['unit']>> = {}) =>
+    unit(
       null,
       [
         limit('waiting', {
@@ -341,19 +341,32 @@ describe('accept_queue_full on a server', () => {
         limit('not_accepted', { value: 40 }),
       ],
       (ev) => {
+        ev.symptomAt = ago(min);
         ev.unit!.problem = null;
+        Object.assign(ev.unit!, patch);
         ev.traffic = {
           unit: 'requests',
           usual: 14,
           now: 1,
           since: null,
-          slowSince: NOW / 1000 - 600,
+          slowSince: NOW / 1000 - min * 60,
           p95Ms: 1500,
           p95UsualMs: 4,
         };
       },
     );
-    expect(answer(slow).causes[0]).toMatchObject({ rule: 'accept_queue_full', strength: 'likely' });
+  it('is likely for a service whose own answers became slow, with its line full', () => {
+    expect(answer(slowFor(10)).causes[0]).toMatchObject({
+      rule: 'accept_queue_full',
+      strength: 'likely',
+    });
+  });
+  it('waits for the CPU’s numbers only when the service has a CPU limit', () => {
+    // The backend says 0 for a service without one.
+    expect(strength(slowFor(1, { throttledShare: 0 }), 'accept_queue_full')).toBe('likely');
+    const limited = { throttledShare: 0, cpuLimitCores: 0.5 };
+    expect(strength(slowFor(1, limited), 'accept_queue_full')).toBe('possible');
+    expect(strength(slowFor(10, limited), 'accept_queue_full')).toBe('likely');
   });
 });
 

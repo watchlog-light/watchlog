@@ -962,6 +962,7 @@ interface UnitAnswer {
   }[];
   releaseAt?: number | null;
   throttledShare?: number | null;
+  usage?: { cpuLimitCores?: number | null };
   failure?: EvUnit['failure'];
   /** Only with ?evidence=true. */
   evidence?: {
@@ -1001,6 +1002,7 @@ function unitOf(
     crashLoopSince: d.crashLoopSince !== null && d.crashLoopSince <= end ? d.crashLoopSince : null,
     releaseAt: d.releaseAt ?? d.timeline.releases.at(-1) ?? null,
     throttledShare: d.throttledShare ?? null,
+    cpuLimitCores: d.usage?.cpuLimitCores ?? null,
     connections: d.connections,
     failure: d.failure ?? null,
     timer,
