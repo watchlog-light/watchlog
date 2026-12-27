@@ -173,6 +173,10 @@ export const BEFORE_SLICE_4 = (key: string): unknown =>
 export const BEFORE_1_29 = (key: string): unknown =>
   /^GET \/clusters\/[^ /]+\/log-findings \[\]$/.test(key) ? { findings: [] } : undefined;
 
+/** The read 1.30 added for what is in trouble: recordings made before it have none. */
+export const BEFORE_1_30 = (key: string): unknown =>
+  /^GET \/clusters\/[^ /]+\/machine-limits /.test(key) ? { limits: [] } : undefined;
+
 /**
  * The read 0.10 added at the far end of an edge (certificate_bad): recordings made before it
  * have no certificates, so they answer none.
@@ -212,7 +216,8 @@ export function replay(
       reads[key] ??
       (fallback?.(key) !== undefined ? { status: 200, body: fallback(key) } : undefined) ??
       (BEFORE_0_10(key) !== undefined ? { status: 200, body: BEFORE_0_10(key) } : undefined) ??
-      (BEFORE_1_29(key) !== undefined ? { status: 200, body: BEFORE_1_29(key) } : undefined);
+      (BEFORE_1_29(key) !== undefined ? { status: 200, body: BEFORE_1_29(key) } : undefined) ??
+      (BEFORE_1_30(key) !== undefined ? { status: 200, body: BEFORE_1_30(key) } : undefined);
     if (!r) {
       if (!SINCE_1_28(key)) missed.push(key);
       throw new ApiReadError(404, `not recorded: ${key}`);

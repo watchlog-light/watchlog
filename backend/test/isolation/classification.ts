@@ -427,6 +427,7 @@ export const ROUTES: Record<string, RouteClass> = {
   'PATCH /api/v1/applications/:id': org,
   'GET /api/v1/causes': org,
   'GET /api/v1/clusters/:id/log-findings': org,
+  'GET /api/v1/clusters/:id/machine-limits': org,
   'GET /api/v1/alerts/:id/last-error': org,
 
   // Your metrics (1.0.0, ADR-236): per cluster or fleet, behind clusterForOrg.

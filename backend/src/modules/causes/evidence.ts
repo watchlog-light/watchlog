@@ -5,6 +5,7 @@
 // service-map and application routes); this module only asks them, so a cause can never
 // show more than the API shows the same user or token. Rules and checks are pure functions
 // of the snapshot: fixtures are snapshots (test/fixtures/causes/).
+import type { MachineLimit } from './limits.js';
 import type { LogCode, LogFacts } from './log-lines.js';
 import type { Platform } from './types.js';
 
@@ -563,6 +564,8 @@ export interface Evidence {
   /** ADR-338. */
   log?: EvLog | null;
   portOwner?: EvPortOwner | null;
+  /** ADR-339: what the machines under it, and it itself, have run out of or wait for. */
+  limits?: MachineLimit[];
 }
 
 /** A certificate as GET /clusters/:id/certificates lists it, as far as causes read it. */

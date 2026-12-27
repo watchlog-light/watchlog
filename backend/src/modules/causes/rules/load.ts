@@ -31,7 +31,7 @@ interface Slow {
 }
 
 /** It answers slowly, or is held at its CPU limit: the symptom both rules explain. */
-function slowness(ev: Evidence): Slow | null {
+export function slowness(ev: Evidence): Slow | null {
   const object = focusObject(ev.focus, ev.platform);
   if (!object) return null;
   const t = ev.traffic;
@@ -69,13 +69,14 @@ function slowness(ev: Evidence): Slow | null {
 }
 
 /** Held at its own CPU limit: more work is what it can't do. */
-const atItsLimit = (ev: Evidence) => !!throttled(ev) || (!!ev.unit && !!unitThrottled(ev.unit));
+export const atItsLimit = (ev: Evidence) =>
+  !!throttled(ev) || (!!ev.unit && !!unitThrottled(ev.unit));
 
 /** Nothing it calls fails or is slow: then the slowness is its own. */
-const callsWell = (ev: Evidence) =>
+export const callsWell = (ev: Evidence) =>
   !ev.map.outgoing.some((e) => edgeTrouble(e)) && !ev.unit?.connections.some((c) => c.failed > 0);
 
-function surge(ev: Evidence): { facts: Facts; since: string } | null {
+export function surge(ev: Evidence): { facts: Facts; since: string } | null {
   const t = ev.traffic;
   if (!t || t.since === null || t.now < SURGE_MIN_PER_S || t.now < SURGE_FACTOR * t.usual)
     return null;

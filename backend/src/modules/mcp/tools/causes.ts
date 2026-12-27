@@ -80,6 +80,19 @@ export const RULE_MEANS: Record<string, string> = {
   heap_exhausted:
     'It filled the memory its own runtime allows it (a Java, Node.js or PHP limit, not its memory limit).',
   connect_timeout: 'A service it calls did not answer in time (its last log line says so).',
+  inodes_full:
+    'It could not make a file because the disk (or its volume) has no inode left, though there may be space (its last log line says there is no room).',
+  disk_read_only:
+    'It could not write because a disk of its node or server is read-only, as after a disk error.',
+  conntrack_full:
+    "Servers only: a call of it got no answer while the server's connection table was full, so the kernel dropped new connections.",
+  accept_queue_full:
+    'It does not accept connections as fast as they arrive: the kernel drops some, while its check or the calls to it fail.',
+  clock_wrong:
+    'The clock of its node or server is wrong, so a certificate that is valid looks expired or not valid yet.',
+  disk_slow: 'It is slow while requests to a disk of its machine take long. Always a lead.',
+  fd_limit_near: 'It is slow or not ready with most of the files open that it may. Always a lead.',
+  memory_thrash: 'It is slow while programs on its machine wait for memory. Always a lead.',
   packet_loss: 'Many of its packets are sent again: the network loses them. Always a lead.',
   change_before_egress:
     'Egress alerts only: the source was rolled out, changed to a new image, re-created or brought up by Compose in the 60 minutes before its first connection to the destination.',

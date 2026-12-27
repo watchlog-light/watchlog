@@ -15,6 +15,7 @@ import { jobFailed } from './job-failed.js';
 import { hpaAtMax, trafficSurge } from './load.js';
 import { dnsFailing } from './network.js';
 import { LAST_LINE_RULES } from './last-lines.js';
+import { MACHINE_RULES } from './machine.js';
 import { nodeOrHost } from './node-or-host.js';
 import { oomLimit } from './oom-limit.js';
 import { livenessKilled, readinessFailing, startTimeout } from './probes.js';
@@ -52,6 +53,8 @@ export const OWN_RULES: readonly Rule[] = [
   trafficSurge,
   // 1.29 (ADR-338).
   ...LAST_LINE_RULES,
+  // 1.30 (ADR-339).
+  ...MACHINE_RULES,
 ];
 export const OWN_CODES: readonly string[] = OWN_RULES.map((r) => r.code);
 

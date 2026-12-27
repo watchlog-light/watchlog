@@ -41,6 +41,7 @@ import {
   type EvClaim,
 } from './evidence.js';
 import { SURGE_FACTOR } from './rules/load.js';
+import type { MachineLimit } from './limits.js';
 import { added, lossOf, trafficOf, type Series } from './signals.js';
 import { throttled } from './throttle.js';
 import type { Platform } from './types.js';
@@ -151,6 +152,7 @@ export async function gather(reader: Reader, input: GatherInput): Promise<Eviden
   await signals(reader, ev);
   if (ev.changesCut) await ownChanges(reader, ev);
   await lastLines(reader, ev);
+  await machineLimits(reader, ev);
   if (!networkEvidence) return ev;
   const names = [
     ...new Set([
@@ -288,6 +290,65 @@ async function lastLines(reader: Reader, ev: Evidence): Promise<void> {
         .then((r) => r.certificates),
       [] as EvCertificate[],
     );
+}
+
+/** Something is wrong with the focus, or with the calls to it: only then ask what its machine lacks. */
+function troubled(ev: Evidence): boolean {
+  const u = ev.unit;
+  return (
+    !!ev.via ||
+    !!ev.log ||
+    ev.pods.some((p) => p.failing || (!p.ready && p.phase !== 'Succeeded') || p.restarts > 0) ||
+    ev.containers.some((c) => c.problem || c.health === 'unhealthy' || c.state !== 'running') ||
+    !!(u && (u.problem || u.connections.some((c) => c.failed > 0))) ||
+    [...ev.map.incoming, ...ev.map.outgoing].some((e) => edgeTrouble(e)) ||
+    !!ev.traffic?.slowSince
+  );
+}
+
+/**
+ * ADR-339: what the nodes or servers under the focus have run out of or wait for (inodes, a disk
+ * that is read-only or slow, the connection table, a wrong clock), and what is its own (open
+ * files, connections it doesn't accept, its volumes' inodes).
+ */
+async function machineLimits(reader: Reader, ev: Evidence): Promise<void> {
+  const f = ev.focus;
+  const kinds = ['pod', 'workload', 'container', 'compose_service', 'service', 'process'];
+  if (ev.gone || !kinds.includes(f.kind) || !troubled(ev)) return;
+  const all = await soft(
+    reader
+      .get<{ limits: MachineLimit[] }>(`/clusters/${ev.clusterId}/machine-limits`, {
+        to: sec(ev.window.to) < Math.floor(ev.now / 1000) ? sec(ev.window.to) : undefined,
+      })
+      .then((r) => r.limits),
+    [] as MachineLimit[],
+  );
+  const machines = new Set([
+    ...ev.pods.map((p) => p.node),
+    ...ev.containers.map((c) => c.host),
+    ...('host' in f ? [f.host] : []),
+  ]);
+  const own = (o: NonNullable<MachineLimit['object']>, l: MachineLimit) => {
+    switch (o.kind) {
+      case 'pod':
+        return ev.pods.some((p) => p.namespace === o.namespace && p.name === o.name);
+      case 'container':
+        return ev.containers.some((c) => c.host === l.machine && c.name === o.name);
+      case 'claim':
+        return (
+          ev.pods.some((p) => p.namespace === o.namespace) &&
+          (ev.claims ?? []).some((c) => c.name === o.name)
+        );
+      case 'service':
+        return f.kind === 'service' && f.name === o.name;
+      case 'process':
+        return f.kind === 'process' ? f.name === o.name : f.kind === 'service' && l.unit === f.name;
+    }
+  };
+  const mine = all.filter(
+    (l) => (l.machine === null || machines.has(l.machine)) && (!l.object || own(l.object, l)),
+  );
+  if (mine.length) ev.limits = mine;
 }
 
 interface Listening {

@@ -48,6 +48,15 @@ export const CATALOG = [
   'fd_exhausted',
   'heap_exhausted',
   'connect_timeout',
+  // 1.30 (ADR-339): what the machine under it has run out of or waits for.
+  'inodes_full',
+  'disk_read_only',
+  'conntrack_full',
+  'accept_queue_full',
+  'clock_wrong',
+  'disk_slow',
+  'fd_limit_near',
+  'memory_thrash',
   // ADR-187: the egress alerts' own rule, asked only for them.
   'change_before_egress',
 ] as const;

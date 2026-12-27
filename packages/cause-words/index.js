@@ -64,6 +64,17 @@ export function formatClock(iso, utc = false, now = Date.now()) {
   return `${date}${two(h)}:${two(mi)}${utc ? ' UTC' : ''}`;
 }
 
+/** How far a clock is off: "3 minutes", "2 hours", "40 days". */
+export function formatOff(seconds) {
+  const [n, one] =
+    seconds >= 2 * 86_400
+      ? [seconds / 86_400, 'day']
+      : seconds >= 2 * 3600
+        ? [seconds / 3600, 'hour']
+        : [seconds / 60, 'minute'];
+  return counted(Math.max(1, Math.round(n)), one);
+}
+
 /**
  * Facts as the sentences show them: durations, bytes and cores in their units, a moment
  * (`at`) as its clock time (`time`; UTC with `opts.utc`, as notifications write times), with
@@ -81,6 +92,7 @@ export function causeValues(facts, opts = {}) {
   if (num('requestCores')) out.request = formatCores(facts.requestCores);
   if (num('limitCores')) out.cpuLimit = formatCores(facts.limitCores);
   if (num('peakBytes')) out.peak = formatBytes(facts.peakBytes);
+  if (num('seconds')) out.off = formatOff(facts.seconds);
   if (num('everyS')) out.every = formatEvery(facts.everyS);
   return out;
 }

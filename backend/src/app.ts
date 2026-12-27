@@ -27,6 +27,7 @@ import { installTarget } from './modules/clusters/install.js';
 import { connectRoutes } from './modules/integrations/connect.js';
 import { applicationRoutes } from './modules/integrations/routes.js';
 import { logFindingsRoutes } from './modules/causes/log-findings.js';
+import { machineLimitsRoutes } from './modules/causes/machine-limits.js';
 import { LOG_READER_EVERY_MS, LogReader } from './modules/causes/log-reader.js';
 import { causesRoutes } from './modules/causes/routes.js';
 import { whatChangedRoutes } from './modules/anomaly/routes.js';
@@ -632,6 +633,11 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       });
       await api.register(causesRoutes, { db: deps.db, causes });
       await api.register(logFindingsRoutes, { db: deps.db, settings });
+      await api.register(machineLimitsRoutes, {
+        db: deps.db,
+        victoria: victoria ?? null,
+        now: deps.now,
+      });
       // What changed (ADR-199, ADR-202): Pro only; Community answers 404.
       await api.register(whatChangedRoutes, {
         db: deps.db,

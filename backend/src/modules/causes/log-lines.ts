@@ -27,14 +27,16 @@ export const LOG_CODES = [
   'fd_exhausted',
   'heap_exhausted',
   'connect_timeout',
-  // These two only help other rules: what it calls refuses it, its disk is full.
+  // These only help other rules: what it calls refuses it, its disk is full or doesn't write.
   'refused',
   'no_space',
+  'io_error',
 ] as const;
 export type LogCode = (typeof LOG_CODES)[number];
 /** Those that are causes of their own (rules/last-lines.ts). */
 export const LAST_LINE_CODES = LOG_CODES.filter(
-  (c): c is Exclude<LogCode, 'refused' | 'no_space'> => c !== 'refused' && c !== 'no_space',
+  (c): c is Exclude<LogCode, 'refused' | 'no_space' | 'io_error'> =>
+    c !== 'refused' && c !== 'no_space' && c !== 'io_error',
 );
 
 /** The only facts that may be kept. */
@@ -54,7 +56,7 @@ export interface LogFacts {
   /** What refuses the login: postgres, mysql or redis. */
   app?: string;
   /** Why a certificate isn't accepted. */
-  why?: 'expired' | 'authority' | 'name';
+  why?: 'expired' | 'early' | 'authority' | 'name';
   heap?: 'node' | 'java' | 'php';
   limitBytes?: number;
   /** 1: the file system is read-only. */
@@ -182,7 +184,16 @@ export const PATTERNS: Pattern[] = [
   {
     code: 'no_space',
     match: (t) =>
-      /watch/i.test(t) ? null : /\bENOSPC\b|No space left on device/i.test(t) ? {} : null,
+      /watch/i.test(t)
+        ? null
+        : /\bENOSPC\b|No space left on device/i.test(t)
+          ? facts({ path: path(t) })
+          : null,
+  },
+  // The disk itself fails: a read or a write that the kernel gives up on.
+  {
+    code: 'io_error',
+    match: (t) => (/\bEIO\b|Input\/output error/i.test(t) ? facts({ path: path(t) }) : null),
   },
   // A port somebody else listens on. A Unix socket's file left behind has no port.
   {
@@ -254,17 +265,23 @@ export const PATTERNS: Pattern[] = [
   {
     code: 'tls_error',
     match: (t) => {
-      const why = /certificate has expired|\bCERT_HAS_EXPIRED\b/i.test(t)
-        ? ('expired' as const)
-        : /self[- ]signed certificate|signed by unknown authority|unable to get (local )?issuer certificate|unable to verify the first certificate|unable to find valid certification path/i.test(
-              t,
-            )
-          ? ('authority' as const)
-          : /does not match certificate's altnames|Hostname mismatch|certificate is not valid for|certificate is valid for .*, not |doesn't match/i.test(
-                t,
-              ) && /certificate/i.test(t)
-            ? ('name' as const)
-            : null;
+      // Go says "has expired or is not yet valid" for both, then which of the two times it is.
+      const why =
+        /certificate is not yet valid|\bCERT_NOT_YET_VALID\b|not yet valid: current time \S+ is before|CertificateNotYetValidException/i.test(
+          t,
+        )
+          ? ('early' as const)
+          : /certificate has expired|\bCERT_HAS_EXPIRED\b/i.test(t)
+            ? ('expired' as const)
+            : /self[- ]signed certificate|signed by unknown authority|unable to get (local )?issuer certificate|unable to verify the first certificate|unable to find valid certification path/i.test(
+                  t,
+                )
+              ? ('authority' as const)
+              : /does not match certificate's altnames|Hostname mismatch|certificate is not valid for|certificate is valid for .*, not |doesn't match/i.test(
+                    t,
+                  ) && /certificate/i.test(t)
+                ? ('name' as const)
+                : null;
       if (!why) return null;
       const { host, port } = address(t);
       return facts({

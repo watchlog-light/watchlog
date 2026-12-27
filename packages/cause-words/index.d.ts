@@ -9,6 +9,8 @@ export declare function formatBytes(v: number): string;
 export declare function formatSeconds(v: number): string;
 export declare function formatCores(v: number): string;
 export declare function formatEvery(s: number): string;
+/** How far a clock is off: "3 minutes", "2 hours", "40 days". */
+export declare function formatOff(seconds: number): string;
 /** "08:50", or "08:50 UTC" with `utc`; "Nov 10, 08:50" on another day than `now`. */
 export declare function formatClock(iso: string, utc?: boolean, now?: number): string;
 /** Facts as the sentences show them: `p95Ms` → `p95`, `limitBytes` → `limit`, `at` → `time`… */

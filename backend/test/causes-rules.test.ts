@@ -678,6 +678,15 @@ describe('the catalog', () => {
       ['fd_exhausted', 'kubernetes+server'],
       ['heap_exhausted', 'kubernetes+server'],
       ['connect_timeout', 'kubernetes+server'],
+      // 1.30 (ADR-339): what the machine under it has run out of or waits for.
+      ['inodes_full', 'kubernetes+server'],
+      ['disk_read_only', 'kubernetes+server'],
+      ['conntrack_full', 'server'],
+      ['accept_queue_full', 'kubernetes+server'],
+      ['clock_wrong', 'kubernetes+server'],
+      ['disk_slow', 'kubernetes+server'],
+      ['fd_limit_near', 'kubernetes+server'],
+      ['memory_thrash', 'kubernetes+server'],
       // 0.16 (ADR-233): the network under it, from the network module's events.
       ['network_port', 'kubernetes+server'],
       ['dependency_down', 'kubernetes+server'],

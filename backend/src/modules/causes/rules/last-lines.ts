@@ -8,8 +8,8 @@
 // connection. Otherwise possible. A process somebody stopped (SIGTERM, SIGKILL) wrote its last
 // error for another reason.
 //
-// refused and no_space are no causes of their own: they join the exit's chain, let the walk go on
-// to what refuses (engine.ts), and back the full disk (volumes.ts).
+// refused, no_space and io_error are no causes of their own: they join the exit's chain, let the walk go on
+// to what refuses (engine.ts), and back the full disk (volumes.ts) or the read-only one (machine.ts).
 import { shortName } from '../checks.js';
 import type { EvCertificate, EvEdge, EvLog, Evidence } from '../evidence.js';
 import { LAST_LINE_CODES, type LogCode } from '../log-lines.js';
@@ -35,7 +35,7 @@ const byItself = (l: EvLog) => l.exitCode === null || !STOPPED.has(l.exitCode);
 export const isProof = (l: EvLog) => l.last && byItself(l);
 
 /** The failure itself: when it began, and the steps that say it (the newest last). */
-function failure(ev: Evidence): Pick<Match, 'since' | 'again' | 'chain'> | null {
+export function failure(ev: Evidence): Pick<Match, 'since' | 'again' | 'chain'> | null {
   const m = jobFailed.match(ev) ?? crashExit.match(ev);
   if (m)
     return {
@@ -165,7 +165,10 @@ const SAYS: Record<LogCode, (l: EvLog, name: string) => Said> = {
       : say('connect_timeout_any', { name }),
   refused: (l, name) =>
     place(l) ? say('refused', { name, target: place(l) }) : say('refused_any', { name }),
-  no_space: (_, name) => say('no_space', { name }),
+  no_space: ({ facts: f }, name) =>
+    f.path ? say('no_space_path', { name, path: f.path }) : say('no_space', { name }),
+  io_error: ({ facts: f }, name) =>
+    f.path ? say('io_error_path', { name, path: f.path }) : say('io_error', { name }),
 };
 
 /** Who listens on the port a server's service or process group wants. */
