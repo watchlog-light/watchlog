@@ -20,6 +20,15 @@ import {
   podRef,
   terminations,
 } from './common.js';
+import {
+  isUnit,
+  unitFailing,
+  unitKills,
+  unitNearLimit,
+  unitRef,
+  unitReleased,
+  unitThrottled,
+} from './unit.js';
 
 const JOB_KINDS = new Set(['Job', 'CronJob']);
 const GAVE_UP: Record<string, string> = {
@@ -35,11 +44,56 @@ const failedPod = (p: EvPod) => {
   return p.phase === 'Failed' || (!!t && t.exitCode !== 0) ? (t ?? null) : undefined;
 };
 
+/**
+ * A service a systemd timer starts, whose last run failed (ADR-225): the job is why, unless its
+ * release, its memory or a failing connection may be.
+ */
+function unit(ev: Evidence): Match | null {
+  const u = ev.unit;
+  const job = u?.timer;
+  if (!u || !job) return null;
+  const { exitCode, streak: n } = job;
+  const other =
+    !!u.problem &&
+    (unitReleased(u) ||
+      unitKills(u) > 0 ||
+      !!unitFailing(u) ||
+      unitNearLimit(u) !== null ||
+      unitThrottled(u) !== null);
+  return {
+    code: 'scheduled_job_failed',
+    facts: { job: job.name, n },
+    since: job.at,
+    again: again(ev, job.at),
+    chain: [
+      {
+        object: unitRef(u),
+        source: 'metrics',
+        code: exitCode !== null ? 'scheduled_run_failed_exit' : 'scheduled_run_failed',
+        facts: { job: job.name, exitCode, n },
+        at: job.at,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: !other,
+    headline:
+      exitCode !== null
+        ? {
+            code: 'scheduled_job_failed_exit',
+            facts: { name: u.name, job: job.name, exitCode },
+          }
+        : { code: 'scheduled_job_failed', facts: { name: u.name, job: job.name } },
+    covers: ['crash_exit'],
+  };
+}
+
 export const jobFailed: Rule = {
   code: 'job_failed',
-  platforms: ['kubernetes'],
-  applies: (f) => f.kind === 'pod' || f.kind === 'workload',
+  platforms: ['kubernetes', 'server'],
+  applies: (f) => f.kind === 'pod' || f.kind === 'workload' || isUnit(f.kind),
   match(ev: Evidence): Match | null {
+    if (isUnit(ev.focus.kind)) return unit(ev);
     const from = Date.parse(ev.window.from);
     const f = ev.focus;
     const w = ev.workload;

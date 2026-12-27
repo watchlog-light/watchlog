@@ -16,7 +16,7 @@ import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { shortName } from '../checks.js';
 import { containerRef } from './common.js';
-import { scaledDownAndBack } from './dependency-down.js';
+import { PROBES, scaledDownAndBack } from './dependency-down.js';
 
 /** From this share of failed connects, nothing listens (below it, some connects get through). */
 export const REFUSED_RATIO = 0.5;
@@ -63,6 +63,7 @@ export const connectionRefused: Rule = {
         },
       ],
       complete: ratio >= REFUSED_RATIO,
+      coversCaller: [...PROBES],
       headline:
         e.port === null
           ? { code: 'connection_refused_noport', facts: { name, target } }

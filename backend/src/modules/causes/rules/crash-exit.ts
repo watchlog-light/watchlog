@@ -36,6 +36,17 @@ import {
   terminations,
   type Termination,
 } from './common.js';
+import {
+  isUnit,
+  unitExitCode,
+  unitFailedAt,
+  unitFailing,
+  unitNearLimit,
+  unitRef,
+  unitRestarts,
+  unitSince,
+  unitThrottled,
+} from './unit.js';
 
 /** Pods of Jobs are job_failed's: their failed run is the problem, not each exit. */
 const JOB_KINDS = new Set(['Job', 'CronJob']);
@@ -207,10 +218,56 @@ function docker(ev: Evidence): Match | null {
   };
 }
 
+/**
+ * A service or process group that keeps ending with an exit code (ADR-337): as a container that
+ * does. One exit that leaves it failed is the problem's own fact ("failed (exit code 3)"), no
+ * cause. While something it calls fails too, the exit is only one of the leads.
+ */
+function unit(ev: Evidence): Match | null {
+  const u = ev.unit;
+  if (!u?.problem || u.problem.kind === 'gone') return null;
+  const exitCode = unitExitCode(ev, u);
+  const n = unitRestarts(u);
+  if (!exitCode || n < 1 || (u.problem.kind === 'failed' && n < 2)) return null;
+  if (STOP_CODES.has(exitCode)) return null;
+  const { name } = u;
+  const since = iso(unitFailedAt(u));
+  const object = unitRef(u);
+  return {
+    code: 'crash_exit',
+    facts: { name, exitCode, n },
+    since: unitSince(ev, u),
+    chain: [
+      {
+        object,
+        source: 'metrics',
+        code: 'restarts',
+        facts: { n },
+        at: null,
+        since,
+        next: 'because',
+      },
+      {
+        object,
+        source: 'metrics',
+        code: 'exit_code_docker',
+        facts: { exitCode },
+        at: null,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: !unitFailing(u) && unitNearLimit(u) === null && unitThrottled(u) === null,
+    headline: { code: 'crash_exit', facts: { name, exitCode, n } },
+  };
+}
+
 export const crashExit: Rule = {
   code: 'crash_exit',
   platforms: ['kubernetes', 'server'],
-  applies: (f) => ['pod', 'workload', 'container', 'compose_service'].includes(f.kind),
-  match: (ev) => (ev.platform === 'server' ? docker(ev) : kube(ev)),
+  applies: (f) =>
+    ['pod', 'workload', 'container', 'compose_service'].includes(f.kind) || isUnit(f.kind),
+  match: (ev) =>
+    isUnit(ev.focus.kind) ? unit(ev) : ev.platform === 'server' ? docker(ev) : kube(ev),
   explains: ['self', 'events'],
 };

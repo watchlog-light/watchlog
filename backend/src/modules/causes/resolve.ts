@@ -91,6 +91,18 @@ export const nodeObject = (name: string, platform: Platform): ObjectRef => ({
   platform,
 });
 
+/**
+ * A service or process group (ADR-213): the server it runs on, under its own name. The kind stays
+ * `host`, as before ADR-337: clients link to the server by it.
+ */
+export const unitObject = (host: string, name: string): ObjectRef => ({
+  kind: 'host',
+  ref: host,
+  name,
+  platform: 'server',
+  host,
+});
+
 /** The object of the focus, as a step or the answer names it. */
 export function focusObject(f: Focus, platform: Platform): ObjectRef | null {
   switch (f.kind) {
@@ -105,6 +117,9 @@ export function focusObject(f: Focus, platform: Platform): ObjectRef | null {
     case 'node':
     case 'host':
       return nodeObject(f.name, platform);
+    case 'service':
+    case 'process':
+      return unitObject(f.host, f.name);
     case 'application':
       return { kind: 'application', ref: f.id, name: f.id, platform };
     case 'none':
@@ -201,6 +216,7 @@ export async function alertFocus(
   reader: Reader,
   cluster: ClusterRef,
   l: Record<string, string>,
+  ruleKey: string | null = null,
 ): Promise<{ focus: Focus; edge: EvEdge | null }> {
   const none = { focus: { kind: 'none' } as Focus, edge: null };
   // A monitored application's alert (its curated metrics are by service and service_type):
@@ -223,6 +239,14 @@ export async function alertFocus(
   }
   if (l.dst_kind) return edgeFocus(reader, cluster, l);
   const host = l.node ?? l.host;
+  // The server rules' alerts (ADR-207) are about a service or a process group.
+  if (host && ruleKey?.startsWith('server.') && (l.group || l.unit))
+    return {
+      focus: l.group
+        ? { kind: 'process', host, name: l.group }
+        : { kind: 'service', host, name: l.unit! },
+      edge: null,
+    };
   if (l.container && host)
     return { focus: { kind: 'container', host, name: l.container }, edge: null };
   const service = l.compose_service ?? l.service;
@@ -266,6 +290,16 @@ export async function sourceFocus(reader: Reader, cluster: ClusterRef, id: strin
     const c = await soft(findContainer(reader, cluster, id.slice(2), null), null);
     return c ? { kind: 'container', host: c.host, name: c.name } : { kind: 'none' };
   }
+  // A unit's own server (gather's unitMap): `api.service` is a service, any other name a group.
+  if (id.startsWith('u:')) {
+    const slash = id.indexOf('/');
+    const name = id.slice(slash + 1);
+    return {
+      kind: name.endsWith('.service') ? 'service' : 'process',
+      host: id.slice(2, slash),
+      name,
+    };
+  }
   return { kind: 'none' };
 }
 
@@ -274,6 +308,8 @@ const PLATFORM_ONLY: Record<string, Platform> = {
   workload: 'kubernetes',
   container: 'server',
   compose_service: 'server',
+  service: 'server',
+  process: 'server',
 };
 
 /** The target of a subject in a cluster. */
@@ -286,8 +322,8 @@ export async function resolveTarget(
   if (only && only !== cluster.kind)
     throw new AmbiguousError(
       cluster.kind === 'server'
-        ? `${subject.kind} is a Kubernetes subject; this cluster is a Docker fleet (use container or compose_service)`
-        : `${subject.kind} is a Docker subject; this cluster is a Kubernetes cluster (use pod or workload)`,
+        ? `${subject.kind} is a Kubernetes subject; this cluster is a Docker fleet (use container, compose_service, service or process)`
+        : `${subject.kind} is a Server fleet's subject; this cluster is a Kubernetes cluster (use pod or workload)`,
     );
   const base = `/clusters/${cluster.id}`;
   switch (subject.kind) {
@@ -415,6 +451,46 @@ export async function resolveTarget(
         resolvedAt: null,
       };
     }
+    case 'service':
+    case 'process': {
+      const { host, name } = subject;
+      const found = await reader
+        .get(
+          `${base}/servers/${encodeURIComponent(host)}/workloads/${encodeURIComponent(`${subject.kind}:${name}`)}`,
+        )
+        .then(() => true)
+        .catch((err: unknown) => {
+          if (notFound(err)) return false;
+          throw err;
+        });
+      if (!found)
+        throw new NotFoundError(
+          subject.kind === 'service'
+            ? 'No service with this name on this server'
+            : 'No process group with this name on this server',
+        );
+      const label = subject.kind === 'service' ? 'unit' : 'group';
+      const since = await problemSince(
+        reader,
+        cluster,
+        ({ labels: l }) =>
+          !!l &&
+          (l.node ?? l.host) === host &&
+          l[label] === name &&
+          (subject.kind === 'process' || !l.group),
+      );
+      const object = unitObject(host, name);
+      return {
+        subject,
+        self: { ...object, kind: subject.kind, ref: `${host}/${name}` },
+        object,
+        focus: { kind: subject.kind, host, name },
+        alert: null,
+        edge: null,
+        symptomAt: since,
+        resolvedAt: null,
+      };
+    }
     case 'alert': {
       const d = await reader
         .get<{ alert: EvAlert & { cluster: { id: string } } }>(`/alerts/${subject.id}`)
@@ -424,7 +500,7 @@ export async function resolveTarget(
         });
       const a = d.alert;
       if (a.cluster.id !== cluster.id) throw new NotFoundError('Alert not found in this cluster');
-      const { focus, edge } = await alertFocus(reader, cluster, a.labels);
+      const { focus, edge } = await alertFocus(reader, cluster, a.labels, a.rule.key);
       const alert: EvAlert = {
         id: a.id,
         state: a.state,
@@ -530,6 +606,7 @@ export async function resolveTarget(
 function mapName(id: string, nodes: EvMapNode[]): string {
   const n = nodes.find((x) => x.id === id);
   if (id.startsWith('c:')) return id.slice(2);
+  if (id.startsWith('u:')) return id.slice(id.indexOf('/') + 1);
   if (n?.namespace && n.kind === 'workload') return `${n.namespace}/${n.name}`;
   if (n) return n.name;
   if (id.startsWith('w:')) {

@@ -2222,6 +2222,7 @@ export interface paths {
               | 'container.restarts'
               | 'container.oom_kills'
               | 'dns.nxdomain.rate'
+              | 'dns.unanswered.rate'
               | 'container.restarts.increase'
               | 'unit.cpu.usage'
               | 'unit.cpu.throttled_share'
@@ -3218,7 +3219,9 @@ export interface paths {
     /** One workload on a server: usage, the last hour of exits and restarts, connections */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          evidence?: boolean;
+        };
         header?: never;
         path: {
           id: string;
@@ -3351,6 +3354,32 @@ export interface paths {
                   };
                 }[];
               };
+              releaseAt: number | null;
+              throttledShare: number | null;
+              failure: {
+                result: string;
+                code: number | null;
+                what: string | null;
+                name: string | null;
+              } | null;
+              evidence?: {
+                step: number;
+                requests: (number | null)[][];
+                connections: (number | null)[][];
+                p95: (number | null)[][];
+                retransmits: (number | null)[][];
+                bytesSent: (number | null)[][];
+                dns: {
+                  requestsPerSecond: number;
+                  nxdomainPerSecond: number;
+                  servfailPerSecond: number;
+                  timeoutPerSecond: number;
+                };
+                dnsOthers: {
+                  lookingUp: number;
+                  failing: number;
+                };
+              } | null;
               events: {
                 reason: string;
                 type: string;
@@ -4814,6 +4843,13 @@ export interface paths {
                   result: 'succeeded' | 'failed' | 'running';
                   at: string | null;
                 } | null;
+                autoscaler: {
+                  name: string;
+                  min: number | null;
+                  max: number | null;
+                  current: number | null;
+                  lastScaleAt: string | null;
+                } | null;
               }[];
               range: number;
               step: number;
@@ -5040,6 +5076,27 @@ export interface paths {
                 [key: string]: string;
               };
               pvcs: string[];
+              claims: {
+                name: string;
+                phase: string | null;
+                storageClass: string | null;
+                used: number | null;
+                fullSince: string | null;
+                events: {
+                  type: string;
+                  reason: string;
+                  message: string;
+                  count: number;
+                  firstSeen: string;
+                  lastSeen: string;
+                  namespace: string | null;
+                  involvedKind: string;
+                  involvedName: string;
+                  reportingController: string | null;
+                  host: string | null;
+                  workload?: string | null;
+                }[];
+              }[];
               containers: {
                 name: string;
                 init: boolean;
@@ -7453,6 +7510,8 @@ export interface paths {
                         | 'workload'
                         | 'container'
                         | 'compose_service'
+                        | 'service'
+                        | 'process'
                         | 'edge'
                         | 'application'
                         | 'alert'
@@ -7460,7 +7519,7 @@ export interface paths {
                         | 'host'
                         | 'change'
                         | 'cluster';
-                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                       ref: string;
                       name: string;
                       platform: 'kubernetes' | 'server';
@@ -7506,6 +7565,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -7513,7 +7574,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -7875,6 +7936,8 @@ export interface paths {
                         | 'workload'
                         | 'container'
                         | 'compose_service'
+                        | 'service'
+                        | 'process'
                         | 'edge'
                         | 'application'
                         | 'alert'
@@ -7882,7 +7945,7 @@ export interface paths {
                         | 'host'
                         | 'change'
                         | 'cluster';
-                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                       ref: string;
                       name: string;
                       platform: 'kubernetes' | 'server';
@@ -7928,6 +7991,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -7935,7 +8000,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -8194,6 +8259,8 @@ export interface paths {
                         | 'workload'
                         | 'container'
                         | 'compose_service'
+                        | 'service'
+                        | 'process'
                         | 'edge'
                         | 'application'
                         | 'alert'
@@ -8201,7 +8268,7 @@ export interface paths {
                         | 'host'
                         | 'change'
                         | 'cluster';
-                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                      /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                       ref: string;
                       name: string;
                       platform: 'kubernetes' | 'server';
@@ -8247,6 +8314,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -8254,7 +8323,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -8684,6 +8753,7 @@ export interface paths {
               latencyP95: (number | null)[][];
               bytesSent: (number | null)[][];
               bytesReceived: (number | null)[][];
+              retransmits: (number | null)[][];
               httpRequests: (number | null)[][];
               http4xx: (number | null)[][];
               http5xx: (number | null)[][];
@@ -18764,14 +18834,14 @@ export interface paths {
     };
     /**
      * Probable cause of an alert, workload, pod, container, Compose service, edge or application
-     * @description Ranked probable causes (likely or possible, never a score), each with its evidence chain, and what was checked (ADR-146 to ADR-148). subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), edge:<source>><target>:<port> (the service map edge id), application:<id or name>. Answers are kept 15 s per subject.
+     * @description Ranked probable causes (likely or possible, never a score), each with its evidence chain, and what was checked (ADR-146 to ADR-148). subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), service:<server>/<unit>, process:<server>/<group>, edge:<source>><target>:<port> (the service map edge id), application:<id or name>. Answers are kept 15 s per subject.
      */
     get: {
       parameters: {
         query: {
           /** @description The cluster or Docker fleet id */
           cluster: string;
-          /** @description subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), edge:<source>><target>:<port> (the service map edge id), application:<id or name> */
+          /** @description subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), service:<server>/<unit>, process:<server>/<group>, edge:<source>><target>:<port> (the service map edge id), application:<id or name> */
           subject: string;
         };
         header?: never;
@@ -18794,6 +18864,8 @@ export interface paths {
                   | 'workload'
                   | 'container'
                   | 'compose_service'
+                  | 'service'
+                  | 'process'
                   | 'edge'
                   | 'application'
                   | 'alert'
@@ -18801,7 +18873,7 @@ export interface paths {
                   | 'host'
                   | 'change'
                   | 'cluster';
-                /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                 ref: string;
                 name: string;
                 platform: 'kubernetes' | 'server';
@@ -18820,6 +18892,8 @@ export interface paths {
                   | 'workload'
                   | 'container'
                   | 'compose_service'
+                  | 'service'
+                  | 'process'
                   | 'edge'
                   | 'application'
                   | 'alert'
@@ -18827,7 +18901,7 @@ export interface paths {
                   | 'host'
                   | 'change'
                   | 'cluster';
-                /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                 ref: string;
                 name: string;
                 platform: 'kubernetes' | 'server';
@@ -18881,6 +18955,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -18888,7 +18964,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -18980,6 +19056,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -18987,7 +19065,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -19035,6 +19113,8 @@ export interface paths {
                     | 'workload'
                     | 'container'
                     | 'compose_service'
+                    | 'service'
+                    | 'process'
                     | 'edge'
                     | 'application'
                     | 'alert'
@@ -19042,7 +19122,7 @@ export interface paths {
                     | 'host'
                     | 'change'
                     | 'cluster';
-                  /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                  /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                   ref: string;
                   name: string;
                   platform: 'kubernetes' | 'server';
@@ -19082,6 +19162,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -19089,7 +19171,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -19472,6 +19554,8 @@ export interface paths {
                       | 'workload'
                       | 'container'
                       | 'compose_service'
+                      | 'service'
+                      | 'process'
                       | 'edge'
                       | 'application'
                       | 'alert'
@@ -19479,7 +19563,7 @@ export interface paths {
                       | 'host'
                       | 'change'
                       | 'cluster';
-                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
+                    /** @description In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1) */
                     ref: string;
                     name: string;
                     platform: 'kubernetes' | 'server';
@@ -27940,7 +28024,7 @@ export interface paths {
                 subject: string;
                 /** @description The object the cause is about (workload, container…) */
                 name: string;
-                /** @description Occurrences in the last `days` days */
+                /** @description Occurrences in the last `days` days; alerts of this cause that overlap in time are one */
                 count: number;
                 /** @description How many began on each of the last 30 days (24 hours each), oldest first */
                 days: number[];

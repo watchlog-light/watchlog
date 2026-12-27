@@ -7,6 +7,8 @@
 //                                                kind has that name
 //   container:<host>/<name>                      Docker; `<name>` when one reporting host has it
 //   compose_service:<project>/<service>          Docker; `<service>` when one project has it
+//   service:<server>/<unit>                      a server's systemd service (ADR-337)
+//   process:<server>/<group>                     a server's process group (ADR-337)
 //   edge:<source>><target>:<port>                the service map's edge id (port may be empty)
 //   application:<id>  or  application:<name>     a monitored service, as the Applications page names it
 // Pure: parsing and the canonical form only; resolve.ts finds the object.
@@ -18,6 +20,8 @@ export const SUBJECT_KINDS = [
   'pod',
   'container',
   'compose_service',
+  'service',
+  'process',
   'edge',
   'application',
 ] as const;
@@ -29,6 +33,7 @@ export type Subject =
   | { kind: 'workload'; namespace: string; workloadKind: string | null; name: string }
   | { kind: 'container'; host: string | null; name: string }
   | { kind: 'compose_service'; project: string | null; service: string }
+  | { kind: 'service' | 'process'; host: string; name: string }
   | { kind: 'edge'; source: string; target: string; port: number | null }
   | { kind: 'application'; ref: string };
 
@@ -36,7 +41,7 @@ export const SUBJECT_MAX = 700;
 
 /** What the 400 says: the forms, for a reader who typed one wrong. */
 export const SUBJECT_FORMS =
-  'subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), edge:<source>><target>:<port> (the service map edge id), application:<id or name>';
+  'subject is <kind>:<ref>: alert:<id>, pod:<namespace>/<pod>, workload:<namespace>/<Kind>/<name> (or <namespace>/<name>), container:<host>/<name> (or <name>), compose_service:<project>/<service> (or <service>), service:<server>/<unit>, process:<server>/<group>, edge:<source>><target>:<port> (the service map edge id), application:<id or name>';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Kubernetes: namespaces are DNS labels; pods and workloads DNS subdomains.
@@ -46,6 +51,7 @@ const K8S_NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 // project names are lower case.
 const DOCKER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$/;
+const UNIT_NAME = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,255}$/u;
 // A service-map node id (servicemap/graph.ts): w:, c:, s:, n:, x:, or internet.
 const SOURCE_NODE = /^(w:[a-z0-9-]+\/[A-Za-z]+\/[a-z0-9.-]+|c:[A-Za-z0-9][A-Za-z0-9_.-]*)$/;
 const TARGET_NODE = /^(w:[a-z0-9-]*\/[A-Za-z]*\/[a-z0-9.-]*|[csnx]:[^\s>]{1,400}|internet)$/;
@@ -114,6 +120,16 @@ export function parseSubject(raw: string): Subject {
         fail('compose_service:<project>/<service>');
       return { kind, project: project!, service: service! };
     }
+    case 'service':
+    case 'process': {
+      // A group's name is what the server's rules call it: any printable text, no slash first.
+      const slash = ref.indexOf('/');
+      const host = ref.slice(0, slash);
+      const name = ref.slice(slash + 1);
+      if (slash < 1 || !HOST.test(host) || !UNIT_NAME.test(name))
+        fail(kind === 'service' ? 'service:<server>/<unit>' : 'process:<server>/<group>');
+      return { kind, host, name };
+    }
     case 'edge':
       return parseEdge(ref);
     case 'application':
@@ -154,6 +170,9 @@ export function formatSubject(s: Subject): string {
       return `container:${s.host ? `${s.host}/` : ''}${s.name}`;
     case 'compose_service':
       return `compose_service:${s.project ? `${s.project}/` : ''}${s.service}`;
+    case 'service':
+    case 'process':
+      return `${s.kind}:${s.host}/${s.name}`;
     case 'edge':
       return `edge:${edgeId(s.source, s.target, s.port)}`;
     case 'application':
@@ -168,6 +187,6 @@ export const edgeId = (source: string, target: string, port: number | null) =>
 /** Which platform a subject kind belongs to; null for both. */
 export function platformOf(kind: SubjectKind): 'kubernetes' | 'server' | null {
   if (kind === 'pod' || kind === 'workload') return 'kubernetes';
-  if (kind === 'container' || kind === 'compose_service') return 'server';
+  if (['container', 'compose_service', 'service', 'process'].includes(kind)) return 'server';
   return null;
 }

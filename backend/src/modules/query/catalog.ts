@@ -193,6 +193,13 @@ const ENTRIES = {
     expr: (s, r) =>
       `sum by (namespace, workload_kind, workload, host, container, compose_project, compose_service) (rate(watchlog_dns_requests_total${s('rcode="NXDOMAIN"')}[${r}]))`,
   },
+  /** Lookups the DNS server failed or didn't answer (ADR-337: dns_failing). */
+  'dns.unanswered.rate': {
+    unit: 'per_second',
+    agg: 'sum',
+    expr: (s, r) =>
+      `sum by (namespace, workload_kind, workload, host, container, compose_project, compose_service) (rate(watchlog_dns_requests_total${s('rcode=~"SERVFAIL|timeout"')}[${r}]))`,
+  },
   /** Restarts within the last 10 minutes (the Docker restart rule, ADR-072). */
   'container.restarts.increase': {
     unit: 'count',

@@ -54,7 +54,8 @@ export interface Dependency {
   risen?: boolean;
 }
 
-const toObject = (id: string) => id.startsWith('w:') || id.startsWith('c:');
+/** A workload, a container, or a server's own unit (gather's unitMap). */
+const toObject = (id: string) => /^[wcu]:/.test(id);
 
 /** The caller's lookups fail (any failure; search misses left out). */
 export function lookupsFail(ev: Evidence): boolean {

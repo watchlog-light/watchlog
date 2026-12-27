@@ -185,6 +185,27 @@ const EdgeS = Type.Object({
   failed: Type.Number(),
 });
 
+const Points = Type.Array(Type.Array(N));
+const UnitEvidenceS = Type.Object({
+  step: Type.Integer(),
+  /** What arrives at it: HTTP requests and new connections a second, the requests' p95. */
+  requests: Points,
+  connections: Points,
+  p95: Points,
+  /** What it sends: segments sent again and bytes, a second. */
+  retransmits: Points,
+  bytesSent: Points,
+  /** Its DNS lookups a second over 5 minutes, and how they failed. */
+  dns: Type.Object({
+    requestsPerSecond: Type.Number(),
+    nxdomainPerSecond: Type.Number(),
+    servfailPerSecond: Type.Number(),
+    timeoutPerSecond: Type.Number(),
+  }),
+  /** The fleet's other workloads that look names up, and those that get no answer. */
+  dnsOthers: Type.Object({ lookingUp: Type.Integer(), failing: Type.Integer() }),
+});
+
 type Server = Static<typeof ServerS>;
 
 const WINDOW_24H = '24h';
@@ -761,6 +782,68 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
     },
   );
 
+  /** What the cause rules read of a service or process group (ADR-337), over the last hour. */
+  async function unitEvidence(
+    scope: ClusterScope,
+    u: { host: string; kind: string; name: string; start: number; end: number; step: number },
+  ): Promise<Static<typeof UnitEvidenceS>> {
+    const host = escapeLabelValue(u.host);
+    const n = escapeLabelValue(u.name);
+    const src = `host="${host}",workload_kind="${u.kind}",workload="${n}"`;
+    // A connection between servers names its target's workload, and the server it is on.
+    const dst = `dst_kind="workload",dst_workload_kind="${u.kind}",dst_workload="${n}",host="${host}"`;
+    const w = `[${Math.max(120, 2 * u.step)}s]`;
+    const by = 'host, workload_kind, workload, container';
+    const lookups = (more: string) =>
+      `sum by (${by}) (rate(watchlog_dns_requests_total{rcode!="search_miss"${more}}[5m]))`;
+    const [series, [dns, looking, failing]] = await Promise.all([
+      ranged(
+        scope,
+        [
+          `sum(rate(watchlog_http_requests_total{${dst}}${w}))`,
+          `sum(rate(watchlog_flow_connections_total{${dst}}${w}))`,
+          `histogram_quantile(0.95, sum by (le) (rate(watchlog_http_request_duration_seconds_bucket{${dst}}${w})))`,
+          `sum(rate(watchlog_flow_retransmits_total{${src}}${w}))`,
+          `sum(rate(watchlog_flow_bytes_total{${src},dir="sent"}${w}))`,
+        ],
+        u.start,
+        u.end,
+        u.step,
+      ),
+      instant(scope, [
+        `sum by (rcode) (rate(watchlog_dns_requests_total{${src}}[5m]))`,
+        `count(${lookups('')} > 0)`,
+        `count(${lookups(',rcode=~"SERVFAIL|timeout"')} / ${lookups('')} >= 0.05)`,
+      ]),
+    ]);
+    const points = series.map((s) => s[0]?.points ?? []);
+    const rate = (rcode: string) => dns!.find((s) => s.labels.rcode === rcode)?.points[0]?.[1] ?? 0;
+    const own = {
+      requestsPerSecond: dns!
+        .filter((s) => s.labels.rcode !== 'search_miss')
+        .reduce((sum, s) => sum + (s.points[0]?.[1] ?? 0), 0),
+      nxdomainPerSecond: rate('NXDOMAIN'),
+      servfailPerSecond: rate('SERVFAIL'),
+      timeoutPerSecond: rate('timeout'),
+    };
+    const count = (s: QuerySeries[] | undefined) => Math.round(s?.[0]?.points[0]?.[1] ?? 0);
+    const failed = own.servfailPerSecond + own.timeoutPerSecond;
+    const ownFails = failed > 0 && failed / own.requestsPerSecond >= 0.05 ? 1 : 0;
+    return {
+      step: u.step,
+      requests: points[0]!,
+      connections: points[1]!,
+      p95: points[2]!,
+      retransmits: points[3]!,
+      bytesSent: points[4]!,
+      dns: own,
+      dnsOthers: {
+        lookingUp: Math.max(0, count(looking) - (own.requestsPerSecond > 0 ? 1 : 0)),
+        failing: Math.max(0, count(failing) - ownFails),
+      },
+    };
+  }
+
   /** A workload's own stored events (0.9.2), the last 24 hours, newest first, at most 20. */
   async function workloadEvents(
     clusterId: string,
@@ -863,6 +946,10 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
           server: Type.String({ minLength: 1, maxLength: 253 }),
           workload: Type.String({ minLength: 3, maxLength: 300 }),
         }),
+        querystring: Type.Object({
+          /** Also what the probable cause reads: its traffic, resent segments and lookups. */
+          evidence: Type.Optional(Type.Boolean()),
+        }),
         response: {
           200: Type.Object({
             workload: WorkloadS,
@@ -890,6 +977,25 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
             connections: Type.Array(EdgeS),
             /** Probable cause (ADR-213): codes and facts; the web words them. */
             cause: CauseS,
+            /** When its executable was last replaced, within 6 hours (Unix seconds). */
+            releaseAt: N,
+            /** The share of the time it was throttled at its CPUQuota (a service). */
+            throttledShare: N,
+            /**
+             * How a failing service last failed, in systemd's words, and what it couldn't use
+             * (agents from 1.28.0); null when it doesn't fail or the agent doesn't say.
+             */
+            failure: Type.Union([
+              Type.Object({
+                result: Type.String(),
+                code: Type.Union([Type.Integer(), Type.Null()]),
+                what: Type.Union([Type.String(), Type.Null()]),
+                name: Type.Union([Type.String(), Type.Null()]),
+              }),
+              Type.Null(),
+            ]),
+            /** Only with `evidence=true` (ADR-337): its last hour as the cause rules read it. */
+            evidence: Type.Optional(Type.Union([UnitEvidenceS, Type.Null()])),
             /** Its own stored events of the last 24 hours, newest first (0.9.2 agents). */
             events: Type.Array(
               Type.Object({
@@ -1005,7 +1111,7 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         series,
         [threads, files, tasks, started, cpuLimit],
         connections,
-        [releaseAt, throttle],
+        [releaseAt, throttle, failureInfo],
       ] = await Promise.all([
         ranged(cluster.scope, ranges, start, end, step),
         instant(cluster.scope, instants),
@@ -1014,6 +1120,10 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
           releasesOf ? lastReleaseQuery(releasesOf) : null,
           ref.source === 'service'
             ? `max(clamp_max(rate(watchlog_service_cpu_throttled_seconds_total{${sel}}[5m]), 1))`
+            : null,
+          // How it last failed (agents from 1.28.0): the newest of its series.
+          ref.source === 'service'
+            ? `topk(1, tlast_over_time(watchlog_service_failure_info{${sel}}[2m]))`
             : null,
         ]),
       ]);
@@ -1042,6 +1152,9 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
           : ref.source === 'process' && workload.unit
             ? list.filter((x) => x.id === `service:${workload.unit}`)
             : [];
+      const releasedAt =
+        one(releaseAt) ?? (releases.length ? releases[releases.length - 1]! : null);
+      const throttledShare = one(throttle);
       return {
         workload,
         server: name,
@@ -1059,20 +1172,50 @@ export const serverRoutes: FastifyPluginAsyncTypebox<{
         timeline: { start, end, step, points, releases },
         crashLoopSince: loopSince,
         connections,
+        releaseAt: releasedAt,
+        throttledShare,
+        failure: workload.problem ? failureOf(failureInfo?.[0]?.labels) : null,
+        ...(request.query.evidence
+          ? {
+              evidence:
+                ref.source === 'container'
+                  ? null
+                  : await unitEvidence(cluster.scope, {
+                      host: name,
+                      kind: ref.source === 'service' ? 'Service' : 'ProcessGroup',
+                      name: ref.name,
+                      start,
+                      end,
+                      step,
+                    }),
+            }
+          : {}),
         events: await workloadEvents(cluster.id, name, ref),
         cause: serverCause({
           workload,
           points,
           crashLoopSince: loopSince,
-          releaseAt: one(releaseAt) ?? (releases.length ? releases[releases.length - 1]! : null),
+          releaseAt: releasedAt,
           oomKillsHour: points.reduce((n, p) => n + (p[4] ?? 0), 0),
-          throttledShare: one(throttle),
+          throttledShare,
           connections,
         }),
       };
     },
   );
 };
+
+/** watchlog_service_failure_info's labels (ADR-337), an empty one as null. */
+export function failureOf(l: Record<string, string> | undefined) {
+  if (!l?.result) return null;
+  const code = Number(l.code);
+  return {
+    result: l.result,
+    code: l.code && Number.isInteger(code) ? code : null,
+    what: l.what || null,
+    name: l.name || null,
+  };
+}
 
 /**
  * When a service or process group was last released, within 6 hours: the last change of its

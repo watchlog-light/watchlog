@@ -491,7 +491,8 @@ describe('image_pull', () => {
   it('Kubernetes only (ADR-149): never on a Docker fleet', () => {
     expect(imagePull.platforms).toEqual(['kubernetes']);
     expect(unschedulable.platforms).toEqual(['kubernetes']);
-    expect(jobFailed.platforms).toEqual(['kubernetes']);
+    // A server's job is a systemd timer's service (ADR-225, ADR-337).
+    expect(jobFailed.platforms).toEqual(['kubernetes', 'server']);
     for (const f of [
       'docker-container-bad-recreate',
       'docker-container-crash',
@@ -646,9 +647,25 @@ describe('the catalog', () => {
       ['crash_exit', 'kubernetes+server'],
       ['image_pull', 'kubernetes'],
       ['unschedulable', 'kubernetes'],
-      ['job_failed', 'kubernetes'],
+      ['job_failed', 'kubernetes+server'],
       ['node_or_host', 'kubernetes+server'],
       ['cpu_throttled', 'kubernetes+server'],
+      // 1.28 (ADR-337): a server has no claims, quotas, admission or autoscalers.
+      ['config_missing', 'kubernetes+server'],
+      ['volume_pending', 'kubernetes'],
+      ['volume_mount', 'kubernetes+server'],
+      ['start_command', 'kubernetes+server'],
+      ['start_identity', 'kubernetes+server'],
+      ['start_timeout', 'kubernetes+server'],
+      ['quota_exceeded', 'kubernetes'],
+      ['admission_denied', 'kubernetes'],
+      ['volume_full', 'kubernetes+server'],
+      ['signal_crash', 'kubernetes+server'],
+      ['liveness_killed', 'kubernetes+server'],
+      ['readiness_failing', 'kubernetes+server'],
+      ['dns_failing', 'kubernetes+server'],
+      ['hpa_at_max', 'kubernetes'],
+      ['traffic_surge', 'kubernetes+server'],
       // 0.16 (ADR-233): the network under it, from the network module's events.
       ['network_port', 'kubernetes+server'],
       ['dependency_down', 'kubernetes+server'],
@@ -656,6 +673,7 @@ describe('the catalog', () => {
       ['connection_refused', 'kubernetes+server'],
       ['dns_nxdomain', 'kubernetes+server'],
       ['application_finding', 'kubernetes+server'],
+      ['packet_loss', 'kubernetes+server'],
     ]);
   });
 });

@@ -8,13 +8,21 @@ import type { Rule } from '../rules.js';
 import type { Candidate, Step } from '../types.js';
 import { badChange } from './bad-change.js';
 import { cpuThrottled } from './cpu-throttled.js';
+import { configMissing } from './config-missing.js';
 import { crashExit } from './crash-exit.js';
 import { imagePull } from './image-pull.js';
 import { jobFailed } from './job-failed.js';
+import { hpaAtMax, trafficSurge } from './load.js';
+import { dnsFailing } from './network.js';
 import { nodeOrHost } from './node-or-host.js';
 import { oomLimit } from './oom-limit.js';
+import { livenessKilled, readinessFailing, startTimeout } from './probes.js';
+import { admissionDenied, quotaExceeded } from './refused.js';
 import { run } from './run.js';
+import { signalCrash } from './signal-crash.js';
+import { startCommand, startIdentity } from './start.js';
 import { unschedulable } from './unschedulable.js';
+import { volumeFull, volumeMount, volumePending } from './volumes.js';
 
 export const OWN_RULES: readonly Rule[] = [
   badChange,
@@ -25,6 +33,22 @@ export const OWN_RULES: readonly Rule[] = [
   jobFailed,
   nodeOrHost,
   cpuThrottled,
+  // 1.28 (ADR-337).
+  configMissing,
+  volumePending,
+  volumeMount,
+  startCommand,
+  startIdentity,
+  startTimeout,
+  quotaExceeded,
+  admissionDenied,
+  volumeFull,
+  signalCrash,
+  livenessKilled,
+  readinessFailing,
+  dnsFailing,
+  hpaAtMax,
+  trafficSurge,
 ];
 export const OWN_CODES: readonly string[] = OWN_RULES.map((r) => r.code);
 

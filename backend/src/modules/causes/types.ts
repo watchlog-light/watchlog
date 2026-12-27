@@ -13,7 +13,8 @@ export type State = Strength | 'none';
  * Something a chain step or a check is about, with what the UI needs to link to it. `ref`
  * is in the same form as a /causes subject of that kind (subject.ts), so a step's object can
  * be asked about in turn: pod `ns/name`, workload `ns/Kind/name`, container `host/name`,
- * compose_service `project/service`, edge the map's edge id, application its id, alert its
+ * compose_service `project/service`, service and process
+ * `server/name` (a subject only: a step names them `host`), edge the map's edge id, application its id, alert its
  * id. Kinds that aren't subjects: node and host (their name), change (the change marker's
  * target, e.g. `Deployment/shop/api` or `Container/docker-01/shop-api-1`, with `at` on the
  * step) and cluster (its id).
@@ -23,6 +24,8 @@ export type ObjectKind =
   | 'workload'
   | 'container'
   | 'compose_service'
+  | 'service'
+  | 'process'
   | 'edge'
   | 'application'
   | 'alert'

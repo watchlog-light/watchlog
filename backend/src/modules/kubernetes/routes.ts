@@ -14,7 +14,7 @@ import { ProblemSchema } from '../auth/schemas.js';
 import { CLUSTER_STALE_MS, clusterForOrg } from '../clusters/service.js';
 import { firingAlerts } from '../overview/problems.js';
 import { sparkStep } from '../overview/step.js';
-import { anyOf, buildQuery, type QueryScope } from '../query/catalog.js';
+import { anyOf, buildQuery, escapeLabelValue, type QueryScope } from '../query/catalog.js';
 import { watchlogComponents } from '../servicemap/graph.js';
 import { systemNamespaces, type SettingsService } from '../settings/service.js';
 import {
@@ -25,6 +25,7 @@ import {
   type EventFilter,
 } from './events.js';
 import { systemEventKeys } from '../servers/system-events.js';
+import { autoscalers, ClaimSchema, fullSince, type Claim } from './claims.js';
 import { lastRuns, workloadKey, workloadProblems } from './workload-problems.js';
 import {
   ContainerSchema,
@@ -174,6 +175,44 @@ export const kubernetesRoutes: FastifyPluginAsyncTypebox<{
           : Promise.resolve([] as QuerySeries[]),
       ),
     );
+  }
+
+  /** A pod's volume claims (ADR-337): read only for a pod that has some. */
+  async function claimsOf(
+    cluster: { id: string; scope: ClusterScope },
+    namespace: string,
+    names: string[],
+  ): Promise<Claim[]> {
+    if (!names.length) return [];
+    const end = Math.floor(Date.now() / 1000);
+    const sel = `namespace="${escapeLabelValue(namespace)}",persistentvolumeclaim=~"${anyOf(names)}"`;
+    const [rows, events, [used]] = await Promise.all([
+      objects(cluster.id, ['PersistentVolumeClaim'], [namespace]),
+      recentEvents(cluster.id, { namespaces: [namespace], kind: 'PersistentVolumeClaim' }, 200),
+      ranged(
+        cluster.scope,
+        [
+          `max by (persistentvolumeclaim) (watchlog_pod_volume_bytes{${sel},state="used"}) / max by (persistentvolumeclaim) (watchlog_pod_volume_bytes{${sel},state="capacity"})`,
+        ],
+        end - 3600,
+        end,
+        60,
+      ),
+    ]);
+    return names.map((name) => {
+      const row = rows.find((r) => r.name === name);
+      const points = used!.find((s) => s.labels.persistentvolumeclaim === name)?.points ?? [];
+      return {
+        name,
+        phase: (row?.status_summary as { phase?: string } | undefined)?.phase ?? null,
+        storageClass:
+          (row?.spec_summary as { storage_class?: string | null } | undefined)?.storage_class ??
+          null,
+        used: points.at(-1)?.[1] ?? null,
+        fullSince: fullSince(points, end - 3600 + 60),
+        events: events.filter((e) => e.involved_name === name).map(eventView),
+      };
+    });
   }
 
   /** The system namespaces: the setting, plus the namespaces WatchLog's workloads run in. */
@@ -583,6 +622,7 @@ export const kubernetesRoutes: FastifyPluginAsyncTypebox<{
         );
       });
       const runs = lastRuns(jobRows);
+      const scaledBy = autoscalers(hpaRows);
       const problems = workloadProblems({
         alerts,
         workloads: views,
@@ -620,6 +660,7 @@ export const kubernetesRoutes: FastifyPluginAsyncTypebox<{
             cpuSeries: seriesBy.get(k) ?? [],
             system: system.has(w.namespace),
             lastRun: w.kind === 'CronJob' ? (runs.get(wk) ?? null) : null,
+            autoscaler: scaledBy.get(`${w.namespace}/${w.kind}/${w.name}`) ?? null,
           };
         }),
       };
@@ -694,6 +735,8 @@ export const kubernetesRoutes: FastifyPluginAsyncTypebox<{
             pod: PodSchema,
             labels: Type.Record(Type.String(), Type.String()),
             pvcs: Type.Array(Type.String()),
+            /** Those claims: bound or not, how full, their own events. */
+            claims: Type.Array(ClaimSchema),
             containers: Type.Array(ContainerSchema),
             message: Type.Union([Type.String(), Type.Null()]),
             events: Type.Array(EventSchema),
@@ -734,6 +777,7 @@ export const kubernetesRoutes: FastifyPluginAsyncTypebox<{
         pod: podView(row, usage.get(key(namespace, name))),
         labels: spec.labels ?? {},
         pvcs: spec.pvcs ?? [],
+        claims: await claimsOf(cluster, namespace, spec.pvcs ?? []),
         containers: containerViews(spec, st).map((c) => ({
           ...c,
           cpuCores: running && !c.init ? (cpuBy.get(c.name) ?? null) : null,

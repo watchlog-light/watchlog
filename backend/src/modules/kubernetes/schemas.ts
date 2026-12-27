@@ -3,8 +3,8 @@
 import { Type, type TSchema } from 'typebox';
 
 const Nullable = <T extends TSchema>(t: T) => Type.Union([t, Type.Null()]);
-const NullableString = Nullable(Type.String());
-const NullableNumber = Nullable(Type.Number());
+export const NullableString = Nullable(Type.String());
+export const NullableNumber = Nullable(Type.Number());
 
 const Resources = {
   cpuRequestCores: Type.Number(),
@@ -217,6 +217,16 @@ export const WorkloadRowSchema = Type.Object({
         Type.Literal('running'),
       ]),
       at: NullableString,
+    }),
+  ),
+  /** The HorizontalPodAutoscaler that scales it, with its replicas now. */
+  autoscaler: Nullable(
+    Type.Object({
+      name: Type.String(),
+      min: NullableNumber,
+      max: NullableNumber,
+      current: NullableNumber,
+      lastScaleAt: NullableString,
     }),
   ),
 });

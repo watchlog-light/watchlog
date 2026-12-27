@@ -17,6 +17,8 @@ export const ObjectRefSchema = Type.Object(
       Type.Literal('workload'),
       Type.Literal('container'),
       Type.Literal('compose_service'),
+      Type.Literal('service'),
+      Type.Literal('process'),
       Type.Literal('edge'),
       Type.Literal('application'),
       Type.Literal('alert'),
@@ -27,7 +29,7 @@ export const ObjectRefSchema = Type.Object(
     ]),
     ref: Type.String({
       description:
-        'In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)',
+        'In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)',
     }),
     name: Type.String(),
     platform: Platform,

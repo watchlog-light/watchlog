@@ -1,0 +1,446 @@
+{
+  "systemd": "255",
+  "units": {
+    "lab-127.service": {
+      "unit": ["[Service]", "ExecStart=/bin/sh -c \"nosuchcommand\""],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "127",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-127.service: Main process exited, code=exited, status=127/n/a",
+        "lab-127.service: Failed with result 'exit-code'.",
+        "Started lab-127.service.",
+        "/bin/sh: 1: nosuchcommand: not found"
+      ]
+    },
+    "lab-abrt.service": {
+      "unit": ["[Service]", "ExecStart=/bin/sh -c \"sleep 2; kill -ABRT $$$$\""],
+      "Result": "signal",
+      "NRestarts": "0",
+      "ExecMainCode": "2",
+      "ExecMainStatus": "6",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-abrt.service: Main process exited, code=dumped, status=6/ABRT",
+        "lab-abrt.service: Failed with result 'core-dump'.",
+        "lab-abrt.service: Main process exited, code=killed, status=6/ABRT",
+        "lab-abrt.service: Failed with result 'signal'."
+      ]
+    },
+    "lab-arch.service": {
+      "unit": ["[Service]", "ExecStart=/opt/lab/amd64"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "203",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-arch.service: Main process exited, code=exited, status=203/EXEC",
+        "lab-arch.service: Failed with result 'exit-code'.",
+        "Started lab-arch.service.",
+        "lab-arch.service: Failed to execute /opt/lab/amd64: Exec format error"
+      ]
+    },
+    "lab-cred.service": {
+      "unit": ["[Service]", "LoadCredential=x:/etc/lab/none", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "243",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-cred.service: Main process exited, code=exited, status=243/CREDENTIALS",
+        "lab-cred.service: Failed with result 'exit-code'.",
+        "Started lab-cred.service.",
+        "lab-cred.service: Failed to set up credentials: Protocol error"
+      ]
+    },
+    "lab-dep.service": {
+      "unit": [
+        "[Unit]",
+        "Requires=lab-nocmd2.service",
+        "After=lab-nocmd2.service",
+        "[Service]",
+        "ExecStart=/bin/sleep 300"
+      ],
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainCode": "0",
+      "ExecMainStatus": "0",
+      "ActiveState": "inactive",
+      "SubState": "dead",
+      "journal": [
+        "Dependency failed for lab-dep.service.",
+        "lab-dep.service: Job lab-dep.service/start failed with result 'dependency'."
+      ]
+    },
+    "lab-exit.service": {
+      "unit": ["[Service]", "ExecStart=/bin/sh -c \"sleep 2; exit 3\""],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "3",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "Started lab-exit.service.",
+        "lab-exit.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED",
+        "lab-exit.service: Failed with result 'exit-code'."
+      ]
+    },
+    "lab-kill.service": {
+      "unit": ["[Service]", "ExecStart=/bin/sh -c \"sleep 2; kill -KILL $$$$\""],
+      "Result": "signal",
+      "NRestarts": "0",
+      "ExecMainCode": "2",
+      "ExecMainStatus": "9",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "Started lab-kill.service.",
+        "lab-kill.service: Main process exited, code=killed, status=9/KILL",
+        "lab-kill.service: Failed with result 'signal'."
+      ]
+    },
+    "lab-mount.service": {
+      "unit": ["[Unit]", "RequiresMountsFor=/mnt/lab", "[Service]", "ExecStart=/bin/sleep 300"],
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainCode": "0",
+      "ExecMainStatus": "0",
+      "ActiveState": "inactive",
+      "SubState": "dead",
+      "journal": [
+        "Dependency failed for lab-mount.service.",
+        "lab-mount.service: Job lab-mount.service/start failed with result 'dependency'."
+      ]
+    },
+    "lab-nocmd.service": {
+      "unit": ["[Service]", "ExecStart=/opt/lab/missing-binary"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "203",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "Started lab-nocmd.service.",
+        "lab-nocmd.service: Main process exited, code=exited, status=203/EXEC",
+        "lab-nocmd.service: Failed with result 'exit-code'."
+      ]
+    },
+    "lab-nocmd2.service": {
+      "unit": ["[Service]", "Type=exec", "ExecStart=/opt/lab/missing-binary"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "203",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-nocmd2.service: Failed with result 'exit-code'.",
+        "Failed to start lab-nocmd2.service.",
+        "Starting lab-nocmd2.service...",
+        "lab-nocmd2.service: Main process exited, code=exited, status=203/EXEC"
+      ]
+    },
+    "lab-nodir.service": {
+      "unit": ["[Service]", "WorkingDirectory=/opt/lab/nodir", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "200",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-nodir.service: Main process exited, code=exited, status=200/CHDIR",
+        "lab-nodir.service: Failed with result 'exit-code'.",
+        "Started lab-nodir.service.",
+        "lab-nodir.service: Changing to the requested working directory failed: No such file or directory"
+      ]
+    },
+    "lab-noenv-r.service": {
+      "unit": [
+        "[Service]",
+        "Restart=on-failure",
+        "RestartSec=5",
+        "EnvironmentFile=/etc/lab/app.env",
+        "ExecStart=/bin/sleep 300"
+      ],
+      "Result": "resources",
+      "NRestarts": "4",
+      "ExecMainCode": "0",
+      "ExecMainStatus": "0",
+      "ActiveState": "activating",
+      "SubState": "auto-restart",
+      "journal": [
+        "lab-noenv-r.service: Scheduled restart job, restart counter is at 4.",
+        "lab-noenv-r.service: Failed to load environment files: No such file or directory",
+        "lab-noenv-r.service: Failed to spawn 'start' task: No such file or directory",
+        "lab-noenv-r.service: Failed with result 'resources'."
+      ]
+    },
+    "lab-noenv.service": {
+      "unit": ["[Service]", "EnvironmentFile=/etc/lab/app.env", "ExecStart=/bin/sleep 300"],
+      "Result": "resources",
+      "NRestarts": "0",
+      "ExecMainCode": "0",
+      "ExecMainStatus": "0",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-noenv.service: Failed with result 'resources'.",
+        "Failed to start lab-noenv.service.",
+        "lab-noenv.service: Failed to load environment files: No such file or directory",
+        "lab-noenv.service: Failed to spawn 'start' task: No such file or directory"
+      ]
+    },
+    "lab-noexec.service": {
+      "unit": ["[Service]", "ExecStart=/opt/lab/noexec.sh"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "203",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "Started lab-noexec.service.",
+        "lab-noexec.service: Main process exited, code=exited, status=203/EXEC",
+        "lab-noexec.service: Failed with result 'exit-code'."
+      ]
+    },
+    "lab-nogroup.service": {
+      "unit": ["[Service]", "Group=nosuchgroup", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "216",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-nogroup.service: Failed to determine group credentials: No such process",
+        "lab-nogroup.service: Main process exited, code=exited, status=216/GROUP",
+        "lab-nogroup.service: Failed with result 'exit-code'.",
+        "Started lab-nogroup.service."
+      ]
+    },
+    "lab-nouser.service": {
+      "unit": ["[Service]", "User=nosuchuser", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "217",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-nouser.service: Main process exited, code=exited, status=217/USER",
+        "lab-nouser.service: Failed with result 'exit-code'.",
+        "Started lab-nouser.service.",
+        "lab-nouser.service: Failed to determine user credentials: No such process"
+      ]
+    },
+    "lab-ns.service": {
+      "unit": ["[Service]", "ReadWritePaths=/opt/lab/none", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "226",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-ns.service: Main process exited, code=exited, status=226/NAMESPACE",
+        "lab-ns.service: Failed with result 'exit-code'.",
+        "Started lab-ns.service.",
+        "lab-ns.service: Failed to set up mount namespacing: /opt/lab/none: No such file or directory"
+      ]
+    },
+    "lab-segv.service": {
+      "unit": ["[Service]", "ExecStart=/bin/sh -c \"sleep 2; kill -SEGV $$$$\""],
+      "Result": "signal",
+      "NRestarts": "0",
+      "ExecMainCode": "2",
+      "ExecMainStatus": "11",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-segv.service: Main process exited, code=dumped, status=11/SEGV",
+        "lab-segv.service: Failed with result 'core-dump'.",
+        "lab-segv.service: Main process exited, code=killed, status=11/SEGV",
+        "lab-segv.service: Failed with result 'signal'."
+      ]
+    },
+    "lab-startlimit.service": {
+      "unit": [
+        "[Unit]",
+        "StartLimitBurst=3",
+        "StartLimitIntervalSec=60",
+        "[Service]",
+        "Restart=always",
+        "RestartSec=1",
+        "ExecStart=/opt/lab/missing-binary"
+      ],
+      "Result": "exit-code",
+      "NRestarts": "3",
+      "ExecMainCode": "1",
+      "ExecMainStatus": "203",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-startlimit.service: Failed with result 'exit-code'.",
+        "lab-startlimit.service: Scheduled restart job, restart counter is at 3.",
+        "lab-startlimit.service: Start request repeated too quickly.",
+        "Failed to start lab-startlimit.service."
+      ]
+    },
+    "lab-startpre.service": {
+      "unit": ["[Service]", "ExecStartPre=/bin/false", "ExecStart=/bin/sleep 300"],
+      "Result": "exit-code",
+      "NRestarts": "0",
+      "ExecMainCode": "0",
+      "ExecMainStatus": "0",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-startpre.service: Failed with result 'exit-code'.",
+        "Failed to start lab-startpre.service.",
+        "Starting lab-startpre.service...",
+        "lab-startpre.service: Control process exited, code=exited, status=1/FAILURE"
+      ]
+    },
+    "lab-timeout.service": {
+      "unit": ["[Service]", "Type=notify", "TimeoutStartSec=8", "ExecStart=/bin/sleep 300"],
+      "Result": "timeout",
+      "NRestarts": "0",
+      "ExecMainCode": "2",
+      "ExecMainStatus": "15",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-timeout.service: Failed with result 'timeout'.",
+        "Failed to start lab-timeout.service.",
+        "Starting lab-timeout.service...",
+        "lab-timeout.service: start operation timed out. Terminating."
+      ]
+    },
+    "lab-watchdog.service": {
+      "unit": [
+        "[Service]",
+        "Type=notify",
+        "NotifyAccess=all",
+        "WatchdogSec=4",
+        "ExecStart=/bin/sh -c \"systemd-notify --ready; sleep 300\""
+      ],
+      "Result": "watchdog",
+      "NRestarts": "0",
+      "ExecMainCode": "2",
+      "ExecMainStatus": "6",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "journal": [
+        "lab-watchdog.service: Killing process 61583 (sh) with signal SIGABRT.",
+        "lab-watchdog.service: Killing process 61591 (sleep) with signal SIGABRT.",
+        "lab-watchdog.service: Main process exited, code=killed, status=6/ABRT",
+        "lab-watchdog.service: Failed with result 'watchdog'."
+      ]
+    }
+  },
+  "docker": "29.10.2",
+  "containers": {
+    "x-net": {
+      "state": "created",
+      "exitCode": 128,
+      "error": "failed to set up container networking: network nosuch not found",
+      "restarts": 0,
+      "command": ["sleep", "100"],
+      "health": null,
+      "probe": null
+    },
+    "x-port2": {
+      "state": "created",
+      "exitCode": 128,
+      "error": "failed to set up container networking: driver failed programming external connectivity on endpoint x-port2 (f6e8aafc04d8de75a497a0cd5d5ced394199dcf08fe5fe4cbc996d5b4ef6704f): Bind for 0.0.0.0:18080 failed: port is already allocated",
+      "restarts": 0,
+      "command": ["sleep", "1000"],
+      "health": null,
+      "probe": null
+    },
+    "x-port1": {
+      "state": "running",
+      "exitCode": 0,
+      "error": "",
+      "restarts": 0,
+      "command": ["sleep", "1000"],
+      "health": null,
+      "probe": null
+    },
+    "x-unhealthy": {
+      "state": "running",
+      "exitCode": 0,
+      "error": "",
+      "restarts": 0,
+      "command": ["sleep", "1000"],
+      "health": "unhealthy",
+      "probe": "wget: can't connect to remote host (127.0.0.1): Connection refused\n"
+    },
+    "x-segv1": {
+      "state": "restarting",
+      "exitCode": 139,
+      "error": "",
+      "restarts": 25,
+      "command": ["sh", "-c", "sleep 2; kill -SEGV 1; sleep 1; exit 139"],
+      "health": null,
+      "probe": null
+    },
+    "x-segv": {
+      "state": "restarting",
+      "exitCode": 139,
+      "error": "",
+      "restarts": 25,
+      "command": ["sh", "-c", "sleep 2; sh -c \"kill -SEGV \\$\\$\"; exit $?"],
+      "health": null,
+      "probe": null
+    },
+    "x-127": {
+      "state": "restarting",
+      "exitCode": 127,
+      "error": "",
+      "restarts": 26,
+      "command": ["sh", "-c", "nosuchcommand"],
+      "health": null,
+      "probe": null
+    },
+    "x-nouser": {
+      "state": "created",
+      "exitCode": 128,
+      "error": "unable to find user nosuch: no matching entries in passwd file",
+      "restarts": 0,
+      "command": ["sleep", "100"],
+      "health": null,
+      "probe": null
+    },
+    "x-noexec": {
+      "state": "created",
+      "exitCode": 126,
+      "error": "failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/etc/passwd\": permission denied",
+      "restarts": 0,
+      "command": ["/etc/passwd"],
+      "health": null,
+      "probe": null
+    },
+    "x-nocmd": {
+      "state": "created",
+      "exitCode": 127,
+      "error": "failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/app/missing\": stat /app/missing: no such file or directory",
+      "restarts": 0,
+      "command": ["/app/missing"],
+      "health": null,
+      "probe": null
+    }
+  }
+}

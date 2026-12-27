@@ -19,6 +19,23 @@ export const CATALOG = [
   'dns_nxdomain',
   'cpu_throttled',
   'job_failed',
+  // 1.28 (ADR-337): it can't start, its checks fail, the cluster refuses it, its disk, its load.
+  'config_missing',
+  'volume_pending',
+  'volume_mount',
+  'start_command',
+  'start_identity',
+  'start_timeout',
+  'quota_exceeded',
+  'admission_denied',
+  'volume_full',
+  'signal_crash',
+  'liveness_killed',
+  'readiness_failing',
+  'dns_failing',
+  'hpa_at_max',
+  'traffic_surge',
+  'packet_loss',
   // ADR-187: the egress alerts' own rule, asked only for them.
   'change_before_egress',
 ] as const;

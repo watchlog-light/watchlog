@@ -1,0 +1,967 @@
+{
+  "kubernetes": "1.37.0",
+  "failures": {
+    "abrt": {
+      "pod": "abrt-7d8f44774c-24km6",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 5,
+          "reason": "Error",
+          "exitCode": 134,
+          "last": {
+            "reason": "Error",
+            "exitCode": 134
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "abrt-7d8f44774c-24km6",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod abrt-7d8f44774c-24km6_lab(512048e0-7c91-4a9c-8500-cedbb58497db)"
+        }
+      ]
+    },
+    "badclass": {
+      "pod": "badclass-b695fd94d-9f6xh",
+      "phase": "Pending",
+      "containers": [],
+      "events": [
+        {
+          "kind": "PersistentVolumeClaim",
+          "name": "badclass",
+          "type": "Warning",
+          "reason": "ProvisioningFailed",
+          "message": "storageclass.storage.k8s.io \"nosuchclass\" not found"
+        },
+        {
+          "kind": "Pod",
+          "name": "badclass-b695fd94d-9f6xh",
+          "type": "Warning",
+          "reason": "FailedScheduling",
+          "message": "0/2 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found"
+        }
+      ]
+    },
+    "cm-env": {
+      "pod": "cm-env-579c94b9ff-5j97w",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "CreateContainerConfigError",
+          "message": "configmap \"nocm\" not found"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "cm-env-579c94b9ff-5j97w",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: configmap \"nocm\" not found"
+        }
+      ]
+    },
+    "cm-item": {
+      "pod": "cm-item-68d5bccf6f-g9jk9",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "cm-item-68d5bccf6f-g9jk9",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.SetUp failed for volume \"v\" : references non-existent secret key: nokey"
+        }
+      ]
+    },
+    "cm-vol": {
+      "pod": "cm-vol-77865dbc5-p4bfp",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "cm-vol-77865dbc5-p4bfp",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.SetUp failed for volume \"v\" : configmap \"nocm\" not found"
+        }
+      ]
+    },
+    "eph": {
+      "pod": "eph-5fdfd7b6fc-vwbz8",
+      "phase": "Failed",
+      "message": "Pod ephemeral local storage usage exceeds the total limit of containers 5Mi. ",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 0,
+          "reason": "Error",
+          "exitCode": 137
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "eph-5fdfd7b6fc-6p9js",
+          "type": "Warning",
+          "reason": "Evicted",
+          "message": "Pod ephemeral local storage usage exceeds the total limit of containers 5Mi. "
+        },
+        {
+          "kind": "Pod",
+          "name": "eph-5fdfd7b6fc-6p9js",
+          "type": "Normal",
+          "reason": "Killing",
+          "message": "Stopping container main"
+        }
+      ]
+    },
+    "exit126": {
+      "pod": "exit126-65448bd84c-wxfq5",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 5,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=main pod=exit126-65448bd84c-wxfq5_lab(68263c62-4b39-4330-9f92-a04e30103b42)",
+          "last": {
+            "reason": "Error",
+            "exitCode": 126
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "exit126-65448bd84c-wxfq5",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod exit126-65448bd84c-wxfq5_lab(68263c62-4b39-4330-9f92-a04e30103b42)"
+        }
+      ]
+    },
+    "exit127": {
+      "pod": "exit127-664498f679-dddn9",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 5,
+          "reason": "Error",
+          "exitCode": 127,
+          "last": {
+            "reason": "Error",
+            "exitCode": 127
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "exit127-664498f679-dddn9",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod exit127-664498f679-dddn9_lab(bd653560-d985-4ee0-be99-9b5ee4db18af)"
+        }
+      ]
+    },
+    "exit139": {
+      "pod": "exit139-7c4c7c99cc-2h4mg",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 5,
+          "reason": "Error",
+          "exitCode": 139,
+          "last": {
+            "reason": "Error",
+            "exitCode": 139
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "exit139-7c4c7c99cc-2h4mg",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod exit139-7c4c7c99cc-2h4mg_lab(ddabcb4e-d6c7-4043-ab2e-176b88951b80)"
+        }
+      ]
+    },
+    "hostpath": {
+      "pod": "hostpath-746b566c76-26fsx",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "hostpath-746b566c76-26fsx",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.SetUp failed for volume \"v\" : hostPath type check failed, /nosuch is not a directory, unable to determine its type: path \"/nosuch\" does not exist"
+        }
+      ]
+    },
+    "live500": {
+      "pod": "live500-7bb454c9fc-dbvkx",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 6,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=main pod=live500-7bb454c9fc-dbvkx_lab(911b75f5-6a83-4a13-9e3a-a9ad9df51893)",
+          "last": {
+            "reason": "Error",
+            "exitCode": 137
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "live500-7bb454c9fc-dbvkx",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod live500-7bb454c9fc-dbvkx_lab(911b75f5-6a83-4a13-9e3a-a9ad9df51893)"
+        },
+        {
+          "kind": "Pod",
+          "name": "live500-7bb454c9fc-dbvkx",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Liveness probe failed: HTTP probe failed with statuscode: 404"
+        },
+        {
+          "kind": "Pod",
+          "name": "live500-7bb454c9fc-dbvkx",
+          "type": "Normal",
+          "reason": "Killing",
+          "message": "Container main failed liveness probe, will be restarted"
+        }
+      ]
+    },
+    "liveexec": {
+      "pod": "liveexec-5ff47f4bf7-pswwp",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 6,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=main pod=liveexec-5ff47f4bf7-pswwp_lab(b1cac9ad-4bc6-4058-8b23-3fd341280852)",
+          "last": {
+            "reason": "Error",
+            "exitCode": 137
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "liveexec-5ff47f4bf7-pswwp",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod liveexec-5ff47f4bf7-pswwp_lab(b1cac9ad-4bc6-4058-8b23-3fd341280852)"
+        },
+        {
+          "kind": "Pod",
+          "name": "liveexec-5ff47f4bf7-pswwp",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Liveness probe failed: cat: can't open '/nofile': No such file or directory\n"
+        },
+        {
+          "kind": "Pod",
+          "name": "liveexec-5ff47f4bf7-pswwp",
+          "type": "Normal",
+          "reason": "Killing",
+          "message": "Container main failed liveness probe, will be restarted"
+        }
+      ]
+    },
+    "liveness": {
+      "pod": "liveness-7956fb94f4-glj8h",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 6,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=main pod=liveness-7956fb94f4-glj8h_lab(97743de2-149c-4c40-b04b-6163db9681e4)",
+          "last": {
+            "reason": "Error",
+            "exitCode": 137
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "liveness-7956fb94f4-glj8h",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod liveness-7956fb94f4-glj8h_lab(97743de2-149c-4c40-b04b-6163db9681e4)"
+        },
+        {
+          "kind": "Pod",
+          "name": "liveness-7956fb94f4-glj8h",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Liveness probe failed: Get \"http://10.244.1.22:8080/healthz\": dial tcp 10.244.1.22:8080: connect: connection refused"
+        },
+        {
+          "kind": "Pod",
+          "name": "liveness-7956fb94f4-glj8h",
+          "type": "Normal",
+          "reason": "Killing",
+          "message": "Container main failed liveness probe, will be restarted"
+        }
+      ]
+    },
+    "nfs": {
+      "pod": "nfs-67bb954b8-hp8ld",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "nfs-67bb954b8-hp8ld",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.SetUp failed for volume \"v\" : mount failed: exit status 32\nMounting command: mount\nMounting arguments:  -t nfs 127.0.0.1:/x /var/lib/kubelet/pods/1a92338c-de6d-4243-93b1-54f8b89adb3e/volumes/kubernetes.io~nfs/v\nOutput: Created symlink '/run/systemd/system/remote-fs.target.wants/rpc-statd.service' → '/usr/lib/systemd/system/rpc-statd.service'.\nmount.nfs: Connection refused for 127.0.0.1:/x on /var/lib/kubelet/pods/1a92338c-de6d-4243-93b1-54f8b89adb3e/volumes/kubernetes.io~nfs/v\n"
+        }
+      ]
+    },
+    "nocmd": {
+      "pod": "nocmd-684cf64c5c-6dqvt",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 5,
+          "reason": "RunContainerError",
+          "message": "failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/app/missing\": stat /app/missing: no such file or directory",
+          "last": {
+            "reason": "StartError",
+            "exitCode": 128
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "nocmd-684cf64c5c-6dqvt",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/app/missing\": stat /app/missing: no such file or directory"
+        },
+        {
+          "kind": "Pod",
+          "name": "nocmd-684cf64c5c-6dqvt",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod nocmd-684cf64c5c-6dqvt_lab(90b5974e-5c2f-4dff-adda-7a99ff746ab5)"
+        }
+      ]
+    },
+    "noexec": {
+      "pod": "noexec-7c7c4b7b97-kprl8",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 5,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=main pod=noexec-7c7c4b7b97-kprl8_lab(272c123e-a445-4430-8814-0c356f386097)",
+          "last": {
+            "reason": "StartError",
+            "exitCode": 128
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "noexec-7c7c4b7b97-kprl8",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod noexec-7c7c4b7b97-kprl8_lab(272c123e-a445-4430-8814-0c356f386097)"
+        },
+        {
+          "kind": "Pod",
+          "name": "noexec-7c7c4b7b97-kprl8",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/etc/passwd\": permission denied"
+        }
+      ]
+    },
+    "nonroot": {
+      "pod": "nonroot-7dd4c877c5-7sg85",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "CreateContainerConfigError",
+          "message": "container has runAsNonRoot and image will run as root (pod: \"nonroot-7dd4c877c5-7sg85_lab(dd09ba28-4795-490a-9f40-edc9ac0ffb35)\", container: main)"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "nonroot-7dd4c877c5-7sg85",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: container has runAsNonRoot and image will run as root (pod: \"nonroot-7dd4c877c5-7sg85_lab(dd09ba28-4795-490a-9f40-edc9ac0ffb35)\", container: main)"
+        }
+      ]
+    },
+    "nopv": {
+      "pod": "nopv-9797b8b4-rh6k7",
+      "phase": "Pending",
+      "containers": [],
+      "events": [
+        {
+          "kind": "PersistentVolumeClaim",
+          "name": "nopv",
+          "type": "Normal",
+          "reason": "FailedBinding",
+          "message": "no persistent volumes available for this claim and no storage class is set"
+        },
+        {
+          "kind": "Pod",
+          "name": "nopv-9797b8b4-rh6k7",
+          "type": "Warning",
+          "reason": "FailedScheduling",
+          "message": "0/2 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found"
+        }
+      ]
+    },
+    "nopvc": {
+      "pod": "nopvc-5c5648c844-b52wx",
+      "phase": "Pending",
+      "containers": [],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "nopvc-5c5648c844-b52wx",
+          "type": "Warning",
+          "reason": "FailedScheduling",
+          "message": "0/2 nodes are available: persistentvolumeclaim \"nopvc\" not found. not found"
+        }
+      ]
+    },
+    "noreq": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "noreq-78f47bb894",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"noreq-78f47bb894-xxxxx\" is forbidden: failed quota: compute: must specify requests.cpu for: main; requests.memory for: main"
+        }
+      ]
+    },
+    "priv": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "priv-565994466b",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"priv-565994466b-xxxxx\" is forbidden: violates PodSecurity \"restricted:latest\": privileged (container \"main\" must not set securityContext.privileged=true), allowPrivilegeEscalation != false (container \"main\" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container \"main\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"main\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"main\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+        }
+      ]
+    },
+    "readiness": {
+      "pod": "readiness-549984dd4d-vkv25",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "running",
+          "ready": false,
+          "restarts": 0
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "readiness-549984dd4d-vkv25",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Readiness probe failed: Get \"http://10.244.1.24:8080/ready\": dial tcp 10.244.1.24:8080: connect: connection refused"
+        }
+      ]
+    },
+    "ready404": {
+      "pod": "ready404-85bc4d7544-688xt",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "running",
+          "ready": false,
+          "restarts": 0
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "ready404-85bc4d7544-688xt",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Readiness probe failed: HTTP probe failed with statuscode: 404"
+        }
+      ]
+    },
+    "readytcp": {
+      "pod": "readytcp-74cf85d546-77tq5",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "running",
+          "ready": false,
+          "restarts": 0
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "readytcp-74cf85d546-77tq5",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Readiness probe failed: dial tcp 10.244.1.25:8080: connect: connection refused"
+        }
+      ]
+    },
+    "secret-env": {
+      "pod": "secret-env-5d7b47967b-wz6v9",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "CreateContainerConfigError",
+          "message": "secret \"nosecret\" not found"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "secret-env-5d7b47967b-wz6v9",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: secret \"nosecret\" not found"
+        }
+      ]
+    },
+    "secret-key": {
+      "pod": "secret-key-7c9d849c47-dgq8t",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "CreateContainerConfigError",
+          "message": "couldn't find key nokey in Secret lab/present"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "secret-key-7c9d849c47-dgq8t",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: couldn't find key nokey in Secret lab/present"
+        }
+      ]
+    },
+    "secret-vol": {
+      "pod": "secret-vol-8589b558c-6hfbw",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "secret-vol-8589b558c-6hfbw",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.SetUp failed for volume \"v\" : secret \"nosecret\" not found"
+        }
+      ]
+    },
+    "segv": {
+      "pod": "segv-5898b69599-b9bb9",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 5,
+          "reason": "Error",
+          "exitCode": 139,
+          "last": {
+            "reason": "Error",
+            "exitCode": 139
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "segv-5898b69599-b9bb9",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod segv-5898b69599-b9bb9_lab(a3c4641e-2a72-4b8b-997a-0546f6e0b4e7)"
+        }
+      ]
+    },
+    "startup": {
+      "pod": "startup-86cc6c49ff-n9h9k",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 6,
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 1m20s restarting failed container=main pod=startup-86cc6c49ff-n9h9k_lab(d8c0ff1a-d649-43c8-956a-8ab643c3e0bf)",
+          "last": {
+            "reason": "Error",
+            "exitCode": 137
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "startup-86cc6c49ff-n9h9k",
+          "type": "Warning",
+          "reason": "Unhealthy",
+          "message": "Startup probe failed: Get \"http://10.244.1.26:8080/\": dial tcp 10.244.1.26:8080: connect: connection refused"
+        },
+        {
+          "kind": "Pod",
+          "name": "startup-86cc6c49ff-n9h9k",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod startup-86cc6c49ff-n9h9k_lab(d8c0ff1a-d649-43c8-956a-8ab643c3e0bf)"
+        },
+        {
+          "kind": "Pod",
+          "name": "startup-86cc6c49ff-n9h9k",
+          "type": "Normal",
+          "reason": "Killing",
+          "message": "Container main failed startup probe, will be restarted"
+        }
+      ]
+    },
+    "tmpfull": {
+      "pod": "tmpfull-8579866576-l6prj",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "terminated",
+          "ready": false,
+          "restarts": 5,
+          "reason": "Error",
+          "exitCode": 1,
+          "last": {
+            "reason": "Error",
+            "exitCode": 1
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "tmpfull-8579866576-l6prj",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod tmpfull-8579866576-l6prj_lab(82e7d95e-de22-4930-aad4-5f5fdbc2a798)"
+        }
+      ]
+    },
+    "toobig": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "toobig-768fdd7c6",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"toobig-768fdd7c6-xxxxx\" is forbidden: exceeded quota: compute, requested: requests.cpu=2, used: requests.cpu=0, limited: requests.cpu=100m"
+        }
+      ]
+    },
+    "workdir": {
+      "pod": "workdir-66fdbb967c-222gh",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 5,
+          "reason": "RunContainerError",
+          "message": "failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: mkdir /etc/passwd: not a directory",
+          "last": {
+            "reason": "StartError",
+            "exitCode": 128
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "workdir-66fdbb967c-222gh",
+          "type": "Warning",
+          "reason": "Failed",
+          "message": "Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: mkdir /etc/passwd: not a directory"
+        },
+        {
+          "kind": "Pod",
+          "name": "workdir-66fdbb967c-222gh",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod workdir-66fdbb967c-222gh_lab(eb1b9cfa-e631-4a23-958d-2f3acce06010)"
+        }
+      ]
+    },
+    "denied": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "denied-547ccddf5",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: admission webhook \"lab-hook.example.com\" denied the request: images must come from registry.example.com"
+        }
+      ]
+    },
+    "full": {
+      "pod": "full-664f58f87-72gxs",
+      "phase": "Running",
+      "containers": [
+        {
+          "name": "main",
+          "state": "running",
+          "ready": true,
+          "restarts": 3,
+          "last": {
+            "reason": "Error",
+            "exitCode": 1
+          }
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "full-664f58f87-72gxs",
+          "type": "Warning",
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container main in pod full-664f58f87-72gxs_lab(2f2f4fb0-e758-48a7-8640-327e8d820303)"
+        }
+      ]
+    },
+    "holder": {
+      "pod": "holder-67bbfc9f48-nlphd",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "holder-67bbfc9f48-nlphd",
+          "type": "Warning",
+          "reason": "FailedMount",
+          "message": "MountVolume.MountDevice failed for volume \"lab-attach\" : kubernetes.io/csi: attacher.MountDevice failed to create newCsiDriverClient: driver name lab.example.com not found in the list of registered CSI drivers"
+        },
+        {
+          "kind": "Pod",
+          "name": "holder-67bbfc9f48-nlphd",
+          "type": "Normal",
+          "reason": "SuccessfulAttachVolume",
+          "message": "AttachVolume.Attach succeeded for volume \"lab-attach\" "
+        }
+      ]
+    },
+    "nosa": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "nosa-f9d66d699",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"nosa-f9d66d699-\" is forbidden: error looking up service account lab/nosuchaccount: serviceaccount \"nosuchaccount\" not found"
+        }
+      ]
+    },
+    "policy": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "policy-748f69b7fd",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"policy-748f69b7fd-xxxxx\" is forbidden: ValidatingAdmissionPolicy 'lab-vap' with binding 'lab-vap' denied request: every pod needs a team label"
+        }
+      ]
+    },
+    "too-big": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "too-big-7d8ffdccb9",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"too-big-7d8ffdccb9-xxxxx\" is forbidden: [maximum cpu usage per Container is 200m, but limit is 1, maximum memory usage per Container is 64Mi, but limit is 1Gi]"
+        },
+        {
+          "kind": "ReplicaSet",
+          "name": "too-big-7d8ffdccb9",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"too-big-7d8ffdccb9-xxxxx\" is forbidden: [maximum memory usage per Container is 64Mi, but limit is 1Gi, maximum cpu usage per Container is 200m, but limit is 1]"
+        }
+      ]
+    },
+    "too-small": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "too-small-579cb6ff6",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: pods \"too-small-579cb6ff6-xxxxx\" is forbidden: minimum memory usage per Container is 16Mi, but request is 8Mi"
+        }
+      ]
+    },
+    "unanswered": {
+      "events": [
+        {
+          "kind": "ReplicaSet",
+          "name": "unanswered-b6f88dbdd",
+          "type": "Warning",
+          "reason": "FailedCreate",
+          "message": "Error creating: Internal error occurred: failed calling webhook \"lab-hookdown.example.com\": failed to call webhook: Post \"https://nosuch.lab-hookdown.svc:443/validate?timeout=3s\": service \"nosuch\" not found"
+        }
+      ]
+    },
+    "waiter": {
+      "pod": "waiter-79ccc6f954-pr95l",
+      "phase": "Pending",
+      "containers": [
+        {
+          "name": "main",
+          "state": "waiting",
+          "ready": false,
+          "restarts": 0,
+          "reason": "ContainerCreating"
+        }
+      ],
+      "events": [
+        {
+          "kind": "Pod",
+          "name": "waiter-79ccc6f954-pr95l",
+          "type": "Warning",
+          "reason": "FailedAttachVolume",
+          "message": "Waiting for detach for volume \"lab-attach\" Volume is already used by pod(s) holder-67bbfc9f48-nlphd"
+        }
+      ]
+    }
+  }
+}

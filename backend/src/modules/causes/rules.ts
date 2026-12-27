@@ -16,6 +16,7 @@ import { changeBeforeEgress } from './rules/change-before-egress.js';
 import { connectionRefused } from './rules/connection-refused.js';
 import { dependencyDown } from './rules/dependency-down.js';
 import { dnsNxdomain } from './rules/dns-nxdomain.js';
+import { packetLoss } from './rules/network.js';
 import { networkPort } from './rules/network-port.js';
 import { OWN_RULES } from './rules/own.js';
 import { run } from './rules/run.js';
@@ -64,6 +65,7 @@ export const RULES: Rule[] = [
   connectionRefused,
   dnsNxdomain,
   applicationFinding,
+  packetLoss,
 ];
 
 /**
@@ -77,7 +79,16 @@ export const RULES: Rule[] = [
  */
 export const EGRESS_CAUSE_RULES: Rule[] = [changeBeforeEgress];
 
-export const CALL_RULES: readonly string[] = ['dns_nxdomain', 'application_finding'];
+export const CALL_RULES: readonly string[] = [
+  'dns_nxdomain',
+  'application_finding',
+  // ADR-337: a check that fails, and a slow answer, are often what it calls.
+  'liveness_killed',
+  'readiness_failing',
+  'start_timeout',
+  'hpa_at_max',
+  'traffic_surge',
+];
 
 /** Every rule that applies to the snapshot's object, asked in catalog order. */
 export function runRules(ev: Evidence, rules: Rule[] = RULES, hops = 0): Candidate[] {

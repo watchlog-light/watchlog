@@ -166,6 +166,8 @@ const EdgeSeriesSchema = Type.Object({
   latencyP95: Type.Array(Type.Array(N)),
   bytesSent: Type.Array(Type.Array(N)),
   bytesReceived: Type.Array(Type.Array(N)),
+  /** TCP segments sent again a second. */
+  retransmits: Type.Array(Type.Array(N)),
   /** HTTP/1.x (ADR-139): requests/s, 4xx/s and 5xx/s, p50 and p95; empty without HTTP. */
   httpRequests: Type.Array(Type.Array(N)),
   http4xx: Type.Array(Type.Array(N)),
@@ -743,6 +745,7 @@ export const serviceMapRoutes: FastifyPluginAsyncTypebox<ServiceMapDeps> = async
           latencyP95,
           bytesSent,
           bytesReceived,
+          retransmits,
           httpRequests,
           http4xx,
           http5xx,
@@ -756,6 +759,7 @@ export const serviceMapRoutes: FastifyPluginAsyncTypebox<ServiceMapDeps> = async
           ),
           run(`sum(rate(watchlog_flow_bytes_total${s.replace('}', ',dir="sent"}')}[${win}]))`),
           run(`sum(rate(watchlog_flow_bytes_total${s.replace('}', ',dir="received"}')}[${win}]))`),
+          run(`sum(rate(watchlog_flow_retransmits_total${s}[${win}]))`),
           run(httpRate()),
           run(httpRate('4xx')),
           run(httpRate('5xx')),
@@ -769,6 +773,7 @@ export const serviceMapRoutes: FastifyPluginAsyncTypebox<ServiceMapDeps> = async
           latencyP95,
           bytesSent,
           bytesReceived,
+          retransmits,
           httpRequests,
           http4xx,
           http5xx,

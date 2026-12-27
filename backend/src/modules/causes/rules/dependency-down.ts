@@ -28,7 +28,11 @@ import type { Match, Rule, RuleCode } from '../rules.js';
 import type { Candidate, Step } from '../types.js';
 import { wentQuiet } from '../walk.js';
 import { changeObject, containerRef, SAME_MS } from './common.js';
+import { isUnit, unitExitCode, unitFailing, unitRef, unitSince, unitSymptom } from './unit.js';
 import { OWN_CODES, ownCause, tail } from './own.js';
+
+/** A caller's checks that fail because this doesn't answer (ADR-337): this is why, not they. */
+export const PROBES: RuleCode[] = ['liveness_killed', 'readiness_failing', 'start_timeout'];
 
 /** The newest scale-down to 0 of the workload in the window, not after the symptom. */
 function scaledToZero(ev: Evidence): EvMarker | null {
@@ -158,6 +162,7 @@ function back(ev: Evidence, w: EvWorkload): Match | null {
     complete: true,
     headline: { code: 'dependency_down_scaled_back', facts: { name, target } },
     covers: OWN_CODES as RuleCode[],
+    coversCaller: [...PROBES],
   };
 }
 
@@ -192,6 +197,7 @@ function kube(ev: Evidence): Match | null {
       ? { code: 'dependency_down_scaled', facts: { name, target } }
       : headline(name, target, own, { code: 'dependency_down', facts: { name, target } }),
     covers: OWN_CODES as RuleCode[],
+    coversCaller: [...PROBES],
   };
 }
 
@@ -231,15 +237,72 @@ function docker(ev: Evidence): Match | null {
       facts: { name, target, exitCode: c.exitCode },
     }),
     covers: OWN_CODES as RuleCode[],
-    coversCaller: ['dns_nxdomain'],
+    coversCaller: ['dns_nxdomain', 'dependency_down', ...PROBES],
+  };
+}
+
+/** The far end is a service or process group that has failed or keeps crashing (ADR-337). */
+function unitDown(ev: Evidence): Match | null {
+  const u = ev.unit;
+  const p = u?.problem;
+  if (!u || !p || (p.kind !== 'failed' && p.kind !== 'crash_looping')) return null;
+  const name = ev.via!.from;
+  const target = u.name;
+  const own = ownCause(ev);
+  const exitCode = unitExitCode(ev, u);
+  const since = own?.since ?? unitSince(ev, u);
+  return {
+    code: 'dependency_down',
+    facts: { name, target, platform: 'server', ...(exitCode === null ? {} : { exitCode }) },
+    since,
+    chain: own ? tail(own.chain, 2) : [unitSymptom(ev, u, null)],
+    complete: true,
+    headline: headline(name, target, own, { code: 'dependency_down', facts: { name, target } }),
+    covers: OWN_CODES as RuleCode[],
+    coversCaller: ['dependency_down', 'crash_exit', ...PROBES],
+  };
+}
+
+/** A service or process group whose connections fail (ADR-213): a lead on what it calls. */
+function unit(ev: Evidence): Match | null {
+  if (ev.via) return unitDown(ev);
+  const u = ev.unit;
+  const c = u?.problem ? unitFailing(u) : null;
+  if (!u || !c) return null;
+  const pct = c.rate > 0 ? Math.min(100, Math.round((c.failed / c.rate) * 100)) : 100;
+  return {
+    code: 'dependency_down',
+    facts: { target: c.to },
+    since: unitSince(ev, u),
+    chain: [
+      {
+        object: unitRef(u),
+        source: 'service_map',
+        code: 'edge_failed',
+        facts: { pct },
+        at: null,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: false,
+    headline: { code: 'dependency_down', facts: { name: u.name, target: c.to } },
   };
 }
 
 export const dependencyDown: Rule = {
   code: 'dependency_down',
   platforms: ['kubernetes', 'server'],
-  // Only at the far end of an edge: on its own, a workload scaled to 0 is no problem.
-  applies: (f) => ['workload', 'container', 'compose_service'].includes(f.kind),
-  match: (ev) => (!ev.via ? null : ev.platform === 'server' ? docker(ev) : kube(ev)),
+  // Only at the far end of an edge: on its own, a workload scaled to 0 is no problem. A service's
+  // or process group's connections are read with it: it has no place of its own on the map.
+  applies: (f) => ['workload', 'container', 'compose_service'].includes(f.kind) || isUnit(f.kind),
+  match: (ev) =>
+    isUnit(ev.focus.kind)
+      ? unit(ev)
+      : !ev.via
+        ? null
+        : ev.platform === 'server'
+          ? docker(ev)
+          : kube(ev),
   explains: ['dependencies'],
 };

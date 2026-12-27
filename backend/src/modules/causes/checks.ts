@@ -8,6 +8,17 @@ import { WINDOW_BEFORE_MS } from './evidence.js';
 import { nodeObject } from './resolve.js';
 import { containerRestarts, oomKills, podRestarts } from './rules/common.js';
 import { hasCpuLimit, sharePct, THROTTLED_SHARE, throttlings } from './throttle.js';
+import {
+  isUnit,
+  unitExitCode,
+  unitFailing,
+  unitKills,
+  unitNearLimit,
+  unitRef,
+  unitReleased,
+  unitRestarts,
+  unitThrottled,
+} from './rules/unit.js';
 import type { Check, CheckTopic, FlowsOff } from './types.js';
 import type { Dependency } from './walk.js';
 
@@ -45,6 +56,8 @@ export function shortName(ev: Evidence): string {
     case 'container':
     case 'node':
     case 'host':
+    case 'service':
+    case 'process':
       return f.name;
     case 'compose_service':
       return f.service;
@@ -421,6 +434,57 @@ function applicationCheck(ev: Evidence): Check[] {
     : [check('application', 'application_ok', 'ok', { name })];
 }
 
+/** A release explains a failure within 30 minutes (unit.ts's RELEASE_BEFORE_S). */
+const RELEASE_WINDOW_MIN = 30;
+
+/** A service's or process group's checks, as they were before ADR-337 (ADR-213). */
+function unitChecks(ev: Evidence, name: string): Check[] {
+  const u = ev.unit;
+  if (!u) return [check('self', 'self_gone', 'not_run', { name })];
+  const exitCode = unitExitCode(ev, u);
+  const n = unitRestarts(u);
+  const kills = unitKills(u);
+  const released = unitReleased(u);
+  const failing = unitFailing(u);
+  const throttled = unitThrottled(u);
+  const out = [
+    kills || unitNearLimit(u) !== null
+      ? check(
+          'self',
+          kills ? 'self_oom_killed' : 'self_near_limit',
+          'possible',
+          { name, n: kills || null, exitCode },
+          unitRef(u),
+        )
+      : check(
+          'self',
+          n > 0 ? (exitCode !== null ? 'self_restarts_code' : 'self_restarts') : 'self_ok',
+          n > 0 ? 'possible' : 'ok',
+          { name, n, exitCode },
+          unitRef(u),
+        ),
+    released
+      ? check('changes', 'changes_own', 'possible', { name, n: 1, minutes: RELEASE_WINDOW_MIN })
+      : check('changes', 'changes_none', 'ok', { name, n: 0, minutes: RELEASE_WINDOW_MIN }),
+    failing
+      ? check('dependencies', 'dependencies_failing', 'possible', {
+          name,
+          n: 1,
+          target: failing.to,
+        })
+      : u.connections.length
+        ? check('dependencies', 'dependencies_ok', 'ok', { name, n: u.connections.length })
+        : check('dependencies', 'dependencies_none', 'not_run', { name }),
+  ];
+  if (u.throttledShare !== null)
+    out.push(
+      throttled !== null
+        ? check('cpu', 'cpu_throttled', 'possible', { name, pct: Math.round(throttled * 100) })
+        : check('cpu', 'cpu_ok', 'ok', { name }),
+    );
+  return out;
+}
+
 /** What the engine adds to a snapshot's checks: its dependencies whose p95 rose (slice 4). */
 export interface CheckExtras {
   risen?: Dependency[];
@@ -432,6 +496,7 @@ export function checksOf(
   extras: CheckExtras = {},
 ): { checks: Check[]; flowsOff: FlowsOff[] | null } {
   const name = shortName(ev);
+  if (isUnit(ev.focus.kind)) return { checks: unitChecks(ev, name), flowsOff: null };
   const flowsOff = flowsOffOf(ev);
   const events = eventsCheck(ev, name);
   return {

@@ -19,6 +19,7 @@ import { sharePct, throttled } from '../throttle.js';
 import type { Step } from '../types.js';
 import { risenEdge } from '../walk.js';
 import { SAME_MS } from './common.js';
+import { isUnit, unitRef, unitSince, unitThrottled } from './unit.js';
 
 /** The default alert rules whose symptom is the throttling itself (ADR-072, ADR-160). */
 export const THROTTLING_ALERTS = ['k8s.container.throttling', 'docker.container.throttling'];
@@ -31,11 +32,39 @@ function before(throttledSince: string | null, slowSince: string | null): boolea
   return slowSince !== null && ms(throttledSince) <= ms(slowSince) + SAME_MS;
 }
 
+/** A service throttled at its CPUQuota (ADR-213): a lead, never why it fails on its own. */
+function unit(ev: Evidence): Match | null {
+  const u = ev.unit;
+  const share = u?.problem ? unitThrottled(u) : null;
+  if (!u || share === null) return null;
+  const pct = Math.round(share * 100);
+  return {
+    code: 'cpu_throttled',
+    facts: { pct },
+    since: unitSince(ev, u),
+    chain: [
+      {
+        object: unitRef(u),
+        source: 'metrics',
+        code: 'cpu_throttled_share',
+        facts: { container: u.name, pct },
+        at: null,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: false,
+    headline: { code: 'cpu_throttled_share', facts: { name: u.name, pct } },
+  };
+}
+
 export const cpuThrottled: Rule = {
   code: 'cpu_throttled',
   platforms: ['kubernetes', 'server'],
-  applies: (f) => ['pod', 'workload', 'container', 'compose_service'].includes(f.kind),
+  applies: (f) =>
+    ['pod', 'workload', 'container', 'compose_service'].includes(f.kind) || isUnit(f.kind),
   match(ev: Evidence): Match | null {
+    if (isUnit(ev.focus.kind)) return unit(ev);
     const t = throttled(ev);
     if (!t) return null;
     const pct = sharePct(t.share);

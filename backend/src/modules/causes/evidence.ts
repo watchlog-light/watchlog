@@ -25,6 +25,9 @@ export type Focus =
   | { kind: 'compose_service'; project: string; service: string }
   | { kind: 'node'; name: string }
   | { kind: 'host'; name: string }
+  /** ADR-337: a server's systemd service, and a process group, by their server and name. */
+  | { kind: 'service'; host: string; name: string }
+  | { kind: 'process'; host: string; name: string }
   | { kind: 'application'; id: string }
   | { kind: 'none' };
 
@@ -121,6 +124,14 @@ export interface EvWorkload {
   podStates: string[];
   /** CronJobs: the newest run (a Job), when one ran. */
   lastRun?: { result: 'succeeded' | 'failed' | 'running'; at: string | null } | null;
+  /** The HorizontalPodAutoscaler that scales it (ADR-337). */
+  autoscaler?: {
+    name: string;
+    min: number | null;
+    max: number | null;
+    current: number | null;
+    lastScaleAt: string | null;
+  } | null;
 }
 
 export interface EvNode {
@@ -165,7 +176,14 @@ export interface EvContainer {
   memoryLimitBytes: number | null;
   memoryBytes: number | null;
   restarting: boolean;
-  healthDetail: { status: string; failingStreak: number; since: string | null } | null;
+  /** What the daemon said when it couldn't start it (State.Error, redacted by the agent). */
+  stateError?: string | null;
+  healthDetail: {
+    status: string;
+    failingStreak: number;
+    since: string | null;
+    probes?: { end: string; exitCode: number; output: string | null }[];
+  } | null;
   problem: { severity: string; kind: string; reason: string | null; alertId: string | null } | null;
 }
 
@@ -188,6 +206,9 @@ export interface EvEdge {
   failedPerSecond: number;
   failedRatio: number | null;
   latencyP95Seconds: number | null;
+  /** TCP segments sent again a second (ADR-337: packet_loss). */
+  retransmitsPerSecond?: number;
+  bytesSentPerSecond?: number | null;
   failedLastMinute?: number;
   http: {
     requestsPerSecond: number;
@@ -236,6 +257,108 @@ export interface EvMap {
   outgoing: EvEdge[];
   incoming: EvEdge[];
   dns: EvDns[];
+  /**
+   * ADR-337 (dns_failing): of every object the map sees looking names up, how many do and how
+   * many get no answer (SERVFAIL, a timeout) for 5 % or more of their lookups.
+   */
+  dnsOthers?: { lookingUp: number; failing: number };
+  /** When the focus's own lookups began to get no answer (ISO), when the hour shows it. */
+  dnsFailingSince?: string | null;
+}
+
+/** ADR-337: how a service last failed, in systemd's words (watchlog_service_failure_info). */
+export interface EvUnitFailure {
+  /** systemd's Result: exit-code, signal, core-dump, timeout, watchdog, resources, oom-kill… */
+  result: string;
+  /** systemd's own exit status when it couldn't start the process (200…243), else the exit code. */
+  code: number | null;
+  /** What it couldn't use: the file, directory, user or group its unit names. */
+  what:
+    | 'exec'
+    | 'exec_denied'
+    | 'exec_arch'
+    | 'exec_interpreter'
+    | 'directory'
+    | 'environment_file'
+    | 'user'
+    | 'group'
+    /** A mount unit that failed. */
+    | 'mount'
+    /** `timeout` while it was starting (a slow stop is a timeout too). */
+    | 'starting'
+    | null;
+  name: string | null;
+}
+
+/**
+ * ADR-337: a server's service or process group (GET …/servers/:server/workloads/:workload):
+ * its problem, its last hour of exits, its release and what it connects to.
+ */
+export interface EvUnit {
+  source: 'service' | 'process';
+  name: string;
+  host: string;
+  problem: { kind: string; severity: string; code: number | null } | null;
+  lastExitCode: number | null;
+  memoryBytes: number | null;
+  memoryLimitBytes: number | null;
+  /** [unix s, exits with an error, exits by a signal, restarts, OOM kills] per minute. */
+  points: number[][];
+  crashLoopSince: number | null;
+  /** When its executable was last replaced, within 6 hours (unix s). */
+  releaseAt: number | null;
+  /** The share of the time throttled at its CPUQuota (a service); null when unknown. */
+  throttledShare: number | null;
+  connections: { to: string; toKind?: string; port: number | null; rate: number; failed: number }[];
+  /** Null when it doesn't fail, or its agent is older than 1.28.0. */
+  failure: EvUnitFailure | null;
+  /** The systemd timer that starts it, when its last run failed (ADR-225). */
+  timer: { name: string; exitCode: number | null; streak: number; at: string | null } | null;
+}
+
+/** ADR-337: the autoscaler of the workload, with its replicas now. */
+export interface EvAutoscaler {
+  name: string;
+  current: number | null;
+  min: number | null;
+  max: number | null;
+  /** Its last scaling, when that brought it to its most (ISO); null when it isn't there. */
+  atMaxSince: string | null;
+}
+
+/** ADR-337: a volume claim of the focus's pods: its state, how full it is, its own events. */
+export interface EvClaim {
+  name: string;
+  phase: string | null;
+  storageClass: string | null;
+  /** Used share now, 0…1; null when the kubelet doesn't report it. */
+  used: number | null;
+  /** Since when it is full (unix s); null when before the hour, or it isn't. */
+  fullSince: number | null;
+  events: EvEvent[];
+}
+
+/** ADR-337: what the object gets asked, over the counted hour: requests (or connections) a second. */
+export interface EvTraffic {
+  unit: 'requests' | 'connections';
+  /** Its usual rate: the lower quartile of the hour. */
+  usual: number;
+  now: number;
+  /** When the rise to several times the usual began (unix s); null when there is none. */
+  since: number | null;
+  /** When its answers got slow (unix s), their p95 now and usually; null when they aren't. */
+  slowSince: number | null;
+  p95Ms: number | null;
+  p95UsualMs: number | null;
+}
+
+/** ADR-337 (packet_loss): segments sent again, of a troubled edge or of all a unit sends. */
+export interface EvLoss {
+  /** The edge; null for a service or process group (all of its connections). */
+  edge: EvEdge | null;
+  share: number;
+  usual: number;
+  since: number | null;
 }
 
 export interface EvApplication {
@@ -403,6 +526,13 @@ export interface Evidence {
    * Absent without the module or when none.
    */
   network?: EvEvent[];
+  /** ADR-337: the service or process group (its focus); null or absent otherwise. */
+  unit?: EvUnit | null;
+  /** ADR-337: the workload's autoscalers, its pods' volume claims, a rise in what it is asked. */
+  autoscalers?: EvAutoscaler[];
+  claims?: EvClaim[];
+  traffic?: EvTraffic | null;
+  loss?: EvLoss | null;
 }
 
 /** A certificate as GET /clusters/:id/certificates lists it, as far as causes read it. */

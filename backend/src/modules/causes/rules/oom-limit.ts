@@ -15,6 +15,7 @@ import type { EvContainer, Evidence } from '../evidence.js';
 import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
 import { shortName } from '../checks.js';
+import { isUnit, unitFailedAt, unitKills, unitNearLimit, unitRef, unitSince } from './unit.js';
 import {
   containerEvents,
   containerRef,
@@ -137,13 +138,69 @@ function docker(ev: Evidence): Match | null {
   };
 }
 
+/**
+ * A service or process group (ADR-213): OOM-killed at its MemoryMax, or, without one, because the
+ * server ran out of memory. Near its limit with no kill is only a lead.
+ */
+function unit(ev: Evidence): Match | null {
+  const u = ev.unit;
+  if (!u?.problem) return null;
+  const { name, host, memoryLimitBytes: limit } = u;
+  const n = unitKills(u);
+  const object = unitRef(u);
+  if (n < 1) {
+    const near = unitNearLimit(u);
+    if (near === null || !limit) return null;
+    return {
+      code: 'oom_limit',
+      facts: { limitBytes: limit },
+      since: null,
+      chain: [
+        {
+          object,
+          source: 'metrics',
+          code: 'memory_near_limit',
+          facts: { pct: Math.round(near * 100), limitBytes: limit },
+          at: null,
+          since: null,
+          next: null,
+        },
+      ],
+      complete: false,
+      headline: { code: 'oom_limit_near', facts: { name, limitBytes: limit } },
+    };
+  }
+  return {
+    code: limit ? 'oom_limit' : 'server_oom',
+    facts: limit ? { limitBytes: limit } : {},
+    since: unitSince(ev, u),
+    chain: [
+      {
+        object,
+        source: 'metrics',
+        code: limit ? 'oom_killed_kills' : 'host_ran_out',
+        facts: limit ? { n, limitBytes: limit } : { host },
+        at: null,
+        since: iso(unitFailedAt(u)),
+        next: null,
+      },
+    ],
+    complete: true,
+    headline: limit
+      ? { code: 'oom_limit', facts: { name, limitBytes: limit, n } }
+      : { code: 'server_oom', facts: { name, n } },
+    covers: ['crash_exit', 'dependency_down', 'cpu_throttled'],
+  };
+}
+
 /** Whether a pod or container was OOM-killed at its limit in the window (for other rules). */
 export const oomAtLimit = (ev: Evidence) => (ev.platform === 'server' ? docker(ev) : kube(ev));
 
 export const oomLimit: Rule = {
   code: 'oom_limit',
   platforms: ['kubernetes', 'server'],
-  applies: (f) => ['pod', 'workload', 'container', 'compose_service'].includes(f.kind),
-  match: oomAtLimit,
+  applies: (f) =>
+    ['pod', 'workload', 'container', 'compose_service'].includes(f.kind) || isUnit(f.kind),
+  match: (ev) => (isUnit(ev.focus.kind) ? unit(ev) : oomAtLimit(ev)),
   explains: ['self', 'events'],
 };

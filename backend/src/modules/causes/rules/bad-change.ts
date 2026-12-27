@@ -22,8 +22,10 @@ import { focusObject } from '../resolve.js';
 import type { EvContainer, EvMarker, EvPod, Evidence } from '../evidence.js';
 import type { Match, Rule } from '../rules.js';
 import type { Step } from '../types.js';
+import { isUnit, unitExitCode, unitRef, unitReleased, unitSymptom } from './unit.js';
 import {
   changeStep,
+  iso,
   containerRef,
   containerRestarts,
   lastDockerExit,
@@ -200,11 +202,49 @@ export function slowAfterChange(ev: Evidence): Match | null {
   };
 }
 
+/** A service's or process group's release (ADR-213): its executable replaced, then it failed. */
+function unitChange(ev: Evidence): Match | null {
+  const u = ev.unit;
+  if (!u?.problem || !unitReleased(u)) return null;
+  const name = u.name;
+  const exitCode = unitExitCode(ev, u);
+  const at = iso(u.releaseAt);
+  return {
+    code: 'bad_change',
+    facts: {},
+    since: at,
+    chain: [
+      unitSymptom(ev, u, 'after'),
+      {
+        object: {
+          ...unitRef(u),
+          kind: 'change',
+          ref: `${u.source === 'service' ? 'Service' : 'ProcessGroup'}/${u.host}/${name}`,
+        },
+        source: 'metrics',
+        code: 'executable_changed',
+        facts: {},
+        at,
+        since: null,
+        next: null,
+      },
+    ],
+    complete: true,
+    headline:
+      exitCode !== null
+        ? { code: 'bad_change_crash', facts: { name, exitCode } }
+        : { code: 'bad_change', facts: { name } },
+    covers: ['crash_exit', 'oom_limit', 'dependency_down', 'cpu_throttled'],
+  };
+}
+
 export const badChange: Rule = {
   code: 'bad_change',
   platforms: ['kubernetes', 'server'],
-  applies: (f) => ['pod', 'workload', 'container', 'compose_service'].includes(f.kind),
+  applies: (f) =>
+    ['pod', 'workload', 'container', 'compose_service'].includes(f.kind) || isUnit(f.kind),
   match(ev): Match | null {
+    if (isUnit(ev.focus.kind)) return unitChange(ev);
     for (const m of versionChanges(ev)) {
       const f = newVersionFailure(ev, m);
       if (!f) continue;

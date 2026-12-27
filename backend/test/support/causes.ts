@@ -178,6 +178,15 @@ export const BEFORE_0_10 = (key: string): unknown =>
     ? { certificates: [], coverage: [], agentsWithout: [] }
     : undefined;
 
+/**
+ * Reads 1.28 added (ADR-337) that older recordings lack: when lookups began to get no answer, the
+ * hour of the edges that arrive at an object, a pod that isn't ready. They answer 404, as a read
+ * that fails does, so the answer stays as it was.
+ */
+const SINCE_1_28 = (key: string) =>
+  /^POST \/query\/range .*"metric":"dns\.unanswered\.rate"/.test(key) ||
+  /^GET \/clusters\/[^ /]+\/(?:service-map\/edge|pods\/[^ /]+\/[^ /]+) /.test(key);
+
 /** Whether a recording was made before slice 4 (it has no throttling read). */
 export const beforeSlice4 = (rec: Recording) =>
   !Object.keys(rec.reads).some((k) => k.includes('cpu.throttled'));
@@ -200,7 +209,7 @@ export function replay(
       (fallback?.(key) !== undefined ? { status: 200, body: fallback(key) } : undefined) ??
       (BEFORE_0_10(key) !== undefined ? { status: 200, body: BEFORE_0_10(key) } : undefined);
     if (!r) {
-      missed.push(key);
+      if (!SINCE_1_28(key)) missed.push(key);
       throw new ApiReadError(404, `not recorded: ${key}`);
     }
     if (r.status >= 400)

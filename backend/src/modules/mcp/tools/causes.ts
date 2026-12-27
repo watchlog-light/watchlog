@@ -36,6 +36,34 @@ export const RULE_MEANS: Record<string, string> = {
   cpu_throttled: 'Its CPU limit throttles it while it, or what calls it, is slow.',
   job_failed:
     "A Job or CronJob run failed (its exit codes and its back-off), or the systemd timer that starts a server's service failed its last run.",
+  config_missing:
+    "A Secret, ConfigMap, key or service account it names does not exist (or a service's environment file is missing). WatchLog knows the name from the refusal; it never reads a Secret or ConfigMap.",
+  volume_pending:
+    'Its volume claim has no volume: no such storage class, no volume that fits, or no such claim.',
+  volume_mount:
+    'Its volume cannot be attached or mounted, for example because another node still has it; on a server, a mount its service needs failed.',
+  start_command:
+    'Its start command does not exist, may not be run, or is not a program for this machine.',
+  start_identity:
+    'The user, group or working folder it should run with does not exist, or it may not run as root and would.',
+  start_timeout:
+    'It is not up in time: its startup probe fails and the kubelet restarts it, or systemd stopped it at its start timeout.',
+  quota_exceeded:
+    "Its new pods are refused by the namespace's own limits: a resource quota that is used up or wants a value set, or a limit range.",
+  admission_denied:
+    'Its new pods are refused by a cluster rule: Pod Security, an admission policy or a webhook, or a webhook that cannot be called.',
+  volume_full:
+    'Its volume is full, or it wrote more than its storage limit and was evicted; on a server, the disk is full (a lead).',
+  signal_crash:
+    'Its process crashes on a signal its own code causes (SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE).',
+  liveness_killed:
+    "Its liveness probe fails and the kubelet restarts it, or systemd's watchdog stopped it.",
+  readiness_failing: 'It runs, but its readiness probe (or its Docker health check) fails.',
+  dns_failing:
+    'Its DNS lookups get no answer or an error from the DNS server; likely only when others fail in the same minutes.',
+  hpa_at_max: 'It is slow and its autoscaler already runs the maximum number of pods.',
+  traffic_surge: 'It got slow when its traffic rose to several times the usual.',
+  packet_loss: 'Many of its packets are sent again: the network loses them. Always a lead.',
   change_before_egress:
     'Egress alerts only: the source was rolled out, changed to a new image, re-created or brought up by Compose in the 60 minutes before its first connection to the destination.',
 };
@@ -102,7 +130,11 @@ const facts = (f: Facts) =>
       .slice(0, 16)
       .map(([k, v]) => [
         text(k, 64) ?? '',
-        typeof v === 'number' || v === null ? v : k === 'message' ? message(v) : name(v),
+        typeof v === 'number' || v === null
+          ? v
+          : k === 'message' || k === 'said' || k === 'rule'
+            ? message(v)
+            : name(v),
       ]),
   );
 

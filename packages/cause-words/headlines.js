@@ -66,6 +66,80 @@ export const HEADLINES = {
   // ADR-337: its runs end OOM-killed at the memory limit.
   job_failed_oom: "{name}'s runs are killed when they reach their {limit} memory limit.",
   job_failed: "{name}'s run {job} failed.",
+  // 1.28 (ADR-337): what the platform itself says, load and the network.
+  config_missing: "{name} needs the {kind} {ref}, and it isn't there.",
+  config_missing_key: "{name} needs the key {key} from the {kind} {ref}, and it isn't there.",
+  config_missing_item: "{name} needs the key {key} from a {kind}, and it isn't there.",
+  config_missing_file: "{name} needs its environment file {path}, and it isn't there.",
+  claim_no_class:
+    "No storage was made for {name}: its volume claim {claim} asks for the storage class {storageClass}, which doesn't exist.",
+  claim_no_volume:
+    'No storage was made for {name}: no volume fits its claim {claim}, and the cluster has no default storage class to make one.',
+  claim_failed: 'No storage was made for {name}: its volume claim {claim} fails with “{said}”.',
+  claim_missing: "{name} can't start: the volume claim {claim} it uses doesn't exist.",
+  claim_pending: '{name} waits for storage: its volume claim {claim} has no volume yet.',
+  claim_unbound: '{name} waits for storage: a volume claim it uses has no volume yet.',
+  volume_attached: "{name} can't get its volume {volume}: another node still has it, for {pods}.",
+  volume_not_mounted: "{name} can't use its volume {volume}: “{said}”.",
+  mount_failed: "{name} can't start: {path}, which it needs, couldn't be mounted.",
+  evicted_storage: '{name} was evicted: it wrote more than its {limit} storage limit.',
+  volume_full: '{name} fails while its volume {claim} is {pct}% full.',
+  start_command_missing: "{name} can't start: its start command {command} doesn't exist.",
+  start_command_denied: "{name} can't start: it isn't allowed to run its start command {command}.",
+  start_command_arch:
+    "{name} can't start: this machine can't run its start command {command} (another processor, or not a program).",
+  start_command_interpreter:
+    "{name} can't start: the program that should run {command} doesn't exist (its first line names it).",
+  start_command_refused: "{name} can't start: “{said}”.",
+  start_command_exit_missing:
+    "{name} exits with code {exitCode}, which a shell uses for a command it can't find.",
+  start_command_exit_denied:
+    "{name} exits with code {exitCode}, which a shell uses for a command it can't run.",
+  start_identity_root: "{name} can't start: it may not run as root, and its image does.",
+  start_identity_named:
+    "{name} can't start: it may not run as root, and its image names the user {user} without a number, so nothing proves it isn't root.",
+  start_identity_user: "{name} can't start: it should run as the user {user}, who doesn't exist.",
+  start_identity_group:
+    "{name} can't start: it should run as the group {group}, which doesn't exist.",
+  start_identity_directory:
+    "{name} can't start: the folder it should run in, {path}, doesn't exist.",
+  signal_crash: '{name} keeps crashing on an error in its code ({signal}).',
+  signal_crash_once: '{name} crashed on an error in its code ({signal}).',
+  signal_crash_memory: '{name} keeps crashing on a memory error in its code ({signal}).',
+  signal_crash_memory_once: '{name} crashed on a memory error in its code ({signal}).',
+  liveness_killed: '{name} is restarted because its health check fails.',
+  watchdog_killed:
+    'systemd stopped {name}: it no longer reported that it was alive (its watchdog).',
+  start_timeout: "{name} is restarted because it isn't up in time: its startup check fails.",
+  start_timeout_unit: '{name} took too long to start, so systemd stopped it.',
+  readiness_failing: "{name} runs, but it isn't ready for traffic: its readiness check fails.",
+  readiness_failing_container: '{name} runs, but its health check fails.',
+  quota_exceeded:
+    "{name} can't get new pods: the quota {quota} allows {limited} for {resource}, {used} is in use and one more pod asks for {requested}.",
+  quota_unset: "{name} can't get new pods: the quota {quota} only takes pods that set {resource}.",
+  limit_range: "{name} can't get new pods: the namespace says “{rule}”, and it asks for {asked}.",
+  admission_denied_level:
+    "A cluster rule refuses the new pods of {name}: Pod Security “{level}” doesn't allow {said}.",
+  admission_denied_policy:
+    'A cluster rule refuses the new pods of {name}: the policy {policy} says “{said}”.',
+  admission_denied_webhook:
+    'A cluster rule refuses the new pods of {name}: {webhook} says “{said}”.',
+  admission_webhook_down:
+    "{name} can't get new pods: the cluster must ask {webhook} first, and calling it fails.",
+  dns_failing:
+    "{name}'s DNS lookups fail {perMinute} [[time/times]] a minute: no answer, or an error from the DNS server.",
+  dns_failing_others:
+    "The DNS server doesn't answer {name} and {others} others: their lookups fail in the same minutes.",
+  hpa_at_max: '{name} is slow and already runs its maximum of {max} [[pod/pods]].',
+  hpa_at_max_surge:
+    '{name} is slow and already runs its maximum of {max} [[pod/pods]], with {times} [[time/times]] its usual traffic.',
+  traffic_rose:
+    '{name} is slow because it gets {times} [[time/times]] its usual traffic: {now} requests a second instead of {usual}.',
+  traffic_rose_connections:
+    '{name} is slow because it gets {times} [[time/times]] its usual traffic: {now} new connections a second instead of {usual}.',
+  packet_loss: 'Packets get lost between {name} and {target}: {pct}% are sent again.',
+  packet_loss_all: 'Packets get lost on the connections of {name}: {pct}% are sent again.',
+  oom_limit_near: '{name} is close to its {limit} memory limit.',
   // 0.16 (ADR-233): the network under the node or server.
   network_port_down: '{name} fails since the switch port of {host} went down ({device} · {port}).',
   network_device_rebooted: '{name} fails since {device}, the switch {host} is behind, rebooted.',

@@ -25,7 +25,7 @@ import {
 import { slowAfterChange } from '../src/modules/causes/rules/bad-change.js';
 import { certificateBad } from '../src/modules/causes/rules/certificate-bad.js';
 import { connectionRefused } from '../src/modules/causes/rules/connection-refused.js';
-import { dependencyDown } from '../src/modules/causes/rules/dependency-down.js';
+import { dependencyDown, PROBES } from '../src/modules/causes/rules/dependency-down.js';
 import { dnsNxdomain, nxdomainSince } from '../src/modules/causes/rules/dns-nxdomain.js';
 import { tail } from '../src/modules/causes/rules/own.js';
 import { parseSubject } from '../src/modules/causes/subject.js';
@@ -472,7 +472,8 @@ describe('dependency_down', () => {
     });
     expect(dependencyDown.match(stopped)).toMatchObject({
       headline: { code: 'dependency_down_stopped', facts: { exitCode: 0 } },
-      coversCaller: ['dns_nxdomain'],
+      // A caller's probe that fails because of it is its symptom, not its cause (ADR-337).
+      coversCaller: ['dns_nxdomain', 'dependency_down', ...PROBES],
     });
     // Neither failed connects, nor a quiet edge, nor failed lookups: no sign the caller suffers.
     const unseen = {
