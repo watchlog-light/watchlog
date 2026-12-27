@@ -952,7 +952,7 @@
     "r_k8s_pod_pending": {
       "title": "{name} can't start yet",
       "short": "{name} waits to start",
-      "line": "It waits for a node to run on.",
+      "line": "It should have started by now.",
       "to": "waits to start"
     },
     "r_k8s_pod_imagepull": {
@@ -2085,6 +2085,22 @@
         "title": "{name} got {times} [[time/times]] its usual traffic",
         "line": "{now} new connections a second instead of {usual}, and it got slow."
       }
+    },
+    "r_k8s_pod_not_ready": {
+      "title": "{name} runs, but it isn't ready for traffic",
+      "short": "{name} isn't ready for traffic",
+      "line": "Its newest pod gets no requests until it says that it is ready.",
+      "to": "not ready"
+    },
+    "r_k8s_workload_refused": {
+      "title": "{name} can't get new pods",
+      "line": "The cluster refuses to make them.",
+      "to": "gets no new pods"
+    },
+    "r_docker_container_not_started": {
+      "title": "{name} couldn't be started",
+      "line": "Docker made it, and it never ran.",
+      "to": "never ran"
     }
   },
   "fix": {
@@ -2391,6 +2407,10 @@
     "traffic": {
       "title": "See who sends the traffic",
       "why": "The service map shows who calls {name}. If it is real, give {name} more room."
+    },
+    "notStarted": {
+      "title": "Read why Docker couldn't start it",
+      "why": "This is what Docker itself said. Correct that, and start it again."
     },
     "solved": {
       "title": "Nothing to do now",

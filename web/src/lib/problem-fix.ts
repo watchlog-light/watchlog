@@ -531,6 +531,14 @@ function ruleStep(p: ProblemsItem): Step {
     case 'docker.container.throttling':
     case 'server.unit.throttling':
       return ['cpu', null];
+    case 'k8s.pod.not_ready':
+      return describePod(pod) ? ['check', describePod(pod)] : null;
+    case 'k8s.workload.refused':
+      return place?.runtime === 'kubernetes' ? ['rule', kubectl(place.namespace, REFUSED)] : null;
+    case 'docker.container.not_started':
+      return place?.runtime === 'docker' && place.container
+        ? ['notStarted', `docker inspect --format '{{.State.Error}}' ${sh(place.container)}`]
+        : null;
     case 'k8s.pod.pending':
     case 'k8s.pod.imagepull':
     case 'k8s.deployment.unavailable': {

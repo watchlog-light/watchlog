@@ -555,6 +555,7 @@
         "Restarting": "Restarting",
         "Unhealthy": "Unhealthy",
         "Exited": "Exited",
+        "NotStarted": "Not started",
         "Alert": "Alert",
         "Problem": "Problem"
       },
@@ -626,6 +627,8 @@
         "NodeNotReady": "Node not ready",
         "OOMKilled": "OOMKilled",
         "PendingPod": "Pending",
+        "NotReady": "Not ready",
+        "CreateRefused": "New pods refused",
         "PVCFull": "Volume almost full",
         "ImagePull": "Image pull failing"
       }
