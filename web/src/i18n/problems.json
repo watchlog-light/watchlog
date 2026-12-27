@@ -2208,6 +2208,138 @@
         "line": "It said so in its last log line."
       }
     },
+    "tlsEarly": {
+      "title": "{name} gets a certificate that isn't valid yet",
+      "line": "It says so about {host}. The clock on one of the two sides may be wrong.",
+      "from": "not valid yet",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} got a certificate that wasn't valid yet",
+        "line": "It said so about {host}."
+      }
+    },
+    "tlsEarlyAny": {
+      "title": "{name} gets a certificate that isn't valid yet",
+      "line": "It says so in its last log line. A wrong clock is the usual reason.",
+      "from": "not valid yet",
+      "to": "fails",
+      "fromName": "The certificate",
+      "past": {
+        "title": "{name} got a certificate that wasn't valid yet",
+        "line": "It said so in its last log line."
+      }
+    },
+    "noInodes": {
+      "title": "{name} can't make files: the disk has no inode left",
+      "line": "{pct}% of them are used on {mount}. Each file takes one, whatever its size.",
+      "from": "no inode left",
+      "to": "fails",
+      "fromName": "The disk of {host}",
+      "past": {
+        "title": "{name} couldn't make files: the disk had no inode left",
+        "line": "{pct}% of them were used on {mount}."
+      }
+    },
+    "noInodesClaim": {
+      "title": "{name} can't make files: its volume has no inode left",
+      "line": "{pct}% of them are used on {claim}. Each file takes one, whatever its size.",
+      "from": "no inode left",
+      "to": "fails",
+      "fromName": "Its volume",
+      "past": {
+        "title": "{name} couldn't make files: its volume had no inode left",
+        "line": "{pct}% of them were used on {claim}."
+      }
+    },
+    "diskReadOnly": {
+      "title": "{name} can't write: the disk of {host} is read-only",
+      "line": "Nothing can be written to {mount}. A disk usually turns read-only after an error.",
+      "from": "read-only",
+      "to": "fails",
+      "fromName": "The disk of {host}",
+      "past": {
+        "title": "{name} couldn't write: the disk of {host} was read-only",
+        "line": "Nothing could be written to {mount}."
+      }
+    },
+    "tableFull": {
+      "title": "{name} can't connect: the connection table of {host} is full",
+      "line": "The kernel drops new connections until old ones end.",
+      "from": "full",
+      "to": "fails",
+      "fromName": "The connection table",
+      "past": {
+        "title": "{name} couldn't connect: the connection table of {host} was full",
+        "line": "The kernel dropped new connections until old ones ended."
+      }
+    },
+    "notAccepting": {
+      "title": "{name} doesn't accept connections fast enough",
+      "line": "They wait in line, and the kernel drops those that find it full.",
+      "from": "line full",
+      "to": "doesn't answer",
+      "fromName": "Its connections",
+      "past": {
+        "title": "{name} didn't accept connections fast enough",
+        "line": "They waited in line, and the kernel dropped those that found it full."
+      }
+    },
+    "clockAhead": {
+      "title": "{name} refuses a valid certificate: the clock of {host} is wrong",
+      "line": "It is {off} ahead, so the certificate looks expired.",
+      "from": "{off} ahead",
+      "to": "fails",
+      "fromName": "The clock of {host}",
+      "past": {
+        "title": "{name} refused a valid certificate: the clock of {host} was wrong",
+        "line": "It was {off} ahead, so the certificate looked expired."
+      }
+    },
+    "clockBehind": {
+      "title": "{name} refuses a valid certificate: the clock of {host} is wrong",
+      "line": "It is {off} behind, so the certificate isn't valid yet for it.",
+      "from": "{off} behind",
+      "to": "fails",
+      "fromName": "The clock of {host}",
+      "past": {
+        "title": "{name} refused a valid certificate: the clock of {host} was wrong",
+        "line": "It was {off} behind, so the certificate wasn't valid yet for it."
+      }
+    },
+    "diskSlow": {
+      "title": "{name} may wait for a slow disk",
+      "line": "A request to {dev} on {host} takes {ms} ms.",
+      "from": "slow",
+      "to": "is slow",
+      "fromName": "The disk of {host}",
+      "past": {
+        "title": "{name} may have waited for a slow disk",
+        "line": "A request to {dev} on {host} took {ms} ms."
+      }
+    },
+    "filesNear": {
+      "title": "{name} is close to its limit of open files",
+      "line": "It has {pct}% of the files open that it may.",
+      "from": "{pct}% open",
+      "to": "is slow",
+      "fromName": "Its open files",
+      "past": {
+        "title": "{name} was close to its limit of open files",
+        "line": "It had {pct}% of the files open that it may."
+      }
+    },
+    "memoryWait": {
+      "title": "{name} may wait for memory",
+      "line": "Programs on {host} wait for memory {pct}% of the time.",
+      "from": "short",
+      "to": "is slow",
+      "fromName": "The memory of {host}",
+      "past": {
+        "title": "{name} may have waited for memory",
+        "line": "Programs on {host} waited for memory {pct}% of the time."
+      }
+    },
     "files": {
       "title": "{name} has too many files open",
       "line": "Connections count as files too. It says so in its last log line.",
@@ -2583,6 +2715,10 @@
     "disk": {
       "title": "See what fills the disk",
       "why": "The last lines are the largest. Logs, old images and backups are the usual ones."
+    },
+    "inodesClaim": {
+      "title": "Remove files it no longer needs, or make a volume with more inodes",
+      "why": "A bigger volume of the same kind has more of them on most storage."
     },
     "inodes": {
       "title": "See where the many files are",
@@ -3119,6 +3255,38 @@
         "name": "A service it calls",
         "words": "doesn't answer"
       },
+      "inodes_full": {
+        "name": "The disk",
+        "words": "no inode left"
+      },
+      "disk_read_only": {
+        "name": "The disk",
+        "words": "read-only"
+      },
+      "conntrack_full": {
+        "name": "The connection table",
+        "words": "full"
+      },
+      "accept_queue_full": {
+        "name": "Its connections",
+        "words": "wait in line"
+      },
+      "clock_wrong": {
+        "name": "The clock",
+        "words": "wrong"
+      },
+      "disk_slow": {
+        "name": "The disk",
+        "words": "slow"
+      },
+      "fd_limit_near": {
+        "name": "Its open files",
+        "words": "near the limit"
+      },
+      "memory_thrash": {
+        "name": "The machine",
+        "words": "short of memory"
+      },
       "packet_loss": {
         "name": "Its connections",
         "words": "lose packets"
@@ -3172,6 +3340,14 @@
       "fd_exhausted": "has too many files open",
       "heap_exhausted": "fills its runtime's memory",
       "connect_timeout": "gets no answer",
+      "inodes_full": "has no inode left",
+      "disk_read_only": "its disk is read-only",
+      "conntrack_full": "its connection table is full",
+      "accept_queue_full": "leaves connections waiting",
+      "clock_wrong": "its clock is wrong",
+      "disk_slow": "its disk is slow",
+      "fd_limit_near": "is near its limit of open files",
+      "memory_thrash": "is short of memory",
       "packet_loss": "loses packets",
       "other": "worth a look"
     },

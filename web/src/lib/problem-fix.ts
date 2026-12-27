@@ -552,6 +552,15 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
   noAnswer: () => ['noAnswer', null],
   noAnswerAny: (a) => a.logs(),
   hostFull: () => ['disk', DISK('/')],
+  tlsEarly: () => ['clock', 'timedatectl status'],
+  tlsEarlyAny: () => ['clock', 'timedatectl status'],
+  noInodes: (a) => ['inodes', INODES(str(a.f.mount) ?? '/')],
+  noInodesClaim: () => ['inodesClaim', null],
+  diskReadOnly: () => ['readOnly', KERNEL_DISK],
+  tableFull: () => ['conntrack', CONNTRACK],
+  notAccepting: (a) => a.logs(),
+  clockAhead: () => ['clock', 'timedatectl status'],
+  clockBehind: () => ['clock', 'timedatectl status'],
   dnsServer: (a) =>
     a.place?.runtime === 'kubernetes'
       ? ['dnsKube', 'kubectl -n kube-system get pods -l k8s-app=kube-dns']

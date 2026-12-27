@@ -146,7 +146,13 @@ const ABOUT: [RegExp, ChainIcon][] = [
   [/^said_heap_/, 'heap'],
   [/^said_connect_/, 'timeout'],
   [/^said_refused/, 'connection'],
-  [/^said_no_space/, 'storage'],
+  [/^said_(no_space|io_error)/, 'storage'],
+  // 1.30 (ADR-339): what its machine lacks.
+  [/^(inodes_full|disk_read_only|disk_slow)/, 'storage'],
+  [/^conntrack_/, 'connection'],
+  [/^accept_queue_/, 'traffic'],
+  [/^clock_/, 'late'],
+  [/^fd_limit_/, 'files'],
 ];
 
 /** The icon of an object by its kind alone (a subject with no step). */
