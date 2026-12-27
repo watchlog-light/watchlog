@@ -191,9 +191,13 @@ export const PATTERNS: Pattern[] = [
           : null,
   },
   // The disk itself fails: a read or a write that the kernel gives up on.
+  // Alpine's C library says "I/O error", as do HTTP clients of a call: only as the whole reason.
   {
     code: 'io_error',
-    match: (t) => (/\bEIO\b|Input\/output error/i.test(t) ? facts({ path: path(t) }) : null),
+    match: (t) =>
+      /\bEIO\b|\[Errno 5\]|Input\/output error|: I\/O error$/i.test(t)
+        ? facts({ path: path(t) })
+        : null,
   },
   // A port somebody else listens on. A Unix socket's file left behind has no port.
   {

@@ -263,13 +263,14 @@ function unit(ev: Evidence): Match | null {
   };
 }
 
+const HELPERS = new Set(['refused', 'no_space', 'io_error']);
 /**
  * What its last line said, when that is no cause of its own (ADR-338): something it calls refused
- * it, or there was no space left. The last step, in place of the last event.
+ * it, there was no space left, or the disk gave an error. The last step, in place of the last event.
  */
 function withCall(ev: Evidence, m: Match | null): Match | null {
   const l = ev.log;
-  if (!m || !l || (l.code !== 'refused' && l.code !== 'no_space') || !isProof(l)) return m;
+  if (!m || !l || !HELPERS.has(l.code) || !isProof(l)) return m;
   if (l.exitCode !== null && l.exitCode !== m.facts.exitCode) return m;
   const steps = m.chain.filter((s) => s.code !== 'last_event').slice(0, 2);
   const chain = [...steps, saidStep(ev, l, steps.at(-1)!.object)];

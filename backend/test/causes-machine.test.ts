@@ -80,6 +80,12 @@ const unit: Make = (l, limits, patch) =>
     ev.unit = u;
     patch?.(ev);
   });
+/** Minutes after the captured container's first failure. */
+const later = (min: number) => {
+  const ev = evidence('docker-container-crash');
+  const since = answer(ev).causes.find((c) => c.rule === 'crash_exit')!.since!;
+  return new Date(Date.parse(since) + min * 60_000).toISOString();
+};
 const EACH = [
   ['a pod', pod],
   ['a container', container],
@@ -118,10 +124,20 @@ describe('inodes_full', () => {
       'inodes_full',
     );
   });
-  it('is a lead when only another disk of the machine is full', () => {
-    expect(
-      strength(container(log('no_space'), [limit('inodes', { at: '/data' })]), 'inodes_full'),
-    ).toBe('possible');
+  it('is sure of another disk of a container’s server only when it ran out just before', () => {
+    const at = (min: number | null) =>
+      container(log('no_space'), [
+        limit('inodes', { at: '/data', since: min === null ? null : later(min) }),
+      ]);
+    // It failed for the first time a moment after the disk ran out, long after, or before it.
+    expect(strength(at(-1), 'inodes_full')).toBe('likely');
+    expect(strength(at(30), 'inodes_full')).toBe('possible');
+    expect(strength(at(null), 'inodes_full')).toBe('possible');
+    const two = container(log('no_space'), [
+      limit('inodes', { at: '/data', since: later(-1) }),
+      limit('inodes', { at: '/backup', since: later(-1) }),
+    ]);
+    expect(strength(two, 'inodes_full')).toBe('possible');
   });
   it('is nothing beside a program that says something else, or with inodes left', () => {
     expect(rules(unit(log('refused'), full))).not.toContain('inodes_full');

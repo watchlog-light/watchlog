@@ -32,6 +32,8 @@ const GO = {
   auth: `_, err := pgx.Connect(context.Background(), "postgres://app:wrong@db:5432/shop"); if err != nil { log.Fatalf("Unable to connect to database: %v", err) }`,
   schema: `c, err := pgx.Connect(context.Background(), "postgres://app:right@db:5432/shop"); if err != nil { log.Fatal(err) }; if _, err = c.Exec(context.Background(), "select * from orders"); err != nil { log.Fatal(err) }`,
   expired: `if _, err := http.Get("https://expired.test:8443/"); err != nil { log.Fatal(err) }`,
+  early: `if _, err := http.Get("https://early.test:8445/"); err != nil { log.Fatal(err) }`,
+  create: `if _, err := os.Create("/data/spool/1"); err != nil { log.Fatal(err) }`,
   authority: `if _, err := http.Get("https://tls.test:8444/"); err != nil { log.Fatal(err) }`,
   timeout: `if _, err := net.DialTimeout("tcp", "10.255.255.1:5432", 3*time.Second); err != nil { log.Fatal(err) }`,
   refused: `if _, err := net.Dial("tcp", "db:5433"); err != nil { log.Fatal(err) }`,
@@ -92,20 +94,40 @@ openssl req -newkey rsa:2048 -nodes -keyout expired.key -out expired.csr -subj /
 echo subjectAltName=DNS:expired.test > expired.ext
 openssl x509 -req -in expired.csr -signkey expired.key -out expired.crt -days -1 -extfile expired.ext 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -keyout tls.key -out tls.crt -subj /CN=tls.test -addext subjectAltName=DNS:tls.test -days 30 2>/dev/null
+# A certificate that isn't valid yet: only "openssl ca" sets when it begins, for every OpenSSL 3.
+mkdir -p ca && : > ca/index && echo 01 > ca/serial
+printf '[ca]\\ndefault_ca=d\\n[d]\\ndatabase=ca/index\\nserial=ca/serial\\nnew_certs_dir=ca\\ndefault_md=sha256\\npolicy=p\\nx509_extensions=e\\n[p]\\ncommonName=supplied\\n[e]\\nsubjectAltName=DNS:early.test\\n' > ca/conf
+openssl req -newkey rsa:2048 -nodes -keyout early.key -out early.csr -subj /CN=early.test 2>/dev/null
+openssl ca -batch -config ca/conf -selfsign -keyfile early.key -in early.csr -out early.crt -startdate 20400101000000Z -enddate 20420101000000Z -notext 2>/dev/null
 cat > tls.conf <<'N'
 server { listen 8443 ssl; ssl_certificate /t/expired.crt; ssl_certificate_key /t/expired.key; return 200 ok; }
+server { listen 8445 ssl; ssl_certificate /t/early.crt; ssl_certificate_key /t/early.key; return 200 ok; }
 server { listen 8444 ssl; ssl_certificate /t/tls.crt; ssl_certificate_key /t/tls.key; return 200 ok; }
 N
 chmod 644 *.key
-docker run -d --name wl-log-tls --network wl-logs --network-alias expired.test --network-alias tls.test --network-alias other.test -v /tmp/wl-tls:/t:ro -v /tmp/wl-tls/tls.conf:/etc/nginx/conf.d/default.conf:ro ${IMAGES.nginx} >/dev/null
+docker run -d --name wl-log-tls --network wl-logs --network-alias expired.test --network-alias early.test --network-alias tls.test --network-alias other.test -v /tmp/wl-tls:/t:ro -v /tmp/wl-tls/tls.conf:/etc/nginx/conf.d/default.conf:ro ${IMAGES.nginx} >/dev/null
+fi
+# A disk with an error: ext4 stops, and every read and write of it fails.
+if ! mountpoint -q /mnt/wl-broken; then
+sudo dd if=/dev/zero of=/var/tmp/wl-broken.img bs=1M count=16 status=none
+sudo mkfs.ext4 -qF /var/tmp/wl-broken.img
+sudo mkdir -p /mnt/wl-broken
+sudo mount -o loop,errors=remount-ro /var/tmp/wl-broken.img /mnt/wl-broken
+sudo mkdir /mnt/wl-broken/spool
+echo test | sudo tee /sys/fs/ext4/$(basename $(findmnt -no SOURCE /mnt/wl-broken))/trigger_fs_error >/dev/null
 fi
 for i in $(seq 60); do docker exec wl-log-mysql mysqladmin -h 127.0.0.1 -uapp -pright ping >/dev/null 2>&1 && break; sleep 1; done
 `;
 export const CLEAN = `
 docker rm -f wl-log-db wl-log-mysql wl-log-redis wl-log-tls >/dev/null 2>&1
 docker network rm wl-logs >/dev/null 2>&1
+sudo umount /mnt/wl-broken; sudo rm -rf /var/tmp/wl-broken.img /mnt/wl-broken
 rm -rf /tmp/wl-tls /tmp/wl-go`;
 
+/** No inode left, though there is room: a file can't be made. */
+const INODES = { docker: '--tmpfs /data:nr_inodes=1' };
+const BROKEN = { docker: '-v /mnt/wl-broken:/data' };
+const EARLY = { why: 'early' };
 const js = (text) => ({ files: { '/app/index.js': text }, run: 'node /app/index.js' });
 const py = (text) => ({ files: { '/app/main.py': text }, run: 'python /app/main.py' });
 const java = (body, extra = '') => ({
@@ -287,6 +309,27 @@ export const CASES = [
     id: 'refused',
     ...js(`require('net').connect(5433,'db')`),
     expect: { code: 'refused', facts: { host: '172.19.0.2', port: 5433 } },
+  },
+  {
+    program: 'node',
+    id: 'inodes',
+    ...INODES,
+    ...js(`require('fs').writeFileSync('/data/1','x')`),
+    expect: { code: 'no_space', facts: { path: '/data/1' } },
+  },
+  {
+    program: 'node',
+    id: 'disk',
+    ...BROKEN,
+    ...js(`require('fs').writeFileSync('/data/spool/1','x')`),
+    expect: { code: 'io_error', facts: { path: '/data/spool/1' } },
+  },
+  {
+    program: 'node',
+    id: 'early',
+    docker: '-v /tmp/wl-tls:/t:ro -e NODE_EXTRA_CA_CERTS=/t/early.crt',
+    ...js(`fetch('https://early.test:8445/').then(()=>0)`),
+    expect: { code: 'tls_error', facts: EARLY },
   },
   {
     program: 'node',
@@ -504,6 +547,27 @@ export const CASES = [
     id: 'refused',
     ...py(`import psycopg\npsycopg.connect('postgresql://app@db:5433/shop')`),
     expect: { code: 'refused', facts: { host: '172.19.0.2', port: 5433 } },
+  },
+  {
+    program: 'python',
+    id: 'inodes',
+    ...INODES,
+    ...py(`open('/data/1','w').write('x')`),
+    expect: { code: 'no_space', facts: { path: '/data/1' } },
+  },
+  {
+    program: 'python',
+    id: 'disk',
+    ...BROKEN,
+    ...py(`open('/data/spool/1','w').write('x')`),
+    expect: { code: 'io_error', facts: { path: '/data/spool/1' } },
+  },
+  {
+    program: 'python',
+    id: 'early',
+    docker: '-v /tmp/wl-tls:/t:ro -e REQUESTS_CA_BUNDLE=/t/early.crt',
+    ...py(`import requests\nrequests.get('https://early.test:8445/')`),
+    expect: { code: 'tls_error', facts: { ...EARLY, host: 'early.test', port: 8445 } },
   },
   {
     program: 'python',
@@ -733,6 +797,28 @@ export const CASES = [
     id: 'expired',
     ...go('expired'),
     expect: { code: 'tls_error', facts: { why: 'expired', host: 'expired.test', port: 8443 } },
+  },
+  {
+    program: 'go',
+    id: 'early',
+    ...go('early'),
+    expect: { code: 'tls_error', facts: { ...EARLY, host: 'early.test', port: 8445 } },
+  },
+  {
+    program: 'go',
+    id: 'inodes',
+    ...go('create'),
+    docker: '--tmpfs /data:nr_inodes=2',
+    files: {},
+    setup: 'mkdir -p /data/spool',
+    expect: { code: 'no_space', facts: { path: '/data/spool/1' } },
+  },
+  {
+    program: 'go',
+    id: 'disk',
+    ...go('create'),
+    ...BROKEN,
+    expect: { code: 'io_error', facts: { path: '/data/spool/1' } },
   },
   {
     program: 'go',
@@ -1013,6 +1099,20 @@ export const CASES = [
     id: 'file',
     run: 'cat /etc/app/config.yaml',
     expect: { code: 'file_missing', facts: { path: '/etc/app/config.yaml' } },
+  },
+  {
+    program: 'shell',
+    id: 'inodes',
+    ...INODES,
+    run: `sh -c 'echo x > /data/1'`,
+    expect: { code: 'no_space', facts: { path: '/data/1' } },
+  },
+  {
+    program: 'shell',
+    id: 'disk',
+    ...BROKEN,
+    run: `sh -c 'echo x > /data/spool/1'`,
+    expect: { code: 'io_error', facts: { path: '/data/spool/1' } },
   },
   {
     program: 'shell',

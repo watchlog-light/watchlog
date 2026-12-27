@@ -75,19 +75,39 @@ function said(
   return f ? { l, f, steps: [...f.chain, saidStep(ev, l, f.chain.at(-1)!.object)] } : null;
 }
 
+/** Where containers and pods keep what they write themselves. */
+const STORES = ['/var/lib/docker', '/var/lib/containerd', '/var/lib/kubelet', '/var/lib/rancher'];
+/** A scrape sees the disk a little later than the program does. */
+const SEEN_MS = 2 * 60_000;
+
 /**
- * The disk its path is on. A container's path is its own: only the machine's root disk, which
- * holds the containers, or no other to choose from, says it is this one.
+ * The disk it wrote to, and whether that is sure. A service names its path as the server has it. A
+ * container's or a pod's path is its own, so there the disk is sure when it holds what containers
+ * write, or when it is the only one and it broke within the hour with the failures after it: one
+ * that had failed before, or a disk that has been so for days, may have nothing to do with it.
  */
-function diskOf(ev: Evidence, l: EvLog, disks: MachineLimit[]) {
+function diskOf(
+  ev: Evidence,
+  l: EvLog,
+  disks: MachineLimit[],
+  failedSince: string | null,
+): { d: MachineLimit; sure: boolean } | null {
   const { path } = l.facts;
   const byLength = [...disks].sort((a, b) => (b.at?.length ?? 0) - (a.at?.length ?? 0));
   if (isUnit(ev.focus.kind) && path) {
     const d = byLength.find((x) => x.at && under(path, x.at));
     return d ? { d, sure: true } : null;
   }
-  const root = disks.find((x) => x.at === '/');
-  return root ? { d: root, sure: true } : byLength[0] ? { d: byLength[0], sure: false } : null;
+  const holds = byLength.find((x) => x.at === '/' || STORES.some((s) => x.at && under(s, x.at)));
+  if (holds) return { d: holds, sure: true };
+  const d = byLength[0];
+  if (!d) return null;
+  const sure =
+    disks.length === 1 &&
+    !!d.since &&
+    !!failedSince &&
+    Date.parse(failedSince) >= Date.parse(d.since) - SEEN_MS;
+  return { d, sure };
 }
 
 export const inodesFull: Rule = {
@@ -102,6 +122,7 @@ export const inodesFull: Rule = {
       ev,
       s.l,
       having(ev, 'inodes').filter((l) => l.value >= INODES_FULL),
+      s.f.since,
     );
     const l = claim ?? disk?.d;
     if (!l) return null;
@@ -134,7 +155,7 @@ export const diskReadOnly: Rule = {
       ev,
       (l) => l.code === 'io_error' || (l.code === 'permission_denied' && !!l.facts.readOnly),
     );
-    const disk = s ? diskOf(ev, s.l, having(ev, 'read_only')) : null;
+    const disk = s ? diskOf(ev, s.l, having(ev, 'read_only'), s.f.since) : null;
     if (!s || !disk) return null;
     const l = disk.d;
     // A container may have a read-only root of its own: only a disk that turned read-only
@@ -143,7 +164,7 @@ export const diskReadOnly: Rule = {
     const tied = disk.sure && (turned || (isUnit(ev.focus.kind) && !!s.l.facts.path));
     // It failed before the disk did.
     const later =
-      !!l.since && !!s.l.endedAt && Date.parse(l.since) > Date.parse(s.l.endedAt) + 2 * 60_000;
+      !!l.since && !!s.l.endedAt && Date.parse(l.since) > Date.parse(s.l.endedAt) + SEEN_MS;
     const complete = tied && !later && isProof(s.l);
     const name = shortName(ev);
     const facts: Facts = { mount: l.at };

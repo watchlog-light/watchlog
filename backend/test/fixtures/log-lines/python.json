@@ -2864,6 +2864,467 @@
       ]
     },
     {
+      "case": "inodes",
+      "expect": {
+        "code": "no_space",
+        "facts": {
+          "path": "/data/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:08.434129383Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:08.423580281Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.426073388Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.426081012Z",
+          "text": "    open('/data/1','w').write('x')"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.426082346Z",
+          "text": "    ~~~~^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.426083346Z",
+          "text": "OSError: [Errno 28] No space left on device: '/data/1'"
+        }
+      ]
+    },
+    {
+      "case": "disk",
+      "expect": {
+        "code": "io_error",
+        "facts": {
+          "path": "/data/spool/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:09.717410243Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:09.710368973Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.712473812Z",
+          "text": "  File \"/app/main.py\", line 1, in <module>"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.712480229Z",
+          "text": "    open('/data/spool/1','w').write('x')"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.712481354Z",
+          "text": "    ~~~~^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.712484312Z",
+          "text": "OSError: [Errno 5] I/O error: '/data/spool/1'"
+        }
+      ]
+    },
+    {
+      "case": "early",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "early",
+          "host": "early.test",
+          "port": 8445
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:09.811739806Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:09.793735361Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794528234Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 470, in _make_request"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794532150Z",
+          "text": "    self._validate_conn(conn)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794533025Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794533733Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 1115, in _validate_conn"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794534483Z",
+          "text": "    conn.connect()"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794535150Z",
+          "text": "    ~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794535775Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connection.py\", line 904, in connect"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794536816Z",
+          "text": "    wrapped_socket, is_verified = _ssl_wrap_socket_and_match_hostname("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794537566Z",
+          "text": "                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794538191Z",
+          "text": "        sock=sock,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794538816Z",
+          "text": "        ^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794539400Z",
+          "text": "    ...<14 lines>..."
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794540233Z",
+          "text": "        assert_fingerprint=self.assert_fingerprint,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794540941Z",
+          "text": "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794541608Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794542233Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794542983Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connection.py\", line 1106, in _ssl_wrap_socket_and_match_hostname"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794543774Z",
+          "text": "    ssl_sock = ssl_wrap_socket("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794544441Z",
+          "text": "        sock=sock,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794545024Z",
+          "text": "    ...<8 lines>..."
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794545691Z",
+          "text": "        tls_in_tls=tls_in_tls,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794546316Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794546941Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/ssl_.py\", line 437, in ssl_wrap_socket"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794547691Z",
+          "text": "    ssl_sock = _ssl_wrap_socket_impl(sock, context, tls_in_tls, server_hostname)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794548399Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/ssl_.py\", line 481, in _ssl_wrap_socket_impl"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794549149Z",
+          "text": "    return ssl_context.wrap_socket(sock, server_hostname=server_hostname)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794549899Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794550524Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 469, in wrap_socket"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794551232Z",
+          "text": "    return self.sslsocket_class._create("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794551899Z",
+          "text": "           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794552524Z",
+          "text": "        sock=sock,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794553107Z",
+          "text": "        ^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794553690Z",
+          "text": "    ...<5 lines>..."
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794554315Z",
+          "text": "        session=session"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794557399Z",
+          "text": "        ^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794558107Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794558732Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794559315Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1087, in _create"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794560023Z",
+          "text": "    self.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794560607Z",
+          "text": "    ~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794561232Z",
+          "text": "  File \"/usr/local/lib/python3.13/ssl.py\", line 1383, in do_handshake"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794561940Z",
+          "text": "    self._sslobj.do_handshake()"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794562607Z",
+          "text": "    ~~~~~~~~~~~~~~~~~~~~~~~~~^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794565481Z",
+          "text": "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794566398Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794567065Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794567773Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794568398Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794732930Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 783, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794736763Z",
+          "text": "    response = self._make_request("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794737847Z",
+          "text": "        conn,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794738597Z",
+          "text": "    ...<10 lines>..."
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794739347Z",
+          "text": "        **response_kw,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794740055Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794740722Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 494, in _make_request"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794741513Z",
+          "text": "    raise new_e"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794759970Z",
+          "text": "urllib3.exceptions.SSLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1035)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794761595Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794762304Z",
+          "text": "The above exception was the direct cause of the following exception:"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794763012Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794763595Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794982875Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 696, in send"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794988458Z",
+          "text": "    resp = conn.urlopen("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794989708Z",
+          "text": "        method=request.method,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794990499Z",
+          "text": "    ...<9 lines>..."
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794991291Z",
+          "text": "        chunked=chunked,"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794991957Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794992624Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/connectionpool.py\", line 837, in urlopen"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794993707Z",
+          "text": "    retries = retries.increment("
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794994374Z",
+          "text": "        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794995166Z",
+          "text": "    )"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794998415Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/urllib3/util/retry.py\", line 564, in increment"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.794999290Z",
+          "text": "    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795000040Z",
+          "text": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795000874Z",
+          "text": "urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='early.test', port=8445): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1035)')))"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795002040Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795002665Z",
+          "text": "During handling of the above exception, another exception occurred:"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795003373Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795003957Z",
+          "text": "Traceback (most recent call last):"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795216903Z",
+          "text": "  File \"/app/main.py\", line 2, in <module>"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795218820Z",
+          "text": "    requests.get('https://early.test:8445/')"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795219570Z",
+          "text": "    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795220278Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 87, in get"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795221028Z",
+          "text": "    return request(\"get\", url, params=params, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795221861Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", line 71, in request"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795222861Z",
+          "text": "    return session.request(method=method, url=url, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795223569Z",
+          "text": "           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795224278Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 651, in request"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795224986Z",
+          "text": "    resp = self.send(prep, **send_kwargs)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795226903Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/sessions.py\", line 784, in send"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795227611Z",
+          "text": "    r = adapter.send(request, **kwargs)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795228277Z",
+          "text": "  File \"/usr/local/lib/python3.13/site-packages/requests/adapters.py\", line 727, in send"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795228944Z",
+          "text": "    raise SSLError(e, request=request)"
+        },
+        {
+          "ts": "2026-12-27T13:03:09.795229652Z",
+          "text": "requests.exceptions.SSLError: HTTPSConnectionPool(host='early.test', port=8445): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1035)')))"
+        }
+      ]
+    },
+    {
       "case": "space",
       "expect": {
         "code": "no_space",

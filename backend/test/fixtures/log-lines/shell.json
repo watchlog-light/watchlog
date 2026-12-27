@@ -70,6 +70,40 @@
       ]
     },
     {
+      "case": "inodes",
+      "expect": {
+        "code": "no_space",
+        "facts": {
+          "path": "/data/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:09.694652233Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:09.693645123Z",
+          "text": "sh: can't create /data/1: No space left on device"
+        }
+      ]
+    },
+    {
+      "case": "disk",
+      "expect": {
+        "code": "io_error",
+        "facts": {
+          "path": "/data/spool/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:09.711299212Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:09.709902666Z",
+          "text": "sh: can't create /data/spool/1: I/O error"
+        }
+      ]
+    },
+    {
       "case": "denied",
       "expect": {
         "code": "permission_denied",

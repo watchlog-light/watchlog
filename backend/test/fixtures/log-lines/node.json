@@ -2496,6 +2496,273 @@
       ]
     },
     {
+      "case": "inodes",
+      "expect": {
+        "code": "no_space",
+        "facts": {
+          "path": "/data/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:08.470325427Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:08.465354463Z",
+          "text": "node:fs:2490"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465368962Z",
+          "text": "    return binding.writeFileUtf8("
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465370545Z",
+          "text": "                   ^"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465371337Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465372045Z",
+          "text": "Error: ENOSPC: no space left on device, open '/data/1'"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465372753Z",
+          "text": "    at Object.writeFileSync (node:fs:2490:20)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465373420Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:15)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465374212Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465374962Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465375628Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465376295Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465376962Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465377628Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465378378Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465379045Z",
+          "text": "  errno: -28,"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465379711Z",
+          "text": "  code: 'ENOSPC',"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465380378Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465381003Z",
+          "text": "  path: '/data/1'"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465381670Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465382336Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465382920Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "disk",
+      "expect": {
+        "code": "io_error",
+        "facts": {
+          "path": "/data/spool/1"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:08.470808149Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:08.465321340Z",
+          "text": "node:fs:2490"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465339714Z",
+          "text": "    return binding.writeFileUtf8("
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465341422Z",
+          "text": "                   ^"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465342214Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465342880Z",
+          "text": "Error: EIO: i/o error, open '/data/spool/1'"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465343588Z",
+          "text": "    at Object.writeFileSync (node:fs:2490:20)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465344297Z",
+          "text": "    at Object.<anonymous> (/app/index.js:1:15)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465345130Z",
+          "text": "    at Module._compile (node:internal/modules/cjs/loader:1941:14)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465345880Z",
+          "text": "    at Object..js (node:internal/modules/cjs/loader:2072:10)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465346547Z",
+          "text": "    at Module.load (node:internal/modules/cjs/loader:1663:32)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465347213Z",
+          "text": "    at Module._load (node:internal/modules/cjs/loader:1453:12)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465347880Z",
+          "text": "    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465348588Z",
+          "text": "    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465349338Z",
+          "text": "    at node:internal/main/run_main_module:33:47 {"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465349963Z",
+          "text": "  errno: -5,"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465350630Z",
+          "text": "  code: 'EIO',"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465351255Z",
+          "text": "  syscall: 'open',"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465351921Z",
+          "text": "  path: '/data/spool/1'"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465352588Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465353171Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.465353755Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
+      "case": "early",
+      "expect": {
+        "code": "tls_error",
+        "facts": {
+          "why": "early"
+        }
+      },
+      "exitCode": 1,
+      "finishedAt": "2026-12-27T13:03:08.525239812Z",
+      "lines": [
+        {
+          "ts": "2026-12-27T13:03:08.521542566Z",
+          "text": "node:internal/process/promises:394"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521559190Z",
+          "text": "    triggerUncaughtException(err, true /* fromPromise */);"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521560648Z",
+          "text": "    ^"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521561398Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521562106Z",
+          "text": "[TypeError: fetch failed] {"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521562773Z",
+          "text": "  [cause]: Error: certificate is not yet valid"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521563440Z",
+          "text": "      at TLSSocket.onConnectSecure (node:internal/tls/wrap:1872:34)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521564148Z",
+          "text": "      at TLSSocket.emit (node:events:514:28)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521564815Z",
+          "text": "      at TLSSocket._finishInit (node:internal/tls/wrap:1296:8)"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521565689Z",
+          "text": "      at ssl.onhandshakedone (node:internal/tls/wrap:1077:12) {"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521566356Z",
+          "text": "    code: 'CERT_NOT_YET_VALID'"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521566981Z",
+          "text": "  }"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521567606Z",
+          "text": "}"
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521568231Z",
+          "text": ""
+        },
+        {
+          "ts": "2026-12-27T13:03:08.521568773Z",
+          "text": "Node.js v24.24.0"
+        }
+      ]
+    },
+    {
       "case": "space",
       "expect": {
         "code": "no_space",
