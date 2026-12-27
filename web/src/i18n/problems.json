@@ -347,6 +347,19 @@
         "line": "It ended with exit code {exitCode} each time, until it gave up."
       }
     },
+    "jobRunOom": {
+      "title": "{name} is killed at its {limit} memory limit",
+      "short": "{name} runs out of memory",
+      "line": "It needs more memory than it may use, so its runs can't finish.",
+      "from": "{limit} allowed",
+      "to": "the run was killed",
+      "fromName": "Memory limit",
+      "past": {
+        "title": "{name} was killed at its {limit} memory limit",
+        "short": "{name} ran out of memory",
+        "line": "It needed more memory than it may use, so its runs couldn't finish."
+      }
+    },
     "jobRun": {
       "title": "{name} failed on its last run",
       "short": "{name} failed",

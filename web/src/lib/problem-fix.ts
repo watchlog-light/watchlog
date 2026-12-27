@@ -304,7 +304,8 @@ function causeStep(p: ProblemsItem, w: ProblemWords): Step {
       : place?.runtime === 'docker'
         ? ['rollbackImage', null]
         : logs();
-  if (/^(memLimit|memLimitOnce|memRelease|depOom|queueOom|groupOom)$/.test(t)) return memory();
+  if (/^(memLimit|memLimitOnce|jobRunOom|memRelease|depOom|queueOom|groupOom)$/.test(t))
+    return memory();
   if (t.startsWith('memServer') || t === 'hostMemory')
     return place?.runtime === 'kubernetes' || w.values.node
       ? ['memoryNodes', 'kubectl top pods -A --sort-by=memory']

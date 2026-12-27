@@ -364,7 +364,6 @@ const PILL =
       :cause="cause"
       :now="now"
       :solved="!!solved"
-      :since="p.since"
     />
 
     <section

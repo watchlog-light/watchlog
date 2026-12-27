@@ -4337,6 +4337,7 @@
       "unschedulable_taint": "taints it doesn't tolerate",
       "unschedulable_cordoned": "cordoned",
       "job_failed_exit": "exited with code {exitCode}",
+      "job_failed_oom": "their {limit} memory limit",
       "network_port_down": "the switch port of {host} went down",
       "network_device_rebooted": "rebooted",
       "network_uplink_errors": "dropping packets",

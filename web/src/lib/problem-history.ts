@@ -17,11 +17,43 @@ export type HistoryView =
   | { state: 'locked'; days: number; upgrade: boolean }
   | { state: 'pro'; days: number; causes: SolvedCause[] };
 
-/** An open row's own cause among them. */
+const str = (v: unknown) =>
+  typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined;
+
+/**
+ * The history's key for a problem's likely cause (`rule|name|target`, a pod named by its
+ * workload), as the server makes it; null without a likely cause that names its object.
+ */
+export function keyOf(p: ProblemsItem): string | null {
+  const c = p.likelyCause;
+  if (p.causeState !== 'likely' || !c) return null;
+  const named = str(c.headline.facts.name);
+  if (!named) return null;
+  const about = p.causeAbout as { name?: string; workload?: string } | undefined;
+  const workload = p.labels.workload ?? about?.workload;
+  const pod = p.labels.pod ?? /^pod:[^/]+\/(.+)$/.exec(c.subject)?.[1];
+  const name = workload && named === pod ? workload : named;
+  return `${c.rule}|${name}|${str(c.headline.facts.target) ?? ''}`;
+}
+
+/**
+ * An open row's own cause among them: the one an alert of the row is recorded with, else (a row
+ * without an open alert, or whose cause showed only after it fired) the same cause of the same
+ * object in the same cluster (ADR-337).
+ */
 export function causeOf(h: HistoryView, r: ProblemRowView): SolvedCause | null {
   if (h.state !== 'pro') return null;
-  const ids = new Set(rowItems(r).flatMap((p) => (p.alertId ? [p.alertId] : [])));
-  return h.causes.find((c) => c.openAlertIds.some((id) => ids.has(id))) ?? null;
+  const items = rowItems(r);
+  const ids = new Set(items.flatMap((p) => (p.alertId ? [p.alertId] : [])));
+  const own = h.causes.find((c) => c.openAlertIds.some((id) => ids.has(id)));
+  if (own) return own;
+  for (const p of items) {
+    const key = keyOf(p);
+    const same =
+      key && h.causes.find((c) => c.key === key && (!p.clusterId || c.clusterId === p.clusterId));
+    if (same) return same;
+  }
+  return null;
 }
 
 /** The causes that are over, most frequent first (the server's order), an open row's left out. */
@@ -30,7 +62,9 @@ export function solvedCauses(h: HistoryView, rows: ProblemRowView[]): SolvedCaus
   const open = new Set(
     rows.flatMap((r) => rowItems(r)).flatMap((p) => (p.alertId ? [p.alertId] : [])),
   );
-  return h.causes.filter((c) => !c.open && !(c.alertId && open.has(c.alertId)));
+  // An open row that found its history by its cause isn't over either.
+  const shown = new Set(rows.flatMap((r) => causeOf(h, r) ?? []));
+  return h.causes.filter((c) => !c.open && !shown.has(c) && !(c.alertId && open.has(c.alertId)));
 }
 
 const SUBJECT_KIND: Record<string, ProblemKind> = {

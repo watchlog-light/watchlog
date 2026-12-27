@@ -367,17 +367,25 @@ describe('the card', () => {
     w.unmount();
   });
 
-  it('says "first time" only when it began within the days counted', async () => {
-    const empty = { ...pro, body: { ...pro.body, causes: [] } };
-    const at = async (since: string) => {
-      const { w } = await page(KIND, [{ ...oom, since }], { history: empty });
+  it('says "first time" only of a cause recorded once, open now (ADR-337)', async () => {
+    const own = pro.body.causes[0]!;
+    const said = async (causes: object[], over: object = {}) => {
+      const { w } = await page(KIND, [{ ...oom, ...over }], {
+        history: { ...pro, body: { ...pro.body, causes } } as never,
+      });
       const line = w.find('[data-testid="problem-history"]');
-      const said = line.exists() ? line.text() : null;
+      const out = line.exists() ? text(line) : null;
       w.unmount();
-      return said;
+      return out;
     };
-    expect(await at(ago(17))).toBe('First time in the last 30 days');
-    expect(await at(ago(60 * 24 * 48))).toBeNull();
+    expect(await said([{ ...own, count: 1 }])).toBe('First time in the last 30 days');
+    // Nothing recorded: nothing is known, whenever it began.
+    expect(await said([])).toBeNull();
+    // A row without an open alert finds the same cause of the same object, over since.
+    const alone = { alertId: null };
+    const over = { ...own, open: false, openAlertIds: [], alertId: 'older', solvedAt: ago(40) };
+    expect(await said([over], alone)).toMatch(/1,415 times in the last 30 days/);
+    expect(await said([{ ...over, key: 'oom_limit|other|' }], alone)).toBeNull();
   });
 
   it('a lead: said to be one, its first tile dashed', async () => {

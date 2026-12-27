@@ -13,22 +13,17 @@ const props = defineProps<{
   cause: SolvedCause | null;
   now: number;
   solved?: boolean;
-  /** When the open problem began. */
-  since?: string | null;
 }>();
 const { t } = useI18n();
 const planPage = { name: 'settings', query: { tab: 'billing' } };
 const days = computed(() =>
   props.history.state === 'pro' || props.history.state === 'locked' ? props.history.days : 30,
 );
-/** It began before the days counted, so nothing is known about "first": no line. */
-const older = computed(
-  () =>
-    !props.solved &&
-    !props.cause &&
-    !!props.since &&
-    props.now - Date.parse(props.since) > days.value * 86_400_000,
-);
+/**
+ * "First time" is said only of a cause the history has once, open now. Without one nothing is
+ * known (it began before the days counted, or no alert recorded its cause): no line (ADR-337).
+ */
+const unknown = computed(() => !props.solved && !props.cause);
 const last = computed(() =>
   props.cause
     ? t(props.solved ? 'problems.again.lastTime' : 'problems.again.last', {
@@ -40,7 +35,7 @@ const last = computed(() =>
 
 <template>
   <div
-    v-if="history.state === 'locked' || (history.state === 'pro' && !older)"
+    v-if="history.state === 'locked' || (history.state === 'pro' && !unknown)"
     class="mt-5.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-14 text-text-muted"
     :data-state="history.state"
     data-testid="problem-history"
@@ -58,9 +53,11 @@ const last = computed(() =>
         >
       </span>
     </template>
-    <span v-else-if="!cause || (cause.count < 2 && !solved)" data-testid="problem-history-first">{{
-      $t('problems.again.first', { days })
-    }}</span>
+    <span
+      v-else-if="!cause || (cause.count < 2 && cause.open && !solved)"
+      data-testid="problem-history-first"
+      >{{ $t('problems.again.first', { days }) }}</span
+    >
     <template v-else>
       <span>
         {{ $t('problems.again.title') }}

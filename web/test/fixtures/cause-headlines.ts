@@ -73,6 +73,7 @@ export const HEADLINES: [string, Facts][] = [
   ],
   ['job_failed_exit', { name: 'report', job: 'report-e2e-1794332238', exitCode: 2 }],
   ['job_failed', { name: 'report', job: 'report-29001' }],
+  ['job_failed_oom', { name: 'report', job: 'report-29001', limitBytes: 67108864 }],
   // 0.16 (ADR-233): the network under it.
   ['network_port_down', { name: 'db', host: 'db-1', device: 'sw-access-2', port: 'Gi1/0/14' }],
   ['network_device_rebooted', { name: 'db', host: 'db-1', device: 'sw-access-2' }],
