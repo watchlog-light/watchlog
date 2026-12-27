@@ -10,6 +10,7 @@
 //   node deploy/test/failures/lab.mjs warm            starts what must run well first (traffic, DNS)
 //   node deploy/test/failures/lab.mjs run load        a quarter of an hour later: breaks those
 //   node deploy/test/failures/lab.mjs run last        what a program's last lines say (ADR-338)
+//   node deploy/test/failures/lab.mjs run machine    what the machine lacks (ADR-339, machine-rows.mjs)
 //   node deploy/test/failures/lab.mjs down            mends every row and removes what `run` set up
 //
 // Each result: broken at, seconds until the Problems page showed it and until its cause was
@@ -42,7 +43,7 @@ const rows = ROWS.filter(
   (r) =>
     !!r.warm === load &&
     (!group || r.group === group) &&
-    (!names.length || names.some((w) => w === r.on || w === r.id)),
+    (names.length ? names.some((w) => w === r.on || w === r.id) : command !== 'run' || !r.alone),
 );
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -166,10 +167,18 @@ async function run() {
             since(r) >= (row.neverAfter ?? 0)
           )
             wrong.add(row.id + row.on);
-        const hit = row.rule && top?.rule === row.rule && top.strength === row.strength;
+        // A lead stands beside what is certain, so it needn't be first.
+        const lead =
+          row.strength === 'possible' && body.causes.find((c) => c.rule === row.rule)?.strength;
+        const hit =
+          row.rule &&
+          (row.strength === 'possible'
+            ? lead === 'possible'
+            : top?.rule === row.rule && top.strength === row.strength);
+        if (hit && top.rule !== row.rule) r.lead = row.rule;
         if (hit && r.namedAfterSeconds === null) {
           r.namedAfterSeconds = since(r);
-          console.log(`named ${row.on} ${row.id} after ${r.namedAfterSeconds} s: ${top.rule}`);
+          console.log(`named ${row.on} ${row.id} after ${r.namedAfterSeconds} s: ${row.rule}`);
         }
         if (top || r.rule === null) {
           r.rule = top?.rule ?? null;
@@ -194,7 +203,7 @@ async function run() {
   const failed = results.filter((r) => !r.passed);
   for (const r of results)
     console.log(
-      `${r.passed ? 'ok  ' : 'MISS'} ${r.on.padEnd(10)} ${r.id.padEnd(20)} ${`${r.rule ?? 'none'} ${r.strength ?? ''}`.padEnd(30)} ${String(r.namedAfterSeconds ?? '-').padStart(4)} s  ${r.sentence ?? r.error ?? ''}`,
+      `${r.passed ? 'ok  ' : 'MISS'} ${r.on.padEnd(10)} ${r.id.padEnd(20)} ${`${r.rule ?? 'none'} ${r.strength ?? ''}${r.lead ? ` + ${r.lead}` : ''}`.padEnd(30)} ${String(r.namedAfterSeconds ?? '-').padStart(4)} s  ${r.sentence ?? r.error ?? ''}`,
     );
   console.log(`\n${results.length - failed.length} of ${results.length} rows pass`);
   const out = option('out', null);
