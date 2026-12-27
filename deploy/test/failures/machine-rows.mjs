@@ -62,6 +62,7 @@ if mode == 'call':
 if mode == 'tls':
     import ssl
     while not broken(): time.sleep(1)
+    time.sleep(3)
     s = socket.create_connection((arg, 8445), 5)
     ssl.create_default_context(cafile=sys.argv[4]).wrap_socket(s, server_hostname='early.test')
 if mode == 'busy':
@@ -347,9 +348,11 @@ sudo sysctl -q -w net.netfilter.nf_conntrack_max=4000`;
 /**
  * The machine's clock three minutes back, for every program on it, the kind nodes and the agents
  * too, and a certificate that begins to be valid in 2040: a wrong clock would look the same.
+ * Lima's guest agent would set the clock right again within seconds, so it rests meanwhile.
  */
-const CLOCK = `mkdir /tmp/flab-clock 2>/dev/null && { sudo timedatectl set-ntp false; sudo date -s '3 minutes ago' >/dev/null; } || true`;
-const CLOCK_BACK = 'rmdir /tmp/flab-clock 2>/dev/null && sudo timedatectl set-ntp true;';
+const CLOCK = `mkdir /tmp/flab-clock 2>/dev/null && { sudo timedatectl set-ntp false; sudo systemctl stop lima-guestagent; sudo date -s '3 minutes ago' >/dev/null; } || true`;
+const CLOCK_BACK =
+  'rmdir /tmp/flab-clock 2>/dev/null && { sudo systemctl start lima-guestagent; sudo timedatectl set-ntp true; };';
 const early = (id) => `tls EARLY ${GO(id)} /tmp/wl-tls/early.crt`;
 const clock = { ...lead('clock_wrong'), ...never('clock_wrong', 'tls_error') };
 /** Every request to it waits 40 ticks (160 ms). The driver refuses while one is on its way. */
