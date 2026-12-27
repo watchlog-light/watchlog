@@ -195,6 +195,7 @@ const CAUSE_TOPIC: Record<string, string> = {
   config_missing_key: 'needKey',
   config_missing_item: 'needItem',
   config_missing_file: 'needFile',
+  config_missing_file_any: 'needFileAny',
   claim_no_class: 'storageClass',
   claim_no_volume: 'storageNone',
   claim_failed: 'storageFailed',

@@ -214,6 +214,7 @@ const STEPS: [string, Facts][] = [
   ['config_missing_key', { key: 'API_URL', kind: 'ConfigMap', ref: 'cart-config' }],
   ['config_missing_item', { key: 'token', kind: 'Secret' }],
   ['config_missing_file', { path: '/etc/billing/env' }],
+  ['config_missing_file_any', {}],
   ['claim_no_class', { claim: 'data', storageClass: 'fast-ssd' }],
   ['claim_no_volume', { claim: 'data' }],
   [

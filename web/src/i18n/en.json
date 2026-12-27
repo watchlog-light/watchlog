@@ -1196,6 +1196,7 @@
       "open": "Open in WatchLog",
       "timeline": "Timeline",
       "steps": {
+        "firstStarted": "First time; it closed and opened again since",
         "started": "Condition started",
         "fired": "Fired",
         "resolved": "Resolved"
@@ -4132,6 +4133,7 @@
       "config_missing_key": "It needs the key {key}, which the {kind} {ref} doesn't have.",
       "config_missing_item": "It needs the key {key}, which its {kind} doesn't have.",
       "config_missing_file": "Its environment file {path} doesn't exist.",
+      "config_missing_file_any": "systemd says that an environment file it names doesn't exist.",
       "claim_no_class": "Its volume claim {claim} asks for the storage class {storageClass}, which doesn't exist.",
       "claim_no_volume": "No volume fits its claim {claim}, and there is no default storage class.",
       "claim_failed": "No volume could be made for its claim {claim}: “{said}”.",
@@ -4605,6 +4607,7 @@
       "config_missing_key": "needs the key {key}",
       "config_missing_item": "needs the key {key}",
       "config_missing_file": "needs its environment file {path}",
+      "config_missing_file_any": "needs an environment file",
       "claim_no_class": "storage class {storageClass}, which doesn't exist",
       "claim_no_volume": "no volume fits its claim {claim}",
       "claim_failed": "its volume claim {claim} fails",

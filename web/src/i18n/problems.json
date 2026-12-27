@@ -1610,6 +1610,19 @@
         "line": "It should have been at {path}."
       }
     },
+    "needFileAny": {
+      "title": "{name} can't find its environment file",
+      "short": "{name} misses its environment file",
+      "line": "Its service file names one that isn't on this server.",
+      "from": "not there",
+      "to": "can't start",
+      "fromName": "Its environment file",
+      "past": {
+        "title": "{name} couldn't find its environment file",
+        "short": "{name} missed its environment file",
+        "line": "Its service file named one that wasn't on this server."
+      }
+    },
     "storageClass": {
       "title": "No storage was made for {name}",
       "line": "It asks for the storage class {storageClass}, which doesn't exist.",
@@ -2883,6 +2896,10 @@
     "needFile": {
       "title": "Put {path} back, or take it out of the service",
       "why": "This shows the service's own file, with the line that asks for it."
+    },
+    "needFileAny": {
+      "title": "Put the file back, or take it out of the service",
+      "why": "This shows the service's own file: its EnvironmentFile lines name it."
     },
     "claim": {
       "title": "See what its volume claim waits for",

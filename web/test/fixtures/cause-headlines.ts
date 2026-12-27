@@ -80,6 +80,7 @@ export const HEADLINES: [string, Facts][] = [
   ['config_missing_key', { name: 'cart', key: 'API_URL', kind: 'ConfigMap', ref: 'cart-config' }],
   ['config_missing_item', { name: 'cart', key: 'token', kind: 'Secret' }],
   ['config_missing_file', { name: 'billing.service', path: '/etc/billing/env' }],
+  ['config_missing_file_any', { name: 'billing.service' }],
   ['claim_no_class', { name: 'search', claim: 'data', storageClass: 'fast-ssd' }],
   ['claim_no_volume', { name: 'search', claim: 'data' }],
   [

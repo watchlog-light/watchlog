@@ -169,6 +169,8 @@ const steps = computed<Step[]>(() => {
   if (!d) return [];
   const a = d.alert;
   const out: Step[] = [{ at: a.startedAt, icon: CircleDot, text: 'started' }];
+  // One that closed and opened again within a day is the same alert (ADR-268): its first time.
+  if (a.firstStartedAt) out.push({ at: a.firstStartedAt, icon: CircleDot, text: 'firstStarted' });
   if (a.firedAt) out.push({ at: a.firedAt, icon: BellRing, text: 'fired' });
   for (const n of d.notifications)
     out.push({ at: n.sentAt ?? n.createdAt, icon: Send, text: 'note', note: n });

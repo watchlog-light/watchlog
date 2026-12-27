@@ -833,6 +833,25 @@ describe('Alert detail', () => {
     expect(link.attributes('href')).toBe(`/vitals?replay=${CLUSTER.id}:alert:${ALERT.id}`);
   });
 
+  it('one that closed and opened again tells its first time first (ADR-341)', async () => {
+    const open = async (alert: object) => {
+      mockFetch({
+        [`GET /api/v1/alerts/${ALERT.id}`]: {
+          status: 200,
+          body: { alert, notifications: [], history: [], gaps: [] },
+        },
+        [`GET /api/v1/alerts/${ALERT.id}/chart?range=3600`]: { status: 200, body: CHART },
+      } as Routes);
+      const { wrapper: w } = await mountView(AlertDetailPage, `/alerts/${ALERT.id}`);
+      return w.get('[data-testid="alert-timeline"]').text();
+    };
+    const FIRST = 'First time; it closed and opened again since';
+    const text = await open({ ...ALERT, firstStartedAt: '2026-10-28T09:00:00.000Z' });
+    expect(text).toContain(FIRST);
+    expect(text.indexOf(FIRST)).toBeLessThan(text.indexOf('Condition started'));
+    expect(await open(ALERT)).not.toContain(FIRST);
+  });
+
   it('says what is wrong in plain words, links the object, charts it and lists the timeline', async () => {
     const { calls } = mockFetch({
       [`GET /api/v1/alerts/${ALERT.id}`]: {

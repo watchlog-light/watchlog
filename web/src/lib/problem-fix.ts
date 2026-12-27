@@ -440,6 +440,7 @@ const NEW_STEPS: Record<string, (a: At) => Step> = {
   },
   needItem: (a) => (describePod(a.pod) ? ['describe', describePod(a.pod)] : null),
   needFile: (a) => ['needFile', unitFile(a)],
+  needFileAny: (a) => ['needFileAny', unitFile(a)],
   storageClass: () => ['storageClass', 'kubectl get storageclass'],
   storageNone: claimStep,
   storageFailed: claimStep,
