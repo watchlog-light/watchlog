@@ -47,6 +47,14 @@
   ],
   "releases": [
     {
+      "version": "1.30.2",
+      "date": "2026-12-27",
+      "kind": "fix",
+      "categories": ["Servers", "Platform"],
+      "title": "No environment values from systemd",
+      "summary": "The server agent no longer receives the environment values that systemd services set; until now they arrived with a service's state and were dropped. \"Unusual for this hour\" alerts no longer open when the number is normal again."
+    },
+    {
       "version": "1.30.1",
       "date": "2026-12-27",
       "kind": "feature",
