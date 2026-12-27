@@ -142,3 +142,36 @@ func TestFollowAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Files without times: the one written last comes last, and the read says when that run was over.
+func TestGroupFilesSayTheEnd(t *testing.T) {
+	at := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	r := ServerReader{
+		FS: fstest.MapFS{
+			"out.log": {Data: []byte("Error: listen EADDRINUSE :::8080\n"), ModTime: at},
+			"err.log": {Data: []byte("an old warning\n"), ModTime: at.Add(-time.Hour)},
+		},
+		Group: func(string) (string, string, bool) { return "", "pm2", true },
+		LogFiles: func(string, string) map[string]string {
+			return map[string]string{"stdout": "out.log", "stderr": "err.log"}
+		},
+		LastRun: func(group string, wrote time.Time) (time.Time, int, bool) {
+			return at.Add(time.Second), 1, group == "api" && wrote.Equal(at)
+		},
+	}
+	var tail Tail
+	if err := r.Read(context.Background(), Request{Group: "api", Lines: 5}, tail.Add); err != nil {
+		t.Fatal(err)
+	}
+	if len(tail.Lines) != 2 || tail.Lines[1].Stream != "stdout" {
+		t.Fatalf("%+v", tail.Lines)
+	}
+	if e := tail.Ended; e == nil || e.Wrote != "2026-12-27T12:00:00Z" || e.By != "2026-12-27T12:00:01Z" || *e.ExitCode != 1 {
+		t.Fatalf("%+v", tail.Ended)
+	}
+	// Still running, as far as the agent can tell: nothing is said.
+	tail = Tail{}
+	if err := r.Read(context.Background(), Request{Group: "web", Lines: 5}, tail.Add); err != nil || tail.Ended != nil {
+		t.Fatalf("%+v %v", tail.Ended, err)
+	}
+}

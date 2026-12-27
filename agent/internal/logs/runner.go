@@ -162,6 +162,7 @@ type chunk struct {
 	Redacted  int         `json:"redacted,omitempty"`
 	Cut       int         `json:"cut,omitempty"`
 	Truncated bool        `json:"truncated,omitempty"`
+	Ended     *Ended      `json:"ended,omitempty"`
 	Done      bool        `json:"done,omitempty"`
 	Error     *chunkError `json:"error,omitempty"`
 }
@@ -213,7 +214,7 @@ func (r *Runner) postAll(ctx context.Context, id string, t *Tail, done bool, cer
 		last := n == len(lines)
 		c := chunk{Lines: lines[:n]}
 		if last {
-			c.Redacted, c.Cut, c.Truncated, c.Done, c.Error = t.Redacted, t.Cut, t.Truncated, done && cerr == nil, cerr
+			c.Redacted, c.Cut, c.Truncated, c.Ended, c.Done, c.Error = t.Redacted, t.Cut, t.Truncated, t.Ended, done && cerr == nil, cerr
 		}
 		if err := r.post(ctx, id, c); err != nil {
 			return err

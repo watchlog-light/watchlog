@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,9 @@ type ServerReader struct {
 	Group func(name string) (unit, by string, ok bool)
 	// LogFiles lists a group's log files by stream (procs.LogFiles over the host's root).
 	LogFiles func(group, by string) map[string]string
+	// LastRun says when the run that last wrote to a group's files was over, and the code it
+	// ended with, -1 when unknown (procs.Collector.LastRun); nil: not known.
+	LastRun func(group string, wrote time.Time) (over time.Time, code int, ok bool)
 	// FS opens those files; the host's root.
 	FS fs.FS
 	// Journal runs journalctl with these arguments (tests replace it).
@@ -151,6 +155,8 @@ func (s ServerReader) files(ctx context.Context, files map[string]string, req Re
 	type tail struct {
 		stream, path string
 		offset       int64
+		lines        []string
+		wrote        time.Time
 	}
 	var tails []*tail
 	for _, stream := range []string{"stdout", "stderr"} {
@@ -158,20 +164,36 @@ func (s ServerReader) files(ctx context.Context, files map[string]string, req Re
 		if !ok {
 			continue
 		}
+		var wrote time.Time
+		if st, err := fs.Stat(s.FS, p); err == nil {
+			wrote = st.ModTime()
+		}
 		lines, size, err := lastLines(s.FS, p, max(1, req.Lines))
 		if err != nil {
 			continue
 		}
-		// Each file's last lines; their order between files is unknown (no timestamps).
-		for _, l := range lines {
-			emit(Raw{Stream: stream, Text: l})
-		}
-		tails = append(tails, &tail{stream: stream, path: p, offset: size})
+		tails = append(tails, &tail{stream: stream, path: p, offset: size, lines: lines, wrote: wrote})
 	}
 	if len(tails) == 0 {
 		return &ReadError{Code: CodeReadFailed, Detail: "the log files can't be read"}
 	}
+	// Each file's last lines, the one written last at the end: the lines have no times.
+	sort.SliceStable(tails, func(i, j int) bool { return tails[i].wrote.Before(tails[j].wrote) })
+	for _, t := range tails {
+		for _, l := range t.lines {
+			emit(Raw{Stream: t.stream, Text: l})
+		}
+	}
 	if !req.Follow {
+		if last := tails[len(tails)-1]; s.LastRun != nil && len(last.lines) > 0 && !last.wrote.IsZero() {
+			if over, code, ok := s.LastRun(req.Group, last.wrote); ok {
+				e := &Ended{Wrote: last.wrote.UTC().Format(time.RFC3339Nano), By: over.UTC().Format(time.RFC3339Nano)}
+				if code >= 0 {
+					e.ExitCode = &code
+				}
+				emit(Raw{Ended: e})
+			}
+		}
 		return nil
 	}
 	poll := s.Poll

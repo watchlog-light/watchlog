@@ -10,9 +10,10 @@
 // a minute per organisation and ALL_PER_MIN in all, AT_ONCE at the same time. Nothing is read
 // where log reading is off: in Settings (or left to Admins only, since a cause is shown to
 // everybody), or at the agent's install.
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
-import type { LogBroker, LogLine, LogSpec } from '../logs/broker.js';
+import type { LogBroker, LogChunk, LogLine, LogSpec } from '../logs/broker.js';
 import type { LogsAccess } from '../settings/service.js';
 import { endedRun, journalEnd, readEnd, type LogCode, type LogFacts } from './log-lines.js';
 
@@ -235,11 +236,14 @@ export async function runOf(db: Database, a: AlertRow): Promise<Run | null> {
 }
 
 /** What a run's lines say; null when no pattern fits them. */
-export function seenIn(run: Run, lines: LogLine[]): LogSeen | null {
+export function seenIn(run: Run, all: LogLine[], over?: LogChunk['ended']): LogSeen | null {
+  // A log file without times: its last line has the time of the file's last write.
+  const lines =
+    over && all.length ? [...all.slice(0, -1), { ...all.at(-1)!, ts: over.wrote }] : all;
   const journal =
     run.object.kind === 'service' || run.object.kind === 'process' ? journalEnd(lines) : null;
-  let endedAt = journal?.at ?? run.endedAt;
-  const exitCode = journal ? journal.exitCode : run.exitCode;
+  let endedAt = journal?.at ?? over?.by ?? run.endedAt;
+  const exitCode = journal ? journal.exitCode : (over?.exit_code ?? run.exitCode);
   if (run.alone && endedAt) {
     // The run after the one the inventory knew: its log is whole, its end isn't known yet.
     const newest = lines.map((l) => l.ts).findLast((t) => !!t);
@@ -339,7 +343,8 @@ export class LogReader {
       .where((eb) =>
         eb.or([
           eb('a.log_reads', '=', 0),
-          // Once more, when the first read proved nothing (or never ended).
+          // Once more, when the first read proved nothing (or never ended), or was of a pod that a
+          // newer one has replaced (a release that crashes too, under the same alert).
           eb.and([
             eb('a.log_reads', '=', 1),
             eb('a.fired_at', '<=', again),
@@ -347,6 +352,7 @@ export class LogReader {
             eb.or([
               eb('a.log_seen', 'is', null),
               eb.not(eb('a.log_seen', '@>', JSON.stringify({ last: true }))),
+              sql<boolean>`a.log_seen->'object'->>'kind' = 'pod' and a.log_seen->'object'->>'name' <> a.labels->>'pod'`,
             ]),
           ]),
         ]),
@@ -389,14 +395,25 @@ export class LogReader {
   private async read(a: AlertRow): Promise<void> {
     let seen: LogSeen | null = null;
     let error: string | undefined;
+    let reads = a.log_reads + 1;
     try {
       seen = await withOrg(a.org_id, async () => {
         const run = await runOf(this.deps.db, a);
         if (!run) return null;
         if (await this.turnedOff(a.cluster_id, run.agent)) return null;
-        const got = await this.lines(a.cluster_id, run);
+        let got = await this.lines(a.cluster_id, run);
+        // The inventory is seconds old: the next run may have started since and be silent so far.
+        // What failed is then the previous one. This is the alert's second read, not one more.
+        const restarts = run.alone && !!a.labels.pod && !run.spec.previous;
+        if (restarts && !got.lines.length && !got.error && reads === 1) {
+          reads = 2;
+          this.all.add(this.now());
+          this.orgs.get(a.org_id)?.add(this.now());
+          run.spec = { ...run.spec, previous: true };
+          got = await this.lines(a.cluster_id, run);
+        }
         error = got.error;
-        return got.lines.length ? seenIn(run, got.lines) : null;
+        return got.lines.length ? seenIn(run, got.lines, got.ended) : null;
       });
     } catch (err) {
       error = (err as Error).message;
@@ -405,6 +422,7 @@ export class LogReader {
       await this.deps.systemDb
         .updateTable('alert_states')
         .set({
+          log_reads: reads,
           log_read_at: new Date(this.now()),
           // A second read that found nothing leaves what the first one found.
           ...(seen ? { log_seen: JSON.stringify(seen), cause_asked_at: null } : {}),
@@ -431,20 +449,25 @@ export class LogReader {
     return (row?.capabilities as { logs?: string } | undefined)?.logs === 'off';
   }
 
-  private lines(clusterId: string, run: Run): Promise<{ lines: LogLine[]; error?: string }> {
+  private lines(
+    clusterId: string,
+    run: Run,
+  ): Promise<{ lines: LogLine[]; ended?: LogChunk['ended']; error?: string }> {
     return new Promise((resolve) => {
       const lines: LogLine[] = [];
       let bytes = 0;
+      let ended: LogChunk['ended'];
       let leave = () => {};
       const finish = (error?: string) => {
         clearTimeout(timer);
         leave();
-        resolve({ lines, ...(error ? { error } : {}) });
+        resolve({ lines, ended, ...(error ? { error } : {}) });
       };
       const timer = setTimeout(() => finish('timeout'), this.deps.readMs ?? READ_MS);
       timer.unref?.();
       leave = this.deps.broker.submit(clusterId, run.host, run.spec, {
         chunk: (c) => {
+          ended = c.ended ?? ended;
           for (const l of c.lines) {
             bytes += l.text.length;
             if (bytes <= MAX_BYTES) lines.push(l);

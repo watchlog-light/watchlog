@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func TestLogFiles(t *testing.T) {
@@ -84,5 +85,63 @@ func BenchmarkReadHints(b *testing.B) {
 		if h := ReadHints(fsys, ""); len(h.PM2) != 8 {
 			b.Fatal(h.PM2)
 		}
+	}
+}
+
+// supervisord's default (AUTO, measured on Debian's package): files it names itself, one more
+// for each time the program was added; the newest is read. NONE has no file.
+func TestSupervisorsOwnFiles(t *testing.T) {
+	at := func(m int) time.Time { return time.Date(2026, 12, 27, 12, m, 0, 0, time.UTC) }
+	fsys := fstest.MapFS{
+		"etc/supervisor/supervisord.conf": {Data: []byte(
+			"[supervisord]\nlogfile=/var/log/supervisor/supervisord.log ; main\nchildlogdir=/var/log/supervisor            ; ('AUTO' child log dir, default $TEMP)\n")},
+		"etc/supervisor/conf.d/w.conf": {Data: []byte(
+			"[program:worker]\ncommand=/usr/bin/worker\n[program: api]\nstdout_logfile=AUTO\nstderr_logfile=NONE\n")},
+		"var/log/supervisor/worker-stderr---supervisor-ktnykp6z.log":  {Data: []byte("x"), ModTime: at(1)},
+		"var/log/supervisor/worker-stderr---supervisor-oi820p34.log":  {Data: []byte("x"), ModTime: at(9)},
+		"var/log/supervisor/worker-stdout---supervisor-89df6kzs.log":  {ModTime: at(3)},
+		"var/log/supervisor/worker2-stderr---supervisor-aaaaaaaa.log": {Data: []byte("x"), ModTime: at(20)},
+		"var/log/supervisor/api-stdout---supervisor-bbbbbbbb.log":     {Data: []byte("x")},
+		"var/log/supervisor/api-stderr---supervisor-cccccccc.log":     {Data: []byte("x")},
+	}
+	w := LogFiles(fsys, "", "worker", "supervisord")
+	if len(w) != 2 || w["stderr"] != "var/log/supervisor/worker-stderr---supervisor-oi820p34.log" ||
+		w["stdout"] != "var/log/supervisor/worker-stdout---supervisor-89df6kzs.log" {
+		t.Fatalf("%v", w)
+	}
+	api := LogFiles(fsys, "", "api", "supervisord")
+	if len(api) != 1 || api["stdout"] != "var/log/supervisor/api-stdout---supervisor-bbbbbbbb.log" {
+		t.Fatalf("%v", api)
+	}
+}
+
+// The run that wrote last is over only when every instance alive now started after it wrote.
+func TestLastRun(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	proc := func(comm string, ticks int) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("1 (" + comm + ") S 1 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 " + strconv.Itoa(ticks) + " 0 0")}
+	}
+	// Up for 1000 s: 99700 ticks after boot is 3 s ago.
+	fsys := fstest.MapFS{
+		"proc/uptime":      {Data: []byte("1000.00 3000.00\n")},
+		"proc/500/stat":    proc("worker", 99700),
+		"proc/500/cmdline": {Data: []byte("/opt/worker\x00")},
+		"proc/501/stat":    proc("other", 100),
+		"proc/501/cmdline": {Data: []byte("/opt/other\x00")},
+	}
+	c := &Collector{Reader: &Reader{FS: fsys, Root: "proc"}, Now: func() time.Time { return now }}
+	c.groups = map[string]*group{"k": {name: "worker", exits: map[string]float64{}}}
+	c.ended(tracked{key: "k"}, Exit{Signal: 6})
+	over, code, ok := c.LastRun("worker", now.Add(-4*time.Second))
+	if !ok || code != 134 || !over.Equal(now.Add(-3*time.Second)) {
+		t.Fatalf("%v %d %v", over, code, ok)
+	}
+	// It ran already when the line was written: it may be the one that wrote it.
+	if _, _, ok := c.LastRun("worker", now.Add(-2*time.Second)); ok {
+		t.Fatal("the writer may still run")
+	}
+	// None runs: over by now, and no failed exit is known of it.
+	if over, code, ok := c.LastRun("gone", now.Add(-time.Minute)); !ok || code != -1 || !over.Equal(now) {
+		t.Fatalf("%v %d %v", over, code, ok)
 	}
 }

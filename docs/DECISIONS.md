@@ -8627,6 +8627,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Likely only with proof:** the line is the run's last error and the process ended by itself within 10 seconds of
     it, or a second fact agrees (the port's listener, the certificate WatchLog knows, the failing connection).
     Otherwise possible. A process that was stopped from outside wrote its last error for another reason.
+  - **pm2's and supervisord's files have no times.** The agent says when the file was last written and by when the run
+    that wrote it was over: the start of the oldest instance that runs now, if every one started after that write. An
+    instance that already ran then may be the writer, so nothing is said and the line is only a lead. The files
+    supervisord names itself (AUTO, its default) are read too.
   - **port_in_use names the holder** on a server for services and process groups, from the listeners the agent already
     reports. Kubernetes and containers have no such list: there the sentence stops at the port.
   - **One last error line everywhere:** `GET /alerts/:id/last-error` reads it live for the card, the alert page and Copy

@@ -77,6 +77,8 @@ type Collector struct {
 	// scraped is true once a scrape has found the listening ports (none is an answer too).
 	scraped bool
 	owners  map[string]Workload
+	// lastExit is each group's last failed exit code, as a shell counts it (LastRun).
+	lastExit map[string]int
 	// pidOwners: each process group's processes, for flows keyed by process (ADR-210).
 	pidOwners map[int]Workload
 	// addrs are the addresses each listener is bound to (certificates are read there).
@@ -363,6 +365,9 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		c.lifecycle(g, now)
 		if g.instances == 0 && now.Sub(g.lastSeen) > GoneKeep {
 			delete(c.groups, key)
+			c.mu.Lock()
+			delete(c.lastExit, g.name)
+			c.mu.Unlock()
 		}
 	}
 	if c.unitExe == nil {
@@ -472,6 +477,19 @@ func (c *Collector) ended(t tracked, e Exit) {
 		return
 	}
 	g.deadTicks += t.cpuTicks
+	if code := e.Code; code != 0 || e.Signal != 0 || e.OOM {
+		if e.OOM {
+			code = 137
+		} else if e.Signal != 0 {
+			code = 128 + e.Signal
+		}
+		c.mu.Lock()
+		if c.lastExit == nil {
+			c.lastExit = map[string]int{}
+		}
+		c.lastExit[g.name] = code
+		c.mu.Unlock()
+	}
 	switch {
 	case e.OOM:
 		g.oomKills++

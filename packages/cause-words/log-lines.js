@@ -48,7 +48,7 @@ export function isManagerLine(text) {
  */
 const INSIDE = /^\s+(\[cause\]: |\S+:\d+ \(\S+\): |\d{4}-\d\d-\d\d[T ])/;
 const TRAILER =
-  /^(at |\.\.\. \d+ (more|common frames)|Node\.js v\d|goroutine \d|exit status \d+$|created by |[\w./*()]+\(.*\)$|\[signal |npm (ERR!|error|notice)|Emitted '\w+' event|node:\w|<anonymous_script>:\d|\/\S+:\d+$|#\d+ |Stack trace:|Require stack:|- \/|[}\])]+;?,?$|\^+$|LINE \d+:|Traceback \(most recent call last\):|\[SQL: |\(Background on this error|For further information visit|More details here: |curl failed to verify|establish a secure connection|how to fix it, please|Exiting\b|Aborting\b|Shutting down\b|Stopping\b|error Command failed|<--- .* --->$|\[\d+:0x|----- |-+\^$|>>> '|thrown in )/i;
+  /^(at |\.\.\. \d+ (more|common frames)|Node\.js v\d|goroutine \d|exit status \d+$|created by |[\w./*()]+\(.*\)$|\[signal |npm (ERR!|error|notice)|Emitted '\w+' event|node:\w|<anonymous_script>:\d|\/\S+:\d+$|#\d+ |Stack trace:|Require stack:|- \/|[}\])]+;?,?$|\^+$|LINE \d+:|Traceback \(most recent call last\):|\[SQL: |\(Background on this error|For further information visit|More details here: |curl failed to verify|establish a secure connection|how to fix it, please|Exiting\b|Aborting\b|Shutting down\b|Stopping\b|error Command failed|<--- .* --->$|\[\d+:0x|\d+: 0x[\da-f]+ |----- |-+\^$|>>> '|thrown in )/i;
 /** What a program adds after the error that ends it: it couldn't go on. */
 const CONSEQUENCE =
   /could not create listen socket|could not create any TCP\/IP sockets|still could not bind\(\)|Can't connect to \('|database system is shut down|\[Server\] (Aborting|The designated data directory)|contains errors$|Error relocating \/|Module Configuration detected without|Hint: |HINT: |DETAIL: |CONTEXT: |STATEMENT: /;

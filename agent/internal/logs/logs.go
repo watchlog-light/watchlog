@@ -57,6 +57,16 @@ type Line struct {
 type Raw struct {
 	Stream string // "stdout", "stderr", or "" when the runtime merges them
 	Text   string // "<RFC 3339 timestamp> <text>" when the runtime adds one
+	// Ended, instead of a line: what is known of the run that wrote the last one.
+	Ended *Ended
+}
+
+// Ended is the run that wrote the last line of a log file without times (ADR-338): when the
+// file was last written, by when that run was over, and its exit code when known.
+type Ended struct {
+	Wrote    string `json:"wrote"`
+	By       string `json:"by"`
+	ExitCode *int   `json:"exit_code,omitempty"`
 }
 
 // Error codes the backend shows (ADR-167).
@@ -138,11 +148,16 @@ type Tail struct {
 	Redacted  int
 	Cut       int
 	Truncated bool
+	Ended     *Ended
 	bytes     int
 }
 
 // Add shapes and appends one raw line.
 func (t *Tail) Add(r Raw) {
+	if r.Ended != nil {
+		t.Ended = r.Ended
+		return
+	}
 	l, red, cut := Shape(r)
 	if red {
 		t.Redacted++

@@ -35,6 +35,18 @@ export const LogChunkBody = Type.Object(
     redacted: Type.Optional(Type.Integer({ minimum: 0, maximum: 1_000_000 })),
     cut: Type.Optional(Type.Integer({ minimum: 0, maximum: 1_000_000 })),
     truncated: Type.Optional(Type.Boolean()),
+    // A log file without times (pm2, supervisord): when it was last written, by when the run
+    // that wrote it was over, and the code it ended with (ADR-338, agents from 1.29.0).
+    ended: Type.Optional(
+      Type.Object(
+        {
+          wrote: Type.String({ format: 'date-time' }),
+          by: Type.String({ format: 'date-time' }),
+          exit_code: Type.Optional(Type.Integer({ minimum: 0, maximum: 255 })),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     done: Type.Optional(Type.Boolean()),
     error: Type.Optional(
       Type.Object(

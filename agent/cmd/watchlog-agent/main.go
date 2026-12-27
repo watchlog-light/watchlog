@@ -723,6 +723,7 @@ func run(args []string, stdout io.Writer) int {
 		if groups != nil {
 			root := procs.HostRoot(paths.RootFS)
 			reader.Group = groups.GroupInfo
+			reader.LastRun = groups.LastRun
 			reader.LogFiles = func(group, by string) map[string]string {
 				return procs.LogFiles(os.DirFS("/"), root, group, by)
 			}

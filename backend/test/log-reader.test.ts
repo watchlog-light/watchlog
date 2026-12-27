@@ -4,7 +4,7 @@
 // may be read. A stand-in for the broker answers with recorded lines.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
-import type { LogBroker, LogLine, LogSink, LogSpec } from '../src/modules/logs/broker.js';
+import type { LogBroker, LogChunk, LogLine, LogSink, LogSpec } from '../src/modules/logs/broker.js';
 import {
   AGAIN_MS,
   LogReader,
@@ -26,6 +26,8 @@ let cookie: string;
 let orgId: string;
 let asked: { clusterId: string; host: string; spec: LogSpec }[];
 let answer: (spec: LogSpec) => LogLine[] | 'never';
+/** What the agent knows of the run that wrote last to a file without times. */
+let over: LogChunk['ended'];
 let access: LogsAccess;
 let now: number;
 let logged: string[];
@@ -37,6 +39,7 @@ beforeEach(async () => {
   orgId = (await ctx.db.selectFrom('orgs').select('id').executeTakeFirstOrThrow()).id;
   asked = [];
   answer = () => [];
+  over = undefined;
   access = 'all';
   now = Date.now();
   logged = [];
@@ -50,7 +53,7 @@ beforeEach(async () => {
         const lines = answer(spec);
         if (lines !== 'never')
           queueMicrotask(() => {
-            sink.chunk({ lines });
+            sink.chunk({ lines, ...(over ? { ended: over } : {}) });
             sink.end();
           });
         return () => {};
@@ -257,6 +260,38 @@ describe('what is read and kept', () => {
     });
   });
 
+  it('a process group: its log file has no times, so the agent says when that run was over', async () => {
+    const id = await cluster('server');
+    const read = async (group: string) => {
+      const a = await alert(id, 'server.process.crashloop', { host: 'app-1', group });
+      await tick();
+      return (await row(a)).log_seen;
+    };
+    // Node.js prints more after the error: the end of the message has the file's time.
+    answer = () => [
+      {
+        ts: null,
+        stream: 'stderr',
+        text: 'Error: listen EADDRINUSE: address already in use :::80',
+      },
+      { ts: null, stream: 'stderr', text: '    at Server.setupListenHandle (node:net:1940:16)' },
+      { ts: null, stream: 'stderr', text: 'Node.js v24.18.0' },
+    ];
+    over = { wrote: at(10), by: at(11), exit_code: 1 };
+    expect(await read('soon')).toMatchObject({
+      object: { kind: 'process', host: 'app-1', name: 'soon' },
+      code: 'port_in_use',
+      last: true,
+      endedAt: at(11),
+      exitCode: 1,
+    });
+    // Over long after it wrote, or not known to be over: no proof.
+    over = { wrote: at(10), by: at(40), exit_code: 1 };
+    expect(await read('late')).toMatchObject({ code: 'port_in_use', last: false });
+    over = undefined;
+    expect(await read('running')).toMatchObject({ code: 'port_in_use', last: false });
+  });
+
   it("a CronJob's newest failed pod, not the one that ran well", async () => {
     const id = await cluster('kubernetes');
     const pod = (name: string, exit: number, s: number) =>
@@ -337,6 +372,57 @@ describe('how often', () => {
     now += 10 * AGAIN_MS;
     await tick();
     expect(asked).toHaveLength(1);
+  });
+  it('the previous run at once, when the next one has started and is silent so far', async () => {
+    const c = await crashing({
+      state: 'terminated',
+      reason: 'Error',
+      exit_code: 1,
+      finished_at: at(10),
+      last_termination: undefined,
+    });
+    answer = (s) => (s.previous ? PORT_TAKEN : []);
+    await tick();
+    expect(asked.map((x) => x.spec.previous)).toEqual([false, true]);
+    expect(await row(c.alert)).toMatchObject({
+      log_seen: { code: 'port_in_use', last: true },
+      log_reads: 2,
+    });
+    now += 10 * AGAIN_MS;
+    await tick();
+    expect(asked).toHaveLength(2);
+  });
+  it('once more when a newer pod has replaced the one that was read', async () => {
+    const c = await crashing();
+    answer = () => PORT_TAKEN;
+    await tick();
+    await object(c.cluster, {
+      source: 'kubernetes',
+      kind: 'Pod',
+      namespace: 'shop',
+      name: 'orders-2',
+      status: {
+        containers: [
+          {
+            name: 'app',
+            state: 'waiting',
+            reason: 'CrashLoopBackOff',
+            last_termination: { reason: 'Error', exit_code: 1, finished_at: at(200) },
+          },
+        ],
+      },
+    });
+    await ctx.db
+      .updateTable('alert_states')
+      .set({ labels: JSON.stringify({ namespace: 'shop', pod: 'orders-2' }) })
+      .where('id', '=', c.alert)
+      .execute();
+    now += AGAIN_MS + 1000;
+    await tick();
+    expect(asked.map((x) => x.spec.pod)).toEqual(['orders-1', 'orders-2']);
+    now += 10 * AGAIN_MS;
+    await tick();
+    expect(asked).toHaveLength(2);
   });
   it('a second read that finds nothing leaves what the first one found', async () => {
     const c = await crashing();

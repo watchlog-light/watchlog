@@ -34,6 +34,8 @@ export interface LogChunk {
   redacted?: number;
   cut?: number;
   truncated?: boolean;
+  /** The run that wrote the last line of a file without times, when it is known to be over. */
+  ended?: { wrote: string; by: string; exit_code?: number };
   done?: boolean;
   error?: { code: string; detail?: string };
 }
@@ -139,7 +141,8 @@ export class LogBroker {
     const p = this.open.get(id);
     if (!p || p.clusterId !== clusterId) return 'unknown';
     if (p.closed) return 'gone';
-    if (chunk.lines.length || chunk.redacted || chunk.cut || chunk.truncated) p.sink.chunk(chunk);
+    if (chunk.lines.length || chunk.redacted || chunk.cut || chunk.truncated || chunk.ended)
+      p.sink.chunk(chunk);
     if (chunk.error) this.close(p, chunk.error);
     else if (chunk.done) this.close(p);
     return 'ok';

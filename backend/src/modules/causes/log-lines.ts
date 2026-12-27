@@ -533,7 +533,10 @@ export function readEnd(all: readonly Line[], ended: string | null): LogFinding 
     if (isManagerLine(text) || isTrailer(lines[i]!.text) || isSource(lines, i)) continue;
     const m = matchLine(lines, i);
     if (m && !inside && !(isCalm(lines[i]!.text) && !isErrorLine(lines[i]!.text))) {
-      const at = ms(lines[i]!.ts);
+      // The runtime's own end of the message has its time, when the line itself has none.
+      let k = i;
+      while (!lines[k]!.ts && k + 1 < lines.length && isTrailer(lines[k + 1]!.text)) k++;
+      const at = ms(lines[k]!.ts);
       const end = ms(ended);
       const soon = end - at <= ENDED_WITHIN_MS && at <= end + 1000;
       return {

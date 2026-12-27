@@ -111,10 +111,10 @@ func TestDemuxMultiplexed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Raw{
-		{"stdout", "2026-11-13T02:43:17.928792509Z cannot open /data/input.csv"},
-		{"stdout", "2026-11-13T02:43:18.190006551Z importing"},
-		{"stderr", "2026-11-13T02:43:18Z stderr line 2"},
-		{"stdout", "no newline at the end"},
+		{Stream: "stdout", Text: "2026-11-13T02:43:17.928792509Z cannot open /data/input.csv"},
+		{Stream: "stdout", Text: "2026-11-13T02:43:18.190006551Z importing"},
+		{Stream: "stderr", Text: "2026-11-13T02:43:18Z stderr line 2"},
+		{Stream: "stdout", Text: "no newline at the end"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
