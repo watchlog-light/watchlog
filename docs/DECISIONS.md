@@ -8681,6 +8681,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     limit gets it as a lead. The lab caught both: a program held at its limit, and one that waited for its disk.
   - **A log request that no agent took is not a read** (amends ADR-338): while an agent is being updated nobody answers, and
     the alert keeps both of its reads. It is asked again after 5 minutes.
+  - **A container's end is taken from its events when it already runs again** (amends ADR-338): Docker resets the exit code
+    at each start, so a container that lives for some seconds between crashes looked like one that never failed, and its last
+    lines weren't read.
 - Both sides: every rule has a form for Kubernetes and for services, process groups and containers on servers, except
   conntrack_full, which is for servers only. The kernel counts connections per network namespace, so an agent in a pod reads
   its own namespace's table and not the node's.

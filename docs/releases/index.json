@@ -1,6 +1,10 @@
 {
   "unpublished": [
     {
+      "version": "1.30.0",
+      "reason": "Tagged, never published: the release was stopped because its last tests found a container whose own error was not read. 1.30.1 includes its changes."
+    },
+    {
       "version": "1.16.2",
       "reason": "Tagged, never published: Docker Hub refused the login GitHub's hosted runners carry, so CI failed before any test ran. 1.16.3 includes its changes."
     },
@@ -43,7 +47,7 @@
   ],
   "releases": [
     {
-      "version": "1.30.0",
+      "version": "1.30.1",
       "date": "2026-12-27",
       "kind": "feature",
       "categories": ["Platform", "Servers"],

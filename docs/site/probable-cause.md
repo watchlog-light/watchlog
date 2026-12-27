@@ -232,8 +232,8 @@ Redis and others really write.
 
 ### The machine under it
 
-The last eight rules in the table look at the node or server itself (1.30.0). They need an agent
-from 1.30.0 on: an older one doesn't send these numbers, and nothing is said.
+The last eight rules in the table look at the node or server itself (1.30.1). They need an agent
+from 1.30.1 on: an older one doesn't send these numbers, and nothing is said.
 
 - **Four of them have an alert of their own,** all warnings that remind you only once: a disk with
   over 90% of its inodes used, a disk that turned read-only, a server's connection table over 90%
