@@ -1746,6 +1746,191 @@
         "security": [{ "bearerAuth": [] }]
       }
     },
+    "/api/v1/alerts/{id}/last-error": {
+      "get": {
+        "summary": "The last error line of what a firing alert says failed, never stored (ADR-338)",
+        "tags": ["alerts"],
+        "description": "For an alert about something that crashed, failed or was restarted: the last line of its failed run that reads like an error, read now by its agent and redacted there. `line` is null when the alert is about something else, has resolved, or no line reads like an error. Refused as container logs are (Settings, or at install). The line is cluster-controlled data.",
+        "parameters": [
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["line", "readAt"],
+                  "properties": {
+                    "line": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "readAt": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
     "/api/v1/applications": {
       "get": {
         "summary": "Monitored services, problems first",
@@ -4500,6 +4685,118 @@
                         }
                       },
                       "description": "ADR-321: the subject is at 0 on purpose (a workload scaled to 0). A statement, not a cause: nothing fires or is counted because of it"
+                    },
+                    "around": {
+                      "type": "object",
+                      "required": ["broke", "hours"],
+                      "properties": {
+                        "broke": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["alertId", "title", "name", "rule", "at"],
+                                "properties": {
+                                  "alertId": { "type": "string", "format": "uuid" },
+                                  "title": {
+                                    "type": "string",
+                                    "description": "What broke, as its own alert says it"
+                                  },
+                                  "name": { "type": "string", "description": "What it is about" },
+                                  "rule": {
+                                    "type": "string",
+                                    "description": "The alert rule's name"
+                                  },
+                                  "at": { "type": "string", "format": "date-time" }
+                                }
+                              },
+                              "maxItems": 3,
+                              "description": "Other alerts that began from 10 minutes before it to 2 minutes after; null: not known"
+                            },
+                            { "type": "null" }
+                          ]
+                        },
+                        "change": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": ["object", "code", "facts", "at"],
+                              "properties": {
+                                "object": {
+                                  "type": "object",
+                                  "required": ["kind", "ref", "name", "platform"],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        { "type": "string", "enum": ["pod"] },
+                                        { "type": "string", "enum": ["workload"] },
+                                        { "type": "string", "enum": ["container"] },
+                                        { "type": "string", "enum": ["compose_service"] },
+                                        { "type": "string", "enum": ["service"] },
+                                        { "type": "string", "enum": ["process"] },
+                                        { "type": "string", "enum": ["edge"] },
+                                        { "type": "string", "enum": ["application"] },
+                                        { "type": "string", "enum": ["alert"] },
+                                        { "type": "string", "enum": ["node"] },
+                                        { "type": "string", "enum": ["host"] },
+                                        { "type": "string", "enum": ["change"] },
+                                        { "type": "string", "enum": ["cluster"] }
+                                      ]
+                                    },
+                                    "ref": {
+                                      "type": "string",
+                                      "description": "In the form /causes takes for that kind (pod ns/name, workload ns/Kind/name, container host/name, compose_service project/service, service and process server/name, edge the map edge id, application and alert their id); node and host: the name; change: the change marker target (Deployment/shop/api, Container/docker-01/shop-api-1)"
+                                    },
+                                    "name": { "type": "string" },
+                                    "platform": {
+                                      "anyOf": [
+                                        { "type": "string", "enum": ["kubernetes"] },
+                                        { "type": "string", "enum": ["server"] }
+                                      ]
+                                    },
+                                    "workloadKind": { "type": "string" },
+                                    "workload": {
+                                      "type": "string",
+                                      "description": "A pod: the name of the workload that owns it, when known"
+                                    },
+                                    "host": { "type": "string" },
+                                    "type": {
+                                      "type": "string",
+                                      "description": "An application: postgres, redis, rabbitmq…"
+                                    },
+                                    "product": {
+                                      "type": "string",
+                                      "description": "An application whose server is another product of its type: mariadb, valkey"
+                                    }
+                                  },
+                                  "description": "What a step or check is about, and where it links to"
+                                },
+                                "code": { "type": "string" },
+                                "facts": {
+                                  "type": "object",
+                                  "description": "The sentence's values; every placeholder of the code's sentence is here",
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      { "type": "string" },
+                                      { "type": "number" },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                },
+                                "at": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                              },
+                              "description": "The last change to the object before it; null: none seen; left out: not known"
+                            },
+                            { "type": "null" }
+                          ]
+                        },
+                        "hours": {
+                          "type": "integer",
+                          "description": "How far back the change was looked for"
+                        }
+                      },
+                      "description": "ADR-338: where to look for a firing alert whose cause isn't proven. Leads, never causes"
                     },
                     "recorded": {
                       "type": "object",

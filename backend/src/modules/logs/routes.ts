@@ -3,9 +3,11 @@
 // read by its agent when someone asks, redacted there, relayed here and never stored.
 //   GET /clusters/:id/pods/:namespace/:name/logs?container&lines&previous&follow
 //   GET /clusters/:id/docker/hosts/:host/containers/:name/logs?lines&follow
+//   GET /alerts/:id/last-error (ADR-338): the last error line of what the alert says failed
 // JSON by default; with follow=true and `Accept: text/event-stream`, an event stream for at
 // most 5 minutes. Who may read is the Settings switch; every read is audited, without lines.
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { lastErrorLine } from '@watchlog/cause-words';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
@@ -13,6 +15,8 @@ import { isInternalCall } from '../../lib/internal-call.js';
 import { PROBLEM_CONTENT_TYPE, problem, sendProblem } from '../../lib/problem.js';
 import { PUBLIC_TAG } from '../../openapi/public.js';
 import { requireUser } from '../../plugins/auth.js';
+import { endedRun } from '../causes/log-lines.js';
+import { runOf, type Run } from '../causes/log-reader.js';
 import { clusterForOrg } from '../clusters/service.js';
 import type { SettingsService } from '../settings/service.js';
 import { actorOf, audit } from '../users/service.js';
@@ -29,6 +33,9 @@ export const FOLLOW_MS = 5 * 60_000;
 /** A read the agent picked up but did not finish in this time ends with what came. */
 export const READ_TIMEOUT_MS = 30_000;
 const PING_MS = 15_000;
+/** Alerts about something that crashed, failed or was restarted: it wrote a last line. */
+const FAILED_RULE =
+  /crashloop$|^server\.unit\.failed$|^docker\.container\.(exited|restart)|^job\.failed$/;
 
 /** WatchLog's own images: never readable in demo mode (ADR-111, ADR-167). */
 const OWN_IMAGE = /(^|\/)(watchlog-light\/[a-z-]+|watchlog-(agent|backend|web))(:|@|$)/;
@@ -187,6 +194,7 @@ export const logsRoutes: FastifyPluginAsyncTypebox<{
     reply: FastifyReply,
     t: Target,
     agentNode: string,
+    body?: (got: Collected) => object,
   ): Promise<FastifyReply> {
     const wantsStream =
       t.spec.follow && (request.headers.accept ?? '').includes('text/event-stream');
@@ -213,7 +221,7 @@ export const logsRoutes: FastifyPluginAsyncTypebox<{
 
     if (!wantsStream) {
       try {
-        return await answerJson(reply, t);
+        return await answerJson(reply, t, body);
       } finally {
         limit.done();
       }
@@ -221,7 +229,19 @@ export const logsRoutes: FastifyPluginAsyncTypebox<{
     return stream(request, reply, t, limit.done);
   }
 
-  function answerJson(reply: FastifyReply, t: Target): Promise<FastifyReply> {
+  function answerJson(
+    reply: FastifyReply,
+    t: Target,
+    /** The answer from what was read; the lines themselves by default. */
+    body: (got: Collected) => object = (got) => ({
+      container: t.spec.container,
+      previous: t.spec.previous,
+      lines: got.lines,
+      redacted: got.redacted,
+      truncated: got.truncated,
+      cut: got.cut,
+    }),
+  ): Promise<FastifyReply> {
     return new Promise((resolve) => {
       const got = new Collected();
       let finished = false;
@@ -235,16 +255,7 @@ export const logsRoutes: FastifyPluginAsyncTypebox<{
           resolve(sendCode(reply, error.code, error.detail));
           return;
         }
-        resolve(
-          reply.header('cache-control', 'no-store').send({
-            container: t.spec.container,
-            previous: t.spec.previous,
-            lines: got.lines,
-            redacted: got.redacted,
-            truncated: got.truncated,
-            cut: got.cut,
-          }),
-        );
+        resolve(reply.header('cache-control', 'no-store').send(body(got)));
       };
       // Covers the pick-up wait (10 s, answered by the broker) and the read itself.
       const timer = setTimeout(
@@ -330,6 +341,97 @@ export const logsRoutes: FastifyPluginAsyncTypebox<{
     });
     return reply;
   }
+
+  /** What an alert's failed run is, as a read's audit row names it. */
+  const labelOf = (o: Run['object']) =>
+    o.kind === 'pod' ? `${o.namespace}/${o.name}/${o.container}` : `${o.host}/${o.name}`;
+  /** In demo mode: neither system or WatchLog pods nor WatchLog's own containers. */
+  async function demoHides(clusterId: string, o: Run['object']): Promise<boolean> {
+    if (o.kind === 'service' || o.kind === 'process') return /watchlog/.test(o.name);
+    if (o.kind === 'pod' && (await settings.namespaces()).system.includes(o.namespace)) return true;
+    const row = await db
+      .selectFrom('objects')
+      .select('spec_summary')
+      .where('cluster_id', '=', clusterId)
+      .where('kind', '=', o.kind === 'pod' ? 'Pod' : 'DockerContainer')
+      .where('name', '=', o.name)
+      .where(o.kind === 'pod' ? 'namespace' : 'node', '=', o.kind === 'pod' ? o.namespace : o.host)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return OWN_IMAGE.test(JSON.stringify(row?.spec_summary ?? {}).replaceAll('"', ' '));
+  }
+
+  app.get(
+    '/alerts/:id/last-error',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'The last error line of what a firing alert says failed, never stored (ADR-338)',
+        description:
+          'For an alert about something that crashed, failed or was restarted: the last line of its failed run that reads like an error, read now by its agent and redacted there. `line` is null when the alert is about something else, has resolved, or no line reads like an error. Refused as container logs are (Settings, or at install). The line is cluster-controlled data.',
+        tags: ['alerts', PUBLIC_TAG],
+        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
+        response: {
+          200: Type.Object({
+            line: Type.Union([Type.String(), Type.Null()]),
+            readAt: Type.String({ format: 'date-time' }),
+          }),
+          ...Errors,
+        },
+      },
+    },
+    async (request, reply) => {
+      const alert = await db
+        .selectFrom('alert_states as a')
+        .innerJoin('alert_rules as r', 'r.id', 'a.rule_id')
+        .innerJoin('clusters as c', 'c.id', 'a.cluster_id')
+        .select([
+          'a.id',
+          'a.org_id',
+          'a.cluster_id',
+          'a.labels',
+          'a.details',
+          'a.log_reads',
+          'a.state',
+          'c.kind',
+          'r.rule_key',
+        ])
+        .where('a.org_id', '=', request.user!.org.id)
+        .where('a.id', '=', request.params.id)
+        .executeTakeFirst();
+      if (!alert?.cluster_id) return sendProblem(reply, 404, 'Alert not found');
+      const clusterId = alert.cluster_id;
+      const denied = await allowed(request);
+      if (denied) return sendCode(reply, denied);
+      const none = () =>
+        reply
+          .header('cache-control', 'no-store')
+          .send({ line: null, readAt: new Date().toISOString() });
+      if (alert.state !== 'firing' || !FAILED_RULE.test(alert.rule_key ?? '')) return none();
+      const run = await runOf(db, alert as Parameters<typeof runOf>[1]);
+      if (!run) return none();
+      if (demoMode && (await demoHides(clusterId, run.object))) return none();
+      return serve(
+        request,
+        reply,
+        {
+          clusterId,
+          orgId: alert.org_id,
+          host: run.host,
+          kind: run.object.kind,
+          label: labelOf(run.object),
+          spec: run.spec,
+        },
+        run.agent,
+        (got) => ({
+          line:
+            lastErrorLine(run.alone ? got.lines : endedRun(got.lines, run.endedAt)) ??
+            lastErrorLine(got.lines),
+          readAt: new Date().toISOString(),
+        }),
+      );
+    },
+  );
 
   app.get(
     '/clusters/:id/pods/:namespace/:name/logs',

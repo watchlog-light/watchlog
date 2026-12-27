@@ -27,6 +27,7 @@ import { CRASH_RULES, isProof, logOf } from './rules/last-lines.js';
 import { linksOf, throughLink, type Link } from './rules/application-finding.js';
 import type { Subject } from './subject.js';
 import type { Candidate, Cause, Check, FlowsOff, ObjectRef, Sentence, State } from './types.js';
+import { aroundOf, type Around } from './around.js';
 import { atZeroHeadline, scaledToZero, type AtZero } from './at-zero.js';
 import {
   dependenciesOf,
@@ -61,11 +62,15 @@ export interface CausesAnswer {
    * whose calls fail. The headline says it; the state stays what the rules found.
    */
   atZero?: AtZero;
+  /** ADR-338: where to look, for a firing alert whose cause isn't proven. */
+  around?: Around;
 }
 
 export interface EngineOptions {
   rules?: Rule[];
   now?: number;
+  /** Also where to look when no cause is proven (`around`): one answer's, not a list's. */
+  around?: boolean;
 }
 
 /**
@@ -205,6 +210,10 @@ export async function explain(
     target.focus.kind === 'workload' && !target.alert && !target.edge && ranked.state !== 'likely'
       ? await scaledToZero(reader, cluster, ev, target.self, now)
       : null;
+  const around =
+    opts.around && target.alert && !target.resolvedAt && !egress && ranked.state !== 'likely'
+      ? await aroundOf(reader, ev, target.alert)
+      : undefined;
   return {
     subject: target.self,
     object,
@@ -228,6 +237,7 @@ export async function explain(
     checks,
     flowsOff: found.flowsOff,
     ...(atZero ? { atZero } : {}),
+    ...(around ? { around } : {}),
   };
 }
 

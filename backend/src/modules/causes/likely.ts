@@ -207,10 +207,16 @@ export class CausesService {
     return `${orgId}\u0000${cluster.id}\u0000${formatSubject(subject)}`;
   }
 
-  /** One subject's answer, worked out now and kept 15 s. */
+  /**
+   * One subject's answer, worked out now and kept 15 s; an alert's with where to look when no
+   * cause is proven (ADR-338), which a list's answers go without.
+   */
   private live(reader: Reader, orgId: string, cluster: ClusterRef, subject: Subject) {
-    return this.cache.get(this.key(orgId, cluster, subject), () =>
-      this.explainFn(reader, cluster, subject),
+    const key = this.key(orgId, cluster, subject);
+    if (subject.kind !== 'alert')
+      return this.cache.get(key, () => this.explainFn(reader, cluster, subject));
+    return this.cache.get(`${key}\u0000around`, () =>
+      this.explainFn(reader, cluster, subject, { around: true }),
     );
   }
 

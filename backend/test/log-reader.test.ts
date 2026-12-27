@@ -72,6 +72,7 @@ async function cluster(kind: 'server' | 'kubernetes') {
     payload: { name: kind, kind },
   });
   expect(res.statusCode).toBe(201);
+  tokens.set(res.json().cluster.id, res.json().token.value);
   return res.json().cluster.id as string;
 }
 async function object(clusterId: string, o: Record<string, unknown>) {
@@ -91,6 +92,7 @@ async function object(clusterId: string, o: Record<string, unknown>) {
     })
     .execute();
 }
+const tokens = new Map<string, string>();
 const rules = new Map<string, string>();
 async function alert(
   clusterId: string,
@@ -443,6 +445,84 @@ describe('GET /clusters/:id/log-findings', () => {
       });
       expect(await findings(c.cluster)).toEqual([]);
     }
+  });
+});
+
+describe('GET /alerts/:id/last-error', () => {
+  const ask = (id: string, c = cookie) =>
+    ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/alerts/${id}/last-error`,
+      cookies: { wl_session: c },
+    });
+  /** The agent's side of the app's own broker: one poll, one answer. */
+  async function answerWith(token: string, lines: LogLine[]) {
+    const headers = { authorization: `Bearer ${token}`, 'x-watchlog-agent': 'cluster-agent' };
+    for (let i = 0; i < 20; i++) {
+      const res = await ctx.app.inject({
+        method: 'GET',
+        url: '/ingest/v1/logs/requests?wait=1',
+        headers,
+      });
+      if (res.statusCode !== 200) continue;
+      const [req] = res.json().requests as { id: string; pod: string; previous: boolean }[];
+      await ctx.app.inject({
+        method: 'POST',
+        url: `/ingest/v1/logs/${req!.id}`,
+        headers,
+        payload: { lines, done: true },
+      });
+      return req!;
+    }
+    throw new Error('nothing was asked');
+  }
+
+  it('reads the failed run now, gives its last error line, and stores nothing of it', async () => {
+    const c = await crashing();
+    const reading = ask(c.alert);
+    const req = await answerWith(tokens.get(c.cluster)!, [
+      ...PORT_TAKEN,
+      { ts: at(10), text: '    at Server.listen (node:net:2099:7)' },
+    ]);
+    expect(req).toMatchObject({ pod: 'orders-1', container: 'app', previous: true });
+    const res = await reading;
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json()).toEqual({
+      line: `listen EADDRINUSE: address already in use :::8080 ${SECRET}`,
+      readAt: expect.any(String),
+    });
+    const audit = await ctx.db
+      .selectFrom('audit_events')
+      .selectAll()
+      .where('action', '=', 'logs_read')
+      .execute();
+    expect(audit).toHaveLength(1);
+    expect(JSON.stringify(audit) + JSON.stringify(await row(c.alert))).not.toContain(SECRET);
+  });
+  it('asks nothing for an alert that is over or about something else, or that is unknown', async () => {
+    const c = await crashing();
+    const other = await alert(c.cluster, 'k8s.node.not_ready', { node: 'n1' });
+    expect((await ask(other)).json()).toMatchObject({ line: null });
+    await ctx.db
+      .updateTable('alert_states')
+      .set({ state: 'resolved' })
+      .where('id', '=', c.alert)
+      .execute();
+    expect((await ask(c.alert)).json()).toMatchObject({ line: null });
+    expect((await ask(newId())).statusCode).toBe(404);
+  });
+  it('is refused as container logs are', async () => {
+    const c = await crashing();
+    await ctx.app.inject({
+      method: 'PUT',
+      url: '/api/v1/settings/logs',
+      cookies: { wl_session: cookie },
+      payload: { access: 'off' },
+    });
+    const res = await ask(c.alert);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('logs_off');
   });
 });
 

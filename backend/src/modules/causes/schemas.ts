@@ -235,6 +235,49 @@ export const CausesSchema = Type.Object({
       },
     ),
   ),
+  around: Type.Optional(
+    Type.Object(
+      {
+        broke: Nullable(
+          Type.Array(
+            Type.Object({
+              alertId: Type.String({ format: 'uuid' }),
+              title: Type.String({ description: 'What broke, as its own alert says it' }),
+              name: Type.String({ description: 'What it is about' }),
+              rule: Type.String({ description: "The alert rule's name" }),
+              at: Type.String({ format: 'date-time' }),
+            }),
+            {
+              maxItems: 3,
+              description:
+                'Other alerts that began from 10 minutes before it to 2 minutes after; null: not known',
+            },
+          ),
+        ),
+        change: Type.Optional(
+          Nullable(
+            Type.Object(
+              {
+                object: ObjectRefSchema,
+                code: Type.String(),
+                facts: Facts,
+                at: Nullable(Type.String()),
+              },
+              {
+                description:
+                  'The last change to the object before it; null: none seen; left out: not known',
+              },
+            ),
+          ),
+        ),
+        hours: Type.Integer({ description: 'How far back the change was looked for' }),
+      },
+      {
+        description:
+          "ADR-338: where to look for a firing alert whose cause isn't proven. Leads, never causes",
+      },
+    ),
+  ),
   recorded: Type.Optional(
     Type.Object(
       {
