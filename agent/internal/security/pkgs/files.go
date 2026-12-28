@@ -17,6 +17,8 @@ type File struct {
 	// Sum is its checksum as the package says it, in hex (MD5, SHA-1, SHA-256 or SHA-512, by its
 	// length); "" for none: a folder, a link, a package without checksums.
 	Sum string
+	// Setting: the admin may change it, so that another checksum is nothing to tell.
+	Setting bool
 }
 
 // DpkgOwned hands every path below info (dpkg's folder of lists) that wanted lets through. One
@@ -139,9 +141,13 @@ func files(entries, data []byte, name string, wanted func(path []byte) bool, kee
 		if !wanted(p) {
 			continue
 		}
-		f := File{Path: string(p), Package: name}
-		if len(flags) < 4*(i+1) || binary.BigEndian.Uint32(flags[4*i:])&(flagConfig|flagGhost) == 0 {
-			f.Sum = string(sum)
+		f := File{Path: string(p), Package: name, Sum: string(sum)}
+		if len(flags) >= 4*(i+1) {
+			flag := binary.BigEndian.Uint32(flags[4*i:])
+			f.Setting = flag&flagConfig != 0
+			if flag&flagGhost != 0 {
+				f.Sum = ""
+			}
 		}
 		keep(f)
 	}

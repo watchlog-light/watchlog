@@ -22,6 +22,8 @@ type Installed struct {
 	Version map[string]Package
 	// Core are the programs and libraries of CorePackages, with their checksums.
 	Core []File
+	// Settings are sudo's and SSH's files as their packages brought them: path to checksum.
+	Settings map[string]string
 	// Changed is when the database last did.
 	Changed time.Time
 
@@ -49,6 +51,12 @@ var CorePackages = []string{
 func started(path []byte) bool {
 	return bytes.Contains(path, []byte("/systemd/system/")) || bytes.HasPrefix(path, []byte("etc/init.d/")) ||
 		bytes.HasPrefix(path, []byte("etc/rc.d/")) || bytes.HasPrefix(path, []byte("etc/cron."))
+}
+
+// setting says whether a file holds sudo's rules or SSH's settings.
+func setting(path []byte) bool {
+	s := string(path)
+	return s == "etc/sudoers" || s == "etc/ssh/sshd_config" || strings.HasPrefix(s, "etc/sudoers.d/") || strings.HasPrefix(s, "etc/ssh/sshd_config.d/")
 }
 
 // program says whether a core package's file is a program or a library, not a text or a setting.
@@ -176,10 +184,10 @@ func (d *Database) load(path string, kind Kind) (*Installed, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	db := &Installed{Kind: kind, Version: map[string]Package{}, names: map[string][]string{}, owned: map[string]bool{}}
+	db := &Installed{Kind: kind, Version: map[string]Package{}, Settings: map[string]string{}, names: map[string][]string{}, owned: map[string]bool{}}
 	wanted := func(p []byte) bool { return started(p) || d.also[string(p)] }
 	if kind == Deb {
-		if err := Dpkg(f, db.add); err != nil {
+		if err := Dpkg(f, db.add, db.setting); err != nil {
 			return nil, err
 		}
 		info := os.DirFS(filepath.Join(filepath.Dir(path), "info"))
@@ -194,11 +202,12 @@ func (d *Database) load(path string, kind Kind) (*Installed, error) {
 			}
 		})
 	}
-	files := Files{Wanted: func(p []byte) bool { return wanted(p) || program(p) }, Keep: func(f File) {
+	files := Files{Wanted: func(p []byte) bool { return wanted(p) || program(p) || setting(p) }, Keep: func(f File) {
 		if wanted([]byte(f.Path)) {
 			db.owned[f.Path] = true
 		}
-		if f.Sum != "" && program([]byte(f.Path)) && slices.Contains(CorePackages, f.Package) {
+		db.setting(f)
+		if f.Sum != "" && !f.Setting && program([]byte(f.Path)) && slices.Contains(CorePackages, f.Package) {
 			db.Core = append(db.Core, f)
 		}
 	}}
@@ -206,6 +215,13 @@ func (d *Database) load(path string, kind Kind) (*Installed, error) {
 		return db, ReadRPM(f, db.add, files)
 	}
 	return db, ReadBDB(f, db.add, files)
+}
+
+// setting keeps what a file of settings was brought with.
+func (db *Installed) setting(f File) {
+	if f.Setting && f.Sum != "" && setting([]byte(f.Path)) {
+		db.Settings[f.Path] = f.Sum
+	}
 }
 
 // add keeps a package under its source. A kernel is kept on its own: several are installed side

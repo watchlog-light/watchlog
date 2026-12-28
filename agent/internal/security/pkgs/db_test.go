@@ -18,9 +18,14 @@ func TestDpkg(t *testing.T) {
 Status: install ok installed
 Architecture: arm64
 Version: 1.9.15p5-3ubuntu5
+Conffiles:
+ /etc/pam.d/sudo b3a1b916bf62a2cc3280f7f9b94844ff
+ /etc/sudoers 8c20cd717552790f2312db0981337945
+ /etc/sudoers.d/old bb1eba13940f331e91cfb9294d86a04f obsolete
 Description: Provide limited super user privileges to specific users
  Sudo is a program designed to allow a sysadmin to give limited root
  Version: not a field
+ /etc/sudoers.d/no 00000000000000000000000000000000
 
 Package: linux-image-6.8.0-31-generic
 Status: hold ok installed
@@ -30,6 +35,8 @@ Version: 6.8.0-31.31
 Package: linux-image-6.8.0-20-generic
 Status: deinstall ok config-files
 Source: linux-signed
+Conffiles:
+ /etc/sudoers.d/gone 00000000000000000000000000000000
 Version: 6.8.0-20.20
 
 Package: libssl3t64
@@ -37,8 +44,12 @@ Source: openssl
 Status: install ok installed
 Version: 3.0.13-0ubuntu3`
 	got := map[string]Package{}
-	if err := Dpkg(strings.NewReader(status), func(p Package) { got[p.Name] = p }); err != nil {
+	var settings []string
+	if err := Dpkg(strings.NewReader(status), func(p Package) { got[p.Name] = p }, func(f File) { settings = append(settings, f.Package+" "+f.Path+" "+f.Sum[:4]) }); err != nil {
 		t.Fatal(err)
+	}
+	if s := strings.Join(settings, ", "); s != "sudo etc/pam.d/sudo b3a1, sudo etc/sudoers 8c20, sudo etc/sudoers.d/old bb1e" {
+		t.Errorf("settings: %s", s)
 	}
 	want := map[string]Package{
 		"sudo":                         {"sudo", "1.9.15p5-3ubuntu5", "sudo", "1.9.15p5-3ubuntu5"},
@@ -107,6 +118,31 @@ func TestReadRPM(t *testing.T) {
 	}
 }
 
+// What `rpm -q --dump sudo openssh-server` says of its settings, on the same Rocky Linux 9. They
+// are the admin's to change: never a replaced program.
+func TestSettingsOfRedHat(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "rpmdb.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := (&Database{Root: folder(t, map[string]string{"var/lib/rpm/rpmdb.sqlite": string(b)})}).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"etc/sudoers":                          "4fb99705d53cda191da5a54c227084c375fbc7f18910a130e8dfb77522d3ad05",
+		"etc/ssh/sshd_config":                  "a7329525af126b8280fd52036f81df62a8f893ce8d917d787ac06ad6d6d1adaf",
+		"etc/ssh/sshd_config.d/50-redhat.conf": "ceebc4775844077d58f4148f36eceeaea12c0e51cd5d14efcde8c703d32c66eb",
+	} {
+		if db.Settings[path] != want {
+			t.Errorf("%s: %q, rpm says %q", path, db.Settings[path], want)
+		}
+	}
+	if len(db.Settings) != 3 || slices.ContainsFunc(db.Core, func(f File) bool { return strings.HasPrefix(f.Path, "etc/") }) || len(db.Core) < 20 {
+		t.Errorf("%d settings, %d core files", len(db.Settings), len(db.Core))
+	}
+}
+
 func TestSourceOf(t *testing.T) {
 	for in, want := range map[string][2]string{
 		"nss-3.124.0-5.el9_8.src.rpm": {"nss", "3.124.0-5.el9_8"}, "kernel-5.14.0-427.13.1.el9_4.src.rpm": {"kernel", "5.14.0-427.13.1.el9_4"},
@@ -171,7 +207,7 @@ func folder(t *testing.T, files map[string]string) string {
 func TestDatabaseOfDebian(t *testing.T) {
 	const sum = "d41d8cd98f00b204e9800998ecf8427e"
 	root := folder(t, map[string]string{
-		"var/lib/dpkg/status":                      "Package: coreutils\nStatus: install ok installed\nVersion: 9.4\n\nPackage: nginx\nStatus: install ok installed\nVersion: 1.24\n",
+		"var/lib/dpkg/status":                      "Package: coreutils\nStatus: install ok installed\nVersion: 9.4\n\nPackage: nginx\nStatus: install ok installed\nVersion: 1.24\nConffiles:\n /etc/nginx/nginx.conf " + sum + "\n /etc/sudoers.d/nginx " + sum + "\n",
 		"var/lib/dpkg/info/coreutils.list":         "/.\n/usr\n/usr/bin\n/usr/bin/ls\n",
 		"var/lib/dpkg/info/coreutils.md5sums":      sum + "  usr/bin/ls\n" + sum + "  usr/bin/cat\n" + sum + "  usr/share/doc/coreutils/copyright\nbroken\n",
 		"var/lib/dpkg/info/libc6:amd64.md5sums":    sum + "  usr/lib/x86_64-linux-gnu/libc.so.6\n" + sum + "  usr/lib/x86_64-linux-gnu/gconv/UTF-7.so\n" + sum + "  lib64/ld-linux-x86-64.so.2\n",
@@ -195,6 +231,9 @@ func TestDatabaseOfDebian(t *testing.T) {
 	slices.Sort(core)
 	if want := "lib64/ld-linux-x86-64.so.2 usr/bin/ls usr/lib/x86_64-linux-gnu/libc.so.6"; strings.Join(core, " ") != want || db.Changed.IsZero() {
 		t.Errorf("core files %v, want %s", core, want)
+	}
+	if len(db.Settings) != 1 || db.Settings["etc/sudoers.d/nginx"] != sum {
+		t.Errorf("settings: %v", db.Settings)
 	}
 	for path, want := range map[string]bool{
 		"/usr/lib/systemd/system/nginx.service": true, "lib/systemd/system/nginx.service": true, "/etc/init.d/nginx": true, "/etc/cron.d/nginx": true,

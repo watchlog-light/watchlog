@@ -8,12 +8,14 @@ import (
 	"strings"
 )
 
-// Dpkg reads dpkg's status file and hands each installed package to keep.
-func Dpkg(r io.Reader, keep func(Package)) error {
+// Dpkg reads dpkg's status file and hands each installed package to keep, and its settings files
+// (dpkg's conffiles) with the checksums it brought them with to setting.
+func Dpkg(r io.Reader, keep func(Package), setting func(File)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	var p Package
-	installed := false
+	var conf []File
+	installed, inConf := false, false
 	flush := func() {
 		if installed && p.Name != "" {
 			if p.Source == "" {
@@ -23,8 +25,12 @@ func Dpkg(r io.Reader, keep func(Package)) error {
 				p.SourceVersion = p.Version
 			}
 			keep(p)
+			for _, f := range conf {
+				f.Package = p.Name
+				setting(f)
+			}
 		}
-		p, installed = Package{}, false
+		p, conf, installed, inConf = Package{}, conf[:0], false, false
 	}
 	for sc.Scan() {
 		line := sc.Text()
@@ -33,9 +39,14 @@ func Dpkg(r io.Reader, keep func(Package)) error {
 			continue
 		}
 		if line[0] == ' ' || line[0] == '\t' {
-			continue // a field's next line
+			// A field's next line; of the conffiles " /etc/sudoers 8c20cd71…", with "obsolete" after it.
+			if f := strings.Fields(line); inConf && len(f) > 1 && len(f[1]) == 32 {
+				conf = append(conf, File{Path: strings.TrimPrefix(f[0], "/"), Sum: f[1], Setting: true})
+			}
+			continue
 		}
 		k, v, ok := strings.Cut(line, ":")
+		inConf = ok && k == "Conffiles"
 		if !ok {
 			continue
 		}

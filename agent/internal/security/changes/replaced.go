@@ -166,19 +166,25 @@ func stampOf(fi fs.FileInfo) string {
 	return out
 }
 
-// digest reads a file and answers its checksum of the kind that has this many hex digits.
-func digest(root fs.FS, name string, digits int) (string, int64, error) {
-	var h hash.Hash
+// hashOf is the kind of checksum that has this many hex digits, nil for none.
+func hashOf(digits int) hash.Hash {
 	switch digits {
 	case 32:
-		h = md5.New() //nolint:gosec // dpkg's checksums are MD5
+		return md5.New() //nolint:gosec // dpkg's checksums are MD5
 	case 40:
-		h = sha1.New() //nolint:gosec // old rpm packages' are SHA-1
+		return sha1.New() //nolint:gosec // old rpm packages' are SHA-1
 	case 64:
-		h = sha256.New()
+		return sha256.New()
 	case 128:
-		h = sha512.New()
-	default:
+		return sha512.New()
+	}
+	return nil
+}
+
+// digest reads a file and answers its checksum of the kind that has this many hex digits.
+func digest(root fs.FS, name string, digits int) (string, int64, error) {
+	h := hashOf(digits)
+	if h == nil {
 		return "", 0, fs.ErrInvalid
 	}
 	f, err := root.Open(name)

@@ -69,6 +69,7 @@ type Machine struct {
 	Memory string
 
 	memory    *memory
+	fresh     map[string]bool
 	core      map[string]*core
 	marks     map[string]mark
 	reach     time.Time
@@ -88,6 +89,7 @@ func (m *Machine) Look(now time.Time, units map[string]bool) (State, map[string]
 	m.memory.load(strings.TrimSpace(string(id)))
 	s := State{Users: []User{}, Admins: []Admin{}, Keys: []AuthorizedKey{}, Jobs: []Job{}, Units: []Unit{}, Modules: []Module{}, Files: []Replaced{}, Wiped: []Wiped{}, Guards: Guards{Stopped: []Stopped{}}}
 	looked := map[string]string{}
+	m.versions(now)
 	m.people(&s, looked, now)
 	m.jobs(&s, looked, now)
 	m.units(&s, looked, now)
@@ -101,6 +103,23 @@ func (m *Machine) Look(now time.Time, units map[string]bool) (State, map[string]
 	m.dns(&s, looked, now)
 	_ = m.memory.save() // without it, what is new is forgotten with the next start
 	return s, looked
+}
+
+// versions notes which of the programs that bring settings got another version just now.
+func (m *Machine) versions(now time.Time) {
+	m.fresh = map[string]bool{}
+	db, err := m.Packages.Read()
+	if err != nil {
+		return
+	}
+	r := m.memory.look("versions", now)
+	for _, source := range []string{"openssh", "crypto-policies"} {
+		if p, there := db.Version[source]; there {
+			since, _ := r.see(m.memory.hash("version", source+" "+p.SourceVersion), nil)
+			m.fresh[source] = since > 0 && now.Sub(time.Unix(since, 0)) < byPackage
+		}
+	}
+	r.end()
 }
 
 // packaged says whether a package was installed, updated or removed just now.

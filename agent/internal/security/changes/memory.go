@@ -45,9 +45,12 @@ type kept struct {
 	Verified int64           `json:"verified,omitempty"`
 	Other    map[string]bool `json:"other,omitempty"`
 	Wiped    []Wiped         `json:"wiped,omitempty"`
-	// SSH and Sudo are how the settings were when nothing of them was new.
-	SSH  map[string]string `json:"ssh,omitempty"`
-	Sudo *Counts           `json:"sudo,omitempty"`
+	// SSH and Sudo are how the settings were when nothing of them was new, and Files what their
+	// files held then: for each part, a path's hash to its content's, after "=" where that was
+	// what a package had brought.
+	SSH   map[string]string            `json:"ssh,omitempty"`
+	Sudo  *Counts                      `json:"sudo,omitempty"`
+	Files map[string]map[string]string `json:"files,omitempty"`
 	// Guards are the services that watched over the machine, with when each stopped (0: it runs).
 	Guards map[string]int64 `json:"guards,omitempty"`
 }
@@ -144,6 +147,9 @@ func (r *round) stays(id string, pkg func() bool) (since int64, byPkg bool) {
 			s.Pkg = pkg != nil && pkg()
 		}
 		r.kept.Seen[key], r.changed = s, true
+	} else if s.First > 0 && !s.Pkg && pkg != nil && r.now.Sub(time.Unix(s.First, 0)) < byPackage && pkg() {
+		// What a package brings is there before the package database says so.
+		s.Pkg, r.changed = true, true
 	}
 	if hour := r.now.Unix() / 3600 * 3600; s.Last < hour {
 		s.Last, r.changed = hour, true

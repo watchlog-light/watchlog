@@ -3,6 +3,7 @@
 package changes
 
 import (
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"maps"
@@ -22,8 +23,8 @@ type Settings struct {
 	// Values are of a fixed list of settings: the value where it is a word of sshd's own or a
 	// number, else a hash of it. They are compared here and never sent.
 	Values map[string]string `json:"-"`
-	// Since is when they changed, Pkg whether a package was installed just then, and Moved those of
-	// the list that aren't as they were before.
+	// Since is when they changed, Pkg whether a package did it, and Moved those of the list that
+	// aren't as they were before.
 	Since int64    `json:"since,omitempty"`
 	Pkg   bool     `json:"pkg,omitempty"`
 	Moved []string `json:"moved,omitempty"`
@@ -33,8 +34,7 @@ type Settings struct {
 type Rules struct {
 	ID string `json:"id"`
 	Counts
-	// Since is when they changed, Pkg whether a package was installed just then, and Was how many
-	// there were before.
+	// Since is when they changed, Pkg whether a package did it, and Was how many there were before.
 	Since int64   `json:"since,omitempty"`
 	Pkg   bool    `json:"pkg,omitempty"`
 	Was   *Counts `json:"was,omitempty"`
@@ -89,14 +89,26 @@ func (m *Machine) ssh(s *State, looked map[string]string, now time.Time) {
 		}
 		s.SSH.Values[k] = v
 	}
+	files := map[string][]byte{}
+	drops, _ := fs.Glob(m.Root, "etc/ssh/sshd_config.d/*.conf")
+	for _, p := range append(drops[:min(len(drops), maxSettings)], "etc/ssh/sshd_config") {
+		if b, err := read(m.Root, p); err == nil {
+			files[p] = b
+		}
+	}
 	r := m.memory.look(PartSSHD, now)
-	s.SSH.Since, s.SSH.Pkg = r.see(s.SSH.ID, func() bool { return m.packaged(now) })
+	// Debian's sshd_config is written by the package's own script, with no checksum to compare it
+	// with; Red Hat's ciphers come from a package of their own.
+	s.SSH.Since, s.SSH.Pkg = r.see(s.SSH.ID, func() bool {
+		return m.fresh["openssh"] || m.fresh["crypto-policies"] || m.brought(PartSSHD, files)
+	})
 	r.end()
 	before := &m.memory.kept.SSH
 	if s.SSH.Since == 0 || s.SSH.Pkg || *before == nil {
 		if !maps.Equal(*before, s.SSH.Values) {
 			*before, m.memory.changed = s.SSH.Values, true
 		}
+		m.keep(PartSSHD, files)
 		return
 	}
 	for k, v := range s.SSH.Values {
@@ -112,6 +124,66 @@ func (m *Machine) ssh(s *State, looked map[string]string, now time.Time) {
 	sort.Strings(s.SSH.Moved)
 }
 
+// maxSettings bounds how many files of settings are read.
+const maxSettings = 200
+
+// contents are files by the hashes of their path and of what they hold, after "=" where that is
+// what their package brought.
+func (m *Machine) contents(files map[string][]byte) map[string]string {
+	db, err := m.Packages.Read()
+	out := make(map[string]string, len(files))
+	for p, b := range files {
+		is := m.memory.hash("content", string(b))
+		if err == nil {
+			if h := hashOf(len(db.Settings[p])); h != nil {
+				_, _ = h.Write(b)
+				if hex.EncodeToString(h.Sum(nil)) == db.Settings[p] {
+					is = "=" + is
+				}
+			}
+		}
+		out[m.memory.hash("path", p)] = is
+	}
+	return out
+}
+
+// keep remembers what these files hold, now that nothing of it is new.
+func (m *Machine) keep(part string, files map[string][]byte) {
+	is := m.contents(files)
+	if maps.Equal(m.memory.kept.Files[part], is) {
+		return
+	}
+	if m.memory.kept.Files == nil {
+		m.memory.kept.Files = map[string]map[string]string{}
+	}
+	m.memory.kept.Files[part], m.memory.changed = is, true
+}
+
+// brought says whether packages made the settings what they are now: each file that isn't as it
+// was is as its package brought it, and each that is gone was one of those. Somebody who installs
+// a package first and changes the rules by hand right after it isn't excused by it.
+func (m *Machine) brought(part string, files map[string][]byte) bool {
+	was, is := m.memory.kept.Files[part], m.contents(files)
+	changed := false
+	for p, now := range is {
+		if strings.TrimPrefix(was[p], "=") != strings.TrimPrefix(now, "=") {
+			if now[0] != '=' {
+				return false
+			}
+			changed = true
+		}
+	}
+	for p, then := range was {
+		if _, still := is[p]; !still {
+			if then[0] != '=' {
+				return false
+			}
+			changed = true
+		}
+	}
+	return changed
+}
+
 // plain are the values that are sshd's own words, or a port.
 var plain = regexp.MustCompile(`^(yes|no|prohibit-password|without-password|forced-commands-only|any|all|local|remote|clientspecified|none|[0-9]{1,5})$`)
 
@@ -122,6 +194,7 @@ func (m *Machine) sudoers(s *State, looked map[string]string, now time.Time) {
 		looked[PartSudoers] = why(err)
 		return
 	}
+	files := map[string][]byte{"etc/sudoers": b}
 	texts := []string{string(b)}
 	names, err := fs.ReadDir(m.Root, "etc/sudoers.d")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -132,12 +205,16 @@ func (m *Machine) sudoers(s *State, looked map[string]string, now time.Time) {
 		if n.IsDir() || strings.Contains(n.Name(), ".") || strings.HasSuffix(n.Name(), "~") {
 			continue // sudo doesn't read them either
 		}
-		b, err := read(m.Root, path.Join("etc/sudoers.d", n.Name()))
+		p := path.Join("etc/sudoers.d", n.Name())
+		b, err := read(m.Root, p)
 		if err != nil {
 			looked[PartSudoers] = why(err)
 			return
 		}
 		texts = append(texts, string(b))
+		if len(files) < maxSettings {
+			files[p] = b
+		}
 	}
 	var all []string
 	r := &Rules{}
@@ -161,13 +238,14 @@ func (m *Machine) sudoers(s *State, looked map[string]string, now time.Time) {
 	r.ID = m.memory.hash("sudoers", strings.Join(all, "\n"))
 	s.Sudo, looked[PartSudoers] = r, ok
 	round := m.memory.look(PartSudoers, now)
-	r.Since, r.Pkg = round.see(r.ID, func() bool { return m.packaged(now) })
+	r.Since, r.Pkg = round.see(r.ID, func() bool { return m.brought(PartSudoers, files) })
 	round.end()
 	before := &m.memory.kept.Sudo
 	if r.Since == 0 || r.Pkg || *before == nil {
 		if *before == nil || **before != r.Counts {
 			*before, m.memory.changed = &Counts{N: r.N, Free: r.Free}, true
 		}
+		m.keep(PartSudoers, files)
 		return
 	}
 	r.Was = *before
@@ -261,10 +339,11 @@ var resolvers = map[string]string{
 func (m *Machine) dns(s *State, looked map[string]string, now time.Time) {
 	b, err := read(m.Root, "etc/resolv.conf")
 	servers := nameservers(string(b))
-	// systemd-resolved: the file only names itself, and the servers behind it stand elsewhere.
-	if len(servers) == 0 || slices.ContainsFunc(servers, func(a netip.Addr) bool { return a.IsLoopback() }) {
+	// systemd-resolved: the file names the machine itself, and the servers behind it stand
+	// elsewhere. One that somebody put beside it is asked as well.
+	if len(servers) == 0 || slices.ContainsFunc(servers, netip.Addr.IsLoopback) {
 		if b, err2 := read(m.Root, "run/systemd/resolve/resolv.conf"); err2 == nil {
-			servers, err = nameservers(string(b)), nil
+			servers, err = append(slices.DeleteFunc(servers, netip.Addr.IsLoopback), nameservers(string(b))...), nil
 		}
 	}
 	if err != nil {
