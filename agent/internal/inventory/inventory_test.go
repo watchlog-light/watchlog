@@ -5,6 +5,7 @@ package inventory
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -42,21 +43,35 @@ func TestSendsOnChangeResendsAndWaitsWhenRefused(t *testing.T) {
 	if !s.Tick(ctx) {
 		t.Fatal("unchanged, but 10 minutes passed: sent again")
 	}
-	// An older backend refuses it: an hour's quiet.
+	// A backend that is updated a moment after the agent refuses it once: tried again a minute later.
 	out = sender.Rejected
 	certs = []string{"c"}
 	s.Tick(ctx)
 	n := len(sent)
-	now = now.Add(30 * time.Minute)
-	certs = []string{"d"}
-	s.Tick(ctx)
-	if len(sent) != n {
-		t.Fatal("refused: no retry within the hour")
+	now = now.Add(50 * time.Second)
+	if s.Tick(ctx); len(sent) != n {
+		t.Fatal("refused: no retry within the minute")
 	}
-	now = now.Add(31 * time.Minute)
-	s.Tick(ctx)
-	if len(sent) != n+1 {
-		t.Fatal("an hour later it tries again")
+	now = now.Add(10 * time.Second)
+	out = sender.Delivered
+	if !s.Tick(ctx) {
+		t.Fatal("a minute later it tries again")
+	}
+	// One that stays older is asked less and less, once an hour in the end.
+	out = sender.Rejected
+	certs = []string{"d"}
+	var waits []time.Duration
+	last, before := now, len(sent)
+	for range 5 * 60 {
+		now = now.Add(time.Minute)
+		s.Tick(ctx)
+		if len(sent) > before {
+			waits = append(waits, now.Sub(last))
+			last, before = now, len(sent)
+		}
+	}
+	if want := "[1m0s 1m0s 2m0s 5m0s 10m0s 20m0s 40m0s 1h0m0s 1h0m0s 1h0m0s]"; fmt.Sprint(waits) != want {
+		t.Errorf("asked again after %v, want %s", waits, want)
 	}
 }
 

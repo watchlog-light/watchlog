@@ -4,8 +4,9 @@
 // certificates and scheduled jobs (ADR-224, `source: "inventory"`) and what Security sees
 // (ADR-348, `source: "security"`). Each goes out when it changed, checked every minute, and every
 // 10 minutes regardless, so the backend's view is never older than that. A backend that is too
-// old for one refuses it (400): the agent then waits an hour before trying again, and everything
-// else goes on (ADR-107).
+// old for one refuses it (400): the agent then tries again after a minute, and less and less often
+// up to once an hour, and everything else goes on (ADR-107). It begins with a minute because
+// agents and backend are updated together, and some agents are done first.
 package inventory
 
 import (
@@ -47,14 +48,18 @@ type Shipper struct {
 	Send        func(ctx context.Context, body []byte) (sender.Outcome, int)
 	Log         *slog.Logger
 	// Check and Resend are how often a change is looked for and an unchanged snapshot is sent.
-	Check, Resend, Refused time.Duration
-	Now                    func() time.Time
+	Check, Resend time.Duration
+	Now           func() time.Time
 
 	last     [32]byte
 	lastSent time.Time
 	waitTill time.Time
+	refused  int  // how often in a row
 	early    bool // Build had nothing to say yet
 }
+
+// afterRefusal are the waits before a snapshot that was refused is tried again.
+var afterRefusal = []time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 40 * time.Minute, time.Hour}
 
 // earlyCheck is how soon Build is asked again while it has nothing to say.
 const earlyCheck = 5 * time.Second
@@ -92,16 +97,14 @@ func (s *Shipper) Tick(ctx context.Context) bool {
 	out, status := s.Send(ctx, body)
 	switch out {
 	case sender.Delivered:
-		s.last, s.lastSent = sum, now
+		s.last, s.lastSent, s.refused = sum, now, 0
 		return true
 	case sender.Rejected:
-		refused := s.Refused
-		if refused <= 0 {
-			refused = time.Hour
-		}
-		s.waitTill = now.Add(refused)
+		wait := afterRefusal[min(s.refused, len(afterRefusal)-1)]
+		s.refused++
+		s.waitTill = now.Add(wait)
 		if s.Log != nil {
-			s.Log.Info("the backend refused "+s.What+"; it may be older than "+s.Since+". Trying again later", "status", status, "in", refused)
+			s.Log.Info("the backend refused "+s.What+"; it may be older than "+s.Since+". Trying again later", "status", status, "in", wait)
 		}
 	}
 	return false
