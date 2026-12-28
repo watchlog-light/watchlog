@@ -41,6 +41,8 @@ type State struct {
 // Options tune a Tail.
 type Options struct {
 	FromStart bool // first sight reads from the beginning (tests, replay)
+	// Back is how many bytes before the end first sight starts (0: at the end), at a whole line.
+	Back int64
 	// MaxLine is the longest line kept (default 64 KiB). A longer line is
 	// cut to MaxLine and the rest skipped up to its newline (Stats.Long).
 	MaxLine int
@@ -153,7 +155,11 @@ func (t *Tail) openFresh() {
 		return
 	}
 	size := fileSize(s.f)
-	if size == 0 {
+	if size == 0 || size <= t.opts.Back {
+		return
+	}
+	if t.opts.Back > 0 {
+		s.off, s.pos, s.skip = size-t.opts.Back, size-t.opts.Back, true
 		return
 	}
 	start := max(size-bufSize, 0)

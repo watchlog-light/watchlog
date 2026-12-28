@@ -499,6 +499,29 @@ func TestFirstSightStartsAtEnd(t *testing.T) {
 }
 
 // A partial final line is held until its newline arrives.
+func TestFirstSightStartsBeforeTheEnd(t *testing.T) {
+	for _, c := range []struct {
+		back int64
+		want int // lines of the five
+	}{{1, 0}, {60, 1}, {150, 2}, {1 << 20, 5}} {
+		h := newHarness(t)
+		h.write(h.path, 5)
+		all := h.want
+		h.open(nil, Options{Back: c.back})
+		h.drain()
+		if want := all[len(all)-c.want:]; strings.Join(h.got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%d bytes before the end: %d lines, want the last %d\n%s", c.back, len(h.got), c.want, strings.Join(h.got, "\n"))
+		}
+		h.got = nil
+		h.want = nil
+		h.write(h.path, 2)
+		h.drain()
+		if len(h.got) != 2 {
+			t.Errorf("and then %d lines, want 2", len(h.got))
+		}
+	}
+}
+
 func TestPartialLineHeld(t *testing.T) {
 	h := newHarness(t)
 	h.open(nil, Options{FromStart: true})
