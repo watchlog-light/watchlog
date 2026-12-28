@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 const (
@@ -60,6 +62,8 @@ type seen struct {
 	First int64 `json:"f,omitempty"`
 	Last  int64 `json:"l"`
 	Pkg   bool  `json:"p,omitempty"`
+	// By is who wrote it, when that was seen.
+	By *who.By `json:"b,omitempty"`
 }
 
 // StatePath is where the memory is kept, beside the agent's buffer.
@@ -155,6 +159,21 @@ func (r *round) stays(id string, pkg func() bool) (since int64, byPkg bool) {
 		s.Last, r.changed = hour, true
 	}
 	return s.First, s.Pkg
+}
+
+// by is who wrote the file that something new was found in. It is asked when the thing is found and
+// remembered with it.
+func (r *round) by(id, file string, wrote func(file string, found time.Time) *who.By) *who.By {
+	s := r.kept.Seen[r.part+":"+id]
+	if s == nil || s.First == 0 {
+		return nil
+	}
+	if found := time.Unix(s.First, 0); s.By == nil && wrote != nil && r.now.Sub(found) < 2*time.Minute {
+		if s.By = wrote("/"+file, found); s.By != nil {
+			r.changed = true
+		}
+	}
+	return s.By
 }
 
 // end forgets what has been gone for long.

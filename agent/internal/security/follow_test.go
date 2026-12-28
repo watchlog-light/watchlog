@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,10 @@ import (
 
 	"github.com/watchlog-light/watchlog/agent/internal/canary"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
+	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
 	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 func TestWhoseLoginsGiveNoShell(t *testing.T) {
@@ -183,6 +187,95 @@ func TestPlantedSecretsStayInALookAtPeople(t *testing.T) {
 		if r.Looked[p] != OK {
 			t.Errorf("%s: %s", p, r.Looked[p])
 		}
+	}
+}
+
+// kernel is a made-up one with the programs that run.
+type kernel struct{ running []ebpf.Looked }
+
+func (k *kernel) All() ([]ebpf.Looked, error)          { return k.running, nil }
+func (*kernel) Ask(func() error) (ebpf.Looked, bool)   { return ebpf.Looked{}, false }
+func (*kernel) Scans() []ebpf.Scan                     { return nil }
+func (*kernel) SetSecrets(map[ebpf.FileID]uint8) error { return nil }
+func (*kernel) SetMarks(uint8, []netip.AddrPort) error { return nil }
+func (*kernel) SetDoors([]uint16) error                { return nil }
+
+// The same for programs: of one that is out of place its path is sent and whom it talks to, and
+// nothing of its command line, its environment, what it read, looked up or calls itself.
+func TestPlantedSecretsStayInALookAtPrograms(t *testing.T) {
+	const v = canary.Value
+	root := t.TempDir()
+	put := func(name, text string) {
+		t.Helper()
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	put("etc/machine-id", "00112233445566778899aabbccddeeff\n")
+	put("etc/passwd", "root:x:0:0::/root:/bin/bash\n"+v+":x:1000:1000::/home/"+v+":/bin/bash\n")
+	put("etc/shadow", v)
+	put("etc/ssh/sshd_config", "")
+	put("root/.ssh/id_"+v, v)
+	put("root/.aws/credentials", v)
+	put("var/log/auth.log", now.Add(-time.Minute).Format(time.RFC3339Nano)+" web-1 sshd[70]: Accepted publickey for root from 198.51.100.7 port 4712 ssh2: ED25519 SHA256:x\n")
+	put("etc/cron.d/x", "* * * * * root /tmp/.x --password "+v+"\n")
+	for _, f := range []string{"cmdline", "environ", "comm", "status"} {
+		put("proc/80/"+f, v+"\x00-p"+v)
+		put("proc/81/"+f, "["+v+"]\x00"+v)
+	}
+	db := &pkgs.Database{Root: root}
+	l := &Looker{Node: "web-1", Root: os.DirFS(root), Proc: os.DirFS(root + "/proc"), Doors: func() ([]procs.Door, bool) { return nil, true },
+		Now: func() time.Time { return now }}
+	memory := filepath.Join(root, "state/security.json")
+	put("state/x", "")
+	l.Follow(root, nil, db, memory)
+	k := &kernel{}
+	w := &programs.Watch{Kernel: k, Can: ebpf.GuardCan{All: true, Files: true, Logs: true, Enter: true},
+		Place: func(c uint64, _ uint32) (who.Place, bool) { return who.Place{Kind: who.Login}, true }}
+	l.Guard(w, root, root+"/proc", db)
+	if err := w.Take(programs.Known{Date: now.UTC().Format("2006-01-02"), Pools: []string{".mine.example"}, Relays: []string{"203.0.113.7:9001"}}); err != nil {
+		t.Fatal(err)
+	}
+	l.Look(context.Background())
+	pool := netip.MustParseAddr("203.0.113.50")
+	w.Answer(v+".mine.example", []netip.Addr{pool})
+	started := func(pid uint32, flags uint32, names ...string) ebpf.Program {
+		p := ebpf.Program{PID: pid, Ino: uint64(pid), Comm: v, Flags: flags, Cgroup: 7, Session: 3, Names: names, Depth: len(names), Up: []ebpf.Up{{PID: 69, Exe: "memfd:" + v}}}
+		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardStart, Program: p})
+		k.running = append(k.running, ebpf.Looked{Program: p, Conns: []ebpf.Conn{{Addr: pool, Port: 3333, Established: true}}})
+		return p
+	}
+	x := started(80, ebpf.ProgTemp, ".x", "tmp")
+	started(81, ebpf.ProgMemory, "memfd:"+v)
+	home := started(82, ebpf.ProgMiner, "xmrig", v, "home")
+	for kind := range uint32(5) {
+		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardRead, Program: x, A: kind, File: v})
+	}
+	w.Event(ebpf.GuardEvent{Kind: ebpf.GuardRead, Program: x, A: ebpf.SecretToken, File: v})
+	w.Event(ebpf.GuardEvent{Kind: ebpf.GuardDeleted, Program: x, File: v})
+	w.Event(ebpf.GuardEvent{Kind: ebpf.GuardWrote, Program: home, File: v})
+	now = now.Add(2 * time.Minute)
+	r := l.Look(context.Background())
+	sent, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Programs) != 3 || r.Programs[1].Path != "/home/***/xmrig" || r.Programs[2].Path != "/tmp/.x" || len(r.Programs[2].Did) == 0 || r.Programs[2].To[0].Name != "mine.example" {
+		t.Errorf("the planted programs weren't looked at: %s", sent)
+	}
+	if strings.Contains(string(sent), v) {
+		t.Errorf("sent: %s", sent)
+	}
+	if p := canary.In(r); p != "" {
+		t.Errorf("held in %s", p)
+	}
+	if kept, err := os.ReadFile(memory); err != nil || strings.Contains(string(kept), v) {
+		t.Errorf("kept: %s %v", kept, err)
 	}
 }
 

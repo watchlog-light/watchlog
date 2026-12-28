@@ -5,9 +5,13 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/certs"
@@ -25,6 +29,8 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
 )
 
@@ -42,6 +48,24 @@ type securityParts struct {
 	Self string
 	// Buffer is the agent's folder for what it couldn't send; what Security remembers lies beside it.
 	Buffer string
+	// Scoped says that the machine is a container sold as a server: only what it holds itself is
+	// looked at (ADR-211).
+	Scoped bool
+	// Answers are the DNS answers programs get; nil when nobody reads them.
+	Answers *dnsAnswers
+}
+
+// dnsAnswers hands the DNS answers that the network's collector reads to Security, once it is there.
+type dnsAnswers struct {
+	to atomic.Pointer[func(name string, addrs []netip.Addr)]
+}
+
+func (d *dnsAnswers) add(msg []byte) {
+	if f := d.to.Load(); f != nil {
+		if name, addrs := network.Answered(msg); name != "" {
+			(*f)(name, addrs)
+		}
+	}
 }
 
 // securityAgent is Security's part of the agent (SPEC §4.20).
@@ -51,6 +75,7 @@ type securityAgent struct {
 	look   *security.Looker
 	visits *security.Visits
 	doors  *ebpf.Doors
+	guard  *ebpf.Guard
 }
 
 // newSecurity wires the look of a server or a node; nothing in other modes.
@@ -88,7 +113,136 @@ func newSecurity(p securityParts) *securityAgent {
 	} else {
 		a.kubernetes(p, places, proc)
 	}
+	a.programs(p, root, proc, db)
 	return a
+}
+
+// programs wires what the machine's programs do (ADR-355).
+func (a *securityAgent) programs(p securityParts, root, proc string, db *pkgs.Database) {
+	w := &programs.Watch{NoNames: p.Answers == nil}
+	paths := &cgroupPaths{dir: filepath.Join(p.Paths.Sys, "fs", "cgroup"), proc: proc}
+	names := &security.Cgroups{Path: paths.of}
+	if p.Docker != nil {
+		names.Containers = p.Docker.Facts
+	}
+	if p.Pods != nil {
+		names.Pods = p.Pods.Last
+	}
+	w.Place = names.Place
+	if p.Groups != nil {
+		w.Group = func(pid uint32) (string, bool) {
+			o, ok := p.Groups.PidOwner(int(pid))
+			return o.Name, ok && o.Kind == "ProcessGroup"
+		}
+		w.Listens = func(at who.Place) bool { return at.Boxed() || listens(p.Groups.Doors(), at) }
+	}
+	if p.EBPF {
+		if g, err := startGuard(p); err != nil {
+			slog.Info("programs are looked at once a minute, not seen as they start", "err", err)
+		} else {
+			a.guard, w.Kernel, w.Can = g, g, g.Can
+		}
+	}
+	a.look.Guard(w, root, proc, db)
+	if a.guard == nil {
+		return
+	}
+	go func() {
+		if err := a.guard.Read(w.Event); err != nil {
+			slog.Warn("programs aren't seen as they start any more", "err", err)
+		}
+	}()
+	if p.Answers != nil {
+		answer := w.Answer
+		p.Answers.to.Store(&answer)
+	}
+}
+
+// startGuard loads the kernel's part and tells it what it needs to know.
+func startGuard(p securityParts) (*ebpf.Guard, error) {
+	g, err := ebpf.StartGuard(p.Mode == config.ModeNode)
+	if err != nil {
+		return nil, err
+	}
+	if err := programs.Prepare(g); err != nil {
+		g.Close()
+		return nil, err
+	}
+	var roots []uint64
+	if p.Scoped {
+		root, err := selfCgroupRoot(p.Paths.Sys)
+		if err != nil {
+			g.Close() // somebody else's programs are nobody's business here
+			return nil, err
+		}
+		roots = append(roots, root)
+	}
+	// The machine's own mount namespace is its first process's.
+	first := func() (ebpf.Looked, bool) {
+		if g.Can.All {
+			all, _ := g.All()
+			for _, l := range all {
+				if l.PID == 1 {
+					return l, true
+				}
+			}
+			return ebpf.Looked{}, false
+		}
+		return g.Ask(func() error { _, err := os.ReadFile(filepath.Join(p.Paths.Proc, "1", "stat")); return err })
+	}
+	if l, ok := first(); ok {
+		if err := g.SetHost(l.MntNS); err != nil {
+			g.Can.Enter = false
+		}
+	} else {
+		g.Can.Enter = false
+	}
+	if err := g.Begin(roots...); err != nil {
+		g.Close()
+		return nil, err
+	}
+	return g, nil
+}
+
+// listens says whether a service or a process group has a port.
+func listens(doors []procs.Door, at who.Place) bool {
+	for _, d := range doors {
+		if d.By.Name == at.Name && (d.By.Kind == "ProcessGroup") == (at.Kind == who.Process) {
+			return true
+		}
+	}
+	return false
+}
+
+// cgroupPaths finds a cgroup's path by its number: from the process that is in it, or else among
+// all of them, once a second at most.
+type cgroupPaths struct {
+	dir, proc string
+
+	mu   sync.Mutex
+	all  map[uint64]string
+	read time.Time
+}
+
+func (c *cgroupPaths) of(cgroup uint64, pid uint32) string {
+	if b, err := os.ReadFile(filepath.Join(c.proc, strconv.FormatUint(uint64(pid), 10), "cgroup")); err == nil {
+		if _, at, ok := strings.Cut(string(b), "0::"); ok {
+			at, _, _ = strings.Cut(at, "\n")
+			if id, ok := network.Inode(filepath.Join(c.dir, at)); ok && id == cgroup {
+				return at
+			}
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if at, ok := c.all[cgroup]; ok {
+		return at
+	}
+	if time.Since(c.read) < time.Second {
+		return ""
+	}
+	c.all, c.read = security.CgroupPaths(c.dir, network.Inode), time.Now()
+	return c.all[cgroup]
 }
 
 // server wires a server's sources.
@@ -193,6 +347,9 @@ func (a *securityAgent) Run(ctx context.Context, base string, snd *sender.Sender
 	}
 	go ship.Run(ctx)
 	go a.look.Holes.Run(ctx, a.look.OS, 6*time.Hour)
+	if a.guard != nil {
+		go a.look.Programs.Run(ctx, 6*time.Hour, a.look.Holes.Get)
+	}
 	// Who is turned away changes all day on a public server, so it goes on its own: small, and
 	// kept only until the next one.
 	tries := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "who was turned away", Since: "1.33", Resend: time.Hour,
@@ -205,9 +362,15 @@ func (a *securityAgent) Run(ctx context.Context, base string, snd *sender.Sender
 	go tries.Run(ctx)
 }
 
-// Close detaches the kernel program.
+// Close detaches the kernel's programs.
 func (a *securityAgent) Close() {
-	if a != nil && a.doors != nil {
+	if a == nil {
+		return
+	}
+	if a.doors != nil {
 		a.doors.Close()
+	}
+	if a.guard != nil {
+		a.guard.Close()
 	}
 }

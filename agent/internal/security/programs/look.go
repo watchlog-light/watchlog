@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package programs
+
+import (
+	"math"
+	"path"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
+)
+
+// The parts of a look, in Security's report (Report.Looked).
+const (
+	PartPrograms = "programs"
+	PartReads    = "reads"
+	PartWipes    = "wipes"
+	PartEscapes  = "escapes"
+	PartHidden   = "hidden"
+	PartPools    = "pools"
+	PartTor      = "tor"
+)
+
+// Why a part couldn't be looked at.
+const (
+	ok = "ok"
+	// whyNoEBPF: the agent can't use eBPF here, so it doesn't see programs start or connect.
+	whyNoEBPF = "no-ebpf"
+	// whySwept: without eBPF, programs are looked at once a minute through /proc.
+	whySwept = "swept"
+	// whyStarted: only programs that started while the agent ran are seen (a node with ARM and a
+	// Linux below 6.4).
+	whyStarted = "started"
+	// whyKernel: this Linux doesn't show it (on ARM it needs 6.4).
+	whyKernel = "kernel"
+	whyPartly = "partly"
+	// whyList: the list wasn't fetched yet, or is too old to mean anything.
+	whyList = "list-missing"
+	// whyNoNames: DNS answers can't be read, and a pool is known by its name.
+	whyNoNames = "no-names"
+	whyDenied  = "denied"
+)
+
+// Look goes through all processes and answers what is out of place, with how much could be seen.
+func (w *Watch) Look() ([]Program, map[string]string) {
+	now := w.now()
+	looked := map[string]string{PartPrograms: ok, PartReads: ok, PartWipes: ok, PartEscapes: ok, PartPools: ok, PartTor: ok}
+	w.files(looked)
+	all, complete, seen := w.all(looked)
+	for i := range all {
+		if l := &all[i]; l.Any(odd) || l.Has(ebpf.ProgSocket|ebpf.ProgShell) {
+			w.place(l.Cgroup, l.PID)
+		}
+	}
+	w.unsure()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.begin()
+	w.sweep(all, complete, now)
+	if complete && looked[PartHidden] == ok {
+		w.unlisted(all, seen, now)
+	}
+	w.scans(now)
+	w.lists.states(now, looked)
+	if w.NoNames {
+		looked[PartPools] = whyNoNames
+	}
+	if w.Kernel == nil {
+		for _, p := range []string{PartReads, PartWipes, PartEscapes, PartPools, PartTor} {
+			looked[p] = whyNoEBPF
+		}
+	}
+	w.forget(now, brief)
+	for id, s := range w.sessions {
+		if now.Sub(s.at) > 30*24*time.Hour {
+			delete(w.sessions, id)
+		}
+	}
+	for id, at := range w.installs {
+		if now.Sub(at) > keep {
+			delete(w.installs, id)
+		}
+	}
+	w.visitors = slices.DeleteFunc(w.visitors, func(v visitor) bool { return !v.closed.IsZero() && now.Sub(v.closed) > time.Hour })
+	return w.report(), looked
+}
+
+// unsure asks again for the places that weren't known when a program was seen: Docker's list and
+// the node's pods are read a little later than a container starts.
+func (w *Watch) unsure() {
+	w.mu.Lock()
+	ask := map[uint64]uint32{}
+	for _, p := range w.procs {
+		if !w.places[p.Cgroup].sure {
+			ask[p.Cgroup] = p.PID
+		}
+	}
+	w.mu.Unlock()
+	for cgroup, pid := range ask {
+		w.place(cgroup, pid)
+	}
+	w.mu.Lock()
+	for _, p := range w.procs {
+		if at := w.where(p.Program); at != (who.Place{}) {
+			p.place = at
+		}
+	}
+	w.mu.Unlock()
+}
+
+// all asks about every process, the best way this machine has. complete says that every process
+// was seen, so one that isn't there is over; listed are the numbers /proc shows.
+func (w *Watch) all(looked map[string]string) (list []ebpf.Looked, complete bool, listed []uint32) {
+	pids, err := w.pids()
+	if err != nil {
+		looked[PartPrograms] = whyDenied
+	}
+	if w.Kernel != nil && w.Can.All {
+		looked[PartHidden] = ok
+		if list, err := w.Kernel.All(); err == nil {
+			return list, true, pids
+		}
+	}
+	if w.Kernel != nil && w.Can.Look {
+		for _, pid := range pids {
+			if l, there := w.Kernel.Ask(func() error { _, err := w.stat(pid); return err }); there && l.PID == pid && l.Ino != 0 { // the kernel's own have no program
+				list = append(list, l)
+			}
+		}
+		return list, true, pids
+	}
+	if w.Kernel == nil {
+		looked[PartPrograms] = whySwept
+	}
+	some := false
+	for _, pid := range pids {
+		if l, there := w.ask(pid); there {
+			list, some = append(list, l), some || l.Ino != 0
+		}
+	}
+	switch {
+	case some:
+	case w.Kernel == nil:
+		looked[PartPrograms] = whyNoEBPF
+	case looked[PartPrograms] == ok:
+		looked[PartPrograms] = whyStarted
+	}
+	return list, some, pids
+}
+
+const odd = ebpf.ProgTemp | ebpf.ProgMemory | ebpf.ProgGone | ebpf.ProgMiner | ebpf.ProgScanner | ebpf.ProgUpper
+
+// sweep takes what every process is now: what runs goes on, what isn't there is over.
+func (w *Watch) sweep(all []ebpf.Looked, complete bool, now time.Time) {
+	minutes := now.Sub(w.swept)
+	if w.swept.IsZero() {
+		minutes = 0
+	}
+	here := map[procID]bool{}
+	for i := range all {
+		l := &all[i]
+		id := procID{l.PID, l.Start, l.Ino}
+		here[id] = true
+		p := w.procs[id]
+		thread := pretends(l.Comm, w.first(l.PID, l.Comm))
+		tied := l.Has(ebpf.ProgSocket | ebpf.ProgShell)
+		listed := slices.ContainsFunc(l.Conns, func(c ebpf.Conn) bool { what, _ := w.lists.what(c.Addr, c.Port); return what != "" && what != ToCloud })
+		if p == nil && !l.Any(odd) && thread == "" && !tied && !listed {
+			continue
+		}
+		p = w.proc(l.Program, now)
+		p.seen = now
+		if thread != "" {
+			p.kernel = thread
+		}
+		if tied && p.tied == nil {
+			for _, c := range l.Conns { // which one it is tied to is its first
+				p.tie(c.Addr, c.Port, w.inbound(c.LPort))
+				break
+			}
+		}
+		for _, t := range p.to {
+			t.Open = false
+		}
+		for _, c := range l.Conns {
+			if c.Established {
+				w.connected(p, c.Addr, c.Port, true, now)
+			}
+		}
+		w.cpu(p, now, minutes)
+	}
+	for id, p := range w.procs {
+		if here[id] || !p.ended.IsZero() {
+			continue
+		}
+		if !complete && p.stamp != "" && p.stamp == w.stamp(p.PID) {
+			p.seen = now
+			w.cpu(p, now, minutes)
+			continue
+		}
+		p.ended, p.cpu = now, 0
+		for _, t := range p.to {
+			t.Open = false
+		}
+	}
+	w.swept = now
+}
+
+// cpu reads how much a process uses.
+func (w *Watch) cpu(p *proc, now time.Time, since time.Duration) {
+	ticks, there := w.ticks(p.PID)
+	if !there {
+		return
+	}
+	if since > 0 && p.ticks > 0 && ticks >= p.ticks {
+		p.cpu = float64(ticks-p.ticks) / hertz / since.Seconds()
+	}
+	p.ticks = ticks
+	if age := now.Sub(p.begun); age >= soon {
+		p.hot = float64(ticks)/hertz >= 0.9*age.Seconds()
+	}
+}
+
+// unlisted finds what the kernel has and /proc doesn't show. Three looks in a row: a process that
+// starts or ends between the two lists is missing in one of them.
+func (w *Watch) unlisted(all []ebpf.Looked, listed []uint32, now time.Time) {
+	shown := make(map[uint32]bool, len(listed))
+	for _, pid := range listed {
+		shown[pid] = true
+	}
+	covered := w.covered()
+	next := map[uint32]int{}
+	for i := range all {
+		l := &all[i]
+		if shown[l.PID] && !covered[l.PID] {
+			continue
+		}
+		if next[l.PID] = w.missing[l.PID] + 1; next[l.PID] >= 3 {
+			w.proc(l.Program, now).hidden = true
+		}
+	}
+	w.missing = next
+}
+
+// scans adds how many addresses the programs that try many tried.
+func (w *Watch) scans(now time.Time) {
+	if w.Kernel == nil {
+		return
+	}
+	list := w.Kernel.Scans()
+	for _, p := range w.procs {
+		for i := range p.did {
+			d := &p.did[i]
+			if d.What != DidScan {
+				continue
+			}
+			answered := 0
+			for _, s := range list {
+				if s.Cgroup == p.Cgroup && s.Port == d.Port {
+					d.N, answered = max(d.N, s.Tried), max(answered, s.Answered)
+				}
+			}
+			if answered*2 >= d.N { // most of them answer: it is at work, not trying doors
+				d.What = ""
+			}
+		}
+		p.did = slices.DeleteFunc(p.did, func(d Did) bool { return d.What == "" })
+	}
+}
+
+// is says what is odd about a process, and whether that counts now.
+func (w *Watch) is(p *proc) (is []string, counts, strong bool) {
+	long := p.seen.Sub(p.begun) >= alive // seen running then: when it ended isn't known to the second
+	if p.place.Kind == who.Build {
+		long = false // an image's build runs what it just made, wherever it likes
+	}
+	name := ""
+	if len(p.Names) > 0 {
+		name = p.Names[0]
+	}
+	add := func(what string, when, sure bool) {
+		is, counts, strong = append(is, what), counts || when, strong || when && sure
+	}
+	if p.Has(ebpf.ProgTemp) {
+		add(IsTemp, long, false)
+		if dotted(p.Path()) {
+			add(IsDot, false, false)
+		}
+	}
+	if p.fresh && (p.Has(ebpf.ProgTemp) || !w.there(p)) {
+		add(IsGone, long, false)
+	}
+	if p.Has(ebpf.ProgMemory) {
+		if ownMemory.MatchString(name) {
+			add(IsRuntime, long, false)
+		} else {
+			add(IsMemory, long, true)
+		}
+	}
+	if p.Has(ebpf.ProgUpper) && p.place.Boxed() && !w.installed(p) { // a machine can be a container too: then all of it may be newer than its image
+		add(IsNew, long, false)
+	}
+	if p.Has(ebpf.ProgMiner) {
+		add(IsMiner, long, true)
+	}
+	if p.Has(ebpf.ProgScanner) {
+		add(IsScanner, true, false)
+	}
+	if p.kernel != "" {
+		add(IsKernel, long, true)
+	}
+	if p.hidden {
+		add(IsHidden, true, true)
+	}
+	if p.tied != nil && (!p.tied.In || len(p.Up) == 0 || !helpers[p.Up[0].Exe]) {
+		add(IsTied, true, true)
+	}
+	if w.serves(p) {
+		add(IsServer, true, false)
+	}
+	if p.tty {
+		add(IsConsole, true, false)
+	}
+	for _, d := range p.did {
+		if p.tells(d) {
+			counts, strong = true, strong || d.What == DidLeave || d.What == DidScan
+		}
+	}
+	for _, t := range p.to {
+		if t.What != "" && p.asks(t) {
+			counts, strong = true, strong || t.What == ToPool
+		}
+	}
+	return is, counts, strong
+}
+
+// tells says whether what a program did counts: only one in a container can step out of it.
+func (p *proc) tells(d Did) bool { return d.What != DidLeave || p.place.Boxed() }
+
+// asks says whether a connection counts: a machine asks the cloud for its own keys, a container
+// asks for the machine's.
+func (p *proc) asks(t *To) bool { return t.What != ToCloud || p.place.Boxed() }
+
+// dotted says whether a program or its folder has a name that ls doesn't show, below the
+// temporary folder; an AppImage's own mount has one too.
+func dotted(file string) bool {
+	for part := range strings.SplitSeq(file, "/") {
+		if len(part) > 1 && part[0] == '.' && !strings.HasPrefix(part, ".mount_") {
+			return true
+		}
+	}
+	return false
+}
+
+// installed says whether a package manager ran in the container before the program started, and
+// the program lies where packages go.
+func (w *Watch) installed(p *proc) bool {
+	at, ran := w.installs[p.Cgroup]
+	if !ran || at.After(p.begun.Add(time.Second)) || p.Has(ebpf.ProgTemp) || len(p.Names) == 0 {
+		return false
+	}
+	switch p.Names[len(p.Names)-1] {
+	case "usr", "bin", "sbin", "lib", "lib64", "opt", "nix":
+		return p.Depth <= len(p.Names)
+	}
+	return false
+}
+
+// report groups the equal ones, and tells those that count: the strong first, then the newest.
+func (w *Watch) report() []Program {
+	type row struct {
+		Program
+		strong bool
+		last   time.Time
+		cpu    float64
+		hot    bool
+		over   time.Time
+	}
+	rows := map[string]*row{}
+	// The strong ones first: what they started counts because of them.
+	of := map[uint32]string{}
+	tellable := map[*proc][]string{}
+	sure := map[*proc]bool{}
+	for _, p := range w.procs {
+		if is, counts, strong := w.is(p); counts {
+			tellable[p], sure[p] = is, strong
+			if strong {
+				of[p.PID] = tell(p.Path())
+			}
+		}
+	}
+	parent := func(p *proc) string {
+		for _, u := range p.Up {
+			if o := of[u.PID]; o != "" && u.PID != 0 && u.PID != p.PID {
+				return o
+			}
+		}
+		return ""
+	}
+	for _, p := range w.procs {
+		if _, there := tellable[p]; !there {
+			if is, _, _ := w.is(p); len(is) > 0 && parent(p) != "" {
+				tellable[p] = is
+			}
+		}
+	}
+	for p, is := range tellable {
+		p.told = true
+		file := tell(p.Path())
+		q := Program{Path: file, Is: is, Where: p.place, Root: p.UID == 0, Since: p.begun.Unix(), Of: parent(p), Tied: p.tied}
+		if q.Is == nil {
+			q.Is = []string{}
+		}
+		if len(p.Up) > 0 {
+			q.By, _, _ = strings.Cut(tell(p.Up[0].Exe), ":") // memfd:<whatever it called itself>
+		}
+		if p.Has(ebpf.ProgMemory) {
+			q.Path = "" // it has none
+		}
+		if q.From = w.from(p.Program, p.Path()); q.From == nil {
+			q.From = p.made
+		}
+		if q.Of == q.Path {
+			q.Of = ""
+		}
+		key := strings.Join([]string{q.Path, q.Where.Key(), q.By, q.Of, strings.Join(is, " ")}, "\x01")
+		if q.From != nil {
+			key += "\x01" + q.From.User + "\x01" + q.From.Addr
+		}
+		if q.Tied != nil {
+			key += "\x01" + q.Tied.Addr
+		}
+		r := rows[key]
+		if r == nil {
+			r = &row{Program: q, over: p.ended}
+			rows[key] = r
+		}
+		r.strong = r.strong || sure[p]
+		r.Since = min(r.Since, q.Since)
+		if p.begun.After(r.last) {
+			r.last = p.begun
+		}
+		if p.ended.IsZero() || r.over.IsZero() {
+			r.over = time.Time{}
+		} else if p.ended.After(r.over) {
+			r.over = p.ended
+		}
+		r.cpu += p.cpu
+		r.hot = r.hot || p.hot && p.ended.IsZero()
+		for _, t := range p.to {
+			if p.asks(t) {
+				r.to(*t)
+			}
+		}
+		for _, d := range p.did {
+			if p.tells(d) {
+				r.did(d)
+			}
+		}
+	}
+	out := make([]*row, 0, len(rows))
+	for _, r := range rows {
+		if !r.over.IsZero() {
+			r.Ended = r.over.Unix()
+		} else {
+			r.CPU, r.Hot = int(math.Round(r.cpu*10))*10, r.hot
+		}
+		sort.Slice(r.To, func(i, j int) bool {
+			a, b := r.To[i], r.To[j]
+			if (a.What == "") != (b.What == "") {
+				return a.What != ""
+			}
+			if a.Open != b.Open {
+				return a.Open
+			}
+			return a.Addr < b.Addr || a.Addr == b.Addr && a.Port < b.Port
+		})
+		r.To = r.To[:min(len(r.To), maxTo)]
+		sort.Slice(r.Did, func(i, j int) bool {
+			a, b := r.Did[i], r.Did[j]
+			return a.What+a.File < b.What+b.File || a.What+a.File == b.What+b.File && a.Port < b.Port
+		})
+		r.Did = r.Did[:min(len(r.Did), maxDid)]
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		switch {
+		case a.strong != b.strong:
+			return a.strong
+		case (a.Ended == 0) != (b.Ended == 0):
+			return a.Ended == 0
+		case !a.last.Equal(b.last):
+			return a.last.After(b.last)
+		}
+		return a.Path < b.Path
+	})
+	told := make([]Program, 0, min(len(out), MaxPrograms))
+	for _, r := range out[:min(len(out), MaxPrograms)] {
+		told = append(told, r.Program)
+	}
+	// In an order that stays, so that a report changes only when something did.
+	sort.Slice(told, func(i, j int) bool {
+		a, b := told[i], told[j]
+		if a.Path != b.Path {
+			return a.Path < b.Path
+		}
+		if k, l := a.Where.Key(), b.Where.Key(); k != l {
+			return k < l
+		}
+		return a.Since < b.Since || a.Since == b.Since && a.By < b.By
+	})
+	return told
+}
+
+func (p *Program) to(t To) {
+	for i := range p.To {
+		o := &p.To[i]
+		if o.Addr == t.Addr && o.Port == t.Port {
+			o.Open, o.At = o.Open || t.Open, min(o.At, t.At)
+			return
+		}
+	}
+	p.To = append(p.To, t)
+}
+
+func (p *Program) did(d Did) {
+	for i := range p.Did {
+		o := &p.Did[i]
+		if o.What == d.What && o.File == d.File && o.Port == d.Port {
+			o.At, o.N = max(o.At, d.At), max(o.N, d.N)
+			return
+		}
+	}
+	p.Did = append(p.Did, d)
+}
+
+// there says whether the machine has a file at the program's path again: an upgrade put a new one
+// in the old one's place. A container's files aren't looked at.
+func (w *Watch) there(p *proc) bool {
+	if p.place.Boxed() || w.Root == "" {
+		return false
+	}
+	return exists(path.Join(w.Root, p.Path()))
+}

@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package programs
+
+import (
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
+	"github.com/watchlog-light/watchlog/agent/internal/security/known"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
+)
+
+const (
+	// alive is how long a program has to run before it counts: an installer, a compiler or a test
+	// runs from a temporary folder for a moment.
+	alive = time.Minute
+	// soon is how soon after a program's start its file has to be gone to be odd: an upgrade
+	// deletes the file of one that has run for long.
+	soon = 10 * time.Minute
+	// settled is how old a program has to be before a shell it starts counts: a start script's
+	// shells belong to the start.
+	settled = 2 * time.Minute
+	// keep is how long what is over is told.
+	keep = 24 * time.Hour
+	// brief is how long a program that isn't told is remembered after it ended.
+	brief = 5 * time.Minute
+	// lookback is how long before something new was found it may have been written.
+	lookback = 11 * time.Minute
+
+	maxProcs    = 4000
+	maxWrites   = 300
+	maxVisitors = 1000
+	maxPlaces   = 4000
+)
+
+// Kernel is what the watch needs of ebpf.Guard.
+type Kernel interface {
+	All() ([]ebpf.Looked, error)
+	Ask(read func() error) (ebpf.Looked, bool)
+	Scans() []ebpf.Scan
+	SetSecrets(files map[ebpf.FileID]uint8) error
+	SetMarks(list uint8, addrs []netip.AddrPort) error
+	SetDoors(ports []uint16) error
+}
+
+// Watch follows the programs of one machine. Every source is a function, so that one that isn't
+// there is nil.
+type Watch struct {
+	// Kernel is nil where the kernel can't be asked; Can says what it shows.
+	Kernel Kernel
+	Can    ebpf.GuardCan
+	// Proc is the machine's /proc, Root its root folder.
+	Proc, Root string
+	// Place names the cgroup of a process; sure is false while it has to be asked again.
+	Place func(cgroup uint64, pid uint32) (p who.Place, sure bool)
+	// Group names the process group a process belongs to (a pm2 app, a script of somebody's
+	// login), for what no service or container holds.
+	Group func(pid uint32) (string, bool)
+	// Listens says whether a place has a port that listens; nil when that can't be known.
+	Listens func(who.Place) bool
+	// Login is the SSH login that one of these processes of sshd let in.
+	Login func(pids []uint32, at time.Time) (user, addr string, ok bool)
+	// NoNames says that nobody hears the DNS answers, so a pool can't be told by its name.
+	NoNames bool
+	// Named is the crontab's line or the unit that names a file.
+	Named func(file string) (job, unit string)
+	// Packaged is when a package was last installed on the machine.
+	Packaged func() time.Time
+	Now      func() time.Time
+	// Boot is the time since the machine started, also what it slept: a program's start is told in it.
+	Boot func() time.Duration
+
+	mu       sync.Mutex
+	procs    map[procID]*proc
+	sessions map[uint32]*session
+	installs map[uint64]time.Time // when a package manager last ran in a cgroup
+	places   map[uint64]placed
+	writes   []write
+	visitors []visitor
+	logs     map[uint64]string // the system's logs by their files' numbers
+	lists    lists
+	doors    []uint16
+	swept    time.Time
+	missing  map[uint32]int // how many looks in a row /proc didn't show a process
+
+	// When the files with passwords and keys were looked for, and whether some folders couldn't
+	// be listed: only Look touches them.
+	secretsAt time.Time
+	partly    bool
+}
+
+// placed is a cgroup's place, and whether that is its last word.
+type placed struct {
+	who.Place
+	sure bool
+}
+
+type procID struct {
+	pid   uint32
+	start time.Duration
+	ino   uint64
+}
+
+// proc is one process that is or did something odd.
+type proc struct {
+	ebpf.Program
+	begun, ended time.Time
+	seen         time.Time // when it was running last
+	stamp        string    // its start as /proc writes it
+	place        who.Place
+	fresh        bool   // its file was deleted soon after it started
+	kernel       string // the kernel's thread it pretends to be
+	hidden       bool
+	server, tty  bool // a shell of a server that has run for a while; one somebody opened from outside
+	runtime      bool // that server is an application's runtime
+	made         *who.From
+	tied         *Tied
+	to           []*To
+	did          []Did
+	ticks        uint64
+	cpu          float64
+	hot          bool
+	told         bool // it left the machine once
+}
+
+// session is what sshd started for a login: the processes of sshd above it, and whose it is.
+type session struct {
+	pids       []uint32
+	at         time.Time
+	user, addr string
+	asked      int
+	askedAt    time.Time
+}
+
+type write struct {
+	at     time.Time
+	folder uint64
+	file   string
+	by     ebpf.Program
+}
+
+type visitor struct {
+	addr           netip.Addr
+	port, door     uint16
+	opened, closed time.Time
+}
+
+func (w *Watch) now() time.Time {
+	if w.Now != nil {
+		return w.Now()
+	}
+	return time.Now()
+}
+
+func (w *Watch) begin() {
+	if w.procs == nil {
+		w.procs, w.sessions, w.installs = map[procID]*proc{}, map[uint32]*session{}, map[uint64]time.Time{}
+		w.places, w.missing = map[uint64]placed{}, map[uint32]int{}
+		w.lists.names = map[netip.Addr]string{}
+	}
+}
+
+// Event takes one of the kernel's.
+func (w *Watch) Event(e ebpf.GuardEvent) {
+	now := w.now()
+	// The cgroup is there now; a container that ends soon has no name later.
+	if e.Kind != ebpf.GuardDoor {
+		w.place(e.Cgroup, e.PID)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.begin()
+	switch e.Kind {
+	case ebpf.GuardDoor:
+		w.visit(e, now)
+	case ebpf.GuardWrote:
+		w.writes = append(w.writes, write{at: now, folder: e.FileIno, file: e.File, by: e.Program})
+		if len(w.writes) > maxWrites {
+			w.writes = slices.Delete(w.writes, 0, len(w.writes)-maxWrites)
+		}
+	case ebpf.GuardStart:
+		w.started(e, now)
+	case ebpf.GuardConnect, ebpf.GuardMark:
+		w.connected(w.proc(e.Program, now), e.Addr, e.Port, false, now)
+	case ebpf.GuardRead:
+		w.read(e, now)
+	case ebpf.GuardDeleted, ebpf.GuardEmptied:
+		w.wiped(e, now)
+	case ebpf.GuardEntered:
+		w.proc(e.Program, now).does(Did{What: DidLeave, At: now.Unix()})
+	case ebpf.GuardScan:
+		w.proc(e.Program, now).does(Did{What: DidScan, Port: e.Port, N: 60, At: now.Unix()})
+	}
+}
+
+// proc is what is kept about a process, made when it is new.
+func (w *Watch) proc(e ebpf.Program, now time.Time) *proc {
+	id := procID{e.PID, e.Start, e.Ino}
+	p := w.procs[id]
+	if p == nil {
+		if len(w.procs) >= maxProcs {
+			w.forget(now, 0)
+		}
+		p = &proc{begun: now, stamp: w.stamp(e.PID)}
+		if w.Boot != nil && e.Start > 0 {
+			if age := w.Boot() - e.Start; age > 0 {
+				p.begun = now.Add(-age)
+			}
+		}
+		w.procs[id] = p
+	}
+	p.Program = e
+	if at := w.where(e); at != (who.Place{}) {
+		p.place = at
+	}
+	if e.Has(ebpf.ProgGone) && !p.fresh {
+		// When its file was deleted is written in the file; not always in a container's, where
+		// only seeing it in time tells.
+		at := time.Unix(e.Gone, 0)
+		p.fresh = now.Sub(p.begun) <= soon || e.Gone > 0 && at.Sub(p.begun) <= soon && (at.After(p.begun) || !p.place.Boxed())
+	}
+	return p
+}
+
+// does notes what a program did; the same again only moves its time and its count.
+func (p *proc) does(d Did) {
+	for i := range p.did {
+		o := &p.did[i]
+		if o.What == d.What && o.File == d.File && o.Port == d.Port {
+			o.At, o.N = max(o.At, d.At), max(o.N, d.N)
+			return
+		}
+	}
+	if len(p.did) < maxDid {
+		p.did = append(p.did, d)
+	}
+}
+
+func (w *Watch) started(e ebpf.GuardEvent, now time.Time) {
+	if e.Has(ebpf.ProgByLogin) && len(e.Up) > 0 {
+		pids := []uint32{e.Up[0].PID}
+		if len(e.Up) > 1 {
+			pids = append(pids, e.Up[1].PID)
+		}
+		if w.sessions[e.Session] == nil && e.Session != noSession {
+			w.sessions[e.Session] = &session{pids: pids, at: now}
+		}
+	}
+	if e.Has(ebpf.ProgPackages) {
+		w.installs[e.Cgroup] = now
+	}
+	const own = ebpf.ProgTemp | ebpf.ProgMemory | ebpf.ProgGone | ebpf.ProgMiner | ebpf.ProgScanner | ebpf.ProgUpper
+	tied, server := e.Has(ebpf.ProgSocket|ebpf.ProgShell), e.Has(ebpf.ProgShell|ebpf.ProgByServer) && len(e.Up) > 0 && !w.starting(e.Up[0].PID)
+	console := e.Has(ebpf.ProgShell | ebpf.ProgInside | ebpf.ProgTTY)
+	if !e.Any(own) && !tied && !server && !console {
+		return
+	}
+	p := w.proc(e.Program, now)
+	p.server, p.tty, p.runtime = server, console, server && runtimes.MatchString(e.Up[0].Exe)
+	if console {
+		p.made = w.made(now) // through the kubelet's or Docker's own open port
+	}
+	if tied {
+		p.tie(e.Addr, e.Port, w.inbound(e.LPort))
+	}
+}
+
+// noSession is the audit session of what no login started.
+const noSession = ^uint32(0)
+
+// starting says whether a server has only just started: its start script's shells belong to that.
+func (w *Watch) starting(pid uint32) bool {
+	age, ok := w.age(pid)
+	return ok && age < settled
+}
+
+// serves says whether a shell was started by a server at work, which an application's runtime is
+// when its place has a port that listens.
+func (w *Watch) serves(p *proc) bool {
+	if !p.server || p.place.Kind == "" || p.place.Kind == who.Login || p.place.Kind == who.Build {
+		return false
+	}
+	return !p.runtime || w.Listens == nil || w.Listens(p.place)
+}
+
+// where is the place a program runs in. What no service or container holds belongs to the
+// process group of the program above it, if there is one.
+func (w *Watch) where(p ebpf.Program) who.Place {
+	at := w.places[p.Cgroup].Place
+	if w.Group == nil || at.Kind == "" || at.Boxed() || at.Kind == who.Build {
+		return at
+	}
+	for _, u := range p.Up {
+		if names[u.Exe] == ebpf.NameShell || names[u.Exe] == ebpf.NameLogin || u.PID <= 1 {
+			continue
+		}
+		if name, ok := w.Group(u.PID); ok {
+			return who.Place{Kind: who.Process, Name: name}
+		}
+	}
+	return at
+}
+
+// tie notes the connection a shell is tied to. The machine's own addresses are nobody else's.
+func (p *proc) tie(a netip.Addr, port uint16, in bool) {
+	if a.IsValid() && !a.IsLoopback() && !a.IsUnspecified() {
+		p.tied = &Tied{Addr: a.String(), Port: port, In: in}
+	}
+}
+
+// connected notes an outside address a program talks to, or one on a list.
+func (w *Watch) connected(p *proc, a netip.Addr, port uint16, open bool, now time.Time) {
+	what, name := w.lists.what(a, port)
+	if what == "" && !known.IsPublic(a) {
+		return
+	}
+	for _, t := range p.to {
+		if t.Addr == a.String() && t.Port == port {
+			t.Open, t.Name, t.What = open || t.Open, max(t.Name, name), max(t.What, what)
+			return
+		}
+	}
+	t := &To{Addr: a.String(), Port: port, Name: name, What: what, Open: open, At: now.Unix()}
+	if len(p.to) < maxTo {
+		p.to = append(p.to, t)
+		return
+	}
+	// A full list gives up what is over and on no list, the oldest first.
+	for i, o := range p.to {
+		if o.What == "" && !o.Open {
+			p.to = append(slices.Delete(p.to, i, i+1), t)
+			return
+		}
+	}
+}
+
+func (w *Watch) read(e ebpf.GuardEvent, now time.Time) {
+	name := ""
+	if len(e.Names) > 0 {
+		name = e.Names[0]
+	}
+	what := "token"
+	if e.A == ebpf.SecretToken {
+		if !tokenReaders.MatchString(name) {
+			return
+		}
+	} else {
+		s, ok := secrets[e.A]
+		if !ok || s.readers.MatchString(name) && !e.Any(ebpf.ProgTemp|ebpf.ProgMemory|ebpf.ProgUpper) {
+			return
+		}
+		what = s.what
+	}
+	// What a package brings and removes reads the accounts' file too.
+	if w.Packaged != nil && what == "shadow" && now.Sub(w.Packaged()) < soon {
+		return
+	}
+	w.proc(e.Program, now).does(Did{What: DidRead, File: what, At: now.Unix()})
+}
+
+func (w *Watch) wiped(e ebpf.GuardEvent, now time.Time) {
+	name := ""
+	if len(e.Names) > 0 {
+		name = e.Names[0]
+	}
+	if keepers[name] {
+		return
+	}
+	file := e.File
+	journal := !slices.Contains(systemLogs, file)
+	own := w.logs[e.FileIno]
+	if system := own == file || journal && strings.HasSuffix(own, ".journal"); !system {
+		// A container's own log has the same name, and nobody misses it.
+		if at := w.places[e.Cgroup].Place; at.Kind == "" || at.Boxed() || at.Kind == who.Build {
+			return
+		}
+	}
+	if journal {
+		file = "journal"
+	}
+	w.proc(e.Program, now).does(Did{What: DidWipe, File: file, At: now.Unix()})
+}
+
+// visit notes who is connected to a watched port.
+func (w *Watch) visit(e ebpf.GuardEvent, now time.Time) {
+	if e.A == 1 {
+		w.visitors = append(w.visitors, visitor{addr: e.Addr, port: e.Port, door: e.LPort, opened: now})
+		if len(w.visitors) > maxVisitors {
+			w.visitors = slices.Delete(w.visitors, 0, len(w.visitors)-maxVisitors)
+		}
+		return
+	}
+	for i := len(w.visitors) - 1; i >= 0; i-- {
+		v := &w.visitors[i]
+		if v.addr == e.Addr && v.port == e.Port && v.door == e.LPort && v.closed.IsZero() {
+			v.closed = now
+			return
+		}
+	}
+}
+
+// Made answers which outside address was connected to one of the machine's watched ports when
+// something was made there, or until ten seconds before.
+func (w *Watch) Made(at time.Time) *who.From {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.made(at)
+}
+
+func (w *Watch) made(at time.Time) *who.From {
+	for i := len(w.visitors) - 1; i >= 0; i-- {
+		v := w.visitors[i]
+		// Docker tells the time in whole seconds.
+		if known.IsPublic(v.addr) && !v.opened.After(at.Add(time.Second)) && (v.closed.IsZero() || v.closed.Add(10*time.Second).After(at)) {
+			return &who.From{Addr: v.addr.String(), Port: v.door}
+		}
+	}
+	return nil
+}
+
+// SetDoors says at which of the machine's ports the visitors matter: those that take orders from
+// anyone.
+func (w *Watch) SetDoors(ports []uint16) {
+	w.mu.Lock()
+	same := slices.Equal(w.doors, ports)
+	w.doors = slices.Clone(ports)
+	w.mu.Unlock()
+	if !same && w.Kernel != nil {
+		_ = w.Kernel.SetDoors(ports)
+	}
+}
+
+// place names a cgroup, and remembers it after it is gone.
+func (w *Watch) place(cgroup uint64, pid uint32) {
+	if w.Place == nil || cgroup == 0 {
+		return
+	}
+	w.mu.Lock()
+	w.begin()
+	sure := w.places[cgroup].sure
+	w.mu.Unlock()
+	if sure {
+		return
+	}
+	at, sure := w.Place(cgroup, pid)
+	if at.Kind == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.places) >= maxPlaces {
+		clear(w.places)
+	}
+	w.places[cgroup] = placed{at, sure}
+}
+
+// Wrote answers who wrote a file of the machine, or another one into its folder, within the
+// minutes before it was found: nil when that wasn't seen, or when more than one did.
+func (w *Watch) Wrote(file string, folder uint64, found time.Time) *who.By {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var last *write
+	for i := range w.writes {
+		o := &w.writes[i]
+		if o.folder != folder || o.at.After(found.Add(5*time.Second)) || found.Sub(o.at) > lookback {
+			continue
+		}
+		if last == nil || o.file == file || last.file != file {
+			last = o
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	return &who.By{Path: tell(last.by.Path()), Where: w.where(last.by), From: w.from(last.by, "")}
+}
+
+// from is the login that started a program, or the job or unit that names its file.
+func (w *Watch) from(p ebpf.Program, file string) *who.From {
+	if s := w.sessions[p.Session]; s != nil && p.Session != noSession {
+		// Once a look: a long log is read over several.
+		if now := w.now(); s.addr == "" && s.asked < 15 && w.Login != nil && !now.Equal(s.askedAt) {
+			s.asked, s.askedAt = s.asked+1, now
+			s.user, s.addr, _ = w.Login(s.pids, s.at)
+		}
+		if s.addr != "" {
+			return &who.From{User: s.user, Addr: s.addr}
+		}
+	}
+	if file != "" && w.Named != nil {
+		if job, unit := w.Named(file); job != "" || unit != "" {
+			return &who.From{Job: job, Unit: unit}
+		}
+	}
+	return nil
+}
+
+// forget drops what is over and was never told, and with force also the oldest of the rest.
+func (w *Watch) forget(now time.Time, after time.Duration) {
+	for id, p := range w.procs {
+		limit := after
+		if p.told {
+			limit = keep
+		}
+		if !p.ended.IsZero() && now.Sub(p.ended) > limit {
+			delete(w.procs, id)
+		}
+	}
+	if len(w.procs) < maxProcs {
+		return
+	}
+	for id, p := range w.procs { // a flood: what nobody was told about goes first
+		if !p.told && p.tied == nil {
+			delete(w.procs, id)
+		}
+	}
+	if len(w.procs) >= maxProcs {
+		clear(w.procs)
+	}
+}

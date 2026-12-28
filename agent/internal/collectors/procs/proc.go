@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -213,6 +214,14 @@ func ContainerID(cgroup string) string {
 		return ""
 	}
 	return ids[len(ids)-1]
+}
+
+// ContainerIDs are all of them in a cgroup path, the innermost first: a container that runs others
+// (a cluster in Docker) holds theirs below its own.
+func ContainerIDs(cgroup string) []string {
+	ids := containerIDs.FindAllString(cgroup, -1)
+	slices.Reverse(ids)
+	return ids
 }
 
 // InContainer reports whether a cgroup is a container's (Docker, Podman, containerd,

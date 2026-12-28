@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,6 +115,13 @@ type Watch struct {
 	hours   [24]hourCount
 	told    int   // new addresses told in the hour toldIn
 	toldIn  int64 // an hour of the clock
+	// sshd are the processes of sshd that let somebody in, for By.
+	sshd map[string]entry
+}
+
+type entry struct {
+	user, addr string
+	at         time.Time
 }
 
 type loginID struct {
@@ -428,7 +436,7 @@ func (w *Watch) line(at time.Time, pid, msg string) {
 		if c.partial && e.way == Password {
 			e.way, e.key = Key, c.key // a key and then a code
 		}
-		w.in(at, e)
+		w.in(at, pid, e)
 		delete(w.conns, pid)
 		return
 	case partial:
@@ -446,7 +454,7 @@ func (w *Watch) line(at time.Time, pid, msg string) {
 }
 
 // in is a login that worked.
-func (w *Watch) in(at time.Time, e event) {
+func (w *Watch) in(at time.Time, pid string, e event) {
 	n := 0
 	if s := w.sources[e.addr]; s != nil {
 		_, n = s.day(at.Unix() / 3600)
@@ -455,8 +463,13 @@ func (w *Watch) in(at time.Time, e event) {
 		}
 	}
 	if w.Limited != nil && w.Limited(e.user, e.key) {
+		delete(w.sshd, pid)
 		return
 	}
+	if w.sshd == nil || len(w.sshd) > 5000 {
+		w.sshd = map[string]entry{}
+	}
+	w.sshd[pid] = entry{user: e.user, addr: e.addr.String(), at: at}
 	// Whoever guesses finds a password. A key that works from the same address is somebody else's.
 	if n < enoughWrong || e.way != Password {
 		n = 0
@@ -472,6 +485,19 @@ func (w *Watch) in(at time.Time, e event) {
 		last -= last % 600
 	}
 	l.Last = max(l.Last, l.First, last)
+}
+
+// By is the login that one of these processes of sshd, running at that time, let in. A number that
+// comes back belongs to the last one, which said so in the log too.
+func (w *Watch) By(pids []uint32, at time.Time) (user, addr string, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, pid := range pids {
+		if e, there := w.sshd[strconv.FormatUint(uint64(pid), 10)]; there && !e.at.After(at.Add(2*time.Minute)) {
+			return e.user, e.addr, true
+		}
+	}
+	return "", "", false
 }
 
 // away is somebody who was turned away: one try for a connection, and one more for each wrong

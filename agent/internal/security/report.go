@@ -3,15 +3,19 @@
 // Package security looks at what is open on a server or a node (SPEC §4.20, ADR-348): the ports
 // that listen and whether they ask for a login, SSH's settings, containers with power over the
 // machine, holes attackers use and a restart that is waiting; who logged in over SSH and who was
-// turned away (package logins), and what changed in how the machine is set up (package changes). It
-// only reads. What leaves the machine is the Report below, the tries (logins.Tries) and nothing
-// else (ADR-349, ADR-353, ADR-354): of people, the account and the address of a login that worked
-// and the names of what is new; never a password, a key, a command line or a file's content.
+// turned away (package logins), what changed in how the machine is set up (package changes), and
+// programs that are out of place (package programs). It only reads. What leaves the machine is the
+// Report below, the tries (logins.Tries) and nothing else (ADR-349, ADR-353, ADR-354, ADR-355): of
+// people, the account and the address of a login that worked and the names of what is new; of a
+// program, its path and the outside addresses it is connected to; never a password, a key, a
+// command line or a file's content.
 package security
 
 import (
 	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/logins"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // Report is one machine's, sent when it changed and every 10 minutes.
@@ -43,11 +47,13 @@ type Report struct {
 	// (from version 2 on).
 	Logins  []logins.Login `json:"logins,omitempty"`
 	Changes *changes.State `json:"changes,omitempty"`
+	// Programs are those that are out of place, or did what only some may do (from version 3 on).
+	Programs []programs.Program `json:"programs,omitempty"`
 }
 
 // Version is the report's version of this agent: 1 is open ports, containers and updates, 2 adds
-// logins and what changed.
-const Version = 2
+// logins and what changed, 3 programs, whom they talk to, and who wrote what is new.
+const Version = 3
 
 // The parts of a report (Report.Looked).
 const (
@@ -158,6 +164,10 @@ type Container struct {
 	Socket string `json:"socket,omitempty"`
 	// Writes are the entries of known.SystemFolders it can write to.
 	Writes []string `json:"writes,omitempty"`
+	// From is the outside address that was connected to an open port of the machine that takes
+	// orders from anyone when the container was made, and Since when that was.
+	From  *who.From `json:"from,omitempty"`
+	Since int64     `json:"since,omitempty"`
 }
 
 // PodContainer names a container of a workload.

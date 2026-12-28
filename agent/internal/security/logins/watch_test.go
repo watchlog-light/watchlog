@@ -322,6 +322,39 @@ func TestLimitedAccountsAreNotLogins(t *testing.T) {
 	}
 }
 
+// The login behind a program is that of the sshd process above it.
+func TestWhoseSessionItIs(t *testing.T) {
+	m := newMachine(t)
+	m.conn(5001, "Accepted publickey for ana from 192.0.2.9 port 4000 ssh2: ED25519 SHA256:abc")
+	m.conn(5002, "Failed password for root from 198.51.100.7 port 4001 ssh2")
+	m.logins()
+	began := m.at
+	if user, addr, ok := m.By([]uint32{77, 5001}, began); !ok || user != "ana" || addr != "192.0.2.9" {
+		t.Errorf("%q %q %v", user, addr, ok)
+	}
+	if _, _, ok := m.By([]uint32{5002}, began); ok {
+		t.Error("nobody was let in there")
+	}
+	// The number comes back for somebody else: who was let in later didn't start it.
+	m.pass(time.Hour)
+	m.conn(5001, "Accepted password for eva from 198.51.100.8 port 4002 ssh2")
+	m.logins()
+	if _, _, ok := m.By([]uint32{5001}, began); ok {
+		t.Error("eva came an hour later")
+	}
+	if user, _, ok := m.By([]uint32{5001}, m.at.Add(8*time.Hour)); !ok || user != "eva" {
+		t.Errorf("a session that lasts: %q %v", user, ok)
+	}
+	// One whose logins give no shell isn't one here either.
+	m.Limited = func(user, _ string) bool { return user == "copies" }
+	m.pass(time.Minute)
+	m.conn(5001, "Accepted password for copies from 198.51.100.8 port 4003 ssh2")
+	m.logins()
+	if user, _, ok := m.By([]uint32{5001}, m.at); ok {
+		t.Errorf("a copy's session is %q's", user)
+	}
+}
+
 func TestNoLog(t *testing.T) {
 	w := &Watch{Node: "web-1", Root: t.TempDir()}
 	if _, state := w.Logins(); state != stateNoLog {

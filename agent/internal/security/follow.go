@@ -5,10 +5,12 @@ package security
 import (
 	"io/fs"
 	"os"
+	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/logins"
 	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
 )
 
 // Follow adds who logs in and what changes to the look. root is the machine's root folder, sys its
@@ -35,6 +37,24 @@ func (l *Looker) Follow(root string, sys fs.FS, db *pkgs.Database, memory string
 			return text, values, nil
 		}}
 	l.Logins.Limited = l.Changes.Limited
+}
+
+// Guard adds what the machine's programs do. proc is the machine's /proc by its path; kernel is nil
+// where the kernel can't be asked, and then programs are looked at through /proc alone.
+func (l *Looker) Guard(w *programs.Watch, root, proc string, db *pkgs.Database) {
+	w.Root, w.Proc, w.Now, w.Boot = root, proc, l.Now, programs.Boot
+	w.Login, w.Named = l.Logins.By, l.Changes.Named
+	w.Packaged = func() time.Time {
+		p, err := db.Read()
+		if err != nil {
+			return time.Time{}
+		}
+		return p.Changed
+	}
+	if w.Kernel != nil {
+		l.Changes.Wrote = w.WroteFile
+	}
+	l.Programs = w
 }
 
 // Tries are who was turned away, for a snapshot of their own; nil while there is nothing to say.

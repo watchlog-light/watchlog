@@ -377,6 +377,9 @@ func run(args []string, stdout io.Writer) int {
 	}
 	ebpfState := network.Disabled
 	var netCollector *network.Collector
+	// What programs look up reaches Security too; heard stays nil while nobody reads it.
+	answers := &dnsAnswers{}
+	var heard *dnsAnswers
 	if mode != config.ModeCluster && *ebpfFlag {
 		// Unsupported or not permitted: reported in the heartbeat, everything else runs.
 		var flows *ebpf.Flows
@@ -428,6 +431,7 @@ func run(args []string, stdout io.Writer) int {
 				netCollector.PodFilter.Refresh()
 			}
 			if flows.DNS {
+				heard = answers
 				names := network.NewNames()
 				netCollector.DNSNames = names
 				// The agent's own search list is the one its node gives every pod (ADR-113).
@@ -438,6 +442,7 @@ func run(args []string, stdout io.Writer) int {
 				go func() {
 					err := flows.ReadDNSResponses(func(cgroup uint64, msg []byte) {
 						names.Add(cgroup, msg)
+						answers.add(msg)
 						if misses != nil {
 							misses.Add(cgroup, msg)
 						}
@@ -563,7 +568,8 @@ func run(args []string, stdout io.Writer) int {
 
 	// What is open on this machine (Security, SPEC §4.20).
 	sec := newSecurity(securityParts{On: *securityOn, EBPF: *ebpfFlag, Mode: mode, Paths: paths, Node: *hostname, DBus: *dbusSocket,
-		Groups: groups, Docker: dockerCollector, Pods: podmapClient, Self: selfContainerID(mode), Buffer: *bufferDir})
+		Groups: groups, Docker: dockerCollector, Pods: podmapClient, Self: selfContainerID(mode), Buffer: *bufferDir,
+		Scoped: mode == config.ModeServer && *cgroupScope == "self", Answers: heard})
 	defer sec.Close()
 	sources = append(sources, sec.Sources()...)
 

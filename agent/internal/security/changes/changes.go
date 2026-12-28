@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // The parts of a look, in Security's report (Report.Looked).
@@ -67,6 +68,9 @@ type Machine struct {
 	Journal func() (oldest time.Time, known bool)
 	// Memory is the file what was seen before is kept in; "" keeps it in memory.
 	Memory string
+	// Wrote is who wrote a file of the machine just before something new was found in it; nil
+	// when that isn't seen.
+	Wrote func(file string, found time.Time) *who.By
 
 	memory    *memory
 	fresh     map[string]bool
@@ -77,6 +81,7 @@ type Machine struct {
 	guardOn   map[string]time.Time
 	guardFrom time.Time
 	limits    atomic.Pointer[limits]
+	starts    atomic.Pointer[[]start]
 }
 
 // Look looks at everything, and says for each part whether it could. units is what systemd says

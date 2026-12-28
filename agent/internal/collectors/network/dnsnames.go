@@ -72,6 +72,22 @@ func (n *Names) Add(cgroup uint64, msg []byte) {
 	}
 }
 
+// Answered is the name a DNS response is about and the addresses it gives; "" for one that gives
+// none.
+func Answered(msg []byte) (name string, addrs []netip.Addr) {
+	if rcode(msg) != rcodeNoError {
+		return "", nil
+	}
+	name, answers := parseAnswers(msg)
+	for _, a := range answers {
+		addrs = append(addrs, a.addr)
+	}
+	if len(addrs) == 0 {
+		return "", nil
+	}
+	return name, addrs
+}
+
 // Lookup gives the name a container resolved an address from, and holds it for as
 // long as connections to the address continue.
 func (n *Names) Lookup(cgroup uint64, a netip.Addr) (string, bool) {

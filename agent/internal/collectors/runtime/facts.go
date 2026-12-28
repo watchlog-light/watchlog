@@ -15,6 +15,8 @@ type Facts struct {
 	Privileged  bool
 	HostNetwork bool
 	Mounts      []docker.Mount
+	// Created is when it was made (Unix seconds).
+	Created int64
 }
 
 // Facts are the running containers seen at the last collection; ok is false before the first.
@@ -32,7 +34,7 @@ func factsOf(s docker.ContainerSummary, st *inspected) (Facts, bool) {
 	}
 	f := Facts{ID: s.ID, Name: s.Name(), Image: s.Image, Project: s.Labels["com.docker.compose.project"],
 		Service: s.Labels["com.docker.compose.service"], Ports: s.Ports,
-		HostNetwork: s.HostConfig.NetworkMode == "host"}
+		HostNetwork: s.HostConfig.NetworkMode == "host", Created: s.Created}
 	if st != nil {
 		f.PID, f.Privileged, f.Mounts = st.state.State.Pid, st.state.HostConfig.Privileged, st.state.Mounts
 	}

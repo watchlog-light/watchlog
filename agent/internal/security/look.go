@@ -22,6 +22,8 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/security/logins"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 const (
@@ -66,6 +68,8 @@ type Looker struct {
 	// Logins follows sshd's log, and Changes how the machine is set up; nil leaves them out.
 	Logins  *logins.Watch
 	Changes *changes.Machine
+	// Programs follows what the machine's programs do; nil leaves them out.
+	Programs *programs.Watch
 	// Ask asks a program for its login; Ask when nil.
 	Ask func(ctx context.Context, kind, addr string) (string, error)
 	Now func() time.Time
@@ -81,6 +85,7 @@ type Looker struct {
 	askedK  time.Time
 	// The kubelet's two sockets as this look sees them, and as they were when it was asked.
 	sockets, askedAt [2]uint64
+	made             map[string]*who.From // by a container's ID
 }
 
 // Off is the report of a machine where Security is turned off (WATCHLOG_SECURITY=false).
@@ -133,10 +138,18 @@ func (l *Looker) Look(ctx context.Context) Report {
 		r.Firewall, r.Looked[PartFirewall] = ReadFirewall(l.Root, active, asked)
 	}
 	l.changed(&r, active)
+	if l.Programs != nil {
+		var looked map[string]string
+		r.Programs, looked = l.Programs.Look()
+		maps.Copy(r.Looked, looked)
+	}
 	l.shut(&r)
 	l.system(&r)
 	if l.Kubelet != nil {
 		l.askKubelet(ctx, &r)
+	}
+	if l.Programs != nil {
+		l.Programs.SetDoors(takeOrders(&r))
 	}
 	if l.Roots != nil {
 		roots, ok := l.Roots()
@@ -146,6 +159,18 @@ func (l *Looker) Look(ctx context.Context) Report {
 		}
 	}
 	return r
+}
+
+// takeOrders are the machine's ports where anyone can start something: Docker's without a login,
+// and a kubelet's that asks nobody who they are.
+func takeOrders(r *Report) []uint16 {
+	var out []uint16
+	for _, p := range r.Ports {
+		if p.Bound != BoundLocal && (p.Kind == known.KindDocker && p.Login == LoginNone || p.Port == kubeletPort && r.Kubelet != nil && r.Kubelet.Anonymous) {
+			out = append(out, p.Port)
+		}
+	}
+	return out
 }
 
 // askKubelet asks as the programs are asked: often while it is open, seldom while it is closed.
@@ -463,10 +488,30 @@ func (l *Looker) containers(list []runtime.Facts) []Container {
 			}
 		}
 		sort.Strings(c.Writes)
+		if c.From = l.madeBy(f); c.From != nil {
+			c.Since = f.Created
+		}
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out[:min(len(out), MaxContainers)]
+}
+
+// madeBy is the outside address behind a container, asked when the container is seen first and
+// remembered while it runs.
+func (l *Looker) madeBy(f runtime.Facts) *who.From {
+	if l.Programs == nil || f.Created == 0 {
+		return nil
+	}
+	from, asked := l.made[f.ID]
+	if !asked {
+		if l.made == nil || len(l.made) > 4*MaxContainers {
+			l.made = map[string]*who.From{}
+		}
+		from = l.Programs.Made(time.Unix(f.Created, 0))
+		l.made[f.ID] = from
+	}
+	return from
 }
 
 // NetNS is the inode of a process's network namespace, as the kernel's counters name it.

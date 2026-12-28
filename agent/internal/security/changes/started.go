@@ -13,6 +13,7 @@ import (
 
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/jobs"
 	"github.com/watchlog-light/watchlog/agent/internal/security/fetch"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 const (
@@ -28,16 +29,55 @@ type Job struct {
 	// Source is the crontab: /etc/crontab, a file of /etc/cron.d, or "user crontab".
 	Source string `json:"source"`
 	// How is fetch.Runs, fetch.Temp or fetch.Saves.
-	How   string `json:"how"`
-	Since int64  `json:"since,omitempty"`
+	How   string  `json:"how"`
+	Since int64   `json:"since,omitempty"`
+	By    *who.By `json:"by,omitempty"`
 }
 
 // Unit is something the server starts by itself that no package brought.
 type Unit struct {
 	Name string `json:"name"`
 	// How says what it starts gets from elsewhere: fetch.Runs, fetch.Temp or "".
-	How   string `json:"how,omitempty"`
-	Since int64  `json:"since,omitempty"`
+	How   string  `json:"how,omitempty"`
+	Since int64   `json:"since,omitempty"`
+	By    *who.By `json:"by,omitempty"`
+}
+
+// start is a line that starts something: of a crontab, a script cron starts or a unit. It stays on
+// the machine.
+type start struct{ text, job, unit string }
+
+// Named is the crontab's line (by its ID) or the unit that names a file of the machine.
+func (m *Machine) Named(file string) (job, unit string) {
+	all := m.starts.Load()
+	if all == nil {
+		return "", ""
+	}
+	for _, s := range *all {
+		if mentions(s.text, file) {
+			return s.job, s.unit
+		}
+	}
+	return "", ""
+}
+
+// mentions says whether a line has a path as a word of its own.
+func mentions(text, file string) bool {
+	part := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_-./", c) >= 0
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], file)
+		if i < 0 || file == "" {
+			return false
+		}
+		i += from
+		end := i + len(file)
+		if (i == 0 || !part(text[i-1])) && (end == len(text) || !part(text[end])) {
+			return true
+		}
+		from = i + 1
+	}
 }
 
 // cronScripts are the folders whose scripts cron starts by their being there.
@@ -47,16 +87,20 @@ var cronScripts = []string{"etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly
 func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 	r := m.memory.look(PartCron, now)
 	lines, denied := jobs.CrontabLines(m.Root)
-	add := func(j Job, text string) {
+	var starts []start
+	add := func(j Job, text, file string) {
+		j.ID = m.memory.hash("cron", j.Source+"\x00"+text)
+		starts = append(starts, start{text: text, job: j.ID})
 		if j.How == "" || len(s.Jobs) == maxJobs {
 			return
 		}
-		j.ID = m.memory.hash("cron", j.Source+"\x00"+text)
 		see := r.see
 		if j.How != fetch.Saves {
 			see = r.stays
 		}
-		j.Since, _ = see(j.ID, nil)
+		if j.Since, _ = see(j.ID, nil); j.Since > 0 {
+			j.By = r.by(j.ID, file, m.Wrote)
+		}
 		s.Jobs = append(s.Jobs, j)
 	}
 	for _, l := range lines {
@@ -67,7 +111,7 @@ func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 				continue
 			}
 		}
-		add(Job{Name: l.Name, Source: l.Source, How: how}, l.When+" "+l.Command)
+		add(Job{Name: l.Name, Source: l.Source, How: how}, l.When+" "+l.Command, l.File)
 	}
 	for _, dir := range cronScripts {
 		entries, err := fs.ReadDir(m.Root, dir)
@@ -89,11 +133,14 @@ func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 				continue
 			}
 			// A script does more than a line: only what it runs from elsewhere is told.
-			if how := fetch.Command(string(b)); how == fetch.Runs || how == fetch.Temp {
-				add(Job{Name: e.Name(), Source: "/" + dir, How: how}, string(b))
+			how := fetch.Command(string(b))
+			if how != fetch.Runs && how != fetch.Temp {
+				how = ""
 			}
+			add(Job{Name: e.Name(), Source: "/" + dir, How: how}, string(b), file)
 		}
 	}
+	m.starts.Store(&starts)
 	looked[PartCron] = ok
 	if denied {
 		looked[PartCron] = whyPartly
@@ -109,11 +156,18 @@ var started = []string{"etc/systemd/system"}
 func (m *Machine) units(s *State, looked map[string]string, now time.Time) {
 	r := m.memory.look(PartUnits, now)
 	found := map[string]Unit{}
-	add := func(u Unit, id string) {
+	var starts []start
+	if before := m.starts.Load(); before != nil {
+		starts = slices.Clone(*before) // those of cron, from this look
+	}
+	add := func(u Unit, id, file, text string) {
 		if own(u.Name) || len(found) == maxUnits {
 			return
 		}
-		u.Since, _ = r.see(id, nil)
+		if u.Since, _ = r.see(id, nil); u.Since > 0 {
+			u.By = r.by(id, file, m.Wrote)
+		}
+		starts = append(starts, start{text: text, unit: u.Name})
 		found[u.Name] = u
 	}
 	known := true
@@ -143,9 +197,14 @@ func (m *Machine) units(s *State, looked map[string]string, now time.Time) {
 				if owned || !sure {
 					continue
 				}
-				how, snap := unitFile(m.Root, file)
+				how, text, snap := unitFile(m.Root, file)
+				if service, is := strings.CutSuffix(file, ".timer"); is { // what the timer starts
+					if h, t, _ := unitFile(m.Root, service+".service"); h != "" || t != "" {
+						how, text = h, t
+					}
+				}
 				if !snap {
-					add(Unit{Name: l.Name(), How: how}, l.Name())
+					add(Unit{Name: l.Name(), How: how}, l.Name(), file, text)
 				}
 			}
 		}
@@ -162,7 +221,7 @@ func (m *Machine) units(s *State, looked map[string]string, now time.Time) {
 			}
 			file := Resolve(m.Root, path.Join(dir, l.Name()))
 			if owned, sure := m.Packages.Owns(file); !owned && sure {
-				add(Unit{Name: path.Base(file)}, "init "+path.Base(file))
+				add(Unit{Name: path.Base(file)}, "init "+path.Base(file), file, "")
 			}
 		}
 	}
@@ -176,9 +235,10 @@ func (m *Machine) units(s *State, looked map[string]string, now time.Time) {
 			continue
 		}
 		if b, err := read(m.Root, f); err == nil && does(string(b)) {
-			add(Unit{Name: "rc.local", How: dangerous(fetch.Command(string(b)))}, "rc.local "+m.memory.hash("unit", string(b)))
+			add(Unit{Name: "rc.local", How: dangerous(fetch.Command(string(b)))}, "rc.local "+m.memory.hash("unit", string(b)), at, string(b))
 		}
 	}
+	m.starts.Store(&starts)
 	for _, u := range found {
 		s.Units = append(s.Units, u)
 	}
@@ -217,12 +277,12 @@ func dangerous(how string) string {
 	return how
 }
 
-// unitFile says what a unit's program does with something from elsewhere, and whether it is one
-// that snap made for an app it installed.
-func unitFile(root fs.FS, file string) (how string, snap bool) {
+// unitFile says what a unit's program does with something from elsewhere, the lines that start
+// it, and whether it is one that snap made for an app it installed.
+func unitFile(root fs.FS, file string) (how, starts string, snap bool) {
 	b, err := read(root, file)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	text := strings.ReplaceAll(string(b), "\\\n", " ")
 	for _, line := range strings.Split(text, "\n") {
@@ -231,10 +291,11 @@ func unitFile(root fs.FS, file string) (how string, snap bool) {
 			continue
 		}
 		v = strings.TrimLeft(strings.TrimSpace(v), "-@:+!")
+		starts += v + "\n"
 		snap = snap || strings.HasPrefix(v, "/usr/bin/snap run ")
 		if h := dangerous(fetch.Command(v)); h != "" && how != fetch.Runs {
 			how = h
 		}
 	}
-	return how, snap && strings.HasPrefix(path.Base(file), "snap.")
+	return how, starts, snap && strings.HasPrefix(path.Base(file), "snap.")
 }

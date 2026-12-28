@@ -17,8 +17,11 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/runtime"
 	"github.com/watchlog-light/watchlog/agent/internal/docker"
+	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
+	"github.com/watchlog-light/watchlog/agent/internal/security/programs"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // machine is a small server: a public address, SSH with passwords, Redis for everyone,
@@ -354,5 +357,68 @@ func BenchmarkLook(b *testing.B) {
 	l.Containers = func() ([]runtime.Facts, bool) { return boxes, true }
 	for b.Loop() {
 		_ = l.Look(context.Background())
+	}
+}
+
+// Who comes through a port that takes orders from anyone is remembered, and so is a container made
+// meanwhile, for as long as it runs. What programs do is in the report beside the rest.
+func TestAContainerMadeThroughAnOpenPort(t *testing.T) {
+	l, _ := machine()
+	doors, list := l.Doors, l.Containers
+	l.Doors = func() ([]procs.Door, bool) {
+		d, ok := doors()
+		return append(d, procs.Door{Port: 2375, Addrs: []string{"0.0.0.0"}, By: procs.Workload{Kind: "Service", Name: "docker.service"}, Exe: "dockerd", Inode: 9}), ok
+	}
+	login := LoginNone
+	l.Ask = func(_ context.Context, kind, _ string) (string, error) {
+		if kind == known.KindDocker {
+			return login, nil
+		}
+		return LoginAsks, nil
+	}
+	w := &programs.Watch{Now: l.Now}
+	l.Programs = w
+	r := l.Look(context.Background())
+	if got := takeOrders(&r); !slices.Equal(got, []uint16{2375}) {
+		t.Errorf("takes orders: %v", got)
+	}
+	if r.Looked[programs.PartPrograms] == "" || r.Looked[PartPorts] != OK {
+		t.Errorf("looked: %v", r.Looked)
+	}
+	at := l.now()
+	visit := func(open uint32, addr string) {
+		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardDoor, A: open, Addr: netip.MustParseAddr(addr), Port: 40000, LPort: 2375})
+	}
+	visit(1, "198.51.100.9")
+	l.Containers = func() ([]runtime.Facts, bool) {
+		c, ok := list()
+		return append(c, runtime.Facts{ID: "c9", Name: "kinsta", Image: "alpine:3", Created: at.Unix()}, runtime.Facts{ID: "c8", Name: "old", Image: "alpine:3", Created: at.Unix() - 3600}), ok
+	}
+	from := func() map[string]*who.From {
+		out := map[string]*who.From{}
+		for _, c := range l.Look(context.Background()).Containers {
+			if c.From != nil {
+				out[c.Name] = c.From
+				if c.Since != at.Unix() {
+					t.Errorf("since: %+v", c)
+				}
+			}
+		}
+		return out
+	}
+	want := who.From{Addr: "198.51.100.9", Port: 2375}
+	if got := from(); len(got) != 1 || got["kinsta"] == nil || *got["kinsta"] != want {
+		t.Errorf("made by: %v", got)
+	}
+	// The door is closed and the visitor gone: the container stays what it is.
+	visit(0, "198.51.100.9")
+	login, at = LoginAsks, l.now()
+	l.Now = func() time.Time { return at.Add(3 * time.Hour) }
+	if got := from(); len(got) != 1 || got["kinsta"] == nil || *got["kinsta"] != want {
+		t.Errorf("three hours later: %v", got)
+	}
+	r = l.Look(context.Background())
+	if got := takeOrders(&r); len(got) != 0 {
+		t.Errorf("a closed door: %v", got)
 	}
 }

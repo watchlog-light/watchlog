@@ -62,9 +62,9 @@ func eachCrontab(root fs.FS, each func(file, source string, system bool)) {
 	read(userCrontabs, false)
 }
 
-// CronLine is a crontab's line as Security looks at it (ADR-354): @reboot ones too. When and
-// Command stay on the server.
-type CronLine struct{ Name, Source, When, Command string }
+// CronLine is a crontab's line as Security looks at it (ADR-354): @reboot ones too. When, Command
+// and File stay on the server.
+type CronLine struct{ Name, Source, When, Command, File string }
 
 // CrontabLines are the lines of the server's crontabs, named as ParseCrontabs names them; denied
 // is true when one couldn't be read.
@@ -82,7 +82,7 @@ func CrontabLines(root fs.FS) (out []CronLine, denied bool) {
 	}
 	eachCrontab(root, func(file, source string, system bool) {
 		err := eachLine(root, file, system, func(when, command string) {
-			l := CronLine{Name: names[source+"\x00"+command], Source: source, When: when, Command: command}
+			l := CronLine{Name: names[source+"\x00"+command], Source: source, When: when, Command: command, File: file}
 			if l.Name == "" {
 				l.Name = DeriveName(command)
 			}

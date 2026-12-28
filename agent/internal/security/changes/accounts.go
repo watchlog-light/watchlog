@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/security/fetch"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 const (
@@ -29,15 +30,18 @@ type User struct {
 	Since int64  `json:"since,omitempty"`
 	// Pkg: it came with a package (a system account made while packages were installed).
 	Pkg bool `json:"pkg,omitempty"`
+	// By is who wrote it, when that was seen; also below.
+	By *who.By `json:"by,omitempty"`
 }
 
 // Admin is an account with power over the machine: in a group that gives it, or with root's
 // number ("uid0").
 type Admin struct {
-	ID    string `json:"id"`
-	Group string `json:"group"`
-	Name  string `json:"name,omitempty"`
-	Since int64  `json:"since,omitempty"`
+	ID    string  `json:"id"`
+	Group string  `json:"group"`
+	Name  string  `json:"name,omitempty"`
+	Since int64   `json:"since,omitempty"`
+	By    *who.By `json:"by,omitempty"`
 }
 
 // AuthorizedKey is an SSH key that opens an account: never the key itself, nor its comment.
@@ -50,8 +54,9 @@ type AuthorizedKey struct {
 	Line  int    `json:"line"`
 	// File is "authorized_keys" or "authorized_keys2" when the key is in the home's .ssh, and
 	// nothing when sshd's settings have it elsewhere; only told while the key is new.
-	File  string `json:"file,omitempty"`
-	Since int64  `json:"since,omitempty"`
+	File  string  `json:"file,omitempty"`
+	Since int64   `json:"since,omitempty"`
+	By    *who.By `json:"by,omitempty"`
 }
 
 type account struct {
@@ -162,7 +167,7 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 		var pkg bool
 		u.Since, pkg = r.see(u.ID, func() bool { return a.uid > 0 && a.uid < 1000 && brought() })
 		if u.Since > 0 {
-			u.Name, u.Pkg = a.name, pkg
+			u.Name, u.Pkg, u.By = a.name, pkg, r.by(u.ID, "etc/passwd", m.Wrote)
 		}
 		s.Users = append(s.Users, u)
 	}
@@ -177,7 +182,11 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 			see = r.stays
 		}
 		if a.Since, _ = see(a.ID, nil); a.Since > 0 {
-			a.Name = name
+			file := "etc/group"
+			if group == "uid0" {
+				file = "etc/passwd"
+			}
+			a.Name, a.By = name, r.by(a.ID, file, m.Wrote)
 		}
 		s.Admins = append(s.Admins, a)
 	}
@@ -207,6 +216,26 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 	m.keys(s, looked, now, all)
 	m.remember(all, groups)
 }
+
+// Homes are the home folders of the accounts somebody can log in with, from the machine's root.
+// One on another machine's disk is left out: looking there could hang.
+func Homes(root, proc fs.FS) []string {
+	all, err := readPasswd(root)
+	if err != nil {
+		return nil
+	}
+	mounts := farMounts(proc)
+	var out []string
+	for _, a := range all {
+		h := path.Clean("/" + a.home)
+		if a.enters() && h != "/" && !slices.Contains(out, h) && !far(mounts, h) && len(out) < maxHomes {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+const maxHomes = 500
 
 // homeKeys are where sshd looks for an account's keys when its settings don't say.
 var homeKeys = []string{".ssh/authorized_keys", ".ssh/authorized_keys2"}
@@ -258,7 +287,7 @@ func (m *Machine) keys(s *State, looked map[string]string, now time.Time, all []
 				}
 				k.ID, k.Line, k.Root = m.memory.hash("key", a.name+"\x00"+k.Print), n+1, a.uid == 0
 				if k.Since, _ = r.see(k.ID, nil); k.Since > 0 {
-					k.Name = a.name
+					k.Name, k.By = a.name, r.by(k.ID, file, m.Wrote)
 					if base := path.Base(file); slices.Contains(homeKeys, ".ssh/"+base) && file == strings.TrimPrefix(path.Join(a.home, ".ssh", base), "/") {
 						k.File = base
 					}
