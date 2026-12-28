@@ -68,7 +68,8 @@ can't count.
 On a server, the agent sees which program, service or container listens on a port. On a
 Kubernetes node it sees the port, not the program: what runs on the node's own network is known
 by its answer, or only by its usual port, and then the page says so. What runs in a pod behind a
-Service is known by its image.
+Service is known by its image. An agent from `docker run` on Ubuntu or Debian is like a node's
+here: Docker's AppArmor profile hides the programs of the server from it, but not the containers.
 
 ### Docker open to other machines
 
