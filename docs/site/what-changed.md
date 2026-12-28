@@ -45,12 +45,25 @@ days**. A bucket holds the same hour of two weeks, one after 7 days.
   others from being learned.
   Anomaly alerts' own minutes stay in, so a lasting change becomes the new usual within two
   weeks instead of alerting for good.
+- **A routine alert gives an hour a second range** (since 1.31.0). Some alerts come back every
+  day as part of the work: a queue that fills whenever a batch job runs. If those minutes were
+  only left out, the metric would be "unusual" every time the job runs. So when the same alert
+  was on for the same subject at that hour of the day on at least **5 of the last 7 days**, each
+  time for **2 hours or less**, its minutes make a second usual range for that hour, the
+  **busy** one, beside the ordinary one. A value is unusual only when it is outside both, and
+  its score is the one from the nearer range. The page, the alert, the API and the MCP tool
+  show both: "usually 2.9–6.4 /s or 24–44 /s". An alert that comes less often, stays longer or
+  is still open is an incident, and nothing is learned from its minutes.
 
 ### The 10-minute rule
 
 Something is **unusual** when its score stays above **4 for 10 minutes in a row**. It ends
 after 10 minutes at 4 or less (or 10 minutes after the series stops reporting). One odd minute
 is never listed: only a change that lasts.
+
+A value is **far above** its usual when it scores more than **8** and is at least **1.5 times**
+the top of its ranges. After 10 minutes in a row of that, its alert doesn't wait any longer
+([below](#anomaly-alerts)).
 
 ### The metrics it scores
 
@@ -293,6 +306,9 @@ rule; the score of 4 and the 10 minutes aren't editable in 0.8.0.
   minutes** (since 1.8.1; 10 before), resolved when it ends. Silences, reminders and held
   clusters work as for every rule. It opens only while the value is outside its usual range
   (since 1.30.2): one that is back to normal by then opens nothing.
+- **A value far above its usual alerts without that wait** (since 1.31.0), after its 10 minutes.
+  If the metric was already outside its ordinary range for 25 minutes, busy but as usual, it
+  alerts at once.
 - **Back within a day, same alert:** if the same subject and metric is unusual again within 24
   hours of its alert resolving, that alert reopens with no new message, and its next resolve
   sends none either. The alert shows when it opened this time, and its timeline when it first
@@ -306,7 +322,8 @@ rule; the score of 4 and the 10 minutes aren't editable in 0.8.0.
 - **No second alert for the same incident:** while another alert is firing on the same
   subject (its workload, container, Compose service or monitored service), no anomaly alert
   opens for it. The period is still listed, on the page and in the other alert's card, and the
-  anomaly alert opens if the period outlasts the other alert.
+  anomaly alert opens if the period outlasts the other alert. A routine alert (above) explains
+  only the values it usually comes with, so a value far above them alerts beside it (since 1.31.0).
 - **Service map connections don't alert by default;** their change shows on the destination's
   own metrics, which do. They are still listed.
 
@@ -335,7 +352,7 @@ Under an anomaly alert, Owners and Admins answer:
 
 - **Yes, keep alerting:** kept, so this kind of change keeps alerting.
 - **No, this is normal for us:** widens that series' usual range for that hour of the week, so
-  the value it reached scores 4 or less there, and ends the alert. A larger change still
+  the value it reached scores 4 or less there, and ends the alert. With two ranges, the nearer one is widened. A larger change still
   alerts. The metric then says "Widened on <date> by <name>".
 
 Every answer is audited and can be undone. Viewers see the answer, not the buttons.
@@ -368,9 +385,13 @@ sends nothing anywhere: your install keeps everything it has, with no limits.
   the quiet page, and since 1.10.0 `marks`: every episode of the 7 days, for its week strip.
 - **`GET /api/v1/what-changed/series?cluster=…&id=…`** (1.10.0): one series of the live read,
   minute by minute over the last hour (`minutes=` up to 360), for the opened metric's chart.
+- **Two usual ranges** (1.31.0): where a series has a busy range at that hour, its rows and
+  points carry `busyLow` and `busyHigh` beside `usualLow` and `usualHigh`; elsewhere they are
+  left out or `null`.
 - **MCP:** `get_what_changed` with the same arguments, at most 30 rows and 16 KB, each row in
   its platform's words, and since 0.14.0 the newest episode's `story`: its clauses, its chain,
-  the cause box's state and change, and what changed around then. Names and labels come back
+  the cause box's state and change, and what changed around then. A second usual range comes
+  as `usualBusy` beside `usual` (1.31.0). Names and labels come back
   as data. See [MCP](mcp.md).
 
 On Cloud Free the route answers `403` with `urn:watchlog:problem:pro-feature` and the tool says

@@ -8875,3 +8875,43 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **An organization's deletion** removes all of it, alerts and causes included, after the 7 days in which it can be undone. A test
     checks every table that belongs to an organization.
 - Community has no plan, so nothing changes there.
+
+## ADR-347: An hour can have two usual ranges, and a value far above both alerts without the wait
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28, on the condition that no made-up outage alerts later than
+  before). Amends ADR-196, ADR-200 and ADR-268, for Kubernetes and Server fleets alike
+- Context: minutes under another alert are left out of a baseline, so that a failure never becomes normal (ADR-196). An alert that
+  comes back every day is not a failure's: a queue without consumers for 12 of every 30 minutes, with an alert each time. Its busy
+  minutes were never learned, so the same busy minutes were unusual every day: one alert stayed open for 5 days, and 1,507
+  unusual periods were recorded in 7 days on one cluster and its fleet.
+- Decision:
+  - **Two ranges, never one wide one.** The minutes under a routine alert get their own median and MAD, kept beside the ordinary
+    ones. The score is against the nearer range, so a value between the two is still unusual.
+  - **Routine** is the same rule and subject, each time for 2 hours or less, at that hour of the day on at least 5 of the 7 days
+    before. One long outage, or three bad days, isn't. When an hour is learned, an alert still open counts as an incident.
+  - **A range needs 10 minutes of data.** Without a second one, everything works as before.
+  - **Far above:** a score over 8 and at least 1.5 times the upper end of both ranges. After 10 such minutes in a row the alert opens
+    without the 25 minutes of ADR-268; at once if the metric was already outside its ordinary range for 25 minutes. A routine alert
+    doesn't hold it back, any other alert does, and so does the quiet after a rollout.
+  - **"Normal for us" widens the nearer range** only.
+  - **Both ranges are shown** on the page, in the alert, in the API (`busyLow`, `busyHigh`) and by the MCP tool (`usualBusy`).
+- Why the second path: with two ranges alone, a queue at 50,000 messages, usually 0 or about 3,000, alerted after 39 minutes instead of
+  12, because the 25 minutes began only when it left the busy range. Fewer than 10 minutes would more than double the alerts.
+  - Measured with the real jobs on stored data (minutes from a made-up outage to its alert; "–": none within 5 hours):
+
+  | Outage                                             | Before          | Now   |
+  | -------------------------------------------------- | --------------- | ----- |
+  | A database's operations jump to 400/s              | open for 5 days | 1     |
+  | The same, a week after a 10-hour or 3-day outage   | –               | 10    |
+  | A queue at 50,000 messages                         | 13              | 10    |
+  | The same, a week after a 10-hour or 3-day outage   | –               | 10    |
+  | Either, after 8 days of the same outage on and off | –               | –     |
+  | The database's operations drop to 0                | 88              | 88    |
+  | A workload's requests at ten times the usual       | 51              | 51    |
+  | A process group at 2 cores                         | 25              | 10    |
+  | A service's memory at 4 GB                         | 25              | 10    |
+  | Other services' CPU, a server's CPU at 98 %        | 16–17           | 16–17 |
+
+- Consequences: after 8 days in a row, an outage that comes and goes with its own alert is a routine and its level is learned, as it was
+  before (nothing alerted then either). A drop to zero isn't "far above": it waits its 25 minutes. Upgrading needs nothing: the columns
+  are added empty, and each hour of the week gets its second range when it is next learned, within 7 days.
