@@ -47,6 +47,14 @@
   ],
   "releases": [
     {
+      "version": "1.30.4",
+      "date": "2026-12-28",
+      "kind": "fix",
+      "categories": ["Servers", "Platform"],
+      "title": "One failed service no longer stops a server's learning",
+      "summary": "What changed (Pro) stopped learning a whole server while an alert on one of its services was open. An alert now covers only its own service, so the rest of the server keeps learning what is usual."
+    },
+    {
       "version": "1.30.3",
       "date": "2026-12-28",
       "kind": "fix",
