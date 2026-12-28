@@ -11,7 +11,7 @@ import {
   ANOMALY_RULE_KEY,
   bucketWords,
   metricWords,
-  rangeWords,
+  usualWords,
   subjectWords,
   valueWords,
 } from '../anomaly/alerts.js';
@@ -694,7 +694,7 @@ function egressText(a: AlertTextInput): AlertText | null {
 /**
  * An anomaly alert's words (ADR-200, ADR-095): the title "checkout (shop): p95 response time
  * unusual for a Tuesday at 14:00 UTC" and the line "usual for Tuesday 14:00 UTC: 120–180 ms;
- * now 2.4 s". Docker names the container (or its Compose service) here and the host in the
+ * now 2.4 s" ("120–180 ms or 1.1–1.3 s" with two ranges, ADR-347). Docker names the container (or its Compose service) here and the host in the
  * message's "where". The buckets are UTC hours, so the words say UTC (ADR-196).
  */
 function anomalyText(a: AlertTextInput): AlertText | null {
@@ -710,7 +710,7 @@ function anomalyText(a: AlertTextInput): AlertText | null {
   const { day, hour } = bucketWords(bucket);
   return {
     title: `${who}: ${metricWords(key, str(d.peer))} unusual for a ${day} at ${hour} UTC`,
-    why: `usual for ${day} ${hour} UTC: ${rangeWords(low, high, unit)}; now ${valueWords(value, unit)}`,
+    why: `usual for ${day} ${hour} UTC: ${usualWords({ low, high, busyLow: num(d.busyLow), busyHigh: num(d.busyHigh) }, unit)}; now ${valueWords(value, unit)}`,
   };
 }
 
@@ -725,9 +725,11 @@ export function changeLine(row: {
   peer?: string | null;
   usualLow: number;
   usualHigh: number;
+  busyLow?: number | null;
+  busyHigh?: number | null;
   value: number;
   since: string;
 }): string {
   const unit = row.unit || metricUnit(row.key) || 'count';
-  return `${subjectWords(row.subject)}: ${metricWords(row.key, row.peer)} ${valueWords(row.value, unit)}, usually ${rangeWords(row.usualLow, row.usualHigh, unit)}, since ${row.since.slice(11, 16)} UTC`;
+  return `${subjectWords(row.subject)}: ${metricWords(row.key, row.peer)} ${valueWords(row.value, unit)}, usually ${usualWords({ low: row.usualLow, high: row.usualHigh, busyLow: row.busyLow, busyHigh: row.busyHigh }, unit)}, since ${row.since.slice(11, 16)} UTC`;
 }

@@ -96,6 +96,8 @@ export const storyRow = (r: RowView): StoryRow => ({
   value: r.value,
   usualLow: r.usualLow,
   usualHigh: r.usualHigh,
+  busyLow: r.busyLow,
+  busyHigh: r.busyHigh,
   peakScore: r.peakScore,
 });
 

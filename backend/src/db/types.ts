@@ -152,6 +152,9 @@ export interface AlertWorkerHeartbeats {
 }
 
 export interface AnomalyBaselines {
+  busy_mads: Generated<number[]>;
+  busy_medians: Generated<number[]>;
+  busy_minutes: Generated<number[]>;
   cluster_id: string;
   first_seen: Timestamp;
   last_seen: Timestamp;
@@ -159,6 +162,7 @@ export interface AnomalyBaselines {
   medians: number[];
   metric: string;
   minutes: number[];
+  outside_since: Timestamp | null;
   org_id: Generated<string>;
   series_hash: Buffer;
   subject: Json;
@@ -168,6 +172,7 @@ export interface AnomalyFeedback {
   alert_id: string | null;
   answer: string;
   bucket: number;
+  busy: Generated<boolean>;
   cluster_id: string;
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -217,8 +222,12 @@ export interface AnomalyLive {
 
 export interface AnomalyPeriods {
   bucket: number;
+  busy_high: number | null;
+  busy_low: number | null;
+  busy_median: number | null;
   cluster_id: string;
   ended_at: Timestamp | null;
+  far: Generated<boolean>;
   id: Generated<string>;
   last_at: Timestamp;
   last_value: number;

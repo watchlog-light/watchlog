@@ -27,6 +27,9 @@ export interface LiveEntry {
   value: number | null;
   low: number;
   high: number;
+  /** Its second usual range (ADR-347); null when it has one. */
+  busyLow?: number | null;
+  busyHigh?: number | null;
   score: number | null;
   open: boolean;
 }
@@ -40,27 +43,29 @@ export type StoredEntry = [
   number,
   number | null,
   boolean,
+  // Only when it has a second range.
+  number?,
+  number?,
 ];
 
-export const toStored = (e: LiveEntry): StoredEntry => [
-  e.key,
-  e.subject,
-  e.value,
-  e.low,
-  e.high,
-  e.score === null ? null : Math.round(e.score * 100) / 100,
-  e.open,
-];
+export function toStored(e: LiveEntry): StoredEntry {
+  const score = e.score === null ? null : Math.round(e.score * 100) / 100;
+  const one: StoredEntry = [e.key, e.subject, e.value, e.low, e.high, score, e.open];
+  if (e.busyLow != null && e.busyHigh != null) one.push(e.busyLow, e.busyHigh);
+  return one;
+}
 
 export function fromStored(raw: unknown): LiveEntry | null {
   if (!Array.isArray(raw) || raw.length < 7 || typeof raw[0] !== 'string') return null;
-  const [key, subject, value, low, high, score, open] = raw as StoredEntry;
+  const [key, subject, value, low, high, score, open, busyLow, busyHigh] = raw as StoredEntry;
   return {
     key,
     subject: labelsOf(subject),
     value: typeof value === 'number' ? value : null,
     low: Number(low),
     high: Number(high),
+    busyLow: typeof busyLow === 'number' ? busyLow : null,
+    busyHigh: typeof busyHigh === 'number' ? busyHigh : null,
     score: typeof score === 'number' ? score : null,
     open: open === true,
   };
@@ -177,6 +182,8 @@ export interface LiveSeriesView {
   value: number | null;
   usualLow: number;
   usualHigh: number;
+  busyLow: number | null;
+  busyHigh: number | null;
   score: number | null;
   state: LiveState;
   shade: number;
@@ -210,6 +217,8 @@ export function liveView(
       value: e.value,
       usualLow: e.low,
       usualHigh: e.high,
+      busyLow: e.busyLow ?? null,
+      busyHigh: e.busyHigh ?? null,
       score: e.score,
       ...stateOf(e),
       own: isOwnSeries(e.subject, own),

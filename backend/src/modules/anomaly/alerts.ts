@@ -32,22 +32,20 @@ import type { EvalContext, RuleEvaluator } from '../alerts/engine.js';
 import { reminderDefaults, type Observation, type Severity } from '../alerts/state-machine.js';
 import {
   ANOMALY_RULE_KEY,
+  AlertMinutes,
   type ComposeOf,
-  excluded,
   firingAlerts,
+  ROUTINE_DAYS,
   seriesTokens,
 } from './exclusion.js';
 import { OWN_KEY_PREFIX, ownKeyParts, unitOf } from './keys.js';
 import { wordsOf } from '../own-metrics/naming.js';
 import { labelsOf } from './read.js';
+import { ANOMALY_HOLD_MS, DAY_MS, HOUR_MS } from './stats.js';
 
 export { ANOMALY_RULE_KEY };
 
-/**
- * An anomaly alert opens once its period has lasted this long (ADR-268): the period's own 10
- * minutes plus 15, the smallest hold that reached the floor in the audit's replay.
- */
-export const ANOMALY_HOLD_MS = 25 * 60_000;
+export { ANOMALY_HOLD_MS };
 let anomalyHoldMs = ANOMALY_HOLD_MS;
 /** The hold the rule applies; the test suites turn it off unless a test is about it. */
 export const anomalyHold = (): number => anomalyHoldMs;
@@ -177,6 +175,18 @@ export function rangeWords(low: number, high: number, unit: string): string {
   if (a[0] === b[0] && a[1] === b[1]) return glue(a);
   if (a[1] === b[1]) return glue([`${a[0]}–${b[0]}`, b[1]]);
   return `${glue(a)}–${glue(b)}`;
+}
+
+/** One usual range, or two (ADR-347): "120–180 ms", "0–40/s or 180–260/s", the lower first. */
+export function usualWords(
+  r: { low: number; high: number; busyLow?: number | null; busyHigh?: number | null },
+  unit: string,
+): string {
+  const one = rangeWords(r.low, r.high, unit);
+  if (r.busyLow == null || r.busyHigh == null) return one;
+  const two = rangeWords(r.busyLow, r.busyHigh, unit);
+  if (one === two) return one;
+  return r.busyLow < r.low ? `${two} or ${one}` : `${one} or ${two}`;
 }
 
 /** Containers of a Docker fleet: host, Compose project and service, by container name. */
@@ -379,6 +389,9 @@ const anomalyEvaluator: RuleEvaluator = {
         'median',
         'usual_low',
         'usual_high',
+        'busy_low',
+        'busy_high',
+        'far',
         'peak_score',
         'peak_value',
         'peak_at',
@@ -417,23 +430,38 @@ const anomalyEvaluator: RuleEvaluator = {
     // The other alerts firing now on the cluster (slice 7b): read only when a new alert
     // could open, as the baselines' exclusion reads them (from the condition's start).
     const composeOf = composeOfContainers(containers as Containers);
-    const firing = allowed.some((p) => !open.has(anomalyFingerprint(p.metric, labelsOf(p.subject))))
-      ? await firingAlerts(ctx.db, kind, ctx.cluster.id, ctx.now, ctx.now + 1, composeOf)
-      : [];
+    const fresh = allowed.filter(
+      (p) => !open.has(anomalyFingerprint(p.metric, labelsOf(p.subject))),
+    );
+    // With the week before when a value is far out: whether the other alert is routine.
+    const before = fresh.some((p) => p.far) ? ROUTINE_DAYS * DAY_MS + HOUR_MS : 0;
+    const firing = new AlertMinutes(
+      fresh.length
+        ? await firingAlerts(ctx.db, kind, ctx.cluster.id, ctx.now - before, ctx.now + 1, composeOf)
+        : [],
+      ctx.now,
+    );
     const out: Observation[] = [];
     for (const p of allowed) {
       const subject = labelsOf(p.subject);
       const fingerprint = anomalyFingerprint(p.metric, subject);
       const labels = anomalyLabels(kind, p.metric, subject, containers as Containers);
       if (!open.has(fingerprint)) {
-        // Unusual for 25 minutes before it alerts (ADR-268); an alert already open stays.
-        if (ctx.now - p.started_at.getTime() < anomalyHoldMs) continue;
+        // Unusual for 25 minutes before it alerts (ADR-268); an alert already open stays. A value
+        // far above both of its ranges doesn't wait (ADR-347).
+        if (!p.far && ctx.now - p.started_at.getTime() < anomalyHoldMs) continue;
         // Its value is back already: the period only waits for its 10 minutes to end (ADR-341).
         if (p.last_value >= p.usual_low && p.last_value <= p.usual_high) continue;
+        if (p.busy_low !== null && p.last_value >= p.busy_low && p.last_value <= p.busy_high!) {
+          continue;
+        }
         // Quiet after a rollout: a new alert waits; one already open stays (ADR-200).
         if (inQuiet(kind, labels, containers as Containers, markers)) continue;
         // Another alert already firing on the subject: it is the incident's alert (slice 7b).
-        if (excluded(ctx.now, seriesTokens(kind, subject, composeOf), firing)) continue;
+        // One that comes back at this hour nearly every day explains no value far above it.
+        const on = firing.on(seriesTokens(kind, subject, composeOf), ctx.now, ctx.now + 1);
+        const under = firing.under(ctx.now, on);
+        if (under === 'incident' || (under === 'routine' && !p.far)) continue;
       }
       const svc = labels.service ? services.get(labels.service) : undefined;
       if (svc) labels.service_name = svc.name;
@@ -461,6 +489,7 @@ const anomalyEvaluator: RuleEvaluator = {
           median: p.median,
           usualLow: p.usual_low,
           usualHigh: p.usual_high,
+          ...(p.busy_low !== null ? { busyLow: p.busy_low, busyHigh: p.busy_high } : {}),
           value: p.last_value,
           peakValue: p.peak_value,
           peakScore: Math.round(p.peak_score * 10) / 10,

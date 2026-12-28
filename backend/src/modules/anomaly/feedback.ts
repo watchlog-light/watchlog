@@ -38,7 +38,15 @@ import { composeMap } from './exclusion.js';
 import { labelsOf, objectOf } from './read.js';
 import { ObjectSchema } from './routes.js';
 import { loadAnomalySettings } from './settings.js';
-import { bucketOf, DEFAULT_RULE, HOUR_MS, usualRange, widenedSpread, type Rule } from './stats.js';
+import {
+  bucketOf,
+  DEFAULT_RULE,
+  HOUR_MS,
+  rangesOf,
+  usualRange,
+  widenedSpread,
+  type Rule,
+} from './stats.js';
 import type { Unit } from '../query/catalog.js';
 
 /** The hero's chart: this many hours up to the alert's end (or now). */
@@ -47,6 +55,15 @@ export const HERO_HOURS = 6;
 export const HERO_STEP_S = 120;
 
 const DateTime = Type.String({ format: 'date-time' });
+const OrNull = Type.Union([Type.Number(), Type.Null()]);
+
+/** An hour's usual range, and its second one when it has it (ADR-347). */
+interface Band {
+  low: number;
+  high: number;
+  busyLow: number | null;
+  busyHigh: number | null;
+}
 
 const FeedbackSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
@@ -56,6 +73,8 @@ const FeedbackSchema = Type.Object({
   /** `normal`: the usual range at this hour now, widened. */
   widenedLow: Type.Optional(Type.Number()),
   widenedHigh: Type.Optional(Type.Number()),
+  /** Its second range is the one that was widened (ADR-347). */
+  widenedBusy: Type.Optional(Type.Boolean()),
 });
 
 export const AnomalyAlertSchema = Type.Object({
@@ -80,6 +99,13 @@ export const AnomalyAlertSchema = Type.Object({
   bucket: Type.Integer({ minimum: 0, maximum: 167, description: 'Hour of the week, UTC' }),
   usualLow: Type.Number({ description: "The usual range at the period's hour, when it began" }),
   usualHigh: Type.Number(),
+  busyLow: Type.Optional(
+    Type.Union([Type.Number(), Type.Null()], {
+      description:
+        'Its second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range',
+    }),
+  ),
+  busyHigh: Type.Optional(OrNull),
   value: Type.Number({ description: 'The latest value while it lasts, the furthest once ended' }),
   peakValue: Type.Number(),
   peakScore: Type.Number(),
@@ -93,12 +119,42 @@ export const AnomalyAlertSchema = Type.Object({
     points: Type.Array(Type.Array(Type.Union([Type.Number(), Type.Null()])), {
       description: '[unix seconds, value]',
     }),
-    band: Type.Array(Type.Object({ from: DateTime, low: Type.Number(), high: Type.Number() }), {
-      description: "Each hour's usual range (with any widening), from the last 14 days",
-    }),
+    band: Type.Array(
+      Type.Object({
+        from: DateTime,
+        low: Type.Number(),
+        high: Type.Number(),
+        busyLow: Type.Optional(OrNull),
+        busyHigh: Type.Optional(OrNull),
+      }),
+      { description: "Each hour's usual ranges (with any widening), from the last 14 days" },
+    ),
   }),
   feedback: Type.Union([FeedbackSchema, Type.Null()]),
 });
+
+/** Which of a period's ranges a value is nearest to, in that range's own spreads. */
+function nearestOf(
+  p: {
+    median: number;
+    usual_high: number;
+    busy_median: number | null;
+    busy_high: number | null;
+  },
+  value: number,
+): { value: number; median: number; busy: boolean; score: number } {
+  // A range is its median ± 2 spreads, and only the low end is clipped (usualRange).
+  const at = (median: number, high: number, busy: boolean) => ({
+    value,
+    median,
+    busy,
+    score: Math.abs(value - median) / Math.max((high - median) / 2, Number.MIN_VALUE),
+  });
+  const usual = at(p.median, p.usual_high, false);
+  if (p.busy_median === null || p.busy_high === null) return usual;
+  const busy = at(p.busy_median, p.busy_high, true);
+  return busy.score < usual.score ? busy : usual;
+}
 
 function rule(): Rule {
   try {
@@ -180,35 +236,61 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
   async function bands(clusterId: string, hash: Buffer) {
     const base = await db
       .selectFrom('anomaly_baselines')
-      .select(['medians', 'mads', 'minutes'])
+      .select(['medians', 'mads', 'minutes', 'busy_medians', 'busy_mads', 'busy_minutes'])
       .where('cluster_id', '=', clusterId)
       .where('series_hash', '=', hash)
       .executeTakeFirst();
     const widened = await db
       .selectFrom('anomaly_feedback')
-      .select(['bucket', (eb) => eb.fn.max('min_spread').as('spread')])
+      .select(['bucket', 'busy', (eb) => eb.fn.max('min_spread').as('spread')])
       .where('cluster_id', '=', clusterId)
       .where('series_hash', '=', hash)
       .where('answer', '=', 'normal')
       .where('undone_at', 'is', null)
-      .groupBy('bucket')
+      .groupBy(['bucket', 'busy'])
       .execute();
-    const spreads = new Map(widened.map((w) => [w.bucket, Number(w.spread) || 0]));
-    return (bucket: number, unit: Unit) => {
-      const med = base?.medians[bucket];
-      const mad = base?.mads[bucket];
-      if (!base || med === undefined || mad === undefined || !(base.minutes[bucket]! > 0)) {
-        return null;
-      }
-      return usualRange(med, mad, unit, rule(), spreads.get(bucket) ?? 0);
+    const spreads = new Map(widened.map((w) => [`${w.bucket}:${w.busy}`, Number(w.spread) || 0]));
+    /** The hour's one or two ranges, the ordinary one first (ADR-347); null without any. */
+    return (bucket: number, unit: Unit): Band | null => {
+      if (!base) return null;
+      const of = (busy: boolean, med?: number, mad?: number, minutes?: number) =>
+        minutes
+          ? { median: med!, mad: mad!, minutes, minSpread: spreads.get(`${bucket}:${busy}`) ?? 0 }
+          : null;
+      const usual = of(false, base.medians[bucket], base.mads[bucket], base.minutes[bucket]);
+      const busy = of(
+        true,
+        base.busy_medians[bucket],
+        base.busy_mads[bucket],
+        base.busy_minutes[bucket],
+      );
+      const two = rangesOf({
+        usual: usual ?? { median: 0, mad: 0, minutes: 0, minSpread: 0 },
+        busy,
+      });
+      const shown = two.length ? two : [usual ?? busy].filter((r) => r !== null);
+      const [first, second] = shown.map((r) =>
+        usualRange(r.median, r.mad, unit, rule(), r.minSpread),
+      );
+      return first
+        ? { ...first, busyLow: second?.low ?? null, busyHigh: second?.high ?? null }
+        : null;
     };
   }
+
+  /** The range an answer widened, as it is now. */
+  const widenedView = (r: Band | null, busy: boolean) =>
+    !r
+      ? {}
+      : busy && r.busyLow !== null && r.busyHigh !== null
+        ? { widenedLow: r.busyLow, widenedHigh: r.busyHigh, widenedBusy: true }
+        : { widenedLow: r.low, widenedHigh: r.high };
 
   async function feedbackView(
     orgId: string,
     alertId: string,
     unit: Unit,
-    bucketRange: ReturnType<Awaited<ReturnType<typeof bands>>> | null,
+    bucketRange: Band | null,
   ) {
     const f = await current(orgId, alertId);
     if (!f) return null;
@@ -217,9 +299,7 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
       answer: f.answer as 'useful' | 'normal',
       at: f.created_at.toISOString(),
       by: f.created_by_name,
-      ...(f.answer === 'normal' && bucketRange
-        ? { widenedLow: bucketRange.low, widenedHigh: bucketRange.high }
-        : {}),
+      ...(f.answer === 'normal' ? widenedView(bucketRange, f.busy) : {}),
     };
   }
 
@@ -254,10 +334,10 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
       const toMs = Math.floor(endMs / 60_000) * 60_000;
       const fromMs = toMs - HERO_HOURS * HOUR_MS;
       const bandOf = await bands(cluster.id, period.series_hash);
-      const band: { from: string; low: number; high: number }[] = [];
+      const band: ({ from: string } & Band)[] = [];
       for (let h = Math.floor(fromMs / HOUR_MS) * HOUR_MS; h < toMs; h += HOUR_MS) {
         const r = bandOf(bucketOf(h), unit);
-        if (r) band.push({ from: new Date(h).toISOString(), low: r.low, high: r.high });
+        if (r) band.push({ from: new Date(h).toISOString(), ...r });
       }
       let points: [number, number | null][] = [];
       const q = [
@@ -299,6 +379,8 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
         bucket: period.bucket,
         usualLow: period.usual_low,
         usualHigh: period.usual_high,
+        busyLow: period.busy_low,
+        busyHigh: period.busy_high,
         value: period.ended_at ? period.peak_value : period.last_value,
         peakValue: period.peak_value,
         peakScore: period.peak_score,
@@ -349,11 +431,14 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
       const answer = request.body.answer;
       const nowMs = now();
       const r = rule();
-      // The value it reached: the furthest of the peak and the latest, from the period's median.
-      const reached =
-        Math.abs(period.last_value - period.median) > Math.abs(period.peak_value - period.median)
-          ? period.last_value
-          : period.peak_value;
+      // The value it reached: the furthest of the peak and the latest, each from the range it is
+      // nearest to; that range is the one to widen (ADR-347).
+      const reach = [period.peak_value, period.last_value].map((v) => nearestOf(period, v));
+      const {
+        value: reached,
+        median,
+        busy,
+      } = reach[1]!.score > reach[0]!.score ? reach[1]! : reach[0]!;
       const actor = actorOf(request);
       const row = await db.transaction().execute(async (trx) => {
         const inserted = await trx
@@ -370,8 +455,9 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
             ...(answer === 'normal'
               ? {
                   value: reached,
-                  median: period.median,
-                  min_spread: widenedSpread(reached, period.median, r),
+                  median,
+                  busy,
+                  min_spread: widenedSpread(reached, median, r),
                 }
               : {}),
             created_by: actor.id,
@@ -413,7 +499,7 @@ export const anomalyFeedbackRoutes: FastifyPluginAsyncTypebox<{
           answer,
           at: row.created_at.toISOString(),
           by: row.created_by_name,
-          ...(widened ? { widenedLow: widened.low, widenedHigh: widened.high } : {}),
+          ...widenedView(widened, busy),
         },
       });
     },

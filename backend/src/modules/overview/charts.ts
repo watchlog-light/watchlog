@@ -32,6 +32,7 @@ import {
 } from '../alerts/rule-charts.js';
 import { defaultRuleOf } from '../alerts/rules.js';
 import { serviceChartScope } from '../alerts/threshold.js';
+import { rangeNear } from '../causes/story.js';
 import { RECENT_RUNS } from '../certs-jobs/service.js';
 import { alertDefaultByKey } from '../integrations/alert-defaults.js';
 import { exprFor } from '../own-metrics/expr.js';
@@ -505,9 +506,17 @@ async function anomalyLine(db: Database, c: Ctx, s: Subject, w: { from: number; 
     (x) => JSON.stringify(sorted(subjectOf(x.labels))) === same,
   );
   if (!series) return null;
-  const [low, high, value] = [s.details.usualLow, s.details.usualHigh, s.details.value].map((v) =>
-    typeof v === 'number' ? v : null,
-  );
+  const num = (v: unknown) => (typeof v === 'number' ? v : null);
+  const value = num(s.details.value);
+  const usual = {
+    usualLow: num(s.details.usualLow) ?? 0,
+    usualHigh: num(s.details.usualHigh) ?? 0,
+    busyLow: num(s.details.busyLow),
+    busyHigh: num(s.details.busyHigh),
+  };
+  const near = value === null ? usual : rangeNear(usual, value);
+  const low = num(s.details.usualLow) === null ? null : near.usualLow;
+  const high = num(s.details.usualHigh) === null ? null : near.usualHigh;
   const below = value != null && low != null && value < low;
   const edge = below ? low : high;
   return lineFrom(w, series.points, {

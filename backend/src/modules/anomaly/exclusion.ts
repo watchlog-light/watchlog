@@ -168,6 +168,8 @@ export interface Firing {
   from: number;
   to: number;
   tokens: Set<string>;
+  /** The rule it is of. */
+  rule: string;
 }
 
 /**
@@ -187,7 +189,7 @@ export async function firingAlerts(
   const rows = await db
     .selectFrom('alert_states as s')
     .innerJoin('alert_rules as r', 'r.id', 's.rule_id')
-    .select(['s.labels', 's.started_at', 's.fired_at', 's.resolved_at'])
+    .select(['s.rule_id', 's.labels', 's.started_at', 's.fired_at', 's.resolved_at'])
     .where('s.cluster_id', '=', clusterId)
     .where('s.fired_at', 'is not', null)
     .where(sql<boolean>`coalesce(s.started_at, s.fired_at) < ${new Date(to)}`)
@@ -202,16 +204,82 @@ export async function firingAlerts(
     from: Math.min(r.started_at?.getTime() ?? Infinity, r.fired_at!.getTime()),
     to: r.resolved_at?.getTime() ?? Number.POSITIVE_INFINITY,
     tokens: alertTokens(kind, (r.labels ?? {}) as Record<string, string>, composeOf),
+    rule: r.rule_id,
   }));
 }
 
-/** Whether minute `t` of a series with these subjects falls in a firing alert on one. */
-export function excluded(t: number, tokens: Set<string>, firing: Firing[]): boolean {
-  for (const f of firing) {
-    if (t < f.from || t >= f.to) continue;
-    for (const tok of f.tokens) if (tokens.has(tok)) return true;
+// ---- Routine alerts (ADR-347)
+
+const HOUR_MS = 3_600_000;
+/** An alert open longer than this is an incident, whatever its history. */
+export const ROUTINE_MAX_MS = 2 * HOUR_MS;
+/** The days before that are looked at, and how many must have had it at that hour of the day. */
+export const ROUTINE_DAYS = 7;
+export const ROUTINE_MIN_DAYS = 5;
+
+/** What a minute of a series is under: no alert, only routine ones, or an incident. */
+export type Under = 'none' | 'routine' | 'incident';
+
+/**
+ * Which alerts are routine: the same rule on the same subject was on, for at most 2 hours each
+ * time, at that hour of the day on 5 of the 7 days before. `firing` has to reach 7 days further
+ * back than the minutes asked about.
+ */
+export class AlertMinutes {
+  private readonly byToken = new Map<string, Firing[]>();
+  /** Rule and subject → the hours (since the epoch) in which it was on, briefly. */
+  private readonly hours = new Map<string, Set<number>>();
+
+  constructor(
+    firing: readonly Firing[],
+    /** An alert still open counts as long as it has lasted by then; without it, as endless. */
+    private readonly nowMs = Number.POSITIVE_INFINITY,
+  ) {
+    for (const f of firing) {
+      const brief = this.brief(f);
+      for (const tok of f.tokens) {
+        const list = this.byToken.get(tok);
+        if (list) list.push(f);
+        else this.byToken.set(tok, [f]);
+        if (!brief) continue;
+        const key = `${f.rule}|${tok}`;
+        let set = this.hours.get(key);
+        if (!set) this.hours.set(key, (set = new Set()));
+        const last = Math.floor((Math.min(f.to, this.nowMs) - 1) / HOUR_MS);
+        for (let h = Math.floor(f.from / HOUR_MS); h <= last; h++) set.add(h);
+      }
+    }
   }
-  return false;
+
+  private brief(f: Firing): boolean {
+    return Math.min(f.to, this.nowMs) - f.from <= ROUTINE_MAX_MS;
+  }
+
+  /** The alerts that touch [from, to) on one of the subjects: what `under` reads. */
+  on(tokens: Set<string>, from: number, to: number): { f: Firing; key: string }[] {
+    const out: { f: Firing; key: string }[] = [];
+    for (const tok of tokens) {
+      for (const f of this.byToken.get(tok) ?? []) {
+        if (f.from < to && f.to > from) out.push({ f, key: `${f.rule}|${tok}` });
+      }
+    }
+    return out;
+  }
+
+  under(t: number, on: readonly { f: Firing; key: string }[]): Under {
+    let under: Under = 'none';
+    for (const { f, key } of on) {
+      if (t < f.from || t >= f.to) continue;
+      if (!this.brief(f)) return 'incident';
+      const hours = this.hours.get(key)!;
+      const hour = Math.floor(t / HOUR_MS);
+      let days = 0;
+      for (let d = 1; d <= ROUTINE_DAYS; d++) if (hours.has(hour - 24 * d)) days++;
+      if (days < ROUTINE_MIN_DAYS) return 'incident';
+      under = 'routine';
+    }
+    return under;
+  }
 }
 
 /** Docker: each container's Compose project and service, from the container list. */

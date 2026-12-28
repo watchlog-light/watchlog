@@ -22,7 +22,14 @@ import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
 import type { ClusterScope, QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
 import { clusterForOrg, listClusters } from '../clusters/service.js';
-import { composeMap, excluded, firingAlerts, seriesTokens, type ComposeOf } from './exclusion.js';
+import {
+  AlertMinutes,
+  composeMap,
+  firingAlerts,
+  ROUTINE_DAYS,
+  seriesTokens,
+  type ComposeOf,
+} from './exclusion.js';
 import { seriesReady } from './coverage.js';
 import { coverageOf, recordLearning } from './learning.js';
 import { writeLive, type LiveEntry } from './live.js';
@@ -43,12 +50,19 @@ import {
   MIN_BUCKET_MINUTES,
   WEEK_MS,
   WINDOW_DAYS,
+  ANOMALY_HOLD_MS,
   bucketOf,
+  farAbove,
   medianAndMad,
+  nearest,
+  rangesOf,
   scoreOf,
   usualRange,
   verdict,
+  type HourStats,
   type Minute,
+  type RangeStats,
+  type Verdict,
   type Rule,
 } from './stats.js';
 
@@ -235,8 +249,9 @@ async function readAll(
 
 interface Baseline {
   firstSeen: number;
-  /** By bucket: median, MAD, minutes and the spread "normal for us" keeps (0: none). */
-  buckets: Map<number, { median: number; mad: number; minutes: number; minSpread: number }>;
+  /** When its value left the ordinary range, by the 10-minute rule (ADR-347); null inside it. */
+  outsideSince: number | null;
+  buckets: Map<number, HourStats>;
 }
 
 async function loadBaselines(db: Database, clusterId: string, buckets: number[]) {
@@ -247,10 +262,17 @@ async function loadBaselines(db: Database, clusterId: string, buckets: number[])
     med: (number | null)[];
     mad: (number | null)[];
     n: (number | null)[];
-  }>`SELECT series_hash, first_seen,
+    bmed: (number | null)[];
+    bmad: (number | null)[];
+    bn: (number | null)[];
+    outside_since: Date | null;
+  }>`SELECT series_hash, first_seen, outside_since,
             ARRAY[${sql.join(idx.map((i) => sql`medians[${i}]`))}] AS med,
             ARRAY[${sql.join(idx.map((i) => sql`mads[${i}]`))}] AS mad,
-            ARRAY[${sql.join(idx.map((i) => sql`minutes[${i}]`))}] AS n
+            ARRAY[${sql.join(idx.map((i) => sql`minutes[${i}]`))}] AS n,
+            ARRAY[${sql.join(idx.map((i) => sql`busy_medians[${i}]`))}] AS bmed,
+            ARRAY[${sql.join(idx.map((i) => sql`busy_mads[${i}]`))}] AS bmad,
+            ARRAY[${sql.join(idx.map((i) => sql`busy_minutes[${i}]`))}] AS bn
        FROM anomaly_baselines WHERE cluster_id = ${clusterId}`.execute(db);
   const widened = await loadWidenings(db, clusterId, buckets);
   const out = new Map<string, Baseline>();
@@ -259,32 +281,48 @@ async function loadBaselines(db: Database, clusterId: string, buckets: number[])
     const map: Baseline['buckets'] = new Map();
     buckets.forEach((b, i) =>
       map.set(b, {
-        median: r.med[i] ?? 0,
-        mad: r.mad[i] ?? 0,
-        minutes: r.n[i] ?? 0,
-        minSpread: widened.get(`${key}:${b}`) ?? 0,
+        usual: {
+          median: r.med[i] ?? 0,
+          mad: r.mad[i] ?? 0,
+          minutes: r.n[i] ?? 0,
+          minSpread: widened.get(`${key}:${b}:false`) ?? 0,
+        },
+        busy: r.bn[i]
+          ? {
+              median: r.bmed[i] ?? 0,
+              mad: r.bmad[i] ?? 0,
+              minutes: r.bn[i]!,
+              minSpread: widened.get(`${key}:${b}:true`) ?? 0,
+            }
+          : null,
       }),
     );
-    out.set(key, { firstSeen: r.first_seen.getTime(), buckets: map });
+    out.set(key, {
+      firstSeen: r.first_seen.getTime(),
+      outsideSince: r.outside_since?.getTime() ?? null,
+      buckets: map,
+    });
   }
   return out;
 }
 
 /**
  * "Normal for us" answers not undone (ADR-200), for these buckets: the largest spread kept per
- * series and bucket, keyed `<series hash>:<bucket>`.
+ * series, bucket and range, keyed `<series hash>:<bucket>:<busy>`.
  */
 async function loadWidenings(db: Database, clusterId: string, buckets: number[]) {
   const rows = await db
     .selectFrom('anomaly_feedback')
-    .select(['series_hash', 'bucket', (eb) => eb.fn.max('min_spread').as('spread')])
+    .select(['series_hash', 'bucket', 'busy', (eb) => eb.fn.max('min_spread').as('spread')])
     .where('cluster_id', '=', clusterId)
     .where('answer', '=', 'normal')
     .where('undone_at', 'is', null)
     .where('bucket', 'in', buckets)
-    .groupBy(['series_hash', 'bucket'])
+    .groupBy(['series_hash', 'bucket', 'busy'])
     .execute();
-  return new Map(rows.map((r) => [`${hex(r.series_hash)}:${r.bucket}`, Number(r.spread) || 0]));
+  return new Map(
+    rows.map((r) => [`${hex(r.series_hash)}:${r.bucket}:${r.busy}`, Number(r.spread) || 0]),
+  );
 }
 
 interface OpenPeriod {
@@ -335,6 +373,7 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
   // The live map (0.14.0, ADR-231): every scored series as it stands at this minute.
   const live: LiveEntry[] = [];
   let learningCount = 0;
+  const left: { hash: Buffer; since: number | null }[] = [];
   const queries = await clusterQueries(deps.db, t);
   for (const { q, series } of await readAll(deps.victoria, t.scope, queries, [{ start, end }])) {
     for (const s of series) {
@@ -351,29 +390,50 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
       report.series++;
       const values = new Map<number, number>();
       for (const [ts, v] of s.points) if (v !== null) values.set(ts * 1000, v);
+      const ordinary: Minute[] = [];
+      const far: boolean[] = [];
       const window: Minute[] = minutes.map((m) => {
         const value = values.get(m) ?? null;
         const b = base.buckets.get(bucketOf(m));
-        const usable = b && b.minutes >= MIN_BUCKET_MINUTES;
-        return {
+        const ranges = rangesOf(b);
+        const u = b && b.usual.minutes >= MIN_BUCKET_MINUTES ? b.usual : null;
+        ordinary.push({
           t: m,
           value,
           score:
-            value === null || !usable
+            value === null || !u
               ? null
-              : scoreOf(value, b.median, b.mad, q.unit, rule, b.minSpread),
+              : scoreOf(value, u.median, u.mad, q.unit, rule, u.minSpread),
+        });
+        far.push(value !== null && farAbove(value, ranges, q.unit, rule));
+        return {
+          t: m,
+          value,
+          score: value === null ? null : (nearest(value, ranges, q.unit, rule)?.score ?? null),
         };
       });
       const was = open.get(key);
-      const v = verdict(window, !!was, rule);
+      // The ordinary range alone, as the rule was before it had two: since when is it outside?
+      let outside = base.outsideSince;
+      const o = verdict(ordinary, outside !== null, rule);
+      if (o.kind === 'open') outside = o.startedAt;
+      else if (o.kind === 'end') outside = null;
+      if (outside !== base.outsideSince) left.push({ hash, since: outside });
+      // Far above both ranges for 10 minutes; or now, when the ordinary range alone would have
+      // alerted by now. Either way its alert doesn't wait.
+      const waited = far.at(-1)! && outside !== null && end + MIN_MS - outside >= ANOMALY_HOLD_MS;
+      const isFar = waited || far.slice(-rule.minutes).every(Boolean);
+      const ruled = verdict(window, !!was, rule);
+      const v: Verdict =
+        ruled.kind === 'none' && !was && waited
+          ? { kind: 'open', startedAt: runStart(window, rule) }
+          : ruled;
       const scored = window.filter((m) => m.score !== null);
       const newest = scored.at(-1);
       {
-        const nb = base.buckets.get(bucketOf(end));
-        const band =
-          nb && nb.minutes >= MIN_BUCKET_MINUTES
-            ? usualRange(nb.median, nb.mad, q.unit, rule, nb.minSpread)
-            : null;
+        const [band, busy] = rangesOf(base.buckets.get(bucketOf(end))).map((r) =>
+          bandOf(r, q.unit, rule),
+        );
         if (band) {
           live.push({
             key: q.key,
@@ -381,6 +441,8 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
             value: newest?.value ?? null,
             low: band.low,
             high: band.high,
+            busyLow: busy?.low ?? null,
+            busyHigh: busy?.high ?? null,
             score: newest?.score ?? null,
             open: v.kind === 'open' || (!!was && v.kind !== 'end'),
           });
@@ -390,8 +452,9 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
         const run = window.filter((m) => m.t >= v.startedAt);
         const peak = run.reduce((a, m) => (m.score! > a.score! ? m : a));
         const bucket = bucketOf(v.startedAt);
-        const b = base.buckets.get(bucket)!;
-        const range = usualRange(b.median, b.mad, q.unit, rule, b.minSpread);
+        const [b, second] = rangesOf(base.buckets.get(bucket));
+        const range = bandOf(b!, q.unit, rule);
+        const busy = second ? bandOf(second, q.unit, rule) : null;
         const res = await deps.db
           .insertInto('anomaly_periods')
           .values({
@@ -402,9 +465,13 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
             subject: JSON.stringify(subject),
             started_at: new Date(v.startedAt),
             bucket,
-            median: b.median,
+            median: b!.median,
             usual_low: range.low,
             usual_high: range.high,
+            busy_median: second?.median ?? null,
+            busy_low: busy?.low ?? null,
+            busy_high: busy?.high ?? null,
+            far: isFar,
             peak_score: peak.score!,
             peak_value: peak.value!,
             peak_at: new Date(peak.t),
@@ -425,6 +492,7 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
           .set({
             last_value: newest.value!,
             last_at: new Date(newest.t),
+            far: isFar,
             ...(peak.score! > was.peakScore
               ? { peak_score: peak.score!, peak_value: peak.value!, peak_at: new Date(peak.t) }
               : {}),
@@ -439,6 +507,14 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
         report.ended++;
       }
     }
+  }
+  if (left.length) {
+    await sql`
+      UPDATE anomaly_baselines b SET outside_since = u.at
+        FROM unnest(${left.map((l) => l.hash)}::bytea[],
+                    ${left.map((l) => (l.since === null ? null : new Date(l.since).toISOString()))}::timestamptz[])
+             AS u(h, at)
+       WHERE b.cluster_id = ${t.clusterId}::uuid AND b.series_hash = u.h`.execute(deps.db);
   }
   try {
     // When it checked (the header's "checked 12 s ago"), not the settled minute it scored.
@@ -457,6 +533,16 @@ async function scoreCluster(deps: AnomalyDeps, t: Target, nowMs: number, report:
     report.ended++;
   }
 }
+
+/** Where the run of unusual minutes that ends at the newest began. */
+function runStart(window: Minute[], rule: Rule): number {
+  let i = window.length - 1;
+  while (i > 0 && (window[i - 1]!.score ?? 0) > rule.score) i--;
+  return window[i]!.t;
+}
+
+const bandOf = (r: RangeStats, unit: KeyQuery['unit'], rule: Rule) =>
+  usualRange(r.median, r.mad, unit, rule, r.minSpread);
 
 function endPeriod(db: Database, id: string, at: number) {
   return db
@@ -487,7 +573,8 @@ export async function runAnomalyHour(deps: AnomalyDeps, nowMs: number): Promise<
 /**
  * One bucket of one cluster: the minutes of the hour starting at `hour` and of the same
  * hour 7 days before, clipped at the org's learning start, without the minutes under a
- * firing alert on the series' subject (ADR-196). Returns the series written. With `clock` it
+ * firing alert on the series' subject (ADR-196). The minutes under an alert that is routine at
+ * that hour (exclusion.ts) make the second range (ADR-347). Returns the series written. With `clock` it
  * also records the look at that hour in the cluster's learning row (ADR-216, ADR-217), also
  * when nothing was read; `full` (the hourly run, not the demo's look-back) adds the series
  * it read and how many are still learning.
@@ -510,13 +597,17 @@ export async function recomputeBucket(
   if (!ranges.length) return 0; // the hour is before the org's learning start
   const composeOf: ComposeOf =
     t.kind === 'server' ? await composeMap(deps.db, t.clusterId) : new Map();
-  const firing = await firingAlerts(
-    deps.db,
-    t.kind,
-    t.clusterId,
-    ranges.at(-1)!.start,
-    hour + HOUR_MS,
-    composeOf,
+  // An alert still open counts as an incident here: how it ends isn't known yet, and the same
+  // hour is read once more next week.
+  const alerts = new AlertMinutes(
+    await firingAlerts(
+      deps.db,
+      t.kind,
+      t.clusterId,
+      ranges.at(-1)!.start - ROUTINE_DAYS * DAY_MS - HOUR_MS,
+      hour + HOUR_MS,
+      composeOf,
+    ),
   );
   const series = new Map<
     string,
@@ -524,10 +615,11 @@ export async function recomputeBucket(
       hash: Buffer;
       key: string;
       subject: Record<string, string>;
-      tokens: Set<string>;
+      on: ReturnType<AlertMinutes['on']>;
       first: number;
       last: number;
       values: number[];
+      busy: number[];
     }
   >();
   const queries = await clusterQueries(deps.db, t);
@@ -545,16 +637,23 @@ export async function recomputeBucket(
             hash,
             key: q.key,
             subject,
-            tokens: seriesTokens(t.kind, subject, composeOf),
+            on: alerts.on(
+              seriesTokens(t.kind, subject, composeOf),
+              ranges.at(-1)!.start,
+              hour + HOUR_MS,
+            ),
             first: ms,
             last: ms,
             values: [],
+            busy: [],
           };
           series.set(k, acc);
         }
         acc.first = Math.min(acc.first, ms);
         acc.last = Math.max(acc.last, ms);
-        if (!excluded(ms, acc.tokens, firing)) acc.values.push(v);
+        const under = alerts.under(ms, acc.on);
+        if (under === 'none') acc.values.push(v);
+        else if (under === 'routine') acc.busy.push(v);
       }
     }
   }
@@ -562,9 +661,8 @@ export async function recomputeBucket(
   const firstSeen: number[] = [];
   for (let i = 0; i < rows.length; i += CHUNK) {
     const part = rows.slice(i, i + CHUNK);
-    const stats = part.map((r) =>
-      r.values.length ? medianAndMad(r.values) : { median: 0, mad: 0 },
-    );
+    const statsOf = (v: number[]) => (v.length ? medianAndMad(v) : { median: 0, mad: 0 });
+    const stats = part.map((r) => statsOf(r.values));
     // The series' row, then the bucket's element of each array (ADR-198: one element an hour).
     const written = await sql<{ first_seen: Date }>`
       INSERT INTO anomaly_baselines
@@ -594,6 +692,7 @@ export async function recomputeBucket(
              AS u(h, med, mad, n)
        WHERE b.cluster_id = ${t.clusterId}::uuid AND b.series_hash = u.h`.execute(deps.db);
   }
+  await writeBusy(deps.db, t.clusterId, bucket, rows);
   // The worker looked at this hour, whatever it found: an hour with no data is a gap the
   // learning row must know about.
   if (clock) {
@@ -602,7 +701,7 @@ export async function recomputeBucket(
       t,
       hour,
       {
-        withData: rows.filter((r) => r.values.length > 0).length,
+        withData: rows.filter((r) => r.values.length + r.busy.length > 0).length,
         firstSeen,
         series: rows.map((r) => ({ key: r.key, subject: r.subject })),
       },
@@ -610,6 +709,49 @@ export async function recomputeBucket(
     );
   }
   return rows.length;
+}
+
+/**
+ * The bucket's second range (ADR-347). Few series have one, so its arrays stay empty until the
+ * first, and an hour that no longer has any is emptied.
+ */
+async function writeBusy(
+  db: Database,
+  clusterId: string,
+  bucket: number,
+  rows: { hash: Buffer; busy: number[] }[],
+): Promise<void> {
+  const el = sql.lit(bucket + 1);
+  const some = rows.filter((r) => r.busy.length);
+  if (some.length) {
+    const stats = some.map((r) => medianAndMad(r.busy));
+    const whole = (col: string, type: string) =>
+      sql`CASE WHEN cardinality(${sql.ref(col)}) = ${sql.lit(BUCKETS)} THEN ${sql.ref(col)}
+               ELSE array_fill(0::${sql.raw(type)}, ARRAY[${sql.lit(BUCKETS)}]) END`;
+    const hashes = some.map((r) => r.hash);
+    await sql`
+      UPDATE anomaly_baselines
+         SET busy_medians = ${whole('busy_medians', 'real')},
+             busy_mads = ${whole('busy_mads', 'real')},
+             busy_minutes = ${whole('busy_minutes', 'smallint')}
+       WHERE cluster_id = ${clusterId}::uuid AND series_hash = ANY(${hashes}::bytea[])
+         AND cardinality(busy_minutes) = 0`.execute(db);
+    await sql`
+      UPDATE anomaly_baselines b
+         SET busy_medians[${el}] = u.med, busy_mads[${el}] = u.mad, busy_minutes[${el}] = u.n
+        FROM unnest(${hashes}::bytea[], ${stats.map((s) => s.median)}::real[],
+                    ${stats.map((s) => s.mad)}::real[],
+                    ${some.map((r) => Math.min(r.busy.length, 32767))}::smallint[])
+             AS u(h, med, mad, n)
+       WHERE b.cluster_id = ${clusterId}::uuid AND b.series_hash = u.h`.execute(db);
+  }
+  const none = rows.filter((r) => !r.busy.length).map((r) => r.hash);
+  if (none.length) {
+    await sql`
+      UPDATE anomaly_baselines SET busy_minutes[${el}] = 0
+       WHERE cluster_id = ${clusterId}::uuid AND series_hash = ANY(${none}::bytea[])
+         AND busy_minutes[${el}] > 0`.execute(db);
+  }
 }
 
 // ------------------------------------------------------------------------------ the look-back

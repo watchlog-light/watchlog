@@ -38,6 +38,9 @@ export interface StoryRow {
   value: number;
   usualLow: number;
   usualHigh: number;
+  /** Its second usual range (ADR-347), when it has one. */
+  busyLow?: number | null;
+  busyHigh?: number | null;
   peakScore: number;
 }
 
@@ -126,11 +129,23 @@ export function whoOf(o: ObjectView): string {
   return o.name;
 }
 
+type Ranges = Pick<StoryRow, 'usualLow' | 'usualHigh' | 'busyLow' | 'busyHigh'>;
+
+/** The one of a row's two usual ranges that a value is nearest to (ADR-347). */
+export function rangeNear<T extends Ranges>(r: T, value: number): T {
+  if (r.busyLow == null || r.busyHigh == null) return r;
+  const away = (low: number, high: number) => Math.max(low - value, value - high, 0);
+  return away(r.busyLow, r.busyHigh) < away(r.usualLow, r.usualHigh)
+    ? { ...r, usualLow: r.busyLow, usualHigh: r.busyHigh }
+    : r;
+}
+
 /** How far out a value is: "14× usual" up, "÷1.5 usual" down, against its band's edge. */
-export function factorOf(r: Pick<StoryRow, 'value' | 'usualLow' | 'usualHigh'>): {
+export function factorOf(row: Pick<StoryRow, 'value'> & Ranges): {
   x: number;
   dir: 'up' | 'down';
 } {
+  const r = rangeNear(row, row.value);
   const round = (x: number) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
   if (r.value >= r.usualHigh) {
     const edge = r.usualHigh > 0 ? r.usualHigh : Math.max(r.usualHigh - r.usualLow, 1e-9);

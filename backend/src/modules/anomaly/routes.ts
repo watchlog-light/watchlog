@@ -104,6 +104,13 @@ export const RowSchema = Type.Object({
   }),
   usualLow: Type.Number({ description: 'The usual range at the start’s hour of the week' }),
   usualHigh: Type.Number(),
+  busyLow: Type.Optional(
+    Type.Union([Type.Number(), Type.Null()], {
+      description:
+        'The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range',
+    }),
+  ),
+  busyHigh: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
   value: Type.Number({ description: 'The latest value while it lasts, the furthest once ended' }),
   peakScore: Type.Number({ description: 'How far out it went: distance from usual in spreads' }),
   peakAt: DateTime,
@@ -563,6 +570,12 @@ export const whatChangedRoutes: FastifyPluginAsyncTypebox<{
         value: Type.Union([Type.Number(), Type.Null()]),
         usualLow: Type.Number(),
         usualHigh: Type.Number(),
+        busyLow: Type.Optional(
+          Type.Union([Type.Number(), Type.Null()], {
+            description: 'Its second usual range; null when it has one',
+          }),
+        ),
+        busyHigh: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
         score: Type.Union([Type.Number(), Type.Null()]),
         state: Type.Union([Type.Literal('inside'), Type.Literal('near'), Type.Literal('outside')]),
         shade: Type.Integer({ minimum: 0, maximum: 2 }),
@@ -660,6 +673,8 @@ export const whatChangedRoutes: FastifyPluginAsyncTypebox<{
           'ended_at',
           'usual_low',
           'usual_high',
+          'busy_low',
+          'busy_high',
           'peak_score',
           'peak_value',
           'peak_at',

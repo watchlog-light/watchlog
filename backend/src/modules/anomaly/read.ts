@@ -54,6 +54,9 @@ export interface RowView {
   peer: string | null;
   usualLow: number;
   usualHigh: number;
+  /** Its second usual range at that hour (ADR-347); null when it has one. */
+  busyLow: number | null;
+  busyHigh: number | null;
   /** The latest value while it lasts, the furthest one once it ended. */
   value: number;
   peakScore: number;
@@ -77,6 +80,8 @@ export interface PeriodRow {
   ended_at: Date | null;
   usual_low: number;
   usual_high: number;
+  busy_low: number | null;
+  busy_high: number | null;
   peak_score: number;
   peak_value: number;
   peak_at: Date;
@@ -322,6 +327,8 @@ export function rowView(p: PeriodRow, compose: ComposeOf): RowView {
     peer,
     usualLow: p.usual_low,
     usualHigh: p.usual_high,
+    busyLow: p.busy_low,
+    busyHigh: p.busy_high,
     value: p.ended_at ? p.peak_value : p.last_value,
     peakScore: p.peak_score,
     peakAt: p.peak_at.toISOString(),
@@ -414,6 +421,8 @@ export async function readPeriods(
           'ended_at',
           'usual_low',
           'usual_high',
+          'busy_low',
+          'busy_high',
           'peak_score',
           'peak_value',
           'peak_at',

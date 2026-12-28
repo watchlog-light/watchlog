@@ -470,6 +470,8 @@ export async function buildSummary(input: SummaryInput): Promise<Summary> {
             'ended_at',
             'usual_low',
             'usual_high',
+            'busy_low',
+            'busy_high',
             'peak_score',
             'peak_value',
             'peak_at',

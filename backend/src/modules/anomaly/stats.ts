@@ -110,6 +110,74 @@ export function usualRange(
   return { low: Math.max(0, med - 2 * s), high: med + 2 * s };
 }
 
+// ---- Two usual ranges (ADR-347)
+
+/** A range's statistics for one hour of the week. */
+export interface RangeStats {
+  median: number;
+  mad: number;
+  minutes: number;
+  /** The spread "normal for us" keeps (0: none). */
+  minSpread: number;
+}
+/** An hour's baseline: its ordinary minutes, and those under an alert that is routine then. */
+export interface HourStats {
+  usual: RangeStats;
+  busy: RangeStats | null;
+}
+
+/** With two ranges, each needs this many minutes behind it, and both MIN_BUCKET_MINUTES. */
+export const MIN_RANGE_MINUTES = 10;
+/**
+ * An "Unusual for this hour" alert opens once its period has lasted this long (ADR-268): the
+ * period's own 10 minutes plus 15, the smallest hold that reached the floor in the audit's replay.
+ */
+export const ANOMALY_HOLD_MS = 25 * 60_000;
+/** Far above the busy range: past this score there … */
+export const FAR_SCORE = 8;
+/** … and at least this many times its upper end. */
+export const FAR_FACTOR = 1.5;
+
+/** The ranges an hour is judged by, the ordinary one first; none while it has too few minutes. */
+export function rangesOf(h: HourStats | undefined): RangeStats[] {
+  if (!h) return [];
+  const busy = h.busy?.minutes ?? 0;
+  if (h.usual.minutes + busy < MIN_BUCKET_MINUTES) return [];
+  return [h.usual, h.busy].filter((r): r is RangeStats => !!r && r.minutes >= MIN_RANGE_MINUTES);
+}
+
+/** The range a value is nearest to, and its score there. */
+export function nearest(
+  value: number,
+  ranges: readonly RangeStats[],
+  unit: Unit,
+  rule: Rule = DEFAULT_RULE,
+): { score: number; range: RangeStats } | null {
+  let best: { score: number; range: RangeStats } | null = null;
+  for (const range of ranges) {
+    const score = scoreOf(value, range.median, range.mad, unit, rule, range.minSpread);
+    if (!best || score < best.score) best = { score, range };
+  }
+  return best;
+}
+
+/**
+ * Far above both ranges (ADR-347): no busy time explains it, so its alert waits for nothing. Only
+ * where there are two: with one range the rule is as it was.
+ */
+export function farAbove(
+  value: number,
+  ranges: readonly RangeStats[],
+  unit: Unit,
+  rule: Rule = DEFAULT_RULE,
+): boolean {
+  if (ranges.length < 2) return false;
+  const top = ranges.reduce((a, b) => (b.median > a.median ? b : a));
+  if (value <= top.median) return false;
+  const { high } = usualRange(top.median, top.mad, unit, rule, top.minSpread);
+  return value >= FAR_FACTOR * high && nearest(value, ranges, unit, rule)!.score > FAR_SCORE;
+}
+
 /** One minute's score, or null when the series had no value or no usable baseline then. */
 export interface Minute {
   t: number;
