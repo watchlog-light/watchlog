@@ -45,25 +45,30 @@ export const NS = 'lab-sec';
 const apply = (...items) => `kubectl apply -f - >/dev/null <<'JSON'
 ${JSON.stringify({ apiVersion: 'v1', kind: 'List', items })}
 JSON`;
+/** The cluster's images, fetched by `prepare`: a row doesn't wait for a download. */
+const images = new Set();
 /** A workload of one container; `pod` and `container` add to their specs. */
-const app = (name, image, { container = {}, pod = {} } = {}) => ({
-  apiVersion: 'apps/v1',
-  kind: 'Deployment',
-  metadata: { name, namespace: NS },
-  spec: {
-    replicas: 1,
-    strategy: { type: 'Recreate' },
-    selector: { matchLabels: { app: name } },
-    template: {
-      metadata: { labels: { app: name } },
-      spec: {
-        terminationGracePeriodSeconds: 1,
-        ...pod,
-        containers: [{ name: 'main', image, imagePullPolicy: 'IfNotPresent', ...container }],
+const app = (name, image, { container = {}, pod = {} } = {}) => {
+  images.add(image);
+  return {
+    apiVersion: 'apps/v1',
+    kind: 'Deployment',
+    metadata: { name, namespace: NS },
+    spec: {
+      replicas: 1,
+      strategy: { type: 'Recreate' },
+      selector: { matchLabels: { app: name } },
+      template: {
+        metadata: { labels: { app: name } },
+        spec: {
+          terminationGracePeriodSeconds: 1,
+          ...pod,
+          containers: [{ name: 'main', image, imagePullPolicy: 'IfNotPresent', ...container }],
+        },
       },
     },
-  },
-});
+  };
+};
 const door = (name, port, type = 'NodePort') => ({
   apiVersion: 'v1',
   kind: 'Service',
@@ -133,7 +138,7 @@ const ssh = (side, vm, twinVm) => [
     turn: vm,
     does: 'SSH takes passwords, as cloud-init sets it',
     run: sshd(vm, 'PasswordAuthentication yes\\n'),
-    find: { port: 22 },
+    find: { port: 22, node: vm },
     twin: `${twinVm}: SSH open too, keys only`,
     quiet: { node: twinVm },
     clean: sshdBack(vm),
@@ -145,7 +150,7 @@ const ssh = (side, vm, twinVm) => [
     turn: vm,
     does: 'SSH lets root in with a password',
     run: sshd(vm, 'PermitRootLogin yes\\nPasswordAuthentication yes\\n'),
-    find: { port: 22 },
+    find: { port: 22, node: vm },
     twin: `${twinVm}: root with a key only`,
     quiet: { node: twinVm },
     clean: sshdBack(vm),
@@ -847,7 +852,8 @@ docker inspect lab-day >/dev/null 2>&1 || docker run -d --name lab-day ${lib}/de
   debian: firewallOn,
   rocky: firewallOn,
   node: `kubectl create namespace ${NS} >/dev/null 2>&1 || true
-${apply(app('lab-shop', web))}`,
+${apply(app('lab-shop', web))}
+for i in ${[...images].join(' ')}; do k3s crictl pull $i >/dev/null || echo "not fetched: $i"; done`,
 };
 
 /** A card with an address of the documentation's range, so that the machine counts as public; it survives a restart. */
