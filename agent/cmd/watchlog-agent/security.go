@@ -22,7 +22,9 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
 	"github.com/watchlog-light/watchlog/agent/internal/security"
+	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
+	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
 )
 
@@ -38,6 +40,8 @@ type securityParts struct {
 	Pods     *podmap.Client     // Kubernetes nodes
 	// Self is the agent's own container, which isn't looked at.
 	Self string
+	// Buffer is the agent's folder for what it couldn't send; what Security remembers lies beside it.
+	Buffer string
 }
 
 // securityAgent is Security's part of the agent (SPEC §4.20).
@@ -60,8 +64,10 @@ func newSecurity(p securityParts) *securityAgent {
 	}
 	root, proc := filepath.Join("/", procs.HostRoot(p.Paths.RootFS)), filepath.Join("/", procs.HostRoot(p.Paths.Proc))
 	a.visits = &security.Visits{}
+	db := &pkgs.Database{Root: root}
 	a.look = &security.Looker{Node: p.Node, Root: os.DirFS(root), Proc: os.DirFS(proc), Visits: a.visits.Public,
-		Holes: &security.Holes{Root: root, Log: slog.Default()}}
+		Holes: &security.Holes{Root: root, Packages: db, Log: slog.Default()}}
+	a.look.Follow(root, os.DirFS(filepath.Join("/", procs.HostRoot(p.Paths.Sys))), db, changes.StatePath(p.Buffer))
 	places := &security.Places{NetNS: func(pid int) uint32 { return security.NetNS(os.Readlink, proc, pid) },
 		Cgroups: func() map[uint64]string {
 			return security.CgroupPaths(filepath.Join(p.Paths.Sys, "fs", "cgroup"), network.Inode)
@@ -187,6 +193,16 @@ func (a *securityAgent) Run(ctx context.Context, base string, snd *sender.Sender
 	}
 	go ship.Run(ctx)
 	go a.look.Holes.Run(ctx, a.look.OS, 6*time.Hour)
+	// Who is turned away changes all day on a public server, so it goes on its own: small, and
+	// kept only until the next one.
+	tries := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "who was turned away", Since: "1.33", Resend: time.Hour,
+		Build: func(context.Context) any {
+			if t := a.look.Tries(); t != nil {
+				return t
+			}
+			return nil
+		}}
+	go tries.Run(ctx)
 }
 
 // Close detaches the kernel program.

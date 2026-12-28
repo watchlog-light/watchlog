@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 )
 
 // The answers of SSH.Password and SSH.Root.
@@ -38,6 +40,59 @@ type sshd struct {
 	block   string // the Match block a line stands in: "", blockAll or blockSome
 	include bool
 	files   int
+
+	// lines are every setting as it is written, without comments and spacing; raw the first
+	// arguments of each keyword that hold for everyone. match is the block a line stands in, and
+	// forced those that force a command that gives no shell.
+	lines  []string
+	raw    map[string][]string
+	match  matching
+	forced []matching
+}
+
+// matching are a Match block's users and groups. other is true when it names something else too,
+// such as an address: whom it is about can't be told from the name alone.
+type matching struct {
+	users, groups []string
+	other         bool
+}
+
+func matchOf(args []string) matching {
+	var m matching
+	for i := 0; i+1 < len(args); i += 2 {
+		switch strings.ToLower(args[i]) {
+		case "user":
+			m.users = strings.Split(args[i+1], ",")
+		case "group":
+			m.groups = strings.Split(args[i+1], ",")
+		default:
+			m.other = true
+		}
+	}
+	return m
+}
+
+// is says whether the block is about an account.
+func (m matching) is(user string, groups []string) bool {
+	return !m.other && (m.users != nil || m.groups != nil) &&
+		(m.users == nil || listed(m.users, []string{user})) && (m.groups == nil || listed(m.groups, groups))
+}
+
+// listed says whether one of the names fits a list of patterns, where "!" rules one out.
+func listed(patterns, names []string) bool {
+	in := false
+	for _, p := range patterns {
+		p, not := strings.CutPrefix(p, "!")
+		for _, n := range names {
+			if ok, err := path.Match(p, n); err == nil && ok {
+				if not {
+					return false
+				}
+				in = true
+			}
+		}
+	}
+	return in
 }
 
 const (
@@ -46,12 +101,21 @@ const (
 )
 
 func newSSHD(fsys fs.FS) *sshd {
-	return &sshd{fsys: fsys, set: map[string]string{}, all: map[string]string{}, names: map[string][]string{}, matched: map[string][]string{}}
+	return &sshd{fsys: fsys, set: map[string]string{}, all: map[string]string{}, names: map[string][]string{}, matched: map[string][]string{}, raw: map[string][]string{}}
 }
 
 // ReadSSH reads the SSH server's settings below root; an error that is fs.ErrNotExist means there
 // is no SSH server. What isn't set has sshd's own default.
 func ReadSSH(fsys fs.FS) (*SSH, error) {
+	s, err := readSSHD(fsys)
+	if err != nil {
+		return nil, err
+	}
+	return s.answer(), nil
+}
+
+// readSSHD reads every file of the settings.
+func readSSHD(fsys fs.FS) (*sshd, error) {
 	s := newSSHD(fsys)
 	const main = "etc/ssh/sshd_config"
 	if err := s.read(main, 0); err != nil {
@@ -63,13 +127,59 @@ func ReadSSH(fsys fs.FS) (*SSH, error) {
 			return nil, err
 		}
 	}
+	return s, nil
+}
+
+// watched are the settings whose change is told by name: who gets in and how.
+var watched = []string{"port", "listenaddress", "passwordauthentication", "kbdinteractiveauthentication", "pubkeyauthentication",
+	"authenticationmethods", "permitrootlogin", "permitemptypasswords", "usepam", "allowusers", "denyusers", "allowgroups", "denygroups",
+	"authorizedkeysfile", "authorizedkeyscommand", "trustedusercakeys", "permituserenvironment", "allowtcpforwarding", "gatewayports",
+	"permittunnel", "strictmodes", "forcecommand"}
+
+// text is what the settings say, to be compared, and values the watched ones.
+func (s *sshd) text() (string, map[string]string) {
+	values := map[string]string{}
+	for _, k := range watched {
+		v, set := s.raw[k]
+		if names := s.names[k]; len(names) > 0 {
+			v, set = names, true
+		}
+		if set {
+			values[k] = strings.Join(v, " ")
+			if len(v) == 1 {
+				values[k] = strings.ToLower(v[0])
+			}
+		}
+	}
+	return strings.Join(s.lines, "\n"), values
+}
+
+// keyFiles are where keys that open an account are looked for; none for sshd's default.
+func (s *sshd) keyFiles() []string { return s.raw["authorizedkeysfile"] }
+
+// forces says whether an account's logins get no shell.
+func (s *sshd) forces(user string, groups []string) bool {
+	// GitLab and the like: their account's keys come from a program that ties each to git.
+	if slices.Contains([]string{"git", "gitlab", "gitea", "forgejo", "gogs"}, user) && s.keysCommand() {
+		return true
+	}
+	return slices.ContainsFunc(s.forced, func(m matching) bool { return m.is(user, groups) })
+}
+
+func (s *sshd) keysCommand() bool {
+	return slices.ContainsFunc(s.lines, func(l string) bool {
+		return strings.HasPrefix(l, "authorizedkeyscommand ") && !strings.HasSuffix(l, " none")
+	})
+}
+
+func (s *sshd) answer() *SSH {
 	out := &SSH{Port: 22, Include: s.include}
 	if n, err := strconv.ParseUint(s.set["port"], 10, 16); err == nil && n > 0 {
 		out.Port = uint16(n)
 	}
 	out.Password = s.password()
 	out.Root = s.root(out.Password)
-	return out, nil
+	return out
 }
 
 func (s *sshd) read(name string, depth int) error {
@@ -79,10 +189,13 @@ func (s *sshd) read(name string, depth int) error {
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		key, args := directive(line)
+		if key != "" {
+			s.lines = append(s.lines, key+" "+strings.Join(args, " "))
+		}
 		switch key {
 		case "":
 		case "match":
-			s.block = blockSome
+			s.block, s.match = blockSome, matchOf(args)
 			if len(args) == 1 && strings.EqualFold(args[0], "all") {
 				s.block = blockAll
 			}
@@ -108,6 +221,9 @@ func (s *sshd) take(key string, args []string) {
 		if !everyone { // a "Match all" before it has already decided
 			s.matched[key] = append(s.matched[key], v)
 		}
+		if key == "forcecommand" && changes.NoShell(strings.Join(args, " ")) {
+			s.forced = append(s.forced, s.match)
+		}
 		return
 	case key == "allowusers" || key == "denyusers" || key == "allowgroups" || key == "denygroups":
 		s.names[key] = append(s.names[key], args...)
@@ -118,6 +234,9 @@ func (s *sshd) take(key string, args []string) {
 		s.set[key] = v
 	default:
 		return
+	}
+	if s.block == blockAll || s.raw[key] == nil {
+		s.raw[key] = args
 	}
 	if key == "authenticationmethods" {
 		s.methods = args
@@ -145,9 +264,9 @@ func (s *sshd) includes(args []string, depth int) {
 			if s.files++; s.files > maxIncludes {
 				return
 			}
-			before := s.block
+			before, match := s.block, s.match
 			_ = s.read(n, depth+1)
-			s.block = before
+			s.block, s.match = before, match
 		}
 	}
 }

@@ -563,7 +563,7 @@ func run(args []string, stdout io.Writer) int {
 
 	// What is open on this machine (Security, SPEC §4.20).
 	sec := newSecurity(securityParts{On: *securityOn, EBPF: *ebpfFlag, Mode: mode, Paths: paths, Node: *hostname, DBus: *dbusSocket,
-		Groups: groups, Docker: dockerCollector, Pods: podmapClient, Self: selfContainerID(mode)})
+		Groups: groups, Docker: dockerCollector, Pods: podmapClient, Self: selfContainerID(mode), Buffer: *bufferDir})
 	defer sec.Close()
 	sources = append(sources, sec.Sources()...)
 

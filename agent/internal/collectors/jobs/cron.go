@@ -4,6 +4,7 @@ package jobs
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -35,6 +36,12 @@ var userCrontabs = []string{"var/spool/cron/crontabs/*", "var/spool/cron/*"}
 // server but each line's derived name and schedule.
 func ParseCrontabs(root fs.FS) []CronEntry {
 	var out []CronEntry
+	eachCrontab(root, func(f, src string, system bool) { out = append(out, parseCrontab(root, f, src, system)...) })
+	return numbered(out)
+}
+
+// eachCrontab hands over the server's crontabs, the system's first.
+func eachCrontab(root fs.FS, each func(file, source string, system bool)) {
 	read := func(globs []string, system bool) {
 		for _, g := range globs {
 			files, _ := fs.Glob(root, g)
@@ -47,13 +54,43 @@ func ParseCrontabs(root fs.FS) []CronEntry {
 				if !system {
 					src = "user crontab"
 				}
-				out = append(out, parseCrontab(root, f, src, system)...)
+				each(f, src, system)
 			}
 		}
 	}
 	read(systemCrontabs, true)
 	read(userCrontabs, false)
-	return numbered(out)
+}
+
+// CronLine is a crontab's line as Security looks at it (ADR-354): @reboot ones too. When and
+// Command stay on the server.
+type CronLine struct{ Name, Source, When, Command string }
+
+// CrontabLines are the lines of the server's crontabs, named as ParseCrontabs names them; denied
+// is true when one couldn't be read.
+func CrontabLines(root fs.FS) (out []CronLine, denied bool) {
+	names := map[string]string{} // by line, as Scheduled jobs numbers them
+	for _, e := range ParseCrontabs(root) {
+		if k := e.Source + "\x00" + e.Command; names[k] == "" {
+			names[k] = e.Name
+		}
+	}
+	for _, dir := range []string{"var/spool/cron/crontabs", "var/spool/cron", "etc/cron.d"} {
+		if _, err := fs.ReadDir(root, dir); errors.Is(err, fs.ErrPermission) {
+			denied = true
+		}
+	}
+	eachCrontab(root, func(file, source string, system bool) {
+		err := eachLine(root, file, system, func(when, command string) {
+			l := CronLine{Name: names[source+"\x00"+command], Source: source, When: when, Command: command}
+			if l.Name == "" {
+				l.Name = DeriveName(command)
+			}
+			out = append(out, l)
+		})
+		denied = denied || errors.Is(err, fs.ErrPermission)
+	})
+	return out, denied
 }
 
 // numbered: two lines with the same name are numbered, so each is its own job.
@@ -76,12 +113,24 @@ func skipFile(f string) bool {
 }
 
 func parseCrontab(root fs.FS, file, source string, system bool) []CronEntry {
+	var out []CronEntry
+	_ = eachLine(root, file, system, func(spec, cmd string) {
+		sched, err := ParseSchedule(spec)
+		if err != nil {
+			return // @reboot, and lines cron itself would refuse
+		}
+		out = append(out, CronEntry{Name: DeriveName(cmd), Schedule: sched, Source: source, Command: cmd})
+	})
+	return out
+}
+
+// eachLine hands over a crontab's lines: when, and the command cron gives the shell.
+func eachLine(root fs.FS, file string, system bool, each func(spec, command string)) error {
 	f, err := root.Open(file)
 	if err != nil {
-		return nil
+		return err
 	}
 	defer func() { _ = f.Close() }()
-	var out []CronEntry
 	sc := bufio.NewScanner(io.LimitReader(f, 1<<20))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -100,14 +149,9 @@ func parseCrontab(root fs.FS, file, source string, system bool) []CronEntry {
 		if spec == "" || rest == "" {
 			continue
 		}
-		sched, err := ParseSchedule(spec)
-		if err != nil {
-			continue // @reboot, and lines cron itself would refuse
-		}
-		cmd := commandOf(rest)
-		out = append(out, CronEntry{Name: DeriveName(cmd), Schedule: sched, Source: source, Command: cmd})
+		each(spec, commandOf(rest))
 	}
-	return out
+	return sc.Err()
 }
 
 var envRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\s*=`)

@@ -18,18 +18,34 @@ const (
 	tagSourceRPM = 1044
 )
 
+// Files asks for the files of the installed packages too: Wanted chooses by path, without the slash
+// before it, and Keep gets those. Its zero value asks for none.
+type Files struct {
+	Wanted func(path []byte) bool
+	Keep   func(File)
+}
+
 // ReadRPM reads rpm's SQLite database (RHEL 9, Fedora, openSUSE) and hands each installed package to
 // keep.
-func ReadRPM(r io.ReaderAt, keep func(Package)) error {
+func ReadRPM(r io.ReaderAt, keep func(Package), f Files) error {
 	db, err := openSQLite(r)
 	if err != nil {
 		return err
 	}
-	return db.table("Packages", func(blob []byte) {
-		if p, ok := header(blob); ok {
-			keep(p)
-		}
-	})
+	return db.table("Packages", func(blob []byte) { f.header(blob, keep) })
+}
+
+// header hands over the package of an rpm header, and its files when they are asked for.
+func (f Files) header(blob []byte, keep func(Package)) {
+	p, ok := header(blob)
+	if !ok {
+		return
+	}
+	keep(p)
+	if f.Wanted != nil {
+		n := int(binary.BigEndian.Uint32(blob)) // header has checked it
+		files(blob[8:8+n*16], blob[8+n*16:], p.Name, f.Wanted, f.Keep)
+	}
 }
 
 // header reads a package's name, version and source from an rpm header: the number of entries

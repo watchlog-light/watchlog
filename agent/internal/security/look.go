@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"net"
 	"net/netip"
 	"path"
@@ -13,11 +14,14 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/runtime"
+	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
+	"github.com/watchlog-light/watchlog/agent/internal/security/logins"
 )
 
 const (
@@ -59,9 +63,16 @@ type Looker struct {
 	// Roots are a node's containers that run as root; nil on a server, false before the node's
 	// pods are known.
 	Roots func() ([]PodContainer, bool)
+	// Logins follows sshd's log, and Changes how the machine is set up; nil leaves them out.
+	Logins  *logins.Watch
+	Changes *changes.Machine
 	// Ask asks a program for its login; Ask when nil.
 	Ask func(ctx context.Context, kind, addr string) (string, error)
 	Now func() time.Time
+
+	// sshd are sshd's settings as this look read them, or sshErr why it couldn't.
+	sshd   atomic.Pointer[sshd]
+	sshErr error
 
 	mu      sync.Mutex
 	asked   map[uint16]answer
@@ -115,10 +126,13 @@ func (l *Looker) Look(ctx context.Context) Report {
 	}
 	l.ssh(&r)
 	l.ports(ctx, &r, containers, own)
+	var active map[string]bool
 	if l.Units != nil {
-		active, asked := l.Units()
+		var asked bool
+		active, asked = l.Units()
 		r.Firewall, r.Looked[PartFirewall] = ReadFirewall(l.Root, active, asked)
 	}
+	l.changed(&r, active)
 	l.shut(&r)
 	l.system(&r)
 	if l.Kubelet != nil {
@@ -168,15 +182,35 @@ func (l *Looker) shut(r *Report) {
 }
 
 func (l *Looker) ssh(r *Report) {
-	s, err := ReadSSH(l.Root)
+	s, err := readSSHD(l.Root)
+	l.sshd.Store(s)
+	l.sshErr = err
 	switch {
 	case err == nil:
-		r.SSH, r.Looked[PartSSH] = s, OK
+		r.SSH, r.Looked[PartSSH] = s.answer(), OK
 	case errors.Is(err, fs.ErrNotExist):
 		r.Looked[PartSSH] = WhyAbsent
 	default:
 		r.Looked[PartSSH] = WhyDenied
 	}
+}
+
+// changed is who logged in, and how the machine is set up. The setup comes first: it says whose
+// logins give no shell.
+func (l *Looker) changed(r *Report, active map[string]bool) {
+	if l.Changes != nil {
+		s, looked := l.Changes.Look(l.now(), active)
+		r.Changes = &s
+		maps.Copy(r.Looked, looked)
+	}
+	if l.Logins == nil {
+		return
+	}
+	if r.Looked[PartSSH] == WhyAbsent {
+		r.Looked[PartLogins] = WhyAbsent
+		return
+	}
+	r.Logins, r.Looked[PartLogins] = l.Logins.Logins()
 }
 
 func (l *Looker) system(r *Report) {
@@ -288,7 +322,7 @@ func (l *Looker) ports(ctx context.Context, r *Report, containers []runtime.Fact
 		r.Ports = r.Ports[:MaxPorts]
 		sort.Slice(r.Ports, func(i, j int) bool { return r.Ports[i].Port < r.Ports[j].Port })
 	}
-	l.logins(ctx, r.Ports, inode, addrs, own)
+	l.askLogins(ctx, r.Ports, inode, addrs, own)
 }
 
 func width(bound string) int {
@@ -302,8 +336,8 @@ func ownerOf(w procs.Workload) *Owner {
 	return &Owner{Kind: "service", Name: w.Name}
 }
 
-// logins asks the programs there is a question for, a few at a time.
-func (l *Looker) logins(ctx context.Context, ports []Port, inode map[uint16]uint64, addrs map[uint16][]string, own []netip.Addr) {
+// askLogins asks the programs there is a question for, a few at a time.
+func (l *Looker) askLogins(ctx context.Context, ports []Port, inode map[uint16]uint64, addrs map[uint16][]string, own []netip.Addr) {
 	l.mu.Lock()
 	before := l.asked
 	l.mu.Unlock()

@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDpkg(t *testing.T) {
@@ -57,18 +59,36 @@ Version: 3.0.13-0ubuntu3`
 // handful of its packages and what rpm itself says about them.
 func TestReadRPM(t *testing.T) {
 	for _, c := range []struct {
-		db, list string
-		read     func(io.ReaderAt, func(Package)) error
-	}{{"rpmdb.sqlite", "rpm-qa.txt", ReadRPM}, {"Packages.bdb", "rpm-qa-bdb.txt", ReadBDB}} {
+		db, list, files string
+		read            func(io.ReaderAt, func(Package), Files) error
+	}{{"rpmdb.sqlite", "rpm-qa.txt", "rpm-files.txt", ReadRPM}, {"Packages.bdb", "rpm-qa-bdb.txt", "rpm-files-bdb.txt", ReadBDB}} {
 		f, err := os.Open(filepath.Join("testdata", c.db))
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := map[string]Package{}
-		if err := c.read(f, func(p Package) { got[p.Name] = p }); err != nil {
+		var files []string
+		if err := c.read(f, func(p Package) { got[p.Name] = p }, Files{
+			Wanted: func(p []byte) bool { return bytes.HasPrefix(p, []byte("usr/")) && program(p) },
+			Keep: func(f File) {
+				if f.Sum != "" {
+					files = append(files, f.Package+" "+f.Sum+" /"+f.Path)
+				}
+			}}); err != nil {
 			t.Fatal(err)
 		}
 		_ = f.Close()
+		// The programs with their checksums, as `rpm -qa --qf '[%{=NAME} %{FILEDIGESTS} %{FILENAMES}\n]'`
+		// prints them (without its links and folders, which have none).
+		b, err := os.ReadFile(filepath.Join("testdata", c.files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(files)
+		files = slices.DeleteFunc(files, func(s string) bool { return !strings.Contains(s, "bin/") && !strings.Contains(s, " /usr/libexec/") })
+		if s := strings.Join(files, "\n") + "\n"; s != string(b) || len(files) < 20 {
+			t.Errorf("%s: files\n%s\nrpm says\n%s", c.db, s, b)
+		}
 		want, err := os.ReadFile(filepath.Join("testdata", c.list))
 		if err != nil {
 			t.Fatal(err)
@@ -101,7 +121,9 @@ func TestSourceOf(t *testing.T) {
 
 func TestDamagedDatabases(t *testing.T) {
 	none := func(Package) {}
-	for name, read := range map[string]func(io.ReaderAt, func(Package)) error{"rpmdb.sqlite": ReadRPM, "Packages.bdb": ReadBDB} {
+	every := Files{Wanted: func([]byte) bool { return true }, Keep: func(File) {}}
+	for name, open := range map[string]func(io.ReaderAt, func(Package), Files) error{"rpmdb.sqlite": ReadRPM, "Packages.bdb": ReadBDB} {
+		read := func(r io.ReaderAt, keep func(Package)) error { return open(r, keep, every) }
 		good, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			t.Fatal(err)
@@ -126,5 +148,77 @@ func TestDamagedDatabases(t *testing.T) {
 
 func FuzzHeader(f *testing.F) {
 	f.Add([]byte{0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 3, 0xe8, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 1, 'a', 0, 0, 0})
-	f.Fuzz(func(_ *testing.T, b []byte) { header(b); record(b) })
+	every := Files{Wanted: func([]byte) bool { return true }, Keep: func(File) {}}
+	f.Fuzz(func(_ *testing.T, b []byte) { every.header(b, func(Package) {}); record(b) })
+}
+
+// folder writes files below a new folder and answers it.
+func folder(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, text := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestDatabaseOfDebian(t *testing.T) {
+	const sum = "d41d8cd98f00b204e9800998ecf8427e"
+	root := folder(t, map[string]string{
+		"var/lib/dpkg/status":                      "Package: coreutils\nStatus: install ok installed\nVersion: 9.4\n\nPackage: nginx\nStatus: install ok installed\nVersion: 1.24\n",
+		"var/lib/dpkg/info/coreutils.list":         "/.\n/usr\n/usr/bin\n/usr/bin/ls\n",
+		"var/lib/dpkg/info/coreutils.md5sums":      sum + "  usr/bin/ls\n" + sum + "  usr/bin/cat\n" + sum + "  usr/share/doc/coreutils/copyright\nbroken\n",
+		"var/lib/dpkg/info/libc6:amd64.md5sums":    sum + "  usr/lib/x86_64-linux-gnu/libc.so.6\n" + sum + "  usr/lib/x86_64-linux-gnu/gconv/UTF-7.so\n" + sum + "  lib64/ld-linux-x86-64.so.2\n",
+		"var/lib/dpkg/info/nginx.list":             "/lib/systemd/system/nginx.service\n/etc/init.d/nginx\n/etc/cron.d/nginx\n/usr/lib/libjemalloc.so.2\n",
+		"var/lib/dpkg/info/nginx.md5sums":          sum + "  usr/sbin/nginx\n",
+		"var/lib/dpkg/diversions":                  "/usr/bin/cat\n/usr/bin/cat.real\nmine\n",
+		"var/lib/dpkg/info/other-package.md5sums":  sum + "  usr/bin/other\n",
+		"var/lib/dpkg/info/coreutils-extra.list":   "",
+		"etc/systemd/system/miner.service":         "",
+		"var/lib/dpkg/info/libpam0g:arm64.md5sums": "",
+	})
+	d := &Database{Root: root}
+	db, err := d.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var core []string
+	for _, f := range db.Core {
+		core = append(core, f.Path)
+	}
+	slices.Sort(core)
+	if want := "lib64/ld-linux-x86-64.so.2 usr/bin/ls usr/lib/x86_64-linux-gnu/libc.so.6"; strings.Join(core, " ") != want || db.Changed.IsZero() {
+		t.Errorf("core files %v, want %s", core, want)
+	}
+	for path, want := range map[string]bool{
+		"/usr/lib/systemd/system/nginx.service": true, "lib/systemd/system/nginx.service": true, "/etc/init.d/nginx": true, "/etc/cron.d/nginx": true,
+		"/etc/systemd/system/miner.service": false, "/etc/cron.d/miner": false, "/usr/lib/libjemalloc.so.2": true, "/usr/lib/libx.so": false,
+	} {
+		if owned, known := d.Owns(path); owned != want || !known {
+			t.Errorf("%s: owned %v, known %v", path, owned, known)
+		}
+	}
+	if again, _ := d.Read(); again != d.db {
+		t.Error("read again without a change")
+	}
+	p := filepath.Join(root, "var/lib/dpkg/info/miner.list")
+	if err := os.WriteFile(p, []byte("/etc/systemd/system/miner.service\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "var/lib/dpkg/status"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if owned, _ := d.Owns("/etc/systemd/system/miner.service"); !owned {
+		t.Error("a package that was installed since isn't known")
+	}
+	if _, known := (&Database{Root: t.TempDir()}).Owns("/etc/cron.d/x"); known {
+		t.Error("without a database nothing is known")
+	}
 }

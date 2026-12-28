@@ -2,10 +2,17 @@
 
 // Package security looks at what is open on a server or a node (SPEC §4.20, ADR-348): the ports
 // that listen and whether they ask for a login, SSH's settings, containers with power over the
-// machine, holes attackers use and a restart that is waiting. It only reads. What leaves the
-// machine is the Report below and nothing else (ADR-349): no address, no user name, no command
-// line, no path but the fixed list's, no file's content.
+// machine, holes attackers use and a restart that is waiting; who logged in over SSH and who was
+// turned away (package logins), and what changed in how the machine is set up (package changes). It
+// only reads. What leaves the machine is the Report below, the tries (logins.Tries) and nothing
+// else (ADR-349, ADR-353, ADR-354): of people, the account and the address of a login that worked
+// and the names of what is new; never a password, a key, a command line or a file's content.
 package security
+
+import (
+	"github.com/watchlog-light/watchlog/agent/internal/security/changes"
+	"github.com/watchlog-light/watchlog/agent/internal/security/logins"
+)
 
 // Report is one machine's, sent when it changed and every 10 minutes.
 type Report struct {
@@ -32,10 +39,15 @@ type Report struct {
 	Kubelet *Kubelet       `json:"kubelet,omitempty"`
 	// List is the date of the list of holes this machine was compared with.
 	List string `json:"list,omitempty"`
+	// Logins are those that worked in the last 24 hours, and Changes how the machine is set up
+	// (from version 2 on).
+	Logins  []logins.Login `json:"logins,omitempty"`
+	Changes *changes.State `json:"changes,omitempty"`
 }
 
-// Version is the report's version of this agent: 1 is open ports, containers and updates.
-const Version = 1
+// Version is the report's version of this agent: 1 is open ports, containers and updates, 2 adds
+// logins and what changed.
+const Version = 2
 
 // The parts of a report (Report.Looked).
 const (
@@ -49,6 +61,8 @@ const (
 	PartPackages   = "packages"
 	PartKubelet    = "kubelet"
 	PartRoots      = "roots"
+	// PartLogins is sshd's log; the parts of Changes are in package changes.
+	PartLogins = "logins"
 )
 
 // Why a part couldn't be looked at; the backend turns each into a sentence and a fix.
@@ -75,6 +89,10 @@ const (
 	WhyForeign = "foreign"
 	// WhyWaiting: the first look hasn't happened yet.
 	WhyWaiting = "waiting"
+	// WhyNoLog: the machine keeps no log of logins this agent can find.
+	WhyNoLog = "no-log"
+	// WhyPartly: some of it couldn't be read (other people's files on a node), the rest was.
+	WhyPartly = "partly"
 )
 
 // Port is a TCP port something listens on.

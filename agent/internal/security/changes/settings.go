@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package changes
+
+import (
+	"errors"
+	"io/fs"
+	"net/netip"
+	"path"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Settings are a program's settings as a hash of what they say, without comments and spacing, and
+// the values of those that say who gets in.
+type Settings struct {
+	ID string `json:"id"`
+	// Values are of a fixed list of settings: the value where it is a word of sshd's own or a
+	// number, else a hash of it.
+	Values map[string]string `json:"values,omitempty"`
+}
+
+// Rules are sudo's.
+type Rules struct {
+	ID string `json:"id"`
+	// N is how many there are; Free is how many ask for no password.
+	N    int `json:"n"`
+	Free int `json:"free"`
+}
+
+// Preload is a library that loads itself into every program that starts (/etc/ld.so.preload).
+type Preload struct {
+	ID string `json:"id"`
+	// File is the first library's path, without the name of a home directory.
+	File string `json:"file"`
+	// Known: every library of it is a package's, or of a monitoring agent that works this way.
+	Known bool  `json:"known,omitempty"`
+	Since int64 `json:"since,omitempty"`
+}
+
+// DNS is what the machine asks for names.
+type DNS struct {
+	ID string `json:"id"`
+	// Servers are named where everybody knows them, else a network (a /24), never an address.
+	Servers []string `json:"servers"`
+	// Given: the network handed them out (DHCP).
+	Given bool `json:"given,omitempty"`
+}
+
+// ssh looks at sshd's settings.
+func (m *Machine) ssh(s *State, looked map[string]string) {
+	if m.SSH == nil {
+		return
+	}
+	text, values, err := m.SSH()
+	looked[PartSSHD] = why(err)
+	if err != nil {
+		return
+	}
+	s.SSH = &Settings{ID: m.memory.hash("sshd", text), Values: map[string]string{}}
+	for k, v := range values {
+		if !plain.MatchString(v) {
+			v = "#" + m.memory.hash("sshd "+k, v)
+		}
+		s.SSH.Values[k] = v
+	}
+}
+
+// plain are the values that are sshd's own words, or a port.
+var plain = regexp.MustCompile(`^(yes|no|prohibit-password|without-password|forced-commands-only|any|all|local|remote|clientspecified|none|[0-9]{1,5})$`)
+
+// sudoers looks at who may do what as root.
+func (m *Machine) sudoers(s *State, looked map[string]string) {
+	b, err := read(m.Root, "etc/sudoers")
+	if err != nil {
+		looked[PartSudoers] = why(err)
+		return
+	}
+	texts := []string{string(b)}
+	names, err := fs.ReadDir(m.Root, "etc/sudoers.d")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		looked[PartSudoers] = why(err)
+		return
+	}
+	for _, n := range names {
+		if n.IsDir() || strings.Contains(n.Name(), ".") || strings.HasSuffix(n.Name(), "~") {
+			continue // sudo doesn't read them either
+		}
+		b, err := read(m.Root, path.Join("etc/sudoers.d", n.Name()))
+		if err != nil {
+			looked[PartSudoers] = why(err)
+			return
+		}
+		texts = append(texts, string(b))
+	}
+	var all []string
+	r := &Rules{}
+	for _, t := range texts {
+		for _, line := range strings.Split(strings.ReplaceAll(t, "\\\n", " "), "\n") {
+			line = strings.Join(strings.Fields(line), " ")
+			if line == "" || line[0] == '#' && !strings.HasPrefix(line, "#include") {
+				continue
+			}
+			all = append(all, line)
+			switch word, _, _ := strings.Cut(line, " "); {
+			case strings.HasPrefix(word, "Defaults"), strings.HasSuffix(word, "_Alias"), strings.HasPrefix(word, "@include"), strings.HasPrefix(word, "#include"):
+			default:
+				r.N++
+				if strings.Contains(line, "NOPASSWD") {
+					r.Free++
+				}
+			}
+		}
+	}
+	r.ID = m.memory.hash("sudoers", strings.Join(all, "\n"))
+	s.Sudo, looked[PartSudoers] = r, ok
+}
+
+// agents that load themselves into every program, by their library's path.
+var agents = regexp.MustCompile(`^/opt/(dynatrace|datadog-packages|datadog|appdynamics|newrelic|instana|splunk)/|/lib(oneagentproc|snoopy|appdynamics|_?dd|launcher\.preload)[a-z0-9_.-]*\.so`)
+
+var home = regexp.MustCompile(`^(/home|/var/home|/export/home|/Users)/[^/]+`)
+
+// preload looks at /etc/ld.so.preload.
+func (m *Machine) preload(s *State, looked map[string]string, now time.Time) {
+	r := m.memory.look(PartPreload, now)
+	b, err := read(m.Root, "etc/ld.so.preload")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		looked[PartPreload] = why(err)
+		return
+	}
+	var libs []string
+	for _, line := range strings.Split(string(b), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		libs = append(libs, strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ':' || r == '\r' })...)
+	}
+	looked[PartPreload] = ok
+	if len(libs) > 0 {
+		p := &Preload{ID: m.memory.hash("preload", strings.Join(libs, "\n")), File: short(home.ReplaceAllString(libs[0], "$1/*")), Known: true}
+		for _, lib := range libs {
+			owned, _ := m.Packages.Owns(Resolve(m.Root, lib))
+			p.Known = p.Known && (owned || agents.MatchString(lib))
+		}
+		p.Since, _ = r.see(p.ID, nil)
+		s.Preload = p
+	}
+	r.end()
+}
+
+// short bounds a text that comes from the machine.
+func short(s string) string {
+	if len(s) > 200 {
+		return s[:200]
+	}
+	return s
+}
+
+// modules looks at the kernel's modules that aren't its own: out of its tree, or not signed.
+// Every NVIDIA, ZFS or DKMS driver is one.
+func (m *Machine) modules(s *State, looked map[string]string) {
+	b, err := fs.ReadFile(m.Proc, "modules")
+	if err != nil {
+		looked[PartModules] = why(err)
+		return
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		// name size refs users state address (OE)
+		if len(f) >= 7 && strings.HasPrefix(f[6], "(") && strings.ContainsAny(f[6], "OEF") && len(s.Modules) < 200 {
+			s.Modules = append(s.Modules, short(f[0]))
+		}
+	}
+	sort.Strings(s.Modules)
+	looked[PartModules] = ok
+}
+
+// leases are where the machine's network programs write what DHCP gave them; NetworkManager writes
+// only the outcome, so there the servers that stand in none of its settings are DHCP's.
+var (
+	leases    = []string{"run/systemd/netif/leases/*", "var/lib/dhcp/*.lease*", "var/lib/dhclient/*.lease*", "run/dhclient*.lease*"}
+	nmState   = "run/NetworkManager/resolv.conf"
+	nmSetting = []string{"etc/NetworkManager/system-connections/*", "etc/NetworkManager/conf.d/*", "etc/sysconfig/network-scripts/ifcfg-*"}
+)
+
+// resolvers are the ones everybody knows, by address.
+var resolvers = map[string]string{
+	"8.8.8.8": "Google DNS", "8.8.4.4": "Google DNS", "2001:4860:4860::8888": "Google DNS", "2001:4860:4860::8844": "Google DNS",
+	"1.1.1.1": "Cloudflare", "1.0.0.1": "Cloudflare", "2606:4700:4700::1111": "Cloudflare", "2606:4700:4700::1001": "Cloudflare",
+	"9.9.9.9": "Quad9", "149.112.112.112": "Quad9", "2620:fe::fe": "Quad9", "2620:fe::9": "Quad9",
+	"208.67.222.222": "OpenDNS", "208.67.220.220": "OpenDNS", "185.12.64.1": "Hetzner", "185.12.64.2": "Hetzner",
+	"2a01:4ff:ff00::add:1": "Hetzner", "2a01:4ff:ff00::add:2": "Hetzner", "169.254.169.253": "Amazon", "169.254.169.254": "the cloud's own",
+	"168.63.129.16": "Azure",
+}
+
+// dns looks at whom the machine asks for names.
+func (m *Machine) dns(s *State, looked map[string]string) {
+	b, err := read(m.Root, "etc/resolv.conf")
+	servers := nameservers(string(b))
+	// systemd-resolved: the file only names itself, and the servers behind it stand elsewhere.
+	if len(servers) == 0 || slices.ContainsFunc(servers, func(a netip.Addr) bool { return a.IsLoopback() }) {
+		if b, err2 := read(m.Root, "run/systemd/resolve/resolv.conf"); err2 == nil {
+			servers, err = nameservers(string(b)), nil
+		}
+	}
+	if err != nil {
+		looked[PartDNS] = why(err)
+		return
+	}
+	looked[PartDNS] = ok
+	if len(servers) == 0 {
+		return
+	}
+	given, set := m.text(leases), m.text(nmSetting)
+	outcome, _ := read(m.Root, nmState)
+	nm := nameservers(string(outcome))
+	d := &DNS{Given: true}
+	var texts []string
+	for _, a := range servers {
+		texts = append(texts, a.String())
+		if n := network(a); !slices.Contains(d.Servers, n) {
+			d.Servers = append(d.Servers, n)
+		}
+		d.Given = d.Given && (address(given, a.String()) || slices.Contains(nm, a) && !address(set, a.String()))
+	}
+	sort.Strings(texts)
+	d.ID = m.memory.hash("dns", strings.Join(slices.Compact(texts), " "))
+	s.DNS = d
+}
+
+// text is what the files of these patterns say, together.
+func (m *Machine) text(globs []string) string {
+	var out strings.Builder
+	for _, g := range globs {
+		files, _ := fs.Glob(m.Root, g)
+		for _, f := range files[:min(len(files), 50)] {
+			if b, err := read(m.Root, f); err == nil {
+				out.Write(b)
+				out.WriteByte('\n')
+			}
+		}
+	}
+	return out.String()
+}
+
+func nameservers(text string) []netip.Addr {
+	var out []netip.Addr
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != "nameserver" {
+			continue
+		}
+		if a, err := netip.ParseAddr(f[1]); err == nil && len(out) < 8 {
+			out = append(out, a.Unmap().WithZone(""))
+		}
+	}
+	return out
+}
+
+// address says whether a text holds an address as a word of its own.
+func address(text, addr string) bool {
+	for rest := text; ; {
+		i := strings.Index(rest, addr)
+		if i < 0 {
+			return false
+		}
+		before, after := i == 0 || !within(rest[i-1]), i+len(addr) == len(rest) || !within(rest[i+len(addr)])
+		if before && after {
+			return true
+		}
+		rest = rest[i+len(addr):]
+	}
+}
+
+func within(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' || c == ':' || c == '.'
+}
+
+// network is how a name server is told: its name, this machine, or its network.
+func network(a netip.Addr) string {
+	if n := resolvers[a.String()]; n != "" {
+		return n
+	}
+	if a.IsLoopback() {
+		return "this server"
+	}
+	bits := 24
+	if a.Is6() {
+		bits = 48
+	}
+	p, err := a.Prefix(bits)
+	if err != nil {
+		return ""
+	}
+	return p.String()
+}

@@ -26,7 +26,7 @@ const (
 
 // ReadBDB reads rpm's older database (RHEL 7 and 8, Amazon Linux 2) and hands each installed
 // package to keep.
-func ReadBDB(r io.ReaderAt, keep func(Package)) error {
+func ReadBDB(r io.ReaderAt, keep func(Package), f Files) error {
 	le := binary.LittleEndian
 	var head [64]byte
 	if _, err := r.ReadAt(head[:], 0); err != nil || le.Uint32(head[12:]) != bdbMagic || head[25] != bdbMeta {
@@ -57,9 +57,7 @@ func ReadBDB(r io.ReaderAt, keep func(Package)) error {
 			if err != nil {
 				return err
 			}
-			if p, ok := header(blob); ok {
-				keep(p)
-			}
+			f.header(blob, keep)
 		}
 	}
 	return nil
