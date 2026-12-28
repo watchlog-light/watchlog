@@ -622,6 +622,9 @@ func TestSSHSettingsAreHashedButForTheirOwnWords(t *testing.T) {
 	if s.SSH.Since != 0 || s.SSH.Moved != nil {
 		t.Errorf("the first look: %s", text(s.SSH))
 	}
+	if strings.Contains(text(s.SSH), "passwordauthentication") {
+		t.Errorf("the settings themselves are sent: %s", text(s.SSH))
+	}
 	values = map[string]string{"passwordauthentication": "yes", "allowusers": "ana eva", "permitrootlogin": "prohibit-password", "permitemptypasswords": "yes"}
 	b.SSH = func() (string, map[string]string, error) {
 		return "allowusers ana eva\npermitemptypasswords yes", values, nil

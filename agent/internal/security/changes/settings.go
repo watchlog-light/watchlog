@@ -20,8 +20,8 @@ import (
 type Settings struct {
 	ID string `json:"id"`
 	// Values are of a fixed list of settings: the value where it is a word of sshd's own or a
-	// number, else a hash of it.
-	Values map[string]string `json:"values,omitempty"`
+	// number, else a hash of it. They are compared here and never sent.
+	Values map[string]string `json:"-"`
 	// Since is when they changed, Pkg whether a package was installed just then, and Moved those of
 	// the list that aren't as they were before.
 	Since int64    `json:"since,omitempty"`
