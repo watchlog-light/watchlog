@@ -156,15 +156,15 @@ func TestSecurityOfDoors(t *testing.T) {
 		ingressFor("shop", "shop", "a7", nil),
 	)
 	want := strings.TrimSpace(`
-{"namespace":"ops","name":"b1","type":"Ingress","port":80,"kind":"admin:kibana","to":[{"kind":"StatefulSet","name":"kibana"}]}
-{"namespace":"ops","name":"b2","type":"Ingress","port":80,"kind":"admin:kibana","to":[{"kind":"StatefulSet","name":"kibana"}],"guarded":true}
-{"namespace":"ops","name":"mem","type":"HostPort","port":11211,"kind":"memcached","to":[{"kind":"DaemonSet","name":"mem"}]}
-{"namespace":"shop","name":"a1","type":"LoadBalancer","port":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes"}
-{"namespace":"shop","name":"a2","type":"NodePort","port":6379,"nodePort":30379,"kind":"redis","to":[{"kind":"StatefulSet","name":"cache"}]}
-{"namespace":"shop","name":"a3","type":"LoadBalancer","port":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
-{"namespace":"shop","name":"a4","type":"LoadBalancer","port":443,"to":[{"kind":"StatefulSet","name":"shop"}],"public":"yes"}
-{"namespace":"shop","name":"a5","type":"LoadBalancer","port":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
-{"namespace":"shop","name":"a6","type":"LoadBalancer","port":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes","limited":true}`)
+{"namespace":"ops","name":"b1","type":"Ingress","port":80,"inside":5601,"kind":"admin:kibana","to":[{"kind":"StatefulSet","name":"kibana"}]}
+{"namespace":"ops","name":"b2","type":"Ingress","port":80,"inside":5601,"kind":"admin:kibana","to":[{"kind":"StatefulSet","name":"kibana"}],"guarded":true}
+{"namespace":"ops","name":"mem","type":"HostPort","port":11211,"inside":11211,"kind":"memcached","to":[{"kind":"DaemonSet","name":"mem"}]}
+{"namespace":"shop","name":"a1","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes"}
+{"namespace":"shop","name":"a2","type":"NodePort","port":6379,"nodePort":30379,"inside":6379,"kind":"redis","to":[{"kind":"StatefulSet","name":"cache"}]}
+{"namespace":"shop","name":"a3","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
+{"namespace":"shop","name":"a4","type":"LoadBalancer","port":443,"inside":8080,"to":[{"kind":"StatefulSet","name":"shop"}],"public":"yes"}
+{"namespace":"shop","name":"a5","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
+{"namespace":"shop","name":"a6","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes","limited":true}`)
 	r := c.Security()
 	if got := lines(t, r.Doors); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
