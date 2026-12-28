@@ -325,7 +325,8 @@ export const SECURITY_WORDS = {
     admin_anyone: 'Take it away now: nothing in a cluster needs this.',
     image_look: 'Look what it is and when it started.',
     image_stop: "If it isn't yours, stop it. This keeps its files, so you can look at them later.",
-    image_scale: "If it isn't yours, save its log and scale it to 0.",
+    image_log: "If it isn't yours, save its log first. A container that never started has none.",
+    image_scale: 'Then scale it to 0.',
     network_compose:
       'Take network_mode: host out of its Compose file, and publish only the ports it needs.',
     network_cluster:

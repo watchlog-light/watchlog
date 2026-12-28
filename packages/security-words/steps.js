@@ -365,13 +365,20 @@ const FIXES = {
     const kind = { ...PATCHED, CronJob: 'cronjob', Job: 'job', Pod: 'pod' }[f.kind];
     const ns = quoted(f.namespace);
     const can = kind && ns && name;
-    const scale =
-      can && (kind === 'deployment' || kind === 'statefulset')
-        ? `kubectl -n ${ns} logs '${kind}/${f.name}' > '${f.name}.log' && kubectl -n ${ns} scale ${kind} ${name} --replicas=0`
-        : null;
+    const scales = can && (kind === 'deployment' || kind === 'statefulset');
     return [
       kubectl('image_look', null, can && `kubectl -n ${ns} get ${kind} ${name} -o wide`),
-      ...(scale ? [kubectl('image_scale', null, scale)] : []),
+      // Two commands: one that never started has no log, and has to be stopped all the same.
+      ...(scales
+        ? [
+            kubectl(
+              'image_log',
+              null,
+              `kubectl -n ${ns} logs '${kind}/${f.name}' > '${f.name}.log'`,
+            ),
+            kubectl('image_scale', null, `kubectl -n ${ns} scale ${kind} ${name} --replicas=0`),
+          ]
+        : []),
     ];
   },
   pod_host_network: (_f, side) => [
