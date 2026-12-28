@@ -12,7 +12,15 @@ export function samples(side, name) {
     level: CHECKS[code].level,
     facts,
   });
-  const port = { node, port: 6379, inside: 6379, grade: 'open', by: 'container', name };
+  // A server's port has an owner; of a cluster's node only the port itself is known.
+  const port =
+    side === 'servers'
+      ? { node, port: 6379, inside: 6379, grade: 'open', by: 'container', name }
+      : { node, port: 6379, grade: 'open' };
+  const service =
+    side === 'servers' ? { by: 'service', grade: 'reached', name: `${name}.service` } : {};
+  // A database behind a public service: its workload, as the collector knows it.
+  const app = { namespace: name, kind: 'StatefulSet', name, port: 6379 };
   const since = '2026-12-28T09:12:00.000Z';
   const thing =
     side === 'servers'
@@ -21,14 +29,27 @@ export function samples(side, name) {
   const all = [
     ...['docker_api_open', 'redis_open', 'mysql_open', 'mongodb_open'].flatMap((c) => [
       on(c, port),
-      on(c, { ...port, by: 'service', grade: 'reached', name: `${name}.service` }),
+      on(c, { ...port, ...service }),
     ]),
     on('postgres_open', port),
+    // Only the port's number says what it is.
+    on('mysql_open', { ...port, usual: true }),
+    on('admin_page_open', { ...port, app: 'admin:kibana', usual: true }),
+    on('service_db_public', { ...door, type: 'NodePort', db: 'redis', usual: true }),
     on('postgres_open', { ...port, login: 'none' }),
-    on('postgres_open', { ...port, login: 'none', by: 'service', name: `${name}.service` }),
-    on('postgres_open', { ...port, by: 'service', name: `${name}.service` }),
+    on('postgres_open', { ...port, login: 'none', ...service }),
+    on('postgres_open', { ...port, ...service }),
     on('kafka_es_open', { ...port, what: 'kafka' }),
     on('kafka_es_open', { ...port, what: 'elasticsearch' }),
+    ...(side === 'servers'
+      ? []
+      : [
+          on('redis_open', app),
+          on('mongodb_open', app),
+          on('postgres_open', { ...app, login: 'none' }),
+          on('kafka_es_open', { ...app, what: 'kafka' }),
+          on('kafka_es_open', { ...app, what: 'elasticsearch' }),
+        ]),
     ...['ssh_password', 'ssh_root'].flatMap((c) =>
       [
         { some: false, include: true, os: 'ubuntu' },

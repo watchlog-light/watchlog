@@ -86,6 +86,13 @@ function reach(findings) {
   return [p('line.reached_some', { some: reached.length })];
 }
 
+/** Where only a port's number says what answers there, the row says that it is a guess. */
+function guessed(findings) {
+  const some = findings.filter((f) => f.facts.usual).length;
+  if (some === 0) return [];
+  return [some === findings.length ? p('line.usual', { n: some }) : p('line.usual_some', { some })];
+}
+
 /** Every CVE of the findings, each once, the newest first. */
 const cves = (findings) =>
   unique(findings.flatMap((f) => f.facts.cves ?? [])).sort((a, b) =>
@@ -123,14 +130,16 @@ const LINES = {
     p(findings.some((f) => f.facts.anonymous) ? 'line.kubelet_anonymous' : 'line.kubelet_readonly'),
   ],
   service_db_public(findings, ctx) {
-    const where = onThings(findings, ctx);
     const one = findings.length === 1 ? findings[0].facts : null;
     const some = findings.filter((f) => f.facts.public === 'yes').length;
-    if (some === findings.length) return [where, p('line.service_yes', { n: some })];
-    if (some > 0) return [where, p('line.service_some', { some })];
-    if (one?.type === 'Ingress') return [where, p('line.service_ingress')];
-    if (one?.nodePort) return [where, p('line.service_nodeport', { nodePort: one.nodePort })];
-    return [where, one ? p('line.open', { n: 1 }) : p('line.service_open')];
+    const way = () => {
+      if (some === findings.length) return p('line.service_yes', { n: some });
+      if (some > 0) return p('line.service_some', { some });
+      if (one?.type === 'Ingress') return p('line.service_ingress');
+      if (one?.nodePort) return p('line.service_nodeport', { nodePort: one.nodePort });
+      return one ? p('line.open', { n: 1 }) : p('line.service_open');
+    };
+    return [onThings(findings, ctx), way(), ...guessed(findings)];
   },
   port_new(findings, ctx) {
     const f = findings[0].facts;
@@ -327,6 +336,7 @@ const portLine = (findings, ctx) => [
     ? onMachines(findings, ctx)
     : onThings(findings, ctx),
   ...reach(findings),
+  ...guessed(findings),
 ];
 
 /**

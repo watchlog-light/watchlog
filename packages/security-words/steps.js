@@ -43,6 +43,18 @@ const publishLocal = (f, key = 'publish_local') =>
   step(key, { port: f.port, inside: f.inside ?? f.port });
 const others = (f) => step('others', { port: f.port });
 
+/**
+ * A port of a cluster's node itself: the agent there sees the port and what answers on it, not
+ * the pod or program that holds it. So the steps begin with finding that out.
+ */
+const onNode = (f, side) => side === 'kubernetes' && !f.namespace;
+const nodeWho = (f) =>
+  step('node_who', null, portOf(f.port) && `sudo ss -ltnp 'sport = :${f.port}'`);
+/** `node_who` first where only the node is known, then the thing's own steps. */
+const whoThen = (f, side, ...steps) => (onNode(f, side) ? [nodeWho(f), ...steps] : steps);
+/** A database that shouldn't face the network at all, on a node. */
+const nodeOnly = (f) => [nodeWho(f), step('node_only'), others(f)];
+
 const redisCli = (name) =>
   /^valkey/.test(name ?? '') ? 'valkey-cli' : /^keydb/.test(name ?? '') ? 'keydb-cli' : 'redis-cli';
 
@@ -81,26 +93,35 @@ function restart(side, f, update, cmd) {
   ];
 }
 
+/**
+ * Closes a port of the machine at once. On a node the rule stands before the cluster's own ones,
+ * which let every pod in first (seen with k3s), and is for the node's own addresses only: a pod
+ * that runs a Docker of its own keeps working.
+ */
+function closeNow(port, side) {
+  const rule =
+    side === 'kubernetes'
+      ? `-t raw -I PREROUTING -p tcp --dport ${port} -m addrtype --dst-type LOCAL -j DROP`
+      : `-I INPUT -p tcp --dport ${port} -j DROP`;
+  return `sudo iptables ${rule} && sudo ip6tables ${rule}`;
+}
+
 const FIXES = {
-  docker_api_open(f) {
+  docker_api_open(f, side) {
     const port = portOf(f.port);
     return [
-      step(
-        'docker_block',
-        null,
-        port &&
-          `sudo iptables -I INPUT -p tcp --dport ${port} -j DROP && sudo ip6tables -I INPUT -p tcp --dport ${port} -j DROP`,
-      ),
+      step('docker_block', null, port && closeNow(port, side)),
+      ...whoThen(f, side),
       step(
         'docker_settings',
         null,
         "sudo grep -rn 'tcp://' /etc/docker/daemon.json /etc/default/docker /etc/systemd/system/docker.service.d /lib/systemd/system/docker.service 2>/dev/null",
       ),
-      step('docker_look', null, 'docker ps -a'),
+      step('docker_look', null, 'sudo docker ps -a'),
     ];
   },
   redis_open(f, side) {
-    if (side === 'kubernetes') return [step('redis_container')];
+    if (side === 'kubernetes') return whoThen(f, side, step('redis_container'));
     if (f.by === 'container') return [step('redis_container'), publishLocal(f)];
     const cli = redisCli(f.name);
     const at = portOf(f.port) && f.port !== 6379 ? ` -p ${f.port}` : '';
@@ -114,7 +135,8 @@ const FIXES = {
   },
   postgres_open(f, side) {
     const trust = f.login === 'none';
-    if (side === 'kubernetes') return [step('postgres_trust_container')];
+    if (side === 'kubernetes')
+      return trust ? whoThen(f, side, step('postgres_trust_container')) : nodeOnly(f);
     if (f.by === 'container')
       return trust
         ? [step('postgres_trust_container'), publishLocal(f)]
@@ -138,7 +160,8 @@ const FIXES = {
         ]
       : [local, others(f)];
   },
-  mysql_open(f) {
+  mysql_open(f, side) {
+    if (side === 'kubernetes') return nodeOnly(f);
     if (f.by === 'container') return [publishLocal(f), others(f)];
     return [
       step(
@@ -150,14 +173,14 @@ const FIXES = {
     ];
   },
   mongodb_open(f, side) {
-    if (side === 'kubernetes') return [step('mongodb_container')];
+    if (side === 'kubernetes') return whoThen(f, side, step('mongodb_container'));
     return f.by === 'container'
       ? [step('mongodb_container'), publishLocal(f)]
       : [step('mongodb_login'), others(f)];
   },
   kafka_es_open(f, side) {
     const login = step(f.what === 'kafka' ? 'kafka_login' : 'elasticsearch_login');
-    if (side === 'kubernetes') return [login];
+    if (side === 'kubernetes') return whoThen(f, side, login);
     return [login, f.by === 'container' ? publishLocal(f) : others(f)];
   },
   ssh_password(f) {
@@ -194,6 +217,7 @@ const FIXES = {
       : [step('root_main', null, reload)];
   },
   admin_page_open(f, side) {
+    if (onNode(f, side)) return nodeOnly(f);
     if (side === 'kubernetes') {
       const service = f.type !== 'Ingress' && f.type !== 'HostPort' && quoted(f.name);
       const ns = quoted(f.namespace);
@@ -225,7 +249,7 @@ const FIXES = {
   port_new(f, side) {
     const port = portOf(f.port);
     if (f.by === 'container')
-      return [step('port_who_container', null, port && `docker ps --filter publish=${port}`)];
+      return [step('port_who_container', null, port && `sudo docker ps --filter publish=${port}`)];
     if (side === 'kubernetes' && f.type) {
       const kind = f.type === 'Ingress' ? 'ingress' : f.type === 'HostPort' ? 'pods' : 'service';
       const ns = quoted(f.namespace);
@@ -335,8 +359,8 @@ const FIXES = {
     const name = quoted(f.name);
     if (side === 'servers')
       return [
-        step('image_look', null, name && `docker ps -a --no-trunc --filter name=${name}`),
-        step('image_stop', null, name && `docker stop ${name}`),
+        step('image_look', null, name && `sudo docker ps -a --no-trunc --filter name=${name}`),
+        step('image_stop', null, name && `sudo docker stop ${name}`),
       ];
     const kind = { ...PATCHED, CronJob: 'cronjob', Job: 'job', Pod: 'pod' }[f.kind];
     const ns = quoted(f.namespace);

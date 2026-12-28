@@ -141,7 +141,8 @@ export const SECURITY_WORDS = {
     reached_port: 'The internet reaches port {port}.',
     open_port: 'Port {port} is open to every network the firewall lets in.',
     reached_some: 'The internet reaches {some} of them.',
-    asks_nobody: 'Whoever reaches it can read and change everything in it.',
+    usual: 'We know it only by its usual port. | We know them only by their usual ports.',
+    usual_some: 'We know {some} of them only by their usual port.',
     keys_only: 'Allow only keys.',
     ssh_some: 'Some users may log in with a password.',
     root: 'If root has a password, anyone can try to guess it.',
@@ -247,6 +248,10 @@ export const SECURITY_WORDS = {
     mysql_local:
       'If only this server uses it, set bind-address to 127.0.0.1 and restart it. This shows where it is set.',
     others: 'If other machines need it, let your firewall open port {port} to them only.',
+    node_who:
+      'This shows what listens there: a program of the node, or one in a pod that uses its network.',
+    node_only:
+      'If it is a pod, take hostNetwork: true out of it and reach it through a Service. If it is a program of the node, let it listen on 127.0.0.1 only.',
     mongodb_login:
       'Make an admin user, then set authorization: enabled under security: in /etc/mongod.conf and restart it.',
     mongodb_container:
