@@ -9388,7 +9388,7 @@
   "activation": {
     "showCommand": "Show the command",
     "emailTeammate": "Email it to a teammate",
-    "readOnly": "The agent only reads. It never changes anything and never reads Secrets or environment values.",
+    "readOnly": "The agent only reads. It never changes anything, never reads Secrets, and never stores or sends environment values.",
     "art": {
       "running": "running",
       "missed": "missed its run"
@@ -9488,12 +9488,12 @@
         "title": "What it does there",
         "kubernetes": {
           "1": "Installs the WatchLog agent in its own namespace: a small pod on each node and two for the whole cluster.",
-          "2": "It only reads. It never changes your workloads and never reads Secrets or environment values.",
+          "2": "It only reads. It never changes your workloads, never reads Secrets, and never stores or sends environment values.",
           "3": "Remove it any time with one command: helm uninstall watchlog-agent -n watchlog."
         },
         "server": {
           "1": "Installs two small services, the WatchLog agent and its integrations collector, and starts them.",
-          "2": "It only reads. It never changes anything and never reads environment values. To see containers, it joins the docker group.",
+          "2": "It only reads. It never changes anything, and never stores or sends environment values. To see containers, it joins the docker group.",
           "3": "Remove it any time with one command: the same line, with --uninstall in place of the key."
         },
         "source": {
@@ -9623,7 +9623,7 @@
         "title": "Install the agent on a server or cluster",
         "body": "This is what tells you why something broke. One command, about two minutes.",
         "teammate": "Email the command to a teammate",
-        "note": "Read-only. Never reads Secrets or environment values."
+        "note": "Read-only. Never reads Secrets; never stores or sends environment values."
       },
       "alerts": {
         "title": "Choose where alerts go",
