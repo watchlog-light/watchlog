@@ -7,7 +7,14 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
+)
+
+// The kubelet's ports: the one for everything, and the old one that only tells.
+const (
+	kubeletPort     = 10250
+	kubeletReadOnly = 10255
 )
 
 // AskKubelet asks the node's own kubelet, without a credential, for its counters of pods'
@@ -20,11 +27,11 @@ func AskKubelet(ctx context.Context, host string) (*Kubelet, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	secure, err := statusOf(ctx, "https://"+net.JoinHostPort(host, "10250")+"/metrics/resource")
+	secure, err := statusOf(ctx, "https://"+net.JoinHostPort(host, strconv.Itoa(kubeletPort))+"/metrics/resource")
 	if err != nil && !strings.Contains(err.Error(), "certificate required") {
 		return nil, err
 	}
-	readOnly, _ := statusOf(ctx, "http://"+net.JoinHostPort(host, "10255")+"/metrics/resource")
+	readOnly, _ := statusOf(ctx, "http://"+net.JoinHostPort(host, strconv.Itoa(kubeletReadOnly))+"/metrics/resource")
 	return &Kubelet{Anonymous: secure == http.StatusOK, ReadOnlyPort: readOnly != 0}, nil
 }
 

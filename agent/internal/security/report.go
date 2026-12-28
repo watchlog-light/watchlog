@@ -86,11 +86,15 @@ type Port struct {
 	V6 bool `json:"v6,omitempty"`
 	// Kind is what answers there, from a fixed list (package known); "" when it isn't one of them.
 	Kind string `json:"kind,omitempty"`
+	// Usual is true when only the port's number says which kind: the program can't be seen, and
+	// wasn't asked or didn't answer as one.
+	Usual bool `json:"usual,omitempty"`
 	// By is the service, process group or container behind it; nil when it isn't known.
 	By *Owner `json:"by,omitempty"`
 	// Inside is a published container's own port.
 	Inside uint16 `json:"inside,omitempty"`
-	// Login is "none" when it answered without one, "asks" when it wants one, "" when not asked.
+	// Login is "none" when it answered without one, "asks" when it wants one, "other" when it
+	// answered as that program without saying which, "" when it wasn't asked or said nothing.
 	Login string `json:"login,omitempty"`
 	// Shut is true when the machine's own firewall (ufw, firewalld) lets no stranger use it, as its
 	// files say. A port that Docker publishes goes around them and is never called shut.

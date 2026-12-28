@@ -45,16 +45,24 @@ func TestKinds(t *testing.T) {
 		port, inside     uint16
 		want             string
 	}{
-		{"redis-server", "", "", 7000, 0, KindRedis}, {"redis-check-rdb", "", "", 6379, 0, KindRedis}, {"", "", "", 6379, 0, KindRedis},
-		{"orders", "", "", 6379, 0, ""}, {"java", "", "", 9200, 0, KindElasticsearch}, {"java", "jenkins.service", "", 8080, 0, "admin:jenkins"},
+		{"redis-server", "", "", 7000, 0, KindRedis}, {"redis-check-rdb", "", "", 6379, 0, KindRedis}, {"", "", "", 6379, 0, KindRedis + "?"},
+		{"orders", "", "", 6379, 0, ""}, {"java", "", "", 9200, 0, KindElasticsearch + "?"}, {"java", "jenkins.service", "", 8080, 0, "admin:jenkins"},
 		{"java", "elasticsearch.service", "", 9201, 0, KindElasticsearch}, {"java", "elasticsearch.service", "", 9300, 0, ""}, {"java", "shop.service", "", 9443, 0, ""},
-		{"", "", "redis:7-alpine", 6390, 6379, KindRedis}, {"", "", "ghcr.io/acme/api:1", 6379, 8080, ""}, {"", "", "ghcr.io/acme/cache:1", 16379, 6379, KindRedis},
+		// The executable can't be seen: the service says it, on any port.
+		{"", "redis-server.service", "", 6390, 0, KindRedis}, {"", "postgresql@16-main.service", "", 5433, 0, KindPostgres}, {"", "postgresql-16.service", "", 5432, 0, KindPostgres},
+		{"", "shop.service", "", 3306, 0, KindMySQL + "?"}, {"", "mariadb.service", "", 3306, 0, KindMySQL},
+		{"beam.smp", "rabbitmq-server.service", "", 15672, 0, "admin:rabbitmq"}, {"beam.smp", "rabbitmq-server.service", "", 5672, 0, KindRabbitMQ},
+		{"", "", "redis:7-alpine", 6390, 6379, KindRedis}, {"", "", "ghcr.io/acme/api:1", 6379, 8080, ""}, {"", "", "ghcr.io/acme/cache:1", 16379, 6379, KindRedis + "?"},
 		{"", "", "rabbitmq:4-management", 15672, 15672, "admin:rabbitmq"}, {"", "", "rabbitmq:4-management", 5672, 5672, KindRabbitMQ},
 		{"", "", "portainer/portainer-ce:latest", 9443, 9443, "admin:portainer"}, {"", "", "docker.io/bitnami/postgresql@sha256:abc", 5433, 5432, KindPostgres},
 		{"", "", "kubernetesui/dashboard:v2.7.0", 8443, 8443, "admin:kubernetes-dashboard"}, {"", "", "ghcr.io/acme/dashboard:1", 8443, 8443, ""},
-		{"systemd", "", "", 22, 0, KindSSH}, {"node", "", "", 3000, 0, ""}, {"dockerd", "", "", 2375, 0, KindDocker},
+		{"systemd", "", "", 22, 0, KindSSH + "?"}, {"node", "", "", 3000, 0, ""}, {"dockerd", "", "", 2375, 0, KindDocker},
 	} {
-		if got := KindOf(c.exe, c.unit, c.image, c.port, c.inside); got != c.want {
+		got, usual := KindOf(c.exe, c.unit, c.image, c.port, c.inside)
+		if usual {
+			got += "?" // only the port's number says it
+		}
+		if got != c.want {
 			t.Errorf("KindOf(%q, %q, %q, %d, %d) = %q, want %q", c.exe, c.unit, c.image, c.port, c.inside, got, c.want)
 		}
 	}

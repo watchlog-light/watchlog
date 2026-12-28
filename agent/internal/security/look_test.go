@@ -5,6 +5,8 @@ package security
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -116,6 +118,79 @@ func TestLook(t *testing.T) {
 	}
 }
 
+// A forwarder or a proxy on a port that usually is one of the asked programs': the program behind
+// it is believed only when it lets the agent in.
+func TestLookBehindAForwarder(t *testing.T) {
+	l, asked := machine()
+	door := func(port uint16, exe string, ino uint64) procs.Door {
+		return procs.Door{Port: port, Addrs: []string{"0.0.0.0"}, By: procs.Workload{Kind: "ProcessGroup", Name: exe}, Exe: exe, Inode: ino}
+	}
+	l.Doors = func() ([]procs.Door, bool) {
+		return []procs.Door{door(2375, "socat", 1), door(9200, "nginx", 2), door(5432, "app", 3), door(27017, "app", 4), door(8080, "app", 5)}, true
+	}
+	l.Containers = nil
+	l.Ask = func(_ context.Context, kind, addr string) (string, error) {
+		*asked = append(*asked, kind)
+		switch kind {
+		case known.KindDocker:
+			return LoginNone, nil
+		case known.KindElasticsearch:
+			return LoginAsks, nil // a website with a login
+		case known.KindMongoDB:
+			return "", errors.New("not MongoDB's answer")
+		}
+		return "", nil
+	}
+	r := l.Look(context.Background())
+	var got []string
+	for _, p := range r.Ports {
+		got = append(got, fmt.Sprintf("%d %s/%s", p.Port, p.Kind, p.Login))
+	}
+	if s := strings.Join(got, ", "); s != "2375 docker/none, 5432 /, 8080 /, 9200 web/, 27017 /" {
+		t.Errorf("ports %s", s)
+	}
+	slices.Sort(*asked)
+	if s := strings.Join(*asked, ","); s != "docker,elasticsearch,mongodb,postgres" {
+		t.Errorf("asked %s", s)
+	}
+	// Only the open door is asked again at the next look.
+	*asked = nil
+	if r = l.Look(context.Background()); strings.Join(*asked, ",") != "docker" || r.Ports[3].Kind != known.KindWeb {
+		t.Errorf("asked again: %v, %+v", *asked, r.Ports[3])
+	}
+}
+
+// On a cluster's node the program behind a port can't be seen: the port's number is a guess, said
+// as one, until the program answers.
+func TestAPortKnownOnlyByItsNumber(t *testing.T) {
+	l := &Looker{Root: files(nil), Proc: files(nil), HostAddr: "10.0.0.9", Now: func() time.Time { return time.Unix(1_700_000_000, 0) },
+		Doors: func() ([]procs.Door, bool) {
+			var out []procs.Door
+			for _, port := range []uint16{3306, 5432, 6379, 15672, 27017} {
+				out = append(out, procs.Door{Port: port, Addrs: []string{"0.0.0.0"}, Inode: uint64(port)})
+			}
+			return out, true
+		},
+		Ask: func(_ context.Context, kind, _ string) (string, error) {
+			switch kind {
+			case known.KindPostgres:
+				return LoginOther, nil
+			case known.KindRedis:
+				return LoginAsks, nil
+			}
+			return "", errors.New("no answer")
+		}}
+	for range 2 { // the second look has the answers of the first
+		var got []string
+		for _, p := range l.Look(context.Background()).Ports {
+			got = append(got, fmt.Sprintf("%s %v", p.Kind, p.Usual))
+		}
+		if s := strings.Join(got, ", "); s != "mysql true, postgres false, redis false, admin:rabbitmq true, mongodb true" {
+			t.Errorf("ports %s", s)
+		}
+	}
+}
+
 func TestLookWithoutSources(t *testing.T) {
 	l := &Looker{Node: "n", Root: files(nil), Proc: files(nil), Doors: func() ([]procs.Door, bool) { return nil, false },
 		Containers: func() ([]runtime.Facts, bool) { return nil, false }, Units: func() (map[string]bool, bool) { return nil, false }}
@@ -216,6 +291,25 @@ func TestKubeletIsAskedSeldomWhileClosed(t *testing.T) {
 	}
 	if asked != 4 {
 		t.Errorf("open: asked %d times", asked)
+	}
+}
+
+// New settings need a restart, and a restarted kubelet listens on a new socket.
+func TestARestartedKubeletIsAskedAtOnce(t *testing.T) {
+	socket, answer, asked := uint64(1), &Kubelet{}, 0
+	l := &Looker{Root: files(nil), Proc: files(nil), Now: func() time.Time { return time.Unix(1_700_000_000, 0) },
+		Doors: func() ([]procs.Door, bool) {
+			return []procs.Door{{Port: kubeletPort, Addrs: []string{"::"}, Inode: socket}}, true
+		},
+		Kubelet: func(context.Context) (*Kubelet, error) { asked++; return answer, nil }}
+	l.Look(context.Background())
+	l.Look(context.Background())
+	if asked != 1 {
+		t.Fatalf("the same kubelet: asked %d times", asked)
+	}
+	socket, answer = 2, &Kubelet{Anonymous: true}
+	if r := l.Look(context.Background()); !r.Kubelet.Anonymous {
+		t.Errorf("a restarted kubelet wasn't asked: %+v", r.Kubelet)
 	}
 }
 

@@ -69,9 +69,11 @@ type ClusterDoor struct {
 	NodePort int32  `json:"nodePort,omitempty"`
 	// Inside is the pods' own port behind it: where its visits are counted.
 	Inside uint16 `json:"inside,omitempty"`
-	// Kind is what answers there, from package known; "" when it isn't one of them.
-	Kind string     `json:"kind,omitempty"`
-	To   []Workload `json:"to,omitempty"`
+	// Kind is what answers there, from package known; "" when it isn't one of them. Usual is true
+	// when only the port's number says so, not the image.
+	Kind  string     `json:"kind,omitempty"`
+	Usual bool       `json:"usual,omitempty"`
+	To    []Workload `json:"to,omitempty"`
 	// Public says whether its address is the internet's: "yes", "no", or "" when that isn't
 	// known. The address itself isn't sent.
 	Public string `json:"public,omitempty"`
@@ -256,7 +258,7 @@ func (c *Cluster) doors() []ClusterDoor {
 			}
 			d := ClusterDoor{Namespace: s.Namespace, Name: s.Name, Type: kind, Port: p.Port, NodePort: p.NodePort, To: to,
 				Public: publicService(s), Limited: limited(s.Spec.LoadBalancerSourceRanges)}
-			d.Kind, d.Inside = c.answers(s, p)
+			d.Kind, d.Usual, d.Inside = c.answers(s, p)
 			if kind != "" {
 				out = append(out, d)
 			}
@@ -280,8 +282,8 @@ func (c *Cluster) doors() []ClusterDoor {
 				}
 				w := PodWorkload(p, c)
 				inside := uint16(port.ContainerPort) //nolint:gosec // a port
-				d := ClusterDoor{Namespace: p.Namespace, Name: w.Name, Type: "HostPort", Port: port.HostPort, Inside: inside,
-					Kind: known.KindOf("", "", ct.Image, uint16(port.HostPort), inside)} //nolint:gosec // a port
+				d := ClusterDoor{Namespace: p.Namespace, Name: w.Name, Type: "HostPort", Port: port.HostPort, Inside: inside}
+				d.Kind, d.Usual = known.KindOf("", "", ct.Image, uint16(port.HostPort), inside) //nolint:gosec // a port
 				if key := fmt.Sprint(p.Namespace, "/", w.Kind, "/", w.Name, ":", port.HostPort); !seen[key] {
 					seen[key] = true
 					d.To = []Workload{w}
@@ -314,9 +316,9 @@ func (c *Cluster) ingressTo(namespace, name string) (hosts int, guard bool) {
 }
 
 // answers is the kind of program behind a Service's port, and its pods' port: the one of the
-// container that has the port, else the one that usually has its number.
-func (c *Cluster) answers(s *corev1.Service, p corev1.ServicePort) (string, uint16) {
-	inside := uint16(p.TargetPort.IntValue()) //nolint:gosec // a port; 0 for a name
+// container that has the port, else the one that usually has its number (usual).
+func (c *Cluster) answers(s *corev1.Service, p corev1.ServicePort) (kind string, usual bool, inside uint16) {
+	inside = uint16(p.TargetPort.IntValue()) //nolint:gosec // a port; 0 for a name
 	if len(s.Spec.Selector) > 0 {
 		for _, obj := range c.inNamespace("Pod", s.Namespace) {
 			pod := obj.(*corev1.Pod)
@@ -326,20 +328,23 @@ func (c *Cluster) answers(s *corev1.Service, p corev1.ServicePort) (string, uint
 			for _, ct := range pod.Spec.Containers {
 				for _, cp := range ct.Ports {
 					if p.TargetPort.Type == intstr.String && cp.Name == p.TargetPort.StrVal || p.TargetPort.Type == intstr.Int && cp.ContainerPort == p.TargetPort.IntVal {
-						inside = uint16(cp.ContainerPort)                                     //nolint:gosec // a port
-						return known.KindOf("", "", ct.Image, uint16(p.Port), inside), inside //nolint:gosec // a port
+						inside = uint16(cp.ContainerPort)                                    //nolint:gosec // a port
+						kind, usual = known.KindOf("", "", ct.Image, uint16(p.Port), inside) //nolint:gosec // a port
+						return kind, usual, inside
 					}
 				}
 			}
 			if len(pod.Spec.Containers) == 1 { // a container needn't say which ports it has
-				inside = cmp.Or(inside, uint16(p.Port))                                                   //nolint:gosec // a port
-				return known.KindOf("", "", pod.Spec.Containers[0].Image, uint16(p.Port), inside), inside //nolint:gosec // a port
+				inside = cmp.Or(inside, uint16(p.Port))                                                  //nolint:gosec // a port
+				kind, usual = known.KindOf("", "", pod.Spec.Containers[0].Image, uint16(p.Port), inside) //nolint:gosec // a port
+				return kind, usual, inside
 			}
 			break
 		}
 	}
 	inside = cmp.Or(inside, uint16(p.Port)) //nolint:gosec // a port
-	return known.KindOf("", "", "", inside, 0), inside
+	kind, usual = known.KindOf("", "", "", inside, 0)
+	return kind, usual, inside
 }
 
 func selects(selector, labels map[string]string) bool {

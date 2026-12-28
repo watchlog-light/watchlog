@@ -43,11 +43,33 @@ var programs = map[string]string{
 }
 
 // units are the kinds by the service, for programs that run in somebody else's executable (Java,
-// Node.js, Perl).
+// Node.js, Perl), and where the executable can't be seen (a docker run agent under AppArmor).
 var units = map[string]string{
 	"jenkins.service": "admin:jenkins", "kibana.service": "admin:kibana", "opensearch-dashboards.service": "admin:opensearch-dashboards",
 	"webmin.service": "admin:webmin", "cockpit.socket": "admin:cockpit", "elasticsearch.service": KindElasticsearch, "opensearch.service": KindElasticsearch,
+	"redis.service": KindRedis, "redis-server.service": KindRedis, "valkey.service": KindRedis, "valkey-server.service": KindRedis, "keydb-server.service": KindRedis,
+	"mysql.service": KindMySQL, "mysqld.service": KindMySQL, "mariadb.service": KindMySQL, "mongod.service": KindMongoDB, "memcached.service": KindMemcached, "etcd.service": KindEtcd,
+	"nginx.service": KindWeb, "apache2.service": KindWeb, "httpd.service": KindWeb, "caddy.service": KindWeb, "haproxy.service": KindWeb, "traefik.service": KindWeb, "lighttpd.service": KindWeb,
 }
+
+// kindOfUnit is a service's kind on a port. PostgreSQL's units carry a version ("postgresql@16-main",
+// "postgresql-16"); Elasticsearch's also listens for its other nodes (9300).
+func kindOfUnit(unit string, port uint16) string {
+	switch {
+	case strings.HasPrefix(unit, "postgresql") && strings.HasSuffix(unit, ".service"):
+		return KindPostgres
+	case unit == "rabbitmq-server.service" && port == rabbitAdmin:
+		return "admin:rabbitmq"
+	case unit == "rabbitmq-server.service":
+		return KindRabbitMQ
+	case units[unit] == KindElasticsearch && port == 9300:
+		return ""
+	}
+	return units[unit]
+}
+
+// rabbitAdmin is the port of RabbitMQ's management page; its other ports carry messages.
+const rabbitAdmin = 15672
 
 // images are the kinds by the last part of an image's name, without tag, or by its last two.
 var images = map[string]string{
@@ -73,19 +95,18 @@ var ports = map[uint16]string{
 	2375: KindDocker, 2376: KindDocker, 2379: KindEtcd, 2380: KindEtcd,
 	3306: KindMySQL, 5432: KindPostgres, 6379: KindRedis, 6443: KindKubeAPI, 9092: KindKafka,
 	9200: KindElasticsearch, 10250: KindKubelet, 10255: KindKubelet, 11211: KindMemcached,
-	15672: "admin:rabbitmq", 27017: KindMongoDB, 5601: "admin:kibana",
+	rabbitAdmin: "admin:rabbitmq", 27017: KindMongoDB, 5601: "admin:kibana",
 }
 
 // hosts are programs that run somebody else's: they say nothing about what answers.
 var hosts = map[string]bool{"": true, "docker-proxy": true, "systemd": true, "java": true, "beam.smp": true, "node": true, "MainThread": true}
 
-// KindOfImage is the kind an image's containers are, for the port they serve; the RabbitMQ image
-// serves its management page on 15672 and messages on the others.
+// KindOfImage is the kind an image's containers are, for the port they serve.
 func KindOfImage(image string, inside uint16) string {
 	repo := ImageSource(image)
 	name := path.Base(repo)
 	if name == "rabbitmq" {
-		if inside == 15672 {
+		if inside == rabbitAdmin {
 			return "admin:rabbitmq"
 		}
 		return KindRabbitMQ
@@ -103,29 +124,32 @@ func Database(kind string) bool {
 }
 
 // KindOf is what answers on a port: by the container's image, by the program, by its service, by
-// the port's number.
-func KindOf(exe, unit, image string, port, inside uint16) string {
+// the port's number. usual is true when nothing but the number says it: a guess, until the
+// program is asked.
+func KindOf(exe, unit, image string, port, inside uint16) (kind string, usual bool) {
 	if image != "" {
 		if k := KindOfImage(image, inside); k != "" {
-			return k
+			return k, false
 		}
 		if inside != 0 {
-			return ports[inside]
+			return ports[inside], ports[inside] != ""
 		}
 	}
 	if k := programs[exe]; k != "" {
-		return k
+		return k, false
 	}
 	// A program that is known to be another one isn't what usually has this port.
 	if !hosts[exe] {
-		return ""
+		return "", false
 	}
-	// Elasticsearch's service also listens for its other nodes (9300).
-	if k := units[unit]; k != "" && (k != KindElasticsearch || port != 9300) {
-		return k
+	if k := kindOfUnit(unit, port); k != "" {
+		return k, false
 	}
-	return ports[port]
+	return ports[port], ports[port] != ""
 }
+
+// KindOfPort is the kind that usually answers on a port, whoever holds it here; "" for most.
+func KindOfPort(port uint16) string { return ports[port] }
 
 // ImageSource is an image's name without its tag and digest.
 func ImageSource(image string) string {

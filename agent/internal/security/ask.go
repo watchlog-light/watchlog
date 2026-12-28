@@ -20,8 +20,9 @@ import (
 
 // What a program answers when it is asked whether it wants a login (Port.Login).
 const (
-	LoginNone = "none"
-	LoginAsks = "asks"
+	LoginNone  = "none"
+	LoginAsks  = "asks"
+	LoginOther = "other"
 )
 
 // askTimeout bounds one question, connecting included.
@@ -115,9 +116,13 @@ func askPostgres(ctx context.Context, addr string) (string, error) {
 			return LoginNone, nil
 		}
 		return LoginAsks, nil
+	case 'E':
+		// "no pg_hba.conf entry": this address isn't let in at all. What another is asked for
+		// isn't known. ('S' begins the first field, the severity.)
+		if head[5] == 'S' {
+			return LoginOther, nil
+		}
 	}
-	// An error, as "no pg_hba.conf entry": this address isn't let in at all. What another is
-	// asked for isn't known.
 	return "", nil
 }
 

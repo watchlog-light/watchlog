@@ -68,6 +68,8 @@ type Looker struct {
 	os      *OS
 	kubelet *Kubelet
 	askedK  time.Time
+	// The kubelet's two sockets as this look sees them, and as they were when it was asked.
+	sockets, askedAt [2]uint64
 }
 
 // Off is the report of a machine where Security is turned off (WATCHLOG_SECURITY=false).
@@ -133,15 +135,16 @@ func (l *Looker) Look(ctx context.Context) Report {
 }
 
 // askKubelet asks as the programs are asked: often while it is open, seldom while it is closed.
+// Its settings change only with a restart, and then its sockets are new ones: asked at once.
 func (l *Looker) askKubelet(ctx context.Context, r *Report) {
 	open := l.kubelet != nil && (l.kubelet.Anonymous || l.kubelet.ReadOnlyPort)
-	if l.kubelet == nil || open || l.now().Sub(l.askedK) >= askAgain {
+	if l.kubelet == nil || open || l.sockets != l.askedAt || l.now().Sub(l.askedK) >= askAgain {
 		k, err := l.Kubelet(ctx)
 		if err != nil || k == nil {
 			r.Looked[PartKubelet] = WhyDenied
 			return
 		}
-		l.kubelet, l.askedK = k, l.now()
+		l.kubelet, l.askedK, l.askedAt = k, l.now(), l.sockets
 	}
 	r.Kubelet, r.Looked[PartKubelet] = l.kubelet, OK
 }
@@ -252,16 +255,18 @@ func (l *Looker) ports(ctx context.Context, r *Report, containers []runtime.Fact
 		if d.By.Kind == "Service" {
 			unit = d.By.Name
 		}
-		p.Kind = known.KindOf(d.Exe, unit, image, d.Port, 0)
+		p.Kind, p.Usual = known.KindOf(d.Exe, unit, image, d.Port, 0)
 		if r.SSH != nil && r.SSH.Port == d.Port && (d.Exe == "" || d.Exe == "systemd") {
-			p.Kind = known.KindSSH // ssh.socket: systemd listens for it
+			p.Kind, p.Usual = known.KindSSH, false // ssh.socket: systemd listens for it
 		}
 		add(p, d.Addrs, d.Inode)
 	}
 	for port, b := range boxes {
-		add(Port{Port: port, Inside: b.inside, By: &Owner{Kind: "container", Name: b.Name},
-			Kind: known.KindOf("", "", b.Image, port, b.inside)}, b.addrs, uint64(b.PID)) //nolint:gosec // a pid
+		p := Port{Port: port, Inside: b.inside, By: &Owner{Kind: "container", Name: b.Name}}
+		p.Kind, p.Usual = known.KindOf("", "", b.Image, port, b.inside)
+		add(p, b.addrs, uint64(b.PID)) //nolint:gosec // a pid
 	}
+	l.sockets = [2]uint64{inode[kubeletPort], inode[kubeletReadOnly]}
 	now := l.now()
 	var visits map[uint16]time.Time
 	if l.Visits != nil {
@@ -313,13 +318,19 @@ func (l *Looker) logins(ctx context.Context, ports []Port, inode map[uint16]uint
 	}
 	for i := range ports {
 		p := &ports[i]
+		// A program that isn't asked may only pass on to one that is: a forwarder, a proxy. The
+		// port says which one to ask for.
+		kind, guess := p.Kind, false
+		if !Asked(kind) {
+			kind, guess = known.KindOfPort(p.Port), true
+		}
 		// A port only the machine reaches isn't a door, and isn't asked.
-		if !Asked(p.Kind) || p.Bound == BoundLocal {
+		if !Asked(kind) || p.Bound == BoundLocal {
 			continue
 		}
-		if a, ok := before[p.Port]; ok && a.kind == p.Kind && a.inode == inode[p.Port] &&
+		if a, ok := before[p.Port]; ok && a.kind == kind && a.inode == inode[p.Port] &&
 			a.login != LoginNone && now.Sub(a.at) < askAgain {
-			p.Login = a.login
+			p.told(kind, a.login, guess)
 			mu.Lock()
 			next[p.Port] = a
 			mu.Unlock()
@@ -334,20 +345,35 @@ func (l *Looker) logins(ctx context.Context, ports []Port, inode map[uint16]uint
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			login, err := ask(ctx, p.Kind, net.JoinHostPort(at, strconv.Itoa(int(p.Port))))
+			login, err := ask(ctx, kind, net.JoinHostPort(at, strconv.Itoa(int(p.Port))))
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				return // asked again at the next look
+				if !guess {
+					return // asked again at the next look
+				}
+				login = "" // another program, which didn't understand the question
 			}
-			p.Login = login
-			next[p.Port] = answer{kind: p.Kind, inode: inode[p.Port], login: login, at: now}
+			p.told(kind, login, guess)
+			next[p.Port] = answer{kind: kind, inode: inode[p.Port], login: login, at: now}
 		}()
 	}
 	wg.Wait()
 	l.mu.Lock()
 	l.asked = next
 	l.mu.Unlock()
+}
+
+// told takes an answer. When the port alone said whom to ask for, only being let in is believed:
+// nothing else answers like that. Any other answer can be somebody else's.
+func (p *Port) told(kind, login string, guess bool) {
+	switch {
+	case !guess:
+		p.Login = login
+		p.Usual = p.Usual && login == "" // it answered as one: not only its port says so
+	case login == LoginNone:
+		p.Kind, p.Login = kind, login
+	}
 }
 
 // dialAddr is the machine's own address to ask a port on: one that isn't its loopback, because a

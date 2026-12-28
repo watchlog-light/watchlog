@@ -150,6 +150,9 @@ func TestSecurityOfDoors(t *testing.T) {
 			s.Spec.LoadBalancerSourceRanges = []string{"198.51.100.0/24"}
 		}),
 		service("shop", "a7", "db", corev1.ServiceTypeClusterIP, 5432, intstr.FromString("sql"), nil), // nobody outside reaches it
+		// An image nobody knows: only the port's number says what it may be.
+		podOf("shop", "own-0", "StatefulSet", "own", corev1.PodSpec{Containers: []corev1.Container{container("db", "ghcr.io/acme/ledger:1", port("sql", 3306))}}),
+		service("shop", "a8", "own", corev1.ServiceTypeNodePort, 3306, intstr.FromString("sql"), func(s *corev1.Service) { s.Spec.Ports[0].NodePort = 30306 }),
 		service("ops", "b1", "kibana", corev1.ServiceTypeClusterIP, 80, intstr.FromString("http"), nil),
 		service("ops", "b2", "kibana", corev1.ServiceTypeClusterIP, 80, intstr.FromString("http"), nil),
 		ingressFor("ops", "open", "b1", nil), ingressFor("ops", "guarded", "b2", map[string]string{"nginx.ingress.kubernetes.io/auth-url": "https://" + canary.Value}),
@@ -164,7 +167,8 @@ func TestSecurityOfDoors(t *testing.T) {
 {"namespace":"shop","name":"a3","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
 {"namespace":"shop","name":"a4","type":"LoadBalancer","port":443,"inside":8080,"to":[{"kind":"StatefulSet","name":"shop"}],"public":"yes"}
 {"namespace":"shop","name":"a5","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"no"}
-{"namespace":"shop","name":"a6","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes","limited":true}`)
+{"namespace":"shop","name":"a6","type":"LoadBalancer","port":5432,"inside":5432,"kind":"postgres","to":[{"kind":"StatefulSet","name":"db"}],"public":"yes","limited":true}
+{"namespace":"shop","name":"a8","type":"NodePort","port":3306,"nodePort":30306,"inside":3306,"kind":"mysql","usual":true,"to":[{"kind":"StatefulSet","name":"own"}]}`)
 	r := c.Security()
 	if got := lines(t, r.Doors); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
