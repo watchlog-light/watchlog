@@ -8818,3 +8818,26 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: a field the agent needs later has to be added to package wire; a test compares what the cache gets with
   client-go's own reading, for recorded objects and for random ones with every field set, so a missing one shows. Reading 500
   pods takes 3.1 ms instead of 4.6 in protobuf, and 37 % fewer allocations. Checked against Kubernetes 1.24 and 1.36.
+
+## ADR-344: On servers, an alert about one service covers that service, not its machine
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). Amends ADR-196 and ADR-200 for Server fleets
+- Context: a minute under an alert is left out of its subject's baseline (ADR-196). On Kubernetes the subject is the
+  workload. Servers' alerts were read as Docker's were in 0.8: any alert with a `node` and no container was the whole
+  machine's, and every service's and process group's series belonged to the machine too. So one failed unit stopped the
+  learning of every service on its server, and of the server itself. Measured on a real fleet of one server, where a unit
+  has been failed for 20 days: 119 of 145 series learned nothing, and 17 % of the week's hours could be judged.
+- Decision:
+  - **A service's alert covers** its unit's series, those of the process groups in the unit, and its connections and HTTP.
+  - **A process group's alert covers** its own series and its unit's, which include it; never the unit's other groups
+    (the programs of pm2 and supervisord).
+  - **A failed connection covers** its two ends: the source on its server, the destination wherever it runs.
+  - **A job, a certificate or a destination** covers no series: none is about them.
+  - **Only an alert about the machine** covers the machine and everything on it, as before: one whose labels name the
+    server and at most a part of it (`mount`, `device`, `dir`, `agent`). With any other label it is about that thing.
+  - The same matching decides whether an "unusual" alert waits behind another alert (ADR-200), so a failed service no longer
+    keeps the rest of its server quiet.
+- Consequences: replayed over 7 days, the same fleet goes from 119 series that never learn to 2, and from 17 % of the hours
+  judged to 83 %. What was hidden shows: a program that works half an hour every two hours is listed as unusual each time,
+  as on any server without a failed service. 8 messages in 7 days, since an alert that comes back within a day sends none.
+  Nothing to do at an upgrade: each hour of the week is learned again when it comes round, within 7 days.

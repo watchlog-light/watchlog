@@ -38,8 +38,11 @@ days**. A bucket holds the same hour of two weeks, one after 7 days.
 - **Incidents aren't learned as normal.** A minute is left out of a series' baseline while
   another alert was firing on its subject: from the moment the alert's condition first held
   until it resolved. On Kubernetes that is the workload (a pod's alert counts for its
-  workload) or the node; on Docker the container, its Compose service or the host; for an
-  application, the monitored service. A failed connection's destination is left out too.
+  workload) or the node; on servers the service (with the process groups in it), the process
+  group, the container or its Compose service; for an application, the monitored service. A
+  failed connection's destination is left out too. Only an alert about the server itself, such
+  as its memory or a full disk, covers everything on it: one failed service never stops the
+  others from being learned.
   Anomaly alerts' own minutes stay in, so a lasting change becomes the new usual within two
   weeks instead of alerting for good.
 
