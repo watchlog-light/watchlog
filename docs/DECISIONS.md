@@ -8841,3 +8841,37 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   judged to 83 %. What was hidden shows: a program that works half an hour every two hours is listed as unusual each time,
   as on any server without a failed service. 8 messages in 7 days, since an alert that comes back within a day sends none.
   Nothing to do at an upgrade: each hour of the week is learned again when it comes round, within 7 days.
+
+## ADR-345: Email addresses are masked in what a program writes, and a home directory's name in a cause's path
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). Amends ADR-047, ADR-167 and ADR-338
+- Context: the agent masked credentials in log lines, not personal data. A line such as "no user jane@example.com" reached
+  the reader as it was, and the path of a missing file, kept as a fact with its alert, could be `/home/jane/app/run.sh`,
+  while the docs said that a user name is never kept.
+- Decision:
+  - **The agent masks email addresses** in log lines, a health check's output and a container's start error, as `***@***`, before
+    they leave the server (`redact.Output`). In commands and process names it doesn't: `celery@worker-1.example.com` is a name.
+  - **An address isn't everything with an `@`:** a systemd instance (`postgresql@15-main.service`), a connection's user
+    (`postgres://app@db.internal`), a package's version (`vite@8.3.8`), a digest and `'app'@'10.0.0.1'` stay.
+  - **IP addresses and names stay.** The line that says which host refused is why somebody opens the log.
+  - **The backend leaves the person's name out of a path** under `/home`, `/Users` and the like before it stores a fact, so
+    it holds for agents of any version. An alert already stored keeps its path until it is pruned.
+- What stays: masking is by pattern. A person's name in a sentence, or an address in a form nobody writes, isn't recognised.
+- Consequences: a disk mounted on one person's home directory can't be told from another's by the kept path, so there the cause
+  names it as possible, not sure. Masking a line takes about 15 µs instead of 7.
+
+## ADR-346: In Cloud, what happened is kept for the plan's days, as its metrics are
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28: monitoring data 3 days on Free and 30 on Pro). Amends ADR-061
+- Context: metrics are kept by plan, each tier in its own store. The rest wasn't: Kubernetes events stayed 15 days on every
+  plan, and change markers, network events and the records of objects that no longer exist stayed as long as the organization.
+- Decision:
+  - **The alert-worker deletes them hourly,** one organization at a time, when they are older than its plan's days. Data written
+    before a downgrade keeps the days it was written with, as in the metrics store.
+  - **Kept longer on purpose, and said in the privacy policy:** alerts and their causes, 90 days after they are resolved, on every
+    plan; a scheduled job's last runs, at most 100 and 30 days, on every plan, because whether a weekly job is late depends on
+    them; Uptime's history, 90 days on Free and 13 months on Pro. Kubernetes events stay at most 15 days (`WATCHLOG_EVENTS_RETENTION_DAYS`), on Pro too.
+  - **What exists now isn't history:** the current clusters, objects, applications and settings stay while they exist.
+  - **An organization's deletion** removes all of it, alerts and causes included, after the 7 days in which it can be undone. A test
+    checks every table that belongs to an organization.
+- Community has no plan, so nothing changes there.

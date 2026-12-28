@@ -94,6 +94,18 @@ An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own
 
 **If you started Pro during the beta,** when it was free: it stays free until the date in the notice the Owners got by email, 14 days ahead. To keep Pro after that date, upgrade before it; otherwise the organization moves to Free and its data stays until its history runs out.
 
+## How long data is kept
+
+| What                                                                                          | Free                                | Pro                                 |
+| --------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------- |
+| Metrics, changes (rollouts, images, scaling), and objects that no longer exist                | 3 days                              | 30 days                             |
+| Kubernetes events                                                                             | 3 days                              | 15 days                             |
+| A scheduled job's last runs: at most 100, so that WatchLog can tell when a weekly job is late | 30 days                             | 30 days                             |
+| Alerts and their causes                                                                       | 90 days after the alert is resolved | 90 days after the alert is resolved |
+| Uptime: incidents and the days' summary                                                       | 90 days                             | 13 months                           |
+
+After a change from Pro to Free, what was stored on Pro stays until its 30 days run out.
+
 ## Export and deletion
 
 An Owner can, in Settings › Data:

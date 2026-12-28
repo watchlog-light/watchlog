@@ -223,7 +223,8 @@ Redis and others really write.
 - **Three more lines help other rules.** "No space left on device" backs a full disk or one without
   inodes, "input/output error" a disk that fails, and "connection refused" leads on to what it calls.
 - **The line isn't kept.** WatchLog keeps which failure it was and at most a few facts: a port, a
-  path, a variable's name, a host, a table. Never the line, a value or a password.
+  path (without the person's name in a home directory), a variable's name, a host, a table. Never
+  the line, a value or a password.
   [What is kept](logs.md#what-a-cause-keeps) has the whole list.
 - **At most two reads per alert:** one when it fires, one more if the first proved nothing and it
   still fires. The alert message never waits longer for it than the 2 seconds it always had.

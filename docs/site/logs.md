@@ -54,7 +54,9 @@ second:
 
 Before a line leaves your cluster or host, the agent redacts it the way it redacts health check
 output: passwords in `password=…` pairs, JSON fields such as `"password": "…"` and URLs
-(`user:pass@`), `Authorization` and `Cookie` headers, API keys, tokens and JWTs become `***`.
+(`user:pass@`), `Authorization` and `Cookie` headers, API keys, tokens and JWTs become `***`, and
+an email address becomes `***@***` (agent 1.30.5 and newer). Names and IP addresses stay: you need
+them to see which host a program couldn't reach.
 Redaction is pattern-based and can't recognise every secret; the panel says how many lines it
 changed. Control characters and colour codes are removed.
 
@@ -105,8 +107,15 @@ drops the lines. With the alert it keeps:
   certificate was refused.
 
 Each fact must have the shape of what it is, is cut short, and is left out when it looks like a
-token. The line itself, a value, a user name or a password is never kept. The facts show in the
-cause, so also in its alert message, the API and MCP, and go when the alert's history goes.
+token. In a path under a home directory, the person's name is left out: `/home/jane/app/run.sh` is
+kept as `/home/***/app/run.sh`. The line itself, a value or a password is never kept. The facts show
+in the cause, so also in its alert message, the API and MCP, and go when the alert does: 90 days
+after it is resolved (`WATCHLOG_ALERT_RETENTION_DAYS`).
+
+Two other texts from a program are kept, because they aren't log lines: **a health check's output**
+(on servers with Docker) and **the error of a container that didn't start**. The agent masks both in
+the same way and cuts them to 512 bytes; the server keeps the latest with the container's state.
+`WATCHLOG_HEALTH_OUTPUT=false` turns the health check's output off.
 
 With the setting on _Owners and Admins only_ or _Off_, WatchLog doesn't read logs for a cause,
 because everybody sees causes. It reads at most twice per alert, 10 times a minute per

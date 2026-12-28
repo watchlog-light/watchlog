@@ -13,7 +13,9 @@
 - Upgrades never need manual steps (ADR-107): a change that would need one ships an automatic
   migration. New Helm values are read nil-safe; deploy/test/helm/upgrade-test.sh must pass.
 - Agent: respect the budgets in SPEC §6.1; add a benchmark when touching collectors.
-- Security: the agent must never read Secrets, ConfigMap data or env values.
+- Security: the agent must never read Secrets or ConfigMap data. Environment values: never store or
+  send them, and never decode them into the agent's objects (they arrive inside the API's answers and
+  are dropped there; package `wire`, ADR-343).
 - All colours come from design tokens; no hex values in components.
 - English for code, comments, commits and docs. UI strings via i18n (en).
 - At session end: append to HISTORY.md, tick the phase checklist and update pending-review.md in

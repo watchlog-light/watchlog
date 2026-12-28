@@ -95,15 +95,15 @@ The `docker run` agent, and why each setting is there:
 
 Docker's inspect response contains a container's environment variables. The agent never decodes, stores, logs or sends them, nor the command line ([what the agent sees](#what-the-agent-sees)).
 
-Health-check commands and probe output can contain credentials. The agent redacts passwords, tokens, auth headers and keys before sending, folds output to one line of at most 512 bytes, and `WATCHLOG_HEALTH_OUTPUT=false` turns output off entirely.
+Health-check commands and probe output can contain credentials. The agent redacts passwords, tokens, auth headers and keys before sending, masks email addresses in the output, folds it to one line of at most 512 bytes, and `WATCHLOG_HEALTH_OUTPUT=false` turns output off entirely.
 
 ## Container logs on demand
 
 The last lines of a container's log, when someone opens its Logs panel or asks through the API or MCP. See [Container logs on demand](logs.md).
 
-- **Redacted in the agent.** Each line is redacted like health check output before it leaves your cluster or host, cut at 2 KB, with control characters removed.
+- **Redacted in the agent.** Each line is redacted like health check output before it leaves your cluster or host: passwords, tokens, keys and email addresses are masked. It is cut at 2 KB, with control characters removed. IP addresses and names stay.
 - **Never stored.** Lines pass through the server to the reader and are gone: not in the database, the metrics store, the agent's buffer, request logs or the MCP call log.
-- **Also read for a cause.** When something crashes, fails or keeps restarting, WatchLog reads its last lines at most twice per alert to say why. It keeps which known failure it was and a few facts from a fixed list, such as a port, a file's path or a variable's name. It never keeps the line, a value or a password. [The whole list](logs.md#what-a-cause-keeps).
+- **Also read for a cause.** When something crashes, fails or keeps restarting, WatchLog reads its last lines at most twice per alert to say why. It keeps which known failure it was and a few facts from a fixed list, such as a port, a file's path (without the person's name in a home directory) or a variable's name. It never keeps the line, a value or a password. [The whole list](logs.md#what-a-cause-keeps).
 - **Who:** every role by default; Owners and Admins can limit it to themselves or turn it off in Settings. Every read is audited (who, which container, how many lines), never the lines.
 - **Off for an installation:** `logs.enabled: false` (Helm) or `WATCHLOG_LOGS=false` (Docker). The agent then refuses every request.
 
