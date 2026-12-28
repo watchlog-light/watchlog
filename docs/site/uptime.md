@@ -68,7 +68,7 @@ emailed code in place when it isn't.
   on app-1" for a server.
 
 Agent checks work the same on Kubernetes clusters and on Server fleets. They need no extra
-permission and read no Secret, ConfigMap or environment value. Ping uses an unprivileged ICMP
+permission, read no Secret or ConfigMap, and use no environment value. Ping uses an unprivileged ICMP
 socket; where the host doesn't allow those, the check says "this checker isn't allowed to ping"
 and you can use a TCP monitor instead.
 

@@ -74,7 +74,7 @@ cd agent && go test ./internal/collectors/containers/     # one package
 ### Two rules for agent changes
 
 - **Fixtures are captured from real systems, never written by hand.** A test tree under `testdata/` is a copy of what a real kernel, runtime or cluster showed, and the pull request says which system it came from (distribution, kernel, runtime and their versions). The agent supports a layout only once a capture of it is in the tests. For Kubernetes nodes, `deploy/test/k8s/capture.sh` does the capture. Use a throwaway machine or cluster, and check that a capture holds no hostname, address or name you wouldn't publish.
-- **The agent only reads.** It never writes to the host or the cluster, never runs a command it is sent, and never reads Secrets or the values of environment variables. A change to what the agent reads needs an issue first, and `docs/security.md` updated in the same pull request.
+- **The agent only reads.** It never writes to the host or the cluster, never runs a command it is sent, never reads Secrets, and never stores, logs or sends the values of environment variables. A change to what the agent reads needs an issue first, and `docs/security.md` updated in the same pull request.
 
 ## Before you open a pull request
 

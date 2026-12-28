@@ -31,7 +31,7 @@ In scope: the agent and cluster-agent, the backend API, the web UI, the Helm cha
 
 Especially interesting:
 
-- **The agent reading more than documented.** See [docs/site/security.md](docs/site/security.md) for what it can and cannot access. It must never read Secrets, ConfigMap data, environment values or request payloads.
+- **The agent reading more than documented.** See [docs/site/security.md](docs/site/security.md) for what it can and cannot access. It must never read Secrets or ConfigMap data, and never store, log or send environment values or request payloads.
 - **Privilege escalation.** For example, through the node agent's `BPF` and `PERFMON` capabilities or its read-only host mounts.
 - **Authentication or tenant isolation bypasses.** In the backend, or in ingest tokens.
 - **Injection.** Into commands that the UI shows for copying.

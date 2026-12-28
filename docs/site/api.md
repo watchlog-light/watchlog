@@ -325,7 +325,7 @@ The API is for reading your clusters. A token can't:
 - read [Uptime](uptime.md#api) monitors or the status page's settings (WatchLog Cloud): those
   routes need a browser session in 1.15.0.
 
-WatchLog never collects Kubernetes Secrets, ConfigMap data or container environment
+WatchLog never stores Kubernetes Secrets, ConfigMap data or container environment
 variables, so no token can read them either.
 
 ## Errors

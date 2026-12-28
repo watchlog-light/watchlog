@@ -8787,3 +8787,34 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   Because everything is named by digest, a changed copy can't be pulled in place of the original.
 - Consequences: a job of a few seconds before the others. The tests' images need ECR Public only once per new digest, with
   retries, on a Monday.
+
+## ADR-343: An environment value is never decoded, only received; and the texts say so
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-27 and 28). Amends ADR-053 and ADR-340
+- Context: ADR-340 left two sources open whose answers hold environment values and can't leave them out: Docker's inspect and
+  the Kubernetes API's objects. The owner decided that both go on being read, on one condition: a value exists only in the
+  raw answer, and is never decoded into the agent's own objects. Docker's already was so. Kubernetes' wasn't: client-go
+  decodes the whole object, and ADR-053's transform trims it before the cache. "Never reads", which our texts said since
+  0.1.1, was never true of either.
+- Decision:
+  - **Types without a place for it.** Package `agent/internal/k8s/wire` has its own types for the seven kinds that carry a
+    pod's spec (Pod, Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob), with the fields WatchLog uses and no
+    other: no environment, command, probe or unknown annotation. The informers of those kinds list and watch into them, in
+    protobuf or JSON. The transform turns them into client-go's types, so the rest of the agent is as it was.
+  - **Nothing about such an answer is logged.** client-go prints whole answers at verbosity 8, and quotes one that isn't the
+    API's in its error. The agent never raises the verbosity; for these requests both are off all the same. Of an error
+    answer from Docker only its own `message` is kept.
+  - **`kubernetes.io/change-cause` leaves the allow-list** of ADR-053. Nothing used it, and `kubectl patch … --record`
+    writes its whole patch there, values and all. It was kept in memory, never sent.
+  - **The tests are strict.** They plant a value in each place, and fail when it is in a decoded object, a cache, a log line
+    at any verbosity or anything sent: with lists, changes, streamed lists, both encodings, broken answers and a proxy's
+    error. Another fails when a type gets a field that could hold one. No switch turns them off.
+  - **The texts say "never stores or sends"** environment values, everywhere. The security documents say what passes through
+    the agent's memory and is dropped, and what is never read at all.
+- What stays: the raw answer itself, in Go's network buffers, until that memory is used again.
+- Alternatives: a filter on the connection that cuts the values out before client-go decodes (rejected: it has to understand
+  both encodings as well, and rewrites answers); `metadata.k8s.io` or `Table` answers (rejected: no spec, no status); JSON
+  only (rejected: ten times the CPU of protobuf).
+- Consequences: a field the agent needs later has to be added to package wire; a test compares what the cache gets with
+  client-go's own reading, for recorded objects and for random ones with every field set, so a missing one shows. Reading 500
+  pods takes 3.1 ms instead of 4.6 in protobuf, and 37 % fewer allocations. Checked against Kubernetes 1.24 and 1.36.

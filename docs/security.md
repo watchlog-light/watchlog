@@ -7,8 +7,32 @@ The public `/security` page on the site is generated from the same facts.
 ## Principles (SPEC §6.6, §14)
 
 - Read-only. The agent never executes remote commands and never writes to the cluster.
-- Never collected, never sent: environment variable values, Secrets, ConfigMap data, request payloads, TLS contents.
+- Never stored, logged or sent: environment variable values, Secrets, ConfigMap data, request payloads, TLS contents. What passes through the agent's memory on the way, and what is never read at all, is under [Environment values](#environment-values).
 - Agents push over HTTPS (TLS 1.2+); the backend never connects into customer clusters.
+
+## Environment values
+
+WatchLog never stores, logs or sends the value of an environment variable. Some answers the agent gets hold them all the same.
+
+**What passes through the agent's memory and is dropped:**
+
+| Source                                                                                   | What arrives                                                                                                                                                                                                                                                                                                                                          | What becomes of it                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker, since 0.1.0                                                                      | `Config.Env` in the answer to `/containers/{id}/json`; the API can't leave it out                                                                                                                                                                                                                                                                     | Never decoded: the agent's type for the answer has no field for it, nor for the command                                                                                                                                                                                                                                                                     |
+| Kubernetes, since 0.1.0                                                                  | The API server sends whole objects. Values written out in a container's spec (`env: value:`) come with pods, Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs and CronJobs, and again in the annotation `kubectl.kubernetes.io/last-applied-configuration`; a command that `kubectl … --record` wrote down is in `kubernetes.io/change-cause` | Since 1.30.3 never decoded: those seven kinds are read into types without an environment, a command or any other annotation than the allow-list's (`agent/internal/k8s/wire`, ADR-343), before anything is cached. Until 1.30.2 the whole object was decoded and trimmed before the cache (ADR-053), which kept `change-cause` in memory; it was never sent |
+| systemd, 0.9.0 to 1.30.1                                                                 | The unit's `Environment` property, with the values its unit file sets; asked for with all of a unit's properties (`GetAll`), for services, and since 0.10.0 for those that timers start                                                                                                                                                               | Dropped as it was decoded. Since 1.30.2 it doesn't arrive: each property is asked for by its name (`Properties.Get`), never `Environment` or `EnvironmentFiles` (ADR-340). Agents have to be updated for this                                                                                                                                               |
+| Crontabs, since 0.10.0; supervisord's configuration, since 0.9.0; PHP-FPM's, since 1.7.0 | Lines that set a variable, in files read for something else                                                                                                                                                                                                                                                                                           | The line is read and skipped                                                                                                                                                                                                                                                                                                                                |
+
+"Never decoded" means that a value is only ever in the answer as it came over the connection, until Go uses that memory again. Requests for these answers aren't logged at any verbosity, and an error about one never quotes it. Tests hold all of this: they plant a value in every place above and look for it in each decoded object, the caches, the log and everything sent, with whole, broken and refused answers (`TestNoEnvironmentFromDocker`, `TestNoEnvironmentFromKubernetes`, `TestNoEnvironmentInErrors`). CI fails if one is found.
+
+**What is never read at all:**
+
+- **Secrets and ConfigMaps:** the agents have no permission and never ask. A value that a pod takes from one is only a reference (`valueFrom`, `envFrom`) in its spec. The integrations collector reads one Secret only when a user names it and grants it.
+- **`/proc/<pid>/environ`,** or the kernel's pointers to it: a test fails on any line of the source that opens it.
+- **Environment files** that a unit names (`EnvironmentFile=`).
+- **TLS contents.**
+
+What a program itself writes is another matter: a log line, a probe's output or a health check's command can hold a value. Those are redacted by pattern before they leave the host (below).
 
 ## Kubernetes — Phase 2
 
@@ -23,11 +47,12 @@ Two binaries (ADR-048): the **cluster-agent** (one replica, leader election) rea
 | jobs, cronjobs, horizontalpodautoscalers                      | get, list, watch    | Workload views                                       |
 | events (`events.k8s.io`)                                      | get, list, watch    | Kubernetes events (SPEC §4.6)                        |
 | services, endpointslices (`discovery.k8s.io`)                 | get, list, watch    | Service map: cluster IPs and the pods behind them    |
+| ingresses (`networking.k8s.io`)                               | get, list, watch    | The hosts whose certificates are checked (ADR-222)   |
 | tokenreviews (`authentication.k8s.io`)                        | create              | Authenticate node agents asking for their pod map    |
 | `pods/log`, only while `logs.enabled` (default on)            | get                 | Logs on demand: a container's last lines (ADR-167)   |
 | leases (`coordination.k8s.io`), **own namespace only** (Role) | get, create, update | Leader election                                      |
 
-No access to Secrets, ConfigMaps, `nodes/proxy`, Ingresses or PersistentVolumes. Services keep only type, cluster IPs, port numbers and names, selector and external name; EndpointSlices only addresses, readiness, node and the pod they point to (ADR-101). The cluster-wide IP map (`GET /v1/ipmap`, pod IPs → workloads, cluster IPs → Services, node IPs) is served only to node agents, authenticated like the pod map (ADR-066). Before caching, objects are trimmed (ADR-053): no `managedFields`, environment variables, `envFrom`, commands, args, probe or lifecycle commands, container termination messages or node image lists; annotations only from an allow-list (`deployment.kubernetes.io/revision`, `kubernetes.io/change-cause`, `kubernetes.io/config.mirror`).
+No access to Secrets, ConfigMaps, `nodes/proxy` or PersistentVolumes. Ingresses keep only class, hosts, TLS hosts and the addresses in their status, never the TLS Secret's name (ADR-222). Services keep only type, cluster IPs, port numbers and names, selector and external name; EndpointSlices only addresses, readiness, node and the pod they point to (ADR-101). The cluster-wide IP map (`GET /v1/ipmap`, pod IPs → workloads, cluster IPs → Services, node IPs) is served only to node agents, authenticated like the pod map (ADR-066). Objects with a pod's spec are decoded into types without an environment (ADR-343, [Environment values](#environment-values)). Before caching, objects are trimmed (ADR-053): no `managedFields`, environment variables, `envFrom`, commands, args, probe or lifecycle commands, container termination messages or node image lists; annotations only from an allow-list (`deployment.kubernetes.io/revision`, `kubernetes.io/config.mirror`, and `scrape`, `port` and `path` of `watchlog.io/` and `prometheus.io/`, ADR-236). `kubernetes.io/change-cause` left the list in 1.30.3: nothing used it, and `kubectl patch … --record` writes its whole patch there.
 
 ### Node agent RBAC
 
@@ -161,7 +186,7 @@ Uptime monitors check addresses users type. Two checkers run the same Go engine 
 ### Agent checks
 
 - **The user's network, by their choice:** a monitor checked by an integrations collector (1.15.0 or later) runs from that cluster or server, so it may reach private addresses there, with no address, name or port rules. The same response limits apply. Its monitors come with the collector's config; its results go to `/ingest/v1/uptime/results` with the cluster's token, accepted only for that cluster's own monitors.
-- **Nothing more of the host:** the collector reads no Secret, ConfigMap or environment value for uptime, and needs no extra permission or capability; ping uses the same unprivileged ICMP socket.
+- **Nothing more of the host:** the collector reads no Secret or ConfigMap and uses no environment value for uptime, and needs no extra permission or capability; ping uses the same unprivileged ICMP socket.
 
 ### Status pages
 
@@ -208,7 +233,7 @@ Redaction is pattern-based and cannot recognise every secret. `WATCHLOG_HEALTH_O
 
 Only these GET requests are possible; the client refuses anything else before sending (ADR-024, tested): `/_ping`, `/version`, `/containers/json` (every interval; with sizes every 10 minutes), `/containers/{id}/json` (only for new containers, after an event for that container, every minute while a container is unhealthy, or every 5 minutes), `/containers/{id}/stats` (not used yet), `/events` (filtered by the daemon to start, die, oom, restart, destroy and health_status) and `/containers/{id}/logs` (only when someone asks for a container's last lines, and only while `WATCHLOG_LOGS` is not `false`, ADR-167).
 
-The inspect response (`/containers/{id}/json`) contains the container's environment variables; Docker has no way to omit them. The agent decodes only the fields it needs (restart count; `State`: status, PID, exit code, OOM flag, error, start and finish time, health; `Config.Healthcheck`); `Config.Env`, `Config.Cmd`, `Path` and `Args` are never decoded, stored, logged or sent. Inspect is called as rarely as possible for this reason.
+The inspect response (`/containers/{id}/json`) contains the container's environment variables; Docker has no way to omit them. The agent decodes only the fields it needs (restart count; `State`: status, PID, exit code, OOM flag, error, start and finish time, health; `Config.Healthcheck`); `Config.Env`, `Config.Cmd`, `Path` and `Args` are never decoded, stored, logged or sent. Of an error answer only Docker's own `message` is kept. Inspect is called as rarely as possible for this reason.
 
 ### Container logs on demand (ADR-167)
 

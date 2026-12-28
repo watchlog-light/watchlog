@@ -7,7 +7,7 @@ description: What the WatchLog agent can and cannot access on your nodes and con
 
 WatchLog's agents are read-only. They never run commands you didn't install, never write to your cluster or hosts, and send data out; nothing connects in.
 
-**Never collected, never sent:** Secrets, ConfigMap data, environment variable values, command lines, request or response payloads, and TLS contents. There is no TLS inspection, ever.
+**Never stored, never sent:** Secrets, ConfigMap data, environment variable values, command lines, request or response payloads, and TLS contents. There is no TLS inspection, ever. Some of what the agent asks for holds such values all the same: [What the agent sees](#what-the-agent-sees) says which, and what becomes of them.
 
 This page summarises [docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md) in the repository, which has every detail and the decision behind it. That document changes in the same pull request as any change to what the agent can access.
 
@@ -20,18 +20,19 @@ Two agents with separate permissions:
 
 ### Cluster-agent permissions
 
-| Can read (get, list, watch)                                                                  | Why                                          |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| nodes, namespaces, pods, persistentvolumeclaims                                              | Inventory, node and pod views                |
-| deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs, horizontalpodautoscalers | Workload views                               |
-| events                                                                                       | Kubernetes events                            |
-| services, endpointslices                                                                     | Service map: which pods are behind a Service |
+| Can read (get, list, watch)                                                                  | Why                                                          |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| nodes, namespaces, pods, persistentvolumeclaims                                              | Inventory, node and pod views                                |
+| deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs, horizontalpodautoscalers | Workload views                                               |
+| events                                                                                       | Kubernetes events                                            |
+| services, endpointslices                                                                     | Service map: which pods are behind a Service                 |
+| ingresses                                                                                    | The hosts whose certificates are checked, never a TLS Secret |
 
 It can also create TokenReviews, to check that a node agent is who it says, and use a Lease in its own namespace for leader election.
 
 While [logs on demand](logs.md) is on (the default), it can also `get` `pods/log`: it reads a container's last lines through the API server only when someone asks for them, or when an alert says the container crashed ([why](logs.md#what-a-cause-keeps)), redacts them, and keeps no line. `logs.enabled: false` removes that permission.
 
-**No access** to Secrets, ConfigMaps, `nodes/proxy`, Ingresses or PersistentVolumes. Objects are trimmed before they're sent: no environment variables, commands, arguments, probe commands, termination messages or `managedFields`. Annotations are kept only from a short allow-list, such as the deployment revision.
+**No access** to Secrets, ConfigMaps, `nodes/proxy` or PersistentVolumes. Objects are trimmed before they're kept: no environment variables, commands, arguments, probe commands, termination messages or `managedFields`. Annotations are kept only from a short allow-list, such as the deployment revision.
 
 ### Node agent
 
@@ -92,7 +93,7 @@ The `docker run` agent, and why each setting is there:
 | `--pid host --cgroupns host`, the D-Bus socket read-only | So the mounted `/proc` and cgroups describe the host, and systemd's units can be read, not only the agent's container.                                                                                                              |
 | volume `watchlog-agent-state`                            | Buffer while the server is unreachable.                                                                                                                                                                                             |
 
-Docker's inspect response contains a container's environment variables. The agent never decodes, stores, logs or sends them, nor the command line.
+Docker's inspect response contains a container's environment variables. The agent never decodes, stores, logs or sends them, nor the command line ([what the agent sees](#what-the-agent-sees)).
 
 Health-check commands and probe output can contain credentials. The agent redacts passwords, tokens, auth headers and keys before sending, folds output to one line of at most 512 bytes, and `WATCHLOG_HEALTH_OUTPUT=false` turns output off entirely.
 
@@ -130,6 +131,24 @@ Services you monitor on the Applications page (Redis, PostgreSQL, Nginx, RabbitM
 - **Or keep the password yourself:** in a Kubernetes Secret, which the collector may read only after you run the two `kubectl create role/rolebinding` lines WatchLog shows for that one Secret; or in a file under `/etc/watchlog/secrets/` on the Docker host. WatchLog then stores only the name.
 - **Least privilege, checked:** the user WatchLog creates gets monitoring rights only (PostgreSQL's `pg_monitor`; a Redis ACL of read-only commands). If you use an existing user that can do more, such as a superuser, the connect drawer says so.
 - **Push only:** like the agents, the collector connects out to your WatchLog server. The server never connects into your cluster or hosts.
+
+## What the agent sees
+
+WatchLog never stores, logs or sends environment values. Some of the answers the agent gets hold them all the same.
+
+**What passes through the agent's memory and is dropped:**
+
+- **Docker:** the answer to an inspect lists a container's environment variables, and Docker has no way to leave them out. The agent reads that answer into fields that have no place for them, so they are only ever in the answer as it came, until its memory is used again.
+- **Kubernetes:** the API server sends whole objects. A value written out in a container's spec (`env: value:`), in kubectl's copy of the manifest (the last-applied annotation) or in a command that `--record` wrote down comes with them. Since 1.30.3 the cluster-agent reads them the same way as Docker's answer. Before that, they were read with the object and dropped before it was kept, except a recorded command, which stayed in the agent's memory and went no further.
+- **systemd:** nothing since 1.30.2, which asks for each property of a service by its name, and never for its environment. Agents from 0.9.0 to 1.30.1 get the values that a unit file sets with `Environment=`, and drop them: [update them](servers.md#update-the-agents).
+- **Files read for something else:** crontabs, and the configuration of supervisord and PHP-FPM, may have lines that set a variable. The agent reads such a line and skips it.
+
+**What it never reads:**
+
+- **Secrets and ConfigMaps.** The agents have no access to them. A value that a pod takes from one is only a reference in the pod's spec. The [integrations collector](#integrations-collector-applications) reads a Secret only if you name one, and only after you grant it that one Secret.
+- **A process's `environ`** in `/proc`, on a server or a node.
+- **The environment files** a service names (`EnvironmentFile=`).
+- **Encrypted traffic.** HTTPS is never decrypted.
 
 ## What is sent, and how
 
@@ -212,7 +231,7 @@ In WatchLog Cloud, [Uptime](uptime.md) checks addresses you type, and a
   sends to WatchLog's server or other networks.
 - **Both checkers** (WatchLog Cloud's and your own agent's) read at most 1 MB of a page, only for
   a keyword, and never store a body. Your agent's checks run inside your network by your choice,
-  with no extra permission, and read no Secret, ConfigMap or environment value.
+  with no extra permission, read no Secret or ConfigMap, and use no environment value.
 - **Status pages** have their own host, which serves nothing else, sets no cookies and never
   receives your sign-in. A page is built from a fixed list of fields: never an address, error,
   cause or cluster, server or workload name.

@@ -1525,7 +1525,7 @@ private notes repository next to this one, not in the public repository.
 - Keep UI changes and backend/agent changes in separate commits so each can be reverted alone.
 - Every controller returns a response on every path (no swallowed errors without a reply).
 - Agent: respect the budgets in SPEC §6.1; add a benchmark when touching collectors.
-- Security: the agent must never read Secrets, ConfigMap data or env values.
+- Security: the agent must never read Secrets or ConfigMap data, and never decode, store, log or send env values (ADR-343).
 - All colours come from design tokens; no hex values in components.
 - English for code, comments, commits and docs. UI strings via i18n (en).
 - At session end: append to HISTORY.md, update phases/phase-N.md checkboxes,
