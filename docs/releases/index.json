@@ -47,6 +47,14 @@
   ],
   "releases": [
     {
+      "version": "1.31.0",
+      "date": "2026-12-28",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "What changed learns the hours that are busy every day",
+      "summary": "A metric that is busy at the same hour nearly every day now has a second usual range for that hour, so it is no longer called unusual each time. A value far above both ranges alerts after 10 minutes instead of 25."
+    },
+    {
       "version": "1.30.5",
       "date": "2026-12-28",
       "kind": "fix",
