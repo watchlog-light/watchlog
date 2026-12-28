@@ -53,7 +53,7 @@ const podLink = (p: HeatPod & { node?: string | null }) =>
     <template #actions>
       <RouterLink
         :to="{ name: docker ? 'containers' : 'workloads', query: docker ? {} : { view: 'pods' } }"
-        class="text-12 text-text-muted hover:text-text max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
+        class="text-12 text-text-muted hover:text-text max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-end"
         >{{
           $t(docker ? 'overview.nodes.containers' : 'overview.nodes.pods', { n: total }, total)
         }}</RouterLink
