@@ -47,6 +47,14 @@
   ],
   "releases": [
     {
+      "version": "1.30.5",
+      "date": "2026-12-28",
+      "kind": "fix",
+      "categories": ["Servers", "Platform"],
+      "title": "Email addresses are masked in logs",
+      "summary": "The agent masks email addresses in log lines before they leave your server, and a path kept with an alert no longer names the person whose home directory it is in. Cloud's privacy policy and DPA now say exactly what is kept, and for how long."
+    },
+    {
       "version": "1.30.4",
       "date": "2026-12-28",
       "kind": "fix",
