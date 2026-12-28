@@ -224,6 +224,9 @@ importers:
       '@watchlog/email':
         specifier: workspace:*
         version: link:../packages/email
+      '@watchlog/security-words':
+        specifier: workspace:*
+        version: link:../packages/security-words
       fastify:
         specifier: ^5.12.7
         version: 5.12.7
@@ -329,6 +332,8 @@ importers:
 
   packages/email: {}
 
+  packages/security-words: {}
+
   packages/snippets: {}
 
   web:
@@ -354,6 +359,9 @@ importers:
       '@watchlog/design-tokens':
         specifier: workspace:*
         version: link:../packages/design-tokens
+      '@watchlog/security-words':
+        specifier: workspace:*
+        version: link:../packages/security-words
       '@watchlog/snippets':
         specifier: workspace:*
         version: link:../packages/snippets

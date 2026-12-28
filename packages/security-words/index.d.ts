@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Types of index.js (plain JavaScript, so the backend's image runs it as it is).
+
+export type SecuritySide = 'servers' | 'kubernetes';
+export type SecurityArea = 'ports' | 'containers' | 'updates';
+export type SecurityLevel = 'break-in' | 'odd' | 'fix';
+export type SecurityCode =
+  | 'docker_api_open'
+  | 'redis_open'
+  | 'postgres_open'
+  | 'mysql_open'
+  | 'mongodb_open'
+  | 'kafka_es_open'
+  | 'ssh_password'
+  | 'ssh_root'
+  | 'admin_page_open'
+  | 'kube_api_open'
+  | 'service_db_public'
+  | 'port_new'
+  | 'firewall_off'
+  | 'container_privileged'
+  | 'container_docker_socket'
+  | 'container_host_disk'
+  | 'container_root'
+  | 'cluster_admin_new'
+  | 'image_unknown_source'
+  | 'pod_host_network'
+  | 'kernel_exploited'
+  | 'package_exploited'
+  | 'reboot_pending'
+  | 'os_end_of_life';
+
+export interface SecurityCheck {
+  area: SecurityArea;
+  level: SecurityLevel;
+  sides: SecuritySide[];
+}
+export declare const AREAS: SecurityArea[];
+export declare const CHECKS: Record<SecurityCode, SecurityCheck>;
+/** The checks of one side, in the page's order; of one area with `area`. */
+export declare function checksOf(side: SecuritySide, area?: SecurityArea): SecurityCode[];
+
+/** What a finding says of its thing: codes, names and numbers, never a sentence. */
+export type SecurityFacts = Record<string, unknown>;
+export interface SecurityFinding {
+  code: string;
+  level: string;
+  facts: SecurityFacts;
+}
+
+/** A template's key and its values; a moment (`at`) and a day (`date`) are ISO texts. */
+export interface Phrase {
+  key: string;
+  values?: Record<string, PhraseValue>;
+}
+export type PhraseValue = string | number | Phrase | { at: string } | { date: string };
+
+export interface FixStep {
+  text: Phrase;
+  /** The command that does it, and where it is run; none when words are all there is. */
+  cmd?: string;
+  where?: Phrase;
+}
+export interface Fix<F extends SecurityFinding = SecurityFinding> {
+  /** What this fix is for, when a row has several. */
+  place: Phrase;
+  findings: F[];
+  steps: FixStep[];
+}
+export interface SecurityRow<F extends SecurityFinding = SecurityFinding> {
+  id: string;
+  code: SecurityCode;
+  area: SecurityArea;
+  level: SecurityLevel;
+  findings: F[];
+  title: Phrase;
+  line: Phrase[];
+  fixes: Fix<F>[];
+}
+export interface RowContext {
+  side: SecuritySide;
+  /** How many servers or nodes there are. */
+  machines: number;
+}
+/** The rows of a cluster's findings, the most urgent first. */
+export declare function rowsOf<F extends SecurityFinding>(
+  findings: F[],
+  ctx: RowContext,
+): SecurityRow<F>[];
+/** How many rows are to fix in each area. */
+export declare function toFix(
+  rows: { area: SecurityArea }[],
+): Partial<Record<SecurityArea, number>>;
+/** The row a finding belongs to. */
+export declare function rowId(finding: { code: string; facts: SecurityFacts }): string;
+export declare function byUrgency(
+  a: { id: string; level: string },
+  b: { id: string; level: string },
+): number;
+/** The steps of one finding. */
+export declare function stepsOf(
+  finding: { code: string; facts: SecurityFacts },
+  side: SecuritySide,
+): { text: Phrase; cmd?: string; where?: string }[];
+/** "a", "a and b", "a, b and c", "a, b and 4 more". */
+export declare function listOf(names: string[]): string | Phrase;
+/** What a check is called in a list. */
+export declare function checkName(code: SecurityCode, side: SecuritySide): Phrase;
+/** The word for what answers on a port; null for a kind without one. */
+export declare function kindKey(kind: string | null | undefined): string | null;
+
+/** Whether a name may stand in a command. */
+export declare function isPlain(name: unknown): name is string;
+/** The name in quotes; null when it may not stand in a command. */
+export declare function quoted(name: unknown): string | null;
+export declare function quotedAll(names: string[] | null | undefined): string | null;
+export declare function portOf(n: unknown): number | null;
+
+type Tree = { [key: string]: string | Tree };
+/** Every template, by section and key; the dashboard's `security.words`. */
+export declare const SECURITY_WORDS: Tree;
+export declare function templateOf(key: string): string | undefined;
+export interface PhraseDates {
+  at: (iso: string) => string;
+  date: (iso: string) => string;
+}
+type Render = (key: string, values: Record<string, unknown>) => string;
+export declare function sayPhrase(
+  phrase: PhraseValue | null | undefined,
+  render: Render,
+  dates: PhraseDates,
+): string;
+/** Phrases as sentences on one line, each with its full stop. */
+export declare function sayLine(phrases: Phrase[], render: Render, dates: PhraseDates): string;

@@ -17,12 +17,15 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY backend/package.json backend/
 COPY packages/cause-words/package.json packages/cause-words/
 COPY packages/email/package.json packages/email/
+COPY packages/security-words/package.json packages/security-words/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @watchlog/backend...
 # The words the notifications share with the dashboard (ADR-157): plain JavaScript.
 COPY packages/cause-words packages/cause-words
 # The one email template (ADR-220): plain JavaScript.
 COPY packages/email packages/email
+# The Security checks and their words (SPEC §4.20): plain JavaScript.
+COPY packages/security-words packages/security-words
 COPY backend backend
 # Enterprise modules (ee/backend, ADR-232) when ee/ is in the build context; the pattern
 # matches nothing without it (tsconfig.base.json is there so the COPY has a source), and the
@@ -60,6 +63,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY backend/package.json backend/
 COPY packages/cause-words packages/cause-words
 COPY packages/email packages/email
+COPY packages/security-words packages/security-words
 RUN pnpm --filter @watchlog/backend deploy --prod --frozen-lockfile /out \
  && rm -rf /root/.local/share/pnpm/store
 

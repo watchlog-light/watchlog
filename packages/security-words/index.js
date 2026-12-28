@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The checks of the Security page and everything it says about them (SPEC §4.20): one place for
+// the dashboard, the backend's messages, MCP and the docs. Plain JavaScript with no dependencies,
+// so the backend's image runs it as it is and the web bundles it.
+export * from './catalog.js';
+export * from './names.js';
+export * from './render.js';
+export * from './rows.js';
+export { stepsOf } from './steps.js';
+export { SECURITY_WORDS } from './words.js';
