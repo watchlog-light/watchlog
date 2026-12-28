@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Security page in a browser (SPEC §4.20), in both themes, from the answers the real backend
-// gave to the lab's reports: the ports with their dots, a fix open in place, a tile's own
-// findings, where it couldn't look, and the layout rules at every width. Needs only the web
-// server (WATCHLOG_E2E_URL); the API is answered by e2e/fixtures/security.ts.
+// The Security page in a browser (SPEC §4.20), in both themes, from answers the real backend
+// gave: the ports with their dots, who was turned away, a sign of a break-in, a fix open in
+// place, "Yes, it's ours" with its Undo, a tile's own findings, where it couldn't look, and the
+// layout rules at every width. Needs only the web server (WATCHLOG_E2E_URL); the API is answered
+// by e2e/fixtures/security.ts.
 // WATCHLOG_E2E_SHOTS=<folder> keeps a picture of each step.
 import { expect, test, type Page } from '@playwright/test';
-import { CALM, FLEET, KUBE, LONG, MIXED, mockSecurity, OLD } from './fixtures/security';
+import {
+  BEFORE,
+  CALM,
+  FLEET,
+  KUBE,
+  LONG,
+  LONG_SIGNS,
+  MIXED,
+  mockSecurity,
+  OLD,
+  SIGNS,
+} from './fixtures/security';
 import { layoutProblems, viewportFor, WIDTHS } from './layout-checks';
 
 const SHOTS = process.env.WATCHLOG_E2E_SHOTS;
@@ -33,10 +45,11 @@ for (const theme of ['light', 'dark'] as const)
       await mockSecurity(page, FLEET, 'server');
       await page.goto('/security');
       await ready(page);
-      await expect(page.getByTestId('security-headline')).toHaveText('6 things to fix, 1 to check');
+      await expect(page.getByTestId('security-headline')).toHaveText('3 things to check');
+      await expect(page.getByTestId('security-line')).toContainText('4,989 tries since yesterday');
       await expect(page.getByTestId('security-lane')).toHaveCount(7);
-      // Strangers came just now: that is said before the worker's next round has seen it.
-      await expect(page.getByTestId('security-lane').first()).toContainText('visited from outside');
+      await expect(page.getByTestId('security-lane').first()).toContainText('being guessed');
+      await expect(page.getByTestId('security-feed')).toContainText('Tried root and admin');
       await page.clock.runFor(4000);
       expect(await page.getByTestId('security-dot').count()).toBeGreaterThan(2);
       await shot(page, `${theme}-servers`);
@@ -50,15 +63,65 @@ for (const theme of ['light', 'dark'] as const)
       await mockSecurity(page, KUBE, 'kubernetes');
       await page.goto('/security');
       await ready(page);
+      await expect(page.getByTestId('security-feed')).toContainText('38 from outside');
       await page.clock.runFor(4000);
       await shot(page, `${theme}-kubernetes`);
+    });
+
+    test('a sign of a break-in: one press to what to do, and it can be dealt with', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await mockSecurity(page, SIGNS, 'server');
+      await page.goto('/security');
+      await ready(page);
+      await expect(page.getByTestId('security-headline')).toHaveText('2 signs of a break-in');
+      await page.clock.runFor(4000);
+      await shot(page, `${theme}-signs`);
+      await page.getByTestId('security-go').click();
+      const row = page.locator('[data-row="login_after_guessing"]');
+      await expect(row.getByTestId('security-fix')).toBeFocused();
+      await expect(row.getByTestId('security-done')).toBeVisible();
+      await shot(page, `${theme}-signs-steps`);
+      await row.getByTestId('security-done').click();
+      await expect(row).toHaveCount(0);
+      await expect(page.getByTestId('security-headline')).toHaveText('1 sign of a break-in');
+    });
+
+    test('"Yes, it\u2019s ours": gone with one press, back with Undo, and kept in a list', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await mockSecurity(page, FLEET, 'server');
+      await page.goto('/security');
+      await ready(page);
+      const row = (id: string) => page.locator(`[data-row="${id}"]`);
+      await row('ssh_key_new').getByTestId('security-ours').click();
+      await expect(row('ssh_key_new')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(row('ssh_key_new')).toHaveCount(1);
+      for (const id of ['ssh_key_new', 'login_new_network', 'port_new']) {
+        await row(id).getByTestId('security-ours').click();
+        await expect(row(id)).toHaveCount(0);
+      }
+      // Everything that waited for an answer has one.
+      await expect(page.getByTestId('security-headline')).toHaveText('No sign of a break-in');
+      const marked = page.getByTestId('security-marked');
+      await expect(marked).toContainText('3 marked by your team');
+      await marked.locator('summary').click();
+      await expect(page.getByTestId('security-marked-item')).toHaveCount(3);
+      await shot(page, `${theme}-ours`);
+      await page.getByTestId('security-back').first().click();
+      await expect(row('ssh_key_new')).toHaveCount(1);
+      await expect(page.getByTestId('security-marked-item')).toHaveCount(2);
     });
 
     test('calm, partly blind, and blind', async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       for (const [name, answer, title] of [
-        ['calm', CALM, 'Nothing to fix'],
-        ['mixed', MIXED, '4 things to fix'],
+        ['calm', CALM, 'No sign of a break-in'],
+        ['mixed', MIXED, 'No sign of a break-in where we could look'],
+        ['before', BEFORE, '3 things to fix'],
         ['old', OLD, "We can't look yet"],
       ] as const) {
         await page.unrouteAll();
@@ -84,6 +147,13 @@ for (const theme of ['light', 'dark'] as const)
       await page.clock.runFor(4000);
       await page.locator('[data-row="redis_open"]').getByTestId('security-fix').click();
       await shot(page, `${theme}-phone`);
+      await page.unrouteAll();
+      await mockSecurity(page, SIGNS, 'server');
+      await page.goto('/security');
+      await ready(page);
+      await page.clock.runFor(4000);
+      await page.getByTestId('security-go').click();
+      await shot(page, `${theme}-phone-signs`);
       await context.close();
     });
   });
@@ -100,7 +170,7 @@ test('with reduced motion nothing moves, and the same is said', async ({ browser
     () => document.getAnimations().filter((a) => a.playState === 'running').length,
   );
   expect(running).toBe(0);
-  await expect(page.getByTestId('security-visitors')).toContainText('38 from outside');
+  await expect(page.getByTestId('security-feed')).toContainText('38 times');
   await context.close();
 });
 
@@ -110,9 +180,12 @@ test('the layout rules at every width', async ({ browser }) => {
     const page = await context.newPage();
     for (const [name, answer, kind] of [
       ['servers', FLEET, 'server'],
+      ['signs', SIGNS, 'server'],
       ['kubernetes', KUBE, 'kubernetes'],
       ['long names', LONG, 'kubernetes'],
+      ['long names of a break-in', LONG_SIGNS, 'server'],
       ['mixed', MIXED, 'server'],
+      ['before', BEFORE, 'server'],
       ['old', OLD, 'server'],
     ] as const) {
       await page.unrouteAll();

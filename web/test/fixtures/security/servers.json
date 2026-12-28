@@ -1,7 +1,7 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-28T15:22:38.900Z",
-  "lookedAt": "2027-01-05T15:22:38.952Z",
+  "startedAt": "2026-12-24T15:22:37.919Z",
+  "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
       "node": "cache-1",
@@ -73,6 +73,96 @@
       "state": "fine"
     },
     {
+      "code": "login_guessing",
+      "area": "logins",
+      "state": "found"
+    },
+    {
+      "code": "login_after_guessing",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "login_new_network",
+      "area": "logins",
+      "state": "found"
+    },
+    {
+      "code": "login_root",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "login_password_unusual",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "ssh_key_new",
+      "area": "logins",
+      "state": "found"
+    },
+    {
+      "code": "user_new",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "cron_downloads",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "service_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "ld_preload",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_module_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "system_file_replaced",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "sshd_config_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "sudoers_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "login_log_emptied",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "security_service_stopped",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "fine"
@@ -125,7 +215,22 @@
   ],
   "findings": [
     {
-      "id": "2f3c0aa4-de6a-47b8-b5e5-f32257272f72",
+      "id": "0156c408-74f4-483d-b728-66d76d92e6e6",
+      "code": "ssh_key_new",
+      "level": "odd",
+      "facts": {
+        "file": "authorized_keys",
+        "line": 3,
+        "node": "web-1",
+        "type": "ED25519",
+        "user": "deploy",
+        "print": "SHA256:nnnEEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
+        "since": "2027-01-05T09:22:37.309Z"
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "b17ca095-7bfb-40fa-9a8c-eff1b4d34f85",
       "code": "port_new",
       "level": "odd",
       "facts": {
@@ -134,13 +239,82 @@
         "node": "web-2",
         "port": 8443,
         "grade": "open",
-        "since": "2027-01-05T15:22:38.952Z",
+        "since": "2027-01-05T15:22:38.000Z",
         "inside": 443
       },
-      "since": "2027-01-05T15:22:38.952Z"
+      "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "09d36afa-7f58-457f-a56c-59404af20a8a",
+      "id": "f60a1cf7-bf21-48d4-80e2-3699acf6d870",
+      "code": "login_new_network",
+      "level": "odd",
+      "facts": {
+        "at": "2027-01-05T12:22:37.309Z",
+        "key": "SHA256:aaaEEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
+        "way": "key",
+        "addr": "203.0.113.9",
+        "node": "web-2",
+        "user": "ana"
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "41531935-35ba-4458-b8be-3f46de154c5b",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 4276,
+        "os": "ubuntu",
+        "node": "web-1",
+        "none": true,
+        "some": false,
+        "include": true
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "9c19af51-5b11-4cf2-b270-0ebcb857ab9b",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 713,
+        "os": "debian",
+        "node": "web-2",
+        "some": false,
+        "include": true
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "08c4203a-dadd-4c14-85d4-5b0a895e5cf5",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.941Z"
+    },
+    {
+      "id": "370c55f0-f4a7-481c-8855-a9c422b3c806",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "node": "web-1",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.941Z"
+    },
+    {
+      "id": "4cd6a81e-34f4-4af5-8960-7369c545aeb2",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -156,35 +330,10 @@
           }
         ]
       },
-      "since": "2026-12-28T15:22:38.920Z"
+      "since": "2026-12-24T15:22:37.941Z"
     },
     {
-      "id": "33f1d294-70d1-403b-81de-837be87403af",
-      "code": "reboot_pending",
-      "level": "fix",
-      "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "reason": "kernel"
-      },
-      "since": "2026-12-28T15:22:38.920Z"
-    },
-    {
-      "id": "56ec495e-a49f-4dd3-954a-d21e08d35943",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "port": 22,
-        "some": false,
-        "grade": "open",
-        "include": true
-      },
-      "since": "2026-12-28T15:22:38.920Z"
-    },
-    {
-      "id": "8eb36172-f2bd-4dd6-a7ae-613cfecffd39",
+      "id": "4ceac5eb-92dc-4b62-80e0-06a1e18c86b2",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -197,10 +346,32 @@
         "package": "openssl",
         "installed": "3.0.13-0ubuntu3.4"
       },
-      "since": "2026-12-28T15:22:38.920Z"
+      "since": "2026-12-24T15:22:37.941Z"
     },
     {
-      "id": "b6ed223b-7c05-4864-a126-db5a3becb910",
+      "id": "640035ee-3f0e-4bc9-98c6-29fac1492054",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "since": "2026-12-24T15:22:37.941Z"
+    },
+    {
+      "id": "759bbee4-b8c8-43cc-91ff-e1a1f20fa917",
+      "code": "reboot_pending",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "reason": "kernel"
+      },
+      "since": "2026-12-24T15:22:37.941Z"
+    },
+    {
+      "id": "81c49647-c5ee-45d1-9e6e-040a23047aa2",
       "code": "redis_open",
       "level": "fix",
       "facts": {
@@ -210,10 +381,10 @@
         "port": 6379,
         "grade": "open"
       },
-      "since": "2026-12-28T15:22:38.920Z"
+      "since": "2026-12-24T15:22:37.941Z"
     },
     {
-      "id": "eb1eea02-5bc5-4692-8223-a991398b965a",
+      "id": "d685db67-6325-47fb-9a5b-f36bf100c111",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
@@ -221,47 +392,23 @@
         "node": "web-2",
         "port": 22,
         "some": false,
-        "grade": "open",
+        "grade": "reached",
         "include": true
       },
-      "since": "2026-12-28T15:22:38.920Z"
-    },
-    {
-      "id": "ecfd30cf-1d24-4f68-a253-9824fa27a18d",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "ubuntu",
-        "node": "web-1",
-        "port": 22,
-        "some": false,
-        "grade": "open",
-        "include": true
-      },
-      "since": "2026-12-28T15:22:38.920Z"
-    },
-    {
-      "id": "f0341aad-41b3-4f06-89a0-a280cdb682de",
-      "code": "container_docker_socket",
-      "level": "fix",
-      "facts": {
-        "name": "traefik",
-        "node": "web-1",
-        "runtime": "docker"
-      },
-      "since": "2026-12-28T15:22:38.920Z"
+      "since": "2026-12-24T15:22:37.941Z"
     }
   ],
+  "ours": 0,
   "lanes": [
     {
       "id": "||ssh|22|fix|ssh_password",
       "kind": "ssh",
-      "name": "ssh.service",
+      "name": "",
       "port": 22,
       "state": "fix",
       "why": "ssh_password",
       "nodes": ["cache-1", "web-1", "web-2"],
-      "reached": false
+      "reached": true
     },
     {
       "id": "||redis|6379|fix|redis_open",
@@ -290,7 +437,7 @@
       "port": 443,
       "state": "web",
       "nodes": ["web-1"],
-      "reached": false
+      "reached": true
     },
     {
       "id": "||node-app.service|9090|open|",

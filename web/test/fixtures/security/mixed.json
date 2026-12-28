@@ -1,7 +1,7 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-28T15:22:07.253Z",
-  "lookedAt": "2026-12-28T15:22:07.258Z",
+  "startedAt": "2026-12-24T15:22:37.969Z",
+  "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
       "node": "old-1",
@@ -9,7 +9,7 @@
     },
     {
       "node": "old-2",
-      "blind": "old-agent"
+      "counts": true
     },
     {
       "node": "web-1",
@@ -24,7 +24,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -35,7 +35,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -46,7 +46,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -57,7 +57,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -68,7 +68,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -79,7 +79,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -90,7 +90,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -101,7 +101,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -112,7 +112,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -123,7 +123,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -134,7 +134,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         },
         {
           "why": "no-systemd",
@@ -143,13 +143,211 @@
       ]
     },
     {
-      "code": "container_privileged",
-      "area": "containers",
-      "state": "found",
+      "code": "login_guessing",
+      "area": "logins",
+      "state": "blind",
       "blind": [
         {
           "why": "old-agent",
           "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_after_guessing",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_new_network",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_root",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_password_unusual",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_key_new",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "user_new",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "cron_downloads",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "service_new",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ld_preload",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kernel_module_new",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "system_file_replaced",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "sshd_config_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "sudoers_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_log_emptied",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "security_service_stopped",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -160,7 +358,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -171,7 +369,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -182,7 +380,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -193,7 +391,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -204,7 +402,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -215,7 +413,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -226,7 +424,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -237,7 +435,7 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     },
@@ -248,130 +446,14 @@
       "blind": [
         {
           "why": "old-agent",
-          "nodes": ["old-1", "old-2"]
+          "nodes": ["old-1"]
         }
       ]
     }
   ],
   "findings": [
     {
-      "id": "03854436-7136-4357-bff2-ff011e872863",
-      "code": "container_privileged",
-      "level": "fix",
-      "facts": {
-        "name": "demo-worker",
-        "node": "web-1"
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "68f3c4f4-11ab-4c1b-b9de-7414abe640db",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "wlt-mail",
-        "workloads": [
-          {
-            "name": "wlt-mail"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "6b98fe14-272b-434e-bb48-1847fe17fd8d",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "demo-control-plane",
-        "workloads": [
-          {
-            "name": "demo-control-plane"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "74573dcd-972a-4064-8d24-7225b2dc5294",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "wlt-vm",
-        "workloads": [
-          {
-            "name": "wlt-vm"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "7460b5ef-01e0-427a-93be-3ce2952c3901",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "pub1",
-        "workloads": [
-          {
-            "name": "pub1"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "91f67dd1-ab2e-4b90-aaef-e98a1285a4d5",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "demo-worker",
-        "workloads": [
-          {
-            "name": "demo-worker"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "9560332e-81b6-4913-88e4-23eb12cf24f4",
-      "code": "container_privileged",
-      "level": "fix",
-      "facts": {
-        "name": "demo-control-plane",
-        "node": "web-1"
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "9d112b05-aa04-42ea-ae98-c64be55685ec",
-      "code": "container_root",
-      "level": "fix",
-      "facts": {
-        "n": 1,
-        "node": "web-1",
-        "project": "second",
-        "workloads": [
-          {
-            "name": "second"
-          }
-        ]
-      },
-      "since": "2026-12-28T15:22:07.258Z"
-    },
-    {
-      "id": "9f2a11aa-f619-4f85-a735-923c3d812f97",
+      "id": "59e58055-3880-4d9d-9809-4413e8d45c42",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -384,26 +466,26 @@
         "package": "brotli",
         "installed": "1.1.0-2build2"
       },
-      "since": "2026-12-28T15:22:07.258Z"
+      "since": "2026-12-24T15:22:37.978Z"
     },
     {
-      "id": "c3f6308b-fd2b-4622-ab8c-99f89bea091b",
+      "id": "68b19f81-0315-4608-b43c-44674ddac760",
       "code": "container_root",
       "level": "fix",
       "facts": {
         "n": 1,
         "node": "web-1",
-        "project": "pub2",
+        "project": "shop",
         "workloads": [
           {
-            "name": "pub2"
+            "name": "shop-web-1"
           }
         ]
       },
-      "since": "2026-12-28T15:22:07.258Z"
+      "since": "2026-12-24T15:22:37.978Z"
     },
     {
-      "id": "fce2803b-4cf7-4a8f-bf30-148b6152beab",
+      "id": "b3d67330-c784-4201-ab46-d6c6c21def78",
       "code": "kernel_exploited",
       "level": "fix",
       "facts": {
@@ -416,9 +498,10 @@
         "package": "linux",
         "installed": "6.8.0-142.142"
       },
-      "since": "2026-12-28T15:22:07.258Z"
+      "since": "2026-12-24T15:22:37.978Z"
     }
   ],
+  "ours": 0,
   "lanes": [
     {
       "id": "||web|18080|web|",
@@ -448,6 +531,16 @@
       "reached": false
     },
     {
+      "id": "||ssh|22|closed|private",
+      "kind": "ssh",
+      "name": "ssh.service",
+      "port": 22,
+      "state": "closed",
+      "why": "private",
+      "nodes": ["old-2"],
+      "reached": false
+    },
+    {
       "id": "||mysql|3306|closed|local",
       "kind": "mysql",
       "name": "",
@@ -462,36 +555,6 @@
       "kind": "postgres",
       "name": "",
       "port": 5432,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||web|18081|closed|local",
-      "kind": "web",
-      "name": "pub2",
-      "port": 18081,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||kube-api|44477|closed|local",
-      "kind": "kube-api",
-      "name": "demo-control-plane",
-      "port": 44477,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||postgres|55432|closed|local",
-      "kind": "postgres",
-      "name": "wlt-pg",
-      "port": 55432,
       "state": "closed",
       "why": "local",
       "nodes": ["web-1"],

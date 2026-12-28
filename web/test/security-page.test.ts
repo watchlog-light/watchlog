@@ -1,37 +1,67 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Security page (SPEC §4.20) on answers the real backend gave to the lab's reports
-// (test/fixtures/security): one sentence on top, the ports with their dots, the tiles, the
-// findings with their fixes, and where it couldn't look. It never says "All fine" of something
-// nobody looked at, and never that nobody got in: this version doesn't look for that.
-import type { Cluster, SecurityAnswer, SecurityVisits } from '@watchlog/api-types';
+// The Security page (SPEC §4.20) on answers the real backend gave (test/fixtures/security): one
+// sentence on top, the ports with their dots, who was turned away, the tiles, the findings with
+// what helps and "Yes, it's ours", and where it couldn't look. It never says "All fine" of
+// something nobody looked at, never that there is no sign of a break-in while a login waits for
+// an answer, and never that nobody got in: programs and connections aren't looked at yet.
+import type {
+  Cluster,
+  SecurityAnswer,
+  SecurityOurs,
+  SecurityTries,
+  SecurityVisits,
+} from '@watchlog/api-types';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppI18n } from '@/i18n';
 import {
+  answersOf,
   barsOf,
   dotsOf,
   headline,
   laneView,
+  oursOf,
   restOf,
   rowsFor,
   speaker,
   tilesOf,
+  triedOf,
+  triedTitle,
   unseenOf,
   visitsOf,
 } from '@/lib/security';
 import { useAuthStore } from '@/stores/auth';
+import { useToastStore } from '@/stores/toast';
 import SecurityPage from '@/views/SecurityPage.vue';
-import { mockFetch, USER } from './fetch-mock';
+import { mockFetch, problem, USER, type Routes } from './fetch-mock';
 import { createPlugins } from './helpers';
+import before from './fixtures/security/before.json';
 import kubernetes from './fixtures/security/kubernetes.json';
 import mixed from './fixtures/security/mixed.json';
 import old from './fixtures/security/old.json';
+import marked from './fixtures/security/ours.json';
 import servers from './fixtures/security/servers.json';
+import serversTries from './fixtures/security/servers-tries.json';
+import signs from './fixtures/security/signs.json';
 
 const FLEET = servers as unknown as SecurityAnswer;
+/** Somebody got in: a login after many wrong passwords, and what it left behind. */
+const SIGNS = signs as unknown as SecurityAnswer;
 const KUBE = kubernetes as unknown as SecurityAnswer;
 const MIXED = mixed as unknown as SecurityAnswer;
+/** Agents of 1.32: they don't look at logins and changes. */
+const BEFORE = before as unknown as SecurityAnswer;
 const OLD = old as unknown as SecurityAnswer;
+const TRIES = serversTries as unknown as SecurityTries;
+const OURS = marked as unknown as SecurityOurs;
+/** Nobody guesses, and it could be looked at. */
+const NONE: SecurityTries = {
+  hours: Array(24).fill(0),
+  total: 0,
+  sure: true,
+  nodes: [],
+  latest: [],
+};
 const NOW = Date.parse(FLEET.lookedAt!) + 20_000;
 
 const t = createAppI18n().global.t as (k: string, v: object, n: number) => string;
@@ -49,37 +79,112 @@ const clean = (a: SecurityAnswer) =>
     })),
     lanes: a.lanes.filter((l) => l.state !== 'fix' && l.state !== 'new'),
   });
-const top = (a: SecurityAnswer) => headline(s, a, rowsFor(a));
+/** The same without what waits for an answer. */
+const answered = (a: SecurityAnswer) => {
+  const odd = new Set(a.findings.filter((f) => f.level === 'odd').map((f) => f.code));
+  return change(a, {
+    findings: a.findings.filter((f) => f.level !== 'odd'),
+    checks: a.checks.map((c) => (odd.has(c.code) ? { ...c, state: 'fine' as const } : c)),
+  });
+};
+const top = (a: SecurityAnswer, tries: SecurityTries | null = null) =>
+  headline(s, a, rowsFor(a), tries);
+const SCOPE = 'We look at logins and system changes for it, not yet at programs and the network.';
 
 describe('the sentence on top', () => {
-  it('counts what is to fix, and apart from it what only asks whether it is yours', () => {
-    expect(top(FLEET)).toEqual({
-      title: '6 things to fix, 1 to check',
-      line: "WatchLog looks at open ports, containers and updates. It doesn't look for break-ins yet.",
+  it('first what may be somebody’s who got in: until it is answered, nothing is claimed', () => {
+    expect(top(FLEET, TRIES)).toEqual({
+      title: '3 things to check',
+      line: 'If they are yours, there is no sign of a break-in. 4,989 tries since yesterday. 7 things to fix.',
+      note: SCOPE,
       mood: 'warn',
     });
-    const only = (level: string) =>
-      change(FLEET, { findings: FLEET.findings.filter((f) => f.level === level).slice(0, 1) });
-    expect(top(only('odd')).title).toBe('1 thing to check');
-    expect(top(only('fix')).title).toBe('1 thing to fix');
+    const one = change(answered(FLEET), {
+      findings: FLEET.findings.filter((f) => f.code === 'ssh_key_new'),
+    });
+    expect(top(one, NONE)).toMatchObject({
+      title: '1 thing to check',
+      line: 'If it is yours, there is no sign of a break-in.',
+      mood: 'warn',
+    });
   });
 
-  it('is calm only when it could look, and never says that nobody got in', () => {
-    expect(top(clean(FLEET))).toMatchObject({ title: 'Nothing to fix', mood: 'ok' });
+  it('is green when nothing waits for an answer, though there are doors to close', () => {
+    const calm = answered(FLEET);
+    expect(top(calm, { ...TRIES, sure: true })).toEqual({
+      title: 'No sign of a break-in',
+      line: '4,989 tries since yesterday. All turned away. 7 things to fix.',
+      note: SCOPE,
+      mood: 'ok',
+    });
+    // Whether they were all turned away isn't always known.
+    expect(top(calm, TRIES).line).toBe('4,989 tries since yesterday. 7 things to fix.');
+    expect(top(clean(FLEET), NONE)).toMatchObject({ line: 'Nothing to fix.', mood: 'ok' });
+    expect(top(clean(FLEET)).line).toBe('Nothing to fix.');
+  });
+
+  it('says so when it is still learning, or couldn’t look everywhere', () => {
     const learning = clean(FLEET);
-    learning.checks[0]!.state = 'learning';
-    expect(top(learning)).toMatchObject({ title: 'Nothing to fix so far', mood: 'ok' });
-    expect(top(clean(MIXED))).toMatchObject({
+    learning.checks.find((c) => c.code === 'login_new_network')!.state = 'learning';
+    expect(top(learning)).toMatchObject({ title: 'No sign of a break-in so far', mood: 'ok' });
+    // What learns elsewhere says nothing about a break-in.
+    const ports = clean(FLEET);
+    ports.checks.find((c) => c.code === 'port_new')!.state = 'learning';
+    expect(top(ports).title).toBe('No sign of a break-in');
+    expect(top(MIXED)).toEqual({
+      title: 'No sign of a break-in where we could look',
+      line: '3 things to fix.',
+      note: `We can't see everything on old-1 and old-2. ${SCOPE}`,
+      mood: 'calm',
+    });
+    expect(top(KUBE).line).toBe(
+      'If they are yours, there is no sign of a break-in where we could look. 4 things to fix.',
+    );
+  });
+
+  it('a sign of a break-in stands before everything, with the way to it', () => {
+    expect(top(SIGNS, TRIES)).toEqual({
+      title: '2 signs of a break-in',
+      line: 'On web-1. Look at these before anything else.',
+      note: SCOPE,
+      mood: 'bad',
+      row: 'login_after_guessing',
+    });
+    const one = change(SIGNS, {
+      findings: SIGNS.findings.filter((f) => f.code !== 'cron_downloads'),
+    });
+    expect(top(one)).toMatchObject({
+      title: '1 sign of a break-in',
+      line: 'A login worked after many wrong ones. deploy on web-1.',
+      row: 'login_after_guessing',
+    });
+  });
+
+  it('agents that don’t look for a break-in: only what is open, and what helps', () => {
+    expect(top(BEFORE)).toEqual({
+      title: '3 things to fix',
+      line: "We can't look for a break-in here yet. Their agents are too old for this. Update the agents.",
+      note: '',
+      mood: 'warn',
+    });
+    expect(top(clean(BEFORE))).toMatchObject({
       title: 'Nothing to fix where we could look',
       mood: 'calm',
     });
     expect(top(OLD)).toEqual({
       title: "We can't look yet",
-      line: 'Their agents are older than Security. Update the agents.',
+      line: 'Their agents are too old for this. Update the agents.',
+      note: '',
       mood: 'calm',
     });
-    for (const a of [FLEET, KUBE, MIXED, OLD, clean(FLEET), clean(MIXED)])
-      expect(`${top(a).title} ${top(a).line}`).not.toMatch(/nobody|got in|safe|secure/i);
+  });
+
+  it('never says that nobody got in, or that anything is safe', () => {
+    for (const a of [FLEET, SIGNS, KUBE, MIXED, BEFORE, OLD, clean(FLEET), clean(MIXED)])
+      for (const tries of [null, TRIES, { ...TRIES, sure: true }]) {
+        const { title, line, note } = top(a, tries);
+        expect(`${title} ${line} ${note}`).not.toMatch(/nobody|got in|safe|secure/i);
+      }
   });
 });
 
@@ -89,11 +194,19 @@ describe('the tiles', () => {
   it('say how many are to fix and to check', () => {
     expect(tiles(FLEET)).toEqual([
       'Open ports: 2 to fix, 1 to check (warn)',
+      'Logins: 1 to fix, 2 to check (warn)',
+      'System changes: All fine (ok)',
       'Containers: 2 to fix (warn)',
       'Updates: 2 to fix (warn)',
     ]);
+    expect(tiles(SIGNS).slice(1, 3)).toEqual([
+      'Logins: 1 sign of a break-in, 1 to fix, 1 to check (bad)',
+      'System changes: 1 sign of a break-in, 1 to check (bad)',
+    ]);
     expect(tiles(KUBE)).toEqual([
       'Open ports: 1 to fix (warn)',
+      'Logins: Fine where we could look (calm)',
+      'System changes: 1 to check (warn)',
       'Containers: 2 to fix, 1 to check (warn)',
       'Updates: 1 to fix (warn)',
     ]);
@@ -104,28 +217,57 @@ describe('the tiles', () => {
       true,
     );
     expect(tiles(OLD).every((x) => x.endsWith("Couldn't look (calm)"))).toBe(true);
+    expect(tiles(BEFORE).slice(1, 3)).toEqual([
+      "Logins: Couldn't look (calm)",
+      "System changes: Couldn't look (calm)",
+    ]);
     const learning = clean(FLEET);
     learning.checks.find((c) => c.code === 'port_new')!.state = 'learning';
     expect(tiles(learning)[0]).toBe('Open ports: Fine so far (ok)');
+  });
+  it('nothing there isn’t "All fine", and neither is what somebody marked as theirs', () => {
+    const none = clean(FLEET);
+    for (const c of none.checks) if (c.area === 'containers') c.state = 'none';
+    none.checks.find((c) => c.code === 'ssh_key_new')!.ours = 2;
+    expect(tiles(none)).toEqual([
+      'Open ports: All fine (ok)',
+      'Logins: Fine, 2 marked as yours (ok)',
+      'System changes: All fine (ok)',
+      'Containers: Nothing here to check (calm)',
+      'Updates: All fine (ok)',
+    ]);
+    expect(restOf(s, none, 'logins').list.map((c) => c.state)).toContain('2 marked by your team');
+    // They try, and only a key opens it: that isn't "None found".
+    const guessing = (tries: SecurityTries | null) =>
+      restOf(s, none, 'logins', tries).list.find((c) => c.code === 'login_guessing')!.state;
+    expect(guessing(TRIES)).toBe('4,989 tries, nothing to fix');
+    expect(guessing(NONE)).toBe('None found');
+    expect(guessing(null)).toBe('None found');
   });
 });
 
 describe("where it couldn't look", () => {
   it('is one row for each reason: whole servers first, then single checks', () => {
     expect(unseenOf(s, MIXED).map((u) => [u.title, u.line])).toEqual([
-      [
-        "We can't look at old-1 and old-2",
-        'Their agents are older than Security. Update the agents.',
-      ],
+      ["We can't look at old-1", 'Its agent is too old for this. Update the agent.'],
       [
         "We couldn't check: Servers without a firewall",
         "On web-1. An agent that runs in Docker can't ask systemd on this Linux. Install the agent as a service instead of a container.",
+      ],
+      // An agent of 1.32 looks at what it knows: only the newer checks are missing there.
+      [
+        "We couldn't check: Password guessing, Logins after many wrong passwords and 16 more",
+        'On old-2. Its agent is too old for this. Update the agent.',
       ],
     ]);
     expect(unseenOf(s, KUBE).map((u) => [u.title, u.line])).toEqual([
       [
         "We couldn't check: Redis without a password",
         'We ask Redis through Applications in a cluster. Add Redis under Applications.',
+      ],
+      [
+        "We couldn't check: New SSH keys",
+        "On both nodes. The agent can't read every user's files there. On a node it runs with few rights, and homes on another machine's disk are left out. The rest is looked at.",
       ],
       [
         "We couldn't check: Kernel holes attackers use",
@@ -156,7 +298,7 @@ describe('the lanes', () => {
     });
   it('servers: the worst first, whom it leads to and who came', () => {
     expect(lanes(FLEET)).toEqual([
-      'SSH 22 | accepts passwords | lock warn | All servers | no stranger seen',
+      'SSH 22 | accepts passwords | lock warn | All servers | visited from outside',
       'Redis 6379 | no password | door warn | cache-1 | no stranger seen',
       'preview 8443 | new | door warn | web-2 | no stranger seen',
       'Website 443 | open on purpose | door ok | web-1 | your visitors',
@@ -180,12 +322,31 @@ describe('the lanes', () => {
     const a = change(FLEET, {
       machines: FLEET.machines.map((m) => (m.node === 'web-2' ? { node: 'web-2' } : m)),
     });
+    for (const l of a.lanes) delete l.reached;
     expect(lanes(a)[0]).toBe('SSH 22 | accepts passwords | lock warn | All servers | ');
     expect(lanes(a)[1]).toContain('no stranger seen');
     a.lanes[1]!.reached = true;
     expect(lanes(a)[1]).toContain('visited from outside');
     const node = a.lanes[4]!;
     expect(laneView(s, node, a, new Set([node.id])).toSay).toBe('visited from outside');
+  });
+  it('SSH while somebody guesses: the lock holds, and nobody says that no stranger was seen', () => {
+    const [ssh] = structuredClone(FLEET.lanes);
+    delete ssh!.reached;
+    const say = (tries: SecurityTries, lane = ssh!) => {
+      const v = laneView(s, lane, FLEET, new Set(), tries);
+      return `${v.say} | ${v.icon} ${v.mood} | ${v.toSay}`;
+    };
+    expect(say({ ...TRIES, sure: true })).toBe('being guessed | lock warn | all turned away');
+    expect(say(TRIES)).toBe('being guessed | lock warn | ');
+    // Not this hour, but since yesterday.
+    const earlier = { ...TRIES, nodes: TRIES.nodes.map((n) => ({ ...n, hour: 0 })) };
+    expect(say(earlier)).toBe('accepts passwords | lock warn | ');
+    expect(say(NONE)).toBe('accepts passwords | lock warn | no stranger seen');
+    // Where only a key opens it, guessing changes nothing.
+    expect(say({ ...TRIES, sure: true }, { ...ssh!, state: 'key' })).toBe(
+      'only with a key | lock ok | all turned away',
+    );
   });
 });
 
@@ -220,6 +381,21 @@ describe('who comes', () => {
     ]);
   });
 
+  it('who was turned away: the address, the names we may know, where, and how often', () => {
+    expect(triedTitle(s, TRIES, NOW)).toBe('Turned away just now');
+    expect(triedTitle(s, TRIES, NOW + 3 * 3_600_000)).toBe('Turned away since yesterday');
+    expect(triedOf(s, TRIES).map((x) => `${x.name}: ${x.say}`)).toEqual([
+      '203.0.113.41: Tried root and admin on web-1, 38 times',
+      '198.51.100.190: Tried git on web-2, wrong password',
+      '192.0.2.77: Tried postgres and other names on web-1, 21 times',
+      '2001:db8:4f2::1d: Tried another name on web-1, 9 times',
+      '203.0.113.200: Tried ubuntu, test and oracle on web-2, 4 times',
+    ]);
+    const quiet = { node: 'web-1', addr: '192.0.2.9', n: 1, at: TRIES.latest[0]!.at };
+    const came = { ...quiet, names: [], other: false, password: false };
+    expect(triedOf(s, { ...TRIES, latest: [came] })[0]!.say).toBe('Tried to log in on web-1');
+  });
+
   it('an hour nobody counted leaves a gap, a quiet one a line', () => {
     const hours = [null, 0, 50, 100];
     const bars = barsOf(s, hours, NOW);
@@ -227,6 +403,40 @@ describe('who comes', () => {
     expect(bars.map((b) => b.now)).toEqual([false, false, true]);
     expect(bars[0]!.x).toBeGreaterThan(250);
     expect(bars.at(-1)!.title).toMatch(/^\d\d:00: 100$/);
+  });
+});
+
+describe('"Yes, it\u2019s ours"', () => {
+  it('asks what fits: is it yours, or is it on purpose; a hole has no such answer', () => {
+    const ask = (a: SecurityAnswer) =>
+      Object.fromEntries(rowsFor(a).map((r) => [r.code, answersOf(r.findings)]));
+    expect(ask(FLEET)).toMatchObject({
+      login_new_network: { kind: 'ours', done: false },
+      port_new: { kind: 'ours', done: false },
+      redis_open: { kind: 'purpose', done: false },
+      ssh_password: { kind: 'purpose', done: false },
+      package_exploited: null,
+      reboot_pending: null,
+    });
+    // A login that wasn't theirs can be over; a job is over when it is gone.
+    expect(ask(SIGNS)).toMatchObject({
+      login_after_guessing: { kind: 'ours', done: true },
+      cron_downloads: { kind: 'ours', done: false },
+    });
+    expect(answersOf([])).toBeNull();
+  });
+
+  it('lists what was marked, where, by whom and when', () => {
+    expect(oursOf(s, FLEET, OURS, NOW).map((x) => `${x.title}: ${x.line}`)).toEqual([
+      'A container controls Docker: traefik on web-1. Marked as on purpose by Ada Admin, 5 January.',
+      'A new port is open: preview on web-2. Marked as yours by Ada Admin, 5 January.',
+      'A login came from a new network: ana on web-2. Marked as yours by Ada Admin, 5 January.',
+    ]);
+    const login = structuredClone(OURS.items).find((x) => x.code === 'login_new_network');
+    const done = { ...login!, code: 'login_after_guessing', how: 'done' as const, by: null };
+    expect(oursOf(s, FLEET, { total: 1, items: [done] }, NOW)[0]!.line).toContain(
+      'Marked as dealt with, 5 January.',
+    );
   });
 });
 
@@ -249,7 +459,7 @@ describe('the page', () => {
     kind: 'server',
     status: 'active',
     nodeCount: 3,
-    agentVersion: '1.32.0',
+    agentVersion: '1.33.0',
     firstSeenAt: '2026-11-01T00:00:00Z',
     lastSeenAt: '2026-12-28T00:00:00Z',
     createdAt: '2026-11-01T00:00:00Z',
@@ -261,14 +471,26 @@ describe('the page', () => {
     lanes: FLEET.lanes.map((l) => ({ id: l.id, public: l.state === 'web' ? web : 0, private: 0 })),
     hours: Array.from({ length: 24 }, (_, i) => (i < 4 ? null : i * 10)),
   });
-  async function open(answer: SecurityAnswer | null, one = cluster(), seen = visits()) {
+  async function open(
+    answer: SecurityAnswer | null,
+    one = cluster(),
+    seen = visits(),
+    { tries = NONE, role = 'owner', demo = false, more = {} }: Options = {},
+  ) {
     const { calls } = mockFetch({
       'GET /api/v1/clusters': { status: 200, body: { clusters: answer ? [one] : [] } },
       [`GET /api/v1/security?cluster=${ID}`]: { status: 200, body: answer },
       [`GET /api/v1/security/visits?cluster=${ID}`]: { status: 200, body: seen },
+      [`GET /api/v1/security/tries?cluster=${ID}`]: tries
+        ? { status: 200, body: tries }
+        : problem(500, 'no'),
+      [`GET /api/v1/security/ours?cluster=${ID}`]: { status: 200, body: OURS },
+      ...more,
     });
     const { pinia, router, i18n } = await createPlugins('/security');
-    useAuthStore().user = USER;
+    const auth = useAuthStore();
+    auth.user = { ...USER, role };
+    auth.demoMode = demo;
     const w = mount(SecurityPage, {
       global: { plugins: [pinia, router, i18n] },
       attachTo: document.body,
@@ -277,6 +499,15 @@ describe('the page', () => {
     await flushPromises();
     return { w, calls };
   }
+  interface Options {
+    tries?: SecurityTries | null;
+    role?: 'owner' | 'admin' | 'viewer';
+    demo?: boolean;
+    more?: Routes;
+  }
+  const POST = 'POST /api/v1/security/ours';
+  const answersIn = (calls: { method: string; path: string; body?: unknown }[]) =>
+    calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body]);
   const rows = (w: Awaited<ReturnType<typeof open>>['w']) =>
     w.findAll('[data-testid="security-row"]').map((r) => r.attributes('data-row'));
 
@@ -293,12 +524,16 @@ describe('the page', () => {
 
   it('one sentence, the ports, and the findings with the worst first', async () => {
     const { w } = await open(FLEET);
-    expect(w.get('[data-testid="security-headline"]').text()).toBe('6 things to fix, 1 to check');
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('3 things to check');
+    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('warn');
     // Seven ports are all shown: no button to hide a single one.
     expect(w.findAll('[data-testid="security-lane"]')).toHaveLength(7);
     expect(w.find('[data-testid="security-lanes-all"]').exists()).toBe(false);
     expect(rows(w)).toEqual([
       'redis_open',
+      'login_new_network',
+      'ssh_key_new',
+      'login_guessing',
       'ssh_password',
       'package_exploited',
       'port_new',
@@ -306,7 +541,7 @@ describe('the page', () => {
       'reboot_pending',
       'container_root',
     ]);
-    // Nothing here speaks of break-ins found or not found.
+    // Programs and connections aren't looked at yet: nothing here says that nobody got in.
     expect(w.text()).not.toMatch(/nobody got in|someone is inside/i);
   });
 
@@ -317,7 +552,24 @@ describe('the page', () => {
     expect(updates.attributes('aria-pressed')).toBe('true');
     expect(rows(w)).toEqual(['package_exploited', 'reboot_pending']);
     await updates.trigger('click');
-    expect(rows(w)).toHaveLength(7);
+    expect(rows(w)).toHaveLength(10);
+  });
+
+  it('a sign of a break-in: red, and one press from the top to what to do', async () => {
+    const { w } = await open(SIGNS, cluster(), visits(), { tries: TRIES });
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('2 signs of a break-in');
+    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('bad');
+    expect(rows(w).slice(0, 2)).toEqual(['login_after_guessing', 'cron_downloads:runs']);
+    const row = w.get('[data-row="login_after_guessing"]');
+    const into = vi.fn();
+    row.element.scrollIntoView = into;
+    // A tile is picked: the way from the top shows the row all the same.
+    await w.get('[data-area="updates"]').trigger('click');
+    await w.get('[data-testid="security-go"]').trigger('click');
+    await flushPromises();
+    const button = w.get('[data-row="login_after_guessing"] [data-testid="security-fix"]');
+    expect(button.attributes('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(button.element);
   });
 
   it('"How to fix it" opens the steps; Copy copies the command as it stands', async () => {
@@ -350,6 +602,25 @@ describe('the page', () => {
     );
   });
 
+  it('somebody was turned away: who, where and how often, and the hours in amber', async () => {
+    const { w } = await open(FLEET, cluster(), visits(), { tries: TRIES });
+    const feed = w.get('[data-testid="security-feed"]');
+    expect(feed.get('h3').text()).toBe('Turned away just now');
+    expect(feed.findAll('li')[0]!.text()).toContain('203.0.113.41');
+    expect(feed.findAll('li')[0]!.text()).toContain('Tried root and admin on web-1, 38 times');
+    expect(w.get('[data-testid="security-hours"]').text()).toContain('Tries this hour');
+    expect(w.get('[data-testid="security-hour"]').text()).toBe('126');
+  });
+
+  it('the page stands without the tries: nothing is said about them', async () => {
+    const { w } = await open(FLEET, cluster(), visits(), { tries: null });
+    expect(w.get('[data-testid="security-line"]').text()).toBe(
+      'If they are yours, there is no sign of a break-in. 7 things to fix.',
+    );
+    expect(w.get('[data-testid="security-feed"] h3').text()).toBe('Visitors just now');
+    expect(w.find('[role="alert"]').exists()).toBe(false);
+  });
+
   it('dots set off one after another, stop with Pause, and are gone when they arrived', async () => {
     const { w } = await open(FLEET);
     const dots = () => w.findAll('[data-testid="security-dot"]');
@@ -360,9 +631,7 @@ describe('the page', () => {
     const n = dots().length;
     await dots()[0]!.trigger('animationend');
     expect(dots()).toHaveLength(n - 1);
-    expect(w.get('[data-testid="security-visitors"]').text()).toContain(
-      '12 connections from outside',
-    );
+    expect(w.get('[data-testid="security-feed"]').text()).toContain('12 connections from outside');
     const pause = w.get('[data-testid="security-pause"]');
     await pause.trigger('click');
     expect(pause.text()).toBe('Play');
@@ -379,16 +648,132 @@ describe('the page', () => {
     await vi.advanceTimersByTimeAsync(37_000);
     await flushPromises();
     expect([asked('/api/v1/security?'), asked('/api/v1/security/visits')]).toEqual([2, 2]);
-    const feed = w.get('[data-testid="security-visitors"]').findAll('li');
+    const feed = w.get('[data-testid="security-feed"]').findAll('li');
     expect(feed.length).toBe(2);
     expect(feed[0]!.text()).toMatch(/now|\d+ s ago/);
+  });
+
+  it('"Yes, it\u2019s ours" on the row: one press, the page asks again, and Undo takes it back', async () => {
+    const key = FLEET.findings.find((f) => f.code === 'ssh_key_new')!;
+    const { w, calls } = await open(FLEET, cluster(), visits(), {
+      more: {
+        [`GET /api/v1/security?cluster=${ID}`]: [
+          { status: 200, body: FLEET },
+          { status: 200, body: { ...answered(FLEET), ours: 1 } },
+          { status: 200, body: FLEET },
+        ],
+        [POST]: { status: 201, body: { ids: ['e1'] } },
+        [`${POST}/undo`]: { status: 204 },
+      },
+    });
+    const button = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
+    expect(button.text()).toBe("Yes, it's ours");
+    await button.trigger('click');
+    await flushPromises();
+    expect(answersIn(calls)).toEqual([
+      ['/api/v1/security/ours', { cluster: ID, findings: [key.id], how: 'ours' }],
+    ]);
+    expect(rows(w)).not.toContain('ssh_key_new');
+    // Nothing waits for an answer any more: green, and what was marked is counted.
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('No sign of a break-in');
+    expect(w.get('[data-testid="security-marked"]').text()).toContain('1 marked by your team');
+    // The pressed button is gone: the focus stays in the list.
+    expect(document.activeElement).toBe(w.get('[data-testid="security-list"]').element);
+    const toast = useToastStore();
+    expect(toast.toasts.map((x) => x.message)).toEqual(['Marked as yours.']);
+    toast.act(toast.toasts[0]!.id);
+    await flushPromises();
+    expect(answersIn(calls)[1]).toEqual([
+      '/api/v1/security/ours/undo',
+      { cluster: ID, ids: ['e1'] },
+    ]);
+    expect(rows(w)).toContain('ssh_key_new');
+    expect(toast.toasts.map((x) => x.message)).toEqual(['Taken back. It is in the list again.']);
+  });
+
+  it('a sign of a break-in and a thing to fix are answered below their steps, not on the row', async () => {
+    const { w, calls } = await open(SIGNS, cluster(), visits(), {
+      more: { [POST]: { status: 201, body: { ids: ['e1'] } } },
+    });
+    const row = w.get('[data-row="login_after_guessing"]');
+    expect(row.find('[data-testid="security-ours"]').exists()).toBe(false);
+    await row.get('[data-testid="security-fix"]').trigger('click');
+    const box = row.get('[data-testid="security-answers"]');
+    expect(box.get('[data-testid="security-done"]').text()).toBe("It's dealt with");
+    await box.get('[data-testid="security-done"]').trigger('click');
+    await flushPromises();
+    expect(answersIn(calls)[0]![1]).toMatchObject({ how: 'done' });
+    await w.get('[data-row="ssh_password"] [data-testid="security-fix"]').trigger('click');
+    const purpose = w.get('[data-row="ssh_password"] [data-testid="security-ours"]');
+    // Two servers take passwords the same way: one answer for both.
+    expect(purpose.text()).toBe("They're on purpose");
+    // An update has no such answer.
+    await w.get('[data-row="package_exploited"] [data-testid="security-fix"]').trigger('click');
+    expect(w.find('[data-testid="security-answers"]').exists()).toBe(false);
+  });
+
+  it('a viewer, and a visitor of the demo, read it all and answer nothing', async () => {
+    for (const who of [{ role: 'viewer' as const }, { demo: true }]) {
+      const { w } = await open({ ...FLEET, ours: 3 }, cluster(), visits(), who);
+      expect(rows(w)).toContain('ssh_key_new');
+      await w.get('[data-row="ssh_password"] [data-testid="security-fix"]').trigger('click');
+      expect(w.find('[data-testid="security-ours"]').exists()).toBe(false);
+      const list = w.get('[data-testid="security-marked"]');
+      (list.element as HTMLDetailsElement).open = true;
+      await list.trigger('toggle');
+      await flushPromises();
+      expect(w.findAll('[data-testid="security-marked-item"]')).toHaveLength(3);
+      expect(w.find('[data-testid="security-back"]').exists()).toBe(false);
+      w.unmount();
+    }
+  });
+
+  it('an answer that fails says so, and the row stays', async () => {
+    for (const [status, message] of [
+      [500, "That couldn't be saved. Try again."],
+      [409, 'That is more than we can remember for one cluster. Take some back first.'],
+    ] as const) {
+      const { w } = await open(FLEET, cluster(), visits(), {
+        more: { [POST]: problem(status, 'no') },
+      });
+      await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
+      await flushPromises();
+      expect(useToastStore().toasts.map((x) => [x.message, x.tone])).toEqual([
+        [message, 'warning'],
+      ]);
+      expect(rows(w)).toContain('ssh_key_new');
+      const again = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
+      expect(again.attributes('disabled')).toBeUndefined();
+      w.unmount();
+    }
+  });
+
+  it('the list of what was marked: read when it is opened, and each can be taken back', async () => {
+    const { w, calls } = await open({ ...FLEET, ours: 3 }, cluster(), visits(), {
+      more: { [`${POST}/undo`]: { status: 204 } },
+    });
+    const list = w.get('[data-testid="security-marked"]');
+    expect(calls.some((c) => c.path.startsWith('/api/v1/security/ours'))).toBe(false);
+    (list.element as HTMLDetailsElement).open = true;
+    await list.trigger('toggle');
+    await flushPromises();
+    const items = w.findAll('[data-testid="security-marked-item"]');
+    expect(items).toHaveLength(3);
+    const back = items[2]!.get('[data-testid="security-back"]');
+    expect(back.attributes('aria-label')).toContain('ana on web-2');
+    await back.trigger('click');
+    await flushPromises();
+    expect(answersIn(calls)).toEqual([
+      ['/api/v1/security/ours/undo', { cluster: ID, ids: [OURS.items[2]!.id] }],
+    ]);
   });
 
   it('says where it could not look, with the update for old agents, and is not green', async () => {
     const { w } = await open(MIXED);
     const unseen = w.findAll('[data-testid="security-unseen"]');
-    expect(unseen[0]!.text()).toContain("We can't look at old-1 and old-2");
+    expect(unseen[0]!.text()).toContain("We can't look at old-1");
     expect(unseen[0]!.find('[data-testid="security-update"]').exists()).toBe(true);
+    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('calm');
     expect(w.text()).not.toContain('All fine');
   });
 
@@ -400,12 +785,19 @@ describe('the page', () => {
     expect(w.find('[data-testid="security-lanes"]').exists()).toBe(false);
   });
 
+  it('agents of 1.32: what is open is shown, and the update stands on top', async () => {
+    const { w } = await open(BEFORE);
+    expect(w.get('[data-testid="security-line"]').text()).toContain(
+      "We can't look for a break-in here yet.",
+    );
+    expect(w.find('[data-testid="security-update-top"]').exists()).toBe(true);
+    expect(w.find('[data-testid="security-tile"]').exists()).toBe(true);
+  });
+
   it('no counting there: it says why, and shows no empty chart', async () => {
     const a = change(FLEET, { machines: FLEET.machines.map(({ node }) => ({ node })) });
     const { w } = await open(a, cluster(), { lanes: [], hours: Array(24).fill(null) });
-    expect(w.get('[data-testid="security-visitors"]').text()).toContain(
-      "We can't count visits here",
-    );
+    expect(w.get('[data-testid="security-feed"]').text()).toContain("We can't count visits here");
     expect(w.find('[data-testid="security-hours"]').exists()).toBe(false);
     expect(w.find('[data-testid="security-pause"]').exists()).toBe(false);
   });

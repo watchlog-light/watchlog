@@ -24,7 +24,10 @@ const label = computed(() =>
 
 <template>
   <li>
-    <p class="text-16 leading-normal text-page-body">{{ props.s.say(step.text) }}</p>
+    <!-- A key's fingerprint is one long word. -->
+    <p class="text-16 leading-normal [overflow-wrap:anywhere] text-page-body">
+      {{ props.s.say(step.text) }}
+    </p>
     <template v-if="step.cmd">
       <span v-if="step.where" class="mt-3 mb-1.5 block text-13 font-semibold text-page-muted">{{
         props.s.say(step.where)

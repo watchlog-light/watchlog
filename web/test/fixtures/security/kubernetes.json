@@ -1,7 +1,7 @@
 {
   "side": "kubernetes",
-  "startedAt": "2026-12-28T15:22:08.492Z",
-  "lookedAt": "2027-01-05T15:22:08.534Z",
+  "startedAt": "2026-12-24T15:22:37.933Z",
+  "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
       "node": "demo-control-plane",
@@ -80,6 +80,102 @@
       "state": "fine"
     },
     {
+      "code": "login_guessing",
+      "area": "logins",
+      "state": "none"
+    },
+    {
+      "code": "login_after_guessing",
+      "area": "logins",
+      "state": "none"
+    },
+    {
+      "code": "login_new_network",
+      "area": "logins",
+      "state": "none"
+    },
+    {
+      "code": "login_root",
+      "area": "logins",
+      "state": "none"
+    },
+    {
+      "code": "login_password_unusual",
+      "area": "logins",
+      "state": "none"
+    },
+    {
+      "code": "ssh_key_new",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "partly",
+          "nodes": ["demo-control-plane", "demo-worker"]
+        }
+      ]
+    },
+    {
+      "code": "user_new",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "cron_downloads",
+      "area": "changes",
+      "state": "found"
+    },
+    {
+      "code": "service_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "ld_preload",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_module_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "system_file_replaced",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "sshd_config_changed",
+      "area": "changes",
+      "state": "none"
+    },
+    {
+      "code": "sudoers_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "login_log_emptied",
+      "area": "changes",
+      "state": "none"
+    },
+    {
+      "code": "security_service_stopped",
+      "area": "changes",
+      "state": "none"
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "found"
@@ -107,7 +203,7 @@
     {
       "code": "image_unknown_source",
       "area": "containers",
-      "state": "fine"
+      "state": "none"
     },
     {
       "code": "pod_host_network",
@@ -143,7 +239,19 @@
   ],
   "findings": [
     {
-      "id": "3b5c3f9d-1eab-43d3-a8a0-ec06b2f703d8",
+      "id": "706125da-ee96-4b82-9e77-a64219133e15",
+      "code": "cron_downloads",
+      "level": "odd",
+      "facts": {
+        "how": "runs",
+        "name": "price-import",
+        "since": "2027-01-05T15:22:38.000Z",
+        "namespace": "shop"
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "faefa524-d0ff-45a0-b6b4-88a993d9cb2a",
       "code": "cluster_admin_new",
       "level": "odd",
       "facts": {
@@ -155,27 +263,12 @@
             "namespace": "default"
           }
         ],
-        "createdAt": "2027-01-05T15:22:08.534Z"
+        "createdAt": "2027-01-05T15:22:38.000Z"
       },
-      "since": "2027-01-05T15:22:08.534Z"
+      "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "02246309-5182-481e-b3a5-8bf058a75349",
-      "code": "service_db_public",
-      "level": "fix",
-      "facts": {
-        "db": "redis",
-        "name": "redis",
-        "port": 6379,
-        "type": "LoadBalancer",
-        "public": "yes",
-        "nodePort": 31379,
-        "namespace": "shop"
-      },
-      "since": "2026-12-28T15:22:08.509Z"
-    },
-    {
-      "id": "2d7a57e3-e763-4666-9b18-3f99c73afc53",
+      "id": "572d58c8-47dd-4148-9725-fa7718d5ca7c",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -192,10 +285,22 @@
           }
         ]
       },
-      "since": "2026-12-28T15:22:08.509Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "2fb37bb8-6e93-417f-8e91-597f29068059",
+      "id": "59cd8a0e-dae1-43ba-9cb4-0f542d731dc1",
+      "code": "container_privileged",
+      "level": "fix",
+      "facts": {
+        "kind": "Deployment",
+        "name": "worker",
+        "namespace": "shop",
+        "containers": ["worker"]
+      },
+      "since": "2026-12-24T15:22:37.961Z"
+    },
+    {
+      "id": "b02cc2f5-4a01-4ae4-b40b-12ead35b8731",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -208,10 +313,25 @@
         "package": "brotli",
         "installed": "1.1.0-2"
       },
-      "since": "2026-12-28T15:22:08.509Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "43574c6b-c095-4e90-a022-2183633e0abb",
+      "id": "cbbb31f2-f493-4621-bc43-1d1b4182f68d",
+      "code": "service_db_public",
+      "level": "fix",
+      "facts": {
+        "db": "redis",
+        "name": "redis",
+        "port": 6379,
+        "type": "LoadBalancer",
+        "public": "yes",
+        "nodePort": 31379,
+        "namespace": "shop"
+      },
+      "since": "2026-12-24T15:22:37.961Z"
+    },
+    {
+      "id": "e2a671f4-2c13-482e-ac6c-d47252bf7736",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -224,21 +344,10 @@
         "package": "brotli",
         "installed": "1.1.0-2"
       },
-      "since": "2026-12-28T15:22:08.509Z"
-    },
-    {
-      "id": "c521b889-bf9c-48b0-b635-1d220a69648e",
-      "code": "container_privileged",
-      "level": "fix",
-      "facts": {
-        "kind": "Deployment",
-        "name": "worker",
-        "namespace": "shop",
-        "containers": ["worker"]
-      },
-      "since": "2026-12-28T15:22:08.509Z"
+      "since": "2026-12-24T15:22:37.961Z"
     }
   ],
+  "ours": 0,
   "lanes": [
     {
       "id": "shop|LoadBalancer|redis|6379|fix|service_db_public",
@@ -265,6 +374,7 @@
       "state": "web",
       "namespace": "ingress-nginx",
       "type": "LoadBalancer",
+      "nodePort": 32443,
       "to": [
         {
           "kind": "Deployment",

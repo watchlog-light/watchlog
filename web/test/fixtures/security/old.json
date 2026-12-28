@@ -1,7 +1,7 @@
 {
   "side": "servers",
   "startedAt": null,
-  "lookedAt": "2026-12-28T15:22:07.880Z",
+  "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
       "node": "old-1",
@@ -135,6 +135,204 @@
       ]
     },
     {
+      "code": "login_guessing",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_after_guessing",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_new_network",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_root",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_password_unusual",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_key_new",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "user_new",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "cron_downloads",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "service_new",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ld_preload",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kernel_module_new",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "system_file_replaced",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "sshd_config_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "sudoers_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "login_log_emptied",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "security_service_stopped",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "blind",
@@ -246,5 +444,6 @@
     }
   ],
   "findings": [],
+  "ours": 0,
   "lanes": []
 }

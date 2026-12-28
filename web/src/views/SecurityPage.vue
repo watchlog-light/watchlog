@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import type { SecurityAnswer, SecurityVisits } from '@watchlog/api-types';
+import type { SecurityAnswer, SecurityTries, SecurityVisits } from '@watchlog/api-types';
 import type { SecurityArea } from '@watchlog/security-words';
 import { ChevronDown, Hourglass, Shield } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
 import AgentUpdateDialog from '@/components/agents/AgentUpdateDialog.vue';
+import SecurityFeed from '@/components/security/SecurityFeed.vue';
 import SecurityHours from '@/components/security/SecurityHours.vue';
 import SecurityLanes from '@/components/security/SecurityLanes.vue';
+import SecurityOurs from '@/components/security/SecurityOurs.vue';
 import SecurityRow from '@/components/security/SecurityRow.vue';
-import SecurityVisitors from '@/components/security/SecurityVisitors.vue';
 import { AREA_ICON } from '@/components/security/securityIcons';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
@@ -20,6 +21,8 @@ import { useMotion, type Motion } from '@/composables/useMotion';
 import { usePolling } from '@/composables/usePolling';
 import { LINKS } from '@/lib/links';
 import {
+  answersOf,
+  canHunt,
   couldLook,
   dotsOf,
   headline,
@@ -29,18 +32,24 @@ import {
   rowsFor,
   speaker,
   tilesOf,
+  triedOf,
+  triedTitle,
   unseenOf,
   visitsOf,
   WINDOW_S,
+  type AnswerHow,
   type Mood,
+  type Row,
   type Visit,
 } from '@/lib/security';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
+import { useToastStore } from '@/stores/toast';
 
-// Security (SPEC §4.20): what stands open on a cluster or a fleet, who comes by, and how to
-// close it. It only says what an agent saw; where one couldn't look, that is a row of its own
-// and never "All fine". In 1.32.0 it doesn't look for break-ins, and says so on top.
+// Security (SPEC §4.20): what stands open on a cluster or a fleet, who came by or was turned
+// away, what changed there, and what helps. It only says what an agent saw; where one couldn't
+// look, that is a row of its own and never "All fine". It never says that nobody got in: it says
+// "No sign of a break-in", and beside it what isn't looked at.
 const { t } = useI18n();
 const clusters = useClustersStore();
 const root = ref<Element | null>(null);
@@ -49,11 +58,15 @@ const page = useLoader(async () => {
   let cluster = await clusters.ensure();
   if (!cluster) return null;
   const { id } = cluster;
-  const answer = await api<SecurityAnswer>(`/security?cluster=${id}`);
+  const [answer, tried] = await Promise.all([
+    api<SecurityAnswer>(`/security?cluster=${id}`),
+    // The page stands without them.
+    api<SecurityTries>(`/security/tries?cluster=${id}`).catch(() => null),
+  ]);
   // The list may be from before its first agent came.
   if (!answer.machines.length && !cluster.firstSeenAt)
     cluster = (await clusters.load()).find((c) => c.id === id) ?? cluster;
-  return { cluster, answer };
+  return { cluster, answer, tried };
 });
 const cluster = computed(() => page.data.value?.cluster ?? null);
 const answer = computed(() => page.data.value?.answer ?? null);
@@ -67,13 +80,17 @@ const auth = useAuthStore();
 const now = ref(Date.now());
 const s = computed(() => speaker((key, values, n) => t(key, values, n), now.value));
 const rows = computed(() => (answer.value ? rowsFor(answer.value) : []));
-const top = computed(() => (answer.value ? headline(s.value, answer.value, rows.value) : null));
+/** Who was turned away at SSH; it stands still while the page is paused. */
+const tries = shallowRef<SecurityTries | null>(null);
+const top = computed(() =>
+  answer.value ? headline(s.value, answer.value, rows.value, tries.value) : null,
+);
 const looked = computed(() => !!answer.value && couldLook(answer.value));
 const visits = shallowRef<SecurityVisits | null>(null);
 const lanes = computed(() => {
   const a = answer.value;
   const came = new Set((visits.value?.lanes ?? []).filter((v) => v.public).map((v) => v.id));
-  return a ? a.lanes.map((l) => laneView(s.value, l, a, came)) : [];
+  return a ? a.lanes.map((l) => laneView(s.value, l, a, came, tries.value)) : [];
 });
 
 // ---- who comes: a separate answer, asked as often as its window is long ----
@@ -101,7 +118,30 @@ const dots = computed(() =>
   Object.fromEntries((visits.value?.lanes ?? []).map((v) => [v.id, dotsOf(v, round.value)])),
 );
 const counts = computed(() => !!answer.value?.machines.some((m) => m.counts));
-const hours = computed(() => visits.value?.hours ?? []);
+/** Where somebody was turned away since yesterday, that is what counts; else who came by. */
+const guessed = computed(() => (tries.value?.total ? tries.value : null));
+const beside = computed(() =>
+  guessed.value
+    ? {
+        title: triedTitle(s.value, guessed.value, now.value),
+        rows: triedOf(s.value, guessed.value, MOST_ROWS),
+        empty: '',
+        foot: t('security.tries.foot'),
+        live: true,
+      }
+    : {
+        title: t('security.visitors.title'),
+        rows: counts.value ? feed.value : [],
+        empty: t(counts.value ? 'security.visitors.quiet' : 'security.visitors.blind'),
+        foot: t('security.visitors.foot'),
+        live: counts.value,
+      },
+);
+const hours = computed(() =>
+  guessed.value
+    ? { of: 'tries' as const, hours: guessed.value.hours }
+    : { of: 'visits' as const, hours: counts.value ? (visits.value?.hours ?? []) : [] },
+);
 const seen = useMotion(root);
 const motion = computed<Motion>(() =>
   seen.value === 'off' ? 'off' : paused.value ? 'paused' : seen.value,
@@ -115,27 +155,89 @@ const updating = ref(false);
 const tiles = computed(() => (answer.value ? tilesOf(s.value, answer.value, rows.value) : []));
 const shown = computed(() => rows.value.filter((r) => !area.value || r.area === area.value));
 const unseen = computed(() => (answer.value ? unseenOf(s.value, answer.value, area.value) : []));
-const rest = computed(() => (answer.value ? restOf(s.value, answer.value, area.value) : null));
-/** Every machine's agent is too old: the button is on top then. */
-const allOld = computed(
-  () => !looked.value && !!answer.value?.machines.some((m) => m.blind === 'old-agent'),
+const rest = computed(() =>
+  answer.value ? restOf(s.value, answer.value, area.value, tries.value) : null,
 );
+/** The agents are too old to look, or to look for a break-in: the button is on top then. */
+const allOld = computed(() => {
+  const a = answer.value;
+  return !!a && !canHunt(a) && a.checks.some((c) => c.blind?.some((b) => b.why === 'old-agent'));
+});
 function pick(a: SecurityArea) {
   area.value = area.value === a ? null : a;
   openRow.value = null;
 }
+/** From the sentence on top to its row, opened. */
+async function show(id: string) {
+  area.value = null;
+  openRow.value = id;
+  await nextTick();
+  const row = [...(root.value?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].find(
+    (el) => el.dataset.row === id,
+  );
+  row?.querySelector<HTMLElement>('[data-testid="security-fix"]')?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: 'start', behavior: motion.value === 'off' ? 'auto' : 'smooth' });
+}
+
+// ---- "Yes, it's ours" (ADR-352) ----
+
+const toast = useToastStore();
+const list = ref<HTMLElement | null>(null);
+/** One answer at a time: the list is another one after it. */
+const busy = ref(false);
+
+async function change(path: string, body: Record<string, unknown>) {
+  const id = cluster.value?.id;
+  if (!id || busy.value) return null;
+  busy.value = true;
+  try {
+    const got = await api<{ ids: string[] } | undefined>(path, {
+      method: 'POST',
+      body: { cluster: id, ...body },
+    });
+    await load();
+    return got ?? { ids: [] };
+  } catch (err) {
+    const full = err instanceof ApiError && err.status === 409;
+    toast.show(t(full ? 'security.answers.full' : 'security.answers.failed'), 'warning');
+    // Somebody else may have answered first, or the finding ended.
+    await load();
+    return null;
+  } finally {
+    busy.value = false;
+  }
+}
+async function say(findings: Row['findings'], how: AnswerHow) {
+  const kind = how === 'done' ? how : answersOf(findings)?.kind;
+  const ids = (findings as SecurityAnswer['findings']).map((f) => f.id);
+  const got = await change('/security/ours', { findings: ids, how });
+  if (!got || !kind) return;
+  openRow.value = null;
+  // The button that was pressed is gone with its row.
+  list.value?.focus({ preventScroll: true });
+  toast.show(t(`security.answers.toast.${kind}`), 'info', {
+    label: t('security.answers.undo'),
+    run: () => takeBack(got.ids),
+  });
+}
+async function takeBack(ids: string[]) {
+  if (await change('/security/ours/undo', { ids })) toast.show(t('security.answers.undone'));
+}
 
 const DOT: Record<Mood, string> = {
+  bad: 'bg-page-red text-page-red',
   warn: 'bg-page-amber text-page-amber',
   ok: 'bg-page-green text-page-green',
   calm: 'bg-page-muted text-page-muted',
 };
 const INK: Record<Mood, string> = {
+  bad: 'text-page-red-text',
   warn: 'text-page-amber-text',
   ok: 'text-page-green-text',
   calm: 'text-page-muted',
 };
 const TILE: Record<Mood, string> = {
+  bad: 'bg-sec-red-tile',
   warn: 'bg-sec-amber-tile',
   ok: 'bg-page-panel shadow-page-panel',
   calm: 'bg-page-panel shadow-page-panel',
@@ -145,6 +247,8 @@ const TILE: Record<Mood, string> = {
 const refreshVisits = () => loadVisits().catch(() => undefined);
 async function load() {
   await page.load();
+  if (paused.value) return;
+  tries.value = page.data.value?.tried ?? null;
   now.value = Date.now();
 }
 const poll = usePolling(async () => {
@@ -156,7 +260,9 @@ watch(
   () => clusters.selectedId,
   async (_, before) => {
     if (!before) return; // the first selection: the page is loading it already
+    paused.value = false;
     visits.value = null;
+    tries.value = null;
     feed.value = [];
     area.value = null;
     openRow.value = null;
@@ -165,7 +271,7 @@ watch(
   },
 );
 watch(paused, (p) => {
-  if (!p) void refreshVisits();
+  if (!p) void load().then(refreshVisits);
 });
 let ticking: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
@@ -249,15 +355,36 @@ onBeforeUnmount(() => clearInterval(ticking));
           />
           <div class="min-w-0 flex-[1_1_300px]">
             <h2
-              class="text-[34px] leading-[1.12] font-[750] tracking-[-0.035em] max-md:text-[27px]"
+              class="text-[34px] leading-[1.12] font-[750] tracking-[-0.035em] text-balance max-md:text-[27px]"
               data-testid="security-headline"
             >
               {{ top.title }}
             </h2>
-            <p class="mt-1 text-[17px] leading-normal text-page-muted">{{ top.line }}</p>
+            <p
+              class="mt-1 text-[17px] leading-normal [overflow-wrap:anywhere] text-page-muted"
+              data-testid="security-line"
+            >
+              {{ top.line }}
+            </p>
+            <p
+              v-if="top.note"
+              class="mt-0.5 text-[15px] leading-normal [overflow-wrap:anywhere] text-page-muted"
+              data-testid="security-note"
+            >
+              {{ top.note }}
+            </p>
           </div>
           <button
-            v-if="allOld"
+            v-if="top.row"
+            type="button"
+            class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+            data-testid="security-go"
+            @click="show(top.row)"
+          >
+            {{ $t('security.top.do') }}
+          </button>
+          <button
+            v-else-if="allOld"
             type="button"
             class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
             data-testid="security-update-top"
@@ -274,16 +401,15 @@ onBeforeUnmount(() => clearInterval(ticking));
               :dots="dots"
               :motion="motion"
             />
-            <SecurityVisitors
-              v-if="lanes.length"
-              :visits="feed"
-              :counts="counts"
+            <SecurityFeed
+              v-if="lanes.length || guessed"
+              v-bind="beside"
               :paused="paused"
               :now="now"
               @toggle="paused = !paused"
             />
           </div>
-          <SecurityHours v-if="counts && hours.length" :hours="hours" :now="now" />
+          <SecurityHours v-if="hours.hours.length" v-bind="hours" :now="now" />
         </template>
       </section>
 
@@ -323,7 +449,9 @@ onBeforeUnmount(() => clearInterval(ticking));
         </div>
 
         <div
-          class="mt-3 rounded-[24px] bg-page-panel px-7 py-1.5 shadow-page-panel max-md:px-4.5"
+          ref="list"
+          tabindex="-1"
+          class="mt-3 rounded-[24px] bg-page-panel px-7 py-1.5 shadow-page-panel outline-none max-md:px-4.5"
           data-testid="security-list"
         >
           <ul v-if="shown.length">
@@ -333,7 +461,10 @@ onBeforeUnmount(() => clearInterval(ticking));
               :row="r"
               :s="s"
               :open="openRow === r.id"
+              :can="auth.canManage"
+              :busy="busy"
               @toggle="openRow = openRow === r.id ? null : r.id"
+              @answer="say"
             />
           </ul>
           <ul v-if="unseen.length" :class="shown.length ? 'border-t border-page-hairline' : ''">
@@ -417,6 +548,21 @@ onBeforeUnmount(() => clearInterval(ticking));
               </li>
             </ul>
           </details>
+          <SecurityOurs
+            v-if="answer.ours && !area"
+            :class="
+              shown.length || unseen.length || rest.list.length
+                ? 'border-t border-page-hairline'
+                : ''
+            "
+            :cluster-id="cluster.id"
+            :answer="answer"
+            :s="s"
+            :now="now"
+            :can="auth.canManage"
+            :busy="busy"
+            @undo="takeBack"
+          />
         </div>
       </section>
 

@@ -123,6 +123,7 @@
   --color-sec-green-node: var(--sec-green-node);
   --color-sec-amber-node: var(--sec-amber-node);
   --color-sec-amber-tile: var(--sec-amber-tile);
+  --color-sec-red-tile: var(--sec-red-tile);
   --shadow-page-panel: var(--page-panel-shadow);
   --shadow-page-drawer: var(--page-drawer-shadow);
   --shadow-page-tooltip: var(--page-tooltip-shadow);

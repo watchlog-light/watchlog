@@ -173,6 +173,7 @@
   --sec-green-node: #10291a;
   --sec-amber-node: #2c2110;
   --sec-amber-tile: #29221a;
+  --sec-red-tile: #2a1719;
 }
 
 :root[data-theme='dark'] {
@@ -319,6 +320,7 @@
   --sec-green-node: #e9f7ee;
   --sec-amber-node: #fff5e2;
   --sec-amber-tile: #fff1da;
+  --sec-red-tile: #ffe9e9;
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -463,6 +465,7 @@
   --sec-green-node: #10291a;
   --sec-amber-node: #2c2110;
   --sec-amber-tile: #29221a;
+  --sec-red-tile: #2a1719;
 }
 
 /* The marketing site, light. */
@@ -605,4 +608,5 @@
   --sec-green-node: #e9f7ee;
   --sec-amber-node: #fff5e2;
   --sec-amber-tile: #fff1da;
+  --sec-red-tile: #ffe9e9;
 }

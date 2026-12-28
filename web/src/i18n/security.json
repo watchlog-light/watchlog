@@ -1,6 +1,10 @@
 {
   "error": "Security could not be loaded.",
   "title": {
+    "signs": "{n} sign of a break-in | {n} signs of a break-in",
+    "quiet": "No sign of a break-in",
+    "quietLearning": "No sign of a break-in so far",
+    "quietPartly": "No sign of a break-in where we could look",
     "fix": "{n} thing to fix | {n} things to fix",
     "odd": "{n} thing to check | {n} things to check",
     "both": "{fix} thing to fix, {odd} to check | {fix} things to fix, {odd} to check",
@@ -9,7 +13,20 @@
     "learning": "Nothing to fix so far",
     "blind": "We can't look yet"
   },
-  "scope": "WatchLog looks at open ports, containers and updates. It doesn't look for break-ins yet.",
+  "top": {
+    "tries": "{tries} try since yesterday. | {tries} tries since yesterday.",
+    "turned": "All turned away.",
+    "first": "Look at these before anything else.",
+    "ours": {
+      "quiet": "If it is yours, there is no sign of a break-in. | If they are yours, there is no sign of a break-in.",
+      "quietLearning": "If it is yours, there is no sign of a break-in so far. | If they are yours, there is no sign of a break-in so far.",
+      "quietPartly": "If it is yours, there is no sign of a break-in where we could look. | If they are yours, there is no sign of a break-in where we could look."
+    },
+    "partly": "We can't see everything on {names}.",
+    "blind": "We can't look for a break-in here yet.",
+    "do": "What to do"
+  },
+  "scope": "We look at logins and system changes for it, not yet at programs and the network.",
   "lanes": {
     "label": "Open ports",
     "all": "Show all {n} ports",
@@ -23,6 +40,7 @@
     "now": "now",
     "seconds": "{n} s ago",
     "minutes": "{n} min ago",
+    "hours": "{n} h ago",
     "public": "{n} connection from outside | {n} connections from outside",
     "private": "{n} connection from your own network | {n} connections from your own network",
     "both": "{a} from outside, {b} from your own network",
@@ -30,9 +48,22 @@
     "blind": "We can't count visits here: the agent needs Linux 5.8 or newer and its eBPF part.",
     "foot": "We count connections, not people, and never keep who came. Behind a load balancer, visitors can look like your own network."
   },
+  "tries": {
+    "now": "Turned away just now",
+    "day": "Turned away since yesterday",
+    "tried": "Tried {who} on {node}",
+    "came": "Tried to log in on {node}",
+    "otherOnly": "another name",
+    "others": "other names",
+    "times": "{n} time | {n} times",
+    "wrong": "wrong password",
+    "foot": "We keep an address for a day. A name that isn't a common one never leaves your machine: people type passwords there by mistake."
+  },
   "hours": {
-    "title": "Visits this hour",
-    "chart": "Connections from outside in each of the last 24 hours. This hour: {n}.",
+    "tries": "Tries this hour",
+    "visits": "Visits this hour",
+    "triesChart": "Wrong logins at SSH in each of the last 24 hours. This hour: {n}.",
+    "visitsChart": "Connections from outside in each of the last 24 hours. This hour: {n}.",
     "bar": "{hour}: {n}",
     "notCounted": "not counted",
     "yesterday": "yesterday",
@@ -41,9 +72,12 @@
   },
   "checks": {
     "title": "What we check",
+    "signs": "{n} sign of a break-in | {n} signs of a break-in",
     "fix": "{n} to fix",
     "odd": "{n} to check",
     "fine": "All fine",
+    "none": "Nothing here to check",
+    "ours": "Fine, {n} marked as yours",
     "learning": "Fine so far",
     "partly": "Fine where we could look",
     "blind": "Couldn't look"
@@ -51,10 +85,46 @@
   "fix": {
     "open": "How to fix it",
     "check": "How to check it",
+    "stop": "How to stop it",
+    "now": "What to do",
     "close": "Close",
     "copy": "Copy the command",
     "copied": "Copied",
     "failed": "Copying failed. Select it and copy it."
+  },
+  "answers": {
+    "ours": "Yes, it's ours | Yes, they're ours",
+    "purpose": "It's on purpose | They're on purpose",
+    "done": "It's dealt with",
+    "ask": {
+      "ours": "If this was you or your team, say so: we remember it as normal.",
+      "purpose": "If it has to stay like this, say so: we stop showing it.",
+      "done": "If it wasn't, and you have done what is above, say that."
+    },
+    "marked": {
+      "ours": "Marked as yours, {date}.",
+      "purpose": "Marked as on purpose, {date}.",
+      "done": "Marked as dealt with, {date}."
+    },
+    "said": {
+      "ours": "Marked as yours by {name}, {date}.",
+      "purpose": "Marked as on purpose by {name}, {date}.",
+      "done": "Marked as dealt with by {name}, {date}."
+    },
+    "toast": {
+      "ours": "Marked as yours.",
+      "purpose": "Marked as on purpose.",
+      "done": "Marked as dealt with."
+    },
+    "undo": "Undo",
+    "undone": "Taken back. It is in the list again.",
+    "count": "{n} marked by your team",
+    "back": "Take it back",
+    "backLabel": "Take it back: {what}",
+    "all": "Show all {n}",
+    "failed": "That couldn't be saved. Try again.",
+    "full": "That is more than we can remember for one cluster. Take some back first.",
+    "failedList": "The list could not be loaded. Close it and open it again."
   },
   "unseen": {
     "which": "Which checks"
@@ -62,13 +132,15 @@
   "rest": {
     "all": "{n} check found nothing | {n} checks found nothing",
     "fine": "{n} other check found nothing | {n} other checks found nothing",
-    "learning": "{n} check is still learning | {n} checks are still learning"
+    "learning": "{n} check is still learning | {n} checks are still learning",
+    "ours": "{n} marked by your team",
+    "tried": "{tries} try, nothing to fix | {tries} tries, nothing to fix"
   },
   "looked": "Last look: {time}",
   "docs": "What each check means",
   "update": "Show the update command",
   "empty": {
     "title": "No cluster or servers yet",
-    "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, containers and updates."
+    "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, logins, system changes, containers and updates."
   }
 }

@@ -3,12 +3,13 @@
 import { computed, ref, toRef } from 'vue';
 import { useLaneDots } from '@/composables/useLaneDots';
 import type { Motion } from '@/composables/useMotion';
-import { WINDOW_S, type Dot, type LaneView, type Mood } from '@/lib/security';
+import { WINDOW_S, type Dot, type LaneView } from '@/lib/security';
 import { LANE_ICON } from './securityIcons';
 
 // The ways in (SPEC §4.20): each lane is a port, what stands there and whom it leads to. A dot is
 // one connection that really came in the last half minute: solid from outside, pale from the
-// machine's own network. With reduced motion they stand still.
+// machine's own network. It goes through an open door, and as far as a lock: what happened there
+// it doesn't say. With reduced motion they stand still.
 const props = defineProps<{
   lanes: LaneView[];
   dots: Record<string, Dot[]>;
@@ -23,17 +24,17 @@ const shown = computed(() =>
   all.value || !many.value ? props.lanes : props.lanes.slice(0, FIRST),
 );
 
-const INK: Record<Mood, string> = {
+const INK: Record<LaneView['mood'], string> = {
   warn: 'text-page-amber-text',
   ok: 'text-page-green-text',
   calm: 'text-page-muted',
 };
-const BOX: Record<Mood, string> = {
+const BOX: Record<LaneView['mood'], string> = {
   warn: 'border-page-amber bg-sec-amber-node text-page-amber-text',
   ok: 'border-page-green bg-sec-green-node text-page-green-text',
   calm: 'border-page-neutral bg-page-raised text-page-muted',
 };
-const DOT: Record<Mood, string> = {
+const DOT: Record<LaneView['mood'], string> = {
   warn: 'bg-page-amber',
   ok: 'bg-page-green',
   calm: 'bg-page-muted',
@@ -86,7 +87,7 @@ const still = (dots: Dot[]) => {
             <i
               v-for="d in moving[l.id] ?? []"
               :key="d.key"
-              class="dot"
+              :class="['dot', l.icon === 'lock' && 'stops']"
               :data-paused="motion === 'paused' ? '' : undefined"
               data-testid="security-dot"
               @animationend="arrived(l.id, d.key)"
@@ -135,6 +136,9 @@ const still = (dots: Dot[]) => {
   height: 10px;
   animation: pass 3.4s linear both;
 }
+.stops {
+  animation-name: stop;
+}
 .dot[data-paused] {
   animation-play-state: paused;
 }
@@ -147,6 +151,25 @@ const still = (dots: Dot[]) => {
   }
   to {
     transform: translateX(100%);
+  }
+}
+/* Up to the lock, a little back, and gone. */
+@keyframes stop {
+  0% {
+    opacity: 1;
+    transform: translateX(-14px);
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(calc(100% - 16px));
+  }
+  82% {
+    opacity: 1;
+    transform: translateX(calc(100% - 34px));
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(100% - 44px));
   }
 }
 </style>

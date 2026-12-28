@@ -4,8 +4,9 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { barsOf, CHART, speaker } from '@/lib/security';
 
-// Connections from outside in each of the last 24 hours, and this hour's number.
-const props = defineProps<{ hours: (number | null)[]; now: number }>();
+// Each of the last 24 hours, and this hour's number: the tries that were turned away at SSH, or
+// the connections from outside.
+const props = defineProps<{ hours: (number | null)[]; of: 'tries' | 'visits'; now: number }>();
 const { t } = useI18n();
 const s = computed(() => speaker((key, values, n) => t(key, values, n), props.now));
 const bars = computed(() => barsOf(s.value, props.hours, props.now));
@@ -21,13 +22,16 @@ const number = computed(() =>
     data-testid="security-hours"
   >
     <div class="flex-[0_0_132px] md:pb-6.5">
-      <span class="text-[15px] text-page-muted">{{ $t('security.hours.title') }}</span>
+      <span class="text-[15px] text-page-muted">{{ $t(`security.hours.${of}`) }}</span>
       <b
         :class="[
           'block font-[740] tabular-nums',
           last === null
             ? 'text-20 text-page-muted'
-            : 'text-[42px] leading-[1.1] tracking-[-0.04em] text-page-green-text',
+            : [
+                'text-[42px] leading-[1.1] tracking-[-0.04em]',
+                of === 'tries' ? 'text-page-amber-text' : 'text-page-green-text',
+              ],
         ]"
         data-testid="security-hour"
         >{{ number }}</b
@@ -36,7 +40,7 @@ const number = computed(() =>
     <div class="min-w-0 flex-[1_1_560px] max-md:flex-[1_1_100%]">
       <svg
         role="img"
-        :aria-label="$t('security.hours.chart', { n: number })"
+        :aria-label="$t(`security.hours.${of}Chart`, { n: number })"
         :viewBox="`0 0 ${CHART.width} ${CHART.height}`"
         preserveAspectRatio="none"
         class="block h-24 w-full overflow-visible"
@@ -54,7 +58,7 @@ const number = computed(() =>
           :y="b.y"
           :width="b.width"
           :height="b.height"
-          class="fill-page-green"
+          :class="of === 'tries' ? 'fill-page-amber' : 'fill-page-green'"
           :fill-opacity="b.now ? 1 : 0.42"
           data-testid="security-bar"
         >

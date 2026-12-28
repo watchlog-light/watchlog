@@ -1,0 +1,67 @@
+{
+  "hours": [
+    223, 195, 252, 208, 184, 168, 197, 213, 243, 268, 236, 200, 181, 176, 190, 217, 255, 275, 230,
+    194, 180, 174, 204, 126
+  ],
+  "total": 4989,
+  "sure": false,
+  "nodes": [
+    {
+      "node": "web-1",
+      "total": 4276,
+      "hour": 108
+    },
+    {
+      "node": "web-2",
+      "total": 713,
+      "hour": 18
+    }
+  ],
+  "latest": [
+    {
+      "node": "web-1",
+      "addr": "203.0.113.41",
+      "n": 38,
+      "at": "2027-01-05T15:22:25.309Z",
+      "names": ["root", "admin"],
+      "other": false,
+      "password": true
+    },
+    {
+      "node": "web-2",
+      "addr": "198.51.100.190",
+      "n": 1,
+      "at": "2027-01-05T15:21:49.309Z",
+      "names": ["git"],
+      "other": false,
+      "password": true
+    },
+    {
+      "node": "web-1",
+      "addr": "192.0.2.77",
+      "n": 21,
+      "at": "2027-01-05T15:21:02.309Z",
+      "names": ["postgres"],
+      "other": true,
+      "password": true
+    },
+    {
+      "node": "web-1",
+      "addr": "2001:db8:4f2::1d",
+      "n": 9,
+      "at": "2027-01-05T15:15:47.309Z",
+      "names": [],
+      "other": true,
+      "password": true
+    },
+    {
+      "node": "web-2",
+      "addr": "203.0.113.200",
+      "n": 4,
+      "at": "2027-01-05T14:57:37.309Z",
+      "names": ["ubuntu", "test", "oracle"],
+      "other": false,
+      "password": true
+    }
+  ]
+}
