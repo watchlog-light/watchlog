@@ -112,6 +112,12 @@ func (d *Database) read() (*Installed, error) {
 			return nil, err
 		}
 		stamp := fmt.Sprintf("%s %d %d", p, fi.Size(), fi.ModTime().UnixNano())
+		if at.kind == Deb {
+			// dpkg-divert changes only its own list.
+			if moved, err := os.Stat(filepath.Join(filepath.Dir(p), "diversions")); err == nil {
+				stamp += fmt.Sprintf(" %d %d", moved.Size(), moved.ModTime().UnixNano())
+			}
+		}
 		if stamp != d.stamp {
 			d.db, d.err = d.load(p, at.kind)
 			d.stamp = stamp

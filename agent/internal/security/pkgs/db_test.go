@@ -218,6 +218,18 @@ func TestDatabaseOfDebian(t *testing.T) {
 	if owned, _ := d.Owns("/etc/systemd/system/miner.service"); !owned {
 		t.Error("a package that was installed since isn't known")
 	}
+	// The admin puts ls aside for one of their own (dpkg-divert): dpkg's status stays as it was.
+	at := d.db.Changed
+	if err := os.WriteFile(filepath.Join(root, "var/lib/dpkg/diversions"), []byte("/usr/bin/cat\n/usr/bin/cat.real\nmine\n/usr/bin/ls\n/usr/bin/ls.distrib\n:\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err = d.Read()
+	if err != nil || slices.ContainsFunc(db.Core, func(f File) bool { return f.Path == "usr/bin/ls" }) {
+		t.Errorf("a program that was put aside is still compared: %v %v", db.Core, err)
+	}
+	if !db.Changed.Equal(at) {
+		t.Error("a diversion counts as an installed package")
+	}
 	if _, known := (&Database{Root: t.TempDir()}).Owns("/etc/cron.d/x"); known {
 		t.Error("without a database nothing is known")
 	}
