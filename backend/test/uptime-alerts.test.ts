@@ -541,10 +541,12 @@ describe('uptime.slow and uptime.cert_expiring', () => {
       })
       .execute();
     await evaluate(T0);
-    const fired = (await alerts()).filter((a) => a.rule_key === 'uptime.cert_expiring');
-    expect(
-      fired.map((a) => [(a.labels as Record<string, string>).monitor, a.severity, a.state]),
-    ).toEqual([
+    // Both open in the same round, in either order.
+    const name = (a: { labels: unknown }) => (a.labels as Record<string, string>).monitor ?? '';
+    const fired = (await alerts())
+      .filter((a) => a.rule_key === 'uptime.cert_expiring')
+      .sort((a, b) => name(a).localeCompare(name(b)));
+    expect(fired.map((a) => [name(a), a.severity, a.state])).toEqual([
       ['Soon', 'warning', 'firing'],
       ['Very soon', 'critical', 'firing'],
     ]);
