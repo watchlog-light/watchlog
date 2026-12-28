@@ -8996,6 +8996,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **SSH's settings are read from its files** as sshd reads them: the first value wins, `Include` in its place, a `Match` block for
     everybody over the rest, any other as "for some users". Compared with `sshd -T` over random files on three distributions
     (`deploy/test/security/sshd.sh`). Whether an account has a password isn't known: `/etc/shadow` is never opened.
+  - **The machine's own firewall counts where its files say it.** ufw's and firewalld's own rule files are read (as root reads them, no
+    new right): a port they close to everybody is "closed by the firewall" and no finding, one they open to some networks "only some
+    networks". Never for a port Docker publishes: its rules come before theirs. Rules written with iptables or nftables by hand can't be
+    read without a new right, so such a port stays `open`, which claims no more than "the firewall lets it in, or there is none".
   - **What a proxy hides is said.** Behind a load balancer that rewrites the client's address, visitors look private: the page counts
     what it sees and says that it counts connections, not people.
 - Consequences: the certificate probe's rule (own ports only, ADR-222) now holds for these questions too. `docs/security.md` lists each
