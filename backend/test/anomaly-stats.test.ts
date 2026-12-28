@@ -252,4 +252,89 @@ describe('how alerts and series name their subject (slice 1)', () => {
       ),
     ).toBe(true);
   });
+
+  // ADR-344: until 1.30.3 a service's alert left out every service of its server.
+  describe('Servers: an alert about one thing covers that thing, not its machine', () => {
+    const covers = (alert: Record<string, string>, series: Record<string, string>) =>
+      shares(alertTokens('server', alert), seriesTokens('server', series));
+    const node = 'srv-1';
+    const host = 'srv-1';
+    const machine = { host };
+    const invoices = { host, unit: 'invoices.service' };
+    const orders = { host, unit: 'orders.service' };
+    const api = { host, unit: 'pm2-app.service', group: 'api' };
+    const mailer = { host, unit: 'pm2-app.service', group: 'mailer' };
+    const calls = {
+      workload_kind: 'Service',
+      workload: 'nginx.service',
+      dst_kind: 'workload',
+      dst_workload_kind: 'Service',
+      dst_workload: 'orders.service',
+      dst_port: '8080',
+    };
+    const http = {
+      dst_kind: 'workload',
+      dst_workload_kind: 'Service',
+      dst_workload: 'orders.service',
+    };
+
+    it('a systemd service: its unit, the groups in it, its calls and its HTTP', () => {
+      const failed = { node, unit: 'invoices.service' };
+      expect(covers(failed, invoices)).toBe(true);
+      expect(covers(failed, { ...invoices, group: 'invoices.py' })).toBe(true);
+      for (const other of [orders, api, machine, { host, dir: 'rx' }, calls, http])
+        expect(covers(failed, other), JSON.stringify(other)).toBe(false);
+      expect(covers(failed, { ...invoices, host: 'srv-2' })).toBe(false);
+      const down = { node, unit: 'orders.service' };
+      expect(covers(down, calls)).toBe(true);
+      expect(covers(down, http)).toBe(true);
+    });
+
+    it('a process group: itself and its unit, not the unit’s other groups', () => {
+      const oom = { node, unit: 'pm2-app.service', group: 'api' };
+      expect(covers(oom, api)).toBe(true);
+      expect(covers(oom, { host, unit: 'pm2-app.service' })).toBe(true);
+      for (const other of [mailer, orders, machine, { host, unit: 'x.service', group: 'api' }])
+        expect(covers(oom, other), JSON.stringify(other)).toBe(false);
+      // A group outside any unit.
+      expect(covers({ node, group: 'cron' }, { host, group: 'cron' })).toBe(true);
+      expect(covers({ node, group: 'cron' }, { host, group: 'dash' })).toBe(false);
+    });
+
+    it('a failed connection: its source on that server, its destination on any', () => {
+      const failing = { node, ...calls };
+      expect(covers(failing, { host, unit: 'nginx.service' })).toBe(true);
+      expect(covers(failing, { host: 'srv-2', unit: 'nginx.service' })).toBe(false);
+      expect(covers(failing, { host: 'srv-2', unit: 'orders.service' })).toBe(true);
+      expect(covers(failing, calls)).toBe(true);
+      expect(covers(failing, http)).toBe(true);
+      for (const other of [invoices, api, machine])
+        expect(covers(failing, other), JSON.stringify(other)).toBe(false);
+      const group = { ...failing, workload_kind: 'ProcessGroup', workload: 'api' };
+      expect(covers(group, api)).toBe(true);
+      expect(covers(group, mailer)).toBe(false);
+    });
+
+    it('a job, a certificate and a destination: no service and not the machine', () => {
+      for (const alert of <Record<string, string>[]>[
+        { node, job: 'backup.timer' },
+        { node, certificate: 'shop.example' },
+        { node, destination: '203.0.113.0/24', port: '443' },
+      ])
+        for (const series of [machine, invoices, api])
+          expect(covers(alert, series), JSON.stringify(alert)).toBe(false);
+    });
+
+    it('the machine: everything on it, as before, and nothing on another', () => {
+      for (const alert of <Record<string, string>[]>[
+        { node },
+        { node, mount: '/' },
+        { node, agent: 'server' },
+      ]) {
+        for (const series of [machine, invoices, api])
+          expect(covers(alert, series), JSON.stringify(alert)).toBe(true);
+        expect(covers(alert, { host: 'srv-2', unit: 'invoices.service' })).toBe(false);
+      }
+    });
+  });
 });

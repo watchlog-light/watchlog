@@ -9,6 +9,10 @@
 //     a node alert has `node` and no workload or pod;
 //   Docker alerts: `container` with the host as `node` (series say `host`); Compose-level
 //     alerts `compose_project, compose_service`; a host alert `node` (and `mount`) alone;
+//   Servers' services (ADR-344): a systemd service `node, unit`, a process group `node, group`
+//     and the `unit` it runs in (series say `host`); a failed connection between them
+//     `workload_kind` (Service, ProcessGroup) and `workload`, the destination without its
+//     server; a job, a certificate or a destination `node` and its own name;
 //   integration alerts: `service`; failed connections add their destination (`dst_*`).
 // Both sides become subject tokens; a minute is left out when they share one.
 import { sql } from 'kysely';
@@ -30,6 +34,71 @@ const compose = (project?: string, service?: string) =>
 function withCompose(out: (string | null)[], name: string | undefined, of: ComposeOf) {
   const c = name ? of.get(name) : undefined;
   if (c) out.push(compose(c.project, c.service));
+}
+
+/**
+ * What an alert's labels may hold when it is about the machine as a whole: its name, and the
+ * part of it. With any other label (a unit, a group, a job, a certificate, a destination) the
+ * alert is about that thing, and the machine and its other services go on learning (ADR-344).
+ */
+const MACHINE_LABELS = new Set(['node', 'mount', 'device', 'dir', 'agent']);
+const aboutTheMachine = (l: Record<string, string>) =>
+  !!l.node && Object.entries(l).every(([k, v]) => !v || MACHINE_LABELS.has(k));
+
+/**
+ * The tokens of servers' services (ADR-344). A service's alert covers its unit's series and
+ * those of the process groups in it; a group's alert covers its own and its unit's, whose
+ * numbers hold it, never the other groups of that unit (pm2's and supervisord's programs).
+ *   `u:` a unit; `in:` being in one; `g:` a group in its unit; `gn:` a group by its name (a
+ *   failed connection's source names no unit); `e:` an edge's or an HTTP series' end, `d:` a
+ *   unit or group a failed connection goes to: neither says on which server.
+ */
+const unitToken = (host: string, unit: string) => `u:${host}/${unit}`;
+const inUnit = (host: string, unit: string) => `in:${host}/${unit}`;
+const groupToken = (host: string, unit: string | undefined, group: string) =>
+  `g:${host}/${unit ?? ''}/${group}`;
+const groupName = (host: string, group: string) => `gn:${host}/${group}`;
+const SERVICE = 'Service';
+const GROUP = 'ProcessGroup';
+const end = (kind?: string, name?: string) =>
+  name && (kind === SERVICE || kind === GROUP) ? `${kind}/${name}` : null;
+
+/** A server's series: its unit or group, and the ends of an edge or an HTTP series. */
+function serviceSeriesTokens(l: Record<string, string>): string[] {
+  const out: string[] = [];
+  if (l.host && l.group) {
+    out.push(groupToken(l.host, l.unit, l.group), groupName(l.host, l.group));
+    out.push(`d:${GROUP}/${l.group}`);
+    if (l.unit) out.push(inUnit(l.host, l.unit));
+  } else if (l.host && l.unit) {
+    out.push(unitToken(l.host, l.unit), `d:${SERVICE}/${l.unit}`);
+  }
+  for (const e of [end(l.workload_kind, l.workload), end(l.dst_workload_kind, l.dst_workload)]) {
+    if (e) out.push(`e:${e}`);
+  }
+  return out;
+}
+
+/** A server's alert about a unit, a group, or a failed connection between them. */
+function serviceAlertTokens(l: Record<string, string>): string[] {
+  const out: string[] = [];
+  if (l.node && l.group) {
+    out.push(groupToken(l.node, l.unit, l.group), `e:${GROUP}/${l.group}`);
+    if (l.unit) out.push(unitToken(l.node, l.unit));
+  } else if (l.node && l.unit) {
+    out.push(unitToken(l.node, l.unit), inUnit(l.node, l.unit), `e:${SERVICE}/${l.unit}`);
+  }
+  if (l.workload_kind === SERVICE && l.node && l.workload) {
+    out.push(unitToken(l.node, l.workload), inUnit(l.node, l.workload));
+  }
+  if (l.workload_kind === GROUP && l.node && l.workload) {
+    out.push(groupName(l.node, l.workload));
+  }
+  const source = end(l.workload_kind, l.workload);
+  if (source) out.push(`e:${source}`);
+  const dst = end(l.dst_workload_kind, l.dst_workload);
+  if (dst) out.push(`e:${dst}`, `d:${dst}`);
+  return out;
 }
 
 /**
@@ -57,6 +126,7 @@ export function seriesTokens(
       out.push(container(l.dst));
       withCompose(out, l.dst, composeOf);
     }
+    out.push(...serviceSeriesTokens(l));
     if (l.host && !l.container) out.push(`h:${l.host}`);
   }
   return new Set(out.filter((t): t is string => t !== null));
@@ -86,8 +156,9 @@ export function alertTokens(
       out.push(container(l.dst));
       withCompose(out, l.dst, composeOf);
     }
-    // The host is `node` in alerts: a host alert names no container or Compose service.
-    if (l.node && !l.container && !l.compose_service) out.push(`h:${l.node}`);
+    out.push(...serviceAlertTokens(l));
+    // The host is `node` in alerts. Only an alert about the machine itself covers all of it.
+    if (aboutTheMachine(l)) out.push(`h:${l.node}`);
   }
   return new Set(out.filter((t): t is string => t !== null));
 }
