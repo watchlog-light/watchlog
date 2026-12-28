@@ -11,39 +11,54 @@ import (
 	"strings"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
+	"github.com/watchlog-light/watchlog/agent/internal/k8s/wire"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 )
 
 // SecurityReport is what Security sees in the cluster's own objects (SPEC §4.20, ADR-348): which
-// workloads have power over their node, which doors lead into the cluster, and who is a cluster
-// admin. The nodes' agents report the rest.
+// workloads have power over their node, which doors lead into the cluster, who is a cluster
+// admin, and which CronJobs download something. The nodes' agents report the rest.
 type SecurityReport struct {
 	Source string `json:"source"` // always "security-cluster"
 	V      int    `json:"v"`
 	Off    bool   `json:"off,omitempty"`
-	// Looked says for "workloads", "doors" and "admins" whether the agent could look: "ok" or
-	// "denied".
+	// Looked says for "workloads", "doors", "admins" and "cronjobs" whether the agent could look:
+	// "ok" or "denied".
 	Looked    map[string]string `json:"looked"`
 	Workloads []PowerfulPods    `json:"workloads"`
 	Doors     []ClusterDoor     `json:"doors"`
 	Admins    []ClusterAdmin    `json:"admins"`
+	CronJobs  []FetchingCronJob `json:"cronJobs"`
 }
 
-// SecurityVersion is the report's version.
-const SecurityVersion = 1
+// SecurityVersion is the report's version: 2 since 1.33.0, with the CronJobs.
+const SecurityVersion = 2
 
 // Bounds of a report.
 const (
 	maxPowerful = 1000
 	maxDoors    = 300
 	maxAdmins   = 200
+	maxFetching = 200
 )
+
+// FetchingCronJob is a CronJob whose command downloads something.
+type FetchingCronJob struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	// How is fetch.Runs, fetch.Temp or fetch.Saves; of the command nothing else is kept.
+	How       string    `json:"how"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Generation counts the changes of what it is told to do.
+	Generation int64 `json:"generation"`
+}
 
 // PowerfulPods are a workload whose pods can do something to their node.
 type PowerfulPods struct {
@@ -167,16 +182,17 @@ func keepPower(to, from *corev1.Pod) {
 // SecurityOff is the report of a cluster where Security is turned off.
 func SecurityOff() SecurityReport {
 	return SecurityReport{Source: "security-cluster", V: SecurityVersion, Off: true, Looked: map[string]string{},
-		Workloads: []PowerfulPods{}, Doors: []ClusterDoor{}, Admins: []ClusterAdmin{}}
+		Workloads: []PowerfulPods{}, Doors: []ClusterDoor{}, Admins: []ClusterAdmin{}, CronJobs: []FetchingCronJob{}}
 }
 
 // Security makes the cluster's report from the informers' caches.
 func (c *Cluster) Security() SecurityReport {
 	r := SecurityOff()
 	r.Off = false
-	r.Looked["workloads"], r.Looked["doors"] = "ok", "ok"
+	r.Looked["workloads"], r.Looked["doors"], r.Looked["cronjobs"] = "ok", "ok", "ok"
 	r.Workloads = c.powerful()
 	r.Doors = c.doors()
+	r.CronJobs = c.fetching()
 	r.Looked["admins"] = "denied"
 	if _, ok := c.informers["ClusterRoleBinding"]; ok {
 		r.Looked["admins"], r.Admins = "ok", c.admins()
@@ -393,6 +409,21 @@ func limited(ranges []string) bool {
 		}
 	}
 	return len(ranges) > 0
+}
+
+// fetching are the CronJobs that download something.
+func (c *Cluster) fetching() []FetchingCronJob {
+	out := []FetchingCronJob{}
+	for _, obj := range c.Store("CronJob").List() {
+		j := obj.(*batchv1.CronJob)
+		if how := j.Annotations[wire.FetchesAnnotation]; how != "" {
+			out = append(out, FetchingCronJob{Namespace: j.Namespace, Name: j.Name, How: how, CreatedAt: j.CreationTimestamp.UTC(), Generation: j.Generation})
+		}
+	}
+	slices.SortFunc(out, func(a, b FetchingCronJob) int {
+		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
+	})
+	return out[:min(len(out), maxFetching)]
 }
 
 // admins are the bindings to cluster-admin.

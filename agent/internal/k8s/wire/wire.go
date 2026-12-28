@@ -12,6 +12,7 @@ package wire
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -21,6 +22,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/watchlog-light/watchlog/agent/internal/security/fetch"
 )
 
 // The annotations that are decoded (ADR-053): the rollout's revision, the static pod's config
@@ -143,7 +146,8 @@ func (m *Meta) Unmarshal(b []byte) error {
 	return err
 }
 
-// Container is a container without its environment, command, arguments, probes and hooks.
+// Container is a container without its environment, command, arguments, probes and hooks (of a
+// CronJob's the command is read for one word, see Fetches).
 type Container struct {
 	Name      string                      `json:"name"`
 	Image     string                      `json:"image"`
@@ -402,11 +406,12 @@ func (s *JobSpec) Unmarshal(b []byte) error {
 	})
 }
 
-// CronJobSpec is what WatchLog uses of a CronJob's spec: not its Job's template.
+// CronJobSpec is what WatchLog uses of a CronJob's spec: of its Job's template one word.
 type CronJobSpec struct {
 	Schedule string  `json:"schedule"`
 	TimeZone *string `json:"timeZone"`
 	Suspend  *bool   `json:"suspend"`
+	Job      Fetches `json:"jobTemplate"`
 }
 
 // Unmarshal reads a protobuf CronJobSpec.
@@ -417,12 +422,91 @@ func (s *CronJobSpec) Unmarshal(b []byte) error {
 			s.Schedule = string(v)
 		case 4:
 			s.Suspend = flag(n)
+		case 5:
+			return s.Job.Unmarshal(v)
 		case 8:
 			zone := string(v)
 			s.TimeZone = &zone
 		}
 		return nil
 	})
+}
+
+// Fetches says what a CronJob's containers do with something they download (ADR-354): "runs",
+// "temp" or "saves", else "". Their commands are read for that word while the answer is decoded,
+// and none of them is kept.
+type Fetches string
+
+// FetchesAnnotation has the word on the object that the cache gets: client-go's type has no other
+// place for it. It is never read from the cluster.
+const FetchesAnnotation = "watchlog.io/fetches"
+
+// see adds a container's command and its arguments.
+func (f *Fetches) see(command []string) {
+	switch how := fetch.Args(command); {
+	case how == "":
+	case *f == "", how == fetch.Runs, how == fetch.Temp && *f == fetch.Saves:
+		*f = Fetches(how)
+	}
+}
+
+// Unmarshal reads a protobuf JobTemplateSpec: its spec 2, there the pods' template 6, there the
+// spec 2 with its containers 2 and init containers 20, and of each the command 3 and arguments 4.
+func (f *Fetches) Unmarshal(b []byte) error {
+	in := func(b []byte, wanted func(num protowire.Number) bool, next func(v []byte) error) error {
+		return fields(b, func(num protowire.Number, v []byte, _ uint64) error {
+			if wanted(num) {
+				return next(v)
+			}
+			return nil
+		})
+	}
+	only := func(n protowire.Number) func(protowire.Number) bool {
+		return func(num protowire.Number) bool { return num == n }
+	}
+	return in(b, only(2), func(job []byte) error {
+		return in(job, only(6), func(template []byte) error {
+			return in(template, only(2), func(pod []byte) error {
+				return in(pod, func(num protowire.Number) bool { return num == 2 || num == 20 }, func(container []byte) error {
+					var command, args []string
+					err := fields(container, func(num protowire.Number, v []byte, _ uint64) error {
+						switch num {
+						case 3:
+							command = append(command, string(v))
+						case 4:
+							args = append(args, string(v))
+						}
+						return nil
+					})
+					f.see(append(command, args...))
+					return err
+				})
+			})
+		})
+	})
+}
+
+// UnmarshalJSON reads the same of its JSON form.
+func (f *Fetches) UnmarshalJSON(b []byte) error {
+	type container struct {
+		Command []string `json:"command"`
+		Args    []string `json:"args"`
+	}
+	var t struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Containers     []container `json:"containers"`
+					InitContainers []container `json:"initContainers"`
+				} `json:"spec"`
+			} `json:"template"`
+		} `json:"spec"`
+	}
+	err := json.Unmarshal(b, &t)
+	for _, c := range slices.Concat(t.Spec.Template.Spec.Containers, t.Spec.Template.Spec.InitContainers) {
+		f.see(append(c.Command, c.Args...))
+	}
+	return err
 }
 
 // Nothing is a part of an object that isn't used: a ReplicaSet is only read for its owner.
@@ -536,7 +620,15 @@ func Core(obj any) (any, bool) {
 			Spec: batchv1.JobSpec{Parallelism: o.Spec.Parallelism, Completions: o.Spec.Completions,
 				BackoffLimit: o.Spec.BackoffLimit, Suspend: o.Spec.Suspend}}, true
 	case *CronJob:
-		return &batchv1.CronJob{ObjectMeta: o.Meta.ObjectMeta, Status: o.Status,
+		m := o.Meta.ObjectMeta
+		if o.Spec.Job != "" {
+			m.Annotations = maps.Clone(m.Annotations)
+			if m.Annotations == nil {
+				m.Annotations = map[string]string{}
+			}
+			m.Annotations[FetchesAnnotation] = string(o.Spec.Job)
+		}
+		return &batchv1.CronJob{ObjectMeta: m, Status: o.Status,
 			Spec: batchv1.CronJobSpec{Schedule: o.Spec.Schedule, TimeZone: o.Spec.TimeZone, Suspend: o.Spec.Suspend}}, true
 	}
 	return obj, false

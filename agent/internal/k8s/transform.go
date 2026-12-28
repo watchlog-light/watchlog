@@ -246,6 +246,9 @@ func Transform(obj any) (any, error) {
 		for _, a := range o.Status.Active {
 			c.Status.Active = append(c.Status.Active, corev1.ObjectReference{Name: a.Name})
 		}
+		if how := o.Annotations[wire.FetchesAnnotation]; how != "" {
+			c.Annotations = map[string]string{wire.FetchesAnnotation: how}
+		}
 		return c, nil
 	case *autoscalingv2.HorizontalPodAutoscaler:
 		return &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: trimMeta(o.ObjectMeta),
