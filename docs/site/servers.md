@@ -78,13 +78,18 @@ everything is current: running it again repairs an install.
   the same `--no-docker`. Since 0.10, also the crontabs (`/etc/crontab`, `/etc/cron.d`, the
   users' crontabs), the names of the certificate stores' directories (Let's Encrypt, acme.sh,
   Caddy; no file in them), and what each listening TCP port presents in a TLS handshake
-  ([Certificates and scheduled jobs](certificates-and-jobs.md)).
+  ([Certificates and scheduled jobs](certificates-and-jobs.md)). Since 1.32, for the
+  [Security page](security-checks.md), also the settings of SSH, `ufw` and `firewalld` and the
+  database of installed packages; and it asks Redis, PostgreSQL, MongoDB, Elasticsearch, Kafka
+  and Docker on this server whether they want a login, never with a password.
 - **What never leaves the server:** command lines, arguments, environment values, user names
   and process ids. A process group is sent as its derived name only, with secrets redacted,
   and the base name of the executable it runs (`node`, never a path); a cron job the same way
   (`pg_dump`, `artisan schedule:run`), never its crontab line. Of a service that can't start, the
   one path in its unit file that is missing on the server is sent (its command, folder
-  or mount), never what is in it.
+  or mount), never what is in it. Of the installed packages only those with a hole that is
+  used in attacks are sent, and of a connection to a port only that there was one, never from
+  whom.
 - The token is kept in `/etc/watchlog/agent.env`, mode 0640, owned by root and the `watchlog`
   group.
 

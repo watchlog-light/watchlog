@@ -8991,8 +8991,13 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     a login begun with a method that doesn't exist, which a listener without logins refuses in another way than one with them; Docker
     `GET /_ping`; PostgreSQL's start message, whose answer says which login it wants; the kubelet's `/metrics/resource` without a
     credential, of which only the status is read. It asks when the port appears or its program restarts, then every 6 hours, and every
-    minute while the answer is "no login wanted", so that a closed door is seen soon. An answer that doesn't say gives no claim. It never sends a password, never reads data and never asks another machine. MySQL isn't asked: it counts
-    connections that don't log in and blocks the address after 100.
+    minute while the answer is "no login wanted", so that a closed door is seen soon. An answer that doesn't say gives no claim. It
+    never sends a password, never reads data and never asks another machine. MySQL isn't asked: it counts connections that don't log
+    in and blocks the address after 100. A port that usually is an asked program's is asked whoever holds it (a forwarder, a proxy),
+    and then only being let in is believed.
+  - **What only a port's number tells is a guess, and said as one.** On a cluster's node the agent sees the port, not the program (no
+    `hostPID`). A program that answers as what it is, is known; MySQL and an admin page there are "known only by its usual port", in
+    the report (`usual`) and on the page.
   - **SSH's settings are read from its files** as sshd reads them: the first value wins, `Include` in its place, a `Match` block for
     everybody over the rest, any other as "for some users". Compared with `sshd -T` over random files on three distributions
     (`deploy/test/security/sshd.sh`). Whether an account has a password isn't known: `/etc/shadow` is never opened.
@@ -9014,8 +9019,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Only holes in CISA's Known Exploited Vulnerabilities list,** never every CVE: a list of thousands is read by nobody.
   - **Sources:** CISA's list, CC0 1.0 (`cisagov/kev-data`). Ubuntu's fixed versions, CC BY-SA 4.0 (Canonical,
     `ubuntu-security-notices`): kept as its own data file under that licence. Red Hat's, CC BY 4.0 (Security Data API), also right for
-    Rocky Linux and AlmaLinux, which rebuild the same versions. End-of-life dates, MIT (endoflife.date). Attribution in
-    `backend/assets/security/README.md` and on the docs page.
+    Rocky Linux and AlmaLinux, which rebuild the same versions. End-of-life dates, MIT (endoflife.date): the day the free updates end,
+    Debian's LTS included; longer ones somebody pays for (Debian's ELTS, Red Hat's ELS) are named, and seen only for Ubuntu Pro.
+    Attribution in `backend/assets/security/README.md` and on the docs page.
   - **Debian's security tracker carries no licence, so it isn't used.** Debian's packages say in their own changelogs which version
     fixed a CVE; a CVE that no changelog names gives no claim.
   - **Two kinds of noise are left out:** an advisory that updates a whole desktop at once, because it doesn't say which package had the

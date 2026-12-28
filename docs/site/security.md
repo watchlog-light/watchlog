@@ -20,13 +20,14 @@ Two agents with separate permissions:
 
 ### Cluster-agent permissions
 
-| Can read (get, list, watch)                                                                  | Why                                                          |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| nodes, namespaces, pods, persistentvolumeclaims                                              | Inventory, node and pod views                                |
-| deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs, horizontalpodautoscalers | Workload views                                               |
-| events                                                                                       | Kubernetes events                                            |
-| services, endpointslices                                                                     | Service map: which pods are behind a Service                 |
-| ingresses                                                                                    | The hosts whose certificates are checked, never a TLS Secret |
+| Can read (get, list, watch)                                                                  | Why                                                                                                       |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| nodes, namespaces, pods, persistentvolumeclaims                                              | Inventory, node and pod views                                                                             |
+| deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs, horizontalpodautoscalers | Workload views                                                                                            |
+| events                                                                                       | Kubernetes events                                                                                         |
+| services, endpointslices                                                                     | Service map: which pods are behind a Service                                                              |
+| ingresses                                                                                    | The hosts whose certificates are checked, never a TLS Secret                                              |
+| clusterrolebindings, rolebindings (since 1.32)                                               | [Security](security-checks.md): who is a cluster admin. `security.enabled: false` removes this permission |
 
 It can also create TokenReviews, to check that a node agent is who it says, and use a Lease in its own namespace for leader election.
 
@@ -36,7 +37,7 @@ While [logs on demand](logs.md) is on (the default), it can also `get` `pods/log
 
 ### Node agent
 
-- **Permissions:** `nodes/stats` on its own node's kubelet (`/stats/summary`), nothing else. It doesn't use the container runtime socket or `nodes/proxy`.
+- **Permissions:** `nodes/stats` on its own node's kubelet (`/stats/summary`), nothing else. It doesn't use the container runtime socket or `nodes/proxy`. For [Security](#security-checks) it asks the same kubelet without a login, to see whether strangers are let in.
 - **Host access:** read-only mounts of `/proc`, `/sys` and `/`, for host, container and filesystem metrics. No `hostPID`, no `hostNetwork`, read-only root filesystem, seccomp `RuntimeDefault`, no privilege escalation.
 - **Capabilities:** with network flows on (the default), the container runs as uid 0 with **every capability dropped except `BPF` and `PERFMON`**. Linux only makes added capabilities effective for uid 0 in Kubernetes. Without `DAC_OVERRIDE`, root still can't write host files, and the mounts are read-only anyway. With `agent.networkFlows.enabled=false` it runs as uid 65532 with no capabilities.
 - **Namespace:** it needs the `privileged` PodSecurity level, only because of the read-only hostPath mounts.
@@ -68,6 +69,8 @@ The unit adds `NoNewPrivileges`, a read-only system (`ProtectSystem=strict`), pr
 `MemoryMax=256M` and the address families it needs. It reads `/proc` (never a process's
 `environ`), the cgroups, systemd's unit states over D-Bus, which any user may read, and pm2's
 pid and log files in each account's home (only the home field of `/etc/passwd`).
+For [Security](#security-checks) it also reads the settings of SSH, `ufw` and `firewalld`, and the
+database of installed packages.
 Command lines, arguments, process ids and user names never leave the server; a process group
 is sent as its derived name, redacted. Of a service that can't start, the one path in its unit
 file that is missing on the server is sent (its command, folder or mount), so
@@ -96,6 +99,26 @@ The `docker run` agent, and why each setting is there:
 Docker's inspect response contains a container's environment variables. The agent never decodes, stores, logs or sends them, nor the command line ([what the agent sees](#what-the-agent-sees)).
 
 Health-check commands and probe output can contain credentials. The agent redacts passwords, tokens, auth headers and keys before sending, masks email addresses in the output, folds it to one line of at most 512 bytes, and `WATCHLOG_HEALTH_OUTPUT=false` turns output off entirely.
+
+## Security checks
+
+Since 1.32, the [Security page](security-checks.md) says what an attacker would use. The agent
+needs no new capability or mount for it, and only reads:
+
+- **Read on your server or node:** which TCP ports listen; the settings of SSH, `ufw` and
+  `firewalld`; how containers are set up; the system's version and its installed packages.
+- **Asked, on the machine itself only:** Redis, PostgreSQL, MongoDB, Elasticsearch, Kafka, Docker
+  and the kubelet, whether they want a login. The agent never tries a password and never asks
+  another machine.
+- **Sent:** the ports and what stands behind them, how many connections came from outside, whether
+  SSH takes passwords, what a container may do, the packages that have a hole attackers use, and
+  from a cluster the names of its cluster admins.
+- **Never sent:** who connected, passwords, keys, files, user names of a server, or the list of
+  your packages.
+
+`WATCHLOG_SECURITY=false` turns it off on a server, `security.enabled: false` in a cluster.
+[docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md#security-checks--1320-adr-348-to-adr-351)
+lists every file and every question.
 
 ## Container logs on demand
 

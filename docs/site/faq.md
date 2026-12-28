@@ -11,7 +11,7 @@ Yes. WatchLog Community is open source under AGPL-3.0, and you can self-host it 
 
 ## What data leaves my cluster?
 
-Metrics (CPU, memory, disk, network, restarts), Kubernetes object states and events, and connection counts between workloads. It goes only to the WatchLog server you choose, which is your own when you self-host. Never Secrets, ConfigMap data, environment variables, command lines, request payloads or TLS contents. See [security](security.md) for the full list.
+Metrics (CPU, memory, disk, network, restarts), Kubernetes object states and events, connection counts between workloads, and what the [Security page](security-checks.md) shows: open ports, how containers are set up, packages with known holes and the names of cluster admins. It goes only to the WatchLog server you choose, which is your own when you self-host. Never Secrets, ConfigMap data, environment variables, command lines, request payloads or TLS contents. See [security](security.md) for the full list.
 
 ## Why does the node agent run as root?
 
