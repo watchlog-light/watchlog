@@ -19,72 +19,36 @@
 //   restarts      its command restarts the machine
 //   last          it starts something again that the other rows need: after them, as `restarts` rows
 
-const lib = 'public.ecr.aws/docker/library';
-const web = `${lib}/nginx:1.29-alpine`;
-const plain = `${lib}/alpine:3.22`;
+import {
+  app,
+  apply,
+  APT,
+  container,
+  door,
+  env,
+  hostFolder,
+  idle,
+  images,
+  lib,
+  noApp,
+  noContainer,
+  noUnit,
+  NS,
+  onHost,
+  plain,
+  sshd,
+  sshdBack,
+  unit,
+  web,
+} from './security-kit.mjs';
+import { PEOPLE, PEOPLE_DAY } from './security-rows-people.mjs';
 
-/** A container, made anew. */
-const container = (name, flags, image, cmd = '') =>
-  `docker rm -f -v ${name} >/dev/null 2>&1 || true
-docker run -d --name ${name} ${flags} ${image} ${cmd} >/dev/null`;
-const noContainer = (...names) => `docker rm -f -v ${names.join(' ')} >/dev/null 2>&1 || true`;
-/** A program as a service of its own. */
-const unit = (name, cmd) =>
-  `systemctl stop ${name} 2>/dev/null || true; systemctl reset-failed ${name} 2>/dev/null || true
-systemd-run --quiet --unit ${name} ${cmd}`;
-const noUnit = (...names) => names.map((n) => `systemctl stop ${n} 2>/dev/null || true`).join('\n');
 /** Rules a step of the page put in, taken out again. */
 const noRule = (port) =>
   `for t in iptables ip6tables; do
 while $t -D INPUT -p tcp --dport ${port} -j DROP 2>/dev/null; do :; done
 while $t -t raw -D PREROUTING -p tcp --dport ${port} -m addrtype --dst-type LOCAL -j DROP 2>/dev/null; do :; done
 done`;
-
-export const NS = 'lab-sec';
-/** Objects for the cluster, as JSON: nothing to quote. */
-const apply = (...items) => `kubectl apply -f - >/dev/null <<'JSON'
-${JSON.stringify({ apiVersion: 'v1', kind: 'List', items })}
-JSON`;
-/** The cluster's images, fetched by `prepare`: a row doesn't wait for a download. */
-const images = new Set();
-/** A workload of one container; `pod` and `container` add to their specs. */
-const app = (name, image, { container = {}, pod = {} } = {}) => {
-  images.add(image);
-  return {
-    apiVersion: 'apps/v1',
-    kind: 'Deployment',
-    metadata: { name, namespace: NS },
-    spec: {
-      replicas: 1,
-      strategy: { type: 'Recreate' },
-      selector: { matchLabels: { app: name } },
-      template: {
-        metadata: { labels: { app: name } },
-        spec: {
-          terminationGracePeriodSeconds: 1,
-          ...pod,
-          containers: [{ name: 'main', image, imagePullPolicy: 'IfNotPresent', ...container }],
-        },
-      },
-    },
-  };
-};
-const door = (name, port, type = 'NodePort') => ({
-  apiVersion: 'v1',
-  kind: 'Service',
-  metadata: { name, namespace: NS },
-  spec: { type, selector: { app: name }, ports: [{ port }] },
-});
-const noApp = (...names) =>
-  `kubectl -n ${NS} delete deployment,service ${names.join(' ')} --ignore-not-found --wait=false >/dev/null`;
-/** One that does nothing but stay, for what is about a container's settings. */
-const idle = { command: ['sleep', '1d'] };
-const onHost = { pod: { hostNetwork: true } };
-const env = (all) => Object.entries(all).map(([name, value]) => ({ name, value: String(value) }));
-const hostFolder = (path, more = {}) => ({
-  container: { ...idle, volumeMounts: [{ name: 'd', mountPath: '/lab', ...more }] },
-  pod: { volumes: [{ name: 'd', hostPath: { path } }] },
-});
 
 /** Kafka that takes anybody (PLAINTEXT) or asks for a login (SASL_PLAINTEXT). */
 const kafka = (port, protocol) => ({
@@ -121,14 +85,6 @@ class H(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(('0.0.0.0', 2375), H).serve_forever()
 PY
 ${unit('lab-docker-api', '/usr/bin/python3 /opt/lab/docker.py')}`;
-
-/** What cloud-init writes when a server is ordered with a password, and the reload. */
-const sshd = (vm, lines) =>
-  `printf '${lines}' > /etc/ssh/sshd_config.d/50-cloud-init.conf && sshd -t && systemctl reload ${vm === 'rocky' ? 'sshd' : 'ssh'}`;
-const sshdBack = (vm) =>
-  `rm -f /etc/ssh/sshd_config.d/00-keys-only.conf /etc/ssh/sshd_config.d/00-root-keys-only.conf
-[ -f /opt/lab/50-cloud-init.conf ] && cp /opt/lab/50-cloud-init.conf /etc/ssh/sshd_config.d/50-cloud-init.conf || rm -f /etc/ssh/sshd_config.d/50-cloud-init.conf
-sshd -t && systemctl reload ${vm === 'rocky' ? 'sshd' : 'ssh'}`;
 
 const ssh = (side, vm, twinVm) => [
   {
@@ -211,7 +167,7 @@ sleep 2; ip netns exec away bash -c 'exec 3<>/dev/tcp/198.51.100.1/16379; sleep 
     vm: 'debian',
     turn: 'debian',
     does: 'Redis from its package, opened, no password',
-    run: `command -v redis-server >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq redis-server >/dev/null
+    run: `command -v redis-server >/dev/null || ${APT} install -y redis-server >/dev/null
 sed -i -e 's/^bind .*/bind 0.0.0.0/' -e 's/^protected-mode .*/protected-mode no/' -e '/^requirepass/d' -e '/^user default/d' /etc/redis/redis.conf
 systemctl restart redis-server; ufw allow 6379/tcp >/dev/null`,
     find: { port: 6379, by: 'service', name: 'redis-server.service' },
@@ -473,7 +429,7 @@ ${container('lab-foreign', '', 'registry.lab.example/tools/job:1', 'sleep 1d')}`
     run: 'touch /run/reboot-required',
     find: { os: 'debian' },
     twin: 'ubuntu: a package updated that needs none',
-    twinRun: 'apt-get install -y -qq --reinstall tzdata >/dev/null 2>&1',
+    twinRun: `${APT} install -y --reinstall tzdata >/dev/null 2>&1`,
     twinVm: 'ubuntu',
     quiet: { node: 'ubuntu' },
     restarts: true,
@@ -802,6 +758,7 @@ systemctl restart k3s`,
 export const ROWS = [
   ...SERVERS.map((r) => ({ side: 'servers', ...r })),
   ...KUBERNETES.map((r) => ({ side: 'kubernetes', vm: 'node', ...r })),
+  ...PEOPLE,
 ];
 
 /**
@@ -812,7 +769,7 @@ export const ORDINARY = [
   {
     vm: 'debian',
     does: 'packages are updated',
-    run: 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall curl openssl >/dev/null 2>&1',
+    run: `${APT} update && ${APT} install -y --reinstall curl openssl >/dev/null 2>&1`,
   },
   {
     vm: 'debian',
@@ -821,8 +778,8 @@ export const ORDINARY = [
   },
   {
     vm: 'debian',
-    does: 'cloud-init or Ansible adds a user, a package and a setting',
-    run: 'id lab-deploy >/dev/null 2>&1 || useradd -m lab-deploy; mkdir -p /etc/lab; echo "a=1" > /etc/lab/app.conf; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq >/dev/null 2>&1',
+    does: 'cloud-init or Ansible adds an account for a program, a package and a setting',
+    run: `id lab-deploy >/dev/null 2>&1 || useradd --system lab-deploy; mkdir -p /etc/lab; echo "a=1" > /etc/lab/app.conf; ${APT} install -y jq >/dev/null 2>&1`,
   },
   {
     vm: 'ubuntu',
@@ -839,12 +796,13 @@ export const ORDINARY = [
     does: 'somebody runs apt in a container',
     run: `docker exec lab-day sh -c 'apt-get update -qq && apt-get install -y -qq curl' >/dev/null 2>&1`,
   },
+  ...PEOPLE_DAY,
 ];
 
 /** What a machine needs before its rows: folders, tools, a public address, an application that is known. */
 export const PREPARE = {
   ubuntu: `mkdir -p /opt/lab
-command -v socat >/dev/null || apt-get install -y -qq socat >/dev/null
+command -v socat >/dev/null || ${APT} install -y socat >/dev/null
 ip netns list | grep -q '^away' || { ip netns add away; ip link add lab-out type veth peer name eth0 netns away
 ip addr add 198.51.100.1/24 dev lab-out; ip link set lab-out up; ip -n away addr add 198.51.100.9/24 dev eth0; ip -n away link set eth0 up; ip -n away link set lo up; }
 docker inspect lab-shop >/dev/null 2>&1 || docker run -d --name lab-shop ${web} >/dev/null

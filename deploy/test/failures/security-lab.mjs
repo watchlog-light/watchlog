@@ -8,6 +8,7 @@
 //   node deploy/test/failures/security-lab.mjs list
 //   node deploy/test/failures/security-lab.mjs prepare              what the rows need, once
 //   node deploy/test/failures/security-lab.mjs run [check, side or machine…] [--out=folder]
+//   node deploy/test/failures/security-lab.mjs run day              only the ordinary day
 //   node deploy/test/failures/security-lab.mjs down                 puts every row back
 //
 // The folder gets results.json and table.md after each row; a later run of some rows replaces
@@ -21,7 +22,8 @@
 //   node     Ubuntu 24.04 with k3s and the agent's chart
 // The first three report to a Server fleet, `node` to a Kubernetes cluster (and, as a second
 // agent, to the fleet if you like). The backend runs with WATCHLOG_SECURITY_LEARNING_DAYS=0, and
-// `run` comes at least ten minutes after `prepare`: those minutes are what counts as known.
+// `run` comes at least ten minutes after `prepare`: those minutes are what counts as known. It
+// begins only when nothing learns any more, because until then nothing is new.
 //
 //   WATCHLOG_URL                               the backend (default http://127.0.0.1:4080)
 //   WATCHLOG_E2E_EMAIL, WATCHLOG_E2E_PASSWORD  an account in it
@@ -39,6 +41,7 @@ import {
   templateOf,
 } from '../../../packages/security-words/index.js';
 import { ORDINARY, PREPARE, PUBLIC_CARD, ROWS } from './security-rows.mjs';
+import { PEOPLE_READY, PLANTED } from './security-rows-people.mjs';
 
 const url = process.env.WATCHLOG_URL ?? 'http://127.0.0.1:4080';
 const VMS = Object.fromEntries(
@@ -49,12 +52,24 @@ const VMS = Object.fromEntries(
 const args = process.argv.slice(2);
 const command = args.shift() ?? 'list';
 const out = args.find((a) => a.startsWith('--out='))?.slice(6);
-const wanted = args.filter((a) => !a.startsWith('--'));
+const onlyDay = args.includes('day');
+const wanted = args.filter((a) => !a.startsWith('--') && a !== 'day');
+/** "servers redis_open kafka_es_open": these two checks, on servers. */
+const KEYS = ['check', 'side', 'vm'];
+const unknown = wanted.filter((w) => !ROWS.some((r) => KEYS.some((k) => r[k] === w)));
+if (unknown.length) throw new Error(`no such check, side or machine: ${unknown.join(', ')}`);
 const rows = ROWS.filter(
-  (r) => !wanted.length || wanted.some((w) => w === r.check || w === r.side || w === r.vm),
+  (r) =>
+    !onlyDay &&
+    KEYS.every((k) => {
+      const its = wanted.filter((w) => ROWS.some((x) => x[k] === w));
+      return !its.length || its.includes(r[k]);
+    }),
 );
 /** Longer than this and it counts as missed: an agent looks each minute, the worker judges each minute. */
 const PATIENCE_MS = 4 * 60_000;
+/** Two looks and two rounds of the worker: what isn't there by then, isn't found. */
+const TWO_LOOKS_MS = 130_000;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const seconds = (from) => Math.round((Date.now() - from) / 1000);
 
@@ -181,7 +196,8 @@ async function ask(side) {
 const isLane = (facts) => (lane) =>
   Object.entries(facts).every(([k, v]) => (Array.isArray(v) ? v.includes(lane[k]) : lane[k] === v));
 /** A finding of the row's check with these facts; `node` is one of the lab's names. */
-const has = (facts) => (f) =>
+const has = (facts) => (f) => [facts].flat().some((one) => same(one, f));
+const same = (facts, f) =>
   Object.entries(facts).every(([k, v]) =>
     Array.isArray(v)
       ? v.every((x) => f.facts[k]?.includes(x))
@@ -191,9 +207,9 @@ async function finding(row, facts) {
   const { findings } = await ask(row.side);
   return findings.filter((f) => f.code === row.check).find(has(facts)) ?? null;
 }
-async function until(what) {
+async function until(what, patience = PATIENCE_MS) {
   const from = Date.now();
-  while (Date.now() - from < PATIENCE_MS) {
+  while (Date.now() - from < patience) {
     const got = await what().catch(() => null);
     if (got) return got;
     await sleep(3000);
@@ -275,6 +291,10 @@ async function runRow(row) {
   };
   try {
     if (row.twinRun) await asRoot(row.twinVm ?? row.vm, row.twinRun);
+    if (row.twinFirst) {
+      await sleep(TWO_LOOKS_MS);
+      r.quiet = (await finding(row, row.twinFirst)) === null;
+    }
     if (row.first) {
       const seen = await until(async () => (await ask(row.side)).lanes.find(isLane(row.first)));
       if (!seen) return { ...r, found: null, error: 'its twin was never seen' };
@@ -282,15 +302,25 @@ async function runRow(row) {
     r.before = (await finding(row, row.find)) !== null;
     await asRoot(row.vm, row.run);
     const from = Date.now();
-    const f = await until(() => finding(row, row.find));
+    const f = await until(() => finding(row, row.find), (row.patience ?? 4) * 60_000);
     if (!f) return { ...r, found: null, error: 'not found' };
+    if (row.level && f.level !== row.level)
+      return { ...r, found: null, error: `found as ${f.level}, not ${row.level}` };
     r.found = seconds(from);
     r.level = f.level;
     r.facts = f.facts;
     r.said = await said(f, row.side);
     const quiet = async () => !row.quiet || (await finding(row, row.quiet)) === null;
-    r.quiet = (await quiet()) && !(row.first && r.before);
+    r.quiet = r.quiet !== false && (await quiet()) && !(row.first && r.before);
     r.steps = await follow(row, f);
+    if (row.answer) {
+      const { status } = await api('/security/ours', {
+        cluster: cluster[row.side],
+        findings: [f.id],
+        how: row.answer,
+      });
+      r.steps.push({ answer: row.answer, ok: status === 201 });
+    }
     const fixed = Date.now();
     const gone = await until(
       async () => !(await ask(row.side)).findings.some((x) => x.id === f.id),
@@ -320,7 +350,12 @@ function report(r) {
     : `${r.before ? 'was there' : `found after ${r.found} s`}, twin ${r.quiet ? 'quiet' : 'NOT QUIET'}, ${r.ended === null ? 'NOT ENDED' : `ended after ${r.ended} s`}`;
   console.log(`${passed(r) ? 'ok  ' : 'MISS'} ${r.side} ${r.check} (${r.on}): ${how}`);
   for (const s of r.steps ?? [])
-    if (s.ok === false) console.log(`     step ${s.step + 1} failed: ${s.cmd}\n     ${s.output}`);
+    if (s.ok === false)
+      console.log(
+        s.answer
+          ? `     the answer "${s.answer}" was refused`
+          : `     step ${s.step + 1} failed: ${s.cmd}\n     ${s.output}`,
+      );
 }
 
 /** The table for people. */
@@ -353,6 +388,19 @@ function table(results, news) {
   return `${lines.join('\n')}\n`;
 }
 
+/** Texts the rows typed where they don't belong, in anything WatchLog answers. */
+async function plantedIn() {
+  const told = [];
+  for (const id of Object.values(cluster))
+    for (const path of ['', '/tries', '/ours', '/visits']) {
+      const text = JSON.stringify((await api(`/security${path}?cluster=${id}`)).body);
+      for (const word of PLANTED) if (text.includes(word)) told.push(`${word} in /security${path}`);
+    }
+  const alerts = JSON.stringify((await api('/alerts?view=all')).body);
+  for (const word of PLANTED) if (alerts.includes(word)) told.push(`${word} in /alerts`);
+  return told;
+}
+
 /** The results of this run and of earlier ones, in the rows' order. */
 const results = new Map();
 let news = null;
@@ -381,6 +429,7 @@ async function main() {
         await inVm(vm, ['sudo'], 'install -m 0644 /etc/rancher/k3s/k3s.yaml /opt/lab/kubeconfig');
       if (last[vm]) await asRoot(vm, PUBLIC_CARD(last[vm]));
       if (PREPARE[vm]) await asRoot(vm, PREPARE[vm]);
+      await asRoot(vm, PEOPLE_READY(vm));
       console.log(`${vm}: ready`);
     }
     console.log('wait ten minutes from here, then run');
@@ -394,8 +443,12 @@ async function main() {
   await start();
   const day = !wanted.length;
   const before = new Set();
-  for (const side of ['servers', 'kubernetes'])
-    for (const f of (await ask(side)).findings) before.add(f.id);
+  for (const side of ['servers', 'kubernetes']) {
+    const { checks, findings } = await ask(side);
+    const until = checks.flatMap((c) => (c.state === 'learning' ? [c.until] : [])).sort();
+    if (until.length) throw new Error(`${side}: it learns until ${until.at(-1)}, run after that`);
+    for (const f of findings) before.add(f.id);
+  }
   if (out && existsSync(`${out}/results.json`)) {
     const last = JSON.parse(readFileSync(`${out}/results.json`, 'utf8'));
     for (const r of last.results) results.set(rowKey(r), r);
@@ -409,7 +462,12 @@ async function main() {
     : [];
   // What restarts a machine or its cluster comes last: the other rows would lose what they made.
   const restarting = (row) => !!(row.restarts || row.last);
-  for (const part of [rows.filter((row) => !restarting(row)), rows.filter(restarting)]) {
+  const parts = [
+    rows.filter((row) => !restarting(row) && !row.after),
+    rows.filter((row) => !restarting(row) && row.after),
+    rows.filter(restarting),
+  ];
+  for (const part of parts) {
     const turns = Map.groupBy(part, (row) => row.turn ?? row);
     await Promise.all(
       [...turns.values()].map(async (its) => {
@@ -436,9 +494,15 @@ async function main() {
     );
   }
   save();
+  const told = await plantedIn();
+  console.log(
+    told.length
+      ? `PLANTED TEXTS TOLD: ${told.join(', ')}`
+      : 'no planted password, token or comment in any answer',
+  );
   const missed = mine.filter((r) => !passed(r)).length;
   console.log(`${mine.length - missed} of ${mine.length} rows passed`);
-  process.exitCode = missed || (day && news.length) ? 1 : 0;
+  process.exitCode = missed || told.length || (day && news.length) ? 1 : 0;
 }
 
 await main();
