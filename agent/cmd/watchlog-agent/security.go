@@ -111,9 +111,16 @@ func (a *securityAgent) server(p securityParts, places *security.Places) {
 		}
 		return out, true
 	}
-	if !procs.SameNetwork("/proc/self", filepath.Join(p.Paths.Proc, "1")) {
-		a.look.HostAddr = certs.HostRoute("/proc/self/net/route")
+	a.look.HostAddr = serverAddr(p.Paths.Proc)
+}
+
+// serverAddr is where a docker run agent, which has a network of its own, reaches its server;
+// "" for one that is on the server's own network.
+func serverAddr(proc string) string {
+	if procs.SameNetwork("/proc/self", filepath.Join(proc, "1")) {
+		return ""
 	}
+	return security.ServerAddr(os.DirFS(filepath.Join("/", procs.HostRoot(proc))), certs.HostRoute("/proc/self/net/route"))
 }
 
 // kubernetes wires a node's.

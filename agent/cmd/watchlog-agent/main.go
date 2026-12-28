@@ -372,10 +372,7 @@ func run(args []string, stdout io.Writer) int {
 			// The ports come from the process groups' scrape: the first round waits for it.
 			Ready: groups.Scraped,
 		}
-		// A docker run install has its own network namespace: the host is its gateway.
-		if !procs.SameNetwork("/proc/self", filepath.Join(paths.Proc, "1")) {
-			certCollector.HostAddr = certs.HostRoute("/proc/self/net/route")
-		}
+		certCollector.HostAddr = serverAddr(paths.Proc)
 		sources = append(sources, runner.Source{Name: "certificates", Collect: certCollector.Collect})
 	}
 	ebpfState := network.Disabled

@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,25 +143,18 @@ func HostAddrs(proc fs.FS) []netip.Addr {
 			out = append(out, a)
 		}
 	}
-	if b, err := fs.ReadFile(proc, "1/net/fib_trie"); err == nil {
+	if local := localAddrs(proc); len(local) > 0 {
 		routes := readRoutes(proc)
 		devices, _ := fs.ReadFile(proc, "1/net/dev")
 		ipvs := bytes.Contains(devices, []byte("kube-ipvs0:"))
-		// An address of the machine is a leaf followed by "/32 host LOCAL".
-		var last netip.Addr
-		for _, line := range strings.Split(string(b), "\n") {
-			line = strings.TrimSpace(line)
-			if rest, ok := strings.CutPrefix(line, "|-- "); ok {
-				last, _ = netip.ParseAddr(rest)
-			} else if strings.HasPrefix(line, "/32 host LOCAL") {
-				iface := routes.iface(last)
-				// A provider that hands out single addresses has no route to its own network: the
-				// card isn't named, unless kube-proxy's interface may be the one.
-				if iface == "" && ipvs {
-					iface = "kube-ipvs0"
-				}
-				add(last, iface)
+		for _, a := range local {
+			iface := routes.iface(a)
+			// A provider that hands out single addresses has no route to its own network: the card
+			// isn't named, unless kube-proxy's interface may be the one.
+			if iface == "" && ipvs {
+				iface = "kube-ipvs0"
 			}
+			add(a, iface)
 		}
 	}
 	if b, err := fs.ReadFile(proc, "1/net/if_inet6"); err == nil {
@@ -176,6 +170,42 @@ func HostAddrs(proc fs.FS) []netip.Addr {
 		}
 	}
 	return out
+}
+
+// localAddrs are the machine's IPv4 addresses on every interface, its bridges' too.
+func localAddrs(proc fs.FS) []netip.Addr {
+	b, err := fs.ReadFile(proc, "1/net/fib_trie")
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	// An address of the machine is a leaf followed by "/32 host LOCAL".
+	var last netip.Addr
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, "|-- "); ok {
+			last, _ = netip.ParseAddr(rest)
+		} else if strings.HasPrefix(line, "/32 host LOCAL") {
+			out = append(out, last)
+		}
+	}
+	return out
+}
+
+// ServerAddr is where a container with a network of its own reaches its server: its gateway, when
+// that is one of the server's addresses, as Docker's bridges are; else the address of a card of
+// the server. On a network without a bridge (macvlan) the gateway is a router, and that one is
+// never asked anything.
+func ServerAddr(proc fs.FS, gateway string) string {
+	if a, err := netip.ParseAddr(gateway); err == nil && slices.Contains(localAddrs(proc), a) {
+		return gateway
+	}
+	for _, a := range HostAddrs(proc) {
+		if a.Is4() && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
+			return a.String()
+		}
+	}
+	return ""
 }
 
 // routes are the machine's IPv4 networks by interface.

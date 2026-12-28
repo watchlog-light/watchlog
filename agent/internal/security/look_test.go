@@ -250,6 +250,27 @@ func TestHostAddrs(t *testing.T) {
 	}
 }
 
+// A container asks its gateway only when that is the server itself.
+func TestServerAddr(t *testing.T) {
+	leaf := func(a string) string { return "     |-- " + a + "\n        /32 host LOCAL\n" }
+	const route = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"eth0\t0000000A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\ndocker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+	proc := files(map[string]string{"1/net/route": route,
+		"1/net/fib_trie": leaf("127.0.0.1") + leaf("172.17.0.1") + leaf("10.0.0.5") + "     |-- 10.0.0.255\n        /32 link BROADCAST\n"})
+	for _, c := range []struct{ name, gateway, want string }{
+		{"Docker's bridge", "172.17.0.1", "172.17.0.1"},
+		{"a router, on a macvlan network", "10.0.0.1", "10.0.0.5"},
+		{"a network without a gateway", "", "10.0.0.5"},
+	} {
+		if got := ServerAddr(proc, c.gateway); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := ServerAddr(files(nil), "10.0.0.1"); got != "" {
+		t.Errorf("the server's addresses can't be read: %q", got)
+	}
+}
+
 func TestPodRoots(t *testing.T) {
 	a, b, c := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
 	proc := files(map[string]string{
