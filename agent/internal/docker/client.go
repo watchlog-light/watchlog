@@ -2,7 +2,8 @@
 
 // Package docker is a read-only Docker Engine API client restricted to an
 // allowlist of GET requests (ADR-024). It decodes only the fields WatchLog
-// uses; container environment variables are never decoded or kept.
+// uses; container environment variables are in the answer to an inspect, and are never decoded,
+// kept or quoted (ADR-343).
 package docker
 
 import (
@@ -107,11 +108,26 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) (*http.
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		_ = res.Body.Close()
-		return nil, &StatusError{Code: res.StatusCode, Message: strings.TrimSpace(string(b))}
+		return nil, &StatusError{Code: res.StatusCode, Message: errorMessage(res.StatusCode, b)}
 	}
 	return res, nil
+}
+
+// errorMessage is what the daemon says went wrong. Anything else in the answer is left out: it
+// isn't known what it holds, and the message is logged (ADR-343).
+func errorMessage(code int, body []byte) string {
+	var said struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &said) != nil || said.Message == "" {
+		return http.StatusText(code)
+	}
+	if len(said.Message) > 512 {
+		return strings.ToValidUTF8(said.Message[:512], "") + "…"
+	}
+	return said.Message
 }
 
 // StatusError is a non-200 response from the daemon.

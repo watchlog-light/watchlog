@@ -13,6 +13,8 @@ import (
 	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/watchlog-light/watchlog/agent/internal/k8s/wire"
 )
 
 // Trimming limits (ADR-053).
@@ -22,12 +24,12 @@ const (
 	maxMessage    = 256
 )
 
-// keepAnnotations is the annotation allow-list (ADR-053): rollout revision, change
-// cause, the static pod config hash the node agent sees in cgroup paths, and the six that
-// say a pod's own metrics may be scraped (1.0.0, ADR-236).
+// keepAnnotations is the annotation allow-list (ADR-053): rollout revision, the static pod
+// config hash the node agent sees in cgroup paths, and the six that say a pod's own metrics may
+// be scraped (1.0.0, ADR-236). kubernetes.io/change-cause isn't in it (ADR-343): nothing used it,
+// and `kubectl patch … --record` writes its whole patch there, values and all.
 var keepAnnotations = map[string]bool{
 	"deployment.kubernetes.io/revision": true,
-	"kubernetes.io/change-cause":        true,
 	"kubernetes.io/config.mirror":       true,
 	ScrapeAnnotation:                    true,
 	ScrapePortAnnotation:                true,
@@ -128,9 +130,11 @@ func trimPodTemplate(t corev1.PodTemplateSpec) corev1.PodTemplateSpec {
 		Containers: trimContainers(t.Spec.Containers), InitContainers: trimContainers(t.Spec.InitContainers)}}
 }
 
-// Transform trims an object before the informer caches it (ADR-053). Objects of
-// other types (tombstones) pass through unchanged.
+// Transform trims an object before the informer caches it (ADR-053). What was read into package
+// wire's types becomes client-go's here (ADR-343). Objects of other types (tombstones) pass
+// through unchanged.
 func Transform(obj any) (any, error) {
+	obj, _ = wire.Core(obj)
 	switch o := obj.(type) {
 	case *corev1.Pod:
 		p := &corev1.Pod{ObjectMeta: trimMeta(o.ObjectMeta)}

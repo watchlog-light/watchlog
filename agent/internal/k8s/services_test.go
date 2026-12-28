@@ -72,7 +72,7 @@ func mapCluster(t *testing.T) (*Cluster, *fake.Clientset) {
 		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "n1"}, Status: corev1.NodeStatus{Addresses: []corev1.NodeAddress{
 			{Type: corev1.NodeInternalIP, Address: "172.19.0.3"}, {Type: corev1.NodeHostName, Address: "n1"}}}},
 	)
-	c, err := NewCluster(cs, 0, false)
+	c, err := newCluster(cs, fakeSources(cs), 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}

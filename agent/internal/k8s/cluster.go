@@ -4,6 +4,7 @@ package k8s
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
@@ -12,7 +13,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
+
+	"github.com/watchlog-light/watchlog/agent/internal/k8s/wire"
 )
 
 // SentKinds are the kinds sent to the backend (ADR-052), in snapshot order.
@@ -26,25 +30,41 @@ type Cluster struct {
 }
 
 // NewCluster creates the informers; call Start to run them. withEvents adds the
-// events.k8s.io/v1 informer (slice 3).
-func NewCluster(cs kubernetes.Interface, resync time.Duration, withEvents bool) (*Cluster, error) {
+// events.k8s.io/v1 informer (slice 3). cfg is the API server's: the kinds that carry a pod's
+// spec are read through it into package wire's types, which have no place for an environment
+// (ADR-343). cs reads the others.
+func NewCluster(cs kubernetes.Interface, cfg *rest.Config, resync time.Duration, withEvents bool) (*Cluster, error) {
+	sources, err := wire.ListerWatchers(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return newCluster(cs, sources, resync, withEvents)
+}
+
+// newCluster takes where the kinds of wire.Kinds are read from. Tests give client-go's fake,
+// which holds objects and answers no request.
+func newCluster(cs kubernetes.Interface, sources map[string]cache.ListerWatcher, resync time.Duration, withEvents bool) (*Cluster, error) {
 	f := informers.NewSharedInformerFactory(cs, resync)
 	c := &Cluster{factory: f, informers: map[string]cache.SharedIndexInformer{
 		"Namespace":               f.Core().V1().Namespaces().Informer(),
 		"Node":                    f.Core().V1().Nodes().Informer(),
-		"Pod":                     f.Core().V1().Pods().Informer(),
 		"PersistentVolumeClaim":   f.Core().V1().PersistentVolumeClaims().Informer(),
-		"Deployment":              f.Apps().V1().Deployments().Informer(),
-		"ReplicaSet":              f.Apps().V1().ReplicaSets().Informer(),
-		"StatefulSet":             f.Apps().V1().StatefulSets().Informer(),
-		"DaemonSet":               f.Apps().V1().DaemonSets().Informer(),
-		"Job":                     f.Batch().V1().Jobs().Informer(),
-		"CronJob":                 f.Batch().V1().CronJobs().Informer(),
 		"HorizontalPodAutoscaler": f.Autoscaling().V2().HorizontalPodAutoscalers().Informer(),
 		// Service map (Phase 4, ADR-101): Services and the EndpointSlices behind them.
 		"Service":       f.Core().V1().Services().Informer(),
 		"EndpointSlice": f.Discovery().V1().EndpointSlices().Informer(),
 	}}
+	for _, k := range wire.Kinds {
+		source, ok := sources[k.Name]
+		if !ok {
+			return nil, fmt.Errorf("nothing to read %s from", k.Name)
+		}
+		c.informers[k.Name] = f.InformerFor(k.New(), func(_ kubernetes.Interface, resync time.Duration) cache.SharedIndexInformer {
+			return cache.NewSharedIndexInformerWithOptions(source, k.New(), cache.SharedIndexInformerOptions{
+				ResyncPeriod: resync, ObjectDescription: k.Name,
+				Indexers: cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc}})
+		})
+	}
 	if err := c.informers["EndpointSlice"].AddIndexers(cache.Indexers{byService: sliceService}); err != nil {
 		return nil, err
 	}

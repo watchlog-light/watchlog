@@ -63,7 +63,7 @@ func webIngress() *networkingv1.Ingress {
 func clusterAndClient(t *testing.T, ingresses bool, objs ...runtime.Object) (*Cluster, *fake.Clientset) {
 	t.Helper()
 	cs := fake.NewClientset(objs...)
-	c, err := NewCluster(cs, 0, false)
+	c, err := newCluster(cs, fakeSources(cs), 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func BenchmarkServiceRecordWithIngressHosts(b *testing.B) {
 		objs = append(objs, in)
 	}
 	cs := fake.NewClientset(objs...)
-	c, err := NewCluster(cs, 0, false)
+	c, err := newCluster(cs, fakeSources(cs), 0, false)
 	if err != nil {
 		b.Fatal(err)
 	}

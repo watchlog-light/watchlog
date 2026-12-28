@@ -45,7 +45,7 @@ func job(name string, created metav1.Time, cond batchv1.JobConditionType, at met
 func clusterWith(t *testing.T, ingresses bool, objs ...runtime.Object) *Cluster {
 	t.Helper()
 	cs := fake.NewClientset(objs...)
-	c, err := NewCluster(cs, 0, false)
+	c, err := newCluster(cs, fakeSources(cs), 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}

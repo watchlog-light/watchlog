@@ -126,7 +126,7 @@ func run(args []string, stdout io.Writer) int {
 	// Every replica watches the API and serves the pod map, so a synced standby is
 	// ready and takes over within one retry period (ADR-068). Only the Lease holder
 	// ships objects, events and metrics.
-	cluster, err := k8s.NewCluster(cs, 0, true)
+	cluster, err := k8s.NewCluster(cs, cfg, 0, true)
 	if err != nil {
 		log.Error("cannot create informers", "err", err)
 		return 1

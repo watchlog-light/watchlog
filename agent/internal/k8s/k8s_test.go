@@ -79,7 +79,7 @@ func fixtureObjects(t testing.TB) []runtime.Object {
 func startCluster(t *testing.T) (*Cluster, *fake.Clientset) {
 	t.Helper()
 	cs := fake.NewClientset(fixtureObjects(t)...)
-	c, err := NewCluster(cs, 0, true)
+	c, err := newCluster(cs, fakeSources(cs), 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
