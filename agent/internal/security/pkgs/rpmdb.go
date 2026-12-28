@@ -74,27 +74,30 @@ func header(b []byte) (Package, bool) {
 	if epoch > 0 {
 		p.Version = strconv.FormatUint(uint64(epoch), 10) + ":" + p.Version
 	}
-	// "sudo-1.9.5p2-10.el9_3.src.rpm": the source's name is what stands before its last two dashes.
-	p.Source, p.SourceVersion = p.Name, p.Version
-	if name, ok := sourceName(source); ok {
-		p.Source = name
+	// The source has a version of its own: nss-3.124.0-5.el9_8.src.rpm also builds nspr 4.39.0. It
+	// has no epoch there, and none in the list either.
+	p.Source, p.SourceVersion = p.Name, version+"-"+release
+	if name, v, ok := sourceOf(source); ok {
+		p.Source, p.SourceVersion = name, v
 	}
 	return p, true
 }
 
-func sourceName(srpm string) (string, bool) {
-	s := strings.TrimSuffix(srpm, ".src.rpm")
+// sourceOf takes "sudo-1.9.5p2-10.el9_3.src.rpm" apart: the version is what stands after its last
+// two dashes.
+func sourceOf(srpm string) (name, version string, ok bool) {
+	s := strings.TrimSuffix(strings.TrimSuffix(srpm, ".src.rpm"), ".nosrc.rpm")
 	if s == srpm {
-		return "", false
+		return "", "", false
 	}
-	for range 2 {
-		i := strings.LastIndexByte(s, '-')
-		if i <= 0 {
-			return "", false
-		}
-		s = s[:i]
+	i := strings.LastIndexByte(s, '-')
+	if i <= 0 {
+		return "", "", false
 	}
-	return s, true
+	if i = strings.LastIndexByte(s[:i], '-'); i <= 0 {
+		return "", "", false
+	}
+	return s[:i], s[i+1:], true
 }
 
 func cstring(b []byte) string {

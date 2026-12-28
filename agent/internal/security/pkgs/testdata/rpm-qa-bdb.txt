@@ -1,0 +1,5 @@
+shadow-utils|2:4.6-22.el8|shadow-utils
+nspr|4.39.0-3.el8_10|nspr
+sudo|1.9.5p2-2.el8_10|sudo
+rocky-release|8.10-1.7.el8|rocky-release
+basesystem|11-5.el8|basesystem

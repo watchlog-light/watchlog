@@ -216,6 +216,7 @@ var databases = []struct {
 	{"var/lib/dpkg/status", pkgs.Deb},
 	{"var/lib/rpm/rpmdb.sqlite", pkgs.RPM},
 	{"usr/lib/sysimage/rpm/rpmdb.sqlite", pkgs.RPM},
+	{"var/lib/rpm/Packages", pkgs.RPM},
 }
 
 // read reads the package database when its file changed since the last look.
@@ -240,10 +241,13 @@ func (h *Holes) read() {
 			return
 		}
 		db := &installed{kind: d.kind, version: map[string]pkgs.Package{}}
-		if d.kind == pkgs.Deb {
+		switch {
+		case d.kind == pkgs.Deb:
 			err = pkgs.Dpkg(f, db.add)
-		} else {
+		case strings.HasSuffix(d.path, ".sqlite"):
 			err = pkgs.ReadRPM(f, db.add)
+		default:
+			err = pkgs.ReadBDB(f, db.add)
 		}
 		_ = f.Close()
 		if err != nil {

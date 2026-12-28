@@ -4,6 +4,7 @@ package pkgs
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,50 +53,74 @@ Version: 3.0.13-0ubuntu3`
 	}
 }
 
-// testdata/rpmdb.sqlite is Rocky Linux 9's database with a handful of its packages, among them
-// one whose header needs overflow pages.
+// testdata/rpmdb.sqlite is Rocky Linux 9's database and Packages.bdb Rocky Linux 8's, each with a
+// handful of its packages and what rpm itself says about them.
 func TestReadRPM(t *testing.T) {
-	f, err := os.Open(filepath.Join("testdata", "rpmdb.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	got := map[string]Package{}
-	if err := ReadRPM(f, func(p Package) { got[p.Name] = p }); err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile(filepath.Join("testdata", "rpm-qa.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Fields(string(want))
-	for _, l := range lines {
-		// name|epoch:version-release|source's name, as `rpm -qa --qf` prints it.
-		p := strings.Split(l, "|")
-		if g := got[p[0]]; g.Version != p[1] || g.Source != p[2] {
-			t.Errorf("%s: got %+v, want %v", p[0], g, p)
+	for _, c := range []struct {
+		db, list string
+		read     func(io.ReaderAt, func(Package)) error
+	}{{"rpmdb.sqlite", "rpm-qa.txt", ReadRPM}, {"Packages.bdb", "rpm-qa-bdb.txt", ReadBDB}} {
+		f, err := os.Open(filepath.Join("testdata", c.db))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]Package{}
+		if err := c.read(f, func(p Package) { got[p.Name] = p }); err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Close()
+		want, err := os.ReadFile(filepath.Join("testdata", c.list))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Fields(string(want))
+		for _, l := range lines {
+			// name|epoch:version-release|source's name, as `rpm -qa --qf` prints it.
+			p := strings.Split(l, "|")
+			if g := got[p[0]]; g.Version != p[1] || g.Source != p[2] || g.SourceVersion != p[1][strings.IndexByte(p[1], ':')+1:] {
+				t.Errorf("%s, %s: got %+v, want %v", c.db, p[0], g, p)
+			}
+		}
+		if len(got) != len(lines) || len(lines) < 5 {
+			t.Fatalf("%s: got %d packages, rpm lists %d", c.db, len(got), len(lines))
 		}
 	}
-	if len(got) != len(lines) || len(lines) < 5 {
-		t.Fatalf("got %d packages, rpm lists %d", len(got), len(lines))
+}
+
+func TestSourceOf(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"nss-3.124.0-5.el9_8.src.rpm": {"nss", "3.124.0-5.el9_8"}, "kernel-5.14.0-427.13.1.el9_4.src.rpm": {"kernel", "5.14.0-427.13.1.el9_4"},
+		"java-21-openjdk-21.0.4.0.7-1.el9.nosrc.rpm": {"java-21-openjdk", "21.0.4.0.7-1.el9"}, "(none)": {}, "x.src.rpm": {}, "a-1.src.rpm": {}, "": {},
+	} {
+		name, version, ok := sourceOf(in)
+		if name != want[0] || version != want[1] || ok != (want[0] != "") {
+			t.Errorf("%q: %q %q %v", in, name, version, ok)
+		}
 	}
 }
 
 func TestDamagedDatabases(t *testing.T) {
-	good, err := os.ReadFile(filepath.Join("testdata", "rpmdb.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	none := func(Package) {}
-	if err := ReadRPM(bytes.NewReader([]byte("not a database")), none); err == nil {
-		t.Error("a text file was read as a database")
-	}
-	// Whatever is broken in the file, the reader ends, with or without an error.
-	for at := 0; at < len(good); at += 997 {
-		bad := bytes.Clone(good)
-		bad[at] ^= 0xff
-		_ = ReadRPM(bytes.NewReader(bad), none)
-		_ = ReadRPM(bytes.NewReader(good[:at]), none)
+	for name, read := range map[string]func(io.ReaderAt, func(Package)) error{"rpmdb.sqlite": ReadRPM, "Packages.bdb": ReadBDB} {
+		good, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := read(bytes.NewReader([]byte("not a database")), none); err == nil {
+			t.Errorf("%s: a text file was read as a database", name)
+		}
+		// Whatever is broken in the file, the reader ends, with or without an error.
+		for at := 0; at < len(good); at += 997 {
+			bad := bytes.Clone(good)
+			bad[at] ^= 0xff
+			_ = read(bytes.NewReader(bad), none)
+			_ = read(bytes.NewReader(good[:at]), none)
+		}
+		for at := range min(len(good), 64) { // the header, every byte
+			bad := bytes.Clone(good)
+			bad[at] ^= 0xff
+			_ = read(bytes.NewReader(bad), none)
+		}
 	}
 }
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package pkgs reads which packages are installed on a machine, from dpkg's status file or rpm's
-// SQLite database, and compares their versions the way dpkg and rpm do (Security, ADR-351). It
-// runs no program and reads no file but the database. Its list stays on the machine.
+// database, and compares their versions the way dpkg and rpm do (Security, ADR-351). It runs no
+// program and reads no file but the database. Its list stays on the machine.
 package pkgs
 
 import "errors"
 
-// ErrFormat means the machine's package database is one this package doesn't read: the Berkeley
-// DB of RHEL 8 and older, or none at all.
+// ErrFormat means the machine's package database is one this package doesn't read (SUSE's, Alpine's),
+// or that there is none.
 var ErrFormat = errors.New("no package database this agent can read")
 
 // Package is an installed package by the source it was built from: distributions fix a source
