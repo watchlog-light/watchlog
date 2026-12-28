@@ -26,6 +26,7 @@
     "applications": "Applications",
     "problems": "{n} with a problem | {n} with problems",
     "problemsPage": "Problems",
+    "security": "Security",
     "problemsOpen": "{n} open problem | {n} open problems",
     "egress": "Egress",
     "newDestinations": "{n} new destination in 24 hours | {n} new destinations in 24 hours",

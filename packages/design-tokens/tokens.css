@@ -167,6 +167,12 @@
   --pb-done: #5fd39b;
   --pb-done-dot: #16a765;
   --pb-done-soft: rgba(22, 167, 101, 0.18);
+
+  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix. */
+  --sec-code: #0b0c0f;
+  --sec-green-node: #10291a;
+  --sec-amber-node: #2c2110;
+  --sec-amber-tile: #29221a;
 }
 
 :root[data-theme='dark'] {
@@ -307,6 +313,12 @@
   --pb-done: #0b6b3c;
   --pb-done-dot: #16a765;
   --pb-done-soft: #d9efe3;
+
+  /* Security (SPEC §4.20). */
+  --sec-code: #e6e9ed;
+  --sec-green-node: #e9f7ee;
+  --sec-amber-node: #fff5e2;
+  --sec-amber-tile: #fff1da;
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -445,6 +457,12 @@
   --pb-done: #5fd39b;
   --pb-done-dot: #16a765;
   --pb-done-soft: rgba(22, 167, 101, 0.18);
+
+  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix. */
+  --sec-code: #0b0c0f;
+  --sec-green-node: #10291a;
+  --sec-amber-node: #2c2110;
+  --sec-amber-tile: #29221a;
 }
 
 /* The marketing site, light. */
@@ -581,4 +599,10 @@
   --pb-done: #0b6b3c;
   --pb-done-dot: #16a765;
   --pb-done-soft: #d9efe3;
+
+  /* Security (SPEC §4.20). */
+  --sec-code: #e6e9ed;
+  --sec-green-node: #e9f7ee;
+  --sec-amber-node: #fff5e2;
+  --sec-amber-tile: #fff1da;
 }

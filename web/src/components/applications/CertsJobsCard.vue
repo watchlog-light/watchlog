@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { CalendarClock, ShieldCheck } from '@lucide/vue';
+import { CalendarClock, FileBadge } from '@lucide/vue';
 import { computed, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import OverviewCard from '@/components/overview/OverviewCard.vue';
@@ -60,7 +60,7 @@ const nodeQuery = (node: string) => (node ? { node } : {});
           class="flex items-center gap-2 text-14 text-text hover:underline max-lg:min-h-11"
           data-testid="certs-summary"
         >
-          <ShieldCheck class="size-4 text-text-muted" aria-hidden="true" />
+          <FileBadge class="size-4 text-text-muted" aria-hidden="true" />
           {{ $t('certsJobsCard.certs', { n: certs?.length ?? 0 }, certs?.length ?? 0) }}
           <span :class="certProblems.length ? 'text-warning-text' : 'text-text-muted'">
             ·

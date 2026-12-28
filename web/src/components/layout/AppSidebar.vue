@@ -91,15 +91,18 @@ const UPTIME: NavItem = {
 };
 /**
  * Always on top: Vitals, then in a cluster its Overview, Uptime right after it (where Uptime
- * runs, ADR-290), Problems and Alerts. Everything has the same without Overview.
+ * runs, ADR-290), Problems, the cluster's Security (1.32.0) and Alerts. Everything has the same
+ * without Overview and Security.
  */
 const top = computed<NavItem[]>(() => {
-  const own = items.value.filter((i) => i.group === 'top');
+  const own = items.value.filter(
+    (i) => i.group === 'top' && (!everything.value || SHARED.has(i.name)),
+  );
   return [
     VITALS,
-    ...own.filter((i) => !SHARED.has(i.name) && !everything.value),
+    ...own.filter((i) => i.name === 'overview'),
     ...(auth.uptime ? [UPTIME] : []),
-    ...own.filter((i) => SHARED.has(i.name)),
+    ...own.filter((i) => i.name !== 'overview'),
   ];
 });
 const end = computed(() => items.value.filter((i) => i.group === 'end'));

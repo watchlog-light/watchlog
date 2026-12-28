@@ -118,6 +118,11 @@
   --color-pb-done: var(--pb-done);
   --color-pb-done-dot: var(--pb-done-dot);
   --color-pb-done-soft: var(--pb-done-soft);
+  /* Security (SPEC §4.20): bg-sec-code, bg-sec-amber-tile … */
+  --color-sec-code: var(--sec-code);
+  --color-sec-green-node: var(--sec-green-node);
+  --color-sec-amber-node: var(--sec-amber-node);
+  --color-sec-amber-tile: var(--sec-amber-tile);
   --shadow-page-panel: var(--page-panel-shadow);
   --shadow-page-drawer: var(--page-drawer-shadow);
   --shadow-page-tooltip: var(--page-tooltip-shadow);

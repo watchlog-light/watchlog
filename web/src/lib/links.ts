@@ -23,6 +23,8 @@ export const LINKS = {
   /** How certificates and scheduled jobs are found (docs/site/certificates-and-jobs.md, 0.13.0). */
   certsHow: 'https://watchlog.io/docs/certificates-and-jobs/#certificates',
   jobsHow: 'https://watchlog.io/docs/certificates-and-jobs/#scheduled-jobs',
+  /** Every Security check, what it means and what it can't see (docs/site/security-checks.md). */
+  securityChecks: 'https://watchlog.io/docs/security-checks/',
   /** "Your first metric in two minutes" (docs/site/your-metrics.md, 1.0.3). */
   firstMetric: 'https://watchlog.io/docs/your-metrics/#your-first-metric-in-two-minutes',
   /** Updating a poller's collector on a server and in a cluster (docs/site/network.md, 1.0.4). */

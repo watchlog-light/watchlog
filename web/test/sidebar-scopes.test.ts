@@ -238,11 +238,20 @@ describe('inside a cluster', () => {
     useEgressStore().newCount = { [KIND.id]: 3 };
   }
 
-  it('Vitals, Overview, Uptime, Problems, Alerts on top; the groups closed, each a disclosure with its count', async () => {
+  it('Vitals, Overview, Uptime, Problems, Security, Alerts on top; the groups closed, each a disclosure with its count', async () => {
     const { w } = await setup({ uptime: true, routes: COUNTS });
     counts();
     await flushPromises();
-    expect(topNames(w)).toEqual(['Vitals', 'Overview', 'Uptime', 'Problems', 'Alerts', 'Settings']);
+    // Security (1.32.0) is a cluster's page: Everything, above, doesn't have it.
+    expect(topNames(w)).toEqual([
+      'Vitals',
+      'Overview',
+      'Uptime',
+      'Problems',
+      'Security',
+      'Alerts',
+      'Settings',
+    ]);
     expect(w.get('[data-testid="nav-uptime"]').attributes('href')).toBe(
       `/uptime?cluster=${KIND.id}`,
     );
@@ -335,6 +344,7 @@ describe('inside a cluster', () => {
       'Overview',
       'Uptime',
       'Problems',
+      'Security',
       'Alerts',
       ...['infrastructure', 'checks', 'investigate'].flatMap((g) =>
         navFor('kubernetes')
@@ -366,6 +376,7 @@ describe('inside a cluster', () => {
       'Overview',
       'Uptime',
       'Problems',
+      'Security',
       'Alerts',
       ...['infrastructure', 'checks', 'investigate'].flatMap((g) =>
         navFor('kubernetes')

@@ -11,6 +11,7 @@ import {
   CalendarClock,
   ChartSpline,
   Database,
+  FileBadge,
   Globe,
   LayoutDashboard,
   Network,
@@ -19,7 +20,7 @@ import {
   ScrollText,
   Server,
   Settings,
-  ShieldCheck,
+  Shield,
   Route,
 } from '@lucide/vue';
 
@@ -86,8 +87,8 @@ export type FoldingGroup = (typeof FOLDING_GROUPS)[number];
 
 export const NAV_ITEMS: NavItem[] = [
   { name: 'overview', path: '/', titleKey: 'nav.overview', icon: LayoutDashboard, group: 'top' },
-  // The top (1.15.0): Problems and Alerts stay in sight; Vitals and Uptime, the organisation's
-  // pages, are the sidebar's own (they are no cluster's page).
+  // The top (1.15.0): Problems, Security (1.32.0) and Alerts stay in sight; Vitals and Uptime,
+  // the organisation's pages, are the sidebar's own (they are no cluster's page).
   {
     name: 'problems',
     path: '/problems',
@@ -95,6 +96,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Route,
     group: 'top',
   },
+  { name: 'security', path: '/security', titleKey: 'nav.security', icon: Shield, group: 'top' },
   { name: 'alerts', path: '/alerts', titleKey: 'nav.alerts', icon: Bell, group: 'top' },
   // Infrastructure: what runs there. Server fleets (ADR-207): Servers and Workloads replace
   // 0.8's Hosts and Containers; services next to the workloads (SPEC §4.12).
@@ -143,7 +145,8 @@ export const NAV_ITEMS: NavItem[] = [
     name: 'certificates',
     path: '/certificates',
     titleKey: 'nav.certificates',
-    icon: ShieldCheck,
+    // The shield is Security's (1.32.0).
+    icon: FileBadge,
     group: 'checks',
   },
   {
@@ -229,6 +232,7 @@ const views: Record<string, () => Promise<Component>> = {
   servers: () => import('@/views/ServersPage.vue'),
   applications: () => import('@/views/ApplicationsPage.vue'),
   problems: () => import('@/views/ProblemsPage.vue'),
+  security: () => import('@/views/SecurityPage.vue'),
   certificates: () => import('@/views/CertificatesPage.vue'),
   'scheduled-jobs': () => import('@/views/ScheduledJobsPage.vue'),
   'service-map': () => import('@/views/ServiceMapPage.vue'),

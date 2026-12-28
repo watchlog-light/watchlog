@@ -1,0 +1,250 @@
+{
+  "side": "servers",
+  "startedAt": null,
+  "lookedAt": "2026-12-28T15:22:07.880Z",
+  "machines": [
+    {
+      "node": "old-1",
+      "blind": "old-agent"
+    },
+    {
+      "node": "old-2",
+      "blind": "old-agent"
+    }
+  ],
+  "checks": [
+    {
+      "code": "docker_api_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "redis_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "postgres_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mysql_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mongodb_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kafka_es_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_password",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_root",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "admin_page_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "port_new",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "firewall_off",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_docker_socket",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_host_disk",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_root",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "image_unknown_source",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "pod_host_network",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kernel_exploited",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "package_exploited",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "reboot_pending",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "os_end_of_life",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "lanes": []
+}

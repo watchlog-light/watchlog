@@ -7,11 +7,11 @@ import {
   Clock,
   Container,
   CornerDownLeft,
+  FileBadge,
   FileText,
   Layers,
   Search,
   Server,
-  ShieldCheck,
   X,
 } from '@lucide/vue';
 import type { SearchResponse, SearchResult } from '@watchlog/api-types';
@@ -332,7 +332,7 @@ const KIND_ICON: Record<string, Component> = {
   host: Server,
   container: Container,
   compose_project: Layers,
-  certificate: ShieldCheck,
+  certificate: FileBadge,
   scheduled_job: CalendarClock,
 };
 const pageIcon = (name?: string) => NAV_ITEMS.find((p) => p.name === name)?.icon ?? FileText;

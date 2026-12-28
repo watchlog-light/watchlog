@@ -1,0 +1,325 @@
+{
+  "side": "servers",
+  "startedAt": "2026-12-28T15:22:38.900Z",
+  "lookedAt": "2027-01-05T15:22:38.952Z",
+  "machines": [
+    {
+      "node": "cache-1",
+      "counts": true
+    },
+    {
+      "node": "web-1",
+      "counts": true
+    },
+    {
+      "node": "web-2",
+      "counts": true
+    }
+  ],
+  "checks": [
+    {
+      "code": "docker_api_open",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "redis_open",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "postgres_open",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "mysql_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "mongodb_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "kafka_es_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "ssh_password",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "ssh_root",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "admin_page_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "port_new",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "firewall_off",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_docker_socket",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "container_host_disk",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_root",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "image_unknown_source",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "pod_host_network",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_exploited",
+      "area": "updates",
+      "state": "fine"
+    },
+    {
+      "code": "package_exploited",
+      "area": "updates",
+      "state": "found"
+    },
+    {
+      "code": "reboot_pending",
+      "area": "updates",
+      "state": "found"
+    },
+    {
+      "code": "os_end_of_life",
+      "area": "updates",
+      "state": "fine"
+    }
+  ],
+  "findings": [
+    {
+      "id": "2f3c0aa4-de6a-47b8-b5e5-f32257272f72",
+      "code": "port_new",
+      "level": "odd",
+      "facts": {
+        "by": "container",
+        "name": "preview",
+        "node": "web-2",
+        "port": 8443,
+        "grade": "open",
+        "since": "2027-01-05T15:22:38.952Z",
+        "inside": 443
+      },
+      "since": "2027-01-05T15:22:38.952Z"
+    },
+    {
+      "id": "09d36afa-7f58-457f-a56c-59404af20a8a",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 2,
+        "node": "web-1",
+        "project": "shop",
+        "workloads": [
+          {
+            "name": "shop-web-1"
+          },
+          {
+            "name": "shop-worker-1"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "33f1d294-70d1-403b-81de-837be87403af",
+      "code": "reboot_pending",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "reason": "kernel"
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "56ec495e-a49f-4dd3-954a-d21e08d35943",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "8eb36172-f2bd-4dd6-a7ae-613cfecffd39",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-1111"],
+        "node": "web-1",
+        "fixed": "3.0.13-0ubuntu3.5",
+        "names": ["libssl3t64", "openssl"],
+        "package": "openssl",
+        "installed": "3.0.13-0ubuntu3.4"
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "b6ed223b-7c05-4864-a126-db5a3becb910",
+      "code": "redis_open",
+      "level": "fix",
+      "facts": {
+        "by": "service",
+        "name": "redis.service",
+        "node": "cache-1",
+        "port": 6379,
+        "grade": "open"
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "eb1eea02-5bc5-4692-8223-a991398b965a",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "node": "web-2",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "ecfd30cf-1d24-4f68-a253-9824fa27a18d",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "node": "web-1",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    },
+    {
+      "id": "f0341aad-41b3-4f06-89a0-a280cdb682de",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "since": "2026-12-28T15:22:38.920Z"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "||ssh|22|fix|ssh_password",
+      "kind": "ssh",
+      "name": "ssh.service",
+      "port": 22,
+      "state": "fix",
+      "why": "ssh_password",
+      "nodes": ["cache-1", "web-1", "web-2"],
+      "reached": false
+    },
+    {
+      "id": "||redis|6379|fix|redis_open",
+      "kind": "redis",
+      "name": "redis.service",
+      "port": 6379,
+      "state": "fix",
+      "why": "redis_open",
+      "nodes": ["cache-1"],
+      "reached": false
+    },
+    {
+      "id": "||preview|8443|new|port_new",
+      "kind": "",
+      "name": "preview",
+      "port": 8443,
+      "state": "new",
+      "why": "port_new",
+      "nodes": ["web-2"],
+      "reached": false
+    },
+    {
+      "id": "||web|443|web|",
+      "kind": "web",
+      "name": "traefik",
+      "port": 443,
+      "state": "web",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||node-app.service|9090|open|",
+      "kind": "",
+      "name": "node-app.service",
+      "port": 9090,
+      "state": "open",
+      "nodes": ["web-2"],
+      "reached": false
+    },
+    {
+      "id": "||docker|2375|closed|local",
+      "kind": "docker",
+      "name": "docker.service",
+      "port": 2375,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-2"],
+      "reached": false
+    },
+    {
+      "id": "||postgres|5432|closed|local",
+      "kind": "postgres",
+      "name": "postgresql@16-main.service",
+      "port": 5432,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    }
+  ]
+}

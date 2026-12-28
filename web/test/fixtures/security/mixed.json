@@ -1,0 +1,501 @@
+{
+  "side": "servers",
+  "startedAt": "2026-12-28T15:22:07.253Z",
+  "lookedAt": "2026-12-28T15:22:07.258Z",
+  "machines": [
+    {
+      "node": "old-1",
+      "blind": "old-agent"
+    },
+    {
+      "node": "old-2",
+      "blind": "old-agent"
+    },
+    {
+      "node": "web-1",
+      "counts": true
+    }
+  ],
+  "checks": [
+    {
+      "code": "docker_api_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "redis_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "postgres_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mysql_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mongodb_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kafka_es_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_password",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "ssh_root",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "admin_page_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "port_new",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "firewall_off",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        },
+        {
+          "why": "no-systemd",
+          "nodes": ["web-1"]
+        }
+      ]
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "found",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_docker_socket",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_host_disk",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_root",
+      "area": "containers",
+      "state": "found",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "image_unknown_source",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "pod_host_network",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "kernel_exploited",
+      "area": "updates",
+      "state": "found",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "package_exploited",
+      "area": "updates",
+      "state": "found",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "reboot_pending",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "os_end_of_life",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "03854436-7136-4357-bff2-ff011e872863",
+      "code": "container_privileged",
+      "level": "fix",
+      "facts": {
+        "name": "demo-worker",
+        "node": "web-1"
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "68f3c4f4-11ab-4c1b-b9de-7414abe640db",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "wlt-mail",
+        "workloads": [
+          {
+            "name": "wlt-mail"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "6b98fe14-272b-434e-bb48-1847fe17fd8d",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "demo-control-plane",
+        "workloads": [
+          {
+            "name": "demo-control-plane"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "74573dcd-972a-4064-8d24-7225b2dc5294",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "wlt-vm",
+        "workloads": [
+          {
+            "name": "wlt-vm"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "7460b5ef-01e0-427a-93be-3ce2952c3901",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "pub1",
+        "workloads": [
+          {
+            "name": "pub1"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "91f67dd1-ab2e-4b90-aaef-e98a1285a4d5",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "demo-worker",
+        "workloads": [
+          {
+            "name": "demo-worker"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "9560332e-81b6-4913-88e4-23eb12cf24f4",
+      "code": "container_privileged",
+      "level": "fix",
+      "facts": {
+        "name": "demo-control-plane",
+        "node": "web-1"
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "9d112b05-aa04-42ea-ae98-c64be55685ec",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "second",
+        "workloads": [
+          {
+            "name": "second"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "9f2a11aa-f619-4f85-a735-923c3d812f97",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "web-1",
+        "fixed": "1.1.0-2ubuntu0.1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2build2"
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "c3f6308b-fd2b-4622-ab8c-99f89bea091b",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 1,
+        "node": "web-1",
+        "project": "pub2",
+        "workloads": [
+          {
+            "name": "pub2"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    },
+    {
+      "id": "fce2803b-4cf7-4a8f-bf30-148b6152beab",
+      "code": "kernel_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-52910", "CVE-2026-53266", "CVE-2026-53362"],
+        "node": "web-1",
+        "fixed": "6.8.0-147.147",
+        "names": [],
+        "package": "linux",
+        "installed": "6.8.0-142.142"
+      },
+      "since": "2026-12-28T15:22:07.258Z"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "||web|18080|web|",
+      "kind": "web",
+      "name": "pub1",
+      "port": 18080,
+      "state": "web",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||ssh|22|key|",
+      "kind": "ssh",
+      "name": "",
+      "port": 22,
+      "state": "key",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||redis|6379|login|",
+      "kind": "redis",
+      "name": "",
+      "port": 6379,
+      "state": "login",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||mysql|3306|closed|local",
+      "kind": "mysql",
+      "name": "",
+      "port": 3306,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||postgres|5432|closed|local",
+      "kind": "postgres",
+      "name": "",
+      "port": 5432,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||web|18081|closed|local",
+      "kind": "web",
+      "name": "pub2",
+      "port": 18081,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||kube-api|44477|closed|local",
+      "kind": "kube-api",
+      "name": "demo-control-plane",
+      "port": 44477,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    },
+    {
+      "id": "||postgres|55432|closed|local",
+      "kind": "postgres",
+      "name": "wlt-pg",
+      "port": 55432,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    }
+  ]
+}

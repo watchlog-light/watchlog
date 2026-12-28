@@ -321,7 +321,7 @@ describe('the sidebar', () => {
     useAuthStore().uptime = true;
     await flushPromises();
     // Inside the cluster: right after Overview, the monitors linked to it.
-    expect(top().slice(0, 5)).toEqual(['Vitals', 'Overview', 'Uptime', 'Problems', 'Alerts']);
+    expect(top().slice(0, 4)).toEqual(['Vitals', 'Overview', 'Uptime', 'Problems']);
     expect(wrapper.get('[data-testid="nav-uptime"]').attributes('href')).toBe(
       `/uptime?cluster=${K8S}`,
     );

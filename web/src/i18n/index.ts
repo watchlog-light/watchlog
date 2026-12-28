@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { counts, HEADLINES } from '@watchlog/cause-words';
+import { SECURITY_WORDS } from '@watchlog/security-words';
 import { createI18n } from 'vue-i18n';
 import enFile from './en.json';
 import problemsFile from './problems.json';
+import securityFile from './security.json';
 
 /**
  * The English messages: en.json (and ee/'s), with the probable-cause headlines (causes.headline.<code>)
@@ -57,6 +59,8 @@ const base = {
   causes: { ...enFile.causes, headline: HEADLINES },
   // The Problems page's own words (ADR-334).
   problems: problemsFile,
+  // The Security page's own words, and what its checks say (the messages and MCP say it too).
+  security: { ...securityFile, words: SECURITY_WORDS },
 } as unknown as Tree;
 
 export const en = Object.values(appMessageFiles).reduce<Tree>(
@@ -65,6 +69,7 @@ export const en = Object.values(appMessageFiles).reduce<Tree>(
 ) as unknown as typeof enFile & {
   causes: typeof enFile.causes & { headline: typeof HEADLINES };
   problems: typeof problemsFile;
+  security: typeof securityFile & { words: typeof SECURITY_WORDS };
   // The applications' words (apps/*/en.json): read by key, like the rest.
   integrations: typeof enFile.integrations & Record<string, Tree>;
   appPage: typeof enFile.appPage & Record<string, Tree>;

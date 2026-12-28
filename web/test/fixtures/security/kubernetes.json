@@ -1,0 +1,335 @@
+{
+  "side": "kubernetes",
+  "startedAt": "2026-12-28T15:22:08.492Z",
+  "lookedAt": "2027-01-05T15:22:08.534Z",
+  "machines": [
+    {
+      "node": "demo-control-plane",
+      "counts": true
+    },
+    {
+      "node": "demo-worker",
+      "counts": true
+    }
+  ],
+  "checks": [
+    {
+      "code": "docker_api_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "redis_open",
+      "area": "ports",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "no-collector",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "code": "postgres_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "mysql_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "mongodb_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "kafka_es_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "ssh_password",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "ssh_root",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "admin_page_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "kube_api_open",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "service_db_public",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "port_new",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "container_docker_socket",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_host_disk",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_root",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "cluster_admin_new",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "image_unknown_source",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "pod_host_network",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_exploited",
+      "area": "updates",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "foreign",
+          "nodes": ["demo-control-plane", "demo-worker"]
+        }
+      ]
+    },
+    {
+      "code": "package_exploited",
+      "area": "updates",
+      "state": "found"
+    },
+    {
+      "code": "reboot_pending",
+      "area": "updates",
+      "state": "fine"
+    },
+    {
+      "code": "os_end_of_life",
+      "area": "updates",
+      "state": "fine"
+    }
+  ],
+  "findings": [
+    {
+      "id": "3b5c3f9d-1eab-43d3-a8a0-ec06b2f703d8",
+      "code": "cluster_admin_new",
+      "level": "odd",
+      "facts": {
+        "binding": "debug-admin",
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "debug",
+            "namespace": "default"
+          }
+        ],
+        "createdAt": "2027-01-05T15:22:08.534Z"
+      },
+      "since": "2027-01-05T15:22:08.534Z"
+    },
+    {
+      "id": "02246309-5182-481e-b3a5-8bf058a75349",
+      "code": "service_db_public",
+      "level": "fix",
+      "facts": {
+        "db": "redis",
+        "name": "redis",
+        "port": 6379,
+        "type": "LoadBalancer",
+        "public": "yes",
+        "nodePort": 31379,
+        "namespace": "shop"
+      },
+      "since": "2026-12-28T15:22:08.509Z"
+    },
+    {
+      "id": "2d7a57e3-e763-4666-9b18-3f99c73afc53",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 2,
+        "namespace": "shop",
+        "workloads": [
+          {
+            "kind": "Deployment",
+            "name": "api"
+          },
+          {
+            "kind": "Deployment",
+            "name": "worker"
+          }
+        ]
+      },
+      "since": "2026-12-28T15:22:08.509Z"
+    },
+    {
+      "id": "2fb37bb8-6e93-417f-8e91-597f29068059",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "demo-worker",
+        "fixed": "1.1.0-2+deb13u1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2"
+      },
+      "since": "2026-12-28T15:22:08.509Z"
+    },
+    {
+      "id": "43574c6b-c095-4e90-a022-2183633e0abb",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "demo-control-plane",
+        "fixed": "1.1.0-2+deb13u1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2"
+      },
+      "since": "2026-12-28T15:22:08.509Z"
+    },
+    {
+      "id": "c521b889-bf9c-48b0-b635-1d220a69648e",
+      "code": "container_privileged",
+      "level": "fix",
+      "facts": {
+        "kind": "Deployment",
+        "name": "worker",
+        "namespace": "shop",
+        "containers": ["worker"]
+      },
+      "since": "2026-12-28T15:22:08.509Z"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "shop|LoadBalancer|redis|6379|fix|service_db_public",
+      "kind": "redis",
+      "name": "redis",
+      "port": 6379,
+      "state": "fix",
+      "why": "service_db_public",
+      "namespace": "shop",
+      "type": "LoadBalancer",
+      "nodePort": 31379,
+      "to": [
+        {
+          "kind": "StatefulSet",
+          "name": "redis"
+        }
+      ]
+    },
+    {
+      "id": "ingress-nginx|LoadBalancer|web|443|web|",
+      "kind": "web",
+      "name": "ingress-nginx-controller",
+      "port": 443,
+      "state": "web",
+      "namespace": "ingress-nginx",
+      "type": "LoadBalancer",
+      "to": [
+        {
+          "kind": "Deployment",
+          "name": "ingress-nginx-controller"
+        }
+      ]
+    },
+    {
+      "id": "shop|Ingress|web|443|web|",
+      "kind": "web",
+      "name": "shop",
+      "port": 443,
+      "state": "web",
+      "namespace": "shop",
+      "type": "Ingress",
+      "to": [
+        {
+          "kind": "Deployment",
+          "name": "api"
+        },
+        {
+          "kind": "Deployment",
+          "name": "storefront"
+        }
+      ]
+    },
+    {
+      "id": "||etcd|2379|closed|private",
+      "kind": "etcd",
+      "name": "",
+      "port": 2379,
+      "state": "closed",
+      "why": "private",
+      "nodes": ["demo-control-plane"],
+      "reached": false
+    },
+    {
+      "id": "||etcd|2380|closed|private",
+      "kind": "etcd",
+      "name": "",
+      "port": 2380,
+      "state": "closed",
+      "why": "private",
+      "nodes": ["demo-control-plane"],
+      "reached": false
+    },
+    {
+      "id": "||kube-api|6443|closed|private",
+      "kind": "kube-api",
+      "name": "",
+      "port": 6443,
+      "state": "closed",
+      "why": "private",
+      "nodes": ["demo-control-plane"],
+      "reached": false
+    },
+    {
+      "id": "||kubelet|10250|closed|private",
+      "kind": "kubelet",
+      "name": "",
+      "port": 10250,
+      "state": "closed",
+      "why": "private",
+      "nodes": ["demo-control-plane", "demo-worker"],
+      "reached": false
+    }
+  ]
+}

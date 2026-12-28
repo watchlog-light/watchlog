@@ -1,0 +1,74 @@
+{
+  "error": "Security could not be loaded.",
+  "title": {
+    "fix": "{n} thing to fix | {n} things to fix",
+    "odd": "{n} thing to check | {n} things to check",
+    "both": "{fix} thing to fix, {odd} to check | {fix} things to fix, {odd} to check",
+    "none": "Nothing to fix",
+    "partly": "Nothing to fix where we could look",
+    "learning": "Nothing to fix so far",
+    "blind": "We can't look yet"
+  },
+  "scope": "WatchLog looks at open ports, containers and updates. It doesn't look for break-ins yet.",
+  "lanes": {
+    "label": "Open ports",
+    "all": "Show all {n} ports",
+    "less": "Show fewer",
+    "none": "Nothing listens for other machines here."
+  },
+  "visitors": {
+    "title": "Visitors just now",
+    "pause": "Pause",
+    "play": "Play",
+    "now": "now",
+    "seconds": "{n} s ago",
+    "minutes": "{n} min ago",
+    "public": "{n} connection from outside | {n} connections from outside",
+    "private": "{n} connection from your own network | {n} connections from your own network",
+    "both": "{a} from outside, {b} from your own network",
+    "quiet": "No connection in the last 30 seconds.",
+    "blind": "We can't count visits here: the agent needs Linux 5.8 or newer and its eBPF part.",
+    "foot": "We count connections, not people, and never keep who came. Behind a load balancer, visitors can look like your own network."
+  },
+  "hours": {
+    "title": "Visits this hour",
+    "chart": "Connections from outside in each of the last 24 hours. This hour: {n}.",
+    "bar": "{hour}: {n}",
+    "notCounted": "not counted",
+    "yesterday": "yesterday",
+    "half": "12 hours ago",
+    "now": "now"
+  },
+  "checks": {
+    "title": "What we check",
+    "fix": "{n} to fix",
+    "odd": "{n} to check",
+    "fine": "All fine",
+    "learning": "Fine so far",
+    "partly": "Fine where we could look",
+    "blind": "Couldn't look"
+  },
+  "fix": {
+    "open": "How to fix it",
+    "check": "How to check it",
+    "close": "Close",
+    "copy": "Copy the command",
+    "copied": "Copied",
+    "failed": "Copying failed. Select it and copy it."
+  },
+  "unseen": {
+    "which": "Which checks"
+  },
+  "rest": {
+    "all": "{n} check found nothing | {n} checks found nothing",
+    "fine": "{n} other check found nothing | {n} other checks found nothing",
+    "learning": "{n} check is still learning | {n} checks are still learning"
+  },
+  "looked": "Last look: {time}",
+  "docs": "What each check means",
+  "update": "Show the update command",
+  "empty": {
+    "title": "No cluster or servers yet",
+    "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, containers and updates."
+  }
+}

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { CalendarClock, ShieldCheck } from '@lucide/vue';
+import { CalendarClock, FileBadge } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AgentUpdateDialog from '@/components/agents/AgentUpdateDialog.vue';
 import { LINKS } from '@/lib/links';
@@ -19,7 +19,7 @@ const props = defineProps<{
 }>();
 const open = ref(false);
 const kube = computed(() => props.kind === 'kubernetes');
-const icon = computed(() => (props.what === 'certs' ? ShieldCheck : CalendarClock));
+const icon = computed(() => (props.what === 'certs' ? FileBadge : CalendarClock));
 const docs = computed(() => (props.what === 'certs' ? LINKS.certsHow : LINKS.jobsHow));
 </script>
 

@@ -79,6 +79,7 @@ describe('tokens.css', () => {
         !name.startsWith('--page-') &&
         !name.startsWith('--wc-') &&
         !name.startsWith('--pb-') &&
+        !name.startsWith('--sec-') &&
         !name.includes('cause-') &&
         !name.startsWith('--pro') &&
         !(name in TEXT_TOKENS_DARK),
@@ -204,6 +205,34 @@ describe('the What changed tokens', () => {
     for (const k of ['--wc-blue', '--wc-amber', '--wc-green'])
       for (const bg of ['--page-panel', '--page-bg', '--page-drawer'])
         expect(contrast(t.get(k)!, t.get(bg)!), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Security (SPEC §4.20): the design's values, and its words on them: a command on its block, a
+// tile's name and its "2 to fix".
+const SEC: Record<string, [dark: string, light: string]> = {
+  '--sec-code': ['#0b0c0f', '#e6e9ed'],
+  '--sec-green-node': ['#10291a', '#e9f7ee'],
+  '--sec-amber-node': ['#2c2110', '#fff5e2'],
+  '--sec-amber-tile': ['#29221a', '#fff1da'],
+};
+describe('the Security tokens', () => {
+  it('are the design in both themes', () => {
+    for (const [k, [d, l]] of Object.entries(SEC))
+      expect([dark.get(k), light.get(k)], k).toEqual([d, l]);
+  });
+  it.each(['dark', 'light'])('read in %s', (theme) => {
+    const t = theme === 'dark' ? dark : light;
+    for (const [text, bg] of [
+      ['--page-text', '--sec-code'],
+      ['--page-text', '--sec-amber-tile'],
+      ['--page-amber-text', '--sec-amber-tile'],
+      ['--page-amber-text', '--sec-amber-node'],
+      ['--page-green-text', '--sec-green-node'],
+      ['--page-muted', '--page-raised'],
+      ['--page-text', '--page-raised'],
+    ])
+      expect(contrast(t.get(text!)!, t.get(bg!)!), `${text} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

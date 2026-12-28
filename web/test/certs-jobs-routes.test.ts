@@ -51,8 +51,8 @@ describe('the old addresses under Applications', () => {
 
   it('the sidebar groups (1.15.0): the top, Infrastructure, Checks, Investigate, the end', () => {
     const by = (g: string) => NAV_ITEMS.filter((i) => i.group === g).map((i) => i.name);
-    // Always on top with Vitals and Uptime (the sidebar's own): Overview, Problems, Alerts.
-    expect(by('top')).toEqual(['overview', 'problems', 'alerts']);
+    // Always on top with Vitals and Uptime (the sidebar's own): Overview, Problems, Security, Alerts.
+    expect(by('top')).toEqual(['overview', 'problems', 'security', 'alerts']);
     expect(by('infrastructure')).toEqual([
       'nodes',
       'servers',

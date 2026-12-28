@@ -1,0 +1,47 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script setup lang="ts">
+import type { FixStep } from '@watchlog/security-words';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useCopy } from '@/composables/useCopy';
+import type { Speaker } from '@/lib/security';
+
+// One step of "How to fix it": a sentence, where to run its command, the command and Copy. The
+// command is text and nothing else: a person copies it and runs it.
+const props = defineProps<{ step: FixStep; s: Speaker }>();
+const { t } = useI18n();
+const { state, copy } = useCopy();
+const label = computed(() =>
+  t(
+    state.value === 'copied'
+      ? 'security.fix.copied'
+      : state.value === 'failed'
+        ? 'security.fix.failed'
+        : 'security.fix.copy',
+  ),
+);
+</script>
+
+<template>
+  <li>
+    <p class="text-16 leading-normal text-page-body">{{ props.s.say(step.text) }}</p>
+    <template v-if="step.cmd">
+      <span v-if="step.where" class="mt-3 mb-1.5 block text-13 font-semibold text-page-muted">{{
+        props.s.say(step.where)
+      }}</span>
+      <code
+        class="block rounded-[12px] bg-sec-code px-3.5 py-3 font-mono text-14 leading-normal font-medium [overflow-wrap:anywhere] whitespace-pre-wrap text-page-text"
+        data-testid="security-command"
+        >{{ step.cmd }}</code
+      >
+      <button
+        type="button"
+        class="mt-2.5 min-h-11 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+        data-testid="security-copy"
+        @click="copy(step.cmd)"
+      >
+        <span aria-live="polite">{{ label }}</span>
+      </button>
+    </template>
+  </li>
+</template>
