@@ -182,6 +182,18 @@ describe('scenario 17: delete, undo on day 3, delete again', () => {
     expect((await as(A, 'DELETE', '/org/deletion')).statusCode).toBe(409);
     expect((await heartbeat(A.k8s.token, A.node)).statusCode).toBe(200);
 
+    // An alert is stored with its cause and the facts of its log.
+    const alert = await w.owner
+      .updateTable('alert_states')
+      .set({
+        cause: JSON.stringify({ code: 'file_missing' }),
+        log_seen: JSON.stringify({ code: 'file_missing', facts: { path: '/srv/zz-a.json' } }),
+      })
+      .where('org_id', '=', A.orgId)
+      .returning('id')
+      .execute();
+    expect(alert.length).toBeGreaterThan(0);
+
     // Asked again; still there 3 days in; gone after 7.
     const again = await as(A, 'POST', '/org/deletion', { confirm: 'zzalpha Org' });
     expect(again.statusCode).toBe(202);

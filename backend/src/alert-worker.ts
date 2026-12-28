@@ -68,6 +68,7 @@ import {
   runDeletions,
   runInactivity,
 } from './modules/data-rights/service.js';
+import { pruneHistory, RETENTION_EVERY_MS } from './modules/data-rights/retention.js';
 import {
   NGINX_CLIENTS_PURGE_EVERY_MS,
   purgeNginxClients,
@@ -198,6 +199,16 @@ const cloudTasks: WorkerTask[] = funnel
           };
           await runDeletions({ ...mail, victoria: victoria ?? undefined }, now);
           await runInactivity({ ...mail, invalidate: (id) => entitlements?.invalidate(id) }, now);
+        },
+      },
+      // What happened, past each plan's days (ADR-346).
+      {
+        name: 'history-retention',
+        everyMs: RETENTION_EVERY_MS,
+        run: async (now) => {
+          if (!entitlements) return;
+          const gone = await pruneHistory({ systemDb, entitlements, log }, now);
+          if (Object.keys(gone).length) log.info({ gone }, 'history past its retention deleted');
         },
       },
       // The funnel's 180 days (ADR-311): older events and onboarding emails are deleted.

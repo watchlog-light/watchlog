@@ -59,6 +59,8 @@ const SYSTEM_DB: Record<string, string> = {
     'invite waves (ADR-173): the signup mode and invites, read by signup before any org exists',
   'modules/signup-invites/admin-routes.ts':
     "the Cloud admin's signup mode and invites (staff, internal API); no org's data",
+  'modules/data-rights/retention.ts':
+    "the worker deletes each org's history past its plan's days, one org at a time",
   'modules/data-rights/service.ts':
     "the worker's deletions and inactive orgs across orgs, and the Owners' notices",
   'modules/lifecycle/job.ts':
