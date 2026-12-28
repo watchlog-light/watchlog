@@ -411,12 +411,12 @@ func limited(ranges []string) bool {
 	return len(ranges) > 0
 }
 
-// fetching are the CronJobs that download something.
+// fetching are the CronJobs that download something, without those that are switched off.
 func (c *Cluster) fetching() []FetchingCronJob {
 	out := []FetchingCronJob{}
 	for _, obj := range c.Store("CronJob").List() {
 		j := obj.(*batchv1.CronJob)
-		if how := j.Annotations[wire.FetchesAnnotation]; how != "" {
+		if how := j.Annotations[wire.FetchesAnnotation]; how != "" && (j.Spec.Suspend == nil || !*j.Spec.Suspend) {
 			out = append(out, FetchingCronJob{Namespace: j.Namespace, Name: j.Name, How: how, CreatedAt: j.CreationTimestamp.UTC(), Generation: j.Generation})
 		}
 	}

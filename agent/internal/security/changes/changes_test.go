@@ -233,6 +233,18 @@ func TestKeyFilesOfSSHDsSettings(t *testing.T) {
 	if s := b.look(); len(s.Keys) != 3 {
 		t.Errorf("%s", text(s.Keys))
 	}
+	// Where a new one is: only a file every sshd reads is told by its name.
+	b.put("etc/ssh/keys/ana", "")
+	b.put("home/ana/more", "")
+	b.put("home/ana/.ssh/authorized_keys", "")
+	b.pass(25 * time.Hour)
+	for file, want := range map[string]string{"home/ana/.ssh/authorized_keys": "authorized_keys", "etc/ssh/keys/ana": "", "home/ana/more": ""} {
+		b.put(file, "\n"+keyTwo+"\n")
+		if s := b.pass(time.Minute); len(s.Keys) != 1 || s.Keys[0].Name != "ana" || s.Keys[0].Line != 2 || s.Keys[0].File != want {
+			t.Errorf("%s: %s", file, text(s.Keys))
+		}
+		b.put(file, "")
+	}
 }
 
 func TestHomesOnAnotherMachinesDiskArentRead(t *testing.T) {

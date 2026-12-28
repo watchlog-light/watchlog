@@ -48,6 +48,9 @@ type AuthorizedKey struct {
 	Type  string `json:"type"`
 	Print string `json:"print"`
 	Line  int    `json:"line"`
+	// File is "authorized_keys" or "authorized_keys2" when the key is in the home's .ssh, and
+	// nothing when sshd's settings have it elsewhere; only told while the key is new.
+	File  string `json:"file,omitempty"`
 	Since int64  `json:"since,omitempty"`
 }
 
@@ -205,9 +208,12 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 	m.remember(all, groups)
 }
 
+// homeKeys are where sshd looks for an account's keys when its settings don't say.
+var homeKeys = []string{".ssh/authorized_keys", ".ssh/authorized_keys2"}
+
 // keys reads the files that say which keys open an account.
 func (m *Machine) keys(s *State, looked map[string]string, now time.Time, all []account) {
-	patterns := []string{".ssh/authorized_keys", ".ssh/authorized_keys2"}
+	patterns := homeKeys
 	if m.KeyFiles != nil {
 		if set := m.KeyFiles(); len(set) > 0 {
 			patterns = set
@@ -253,6 +259,9 @@ func (m *Machine) keys(s *State, looked map[string]string, now time.Time, all []
 				k.ID, k.Line, k.Root = m.memory.hash("key", a.name+"\x00"+k.Print), n+1, a.uid == 0
 				if k.Since, _ = r.see(k.ID, nil); k.Since > 0 {
 					k.Name = a.name
+					if base := path.Base(file); slices.Contains(homeKeys, ".ssh/"+base) && file == strings.TrimPrefix(path.Join(a.home, ".ssh", base), "/") {
+						k.File = base
+					}
 				}
 				s.Keys = append(s.Keys, k)
 			}
