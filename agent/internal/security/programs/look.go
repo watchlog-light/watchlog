@@ -61,8 +61,8 @@ func (w *Watch) Look() ([]Program, map[string]string) {
 	defer w.mu.Unlock()
 	w.begin()
 	w.sweep(all, complete, now)
-	if complete && looked[PartHidden] == ok {
-		w.unlisted(all, seen, now)
+	if complete && looked[PartHidden] == ok && !w.unlisted(all, seen, now) {
+		looked[PartHidden] = whyDenied
 	}
 	w.scans(now)
 	w.lists.states(now, looked)
@@ -226,8 +226,9 @@ func (w *Watch) cpu(p *proc, now time.Time, since time.Duration) {
 }
 
 // unlisted finds what the kernel has and /proc doesn't show. Three looks in a row: a process that
-// starts or ends between the two lists is missing in one of them.
-func (w *Watch) unlisted(all []ebpf.Looked, listed []uint32, now time.Time) {
+// starts or ends between the two lists is missing in one of them. When many are missing it is this
+// agent that isn't shown them (a /proc mounted with hidepid): that is no answer.
+func (w *Watch) unlisted(all []ebpf.Looked, listed []uint32, now time.Time) (answered bool) {
 	shown := make(map[uint32]bool, len(listed))
 	for _, pid := range listed {
 		shown[pid] = true
@@ -236,14 +237,21 @@ func (w *Watch) unlisted(all []ebpf.Looked, listed []uint32, now time.Time) {
 	next := map[uint32]int{}
 	for i := range all {
 		l := &all[i]
-		if shown[l.PID] && !covered[l.PID] {
-			continue
+		if !shown[l.PID] || covered[l.PID] {
+			next[l.PID] = w.missing[l.PID] + 1
 		}
-		if next[l.PID] = w.missing[l.PID] + 1; next[l.PID] >= 3 {
+	}
+	if len(next) > 10 && len(next)*10 > len(all) {
+		w.missing = nil
+		return false
+	}
+	for i := range all {
+		if l := &all[i]; next[l.PID] >= 3 {
 			w.proc(l.Program, now).hidden = true
 		}
 	}
 	w.missing = next
+	return true
 }
 
 // scans adds how many addresses the programs that try many tried.

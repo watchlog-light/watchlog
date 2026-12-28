@@ -474,7 +474,7 @@ func (l *Looker) containers(list []runtime.Facts) []Container {
 		if l.Self != "" && f.ID == l.Self {
 			continue
 		}
-		c := Container{Name: f.Name, Project: f.Project, Image: known.ImageSource(f.Image), Privileged: f.Privileged, HostNetwork: f.HostNetwork,
+		c := Container{Name: f.Name, Project: f.Project, Image: known.ImageSource(f.Image), Privileged: f.Privileged, HostNetwork: f.HostNetwork, Paused: f.Paused,
 			Root: f.PID > 0 && rootProcess(l.Proc, f.PID)}
 		for _, m := range f.Mounts {
 			if s := known.RuntimeSocket(m.Source); s != "" {

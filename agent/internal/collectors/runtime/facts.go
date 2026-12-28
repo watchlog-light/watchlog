@@ -17,9 +17,12 @@ type Facts struct {
 	Mounts      []docker.Mount
 	// Created is when it was made (Unix seconds).
 	Created int64
+	// Paused: it was frozen; its processes are there and do nothing.
+	Paused bool
 }
 
-// Facts are the running containers seen at the last collection; ok is false before the first.
+// Facts are the running containers seen at the last collection, frozen ones too; ok is false
+// before the first.
 func (c *Collector) Facts() (list []Facts, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -29,12 +32,12 @@ func (c *Collector) Facts() (list []Facts, ok bool) {
 // factsOf reads one container's facts from the list and its inspect; ok is false for one that
 // doesn't run.
 func factsOf(s docker.ContainerSummary, st *inspected) (Facts, bool) {
-	if s.State != "running" {
+	if s.State != "running" && s.State != "paused" {
 		return Facts{}, false
 	}
 	f := Facts{ID: s.ID, Name: s.Name(), Image: s.Image, Project: s.Labels["com.docker.compose.project"],
 		Service: s.Labels["com.docker.compose.service"], Ports: s.Ports,
-		HostNetwork: s.HostConfig.NetworkMode == "host", Created: s.Created}
+		HostNetwork: s.HostConfig.NetworkMode == "host", Created: s.Created, Paused: s.State == "paused"}
 	if st != nil {
 		f.PID, f.Privileged, f.Mounts = st.state.State.Pid, st.state.HostConfig.Privileged, st.state.Mounts
 	}

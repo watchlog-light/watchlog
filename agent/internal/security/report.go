@@ -168,6 +168,8 @@ type Container struct {
 	// orders from anyone when the container was made, and Since when that was.
 	From  *who.From `json:"from,omitempty"`
 	Since int64     `json:"since,omitempty"`
+	// Paused says that somebody froze it: what runs in it is there and does nothing.
+	Paused bool `json:"paused,omitempty"`
 }
 
 // PodContainer names a container of a workload.

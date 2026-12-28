@@ -344,6 +344,18 @@ func TestARestartedKubeletIsAskedAtOnce(t *testing.T) {
 	}
 }
 
+// A frozen container is still there: it is told as frozen, so that a page can say what it does now.
+func TestAFrozenContainerIsTold(t *testing.T) {
+	l, _ := machine()
+	l.Containers = func() ([]runtime.Facts, bool) {
+		return []runtime.Facts{{ID: "a", Name: "calm", Image: "alpine:3"}, {ID: "b", Name: "frozen", Image: "alpine:3", Paused: true}}, true
+	}
+	r := l.Look(context.Background())
+	if len(r.Containers) != 2 || r.Containers[0].Paused || !r.Containers[1].Paused {
+		t.Errorf("%+v", r.Containers)
+	}
+}
+
 // A look at a server with 60 ports, 60 containers and SSH's settings; it runs once a minute.
 func BenchmarkLook(b *testing.B) {
 	l, _ := machine()

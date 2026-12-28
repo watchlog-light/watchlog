@@ -50,8 +50,10 @@ func Names() map[string]ebpf.NameKind {
 // runtimes run an application of somebody's: only one that people reach is a server.
 var runtimes = regexp.MustCompile(`^(java|node|nodejs|ruby[0-9.]*|python[0-9.]*|dotnet|bun|deno)$`)
 
-// helpers start a program with a visitor's connection as its input because that is their work.
-var helpers = map[string]bool{"systemd": true, "xinetd": true, "inetd": true, "openbsd-inetd": true, "tcpserver": true}
+// helpers start a program with a visitor's connection as its input because that is their work:
+// inetd and its kind, and small web servers for their scripts.
+var helpers = map[string]bool{"systemd": true, "xinetd": true, "inetd": true, "openbsd-inetd": true, "tcpserver": true,
+	"thttpd": true, "mini_httpd": true, "boa": true, "uhttpd": true}
 
 // folders are the folders in which a file lets somebody stay, by name; the number is only told
 // back.
@@ -115,6 +117,9 @@ var ownMemory = regexp.MustCompile(`^memfd:(runc|crun|youki|lxc|runsc|libcrun|co
 
 var home = regexp.MustCompile(`^((?:/(?:data|export|mnt|nfs|srv|usr|var))?/(?:home|homes|Users)/)[^/]+/`)
 
+// maxPath bounds a path that is told: its end says more than its beginning.
+const maxPath = 500
+
 // tell is a path as it may leave the machine: without a person's name (ADR-345), and nothing a
 // screen or a message would take for more than text.
 func tell(p string) string {
@@ -124,5 +129,9 @@ func tell(p string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(p, "?"))
-	return home.ReplaceAllString(p, "${1}***/")
+	p = home.ReplaceAllString(p, "${1}***/")
+	if r := []rune(p); len(r) > maxPath {
+		p = "/…" + string(r[len(r)-maxPath:])
+	}
+	return p
 }

@@ -315,6 +315,28 @@ func TestFalseNamesAndHiddenOnes(t *testing.T) {
 	}
 }
 
+// A /proc that hides other people's processes from the agent says nothing about hidden ones.
+func TestAProcThatHidesProcesses(t *testing.T) {
+	m := newMachine(t)
+	for pid := uint32(100); pid < 140; pid++ {
+		m.starts(pid, "/usr/bin/hide", 0, webCgroup)
+		if pid < 112 {
+			if err := os.RemoveAll(filepath.Join(m.Proc, fmt.Sprint(pid))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	m.pass(2 * time.Minute)
+	for range 4 {
+		if all := m.told(); len(all) != 0 {
+			t.Fatalf("%+v", all)
+		}
+	}
+	if _, looked := m.Look(); looked[PartHidden] != whyDenied {
+		t.Errorf("looked: %v", looked)
+	}
+}
+
 func TestPoolsTorAndTheCloudsKeys(t *testing.T) {
 	m := newMachine(t)
 	if _, looked := m.Look(); looked[PartPools] != whyList || looked[PartTor] != whyList {
@@ -609,6 +631,7 @@ func TestAPathIsOnlyText(t *testing.T) {
 		"/home/x":                   "/home/x",
 		"/tmp/a\nb\x1b[31m\u202e.x": "/tmp/a?b?[31m?.x",
 		"/tmp/\xff":                 "/tmp/?",
+		"/tmp/" + strings.Repeat("é", 600) + "/end": "/…" + strings.Repeat("é", maxPath-4) + "/end",
 	} {
 		if got := tell(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
