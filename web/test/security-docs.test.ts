@@ -21,8 +21,11 @@ describe('the docs page of the Security checks', () => {
     const headings = [...doc.matchAll(/^### (.+)$/gm)].map((m) => m[1]!);
     const names = (['servers', 'kubernetes'] as const).flatMap((side) =>
       checksOf(side).map((code) =>
-        // One heading for both sides: a server's and a node's is "their machine's".
-        sayPhrase(checkName(code, side), render, dates).replace(/\b(?:server|node)'s/, "machine's"),
+        // One heading for both sides: a server and a node are both a machine.
+        sayPhrase(checkName(code, side), render, dates).replace(
+          /(\btheir|\bwith the) (?:server|node)/,
+          '$1 machine',
+        ),
       ),
     );
     expect([...headings].sort()).toEqual([...new Set(names)].sort());

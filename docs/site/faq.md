@@ -79,7 +79,7 @@ If you need tracing, profiling or per-second metrics, Coroot and Netdata are the
 
 ## Which alert channels are supported?
 
-Slack, Telegram, email and webhooks (signed with HMAC-SHA256). Default rules cover crash loops, OOM kills, pods stuck pending, image pull errors, unavailable deployments, node pressure and NotReady nodes, containers throttled at their CPU limit, unhealthy Docker containers, failing connections between services, and agents that stop reporting. You can change their thresholds or add your own. When an alert's cause is likely, its message says so in one line ("Likely cause: …"); see [Alerts and notifications](alerts.md), which also documents the webhook's payload.
+Slack, Telegram, email and webhooks (signed with HMAC-SHA256). Default rules cover crash loops, OOM kills, pods stuck pending, image pull errors, unavailable deployments, node pressure and NotReady nodes, containers throttled at their CPU limit, unhealthy Docker containers, failing connections between services, signs of a break-in, and agents that stop reporting. You can change their thresholds or add your own. When an alert's cause is likely, its message says so in one line ("Likely cause: …"); see [Alerts and notifications](alerts.md), which also documents the webhook's payload.
 
 ## Can WatchLog check that my website is up?
 

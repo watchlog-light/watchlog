@@ -81,8 +81,11 @@ everything is current: running it again repairs an install.
   ([Certificates and scheduled jobs](certificates-and-jobs.md)). Since 1.32, for the
   [Security page](security-checks.md), also the settings of SSH, `ufw` and `firewalld` and the
   database of installed packages; and it asks Redis, PostgreSQL, MongoDB, Elasticsearch, Kafka
-  and Docker on this server whether they want a login, never with a password.
-- **What never leaves the server:** command lines, arguments, environment values, user names
+  and Docker on this server whether they want a login, never with a password. Since 1.33 also
+  SSH's lines in the system's log, the accounts, their groups and `authorized_keys`, sudo's rules,
+  what starts with the server, its kernel modules and DNS servers, and the checksums of the
+  system's core programs.
+- **What never leaves the server:** command lines, arguments, environment values, passwords, keys
   and process ids. A process group is sent as its derived name only, with secrets redacted,
   and the base name of the executable it runs (`node`, never a path); a cron job the same way
   (`pg_dump`, `artisan schedule:run`), never its crontab line. Of a service that can't start, the
@@ -90,6 +93,10 @@ everything is current: running it again repairs an install.
   or mount), never what is in it. Of the installed packages only those with a hole that is
   used in attacks are sent, and of a connection to a port only that there was one, never from
   whom.
+- **What Security sends about people,** since 1.33: the name of an account and the address it came
+  from when somebody logs in over SSH, the name of an account that is new or has a new key or new
+  admin rights, and the addresses of those who were turned away.
+  [The whole list, and how long it is kept](security.md#what-security-sends-about-people).
 - The token is kept in `/etc/watchlog/agent.env`, mode 0640, owned by root and the `watchlog`
   group.
 
@@ -217,6 +224,7 @@ Every Server fleet has these default rules, which you can tune or turn off in **
 | Scheduled job failed            | its last run failed (a warning however many fail); a job every 5 minutes or more only at 3 |
 | Scheduled job missed            | a run was due and none started, with the server and the agent up                           |
 | Scheduled job slow              | running, or ran, 3 times its usual duration and 5 minutes more                             |
+| Sign of a break-in              | [Security](alerts.md#a-sign-of-a-break-in) found one; one alert for the whole fleet        |
 
 **Process group gone** stays open while the group has no process, however long that is: also
 after the agent stops listing the group (an hour after it died, or when the agent restarts). It

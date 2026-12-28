@@ -12,8 +12,9 @@ node pressure and NotReady nodes, unhealthy or restarting Docker containers, con
 throttled at their CPU limit more than 25% of the time for 15 minutes, until it falls below
 12% (pods, Docker containers and services), failing connections between services, agents that stop reporting, new or unusual
 external destinations ([Egress watch](egress.md)), and, on Kubernetes and Server fleets alike,
-certificates that expire within 14 days or are served wrong and scheduled jobs that fail, miss
-a run or run far longer than usual ([Certificates and scheduled jobs](certificates-and-jobs.md)). In WatchLog Cloud Pro, one more rule, "Unusual for
+certificates that expire within 14 days or are served wrong, scheduled jobs that fail, miss
+a run or run far longer than usual ([Certificates and scheduled jobs](certificates-and-jobs.md)), and
+[a sign of a break-in](#a-sign-of-a-break-in). In WatchLog Cloud Pro, one more rule, "Unusual for
 this hour", fires when a metric stays far outside its usual range for that hour of the week
 ([What changed](what-changed.md#anomaly-alerts)). In WatchLog Cloud, three more watch your
 [Uptime](uptime.md#alerts) monitors: an address that is down, one slower than usual, and its
@@ -50,6 +51,29 @@ it. Nothing is sent at the upgrade: a warning already firing for more than 24 ho
 reminded and is quiet at once. To keep reminders every 4 hours for a warning rule, open it
 under Alerts › Rules and set **Reminders** to _Every 4 hours_ (or `PATCH
 /api/v1/alert-rules/:id` with `{"reminder": "repeat", "renotifySeconds": 14400}`).
+
+### A sign of a break-in
+
+Since 1.33, one default rule speaks for the [Security page](security-checks.md): **Sign of a break-in**,
+on Kubernetes and on Server fleets, critical. It fires for five things only:
+
+- a login that worked after 10 or more wrong passwords, from a network that account never used;
+- a second account with root's number;
+- a job that runs what it downloads, or runs a program from a temporary folder;
+- a library that loads itself into every program;
+- a system program that was replaced.
+
+There is **one alert for the whole cluster or fleet**, whatever is found. You get a message for the
+first sign, one more when something new is found (at the earliest 15 minutes after the last message),
+and one when no sign is left. It has no reminders: the same thing is never told twice. The message says
+what was found, where and when, and leads to the Security page, where the steps are. No cause is guessed
+beside it, and **Yes, it's ours** on the page ends it.
+
+Password guessing, open ports and everything else on the Security page never send a message.
+
+**At the upgrade to 1.33** every organisation gets this rule, and it sends to the channels of your
+other critical default rules that are on, because an alert about a break-in that nobody receives helps
+nobody. Pick other channels, or turn it off, under Alerts › Rules.
 
 ### Defaults changed in 1.11.2
 

@@ -9124,10 +9124,14 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     SHA-256 fingerprint, the file and the line's number are sent, never the key or its comment; crontabs and timers, whose command becomes one
     word (it runs what it downloads, runs something from a temporary folder, or saves a download); units that start with the machine and belong to
     no package; `/etc/ld.so.preload`; `/proc/modules`; the checksums of the programs of about 55 core packages (login, ls, ps, sshd, PAM, libc …);
-    sshd's settings, of which only the names of those that changed are sent; how many rules sudo has and how many ask no password; whether the
+    sshd's settings, compared by what they mean (a default that is written down changes nothing), of which only the names of those that changed
+    are sent; how many rules sudo has and how many ask no password; whether the
     login log lost lines; whether fail2ban, auditd, the firewall, AppArmor or SELinux stopped; the DNS servers.
-  - **What a package brought explains itself.** A file, account, unit or module that belongs to a package, or came within ten minutes of an
-    installation, isn't new. WatchLog's own files and units never count. DHCP's DNS servers aren't a change.
+  - **What a package brought explains itself.** A file, unit or module that belongs to a package isn't new, and neither is an account for a
+    program that came within ten minutes of an installation. sudo's rules and sshd's settings are a package's only when each file that changed
+    holds what the package database says it was brought with (Debian's `sshd_config` has no such checksum; there, another version of OpenSSH
+    within ten minutes explains it). Who installs something first and changes the rules by hand after it is told. WatchLog's own files and units
+    never count. DHCP's DNS servers aren't a change.
   - **Only core programs are compared.** Everything else a package owns may be changed by its owner. The reading is spread out (24 MB at a time),
     and a file has to differ twice, two minutes apart, so that an upgrade in progress is not a finding.
   - **A module from outside the kernel is `odd`** (ADR-348): every NVIDIA, ZFS and DKMS driver is one.

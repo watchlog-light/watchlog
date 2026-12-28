@@ -69,10 +69,13 @@ The unit adds `NoNewPrivileges`, a read-only system (`ProtectSystem=strict`), pr
 `MemoryMax=256M` and the address families it needs. It reads `/proc` (never a process's
 `environ`), the cgroups, systemd's unit states over D-Bus, which any user may read, and pm2's
 pid and log files in each account's home (only the home field of `/etc/passwd`).
-For [Security](#security-checks) it also reads the settings of SSH, `ufw` and `firewalld`, and the
-database of installed packages.
-Command lines, arguments, process ids and user names never leave the server; a process group
-is sent as its derived name, redacted. Of a service that can't start, the one path in its unit
+For [Security](#security-checks) it also reads the settings of SSH, `ufw`, `firewalld` and sudo, the
+database of installed packages, SSH's lines in the system's log, and which accounts and SSH keys
+there are.
+Command lines, arguments and process ids never leave the server; a process group
+is sent as its derived name, redacted. The name of an account leaves it only for
+[Security](#what-security-sends-about-people): when somebody logged in, or when an account, its key or
+its rights are new. Of a service that can't start, the one path in its unit
 file that is missing on the server is sent (its command, folder or mount), so
 the cause can name it; the file is looked for, never opened. The token is in `/etc/watchlog/agent.env`, mode 0640,
 root and the `watchlog` group. The integrations collector runs with no capability.
@@ -102,22 +105,41 @@ Health-check commands and probe output can contain credentials. The agent redact
 
 ## Security checks
 
-Since 1.32, the [Security page](security-checks.md) says what an attacker would use. The agent
-needs no new capability or mount for it, and only reads:
+Since 1.32, the [Security page](security-checks.md) says what an attacker would use, and since 1.33
+who logged in and what changed. The agent needs no new capability or mount for it, and only reads:
 
-- **Read on your server or node:** which TCP ports listen; the settings of SSH, `ufw` and
-  `firewalld`; how containers are set up; the system's version and its installed packages.
+- **Read on your server or node:** which TCP ports listen; the settings of SSH, `ufw`, `firewalld`
+  and sudo; how containers are set up; the system's version and its installed packages; SSH's lines
+  in the system's log; accounts, groups and `authorized_keys`; cron jobs, what starts with the
+  machine, kernel modules, DNS servers, and the checksums of the system's core programs.
 - **Asked, on the machine itself only:** Redis, PostgreSQL, MongoDB, Elasticsearch, Kafka, Docker
   and the kubelet, whether they want a login. The agent never tries a password and never asks
   another machine.
 - **Sent:** the ports and what stands behind them, how many connections came from outside, whether
-  SSH takes passwords, what a container may do, the packages that have a hole attackers use, and
-  from a cluster the names of its cluster admins.
-- **Never sent:** who connected, passwords, keys, files, user names of a server, or the list of
-  your packages.
+  SSH takes passwords, what a container may do, the packages that have a hole attackers use, what is
+  new on the machine, and from a cluster the names of its cluster admins.
+- **Never sent:** passwords, keys, tokens, the contents of files, who connected to your ports, or the
+  list of your packages.
+
+### What Security sends about people
+
+Until 1.32 no name of an account and no full address of a visitor ever left a server. Since 1.33
+these do, because "who got in?" has no other answer:
+
+| What                                                                                    | When                                                       | Kept for                                        |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
+| An account's name, the address it logged in from, the time, and the way (key, password) | somebody logged in over SSH                                | 30 days after the account's last login          |
+| An account's name                                                                       | the account, one of its SSH keys or its admin right is new | as long as the finding                          |
+| The address of somebody who was turned away, and how often                              | wrong passwords; the 20 busiest addresses of an hour       | 1 day                                           |
+| The name they tried                                                                     | only if it is one of 64 that everybody tries, like `root`  | 1 day; any other is only "another name"         |
+| The words of a message: the account and the address                                     | a sign of a break-in was found                             | with its alert, 90 days after the alert is over |
+
+A finding is kept as long as your plan keeps history, counted from its end. Everything goes with the
+cluster or the organisation when you delete it. In a public demo the last part of every address is left
+out.
 
 `WATCHLOG_SECURITY=false` turns it off on a server, `security.enabled: false` in a cluster.
-[docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md#security-checks--1320-adr-348-to-adr-351)
+[docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md#security-checks--1320-and-1330-adr-348-to-adr-354)
 lists every file and every question.
 
 ## Container logs on demand

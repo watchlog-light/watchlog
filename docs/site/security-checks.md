@@ -1,40 +1,74 @@
 ---
 title: Security checks
-description: What WatchLog's Security page checks on Linux servers and Kubernetes (open ports, containers, updates), what each check means, how sure it is, what it can't see and what it sends.
+description: What WatchLog's Security page checks on Linux servers and Kubernetes (open ports, logins, system changes, containers, updates), what each check means, how sure it is, what it can't see and what it sends.
 ---
 
 # Security checks
 
-The **Security** page (since 1.32) answers one question for each cluster and each server fleet:
-what would an attacker use here? It looks at **open ports**, **containers** and **updates**,
-says what it found in plain words, and shows how to fix it. Nothing to configure, in every
-edition, on [Linux servers](servers.md) and on Kubernetes.
+The **Security** page (since 1.32) answers two questions for each cluster and each server fleet:
+what would an attacker use here, and did somebody get in? It looks at **open ports**, **logins**,
+**system changes**, **containers** and **updates**, says what it found in plain words, and shows
+what to do. Nothing to configure, in every edition, on [Linux servers](servers.md) and on
+Kubernetes. Logins and system changes came with 1.33 and need its agents.
 
-WatchLog only reads. It never closes a port, stops a container or installs an update. The
-commands under **How to fix it** are for you to read, and to run if you agree.
+WatchLog only reads. It never closes a port, locks an account, stops a container or installs an
+update. The commands under **How to fix it** are for you to read, and to run if you agree.
 
-**This doesn't replace** a firewall, updates, backups or a security team. A page with nothing to
-fix means that these checks found nothing. It doesn't mean that a server is safe. And the page
-doesn't look for break-ins yet: it says what is open, not who came in.
+**This doesn't replace** a firewall, updates, backups or a security team. A page with nothing on
+it means that these checks found nothing. It doesn't mean that a server is safe. Running programs
+and their connections aren't looked at yet, so the page says **No sign of a break-in**, and beside
+it what it doesn't look at. It never says that nobody got in.
 
 ## What the page says
 
+- **A sign of a break-in:** something that hardly ever happens on its own, such as a login after
+  many wrong passwords. It is red, and it is the only thing here that [sends a message](#messages).
 - **To fix:** an open door. The finding stays until the door is closed.
-- **To check:** something that wasn't here before, such as a new port. It may well be yours.
+- **To check:** something that wasn't here before, such as a new port or a new SSH key. It may
+  well be yours. Until somebody says so, the page doesn't claim that there is no sign of a
+  break-in.
 - **Fine:** we looked, and found nothing.
-- **Learning:** for its first 7 days, WatchLog learns which ports, images and admins are normal
-  in a cluster or on a server. After that it says when one is new. A new one that stays for 7
-  days counts as normal. What is normal is remembered for 90 days after it was last seen, an
-  admin's name for 30. ([How to change the 7 days](configuration.md): `alerting.securityLearningDays`
-  or `WATCHLOG_SECURITY_LEARNING_DAYS`.)
+- **Nothing here to check:** there is no SSH or no container on it.
+- **Learning:** for its first 7 days, WatchLog learns what is normal in a cluster or on a server:
+  its ports, images and admins, where each account logs in from, its keys, users and services.
+  After that it says when one is new. A new one that stays for 7 days counts as normal. A
+  Kubernetes node learns for its first hour, because nodes come and go. What is normal is
+  remembered for 90 days after it was last seen, an account's name for 30.
+  ([How to change the 7 days](configuration.md): `alerting.securityLearningDays` or
+  `WATCHLOG_SECURITY_LEARNING_DAYS`.) Signs of a break-in don't wait for the learning.
 - **Couldn't look:** the check has no answer, with the reason and what helps. It is never shown
   as fine.
 
 Agents look once a minute, and the page follows within another minute. A finding ends when a
-look doesn't find it any more. While its server can't be looked at, it stays.
+look doesn't find it any more. While its server can't be looked at, it stays. A login can't be
+undone, so its finding stays for 7 days, or until somebody answers it.
 
-Security's findings aren't [problems](alerts.md) and send no messages: a port that has been open
-for a year isn't an outage.
+What was already there when we first looked is only ever something to check, even if it looks bad:
+nobody knows how long it had been there, or who put it there. The page says so.
+
+## Yes, it's ours
+
+Most new things are yours: a colleague on a train, a key for a new laptop. An Owner or an Admin
+can say so with **Yes, it's ours**. The finding goes, and WatchLog remembers the answer: this
+account from this network, this key, this service. The same thing doesn't come back.
+
+- **It's on purpose** is the same answer for a door you leave open. It covers that door in the
+  state it is in now. Missing updates have no such answer: only installing them ends the finding.
+- **It wasn't us, and it's dealt with** is for a login after many wrong passwords that you have
+  taken care of. The network it came from stays a stranger's.
+- Every answer is listed at the end of the page with who gave it, and can be taken back. Then the
+  finding is there again, with its first date.
+- The audit log keeps which check it was, how many findings and which answer. It keeps no names.
+
+## Messages
+
+Security sends one kind of message: **Sign of a break-in**. There is one [alert](alerts.md) for a
+whole cluster or fleet. You get a message when the first sign is found, one more when something new
+is found, and one when no sign is left. It never reminds you of the same thing. It goes where the
+other critical alerts go, and you can change or turn it off on the **Alerts** page.
+
+Things to fix or to check never send a message, and neither does password guessing: a port that has
+been open for a year isn't an outage, and strangers try passwords on every server all day.
 
 ## How far a port reaches
 
@@ -181,6 +215,173 @@ FERM or awall.
   here, and the page says so.
 - On Kubernetes this isn't checked: there the cluster's network plugin filters.
 
+## Logins
+
+Who logged in over SSH, and who was turned away. The agent reads the lines that SSH itself writes
+to the system's log: systemd's journal, or `/var/log/auth.log` or `/var/log/secure`. The lines stay
+on the server.
+
+What it can't see, for every check here:
+
+- **Only OpenSSH is looked at.** A login at the console, in your hosting company's panel, in Cockpit,
+  or over Tailscale SSH or Dropbear leaves no such line.
+- **Logins that give no shell aren't shown:** `git`, SFTP only, or a key that may only copy files.
+- **A server without systemd's journal** has only the text file. Nobody can check who wrote a line
+  there: root can add one, or take one out.
+- **A Kubernetes node's** `auth.log` belongs to another user on Ubuntu and Debian, so the agent
+  reads the journal there. Without one, the page says that it couldn't look.
+
+**A network** means the first half of an IPv4 address (a /16), or the first 32 bits of an IPv6 one:
+usually one provider in one region. It is learned for each account, in the whole cluster or fleet, so
+a colleague who logs in to a second server isn't news.
+
+### Password guessing
+
+Strangers try passwords, and SSH takes passwords. This happens to every server on the internet. The
+page shows it from 20 tries a day on, and only where a password could work. With keys only, all of
+them are turned away and there is nothing to fix.
+
+- **How sure:** very. It counts what SSH wrote. "None worked" is only said when every login with a
+  password came from an account and a network that we know.
+- **What you see of them:** the address, how often, and the name they tried if it is one that
+  everybody tries (`root`, `admin`, `postgres` and 61 more). Any other is "another name": people
+  sometimes type their password there.
+
+### Logins after many wrong passwords
+
+**A sign of a break-in.** After 10 or more wrong passwords from the same address, the right one
+worked, and this account never logged in from that network before.
+
+- **How sure:** that it happened, very. A colleague who forgot the password in a new place looks
+  the same: then say that it's yours. From a network we know it is only something to check.
+- **Can't see:** a guesser who comes from a new address each time, and one who had the password
+  already.
+
+### Logins from new networks
+
+An account logged in from a network where it never logged in before. Often it is you, travelling or
+with a new provider.
+
+- **Can't see:** somebody who comes from your own network, or through a machine of yours.
+
+### Logins as root
+
+Somebody logged in as root. With a key this can be normal, but the log can't say which person it
+was. Shown once for each network and server.
+
+### Passwords where a key is usual
+
+An account that always used a key logged in with a password this time.
+
+### New SSH keys
+
+An account has one more key in its `authorized_keys`. Whoever holds the other half can log in as that
+account until the line is taken out. The page shows the key's type, its SHA-256 fingerprint and the
+line's number, never the key or its comment.
+
+- **How sure:** that it is new, very. A file written again with the same keys isn't news.
+- **Can't see:** keys that come from a command (`AuthorizedKeysCommand`, as some clouds use it), and
+  homes on a network disk. On a Kubernetes node only root's keys can be read, and the page says so.
+
+### New users
+
+An account that can get a shell was made. Accounts that programs make for themselves can't log in and
+aren't shown, and neither are those that came with a package.
+
+### New admin rights
+
+An account got into a group that can do everything: `sudo`, `wheel`, `admin`, `docker` or `lxd`.
+
+**A sign of a break-in** when it is a second account with root's number, 0. It can do everything root
+can, under another name, and there is hardly ever a good reason for one.
+
+- **Can't see:** groups of your own with rights in sudo's rules. A change of those rules
+  [is shown](#changes-of-the-admin-rules).
+
+## System changes
+
+What somebody who got in would change to come back. The agent remembers its own machine in a small
+file on that machine, and says only what is new. An agent on a Kubernetes node loses this memory when
+its pod is replaced, and starts again from what is there.
+
+**A package explains itself:** what belongs to an installed package isn't news, and neither is the
+account a package makes for its program. A change of sudo's rules or of SSH's settings counts as a
+package's only when the file is as the package brought it, or when OpenSSH itself was just updated.
+WatchLog's own files never count.
+
+### New jobs that download something
+
+A cron job downloads something. **A sign of a break-in** when it runs what it downloads
+(`curl … | sh`), or runs a program from a temporary folder such as `/tmp`. When it only saves a file it
+is something to check. In a cluster, CronJobs are looked at too, and are always something to check:
+charts bring such jobs.
+
+- **How sure:** very about the line. What it downloads isn't looked at.
+- **Can't see:** a job that calls a script which downloads. On a Kubernetes node, other users' own
+  crontabs can't be read.
+- The page shows the job's [derived name](certificates-and-jobs.md) and where it stands, never its
+  command.
+
+### New services that start with the machine
+
+A service, timer or socket that belongs to no package starts with the server. It stays after a
+restart, which is why intruders like it, and why your own programs do it too.
+
+- **Can't see:** the services of a single user (`systemctl --user`).
+
+### Files that load themselves into every program
+
+**A sign of a break-in.** `/etc/ld.so.preload` names a library that every program loads when it starts.
+Intruders use it to hide their files and programs from `ls` and `ps`. If the library belongs to a
+package or to a known monitoring agent, it is only something to check.
+
+### New kernel modules
+
+The kernel loaded a module that isn't its own: built outside its tree, or not signed. Drivers of
+graphics cards, ZFS and VirtualBox are like that, so this is always something to check.
+
+### Replaced system programs
+
+**A sign of a break-in.** A program of the system isn't the one its package brought: it holds something
+else, and no update did that. About 55 packages are compared, the ones an intruder would change to stay
+unseen: `ls`, `ps`, `login`, `sshd`, PAM, the C library and the like.
+
+- **How sure:** very that the file differs. It has to differ in two looks, two minutes apart, so an
+  update that is being installed isn't a finding. Programs put aside with `dpkg-divert` aren't either.
+- **Can't see:** programs outside those packages, and an intruder who also changes the package
+  database. On systems with neither `dpkg` nor `rpm`, the page says that it couldn't look.
+
+### Changes of SSH's settings
+
+Something in `sshd_config`, or in a file it includes, says something else now. The page names the
+settings that decide who gets in, such as `PasswordAuthentication`. Comments, spaces and a default
+that is only written down don't count. The settings themselves stay on the server.
+
+### Changes of the admin rules
+
+sudo's rules changed, in `/etc/sudoers` or `/etc/sudoers.d`. The page says whether one more rule asks
+for no password. The rules stay on the server.
+
+### Lines gone from the login log
+
+The log of logins got shorter, or was emptied. The daily cleanup of logs moves the old file away and is
+recognised. Looked at are `wtmp`, `auth.log` or `secure`, and the journal.
+
+- **Can't see:** a line that was changed, or taken out while new ones came in: only that the file got
+  shorter.
+
+### Stopped security services
+
+A service that watches over the server ran here, and has been off for 5 minutes: fail2ban, CrowdSec,
+SSHGuard, auditd, `ufw`, `firewalld`, `nftables`, AppArmor, SELinux, CSF, Falco, Wazuh, osquery, ClamAV,
+Suricata, CrowdStrike or Microsoft Defender. A restart isn't a finding.
+
+### Changes of the DNS servers
+
+The machine asks somebody else for names now. Whoever answers can send your programs to other
+addresses. Servers that your network hands out by itself (DHCP) don't count. The page names the
+well-known ones, such as Cloudflare or Google, and else the network, not the address.
+
 ## Containers
 
 What a container may do to its machine. The cluster's own parts are left out, because it is
@@ -272,7 +473,11 @@ On its own machine, an agent reads:
 - which TCP ports listen, and on a server which program, service or container is behind each;
 - the settings of SSH, `ufw` and `firewalld`, and which firewall services run;
 - how containers are set up, from Docker or the Kubernetes API;
-- the system's name, its kernel, and its database of installed packages.
+- the system's name, its kernel, and its database of installed packages;
+- SSH's lines in the system's log, and whether the logs of logins got shorter;
+- `/etc/passwd`, `/etc/group`, sudo's rules and each account's `authorized_keys`;
+- crontabs, what starts with the machine, `/etc/ld.so.preload`, the kernel's modules, the DNS
+  servers, and the programs of about 55 system packages, to compare them with their checksums.
 
 It asks the programs named above, **only on its own machine**, whether they want a login. It
 never sends a password and never asks another machine.
@@ -281,9 +486,24 @@ It sends the answers: the ports, "wants a login: yes or no", the settings that m
 container may do, and the packages **that have a hole**, never the list of all packages. From a
 cluster it also sends the names of the accounts that are cluster admins.
 
+**Of logins** it sends:
+
+- for each login that worked in the last 24 hours: the account's name, the address it came from, the
+  time, whether it was a password, a key or a certificate, and the key's fingerprint;
+- for those that were turned away: how many in each hour, and the 20 busiest addresses of an hour with
+  how often they tried, and the names they tried if everybody tries them.
+
+**Of system changes** it sends what is new: an account's name with a new key, a new user or new admin
+rights; the name of a job, a service, a module or a file. Of everything that isn't new it sends no
+names, only codes that mean nothing elsewhere.
+
+**How long it is kept:** the addresses of guessers for one day. An account and the networks it uses
+for 30 days after it was last seen. A finding as long as your plan keeps history, counted from its end.
+The words of a message stay with its alert, for 90 days after the alert is over.
+
 **Never read:** `/etc/shadow` and private keys. **Never stored or sent:** passwords, keys, tokens,
-environment values, command lines and the contents of files. The address of a visitor never leaves
-the machine.
+environment values, command lines, what a stranger typed as a user name, and the contents of files.
+The address of a visitor of your ports never leaves the machine.
 [What the agent can and cannot access](security.md) has the whole list.
 
 ## Turn it off
