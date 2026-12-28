@@ -180,6 +180,8 @@ export const DEMO_QUERY_ROUTES: readonly string[] = [
   'GET /api/v1/what-changed',
   // All clusters and fleets (ADR-226): metrics of every cluster, and causes.
   'GET /api/v1/overview/all',
+  // Connections by port, on the Security page (ADR-348).
+  'GET /api/v1/security/visits',
 ];
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
