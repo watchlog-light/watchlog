@@ -47,6 +47,19 @@
   ],
   "releases": [
     {
+      "version": "1.32.0",
+      "date": "2026-12-28",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "Security: what is open, and how to close it",
+      "summary": "The new Security page says what an attacker would use on your servers and in your clusters: open ports, containers with too much power and holes that are used in attacks. Each comes with the steps that fix it.",
+      "highlights": [
+        "**Open ports,** and whether the internet does reach them",
+        "**Containers and updates:** too much power, and only holes attackers use",
+        "**How to fix it,** with commands you run; WatchLog only reads"
+      ]
+    },
+    {
       "version": "1.31.0",
       "date": "2026-12-28",
       "kind": "feature",
