@@ -153,9 +153,15 @@ export function gradeOf(m: Machine, p: ReportedPort): Grade {
   return 'private';
 }
 
+/**
+ * What is there in the first minutes is where we start from, also with a learning time of 0:
+ * nobody knows how long it had been there. Long enough for every node and the cluster agent.
+ */
+const FIRST_LOOK_MS = 10 * 60_000;
+
 /** When something that was first looked at then has been learned. */
 const learnsUntil = (look: Look, start: Date | null) =>
-  new Date((start ?? look.now).getTime() + look.learningDays * DAY_MS);
+  new Date((start ?? look.now).getTime() + Math.max(look.learningDays * DAY_MS, FIRST_LOOK_MS));
 
 /** The checks' states and findings, collected machine by machine. */
 class Judge {
@@ -344,7 +350,8 @@ const portFacts = (m: Machine, p: ReportedPort, grade: Grade): SecurityFacts => 
 });
 
 function openPort(j: Judge, m: Machine, p: ReportedPort, grade: Grade) {
-  const facts = portFacts(m, p, grade);
+  // `usual`: what it is was told by the port's number alone, and the page says so.
+  const facts = { ...portFacts(m, p, grade), ...(p.usual ? { usual: true } : {}) };
   const key = `${m.node}:${p.port}`;
   const noLogin = p.login === 'none';
   switch (p.kind) {
@@ -547,17 +554,17 @@ function updates(j: Judge, m: Machine, r: StoredReport) {
   }
   j.looked('os_end_of_life');
   const today = j.look.now.toISOString().slice(0, 10);
-  // Debian's longer updates are free and on by themselves; Ubuntu's are on or off, and the agent
-  // sees which; others are paid for and can't be seen.
-  const free = os.id === 'debian' || os.extended === true;
-  const ended = free ? (life.extended ?? life.eol) : life.eol;
+  // Longer updates than everybody's are paid for: Ubuntu's are on or off, and the agent sees
+  // which; whether somebody pays for others can't be seen. (Debian's `eol` holds its free LTS.)
+  const longer = os.extended === true;
+  const ended = longer ? (life.extended ?? life.eol) : life.eol;
   if (today <= ended) return;
   j.found('os_end_of_life', m.node, {
     node: m.node,
     id: os.id,
     name: os.name || `${os.id} ${os.version}`,
     ended,
-    ...(!free && os.id !== 'ubuntu' && life.extended && today <= life.extended
+    ...(!longer && os.id !== 'ubuntu' && life.extended && today <= life.extended
       ? { paid: true }
       : {}),
   });
@@ -714,11 +721,12 @@ function doors(j: Judge, r: StoredClusterReport, learning: boolean) {
       ...(d.nodePort ? { nodePort: d.nodePort } : {}),
       public: way === 'yes' ? 'yes' : '',
     };
+    const usual = d.usual ? { usual: true } : {};
     if (d.kind && DATABASES.has(d.kind)) {
-      j.found('service_db_public', id, { ...facts, db: d.kind });
+      j.found('service_db_public', id, { ...facts, db: d.kind, ...usual });
       noLogin(j, d);
     } else if (d.kind?.startsWith('admin:')) {
-      j.found('admin_page_open', id, { ...facts, app: d.kind, grade: 'open' });
+      j.found('admin_page_open', id, { ...facts, app: d.kind, grade: 'open', ...usual });
     }
     if (systemic(look, d.namespace)) continue;
     const deployed = (d.to ?? []).some((w) =>

@@ -3,7 +3,15 @@
 // and an ordinary one that must stay quiet; what couldn't be looked at is never fine; what is
 // new is learned first.
 import { describe, expect, it } from 'vitest';
-import { checksOf, type SecurityCode } from '@watchlog/security-words';
+import { renderTemplate } from '@watchlog/cause-words';
+import {
+  checksOf,
+  rowsOf,
+  sayLine,
+  sayPhrase,
+  templateOf,
+  type SecurityCode,
+} from '@watchlog/security-words';
 import {
   judge,
   type Look,
@@ -12,22 +20,29 @@ import {
   type StoredReport,
 } from '../src/modules/security/evaluate.js';
 import { lanesOf } from '../src/modules/security/lanes.js';
+import { readLists } from '../src/modules/security/lists/files.js';
 import type { Lists } from '../src/modules/security/lists/types.js';
 
 const NOW = new Date('2026-12-28T12:00:00Z');
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY);
 
+/** A row's sentence, as the page says it. */
+const dates = { at: (iso: string) => iso, date: (iso: string) => iso };
+const render = (key: string, values: Record<string, unknown>) =>
+  renderTemplate(templateOf(key)!, values as Record<string, string | number>);
+
 const lists = {
   date: '2026-12-23',
   lifetimes: {
+    // As the real list has them (backend/assets/security/lifetimes.json).
     ubuntu: {
-      '24.04': { eol: '2029-05-31' },
-      '20.04': { eol: '2025-05-31', extended: '2030-04-30' },
+      '24.04': { eol: '2029-05-31', extended: '2034-04-25' },
+      '20.04': { eol: '2025-05-31', extended: '2030-04-23' },
     },
     debian: {
-      '12': { eol: '2026-06-10', extended: '2028-06-30' },
-      '10': { eol: '2022-09-10', extended: '2024-06-30' },
+      '12': { eol: '2028-06-30', extended: '2033-06-30' },
+      '10': { eol: '2024-06-30', extended: '2029-06-30' },
     },
     rhel: { '7': { eol: '2024-06-30', extended: '2028-06-30' } },
   },
@@ -278,6 +293,25 @@ describe('open ports, on servers', () => {
 });
 
 describe('open ports, on Kubernetes', () => {
+  it('what only its usual port tells is said as a guess, until the program answers', () => {
+    const says = (look: Look) => {
+      const [row] = rowsOf(judge(look).findings, { side: 'kubernetes', machines: 1 });
+      return `${sayPhrase(row!.title, render, dates)}: ${sayLine(row!.line, render, dates)}`;
+    };
+    const mysql = { port: 3306, bound: 'all', kind: 'mysql', usual: true };
+    expect(says(kube({}, {}, { ports: [mysql] }))).toBe(
+      'MySQL faces the internet: On node-1. It is open to every network the firewall lets in. We know it only by its usual port.',
+    );
+    expect(facts(kube({}, {}, { ports: [mysql] }), 'mysql_open')).toMatchObject({ usual: true });
+    const postgres = { port: 5432, bound: 'all', kind: 'postgres', login: 'other' };
+    expect(says(kube({}, {}, { ports: [postgres] }))).toBe(
+      'PostgreSQL faces the internet: On node-1. It is open to every network the firewall lets in.',
+    );
+    const own = door({ name: 'ledger', port: 3306, kind: 'mysql', type: 'NodePort', public: '' });
+    expect(says(kube({ doors: [{ ...own, nodePort: 30306, usual: true }] }))).toBe(
+      'A Kubernetes service puts a database online: ledger in the namespace shop. Port 30306 is open on every node. We know it only by its usual port.',
+    );
+  });
   const door = (over: object) => ({
     namespace: 'shop',
     name: 'redis',
@@ -370,6 +404,19 @@ describe('new ports, images and admins', () => {
     expect(
       news(look({ seen: new Map([ssh]), deployed: new Set(['Container/web-1/shop']) })),
     ).toEqual([]);
+  });
+  it('with a learning time of 0, what the first minutes show is still where it starts', () => {
+    const at = (minutes: number, seenBefore = new Map([ssh])) =>
+      servers(withPort(app), {
+        learningDays: 0,
+        startedAt: new Date(NOW.getTime() - minutes * 60_000),
+        seen: seenBefore,
+      });
+    expect(news(at(0))).toEqual([]);
+    expect(news(at(9))).toEqual([]);
+    expect(news(at(11))).toEqual(['port_new web-1 shop:8080']);
+    // Seen in those minutes, it was learned.
+    expect(judge(at(0)).seen).toContainEqual({ kind: 'port', key: 'web-1 shop:8080', known: true });
   });
   it('a server that joins learns by itself', () => {
     const look = servers(withPort(app));
@@ -536,6 +583,7 @@ describe('updates', () => {
     expect(codes(servers(os('debian', '12')))).toEqual([]);
     expect(facts(servers(os('debian', '10')), 'os_end_of_life')).toMatchObject({
       ended: '2024-06-30',
+      paid: true,
     });
     expect(facts(servers(os('rhel', '7.9')), 'os_end_of_life')).toMatchObject({
       ended: '2024-06-30',
@@ -545,6 +593,19 @@ describe('updates', () => {
       state: 'blind',
       blind: [{ why: 'no-dates', nodes: ['web-1'] }],
     });
+  });
+  it.each([
+    ['debian', '10', 'Debian GNU/Linux 10 (buster)', '2024-06-30'],
+    ['ubuntu', '20.04', 'Ubuntu 20.04.6 LTS', '2025-05-31'],
+    ['centos', '7', 'CentOS Linux 7 (Core)', '2024-06-30'],
+    ['centos', '8', 'CentOS Stream 8', '2024-05-31'],
+    ['debian', '13', 'Debian GNU/Linux 13 (trixie)', null],
+    ['ubuntu', '24.04', 'Ubuntu 24.04.5 LTS', null],
+    ['rocky', '9.9', 'Rocky Linux 9.9 (Blue Onyx)', null],
+  ])('the dates we ship say of %s %s what is so', (id, version, name, ended) => {
+    const real = servers({ os: { id, version, name, kernel: 'x' } }, { lists: readLists()! });
+    const found = judge(real).findings.find((f) => f.code === 'os_end_of_life');
+    expect(found?.facts.ended ?? null).toBe(ended);
   });
 });
 

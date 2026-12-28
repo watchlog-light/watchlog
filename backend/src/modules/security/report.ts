@@ -22,6 +22,8 @@ const PortS = Type.Object({
   bound: Word,
   v6: Type.Optional(Type.Boolean()),
   kind: Type.Optional(Word),
+  // Only the port's number says which kind it is.
+  usual: Type.Optional(Type.Boolean()),
   by: Type.Optional(Type.Object({ kind: Word, name: Name })),
   inside: Type.Optional(Port),
   login: Type.Optional(Word),
@@ -111,6 +113,7 @@ const DoorS = Type.Object({
   // The pods' own port behind it: where its visits are counted.
   inside: Type.Optional(Type.Integer({ minimum: 0, maximum: 65535 })),
   kind: Type.Optional(Word),
+  usual: Type.Optional(Type.Boolean()),
   to: list(Type.Object({ kind: Str(64), name: Name }), 32),
   public: Type.Optional(Word),
   limited: Type.Optional(Type.Boolean()),
