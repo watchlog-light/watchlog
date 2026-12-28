@@ -21,6 +21,7 @@ import {
 import type { NotifyCause } from './likely-cause.js';
 import type { MessagePayload } from './outbox.js';
 import {
+  begin,
   renderMessage,
   renderSummary,
   type RenderedMessage,
@@ -234,27 +235,44 @@ const SLACK_COLOR: Record<string, string> = {
 
 /**
  * Escapes a line and sets the names from outside it holds as code (ADR-187: destination names
- * come from DNS answers anyone can register, so they never become links).
+ * come from DNS answers anyone can register, so they never become links). In one pass, longest
+ * first and only where a name stands by itself: a user called "code" or "on" changes neither the
+ * markup nor the words around it (ADR-352).
  */
-function withCode(
+export function withCode(
   text: string,
   code: string[] | undefined,
   esc: (s: string) => string,
   wrap: (s: string) => string,
 ): string {
-  let out = esc(text);
-  for (const c of new Set(code ?? [])) out = out.split(esc(c)).join(wrap(esc(c)));
-  return out;
+  const names = [...new Set(code ?? [])].filter((c) => c !== '');
+  if (!names.length) return esc(text);
+  names.sort((a, b) => b.length - a.length);
+  const any = names.map((c) => c.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
+  // "web" is no name in "web-1", nor in "web.example.com".
+  const found = new RegExp(
+    `(?<![\\p{L}\\p{N}_]|[\\p{L}\\p{N}][.-])(?:${any})(?![\\p{L}\\p{N}_]|[.-][\\p{L}\\p{N}])`,
+    'gu',
+  );
+  let out = '';
+  let last = 0;
+  for (const m of text.matchAll(found)) {
+    out += esc(text.slice(last, m.index)) + wrap(esc(m[0]));
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
 }
-const slackCode = (s: string, code?: string[]) => withCode(s, code, escSlack, (c) => `\`${c}\``);
+/** A backtick in a name would end Slack's code early. */
+const slackCode = (s: string, code?: string[]) =>
+  withCode(s, code, escSlack, (c) => `\`${c.replaceAll('`', "'")}\``);
 
 /** The message's two link buttons (quiet alerts): "Open the alert" and "It's expected". */
 export function messageButtons(m: RenderedMessage): { text: string; url: string }[] {
   const it = m.single ? m.items[0] : undefined;
   if (!it) return m.alertsLink ? [{ text: 'Open the alerts', url: m.alertsLink }] : [];
-  const open = it.alertLink ?? it.link;
+  const open = it.opens ? it.link : (it.alertLink ?? it.link);
   return [
-    ...(open ? [{ text: 'Open the alert', url: open }] : []),
+    ...(open ? [{ text: it.opens ?? 'Open the alert', url: open }] : []),
     ...(it.expectedLink ? [{ text: 'It’s expected', url: it.expectedLink }] : []),
   ];
 }
@@ -277,7 +295,7 @@ function slackQuiet(m: RenderedMessage, p: MessagePayload): object {
     `*${escSlack(m.badge.toUpperCase())}*`,
     `*${slackCode(it.title, it.code)}*`,
     escSlack(it.place),
-    it.why ? slackCode(it.why[0]!.toUpperCase() + it.why.slice(1), it.code) : null,
+    it.why ? slackCode(begin(it.why, it.code), it.code) : null,
     it.cause ? escSlack(it.cause) : null,
     m.nextShort ? `_${escSlack(m.nextShort)}_` : null,
   ].filter(Boolean);
@@ -397,7 +415,7 @@ export function telegramMessage(m: RenderedMessage): {
     `<b>${escHtml(m.badge.toUpperCase())}</b>`,
     `<b>${htmlCode(it.title, it.code)}</b>`,
     escHtml(it.place),
-    it.why ? htmlCode(it.why[0]!.toUpperCase() + it.why.slice(1), it.code) : null,
+    it.why ? htmlCode(begin(it.why, it.code), it.code) : null,
     it.cause ? escHtml(it.cause) : null,
     m.nextShort ? `<i>${escHtml(m.nextShort)}</i>` : null,
     ...(keyboard ? [] : buttons.map((b) => `<a href="${escHtml(b.url)}">${escHtml(b.text)}</a>`)),

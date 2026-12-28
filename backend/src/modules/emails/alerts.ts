@@ -8,7 +8,13 @@
 // firing email (In-Reply-To, References) and keeps its subject's stem.
 import type { EmailSpec } from '../../lib/mail.js';
 import type { MessagePayload } from '../alerts/outbox.js';
-import type { RenderedMessage, RenderedSummary, SummaryPayload } from '../alerts/render.js';
+import {
+  begin,
+  onlyNews,
+  type RenderedMessage,
+  type RenderedSummary,
+  type SummaryPayload,
+} from '../alerts/render.js';
 import { hhmm, span, when } from './format.js';
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -79,7 +85,7 @@ export function alertEmail(
   // The one reminder (quiet alerts) threads under the firing email, which says where and what.
   const facts: { label: string; value: string }[] = p.onlyReminder
     ? []
-    : [{ label: 'Where', value: `${p.cluster.name} › ${r.where}` }];
+    : [{ label: 'Where', value: [p.cluster.name, r.where].filter(Boolean).join(' › ') }];
   if (r.destination && p.kind !== 'resolved' && !p.onlyReminder) {
     facts.push({ label: 'Destination', value: r.destination });
   }
@@ -89,8 +95,12 @@ export function alertEmail(
     const open = span(Date.parse(it.resolvedAt) - Date.parse(started));
     facts.push({ label: 'From', value: when(started) });
     facts.push({ label: 'To', value: `${when(it.resolvedAt)} (${open})` });
-    intro = `It is back to normal. The alert was open for ${open}.`;
-    preheader = `Back to normal at ${hhmm(it.resolvedAt)} after ${open}.`;
+    intro = onlyNews(p)
+      ? `No sign is left: it is gone, or somebody said it was you. The alert was open for ${open}.`
+      : `It is back to normal. The alert was open for ${open}.`;
+    preheader = onlyNews(p)
+      ? `No sign is left at ${hhmm(it.resolvedAt)}, after ${open}.`
+      : `Back to normal at ${hhmm(it.resolvedAt)} after ${open}.`;
   } else {
     const long = span(at - Date.parse(it.startedAt));
     facts.push({ label: 'Since', value: `${when(it.startedAt)} (${long})` });
@@ -98,14 +108,16 @@ export function alertEmail(
       p.kind === 'renotify'
         ? p.onlyReminder
           ? `It is still firing after ${long}. This is the only reminder.`
-          : `It is still firing after ${long}.`
+          : onlyNews(p)
+            ? `Something new was found. The first sign is from ${hhmm(it.startedAt)}.`
+            : `It is still firing after ${long}.`
         : p.kind === 'escalated'
           ? `It got worse: it is ${p.severity} now, firing for ${long}.`
           : p.kind === 'flapping'
             ? 'It fired 3 times within 30 minutes. WatchLog sends no reminders while it flaps, and resolves it after 15 quiet minutes.'
             : `It started at ${hhmm(it.startedAt)} and is still firing.`;
     preheader =
-      [r.why ? cap(r.why) : null, r.cause ? r.cause : null]
+      [r.why ? begin(r.why, r.code) : null, r.cause ? r.cause : null]
         .filter(Boolean)
         .join('. ')
         .slice(0, 140) || `Since ${hhmm(it.startedAt)}.`;
@@ -114,7 +126,7 @@ export function alertEmail(
   // With a Destination row, "no DNS name behind it" is said there.
   const now = r.destination ? r.why?.replace(/ · no DNS name behind it$/, '') : r.why;
   if (now && p.kind !== 'resolved')
-    facts.push({ label: 'Now', value: p.reminder ? cap(now) : now });
+    facts.push({ label: 'Now', value: p.reminder ? begin(now, r.code) : now });
   const cause = it.likelyCause?.text
     ? { label: p.kind === 'resolved' ? 'Was likely' : 'Likely cause', text: it.likelyCause.text }
     : null;
@@ -136,15 +148,19 @@ export function alertEmail(
     button:
       (r.alertLink ?? r.link)
         ? {
-            label: p.kind === 'resolved' ? 'See what happened' : 'Open the alert',
-            url: (p.reminder ? (r.alertLink ?? r.link) : r.link)!,
+            label: r.opens ?? (p.kind === 'resolved' ? 'See what happened' : 'Open the alert'),
+            url: (p.reminder && !r.opens ? (r.alertLink ?? r.link) : (r.link ?? r.alertLink))!,
           }
         : null,
     secondary: r.expectedLink ? { label: 'It’s expected', url: r.expectedLink } : null,
     // Quiet alerts: with a reminder policy, "What happens next" says it instead of the note.
     note:
       p.kind === 'resolved'
-        ? ['The alert’s page keeps its chart and its probable cause.']
+        ? [
+            onlyNews(p)
+              ? 'If somebody was in, look for what else they left: new logins, keys, services and files are on the Security page.'
+              : 'The alert’s page keeps its chart and its probable cause.',
+          ]
         : m.next
           ? r.expectedNote && !p.onlyReminder
             ? [r.expectedNote]

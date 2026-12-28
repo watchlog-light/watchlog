@@ -16,6 +16,7 @@ import {
   valueSegments,
 } from '../src/modules/alerts/rule-charts.js';
 import { DEFAULT_RULES } from '../src/modules/alerts/rules.js';
+import { BREAK_IN_RULE } from '../src/modules/security/alerts.js';
 import {
   TEST_VM_URL,
   closeTestContext,
@@ -180,7 +181,8 @@ describe('state timelines and gaps', () => {
     ).toEqual([60, 180]);
   });
   it('has a chart for every default rule', () => {
-    for (const d of DEFAULT_RULES) {
+    // A sign of a break-in is something found, not something measured (ADR-352).
+    for (const d of DEFAULT_RULES.filter((r) => r.key !== BREAK_IN_RULE)) {
       expect(!!RULE_CHARTS[d.key] || !!d.metrics, d.key).toBe(true);
     }
   });

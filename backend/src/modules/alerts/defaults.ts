@@ -43,6 +43,16 @@ export interface DefaultRule {
   metrics?: Partial<Record<'kubernetes' | 'server', string>>;
   evaluator: RuleEvaluator;
   /**
+   * Its own time between messages, instead of its severity's (Security, ADR-352): with an
+   * observation's `changedAt`, how soon after a message something new is told.
+   */
+  renotifySeconds?: number;
+  /**
+   * Added by an update, it goes where the organisation's other critical default rules go
+   * (ADR-352); every other new default starts without a channel.
+   */
+  withCritical?: true;
+  /**
    * A module's rule (ADR-233): held back under this rule's alert on the same device (one story
    * per device, ADR-229), keyed by the `device_id` label.
    */

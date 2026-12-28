@@ -23,7 +23,7 @@ import { ProblemSchema } from '../auth/schemas.js';
 import { DeliveryError, UnreachableError, type HttpClient } from './channels.js';
 import { egressMessage } from '../../lib/egress.js';
 import { sendTest, type DeliveryDeps } from './delivery.js';
-import { defaultRuleOf, ensureDefaultRules, insertThresholdRule } from './rules.js';
+import { defaultRuleOf, ensureDefaultRules, insertThresholdRule, remindersOf } from './rules.js';
 import { ORG_SCOPE } from './engine.js';
 import {
   AlertChartSchema,
@@ -1289,7 +1289,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRouteDeps> = async (
           condition: JSON.stringify(def.condition ?? {}),
           for_seconds: def.forSeconds,
           severity: def.severity,
-          ...reminderDefaults(def.severity),
+          ...remindersOf(def),
           enabled: true,
           eval_error: null,
         })

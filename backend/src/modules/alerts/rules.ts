@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The default rules of every org (ADR-084) and the evaluator lookup: by rule_key for
 // defaults, by metric for threshold rules (ADR-085, slice 7).
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { newId } from '../../lib/ids.js';
 import { STATE_RULES, type DefaultRule } from './defaults.js';
@@ -8,6 +9,7 @@ import type { EvaluatorLookup } from './engine.js';
 import { METRIC_RULES } from './metric-rules.js';
 import { CERT_JOB_RULES } from './certs-jobs-rules.js';
 import { EGRESS_RULES } from '../egress/rules.js';
+import { SECURITY_RULES } from '../security/alerts.js';
 import { ANOMALY_RULE } from '../anomaly/alerts.js';
 import { UPTIME_RULES } from '../uptime/alerts.js';
 import { thresholdEvaluator, type ThresholdScope } from './threshold.js';
@@ -22,6 +24,7 @@ export const DEFAULT_RULES: DefaultRule[] = [
   ...METRIC_RULES,
   ...CERT_JOB_RULES,
   ...EGRESS_RULES,
+  ...SECURITY_RULES,
 ];
 /**
  * Every default rule by key, with the ones only some orgs get: the anomaly rule, added only
@@ -45,10 +48,17 @@ export const lookupEvaluator: EvaluatorLookup = (rule) => {
   return rule.type === 'threshold' && rule.metric ? thresholdEvaluator(rule.metric) : undefined;
 };
 
+/** A default rule's reminders: its severity's, unless it has its own (Security, ADR-352). */
+export const remindersOf = (r: DefaultRule) => ({
+  ...reminderDefaults(r.severity),
+  ...(r.renotifySeconds === undefined ? {} : { renotify_seconds: r.renotifySeconds }),
+});
+
 /**
  * Inserts the default rules an org does not have yet, enabled and without channels.
  * Existing rows are left alone, so the user's edits stay; defaults added by a later
- * version appear on the next cycle.
+ * version appear on the next cycle. A rule marked `withCritical` takes the channels of the
+ * org's critical default rules that are on, once, as it is added.
  */
 export async function ensureDefaultRules(
   db: Database,
@@ -69,7 +79,16 @@ export async function ensureDefaultRules(
         condition: JSON.stringify(r.condition ?? {}),
         for_seconds: r.forSeconds,
         severity: r.severity,
-        ...reminderDefaults(r.severity),
+        ...remindersOf(r),
+        ...(r.withCritical
+          ? {
+              channel_ids: sql<string[]>`(
+                SELECT coalesce(array_agg(DISTINCT c), '{}')
+                FROM alert_rules AS o CROSS JOIN LATERAL unnest(o.channel_ids) AS c
+                WHERE o.org_id = ${orgId} AND o.type = 'default'
+                  AND o.severity = 'critical' AND o.enabled)`,
+            }
+          : {}),
       })),
     )
     .onConflict((oc) =>

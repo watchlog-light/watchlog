@@ -38,6 +38,7 @@ import { alertDefaultByKey } from '../integrations/alert-defaults.js';
 import { exprFor } from '../own-metrics/expr.js';
 import { exprMetric, listMetrics } from '../own-metrics/read.js';
 import { escapeLabelValue, selector } from '../query/catalog.js';
+import { BREAK_IN_RULE } from '../security/alerts.js';
 import { UPTIME_SERIES, usualOfMonitor } from '../uptime/engine.js';
 import { slowAbove } from '../uptime/state.js';
 
@@ -129,7 +130,8 @@ const OTHER_STRIPS = new Set([
  */
 export function chartKind(key: string | null, hasMetric: boolean): ProblemChart['kind'] | null {
   if (key) {
-    if (key.startsWith('egress.') || key === 'node.clock.wrong') return null;
+    if (key.startsWith('egress.') || key === 'node.clock.wrong' || key === BREAK_IN_RULE)
+      return null;
     if (key.startsWith('job.')) return 'runs';
     if (key.startsWith('cert.') || /(\.cert|certificate)_expiring$/.test(key)) return 'validity';
     if (key in STRIPS || OTHER_STRIPS.has(key)) return 'strip';

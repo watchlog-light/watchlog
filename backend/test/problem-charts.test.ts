@@ -66,6 +66,7 @@ describe('the kind of chart', () => {
       'node.conntrack.usage': 'line',
       'node.disk.readonly': 'strip',
       'node.clock.wrong': null,
+      'security.break_in': null,
       'k8s.pvc.usage': 'line',
       'k8s.container.throttling': 'line',
       'docker.container.throttling': 'line',

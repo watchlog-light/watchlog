@@ -43,6 +43,8 @@ const byClass: Record<ProblemClass, string[]> = {
     'node.disk.readonly',
     'node.clock.wrong',
     'watchlog.ingest.failing',
+    // Security (ADR-352)
+    'security.break_in',
     // Connections, jobs, certificates, sites
     'network.connections.failed',
     'job.failed',

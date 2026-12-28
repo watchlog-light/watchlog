@@ -6,6 +6,7 @@ import { counted } from '@watchlog/cause-words';
 import { MAX_ITEMS, type MessageItem, type MessagePayload } from './outbox.js';
 import { alertText, egressMembers, membersLine } from './text.js';
 import { ANOMALY_RULE_KEY } from '../anomaly/exclusion.js';
+import { BREAK_IN_RULE } from '../security/alerts.js';
 
 export interface RenderedItem {
   /** "payments-api is crash-looping" */
@@ -25,6 +26,8 @@ export interface RenderedItem {
    */
   cause: string | null;
   link: string | null;
+  /** The button's words when it opens `link` and not the alert's page: "Open Security". */
+  opens?: string;
   /** The alert's own page: "Open the alert" (quiet alerts), with `m=`. */
   alertLink: string | null;
   /** `/alerts/<id>?expected=1&m=…` when an expectation is possible, else null. */
@@ -78,6 +81,10 @@ export function withM(url: string | null, m: string | undefined): string | null 
   return `${head}${head.includes('?') ? '&' : '?'}m=${encodeURIComponent(m)}${tail}`;
 }
 
+/** A sentence's first letter, big, unless a name begins it: "deploy on web-1", never "Deploy". */
+export const begin = (s: string, code: string[] = []): string =>
+  !s || code.some((c) => c !== '' && s.startsWith(c)) ? s : s[0]!.toUpperCase() + s.slice(1);
+
 const trimBase = (b: string) => b.replace(/\/+$/, '');
 
 /** "4 hours", "24 hours", "1 hour", "30 minutes". */
@@ -87,6 +94,9 @@ export function everyWords(seconds: number): string {
   const h = min / 60;
   return counted(h, 'hour');
 }
+
+/** Security's rule (ADR-352): it never reminds, it tells what is new. */
+export const onlyNews = (p: { rule: { key: string | null } }) => p.rule.key === BREAK_IN_RULE;
 
 /**
  * What happens next (quiet alerts), by the rule's effective reminder policy: the email's box
@@ -98,6 +108,12 @@ export function nextWords(
 ): { text: string; short: string } | null {
   const r = p.reminder;
   if (!r || (p.kind !== 'firing' && p.kind !== 'escalated' && p.kind !== 'renotify')) return null;
+  if (onlyNews(p)) {
+    return {
+      text: 'No reminders. You get one more message if something new is found, and one when no sign is left.',
+      short: 'Next: a message only if something new is found, and one when no sign is left.',
+    };
+  }
   const every = everyWords(r.everySeconds);
   const resolves = 'You get one message when it resolves.';
   if (p.kind === 'renotify') {
@@ -133,8 +149,14 @@ export function nextWords(
 }
 
 /** "Warning · firing" and the others: the email's badge, the chat's first line. */
-export function badgeWords(p: { kind: string; severity: string; onlyReminder?: true }): string {
+export function badgeWords(p: {
+  kind: string;
+  severity: string;
+  onlyReminder?: true;
+  rule: { key: string | null };
+}): string {
   const sev = p.severity === 'critical' ? 'Critical' : 'Warning';
+  if (p.kind === 'renotify' && onlyNews(p)) return `${sev} · something new`;
   switch (p.kind) {
     case 'firing':
       return `${sev} · firing`;
@@ -166,6 +188,11 @@ const HEADER: Record<MessagePayload['kind'], (sev: string) => string> = {
   resolved: () => '✅ RESOLVED',
   test: () => '🧪 TEST',
 };
+
+const header = (p: MessagePayload): string =>
+  p.kind === 'renotify' && onlyNews(p)
+    ? `${p.severity === 'critical' ? '🔴' : '🟠'} SOMETHING NEW`
+    : HEADER[p.kind](p.severity);
 
 /** The words in front of the cause's line (ADR-148): when it fires, and on the resolve. */
 export const CAUSE_LIKELY = 'Likely cause:';
@@ -310,6 +337,10 @@ function link(
   if (ruleKey === ANOMALY_RULE_KEY && item.alertId) {
     return `${base.replace(/\/+$/, '')}/alerts/${encodeURIComponent(item.alertId)}`;
   }
+  // Security's (ADR-352): the Security page, which has every sign and what helps.
+  if (ruleKey === BREAK_IN_RULE && cluster.id !== null) {
+    return `${base.replace(/\/+$/, '')}/security?cluster=${encodeURIComponent(cluster.id)}`;
+  }
   // An uptime monitor's alert (ADR-290): the monitor's page. It has no cluster.
   if (l.monitor_id) return `${base.replace(/\/+$/, '')}/uptime/${encodeURIComponent(l.monitor_id)}`;
   if (cluster.id === null) return `${base.replace(/\/+$/, '')}/alerts`;
@@ -386,10 +417,11 @@ export function renderMessage(
           : null,
       where: w,
       // An organisation's own alert (Uptime, ADR-290) has no cluster: "Uptime".
-      context: [w, p.cluster.id === null ? p.cluster.name : `cluster ${p.cluster.name}`, when].join(
-        ' · ',
-      ),
+      context: [w, p.cluster.id === null ? p.cluster.name : `cluster ${p.cluster.name}`, when]
+        .filter(Boolean)
+        .join(' · '),
       link: withM(link(publicUrl, it, p.cluster, p.rule.key), m),
+      ...(onlyNews(p) ? { opens: 'Open Security' } : {}),
       ...quietParts(p, it, publicUrl, m),
       place: [
         egressMembers(it.details).count > 1 ? null : w,
@@ -402,7 +434,7 @@ export function renderMessage(
   });
   const single = p.total === 1 && items.length === 1;
   const headline = single ? items[0]!.title : `${p.rule.name} (${p.total})`;
-  const title = `${HEADER[p.kind](p.severity)} · ${headline}`;
+  const title = `${header(p)} · ${headline}`;
   const rest = p.total - Math.min(p.items.length, MAX_ITEMS);
   const more = rest > 0 ? `and ${rest} more` : null;
   const alertsLink = publicUrl

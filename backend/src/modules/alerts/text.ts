@@ -16,6 +16,7 @@ import {
   valueWords,
 } from '../anomaly/alerts.js';
 import { durationText, EXPIRY_METRICS, expiryText, formatMetricValue } from './values.js';
+import { BREAK_IN_RULE } from '../security/alerts.js';
 
 export interface AlertTextInput {
   ruleKey: string | null;
@@ -78,6 +79,11 @@ export function alertText(a: AlertTextInput): AlertText {
   const wl = subject(l);
   if (a.ruleKey?.startsWith('egress.')) return egressText(a) ?? fallback;
   if (a.ruleKey === ANOMALY_RULE_KEY) return anomalyText(a) ?? fallback;
+  // Security's (ADR-352) wrote its sentences from the findings when they were found.
+  if (a.ruleKey === BREAK_IN_RULE && str(d.title)) {
+    const code = Array.isArray(d.code) ? d.code.filter((c) => typeof c === 'string') : [];
+    return { title: str(d.title)!, why: str(d.why), code };
+  }
   // An alert on a user's own metric (ADR-236) carries its sentence: the metric's words, its
   // owner and its value as the page writes it.
   if (d.own === true && str(d.title)) return { title: str(d.title)!, why: str(d.why) };

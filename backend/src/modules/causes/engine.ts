@@ -26,6 +26,7 @@ import { isEgressAlert } from './rules/change-before-egress.js';
 import { CRASH_RULES, isProof, logOf } from './rules/last-lines.js';
 import { linksOf, throughLink, type Link } from './rules/application-finding.js';
 import type { Subject } from './subject.js';
+import { BREAK_IN_RULE } from '../security/alerts.js';
 import type { Candidate, Cause, Check, FlowsOff, ObjectRef, Sentence, State } from './types.js';
 import { aroundOf, type Around } from './around.js';
 import { atZeroHeadline, scaledToZero, type AtZero } from './at-zero.js';
@@ -80,10 +81,14 @@ export interface EngineOptions {
 export const runsOut = (metric: string | null | undefined) =>
   !!metric?.endsWith('.certificate.expiry');
 
+const isBreakIn = (alert: Evidence['alert']) => alert?.rule.key === BREAK_IN_RULE;
+
 /** The rules an alert may be explained by. */
 export function rulesFor(alert: Evidence['alert']): Rule[] {
   if (isEgressAlert({ alert })) return EGRESS_CAUSE_RULES;
   if (runsOut(alert?.rule.metric)) return [];
+  // A sign of a break-in (ADR-352) says what was found; beside it a guess would be read as fact.
+  if (isBreakIn(alert)) return [];
   return RULES;
 }
 
@@ -211,7 +216,12 @@ export async function explain(
       ? await scaledToZero(reader, cluster, ev, target.self, now)
       : null;
   const around =
-    opts.around && target.alert && !target.resolvedAt && !egress && ranked.state !== 'likely'
+    opts.around &&
+    target.alert &&
+    !target.resolvedAt &&
+    !egress &&
+    !isBreakIn(target.alert) &&
+    ranked.state !== 'likely'
       ? await aroundOf(reader, ev, target.alert)
       : undefined;
   return {

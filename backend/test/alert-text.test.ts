@@ -359,6 +359,18 @@ describe('alert titles and "why" lines', () => {
         'export.php is running far longer than usual on worker-1',
         'running for 30 min · usually 60 s',
       ],
+      // Its words are made where the finding is (modules/security/alerts.ts, ADR-352).
+      [
+        'security.break_in',
+        { node: 'web-1' },
+        {
+          title: 'A login worked after many wrong ones on web-1',
+          why: 'deploy from 203.0.113.7, after 214 wrong passwords.',
+          signs: 1,
+        },
+        'A login worked after many wrong ones on web-1',
+        'deploy from 203.0.113.7, after 214 wrong passwords.',
+      ],
     ];
   it.each(cases)('%s: %s', (key, labels, details, title, why) => {
     const t = text(key, labels, details);
