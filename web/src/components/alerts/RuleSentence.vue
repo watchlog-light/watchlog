@@ -3,7 +3,7 @@
 import type { AlertRule } from '@watchlog/api-types';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { boldParts, formatValueIn, humanSeconds } from '@/lib/alerts';
+import { BREAK_IN_RULE, boldParts, formatValueIn, humanSeconds } from '@/lib/alerts';
 import { serviceName } from '@/lib/applications';
 
 // A rule as one plain sentence with its real values (alerts redesign item 8):
@@ -76,6 +76,9 @@ const parts = computed(() => {
     </template>
     <span v-if="rule.ruleKey === 'agent.not_reporting'" class="text-text-subtle">
       · {{ $t('alerts.rules.sentence.agentNote') }}</span
+    >
+    <span v-if="rule.ruleKey === BREAK_IN_RULE" class="text-text-subtle">
+      · {{ $t('alerts.rules.sentence.breakInNote') }}</span
     >
   </span>
 </template>

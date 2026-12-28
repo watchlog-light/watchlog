@@ -30,6 +30,7 @@ import ComboBox from '@/components/ui/ComboBox.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import TextField from '@/components/ui/TextField.vue';
 import {
+  BREAK_IN_RULE,
   CUSTOM_METRICS,
   fromInput,
   inputUnit,
@@ -741,7 +742,15 @@ const ruleKeyId = computed(() => (props.rule?.ruleKey ?? '').replaceAll('.', '_'
                 :empty-text="$t('alerts.rules.noChannels')"
                 testid="drawer-channels"
               />
-              <div class="flex flex-wrap items-center gap-2 text-14">
+              <!-- Security's rule (ADR-352) never reminds: it tells what is new. -->
+              <p
+                v-if="rule?.ruleKey === BREAK_IN_RULE"
+                class="text-12 text-text-muted"
+                data-testid="drawer-only-news"
+              >
+                {{ $t('alerts.quiet.reminder.onlyNews') }}
+              </p>
+              <div v-else class="flex flex-wrap items-center gap-2 text-14">
                 <span class="text-text-muted">{{ $t('alerts.quiet.reminder.label') }}</span>
                 <ComboBox
                   :model-value="reminderValue"
@@ -752,7 +761,9 @@ const ruleKeyId = computed(() => (props.rule?.ruleKey ?? '').replaceAll('.', '_'
                   @update:model-value="setReminder($event)"
                 />
               </div>
-              <p class="text-12 text-text-muted">{{ $t('alerts.quiet.reminder.help') }}</p>
+              <p v-if="rule?.ruleKey !== BREAK_IN_RULE" class="text-12 text-text-muted">
+                {{ $t('alerts.quiet.reminder.help') }}
+              </p>
             </div>
 
             <!-- PREVIEW -->

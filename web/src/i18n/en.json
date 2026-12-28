@@ -1124,6 +1124,7 @@
         "pods": "Pods & workloads",
         "nodes": "Nodes",
         "docker": "Servers",
+        "security": "Security",
         "watchlog": "WatchLog itself",
         "custom": "Custom"
       },
@@ -1147,6 +1148,7 @@
         "node_disk_readonly": "A disk **turns read-only**",
         "node_conntrack_usage": "A server's **connection table** above **{value}**",
         "node_clock_wrong": "A **clock** is **1 min** or more off",
+        "security_break_in": "A server or node shows a **sign of a break-in**",
         "k8s_node_notready": "A node is **NotReady**",
         "k8s_node_pressure": "A node is under **memory or disk pressure**",
         "docker_container_unhealthy": "A container's **health check fails**",
@@ -1161,6 +1163,7 @@
         "critical": " (critical above **{value}**)",
         "criticalBelow": " (critical below **{value}**)",
         "agentNote": "one alert per cluster, other alerts held",
+        "breakInNote": "one alert per cluster; odd things and things to fix send nothing",
         "above": "above",
         "below": "below",
         "everyNode": "every node",
@@ -1210,6 +1213,11 @@
       "noMessages": "No messages were sent: no channel was set for this rule, or the alert was silenced.",
       "history": "Earlier episodes",
       "openObject": "Open {name}",
+      "breakIn": {
+        "title": "See every sign, and what helps",
+        "text": "The Security page shows what was found and the steps to take. If it was you, say so there and it is not told again.",
+        "open": "Open Security"
+      },
       "spread": "How it spread",
       "gap": "Alerting was not running {from}–{to}",
       "gapOpen": "Alerting has not been running since {from}",
@@ -1489,6 +1497,7 @@
       "silenced": "Silenced",
       "quietSince": "Quiet since {date}: in the weekly summary",
       "criticalRepeat": "Critical: reminds every {hours} until it resolves",
+      "onlyNews": "Tells you again only when something new is found",
       "every": "Every {n} [[hour/hours]]",
       "messages": "no messages sent | 1 message sent · {channels} | {n} messages sent · {channels}",
       "expected": "Expected",
@@ -1566,7 +1575,8 @@
         "once": "Once after 24 hours",
         "never": "Never",
         "every": "Every {n} [[hour/hours]]",
-        "help": "A warning that stays open is listed in the weekly summary after its reminder. A critical alert reminds every 4 hours until it resolves."
+        "help": "A warning that stays open is listed in the weekly summary after its reminder. A critical alert reminds every 4 hours until it resolves.",
+        "onlyNews": "No reminders. You get one more message when something new is found, at the earliest 15 minutes after the last, and one when no sign is left."
       },
       "weekly": {
         "label": "Weekly summary",

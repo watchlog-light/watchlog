@@ -165,7 +165,9 @@ describe('words', () => {
         facts: { summary: '91% of its limit', value: 0.91, ...facts[key] },
       });
       const { w, all } = texts(p);
-      if (w.topic === 'own' && key !== 'anomaly.unusual') bad.push(`${key}: no words`);
+      // Security's alert brings its page's own sentence along (test/break-in-alert.test.ts).
+      if (w.topic === 'own' && !['anomaly.unusual', 'security.break_in'].includes(key))
+        bad.push(`${key}: no words`);
       for (const x of all) if (BROKEN_TEXT.test(x)) bad.push(`${key}: "${x}"`);
     }
     expect(bad, bad.join('\n')).toEqual([]);

@@ -2769,6 +2769,10 @@
       "title": "See whether WatchLog's agent runs",
       "why": "If it runs, check that the server can reach WatchLog over the network."
     },
+    "breakIn": {
+      "title": "See every sign, and what helps",
+      "why": "The Security page has the steps for each. If it was you, say so there and it is not told again."
+    },
     "curl": {
       "title": "Try it yourself",
       "why": "If it answers you, the trouble is on the way there. If not, it is on the server."
@@ -3472,6 +3476,7 @@
     "openAlert": "Open the alert",
     "open": {
       "alert": "Everything about this alert",
+      "security": "Open Security",
       "application": "Open {name}",
       "workload": "Open {name}",
       "container": "Open {name}",

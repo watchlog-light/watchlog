@@ -7,6 +7,7 @@
 // alert's own title.
 import type { CauseObject } from '@watchlog/api-types';
 import { causeValues } from '@watchlog/cause-words';
+import { isBreakIn } from './alerts';
 import { reasonLine } from './applications';
 import { stepIcon, type ChainIcon } from './cause-chain';
 import type { ProblemRowView, ProblemsItem } from './problem-groups';
@@ -439,6 +440,8 @@ function ruleWords(s: Speak, p: ProblemsItem, now: number): Picked | null {
   if (h && AT_ZERO.test(h.code))
     return { topic: h.code.startsWith('stopped') ? 'stopped' : 'switchedOff' };
   if (f.own === true && str(f.title)) return null;
+  // Security's (ADR-352): what was found, in the words of its own page.
+  if (isBreakIn(p)) return null;
   const finding = str(f.finding);
   const key = keyOf(p);
   const left = secondsLeft(p, now);
@@ -737,7 +740,11 @@ export function problemWords(s: Speak, p: ProblemsItem, now: number, solved = fa
       short: p.title,
       title: p.title,
       line:
-        [unnamed(p) ? plainName(p.about.name) : null, p.why ? upper(p.why) : null]
+        [
+          unnamed(p) ? plainName(p.about.name) : null,
+          // Security's line can begin with an account's name: it stays as it is written.
+          p.why ? (isBreakIn(p) ? p.why : upper(p.why)) : null,
+        ]
           .filter(Boolean)
           .join(' · ') || null,
       tiles: null,

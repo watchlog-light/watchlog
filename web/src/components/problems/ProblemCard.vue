@@ -9,6 +9,7 @@ import CauseChecks from '@/components/causes/CauseChecks.vue';
 import CodeBlock from '@/components/ui/CodeBlock.vue';
 import { useCopy } from '@/composables/useCopy';
 import { useLastError } from '@/composables/useLastError';
+import { isBreakIn } from '@/lib/alerts';
 import { changeTarget } from '@/lib/cause-scene';
 import { problemLink } from '@/lib/overview';
 import type { Mark, ProblemChart as Chart } from '@/lib/problem-chart';
@@ -240,9 +241,16 @@ const link = computed<RouteLocationRaw | null>(() =>
   props.solved && !p.value.alertId ? null : problemLink(p.value),
 );
 const linkText = computed(() =>
-  t(`problems.card.open.${p.value.alertId && !p.value.monitorId ? 'alert' : p.value.kind}`, {
-    name: plainName(p.value.about.name),
-  }),
+  t(
+    `problems.card.open.${
+      isBreakIn(p.value)
+        ? 'security'
+        : p.value.alertId && !p.value.monitorId
+          ? 'alert'
+          : p.value.kind
+    }`,
+    { name: plainName(p.value.about.name) },
+  ),
 );
 /** An object without an alert may have nothing to copy, ask or snooze: only its link. */
 const hasButtons = computed(

@@ -52,12 +52,18 @@ export function alertWhere(a: Pick<Alert, 'labels'>): string {
   return Object.values(l).join(' ');
 }
 
+/** Security's one rule (ADR-352): a sign of a break-in. It tells what is new, and never reminds. */
+export const BREAK_IN_RULE = 'security.break_in';
+export const isBreakIn = (a: { rule?: { key: string | null } | null }) =>
+  a.rule?.key === BREAK_IN_RULE;
+
 /** The page of the object an alert is about, if there is one. */
 export function alertTarget(
   a: Pick<Alert, 'labels' | 'cluster'> & { rule?: Pick<Alert['rule'], 'key'> },
 ): RouteLocationRaw | null {
   const l = serverWorkloadLabels(a.labels);
   const key = a.rule?.key ?? '';
+  if (key === BREAK_IN_RULE) return { name: 'security', query: { cluster: a.cluster.id } };
   // An Uptime monitor (ADR-290): its page.
   if (key.startsWith('uptime.') && a.labels.monitor_id) {
     return { name: 'uptime-monitor', params: { id: a.labels.monitor_id } };
@@ -332,7 +338,7 @@ export function durationText(seconds: number): string {
   return `${sign}${tenths(a / 86_400)} days`;
 }
 
-export type RuleGroup = 'pods' | 'nodes' | 'docker' | 'watchlog' | 'custom';
+export type RuleGroup = 'pods' | 'nodes' | 'docker' | 'security' | 'watchlog' | 'custom';
 const GROUP_OF: Record<string, RuleGroup> = {
   'k8s.pod.crashloop': 'pods',
   'k8s.container.oomkilled': 'pods',
@@ -362,9 +368,17 @@ const GROUP_OF: Record<string, RuleGroup> = {
   'server.unit.memory': 'docker',
   'server.unit.throttling': 'docker',
   'server.memory.high': 'docker',
+  [BREAK_IN_RULE]: 'security',
   'agent.not_reporting': 'watchlog',
 };
-export const RULE_GROUPS: RuleGroup[] = ['pods', 'nodes', 'docker', 'watchlog', 'custom'];
+export const RULE_GROUPS: RuleGroup[] = [
+  'pods',
+  'nodes',
+  'docker',
+  'security',
+  'watchlog',
+  'custom',
+];
 export function ruleGroup(rule: { type: string; ruleKey: string | null }): RuleGroup {
   if (rule.type === 'threshold' || !rule.ruleKey) return 'custom';
   return (

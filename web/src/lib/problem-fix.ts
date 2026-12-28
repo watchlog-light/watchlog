@@ -7,6 +7,7 @@
 // say, null: the card shows only its buttons. WatchLog itself runs none of it.
 import type { CauseObject, Causes, ScenePlace } from '@watchlog/api-types';
 import { formatBytes } from '@watchlog/cause-words';
+import { BREAK_IN_RULE } from './alerts';
 import type { ProblemsItem } from './problem-groups';
 import { placeOf, plainName, type ProblemWords, type Speak } from './problem-words';
 import { memoryCommands, remedySteps, sh } from './remedy';
@@ -665,6 +666,8 @@ function ruleStep(p: ProblemsItem): Step {
       return ['readOnly', KERNEL_DISK];
     case 'node.conntrack.usage':
       return ['conntrack', CONNTRACK];
+    case BREAK_IN_RULE:
+      return ['breakIn', null];
     case 'node.clock.wrong':
       return ['clock', 'timedatectl status'];
     case 'k8s.pvc.usage':

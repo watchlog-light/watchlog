@@ -36,6 +36,7 @@ import {
   alertTargetName,
   alertWhere,
   duration,
+  isBreakIn,
   isEgressAlert,
   severityTone,
   stateTone,
@@ -320,7 +321,13 @@ onMounted(() => {
               class="inline-flex items-center gap-1 text-13 text-text-muted hover:text-text hover:underline max-lg:min-h-11"
               data-testid="open-target"
             >
-              {{ $t('alerts.detail.openObject', { name: alertTargetName(page.data.value.alert) }) }}
+              {{
+                isBreakIn(page.data.value.alert)
+                  ? $t('alerts.detail.breakIn.open')
+                  : $t('alerts.detail.openObject', {
+                      name: alertTargetName(page.data.value.alert),
+                    })
+              }}
               <ArrowUpRight class="size-3.5" aria-hidden="true" />
             </RouterLink>
             <RouterLink
@@ -334,7 +341,7 @@ onMounted(() => {
           </div>
           <p
             v-if="page.data.value.alert.why"
-            class="mt-1 text-14 text-text"
+            class="mt-1 text-14 whitespace-pre-line text-text"
             data-testid="alert-why"
           >
             {{ page.data.value.alert.why }}
@@ -436,10 +443,35 @@ onMounted(() => {
         :alert="page.data.value.alert"
       />
 
+      <!-- A sign of a break-in (ADR-352): no guess and no chart beside it, but where to go. -->
+      <section
+        v-if="isBreakIn(page.data.value.alert)"
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-border bg-surface-1 px-4 py-4 md:px-6"
+        aria-labelledby="alert-break-in-title"
+        data-testid="alert-break-in"
+      >
+        <div class="min-w-0 flex-1 basis-72">
+          <h3 id="alert-break-in-title" class="text-16 font-semibold text-text">
+            {{ $t('alerts.detail.breakIn.title') }}
+          </h3>
+          <p class="mt-1 max-w-[70ch] text-14 text-text-muted">
+            {{ $t('alerts.detail.breakIn.text') }}
+          </p>
+        </div>
+        <RouterLink
+          :to="alertTarget(page.data.value.alert)!"
+          class="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-14 font-semibold text-on-primary hover:bg-primary-hover"
+          data-testid="alert-open-security"
+          >{{ $t('alerts.detail.breakIn.open') }}</RouterLink
+        >
+      </section>
+
       <!-- The cause panel, with the alert's chart in the same card, under the chain, the
            chain's moments marked on it (1.12.0, ADR-278). -->
       <CausePanel
-        v-if="!isAnomalyAlert(page.data.value.alert) && causeTarget"
+        v-if="
+          !isAnomalyAlert(page.data.value.alert) && !isBreakIn(page.data.value.alert) && causeTarget
+        "
         :cluster-id="causeTarget.clusterId"
         :subject="causeTarget.subject"
         :name="alertTargetName(page.data.value.alert) || undefined"

@@ -9,6 +9,7 @@ import type {
   OverviewProblem,
 } from '@watchlog/api-types';
 import type { RouteLocationRaw } from 'vue-router';
+import { isBreakIn } from './alerts';
 
 export type Overview = KubeOverview;
 
@@ -116,6 +117,8 @@ export function problemLink(p: OverviewProblem): RouteLocationRaw {
   if (p.monitorId) return { name: 'uptime-monitor', params: { id: p.monitorId } };
   // From the Everything scope's list (1.15.0): into the problem's own cluster.
   const into = p.clusterId ? { query: { cluster: p.clusterId } } : {};
+  // A sign of a break-in (ADR-352): the page that has every sign, and what helps.
+  if (isBreakIn(p)) return { name: 'security', ...into };
   if (p.alertId) return { name: 'alert', params: { id: p.alertId }, ...into };
   const o = p.object;
   // What the sidebar counts without an alert (ADR-334): each has a page of its own.

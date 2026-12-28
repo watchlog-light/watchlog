@@ -13,7 +13,7 @@ import {
 import type { Alert } from '@watchlog/api-types';
 import { computed } from 'vue';
 import TonePill from '@/components/kube/TonePill.vue';
-import { alertScope, deliveryTone, severityTone } from '@/lib/alerts';
+import { alertScope, deliveryTone, isBreakIn, severityTone } from '@/lib/alerts';
 import { since } from '@/lib/time';
 import SilenceMenu from './SilenceMenu.vue';
 
@@ -98,7 +98,7 @@ const TONE = {
       </p>
       <p
         v-if="alert.why"
-        class="mt-1 font-mono text-12 break-words text-text-subtle"
+        class="mt-1 font-mono text-12 break-words whitespace-pre-line text-text-subtle"
         data-testid="alert-why"
       >
         {{ alert.why }}
@@ -127,9 +127,11 @@ const TONE = {
           data-testid="critical-repeat"
         >
           <Clock class="size-3.5" aria-hidden="true" />{{
-            $t('alerts.quiet.criticalRepeat', {
-              hours: $t('alerts.quiet.hours', { n: hours }, hours),
-            })
+            isBreakIn(alert)
+              ? $t('alerts.quiet.onlyNews')
+              : $t('alerts.quiet.criticalRepeat', {
+                  hours: $t('alerts.quiet.hours', { n: hours }, hours),
+                })
           }}
         </span>
         <span v-if="firingNow && (q.quietSince || q.reminder)">{{ alert.rule.name }}</span>
