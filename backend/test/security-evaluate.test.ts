@@ -517,6 +517,20 @@ describe('what could not be looked at', () => {
         expect(c).toEqual({ state: 'blind', blind: [{ why, nodes: ['web-1'] }] });
     }
   });
+  it('and neither is a fleet or a cluster where nobody was there to ask', () => {
+    const fleet = judge(servers({}, { machines: [] }));
+    expect(Object.keys(fleet.checks)).toEqual(checksOf('servers'));
+    for (const c of Object.values(fleet.checks))
+      expect(c).toEqual({ state: 'blind', blind: [{ why: 'silent', nodes: [] }] });
+    // Its nodes aren't known yet, but the cluster's own agent did look.
+    const { checks } = judge(kube({}, { machines: [] }));
+    expect(checks.package_exploited).toEqual({
+      state: 'blind',
+      blind: [{ why: 'waiting', nodes: [] }],
+    });
+    expect(checks.user_new).toMatchObject({ state: 'blind' });
+    expect(checks.pod_host_network).toEqual({ state: 'fine' });
+  });
   it('a cluster without its agent’s look says so for what only it can see', () => {
     const { checks } = judge(kube({}, { cluster: null, clusterBlind: 'no-cluster-agent' }));
     for (const code of ['service_db_public', 'container_privileged', 'cluster_admin_new'] as const)

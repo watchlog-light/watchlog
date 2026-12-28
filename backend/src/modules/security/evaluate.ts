@@ -67,6 +67,12 @@ export function gradeOf(m: Machine, p: ReportedPort): Grade {
 export function judge(look: Look): Judged {
   const j = new Judge(look);
   const untilCluster = learnsUntil(look, look.startedAt);
+  // Nobody was there to ask: no node is known yet, or no server has sent anything for a week.
+  // That isn't "nothing found".
+  if (look.machines.length === 0)
+    for (const code of checksOf(look.side))
+      if (look.side === 'servers') j.blind(code, 'silent');
+      else if (!OF_CLUSTER.has(code)) j.blind(code, 'waiting');
   for (const m of look.machines) {
     if (m.blind || !m.report || m.report.off) {
       const why = m.blind ?? (m.report?.off ? 'off' : 'waiting');
