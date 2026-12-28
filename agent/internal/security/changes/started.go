@@ -52,7 +52,11 @@ func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 			return
 		}
 		j.ID = m.memory.hash("cron", j.Source+"\x00"+text)
-		j.Since, _ = r.see(j.ID, nil)
+		see := r.see
+		if j.How != fetch.Saves {
+			see = r.stays
+		}
+		j.Since, _ = see(j.ID, nil)
 		s.Jobs = append(s.Jobs, j)
 	}
 	for _, l := range lines {

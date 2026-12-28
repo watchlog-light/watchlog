@@ -50,7 +50,8 @@ type Login struct {
 	// certificate's signer's.
 	Way string `json:"way"`
 	Key string `json:"key,omitempty"`
-	// First and Last are Unix seconds; a Last after First is rounded down to ten minutes.
+	// First and Last are Unix seconds; a Last after First is rounded down to ten minutes, except
+	// after wrong passwords.
 	First int64 `json:"first"`
 	Last  int64 `json:"last"`
 	// Wrong is how many wrong passwords came from this address in the day before First, since the
@@ -466,7 +467,11 @@ func (w *Watch) in(at time.Time, e event) {
 		l = &Login{User: e.user, Addr: e.addr.String(), Way: e.way, Key: e.key, First: at.Unix(), Wrong: n}
 		w.logins[id] = l
 	}
-	l.Last = max(l.Last, l.First, at.Unix()/600*600)
+	last := at.Unix()
+	if l.Wrong == 0 {
+		last -= last % 600
+	}
+	l.Last = max(l.Last, l.First, last)
 }
 
 // away is somebody who was turned away: one try for a connection, and one more for each wrong

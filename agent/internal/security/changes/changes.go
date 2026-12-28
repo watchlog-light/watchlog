@@ -42,12 +42,12 @@ type State struct {
 	Jobs    []Job           `json:"jobs"`
 	Units   []Unit          `json:"units"`
 	Preload *Preload        `json:"preload,omitempty"`
-	Modules []string        `json:"modules"`
+	Modules []Module        `json:"modules"`
 	Files   []Replaced      `json:"files"`
 	SSH     *Settings       `json:"ssh,omitempty"`
 	Sudo    *Rules          `json:"sudo,omitempty"`
 	Wiped   []Wiped         `json:"wiped"`
-	Guards  []string        `json:"guards"`
+	Guards  Guards          `json:"guards"`
 	DNS     *DNS            `json:"dns,omitempty"`
 }
 
@@ -86,19 +86,19 @@ func (m *Machine) Look(now time.Time, units map[string]bool) (State, map[string]
 	}
 	id, _ := read(m.Root, "etc/machine-id")
 	m.memory.load(strings.TrimSpace(string(id)))
-	s := State{Users: []User{}, Admins: []Admin{}, Keys: []AuthorizedKey{}, Jobs: []Job{}, Units: []Unit{}, Modules: []string{}, Files: []Replaced{}, Wiped: []Wiped{}, Guards: []string{}}
+	s := State{Users: []User{}, Admins: []Admin{}, Keys: []AuthorizedKey{}, Jobs: []Job{}, Units: []Unit{}, Modules: []Module{}, Files: []Replaced{}, Wiped: []Wiped{}, Guards: Guards{Stopped: []Stopped{}}}
 	looked := map[string]string{}
 	m.people(&s, looked, now)
 	m.jobs(&s, looked, now)
 	m.units(&s, looked, now)
 	m.preload(&s, looked, now)
-	m.modules(&s, looked)
+	m.modules(&s, looked, now)
 	m.files(&s, looked, now)
-	m.ssh(&s, looked)
-	m.sudoers(&s, looked)
+	m.ssh(&s, looked, now)
+	m.sudoers(&s, looked, now)
 	m.logs(&s, looked, now)
 	m.guarded(&s, looked, now, units)
-	m.dns(&s, looked)
+	m.dns(&s, looked, now)
 	_ = m.memory.save() // without it, what is new is forgotten with the next start
 	return s, looked
 }

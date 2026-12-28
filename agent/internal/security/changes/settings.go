@@ -5,6 +5,7 @@ package changes
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"net/netip"
 	"path"
 	"regexp"
@@ -21,12 +22,26 @@ type Settings struct {
 	// Values are of a fixed list of settings: the value where it is a word of sshd's own or a
 	// number, else a hash of it.
 	Values map[string]string `json:"values,omitempty"`
+	// Since is when they changed, Pkg whether a package was installed just then, and Moved those of
+	// the list that aren't as they were before.
+	Since int64    `json:"since,omitempty"`
+	Pkg   bool     `json:"pkg,omitempty"`
+	Moved []string `json:"moved,omitempty"`
 }
 
 // Rules are sudo's.
 type Rules struct {
 	ID string `json:"id"`
-	// N is how many there are; Free is how many ask for no password.
+	Counts
+	// Since is when they changed, Pkg whether a package was installed just then, and Was how many
+	// there were before.
+	Since int64   `json:"since,omitempty"`
+	Pkg   bool    `json:"pkg,omitempty"`
+	Was   *Counts `json:"was,omitempty"`
+}
+
+// Counts are how many rules there are, and how many of them ask for no password.
+type Counts struct {
 	N    int `json:"n"`
 	Free int `json:"free"`
 }
@@ -47,11 +62,18 @@ type DNS struct {
 	// Servers are named where everybody knows them, else a network (a /24), never an address.
 	Servers []string `json:"servers"`
 	// Given: the network handed them out (DHCP).
-	Given bool `json:"given,omitempty"`
+	Given bool  `json:"given,omitempty"`
+	Since int64 `json:"since,omitempty"`
+}
+
+// Module is one of the kernel's that isn't its own.
+type Module struct {
+	Name  string `json:"name"`
+	Since int64  `json:"since,omitempty"`
 }
 
 // ssh looks at sshd's settings.
-func (m *Machine) ssh(s *State, looked map[string]string) {
+func (m *Machine) ssh(s *State, looked map[string]string, now time.Time) {
 	if m.SSH == nil {
 		return
 	}
@@ -67,13 +89,34 @@ func (m *Machine) ssh(s *State, looked map[string]string) {
 		}
 		s.SSH.Values[k] = v
 	}
+	r := m.memory.look(PartSSHD, now)
+	s.SSH.Since, s.SSH.Pkg = r.see(s.SSH.ID, func() bool { return m.packaged(now) })
+	r.end()
+	before := &m.memory.kept.SSH
+	if s.SSH.Since == 0 || s.SSH.Pkg || *before == nil {
+		if !maps.Equal(*before, s.SSH.Values) {
+			*before, m.memory.changed = s.SSH.Values, true
+		}
+		return
+	}
+	for k, v := range s.SSH.Values {
+		if (*before)[k] != v {
+			s.SSH.Moved = append(s.SSH.Moved, k)
+		}
+	}
+	for k := range *before {
+		if _, still := s.SSH.Values[k]; !still {
+			s.SSH.Moved = append(s.SSH.Moved, k)
+		}
+	}
+	sort.Strings(s.SSH.Moved)
 }
 
 // plain are the values that are sshd's own words, or a port.
 var plain = regexp.MustCompile(`^(yes|no|prohibit-password|without-password|forced-commands-only|any|all|local|remote|clientspecified|none|[0-9]{1,5})$`)
 
 // sudoers looks at who may do what as root.
-func (m *Machine) sudoers(s *State, looked map[string]string) {
+func (m *Machine) sudoers(s *State, looked map[string]string, now time.Time) {
 	b, err := read(m.Root, "etc/sudoers")
 	if err != nil {
 		looked[PartSudoers] = why(err)
@@ -117,6 +160,17 @@ func (m *Machine) sudoers(s *State, looked map[string]string) {
 	}
 	r.ID = m.memory.hash("sudoers", strings.Join(all, "\n"))
 	s.Sudo, looked[PartSudoers] = r, ok
+	round := m.memory.look(PartSudoers, now)
+	r.Since, r.Pkg = round.see(r.ID, func() bool { return m.packaged(now) })
+	round.end()
+	before := &m.memory.kept.Sudo
+	if r.Since == 0 || r.Pkg || *before == nil {
+		if *before == nil || **before != r.Counts {
+			*before, m.memory.changed = &Counts{N: r.N, Free: r.Free}, true
+		}
+		return
+	}
+	r.Was = *before
 }
 
 // agents that load themselves into every program, by their library's path.
@@ -144,7 +198,11 @@ func (m *Machine) preload(s *State, looked map[string]string, now time.Time) {
 			owned, _ := m.Packages.Owns(Resolve(m.Root, lib))
 			p.Known = p.Known && (owned || agents.MatchString(lib))
 		}
-		p.Since, _ = r.see(p.ID, nil)
+		see := r.stays
+		if p.Known {
+			see = r.see
+		}
+		p.Since, _ = see(p.ID, nil)
 		s.Preload = p
 	}
 	r.end()
@@ -160,20 +218,24 @@ func short(s string) string {
 
 // modules looks at the kernel's modules that aren't its own: out of its tree, or not signed.
 // Every NVIDIA, ZFS or DKMS driver is one.
-func (m *Machine) modules(s *State, looked map[string]string) {
+func (m *Machine) modules(s *State, looked map[string]string, now time.Time) {
 	b, err := fs.ReadFile(m.Proc, "modules")
 	if err != nil {
 		looked[PartModules] = why(err)
 		return
 	}
+	r := m.memory.look(PartModules, now)
 	for _, line := range strings.Split(string(b), "\n") {
 		f := strings.Fields(line)
 		// name size refs users state address (OE)
 		if len(f) >= 7 && strings.HasPrefix(f[6], "(") && strings.ContainsAny(f[6], "OEF") && len(s.Modules) < 200 {
-			s.Modules = append(s.Modules, short(f[0]))
+			mod := Module{Name: short(f[0])}
+			mod.Since, _ = r.see(m.memory.hash("module", mod.Name), nil)
+			s.Modules = append(s.Modules, mod)
 		}
 	}
-	sort.Strings(s.Modules)
+	r.end()
+	sort.Slice(s.Modules, func(i, j int) bool { return s.Modules[i].Name < s.Modules[j].Name })
 	looked[PartModules] = ok
 }
 
@@ -196,7 +258,7 @@ var resolvers = map[string]string{
 }
 
 // dns looks at whom the machine asks for names.
-func (m *Machine) dns(s *State, looked map[string]string) {
+func (m *Machine) dns(s *State, looked map[string]string, now time.Time) {
 	b, err := read(m.Root, "etc/resolv.conf")
 	servers := nameservers(string(b))
 	// systemd-resolved: the file only names itself, and the servers behind it stand elsewhere.
@@ -227,6 +289,9 @@ func (m *Machine) dns(s *State, looked map[string]string) {
 	}
 	sort.Strings(texts)
 	d.ID = m.memory.hash("dns", strings.Join(slices.Compact(texts), " "))
+	r := m.memory.look(PartDNS, now)
+	d.Since, _ = r.see(d.ID, nil)
+	r.end()
 	s.DNS = d
 }
 

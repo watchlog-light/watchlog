@@ -135,7 +135,7 @@ func (m *Machine) files(s *State, looked map[string]string, now time.Time) {
 			continue
 		}
 		x := Replaced{ID: m.memory.hash("file", f.Path+"\x00"+c.differs), File: "/" + path.Clean(f.Path), Package: f.Package, Watched: c.watched}
-		if since, _ := r.see(x.ID, nil); x.Watched {
+		if since, _ := r.stays(x.ID, nil); x.Watched {
 			x.Since = since
 		}
 		s.Files = append(s.Files, x)

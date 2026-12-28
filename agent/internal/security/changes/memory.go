@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	// told is how long something new is told with its name.
+	// told is how long something new is told with its name, unless it is a sign of a break-in by
+	// itself (stays).
 	told = 8 * 24 * time.Hour
 	// forget is how long something that is gone is remembered: put back after it, it is new.
 	forget = 24 * time.Hour
@@ -27,21 +28,28 @@ const (
 // in the agent's own folder, so that a change made while the agent was off is seen too; without a
 // folder that stays, it lasts as long as the agent runs.
 type memory struct {
-	path string
-	kept struct {
-		V    int    `json:"v"`
-		Salt string `json:"salt"`
-		// Parts are when each part was looked at first: what was there then is no news.
-		Parts map[string]int64 `json:"parts"`
-		Seen  map[string]*seen `json:"seen"`
-		// Verified is when the core files had been compared with their packages for the first
-		// time, and Other those that were otherwise already then.
-		Verified int64           `json:"verified,omitempty"`
-		Other    map[string]bool `json:"other,omitempty"`
-		Wiped    []Wiped         `json:"wiped,omitempty"`
-	}
+	path            string
+	kept            kept
 	loaded, changed bool
 	salt            []byte
+}
+
+type kept struct {
+	V    int    `json:"v"`
+	Salt string `json:"salt"`
+	// Parts are when each part was looked at first: what was there then is no news.
+	Parts map[string]int64 `json:"parts"`
+	Seen  map[string]*seen `json:"seen"`
+	// Verified is when the core files had been compared with their packages for the first
+	// time, and Other those that were otherwise already then.
+	Verified int64           `json:"verified,omitempty"`
+	Other    map[string]bool `json:"other,omitempty"`
+	Wiped    []Wiped         `json:"wiped,omitempty"`
+	// SSH and Sudo are how the settings were when nothing of them was new.
+	SSH  map[string]string `json:"ssh,omitempty"`
+	Sudo *Counts           `json:"sudo,omitempty"`
+	// Guards are the services that watched over the machine, with when each stopped (0: it runs).
+	Guards map[string]int64 `json:"guards,omitempty"`
 }
 
 // seen is one thing: First is 0 when it was there from the beginning.
@@ -68,7 +76,7 @@ func (m *memory) load(machineID string) {
 		}
 	}
 	if m.kept.V != 1 {
-		m.kept.V, m.kept.Parts, m.kept.Seen, m.kept.Verified, m.kept.Other, m.kept.Wiped = 1, nil, nil, 0, nil, nil
+		m.kept = kept{V: 1}
 	}
 	if m.kept.Parts == nil {
 		m.kept.Parts = map[string]int64{}
@@ -117,6 +125,15 @@ func (m *memory) look(part string, now time.Time) *round {
 // see takes something that is there, and answers since when it is told as new: 0 for something
 // that has been there long enough, or from the beginning.
 func (r *round) see(id string, pkg func() bool) (since int64, byPkg bool) {
+	since, byPkg = r.stays(id, pkg)
+	if since > 0 && r.now.Sub(time.Unix(since, 0)) >= told {
+		since = 0
+	}
+	return since, byPkg
+}
+
+// stays is see for something that never counts as normal by being there for long.
+func (r *round) stays(id string, pkg func() bool) (since int64, byPkg bool) {
 	key := r.part + ":" + id
 	r.here[key] = true
 	s := r.kept.Seen[key]
@@ -131,10 +148,7 @@ func (r *round) see(id string, pkg func() bool) (since int64, byPkg bool) {
 	if hour := r.now.Unix() / 3600 * 3600; s.Last < hour {
 		s.Last, r.changed = hour, true
 	}
-	if s.First > 0 && r.now.Sub(time.Unix(s.First, 0)) < told {
-		since = s.First
-	}
-	return since, s.Pkg
+	return s.First, s.Pkg
 }
 
 // end forgets what has been gone for long.

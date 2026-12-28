@@ -169,7 +169,11 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 	r = m.memory.look(PartAdmins, now)
 	add := func(name, group string) {
 		a := Admin{ID: m.memory.hash("admin", group+"\x00"+name), Group: group}
-		if a.Since, _ = r.see(a.ID, nil); a.Since > 0 {
+		see := r.see
+		if group == "uid0" {
+			see = r.stays
+		}
+		if a.Since, _ = see(a.ID, nil); a.Since > 0 {
 			a.Name = name
 		}
 		s.Admins = append(s.Admins, a)

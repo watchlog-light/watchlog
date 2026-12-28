@@ -175,8 +175,13 @@ func TestOnlyWhatIsNewHasAName(t *testing.T) {
 	if again := b.pass(time.Minute); text(again) != text(s) {
 		t.Errorf("after a restart\n%s\nbefore\n%s", text(again), text(s))
 	}
-	if s = b.pass(9 * 24 * time.Hour); strings.Contains(text(s), "eva") || strings.Contains(text(s), `"since"`) {
+	s = b.pass(9 * 24 * time.Hour)
+	if strings.Contains(text(s), "eva") || strings.Contains(text([]any{s.Users, s.Keys}), `"since"`) {
 		t.Errorf("nine days later it is still told: %s", text(s))
+	}
+	// A second root never counts as normal.
+	if !strings.Contains(text(s.Admins), `"group":"uid0","name":"backup2","since":`) {
+		t.Errorf("%s", text(s.Admins))
 	}
 	// A key that was taken away and comes back is new again.
 	b.put("home/ana/.ssh/authorized_keys", keyLine+"\n")
@@ -267,6 +272,13 @@ func TestJobsThatDownload(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d new jobs", n)
 	}
+	b.put("etc/cron.d/geo", "0 4 * * * root wget -q https://example.com/geo.mmdb -O /srv/geo2.mmdb\n")
+	b.pass(time.Minute)
+	for _, j := range b.pass(9 * 24 * time.Hour).Jobs {
+		if (j.Since > 0) != (j.Source == "/etc/cron.d/miner") {
+			t.Errorf("nine days later: %s", text(j)) // one that runs what it downloads stays told
+		}
+	}
 }
 
 func TestUnitsThatNoPackageBrought(t *testing.T) {
@@ -335,7 +347,11 @@ func TestALibraryInEveryProgram(t *testing.T) {
 func TestModulesFromOutsideTheKernel(t *testing.T) {
 	b := newBox(t)
 	b.put("proc/modules", "xt_conntrack 12288 1 - Live 0x0000000000000000\nnvidia 61440000 1 - Live 0x0000000000000000 (POE)\nzfs 1 0 - Live 0x0 (PO)\nstaging 1 0 - Live 0x0 (C)\n")
-	if s := b.look(); text(s.Modules) != `["nvidia","zfs"]` {
+	if s := b.look(); text(s.Modules) != `[{"name":"nvidia"},{"name":"zfs"}]` {
+		t.Errorf("%s", text(s.Modules))
+	}
+	b.put("proc/modules", "diamorphine 16384 0 - Live 0x0000000000000000 (OE)\nzfs 1 0 - Live 0x0 (PO)\n")
+	if s := b.pass(time.Minute); text(s.Modules) != fmt.Sprintf(`[{"name":"diamorphine","since":%d},{"name":"zfs"}]`, b.at.Unix()) {
 		t.Errorf("%s", text(s.Modules))
 	}
 }
@@ -343,6 +359,9 @@ func TestModulesFromOutsideTheKernel(t *testing.T) {
 func TestSudoersIsAHash(t *testing.T) {
 	b := newBox(t)
 	first := b.look().Sudo
+	if first.Since != 0 || first.Was != nil {
+		t.Errorf("the first look: %s", text(first))
+	}
 	b.put("etc/sudoers", "# "+canary.Value+"\nDefaults   env_reset\nroot ALL=(ALL:ALL) ALL\n%sudo   ALL=(ALL:ALL)  ALL\n@includedir /etc/sudoers.d\n")
 	b.put("etc/sudoers.d/README", "# nothing\n")
 	b.put("etc/sudoers.d/x.bak", canary.Value+" ALL=(ALL) NOPASSWD: ALL\n")
@@ -351,8 +370,21 @@ func TestSudoersIsAHash(t *testing.T) {
 	}
 	b.put("etc/sudoers.d/90", canary.Value+" ALL=(ALL) NOPASSWD: ALL\n")
 	s := b.pass(time.Minute)
-	if s.Sudo.ID == first.ID || s.Sudo.N != 3 || s.Sudo.Free != 1 || strings.Contains(text(s), canary.Value) {
+	if s.Sudo.ID == first.ID || s.Sudo.N != 3 || s.Sudo.Free != 1 || s.Sudo.Since != b.at.Unix() || text(s.Sudo.Was) != `{"n":2,"free":0}` || strings.Contains(text(s), canary.Value) {
 		t.Errorf("%s", text(s.Sudo))
+	}
+	// Another change on top of it: still against how it was before.
+	b.put("etc/sudoers.d/91", "x ALL=(ALL) ALL\n")
+	if s = b.pass(time.Hour); s.Sudo.N != 4 || text(s.Sudo.Was) != `{"n":2,"free":0}` || s.Sudo.Since != b.at.Unix() {
+		t.Errorf("%s", text(s.Sudo))
+	}
+	if s = b.pass(8 * 24 * time.Hour); s.Sudo.Since != 0 || s.Sudo.Was != nil {
+		t.Errorf("eight days later: %s", text(s.Sudo))
+	}
+	b.do(os.Remove(filepath.Join(b.root, "etc/sudoers.d/91")))
+	b.installed()
+	if s = b.pass(time.Minute); s.Sudo.Since == 0 || !s.Sudo.Pkg {
+		t.Errorf("with a package: %s", text(s.Sudo))
 	}
 }
 
@@ -384,6 +416,11 @@ func TestDNS(t *testing.T) {
 		if fmt.Sprint(s.DNS.Servers) != c.want || s.DNS.Given != c.given {
 			t.Errorf("%v: %s, want %s, given %v", c.files, text(s.DNS), c.want, c.given)
 		}
+	}
+	since := b.pass(time.Minute).DNS.Since
+	b.put("etc/resolv.conf", "nameserver 203.0.113.53\n")
+	if s := b.pass(time.Minute); s.DNS.Since != b.at.Unix() || s.DNS.Since == since {
+		t.Errorf("%s", text(s.DNS))
 	}
 }
 
@@ -521,27 +558,44 @@ func TestGuards(t *testing.T) {
 	if _, looked := b.Look(b.at, b.units); looked[PartGuards] != whyWaiting {
 		t.Errorf("just started: %s", looked[PartGuards])
 	}
-	if s := b.pass(6 * time.Minute); fmt.Sprint(s.Guards) != "[SELinux fail2ban ufw]" {
-		t.Errorf("%v", s.Guards)
+	if s := b.pass(6 * time.Minute); text(s.Guards) != `{"n":3,"stopped":[]}` {
+		t.Errorf("%s", text(s.Guards))
 	}
 	b.units = map[string]bool{"fail2ban.service": false} // it is updated
-	if s := b.pass(time.Minute); len(s.Guards) != 3 {
-		t.Errorf("a restart: %v", s.Guards)
+	if s := b.pass(time.Minute); text(s.Guards) != `{"n":3,"stopped":[]}` {
+		t.Errorf("a restart: %s", text(s.Guards))
 	}
 	b.put("etc/ufw/ufw.conf", "# ufw\nENABLED=no\n")
 	b.put("sys/fs/selinux/enforce", "0")
-	if s := b.pass(4 * time.Minute); len(s.Guards) != 2 {
-		t.Errorf("fail2ban has been off for five minutes: %v", s.Guards)
+	s := b.pass(4 * time.Minute)
+	if text(s.Guards) != fmt.Sprintf(`{"n":2,"stopped":[{"name":"fail2ban","at":%d}]}`, b.at.Unix()) {
+		t.Errorf("fail2ban has been off for five minutes: %s", text(s.Guards))
 	}
-	if s := b.pass(time.Minute); len(s.Guards) != 0 {
-		t.Errorf("%v", s.Guards)
+	since := s.Guards.Stopped[0].At
+	if s = b.pass(time.Minute); s.Guards.N != 0 || len(s.Guards.Stopped) != 3 || s.Guards.Stopped[1].At != since {
+		t.Errorf("%s", text(s.Guards))
+	}
+	// The agent starts again while they are off: it says so once it has waited, and since when.
+	b.Machine = &Machine{Root: b.Root, Proc: b.Proc, Sys: b.Sys, Packages: b.Packages, Memory: b.Memory}
+	if s, looked := b.Look(b.at, b.units); looked[PartGuards] != whyWaiting || len(s.Guards.Stopped) != 0 {
+		t.Errorf("just started: %s", text(s.Guards))
+	}
+	if s = b.pass(6 * time.Minute); len(s.Guards.Stopped) != 3 || s.Guards.Stopped[1].At != since {
+		t.Errorf("after a restart: %s", text(s.Guards))
+	}
+	b.put("sys/fs/selinux/enforce", "1")
+	if s = b.pass(time.Minute); s.Guards.N != 1 || len(s.Guards.Stopped) != 2 {
+		t.Errorf("SELinux is on again: %s", text(s.Guards))
+	}
+	if s = b.pass(9 * 24 * time.Hour); len(s.Guards.Stopped) != 0 {
+		t.Errorf("told for ever: %s", text(s.Guards))
 	}
 	// Without systemd's answer a service is seen by its cgroup.
 	b.units = nil
 	b.put("sys/fs/cgroup/system.slice/fail2ban.service/cgroup.procs", "812\n")
 	b.put("sys/fs/cgroup/system.slice/auditd.service/cgroup.procs", "")
-	if s := b.pass(time.Minute); fmt.Sprint(s.Guards) != "[fail2ban]" {
-		t.Errorf("%v", s.Guards)
+	if s := b.pass(time.Minute); s.Guards.N != 2 { // and SELinux
+		t.Errorf("%s", text(s.Guards))
 	}
 }
 
@@ -552,6 +606,23 @@ func TestSSHSettingsAreHashedButForTheirOwnWords(t *testing.T) {
 	s := b.look()
 	if v := s.SSH.Values; v["passwordauthentication"] != "no" || v["port"] != "2222" || v["permitrootlogin"] != "prohibit-password" || !strings.HasPrefix(v["allowusers"], "#") || strings.Contains(text(s), "eva") {
 		t.Errorf("%s", text(s.SSH))
+	}
+	if s.SSH.Since != 0 || s.SSH.Moved != nil {
+		t.Errorf("the first look: %s", text(s.SSH))
+	}
+	values = map[string]string{"passwordauthentication": "yes", "allowusers": "ana eva", "permitrootlogin": "prohibit-password", "permitemptypasswords": "yes"}
+	b.SSH = func() (string, map[string]string, error) {
+		return "allowusers ana eva\npermitemptypasswords yes", values, nil
+	}
+	if s = b.pass(time.Minute); s.SSH.Since != b.at.Unix() || fmt.Sprint(s.SSH.Moved) != "[passwordauthentication permitemptypasswords port]" {
+		t.Errorf("%s", text(s.SSH))
+	}
+	// Back to how it was, within a day: nothing is new.
+	b.SSH = func() (string, map[string]string, error) {
+		return "port 2222\nallowusers ana eva", map[string]string{"passwordauthentication": "no", "port": "2222", "allowusers": "ana eva", "permitrootlogin": "prohibit-password"}, nil
+	}
+	if s = b.pass(time.Hour); s.SSH.Since != 0 || s.SSH.Moved != nil {
+		t.Errorf("back again: %s", text(s.SSH))
 	}
 }
 
