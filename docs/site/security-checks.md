@@ -281,8 +281,9 @@ It sends the answers: the ports, "wants a login: yes or no", the settings that m
 container may do, and the packages **that have a hole**, never the list of all packages. From a
 cluster it also sends the names of the accounts that are cluster admins.
 
-**Never read or sent:** passwords, keys, tokens, `/etc/shadow`, environment values, command
-lines and the contents of other files. The address of a visitor never leaves the machine.
+**Never read:** `/etc/shadow` and private keys. **Never stored or sent:** passwords, keys, tokens,
+environment values, command lines and the contents of files. The address of a visitor never leaves
+the machine.
 [What the agent can and cannot access](security.md) has the whole list.
 
 ## Turn it off
