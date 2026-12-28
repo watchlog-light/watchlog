@@ -238,6 +238,10 @@ async function discover(api: APIRequestContext, baseURL: string | undefined): Pr
     // Problems (1.12.0, ADR-278): every open problem with its cause, on both kinds.
     { name: 'problems', path: `/problems${k}`, shot: true },
     { name: 'problems-docker', path: `/problems${d}` },
+    // Security (1.32.0, ADR-348): the ports, the tiles and what to fix, on both kinds. Its own
+    // states, at every width, are in security.spec.ts.
+    { name: 'security', path: `/security${k}`, shot: true },
+    { name: 'security-docker', path: `/security${d}`, shot: true },
     // Applications (v0.3 slice 2): whatever the dev stack monitors and discovers.
     { name: 'applications', path: `/applications${k}`, shot: true },
     { name: 'applications-docker', path: `/applications${d}` },
