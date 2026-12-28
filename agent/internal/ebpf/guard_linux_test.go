@@ -1,0 +1,462 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//go:build linux
+
+package ebpf
+
+import (
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// What the guard sees of harmless stand-ins (WATCHLOG_EBPF_TEST=1, as root): a program in a
+// temporary folder, in memory only and with its file deleted, a shell on a connection, files
+// with secrets, folders and logs that are touched, a step into the machine's mount namespace,
+// many addresses in a minute.
+func TestGuard(t *testing.T) {
+	if os.Getenv("WATCHLOG_EBPF_TEST") != "1" {
+		t.Skip("set WATCHLOG_EBPF_TEST=1")
+	}
+	t.Run("server", func(t *testing.T) { testGuard(t, false) })
+	t.Run("node", func(t *testing.T) { testGuard(t, true) })
+}
+
+func testGuard(t *testing.T, node bool) {
+	g, err := StartGuard(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	t.Logf("this kernel: %+v", g.Can)
+	events := make(chan GuardEvent, 4096)
+	go func() { _ = g.Read(func(e GuardEvent) { events <- e }) }()
+	wait := func(t *testing.T, what string, is func(GuardEvent) bool) GuardEvent {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case e := <-events:
+				if is(e) {
+					return e
+				}
+			case <-deadline:
+				t.Fatalf("not seen: %s", what)
+			}
+		}
+	}
+	// about is what the kernel says of a running process, asked as a server's or a node's agent does.
+	about := func(t *testing.T, pid uint32) (Looked, bool) {
+		t.Helper()
+		if node {
+			stat := "/proc/" + strconv.Itoa(int(pid)) + "/stat"
+			return g.Ask(func() error { _, err := os.ReadFile(stat); return err }) //nolint:gosec // a process's numbers
+		}
+		all, err := g.All()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range all {
+			if l.PID == pid {
+				return l, true
+			}
+		}
+		return Looked{}, false
+	}
+	names := map[string]NameKind{"sh": NameShell, "bash": NameShell, "dash": NameShell, "busybox": NameBox, "ebpf.test": NameServer}
+	if err := g.SetNames(names); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SetNames(map[string]NameKind{"a-name-that-is-too-long": NameShell}); err == nil {
+		t.Error("a name the kernel can't hold is refused")
+	}
+	// Nothing is told before it is known whose processes these are.
+	if err := exec.Command("sh", "-c", ": | sh").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Begin(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := len(events); n > 0 {
+		t.Errorf("%d events before it began", n)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The stand-in is this test's own binary, copied: it does what it is told and nothing else.
+	copyTo := func(t *testing.T, w io.Writer) {
+		t.Helper()
+		f, err := os.Open(self) //nolint:gosec // this binary
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		if _, err := io.Copy(w, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(t *testing.T, path, do string) *exec.Cmd {
+		t.Helper()
+		cmd := exec.Command(path, "-test.run=^TestGuardStandIn$") //nolint:gosec // a copy of this binary
+		cmd.Env = append(os.Environ(), "WATCHLOG_STAND_IN="+do)
+		if err := cmd.Start(); err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				t.Skip("programs can't be started from here (noexec)")
+			}
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		return cmd
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = c.Close() }()
+		}
+	}()
+	there := netip.MustParseAddrPort(ln.Addr().String())
+
+	t.Run("a program in a temporary folder and whom it talks to", func(t *testing.T) {
+		dir, err := os.MkdirTemp("/tmp", "wl-guard")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		path := filepath.Join(dir, ".x")
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o700) //nolint:gosec // our own folder
+		if err != nil {
+			t.Fatal(err)
+		}
+		copyTo(t, f)
+		_ = f.Close()
+		cmd := start(t, path, "connect "+there.String())
+		pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+		e := wait(t, "the start", func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid })
+		if !e.Has(ProgTemp) || e.Any(ProgGone|ProgMemory|ProgShell) || e.Path() != path || e.Comm != ".x" {
+			t.Errorf("started: %+v %s", e.Program, e.Path())
+		}
+		if len(e.Up) == 0 || e.Up[0].PID != uint32(os.Getpid()) || e.Up[0].Exe != filepath.Base(self)[:min(15, len(filepath.Base(self)))] { //nolint:gosec // a pid
+			t.Errorf("by: %+v", e.Up)
+		}
+		c := wait(t, "its connection", func(e GuardEvent) bool { return e.Kind == GuardConnect && e.PID == pid })
+		if c.Addr != there.Addr() || c.Port != there.Port() || c.Path() != path {
+			t.Errorf("connects: %+v", c)
+		}
+		if node && !g.Can.Look || !node && !g.Can.All {
+			t.Skip("this kernel doesn't answer about a running program")
+		}
+		l, ok := about(t, pid)
+		for range 20 { // the event comes before the connection is there
+			if len(l.Conns) > 0 && l.Conns[0].Established {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+			l, ok = about(t, pid)
+		}
+		if !ok || l.PID != pid || !l.Has(ProgTemp) || l.Path() != path || l.Start != e.Start || l.Any(ProgGone) {
+			t.Errorf("asked: %v %+v", ok, l)
+		}
+		if len(l.Conns) != 1 || l.Conns[0].Addr != there.Addr() || l.Conns[0].Port != there.Port() || !l.Conns[0].Established {
+			t.Errorf("its connections: %+v", l.Conns)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if l, ok := about(t, pid); !ok || !l.Has(ProgGone|ProgTemp) || l.Path() != path || time.Since(time.Unix(l.Gone, 0)).Abs() > 5*time.Second {
+			t.Errorf("with its file deleted: %v %+v %s", ok, l.Program, l.Path())
+		}
+	})
+	t.Run("a program without a file", func(t *testing.T) {
+		fd, err := unix.MemfdCreate("wl", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := os.NewFile(uintptr(fd), "wl") //nolint:gosec // a file descriptor
+		copyTo(t, f)
+		cmd := start(t, "/proc/"+strconv.Itoa(os.Getpid())+"/fd/"+strconv.Itoa(fd), "wait")
+		_ = f.Close()
+		pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+		e := wait(t, "the start", func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid })
+		if !e.Has(ProgMemory) || e.Any(ProgGone|ProgTemp) {
+			t.Errorf("started: %+v", e.Program)
+		}
+	})
+	t.Run("a shell on a connection", func(t *testing.T) {
+		c, err := net.Dial("tcp4", there.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := c.(*net.TCPConn).File()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", "sleep 1; true")
+		cmd.Stdin, cmd.Stdout = f, f
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait(); _ = f.Close(); _ = c.Close() }()
+		pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+		e := wait(t, "the shell", func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid })
+		if !e.Has(ProgShell|ProgSocket) || e.Addr != there.Addr() || e.Port != there.Port() || e.LPort != netip.MustParseAddrPort(c.LocalAddr().String()).Port() {
+			t.Errorf("the shell: %+v", e)
+		}
+	})
+	t.Run("busybox is what it was called as", func(t *testing.T) {
+		dir, err := os.MkdirTemp("/tmp", "wl-box")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		box := filepath.Join(dir, "busybox")
+		f, err := os.OpenFile(box, os.O_CREATE|os.O_WRONLY, 0o700) //nolint:gosec // our own folder
+		if err != nil {
+			t.Fatal(err)
+		}
+		copyTo(t, f)
+		_ = f.Close()
+		for _, name := range []string{"a-longer-name", "sh"} {
+			shell := name == "sh"
+			if err := os.Symlink(box, filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+			cmd := start(t, filepath.Join(dir, name), "wait")
+			pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+			if e := wait(t, name, func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid }); e.Has(ProgShell) != shell || e.Comm != name || e.Path() != box {
+				t.Errorf("%s: %+v", name, e.Program)
+			}
+			if node && !g.Can.Look || !node && !g.Can.All {
+				continue
+			}
+			// Many others were looked at with the same memory: nothing of them may stay.
+			if _, ok := about(t, uint32(os.Getpid())); !ok { //nolint:gosec // a pid
+				t.Error("nothing about this test itself")
+			}
+			if l, ok := about(t, pid); !ok || l.Has(ProgShell) != shell || l.Comm != name {
+				t.Errorf("%s, asked: %+v", name, l.Program)
+			}
+		}
+	})
+	t.Run("a shell a server starts", func(t *testing.T) {
+		// This test plays the server: its name is on the list.
+		if len(filepath.Base(self)) > 15 {
+			t.Skip("the binary's name is too long")
+		}
+		if err := g.SetNames(map[string]NameKind{filepath.Base(self): NameServer}); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", "sleep 0.1; true")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = cmd.Wait() }()
+		pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+		e := wait(t, "the shell", func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid })
+		if !e.Has(ProgShell|ProgByServer) || e.Any(ProgSocket) {
+			t.Errorf("the shell: %+v", e.Program)
+		}
+	})
+	t.Run("an address on the list", func(t *testing.T) {
+		if err := g.SetMarks(7, []netip.AddrPort{there}); err != nil {
+			t.Fatal(err)
+		}
+		c, err := net.Dial("tcp4", there.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		e := wait(t, "the mark", func(e GuardEvent) bool { return e.Kind == GuardMark })
+		if e.A != 7 || e.Addr != there.Addr() || e.PID != uint32(os.Getpid()) { //nolint:gosec // a pid
+			t.Errorf("marked: %+v", e)
+		}
+		if err := g.SetMarks(7, nil); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("a visitor at a watched port", func(t *testing.T) {
+		if err := g.SetDoors([]uint16{there.Port()}); err != nil {
+			t.Fatal(err)
+		}
+		c, err := net.Dial("tcp4", there.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine := netip.MustParseAddrPort(c.LocalAddr().String()).Port()
+		e := wait(t, "the visitor", func(e GuardEvent) bool { return e.Kind == GuardDoor && e.A == 1 })
+		if e.LPort != there.Port() || e.Port != mine || e.Addr != there.Addr() {
+			t.Errorf("the visitor: %+v", e)
+		}
+		_ = c.Close()
+		if err := g.SetDoors(nil); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("files with secrets, folders and logs", func(t *testing.T) {
+		if !g.Can.Files || !g.Can.Logs {
+			t.Skip("this kernel doesn't show opened files: " + g.Can.Why)
+		}
+		dir := t.TempDir()
+		secret := filepath.Join(dir, "shadow")
+		if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var st syscall.Stat_t
+		if err := syscall.Stat(secret, &st); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.SetSecrets(map[FileID]uint8{{Ino: st.Ino, Name: "shadow"}: 3}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.ReadFile(secret); err != nil { //nolint:gosec // our own file
+			t.Fatal(err)
+		}
+		e := wait(t, "the read", func(e GuardEvent) bool { return e.Kind == GuardRead && e.FileIno == st.Ino })
+		if e.A != 3 || e.PID != uint32(os.Getpid()) { //nolint:gosec // a pid
+			t.Errorf("read: %+v", e)
+		}
+		if err := g.SetFolders(map[string]uint8{"wl-cron.d": 5}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(dir, "wl-cron.d"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "wl-cron.d", "job"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if e := wait(t, "the write", func(e GuardEvent) bool { return e.Kind == GuardWrote }); e.A != 5 || e.File != "job" {
+			t.Errorf("wrote: %+v", e)
+		}
+		if err := g.SetLogs([]string{"wl-guard.log"}); err != nil {
+			t.Fatal(err)
+		}
+		log := "/var/log/wl-guard.log"
+		if err := os.WriteFile(log, []byte("a line"), 0o600); err != nil {
+			t.Skip("no /var/log to write to")
+		}
+		if err := os.Truncate(log, 0); err != nil {
+			t.Fatal(err)
+		}
+		if e := wait(t, "the log cut", func(e GuardEvent) bool { return e.Kind == GuardEmptied }); e.File != "wl-guard.log" {
+			t.Errorf("cut: %+v", e)
+		}
+		if err := os.Remove(log); err != nil {
+			t.Fatal(err)
+		}
+		if e := wait(t, "the log deleted", func(e GuardEvent) bool { return e.Kind == GuardDeleted }); e.File != "wl-guard.log" {
+			t.Errorf("deleted: %+v", e)
+		}
+	})
+	t.Run("a step into the machine's mount namespace", func(t *testing.T) {
+		if !g.Can.Enter {
+			t.Skip("this kernel doesn't show it: " + g.Can.Why)
+		}
+		var st syscall.Stat_t
+		if err := syscall.Stat("/proc/self/ns/mnt", &st); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.SetHost(uint32(st.Ino)); err != nil { //nolint:gosec // a namespace's number
+			t.Fatal(err)
+		}
+		in, err := exec.LookPath("nsenter")
+		if err != nil {
+			t.Skip("no nsenter here")
+		}
+		cmd := exec.Command(in, "-t", strconv.Itoa(os.Getpid()), "-m", "true") //nolint:gosec // our own process
+		cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		if e := wait(t, "the step", func(e GuardEvent) bool { return e.Kind == GuardEntered }); !strings.HasPrefix(e.Comm, "nsenter") && e.Comm != "busybox" {
+			t.Errorf("entered: %+v", e)
+		}
+	})
+	t.Run("many addresses in a minute", func(t *testing.T) {
+		const port = 2323
+		if err := g.SetScanPorts([]uint16{port}); err != nil {
+			t.Fatal(err)
+		}
+		// A machine's own network is nobody else's.
+		for i := range 80 {
+			if c, err := net.DialTimeout("tcp4", netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 7, byte(i + 1)}), port).String(), time.Second); err == nil {
+				_ = c.Close()
+			}
+		}
+		if s := g.Scans(); len(s) != 0 {
+			t.Errorf("private addresses are counted: %+v", s)
+		}
+		// Addresses meant for examples (RFC 5737), in a network of its own where they lead back to it.
+		for _, tool := range []string{"unshare", "ip"} {
+			if _, err := exec.LookPath(tool); err != nil {
+				t.Skip("no " + tool + " here")
+			}
+		}
+		cmd := exec.Command("unshare", "-n", "sh", "-c", //nolint:gosec // this binary
+			`ip link set lo up && ip route add local 198.51.100.0/24 dev lo && exec "$0" -test.run='^TestGuardStandIn$'`, self)
+		cmd.Env = append(os.Environ(), "WATCHLOG_STAND_IN=scan "+strconv.Itoa(port))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		e := wait(t, "the scan", func(e GuardEvent) bool { return e.Kind == GuardScan })
+		if e.Port != port || e.Names[0] != filepath.Base(self) {
+			t.Errorf("scans: %+v %s", e, e.Path())
+		}
+		tried, answered := 0, 0
+		for _, s := range g.Scans() {
+			if s.Port == port {
+				tried, answered = tried+s.Tried, answered+s.Answered
+			}
+		}
+		if tried < 60 || answered != 0 {
+			t.Errorf("tried %d, answered %d", tried, answered)
+		}
+	})
+	if n := g.Lost(); n > 0 {
+		t.Logf("%d events lost", n)
+	}
+}
+
+// TestGuardStandIn is the program TestGuard starts.
+func TestGuardStandIn(t *testing.T) {
+	do, addr, _ := strings.Cut(os.Getenv("WATCHLOG_STAND_IN"), " ")
+	switch do {
+	case "connect":
+		time.Sleep(200 * time.Millisecond)
+		c, err := net.Dial("tcp4", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		_ = c.Close()
+	case "scan":
+		for i := range 80 {
+			if c, err := net.DialTimeout("tcp4", "198.51.100."+strconv.Itoa(i+1)+":"+addr, time.Second); err == nil {
+				_ = c.Close()
+			}
+		}
+	case "wait":
+		time.Sleep(10 * time.Second)
+	default:
+		t.Skip("run by TestGuard")
+	}
+}
