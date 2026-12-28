@@ -17,6 +17,7 @@ import {
   objectName,
   rangeText,
   valueText,
+  usualText,
 } from '@/lib/what-changed';
 import { useAuthStore } from '@/stores/auth';
 import WhatChangedAlertCard from './WhatChangedAlertCard.vue';
@@ -146,7 +147,7 @@ onMounted(() => void page.load());
               $t('anomaly.hero.usual')
             }}</span>
             <span class="an-usual text-text-muted" data-testid="anomaly-usual">{{
-              rangeText(a.usualLow, a.usualHigh, a.unit)
+              usualText(a, a.unit, tr)
             }}</span>
           </div>
           <div class="ml-auto flex flex-wrap gap-2 pb-2 max-md:ml-0">
@@ -166,13 +167,20 @@ onMounted(() => void page.load());
             :aria-label="
               $t('anomaly.hero.chartLabel', {
                 metric,
-                usual: rangeText(a.usualLow, a.usualHigh, a.unit),
+                usual: usualText(a, a.unit, tr),
                 value: valueText(a.value, a.unit),
               })
             "
             data-testid="anomaly-chart"
           >
             <polygon v-if="geo.band" :points="geo.band" class="an-band" />
+            <polygon
+              v-for="points in geo.busy"
+              :key="points"
+              :points="points"
+              class="an-band"
+              data-testid="anomaly-busy-band"
+            />
             <rect
               v-if="geo.unusual"
               :x="geo.unusual.x"
@@ -220,6 +228,13 @@ onMounted(() => void page.load());
               >{{ $t('anomaly.hero.legendLine') }}</span
             >
           </div>
+          <p
+            v-if="a.busyLow != null"
+            class="max-w-[72ch] text-13 text-text-muted"
+            data-testid="anomaly-two-ranges"
+          >
+            {{ $t('anomaly.hero.twoRanges') }}
+          </p>
         </div>
       </template>
     </section>

@@ -5821,6 +5821,7 @@
   },
   "whatChanged": {
     "title": "What changed",
+    "twoRanges": "{a} or {b}",
     "pro": "Pro",
     "platform": {
       "kubernetes": "Kubernetes",
@@ -6449,6 +6450,7 @@
         "asUsual": "As usual",
         "near": "Near the edge",
         "learning": "Learning",
+        "or": "or {range}",
         "stillLearning": "Still learning"
       },
       "pill": {
@@ -6491,6 +6493,7 @@
       "learned": {
         "title": "How “usual” was learned",
         "text": "From {who}’s own {metric} on the last two {day}s at this hour. Minutes when another alert was firing on {who} are left out.",
+        "textTwo": "From {who}’s own {metric} on the last two {day}s at this hour. It has two ranges, because the same alert is on for {who} at this hour nearly every day: one from the minutes with that alert, one from the others. Minutes under any other alert are left out.",
         "learningTitle": "How “usual” is learned",
         "learningText": "From {who}’s own {metric} at each hour of the week, once it has a week of data. Minutes when another alert was firing on {who} are left out."
       },
@@ -6803,6 +6806,7 @@
       "chartLabel": "{metric} against its usual range for each hour: usually {usual}, now {value}",
       "legendBand": "usual for each hour of a {day}, from the last 14 days",
       "legendLine": "today",
+      "twoRanges": "It has two usual ranges at this hour: what it does as a rule, and what it does while an alert that comes back nearly every day at this hour is on. This value is outside both.",
       "noSeries": "The series has no values in the last 6 hours."
     },
     "feedback": {

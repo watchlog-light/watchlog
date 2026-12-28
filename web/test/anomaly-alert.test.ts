@@ -204,6 +204,35 @@ describe('an anomaly alert’s page', () => {
   });
 
   for (const c of [K8S, FLEET]) {
+    it(`${c.kind}: two usual ranges (ADR-347): both in words, both on the chart, and why there are two`, async () => {
+      const docker = c.kind === 'server';
+      const busy = docker
+        ? { busyLow: 400 * 2 ** 20, busyHigh: 500 * 2 ** 20 }
+        : { busyLow: 0.6, busyHigh: 0.8 };
+      const base = hero(c);
+      const page = {
+        ...base,
+        ...busy,
+        chart: { ...base.chart, band: base.chart.band.map((b) => ({ ...b, ...busy })) },
+      };
+      mockFetch(routes(c, page));
+      const w = await open(c, 'viewer');
+      expect(w.get('[data-testid="anomaly-usual"]').text()).toBe(
+        docker ? '200–260 MiB or 400–500 MiB' : '120–180 ms or 600–800 ms',
+      );
+      expect(w.findAll('[data-testid="anomaly-busy-band"]').length).toBeGreaterThan(0);
+      expect(w.get('[data-testid="anomaly-two-ranges"]').text()).toContain('two usual ranges');
+    });
+  }
+
+  it('one usual range: no second band and no word about one', async () => {
+    mockFetch(routes(K8S, hero(K8S)));
+    const w = await open(K8S, 'viewer');
+    expect(w.find('[data-testid="anomaly-busy-band"]').exists()).toBe(false);
+    expect(w.find('[data-testid="anomaly-two-ranges"]').exists()).toBe(false);
+  });
+
+  for (const c of [K8S, FLEET]) {
     it(`${c.kind}: "No, this is normal for us" widens it, says by whom, and can be undone`, async () => {
       const at = iso(0);
       const { calls } = mockFetch(

@@ -285,6 +285,19 @@ describe('the facts and the pill', () => {
     expect(p.sub.find((x) => x.tone === 'mono')?.text).toBe('14:31');
   });
 
+  it('two usual ranges (ADR-347): the second on its own line, and why there are two', () => {
+    const two = { ...SERVICE_MEMORY, busyLow: 400 * 2 ** 20, busyHigh: 500 * 2 ** 20 };
+    expect(openedFacts(two, tr, NOW)[1]).toEqual({
+      label: 'Usual range',
+      value: '200 – 300 MiB',
+      second: 'or 400 – 500 MiB',
+    });
+    expect(openedNotes(two, tr, NOW).learned).toContain(
+      'It has two ranges, because the same alert',
+    );
+    expect(openedNotes(two, tr, NOW).learned).not.toContain('Minutes when another alert');
+  });
+
   it('inside: the state instead of a duration', () => {
     expect(openedFacts(SERVICE_MEMORY, tr, NOW)).toEqual([
       { label: 'Now', value: '250 MiB' },
@@ -359,8 +372,8 @@ describe('the chart', () => {
     expect(c.yTicks.map((t) => t.label)).toEqual(['3', '2', '1', '0']);
     const zero = c.yTicks.at(-1)!.at;
     const three = c.yTicks[0]!.at;
-    expect(c.band!.y).toBeCloseTo(zero - ((zero - three) * 0.2) / 3, 3);
-    expect(c.band!.h).toBeCloseTo(((zero - three) * 0.1) / 3, 3);
+    expect(c.bands[0]!.y).toBeCloseTo(zero - ((zero - three) * 0.2) / 3, 3);
+    expect(c.bands[0]!.h).toBeCloseTo(((zero - three) * 0.1) / 3, 3);
     expect(c.xLabels.map((l) => l.label)).toEqual([
       '14:00',
       '14:20',
@@ -390,7 +403,7 @@ describe('the chart', () => {
 
   it('draws no band while learning; no chart without minutes', () => {
     const c = openedChart(LEARNING, tr, NOW)!;
-    expect(c.band).toBeNull();
+    expect(c.bands).toEqual([]);
     expect(c.outside).toBe('');
     expect(openedChart({ ...CPU, spark: null }, tr, NOW)).toBeNull();
     expect(

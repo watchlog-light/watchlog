@@ -183,6 +183,13 @@ const ALIGN = { start: '', center: '-translate-x-1/2', end: '-translate-x-full' 
             <dd class="mt-1.5 truncate font-mono text-20 font-semibold text-page-text">
               {{ f.value }}
             </dd>
+            <dd
+              v-if="f.second"
+              class="mt-0.5 font-mono text-14 font-medium text-page-muted"
+              data-testid="wc-metric-second"
+            >
+              {{ f.second }}
+            </dd>
           </div>
         </dl>
 
@@ -230,11 +237,12 @@ const ALIGN = { start: '', center: '-translate-x-1/2', end: '-translate-x-full' 
                   data-testid="wc-metric-svg"
                 >
                   <rect
-                    v-if="chart.band"
+                    v-for="(band, i) in chart.bands"
+                    :key="i"
                     x="0"
-                    :y="chart.band.y"
+                    :y="band.y"
                     :width="chart.width"
-                    :height="chart.band.h"
+                    :height="band.h"
                     class="fill-wc-band"
                     data-testid="wc-metric-band"
                   />

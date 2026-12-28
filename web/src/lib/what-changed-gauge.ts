@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What changed's "Right now, against usual" (1.10.0): every live metric as a gauge, a track
-// with its usual range for this hour of the week (the blue stretch) and its value now (the
+// with its usual range for this hour of the week (the blue stretch, or two: ADR-347) and its value now (the
 // dot), grouped by thing in each platform's words (ADR-124): on Kubernetes nodes, workloads,
 // connections and applications; on a Server fleet servers, services, process groups,
 // containers and applications. A map edge reads as a connection on Kubernetes and as one more
@@ -8,7 +8,7 @@
 // memory compare at a glance; a value past the scale's end sits at the end ("clamped").
 // Pure: the page gives the series.
 import type { WhatChangedLive } from '@watchlog/api-types';
-import { metricText, rangeText, valueText } from './what-changed';
+import { metricText, usualRanges, usualText, valueText } from './what-changed';
 
 export type LiveSeries = WhatChangedLive['series'][number];
 export type Platform = 'kubernetes' | 'server';
@@ -47,8 +47,8 @@ export interface GaugeScale {
 }
 
 export interface GaugePlace {
-  /** The usual range on the track, in % (null while still learning). */
-  stretch: { left: number; width: number } | null;
+  /** The usual ranges on the track, in %: one, or two (ADR-347); none while still learning. */
+  stretches: { left: number; width: number }[];
   /** The value now on the track, in % (null without a value). */
   dot: number | null;
   /** Whether the value is past the track's end, and which. */
@@ -98,27 +98,25 @@ export function gaugeScale(values: Point[], cap?: number): GaugeScale {
   return { min, max };
 }
 
-/** A value and its usual range on the track: the stretch, the dot, and whether it is clamped. */
+/** A value and its usual ranges on the track: the stretches, the dot, whether it is clamped. */
 export function place(
   scale: GaugeScale,
   value: number | null,
-  low: number | null,
-  high: number | null,
+  ranges: { low: number; high: number }[],
 ): GaugePlace {
   const span = scale.max - scale.min;
   const pct = (x: number) => ((x - scale.min) / span) * 100;
   const inTrack = (p: number) => Math.min(100, Math.max(0, p));
-  let stretch: GaugePlace['stretch'] = null;
-  if (finite(low) && finite(high)) {
+  const stretches = ranges.map(({ low, high }) => {
     const a = inTrack(pct(Math.min(low, high)));
     const b = inTrack(pct(Math.max(low, high)));
     const width = Math.max(b - a, MIN_STRETCH);
-    stretch = { left: round1(Math.min(a, 100 - width)), width: round1(width) };
-  }
-  if (!finite(value)) return { stretch, dot: null, clamped: null };
+    return { left: round1(Math.min(a, 100 - width)), width: round1(width) };
+  });
+  if (!finite(value)) return { stretches, dot: null, clamped: null };
   const p = pct(value);
   return {
-    stretch,
+    stretches,
     dot: round1(inTrack(p)),
     clamped: p < 0 ? 'low' : p > 100 ? 'high' : null,
   };
@@ -346,7 +344,10 @@ export function things(
     scales.set(
       key,
       gaugeScale(
-        list.map((s) => ({ value: s.value, low: s.usualLow, high: s.usualHigh })),
+        list.map((s) => {
+          const at = usualRanges(s);
+          return { value: s.value, low: at[0]!.low, high: Math.max(...at.map((r) => r.high)) };
+        }),
         ratio ? 1 : undefined,
       ),
     );
@@ -373,8 +374,8 @@ export function things(
       high,
       state,
       now: finite(s.value) ? valueText(s.value, s.unit) : null,
-      usual: learning ? null : rangeText(low, high, s.unit),
-      place: place(scales.get(s.key)!, s.value, low, high),
+      usual: learning ? null : usualText(s, s.unit, tr),
+      place: place(scales.get(s.key)!, s.value, learning ? [] : usualRanges(s)),
     });
     t[state]++;
   };

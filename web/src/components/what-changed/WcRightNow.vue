@@ -216,9 +216,10 @@ function gaugeAria(th: Thing, g: Gauge): string {
               aria-hidden="true"
             >
               <span
-                v-if="g.place.stretch"
+                v-for="(stretch, i) in g.place.stretches"
+                :key="i"
                 class="absolute inset-y-0 rounded-full bg-wc-stretch"
-                :style="{ left: `${g.place.stretch.left}%`, width: `${g.place.stretch.width}%` }"
+                :style="{ left: `${stretch.left}%`, width: `${stretch.width}%` }"
               />
               <span
                 v-if="g.place.dot !== null"

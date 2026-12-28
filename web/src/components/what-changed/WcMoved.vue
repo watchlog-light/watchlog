@@ -10,7 +10,7 @@ import type {
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PILL } from '@/lib/all-clusters-board';
-import { hhmm, metricText, rangeText, valueText } from '@/lib/what-changed';
+import { hhmm, metricText, valueText, nearRange, usualText } from '@/lib/what-changed';
 import { changeFactsOf, changePhrase, sortedMoved, whoOf } from '@/lib/what-changed-story';
 import {
   axisTicks,
@@ -140,7 +140,7 @@ const aria = (r: WhatChangedRow) =>
   t('whatChanged.ep.moved.aria', {
     who: whoOf(r.object),
     metric: metricText(r, tr),
-    range: rangeText(r.usualLow, r.usualHigh, r.unit),
+    range: usualText(r, r.unit, tr),
     multiple: multipleText(r, tr),
     since: hhmm(r.since),
   });
@@ -157,7 +157,7 @@ const pillStyle = computed(() => {
 const valueKey = (r: WhatChangedRow) =>
   !(ended.value || r.until)
     ? 'whatChanged.ep.moved.nowValue'
-    : r.value < r.usualLow
+    : r.value < nearRange(r).usualLow
       ? 'whatChanged.ep.moved.asLow'
       : 'whatChanged.ep.moved.atMost';
 </script>
@@ -298,10 +298,12 @@ const valueKey = (r: WhatChangedRow) =>
               data-testid="wc-moved-chart"
             >
               <rect
+                v-for="band in chartOf(r)!.bands"
+                :key="band.y"
                 x="0"
-                :y="chartOf(r)!.band.y"
+                :y="band.y"
                 :width="W"
-                :height="chartOf(r)!.band.h"
+                :height="band.h"
                 class="fill-wc-band"
               />
               <line
@@ -395,9 +397,7 @@ const valueKey = (r: WhatChangedRow) =>
               <span class="md:hidden" aria-hidden="true">·</span>
               <i18n-t keypath="whatChanged.ep.moved.usually" tag="span" scope="global">
                 <template #range
-                  ><span class="font-mono">{{
-                    rangeText(r.usualLow, r.usualHigh, r.unit)
-                  }}</span></template
+                  ><span class="font-mono">{{ usualText(r, r.unit, tr) }}</span></template
                 >
               </i18n-t>
             </span>

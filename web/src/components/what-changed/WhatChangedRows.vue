@@ -11,8 +11,8 @@ import {
   objectContext,
   objectLink,
   objectName,
-  rangeText,
   valueText,
+  usualText,
 } from '@/lib/what-changed';
 
 // The ranked rows (ADR-199, the screens' Main and Anomaly): when it started, what (the subject
@@ -33,7 +33,7 @@ const view = computed(() =>
     context: objectContext(r.object, tr),
     // A series is listed once (ADR-229): its other changes in the window, counted.
     more: r.more ?? 0,
-    usual: rangeText(r.usualLow, r.usualHigh, r.unit),
+    usual: usualText(r, r.unit, tr),
     now: valueText(r.value, r.unit),
     ended: r.until !== null,
     share: barShare(r.peakScore, max.value),

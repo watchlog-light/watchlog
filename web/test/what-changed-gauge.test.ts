@@ -46,8 +46,8 @@ describe('gaugeScale and place', () => {
   it('a range starting at 0: the stretch starts at the track’s start', () => {
     const scale = gaugeScale([{ value: 0.6, low: 0, high: 2 }]);
     expect(scale).toEqual({ min: 0, max: 2.5 });
-    expect(place(scale, 0.6, 0, 2)).toEqual({
-      stretch: { left: 0, width: 80 },
+    expect(place(scale, 0.6, [{ low: 0, high: 2 }])).toEqual({
+      stretches: [{ left: 0, width: 80 }],
       dot: 24,
       clamped: null,
     });
@@ -57,8 +57,8 @@ describe('gaugeScale and place', () => {
     const scale = gaugeScale([{ value: 2.9, low: 0.1, high: 0.3 }]);
     expect(scale.min).toBe(0);
     expect(scale.max).toBeCloseTo(0.375);
-    expect(place(scale, 2.9, 0.1, 0.3)).toEqual({
-      stretch: { left: 26.7, width: 53.3 },
+    expect(place(scale, 2.9, [{ low: 0.1, high: 0.3 }])).toEqual({
+      stretches: [{ left: 26.7, width: 53.3 }],
       dot: 100,
       clamped: 'high',
     });
@@ -70,17 +70,23 @@ describe('gaugeScale and place', () => {
       { value: 10, low: null, high: null },
     ]);
     expect(scale).toEqual({ min: 0, max: 12.5 });
-    expect(place(scale, 10, null, null)).toEqual({ stretch: null, dot: 80, clamped: null });
+    expect(place(scale, 10, [])).toEqual({ stretches: [], dot: 80, clamped: null });
     // No value either: nothing on the track.
-    expect(place(scale, null, null, null)).toEqual({ stretch: null, dot: null, clamped: null });
+    expect(place(scale, null, [])).toEqual({ stretches: [], dot: null, clamped: null });
     // Nothing at all: a scale of 0–1 rather than a division by zero.
     expect(gaugeScale([{ value: null, low: null, high: null }])).toEqual({ min: 0, max: 1 });
   });
 
   it('equal low and high: a thin stretch that stays on the track', () => {
     const scale = { min: 0, max: 10 };
-    expect(place(scale, 5, 5, 5).stretch).toEqual({ left: 50, width: MIN_STRETCH });
-    expect(place(scale, 10, 10, 10).stretch).toEqual({ left: 100 - MIN_STRETCH, width: 2 });
+    expect(place(scale, 5, [{ low: 5, high: 5 }]).stretches[0]).toEqual({
+      left: 50,
+      width: MIN_STRETCH,
+    });
+    expect(place(scale, 10, [{ low: 10, high: 10 }]).stretches[0]).toEqual({
+      left: 100 - MIN_STRETCH,
+      width: 2,
+    });
     // Everything 0: still a track.
     expect(gaugeScale([{ value: 0, low: 0, high: 0 }])).toEqual({ min: 0, max: 1 });
   });
@@ -89,8 +95,41 @@ describe('gaugeScale and place', () => {
     expect(gaugeScale([{ value: 180, low: 160, high: 210 }])).toEqual({ min: 0, max: 262.5 });
     const signed = gaugeScale([{ value: -5, low: -10, high: 10 }]);
     expect(signed).toEqual({ min: -15, max: 15 });
-    expect(place(signed, -40, -10, 10)).toMatchObject({ dot: 0, clamped: 'low' });
-    expect(place(signed, 0, -10, 10)).toMatchObject({ dot: 50, clamped: null });
+    expect(place(signed, -40, [{ low: -10, high: 10 }])).toMatchObject({ dot: 0, clamped: 'low' });
+    expect(place(signed, 0, [{ low: -10, high: 10 }])).toMatchObject({ dot: 50, clamped: null });
+  });
+
+  it('two usual ranges (ADR-347): a stretch each, the lower first, on one scale', () => {
+    const v = things(
+      [
+        s({
+          id: 'q',
+          key: 'unit.cpu.usage',
+          unit: 'cores',
+          object: {
+            kind: 'workload',
+            name: 'worker.service',
+            workloadKind: 'Service',
+            host: 'srv-1',
+          },
+          value: 6,
+          usualLow: 1,
+          usualHigh: 1.5,
+          busyLow: 3,
+          busyHigh: 4,
+        }),
+      ],
+      'server',
+      false,
+      tr,
+    );
+    const g = v.things[0]!.gauges[0]!;
+    expect(g.place.stretches).toEqual([
+      { left: 20, width: 10 },
+      { left: 60, width: 20 },
+    ]);
+    expect(g.place.clamped).toBe('high');
+    expect(g.usual).toBe('1.00–1.50 cores or 3.00–4.00 cores');
   });
 
   it('a ratio never passes 1', () => {
@@ -124,8 +163,8 @@ describe('gaugeScale and place', () => {
     );
     const [a, b] = v.things.map((t) => t.gauges[0]!.place);
     // Both on 0–0.875: b's stretch is to the right of a's.
-    expect(a!.stretch).toEqual({ left: 11.4, width: 22.9 });
-    expect(b!.stretch).toEqual({ left: 57.1, width: 22.9 });
+    expect(a!.stretches[0]).toEqual({ left: 11.4, width: 22.9 });
+    expect(b!.stretches[0]).toEqual({ left: 57.1, width: 22.9 });
   });
 });
 
@@ -376,7 +415,7 @@ describe('things on a Server fleet', () => {
     );
     const learning = v.things.flatMap((t) => t.gauges).find((g) => g.state === 'learning')!;
     expect(learning).toMatchObject({ usual: null, low: null, high: null });
-    expect(learning.place.stretch).toBeNull();
+    expect(learning.place.stretches).toEqual([]);
     expect(learning.place.dot).not.toBeNull();
     expect(v.counts).toMatchObject({ inside: 1, learning: 1, total: 1 });
     expect(pillText(v.counts, tr)).toBe('1 of 1 inside');

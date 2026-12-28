@@ -42,6 +42,8 @@ export function localHourWords(sinceIso: string, locale = 'en'): { day: string; 
 export interface HeroGeometry {
   /** The band as one polygon: the highs left to right, then the lows back. */
   band: string;
+  /** The second usual ranges (ADR-347): a polygon for each hour that has one. */
+  busy: string[];
   /** The series before it became unusual, and from then on. */
   before: string;
   after: string;
@@ -71,9 +73,16 @@ export function heroGeometry(
     .map((p) => [p[0], p[1]] as [number, number]);
   const bands = a.chart.band.map((b) => {
     const s = Math.max(from, Date.parse(b.from));
-    return { s, e: Math.min(to, Date.parse(b.from) + 3_600_000), low: b.low, high: b.high };
+    const e = Math.min(to, Date.parse(b.from) + 3_600_000);
+    const second = b.busyLow == null || b.busyHigh == null ? null : [b.busyLow, b.busyHigh];
+    return { s, e, low: b.low, high: b.high, second };
   });
-  const max = Math.max(1e-9, ...pts.map((p) => p[1]), ...bands.map((b) => b.high)) * 1.08;
+  const max =
+    Math.max(
+      1e-9,
+      ...pts.map((p) => p[1]),
+      ...bands.map((b) => Math.max(b.high, b.second?.[1] ?? 0)),
+    ) * 1.08;
   const pad = 6;
   const x = (t: number) => ((t - from) / span) * w;
   const y = (v: number) => h - pad - (Math.max(0, v) / max) * (h - 2 * pad);
@@ -84,6 +93,11 @@ export function heroGeometry(
     hi.push(`${f(x(b.s))},${f(y(b.high))}`, `${f(x(b.e))},${f(y(b.high))}`);
     lo.push(`${f(x(b.s))},${f(y(b.low))}`, `${f(x(b.e))},${f(y(b.low))}`);
   }
+  const busy = bands.flatMap((b) => {
+    if (!b.second) return [];
+    const [x1, x2, y1, y2] = [f(x(b.s)), f(x(b.e)), f(y(b.second[1]!)), f(y(b.second[0]!))];
+    return [`${x1},${y1} ${x2},${y1} ${x2},${y2} ${x1},${y2}`];
+  });
   const since = Date.parse(a.since);
   const line = (list: [number, number][]) =>
     list.map(([t, v]) => `${f(x(t * 1000))},${f(y(v))}`).join(' ');
@@ -100,6 +114,7 @@ export function heroGeometry(
   }
   return {
     band: hi.length ? [...hi, ...lo.reverse()].join(' ') : '',
+    busy,
     before: line(before),
     after: line(after),
     unusual: since < to ? { x: sx, width: Math.max(2, w - sx) } : null,

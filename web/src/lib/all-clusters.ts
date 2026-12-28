@@ -11,7 +11,7 @@ import type {
 import type { RouteLocationRaw } from 'vue-router';
 import { ApiError } from '@/api/client';
 import { serviceName } from '@/lib/applications';
-import { metricText, objectName, rangeText, valueText } from '@/lib/what-changed';
+import { metricText, objectName, valueText, nearRange, usualText } from '@/lib/what-changed';
 
 export type Tr = (key: string, values?: Record<string, unknown>) => string;
 export type Access = 'pro' | 'free' | 'community' | 'ended';
@@ -314,7 +314,8 @@ export const clusterLink = (id: string): RouteLocationRaw => ({
 });
 
 /** A What changed row across clusters: how far, what, and against what. */
-export function changeView(r: AllClustersChange, tr: Tr) {
+export function changeView(row: AllClustersChange, tr: Tr) {
+  const r = nearRange(row);
   const factor =
     r.usualHigh > 0 && r.value > r.usualHigh
       ? `${(r.value / r.usualHigh).toFixed(1)}×`
@@ -325,7 +326,7 @@ export function changeView(r: AllClustersChange, tr: Tr) {
     factor,
     title: `${objectName(r.object)} ${metricText(r, tr)}`,
     why: tr('allClusters.changes.why', {
-      usual: rangeText(r.usualLow, r.usualHigh, r.unit),
+      usual: usualText(row, r.unit, tr),
       value: valueText(r.value, r.unit),
     }),
   };

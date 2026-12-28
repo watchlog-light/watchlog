@@ -8,7 +8,8 @@
 //   - no clear cause; an ended episode; several episodes (the stepper);
 //   - quiet with past episodes, and quiet with none;
 //   - some metrics still learning; 300 workloads; WatchLog's own parts shown;
-//   - one metric opened (`?metric=`), the drawer.
+//   - one metric opened (`?metric=`), the drawer;
+//   - two usual ranges at once (ADR-347), on the page and in the drawer.
 // Measured in a browser because the unit tests' DOM has no layout. Against the live demo or a
 // running Pro dashboard with an account:
 //   WATCHLOG_E2E_URL=… WATCHLOG_E2E_DEMO=true (or WATCHLOG_E2E_EMAIL=… WATCHLOG_E2E_PASSWORD=…)
@@ -157,6 +158,19 @@ function many(b: Json): Json {
   return { ...b, series: out };
 }
 
+/** A second usual range above the ordinary one (ADR-347), on everything that has a range. */
+function twoRanges(b: Json): Json {
+  const add = (r: Json) => {
+    if (!r || typeof r.usualHigh !== 'number' || r.usualHigh <= 0) return;
+    r.busyLow = r.usualHigh * 2;
+    r.busyHigh = r.usualHigh * 2.6;
+  };
+  for (const r of [...(b.rows ?? []), ...(b.story?.rows ?? []), ...(b.series ?? [])]) add(r);
+  if (b.series && !Array.isArray(b.series)) add(b.series);
+  add(b);
+  return b;
+}
+
 interface State {
   name: string;
   window: '1h' | '6h';
@@ -201,6 +215,21 @@ const STATES: State[] = [
   },
   { name: 'own-shown', window: '6h', own: 'show', expect: 'wc-verdict' },
   { name: 'metric', window: '6h', metric: true, expect: 'wc-metric-drawer' },
+  {
+    name: 'two-ranges',
+    window: '6h',
+    answer: twoRanges,
+    live: twoRanges,
+    expect: 'wc-verdict',
+  },
+  {
+    name: 'two-ranges-metric',
+    window: '6h',
+    metric: true,
+    answer: twoRanges,
+    live: twoRanges,
+    expect: 'wc-metric-drawer',
+  },
 ];
 
 async function rewrite(page: Page, path: string, fn: Rewrite['fn']) {
@@ -252,6 +281,9 @@ for (const place of PLACES)
         await expect(page.getByTestId(st.expect).first(), st.name).toBeVisible();
         // Never the learning page, the upgrade page or an empty state in its place.
         await expect(page.getByTestId('wc-learning')).toHaveCount(0);
+        // Both ranges in words: "120–180 ms or 600–800 ms".
+        if (st.name.startsWith('two-ranges'))
+          await expect(page.getByText(/ or \S*\d/).first(), st.name).toBeVisible();
         if (st.name === 'many') {
           await page.getByTestId('wc-now-more').click();
           await expect(page.getByTestId('wc-now-thing').nth(20)).toBeVisible();

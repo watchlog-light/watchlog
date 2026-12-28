@@ -9,7 +9,15 @@ import type {
   WhatChangedRow,
   WhatChangedStory,
 } from '@watchlog/api-types';
-import { metricText, objectName, rangeText, valueText } from './what-changed';
+import {
+  metricText,
+  objectName,
+  valueText,
+  nearRange,
+  usualRanges,
+  usualText,
+  type UsualRanges,
+} from './what-changed';
 import { changeFactsOf, changePhrase, rowFactor, sentenceStart } from './what-changed-story';
 
 export type Tr = (key: string, values?: Record<string, unknown>, plural?: number) => string;
@@ -78,10 +86,8 @@ export const atZero = (row: Pick<WhatChangedRow, 'value' | 'usualLow' | 'usualHi
   row.value <= 0 && row.usualLow > 0;
 
 /** The multiple as the row shows it: "14×", "÷3", "to 0", or "back in range" once inside again. */
-export function multipleText(
-  row: Pick<WhatChangedRow, 'value' | 'usualLow' | 'usualHigh'>,
-  tr: Tr,
-) {
+export function multipleText(of: Pick<WhatChangedRow, 'value'> & UsualRanges, tr: Tr) {
+  const row = nearRange(of);
   if (atZero(row)) return tr('whatChanged.ep.multiple.zero');
   if (inBand(row)) return tr('whatChanged.ep.multiple.inside');
   const f = rowFactor(row.value, row.usualLow, row.usualHigh);
@@ -127,11 +133,12 @@ export function afterPhrase(c: WhatChangedChange, o: WhatChangedObject, tr: Tr):
  * with the linked change it came right after.
  */
 export function headline(
-  row: Pick<WhatChangedRow, 'key' | 'peer' | 'object' | 'value' | 'usualLow' | 'usualHigh'>,
+  of: Pick<WhatChangedRow, 'key' | 'peer' | 'object' | 'value'> & UsualRanges,
   change: WhatChangedChange | null,
   ended: boolean,
   tr: Tr,
 ): string {
+  const row = nearRange(of);
   const f = rowFactor(row.value, row.usualLow, row.usualHigh);
   let kind = metricKind(row.key);
   // An edge's own words are for a rise; a drop reads as the metric against usual.
@@ -267,7 +274,7 @@ export function secondSentence(
   }
   if (!others.length) {
     const value = valueText(first.value, first.unit);
-    const usual = rangeText(first.usualLow, first.usualHigh, first.unit);
+    const usual = usualText(first, first.unit, tr);
     return [
       ...fill(
         `whatChanged.ep.second.alone.${ended ? 'past' : 'now'}`,
@@ -425,7 +432,8 @@ export function spanPct(span: { from: number; to: number }, iso: string): number
 }
 
 export interface RowChart {
-  band: { y: number; h: number };
+  /** Its usual bands, one or two (ADR-347). */
+  bands: { y: number; h: number }[];
   /** Inside its band (blue), each a path. */
   inside: string[];
   /** Outside, from the minute it left until it came back (amber). */
@@ -440,7 +448,7 @@ export interface RowChart {
  */
 export function rowChart(
   s: { from: string; step: number; values: (number | null)[] },
-  row: Pick<WhatChangedRow, 'since' | 'until' | 'usualLow' | 'usualHigh'>,
+  row: Pick<WhatChangedRow, 'since' | 'until'> & UsualRanges,
   span: { from: number; to: number },
   w = 600,
   h = 84,
@@ -454,8 +462,9 @@ export function rowChart(
     );
   if (pts.length < 2) return null;
   const vals = pts.map((p) => p.v);
-  const min = Math.min(row.usualLow, ...vals);
-  const max = Math.max(row.usualHigh, ...vals);
+  const ranges = usualRanges(row);
+  const min = Math.min(...ranges.map((r) => r.low), ...vals);
+  const max = Math.max(...ranges.map((r) => r.high), ...vals);
   const range = max - min || 1;
   const pad = 6;
   const y = (v: number) => pad + (h - 2 * pad) * (1 - (v - min) / range);
@@ -486,7 +495,7 @@ export function rowChart(
   close();
   const ex = left >= span.from && left <= span.to ? x(left) : null;
   return {
-    band: { y: y(row.usualHigh), h: Math.max(2, y(row.usualLow) - y(row.usualHigh)) },
+    bands: ranges.map((r) => ({ y: y(r.high), h: Math.max(2, y(r.low) - y(r.high)) })),
     inside,
     outside,
     exitX: ex,

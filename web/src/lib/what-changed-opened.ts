@@ -15,7 +15,15 @@ import {
   niceStep,
   type Unit,
 } from './units';
-import { hhmm, metricText, valueText } from './what-changed';
+import {
+  hhmm,
+  metricText,
+  valueText,
+  nearRange,
+  usualRanges,
+  usualText,
+  type UsualRanges,
+} from './what-changed';
 import { rowFactor } from './what-changed-story';
 
 export interface OpenedMetric {
@@ -31,6 +39,9 @@ export interface OpenedMetric {
   /** Null while still learning. */
   usualLow: number | null;
   usualHigh: number | null;
+  /** Its second usual range (ADR-347), when it has two. */
+  busyLow?: number | null;
+  busyHigh?: number | null;
   /** When it left its range (outside, or ended). */
   since: string | null;
   /** When it came back (ended). */
@@ -254,8 +265,8 @@ export function openedSentence(
     return joined(parts);
   }
 
-  const low = m.usualLow!;
-  const high = m.usualHigh!;
+  const both = m as OpenedMetric & UsualRanges;
+  const { usualLow: low, usualHigh: high } = nearRange({ ...both, value });
   const atIso = tone === 'inside' || tone === 'near' ? new Date(nowMs).toISOString() : m.since;
   const w = localHourWords(atIso ?? new Date(nowMs).toISOString(), locale);
   const when = tr(`${K}.when`, { day: w.day, hour: w.hour });
@@ -263,7 +274,9 @@ export function openedSentence(
     tr,
     `${K}.usual.${kind}`,
     { when, who, metric },
-    { range: strong(rangeWords(low, high, m.unit, kind, tr)) },
+    {
+      range: strong(usualText(both, m.unit, tr, (a, b) => rangeWords(a, b, m.unit, kind, tr))),
+    },
   );
   parts.push({ text: ' ' });
   const amount = value === null ? null : strong(amountText(value, m.unit, kind));
@@ -297,6 +310,8 @@ export function openedSentence(
 export interface Fact {
   label: string;
   value: string;
+  /** The second usual range (ADR-347), on a line of its own. */
+  second?: string;
 }
 
 /** The three facts: now (or the furthest), the usual range, how long outside (or the state). */
@@ -306,12 +321,18 @@ export function openedFacts(m: OpenedMetric, tr: Tr, nowMs = Date.now()): Fact[]
     label: tr(`${K}.fact.${tone === 'back' ? 'furthest' : 'now'}`),
     value: shortText(m.value, m.unit),
   };
+  const ranges =
+    tone === 'learning'
+      ? [tr(`${K}.fact.stillLearning`)]
+      : usualRanges(m as OpenedMetric & UsualRanges).map((r) =>
+          rangeFact(r.low, r.high, m.unit, tr),
+        );
   const usual: Fact = {
     label: tr(`${K}.fact.usual`),
-    value:
-      tone === 'learning'
-        ? tr(`${K}.fact.stillLearning`)
-        : rangeFact(m.usualLow!, m.usualHigh!, m.unit, tr),
+    value: ranges[0]!,
+    ...(ranges[1] && ranges[1] !== ranges[0]
+      ? { second: tr(`${K}.fact.or`, { range: ranges[1] }) }
+      : {}),
   };
   if (tone === 'outside' || tone === 'back') {
     return [
@@ -407,10 +428,15 @@ export function openedNotes(
   const at =
     m.since && (m.state === 'outside' || m.ended) ? m.since : new Date(nowMs).toISOString();
   const day = localHourWords(at, locale).day;
+  const two = m.busyLow != null && m.busyHigh != null;
   return {
     alert: tr(`${K}.alert.text`, { who, metric }),
     learnedTitle: tr(`${K}.learned.${learning ? 'learningTitle' : 'title'}`),
-    learned: tr(`${K}.learned.${learning ? 'learningText' : 'text'}`, { who, metric, day }),
+    learned: tr(`${K}.learned.${learning ? 'learningText' : two ? 'textTwo' : 'text'}`, {
+      who,
+      metric,
+      day,
+    }),
   };
 }
 
@@ -431,8 +457,8 @@ export interface OpenedChart {
   before: string;
   outside: string;
   after: string;
-  /** The usual band, or null while learning. */
-  band: { y: number; h: number } | null;
+  /** The usual bands, one or two (ADR-347); none while learning. */
+  bands: { y: number; h: number }[];
   /** 3–4 values up the left, the top one first. */
   yTicks: AxisLabel[];
   /** Every 20 minutes (local HH:MM), and "now" at the end. */
@@ -481,8 +507,9 @@ export function openedChart(
 
   // The scale: from 0 (or below, for a negative value) to a nice value over the line and band.
   const hasBand = tone !== 'learning';
-  const lo = Math.min(0, ...nums, ...(hasBand ? [m.usualLow!] : []));
-  const hi = Math.max(...nums, ...(hasBand ? [m.usualHigh!] : []));
+  const ranges = hasBand ? usualRanges(m as OpenedMetric & UsualRanges) : [];
+  const lo = Math.min(0, ...nums, ...ranges.map((r) => r.low));
+  const hi = Math.max(...nums, ...ranges.map((r) => r.high));
   const range = hi - lo;
   const step = m.unit === 'bytes' ? byteAxisStep(range, 3) : range > 0 ? niceStep(range, 3) : 1;
   const top = lo + Math.max(1, Math.ceil(range / step - 1e-9)) * step;
@@ -524,12 +551,10 @@ export function openedChart(
     prev = { zone, pt };
   });
 
-  let band: OpenedChart['band'] = null;
-  if (hasBand) {
-    const y1 = yOf(m.usualHigh!);
-    const y2 = yOf(m.usualLow!);
-    band = { y: y1, h: Math.max(1, y2 - y1) };
-  }
+  const bands = ranges.map((r) => ({
+    y: yOf(r.high),
+    h: Math.max(1, yOf(r.low) - yOf(r.high)),
+  }));
 
   // Time labels: every 20 minutes on the viewer's clock (wider on a long chart), "now" last.
   const atNow = nowMs - tEnd <= 2 * stepMs + 60_000;
@@ -581,7 +606,7 @@ export function openedChart(
     before: paths.before,
     outside: paths.outside,
     after: paths.after,
-    band,
+    bands,
     yTicks,
     xLabels,
     changeX,

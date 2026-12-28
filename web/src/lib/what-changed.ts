@@ -278,6 +278,43 @@ export function hhmm(iso: string, locale = 'en'): string {
   }).format(new Date(iso));
 }
 
+/** A metric's usual range at an hour, and its second one when it has two (ADR-347). */
+export interface UsualRanges {
+  usualLow: number;
+  usualHigh: number;
+  busyLow?: number | null;
+  busyHigh?: number | null;
+}
+
+/** Its one or two usual ranges, the lower first. */
+export function usualRanges(r: UsualRanges): { low: number; high: number }[] {
+  const one = { low: r.usualLow, high: r.usualHigh };
+  if (r.busyLow == null || r.busyHigh == null) return [one];
+  const two = { low: r.busyLow, high: r.busyHigh };
+  return two.low < one.low ? [two, one] : [one, two];
+}
+
+/** The ranges in words, "120–180 ms" or "0–40/s or 180–260/s", each written by `say`. */
+export function usualText(
+  r: UsualRanges,
+  unit: string,
+  tr: Tr,
+  say: (low: number, high: number) => string = (low, high) => rangeText(low, high, unit),
+): string {
+  const [a, b] = usualRanges(r).map((x) => say(x.low, x.high));
+  return b === undefined || a === b ? a! : tr('whatChanged.twoRanges', { a, b });
+}
+
+/** The row judged by the one of its ranges its value is nearest to: what "14× usual" is of. */
+export function nearRange<T extends UsualRanges & { value: number | null }>(r: T): T {
+  const [a, b] = usualRanges(r);
+  const v = r.value;
+  if (!b || v === null) return r;
+  const away = (x: { low: number; high: number }) => Math.max(x.low - v, v - x.high, 0);
+  const n = away(b) < away(a!) ? b : a!;
+  return { ...r, usualLow: n.low, usualHigh: n.high };
+}
+
 export interface ChartGeometry {
   line: string;
   area: string;

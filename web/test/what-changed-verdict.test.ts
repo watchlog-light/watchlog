@@ -509,7 +509,7 @@ describe('the chart', () => {
     expect(c.inside.length).toBe(2);
     expect(c.outside.length).toBe(1);
     expect(c.exitX).toBe(300);
-    expect(c.band.h).toBeGreaterThan(0);
+    expect(c.bands[0]!.h).toBeGreaterThan(0);
     expect(rowChart({ from: at(-10), step: 60, values: [1] }, row({}), span)).toBeNull();
   });
 });

@@ -41,7 +41,7 @@ import {
 } from '@/lib/all-clusters-board';
 import { problemCause, say } from '@/lib/causes';
 import { formatValue, type Unit } from '@/lib/units';
-import { rangeText, valueText } from '@/lib/what-changed';
+import { valueText, usualText } from '@/lib/what-changed';
 
 // All clusters and fleets, 1.9.0 (the design AllClusters): what needs you first, everything at
 // a glance, then the clusters and fleets with one tile per thing. Every badge is a neutral pill
@@ -159,7 +159,7 @@ function change(r: AllClusters['whatChanged']['rows'][number]) {
     factor: changeFactor(r) ?? v.factor,
     title: v.title,
     sub: t('allClusters.board.changes.sub', {
-      usual: rangeText(r.usualLow, r.usualHigh, r.unit),
+      usual: usualText(r, r.unit, tr),
       value: valueText(r.value, r.unit),
       cluster: r.cluster.name,
     }),
@@ -710,10 +710,12 @@ function placeTip(e: Event, id: string) {
           </span>
           <svg viewBox="0 0 120 36" class="h-9 w-full" aria-hidden="true">
             <rect
+              v-for="(band, i) in change(r).chart.bands"
+              :key="i"
               x="0"
-              :y="change(r).chart.band.y"
+              :y="band.y"
               width="120"
-              :height="change(r).chart.band.height"
+              :height="band.height"
               class="fill-info/15"
             />
             <path

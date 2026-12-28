@@ -7,6 +7,7 @@ import type { AllClusters, AllClustersChange, AllClustersRow } from '@watchlog/a
 import type { RouteLocationRaw } from 'vue-router';
 import { gaugeLevel } from '@/lib/panels';
 import type { Tr } from '@/lib/all-clusters';
+import { nearRange, usualRanges, type UsualRanges } from '@/lib/what-changed';
 
 export type TileRow = AllClustersRow['tiles']['hosts'];
 export type TileItem = TileRow['items'][number];
@@ -220,23 +221,27 @@ export function criticalShare(t: AllClusters['totals']): number {
 }
 
 /** "83.8×": how far above its usual range; the existing factor otherwise. */
-export function changeFactor(r: Pick<AllClustersChange, 'value' | 'usualHigh'>): string | null {
+export function changeFactor(row: Pick<AllClustersChange, 'value'> & UsualRanges): string | null {
+  const r = nearRange(row);
   return r.usualHigh > 0 && r.value > r.usualHigh ? `${(r.value / r.usualHigh).toFixed(1)}×` : null;
 }
 
 /** What changed's small chart in a w×h box: the usual band and the line (or a "now" mark). */
 export function changeChart(
-  r: Pick<AllClustersChange, 'value' | 'usualLow' | 'usualHigh' | 'points'>,
+  r: Pick<AllClustersChange, 'value' | 'points'> & UsualRanges,
   w = 120,
   h = 36,
-): { band: { y: number; height: number }; line: string; now: { x: number; y: number } } {
+): { bands: { y: number; height: number }[]; line: string; now: { x: number; y: number } } {
   const vals = (r.points ?? [])
     .map((p) => (p[1] === null || p[1] === undefined ? null : Number(p[1])))
     .filter((v): v is number => v !== null && Number.isFinite(v));
-  const top = Math.max(r.value, r.usualHigh, ...vals, 0) * 1.1 || 1;
+  const ranges = usualRanges(r);
+  const top = Math.max(r.value, ...ranges.map((x) => x.high), ...vals, 0) * 1.1 || 1;
   const y = (v: number) => +(h - 1 - (Math.max(0, v) / top) * (h - 2)).toFixed(1);
-  const hi = y(r.usualHigh);
-  const band = { y: hi, height: Math.max(1, +(y(r.usualLow) - hi).toFixed(1)) };
+  const bands = ranges.map((x) => ({
+    y: y(x.high),
+    height: Math.max(1, +(y(x.low) - y(x.high)).toFixed(1)),
+  }));
   const pts = (r.points ?? []).map((p) => (p[1] === null ? null : Number(p[1])));
   let line = '';
   if (pts.length >= 2) {
@@ -250,7 +255,7 @@ export function changeChart(
       pen = true;
     });
   }
-  return { band, line: line.trim(), now: { x: w - 2, y: y(r.value) } };
+  return { bands, line: line.trim(), now: { x: w - 2, y: y(r.value) } };
 }
 
 /** A small line chart's path and area in a w×h box from [ts, value] points. */
