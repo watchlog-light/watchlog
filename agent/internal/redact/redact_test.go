@@ -103,3 +103,59 @@ func BenchmarkLine(b *testing.B) {
 		_ = Line(out, 512)
 	}
 }
+
+func TestEmails(t *testing.T) {
+	const m = MaskedEmail
+	for in, want := range map[string]string{
+		"no user jane.doe+shop@example.com":   "no user " + m,
+		"to=<jane@example.co.uk>, status=1":   "to=<" + m + ">, status=1",
+		`{"email":"o'neil@mail.example.org"}`: `{"email":"` + m + `"}`,
+		// A word and a colon before it: its name is masked as a password would be.
+		"mailto:jane@example.com.":              "mailto:***@example.com.",
+		"a@example.com,b@example.com;c@x.io":    m + "," + m + ";" + m,
+		"GET /unsubscribe?u=jane%40example.com": "GET /unsubscribe?u=" + m,
+		"jörg@bücher.example said no":           m + " said no",
+		"jane@xn--bcher-kva.xn--p1ai":           m,
+		"/var/mail/jane@example.com":            "/var/mail/" + m,
+		"smtp://jane@example.com:x1@mx.shop:25": "smtp://***:***@mx.shop:25",
+		// Not addresses.
+		"postgresql@15-main.service failed":      "postgresql@15-main.service failed",
+		"catalog@3101.service: Main exited":      "catalog@3101.service: Main exited",
+		"postgres://app@db.internal:5432/shop":   "postgres://app@db.internal:5432/shop",
+		"node_modules/.pnpm/vite@8.3.8/index.js": "node_modules/.pnpm/vite@8.3.8/index.js",
+		"loading chart@4.4.1.min.js":             "loading chart@4.4.1.min.js",
+		"celery@worker ready":                    "celery@worker ready",
+		"redis@sha256:0123456789abcdef":          "redis@sha256:0123456789abcdef",
+		"@types/node and @app.get(\"/\")":        "@types/node and @app.get(\"/\")",
+		"java.lang.Object@7f3a1b":                "java.lang.Object@7f3a1b",
+		"user 'app'@'10.0.0.1' (using password)": "user 'app'@'10.0.0.1' (using password)",
+		"connect ECONNREFUSED 10.0.0.12:5432":    "connect ECONNREFUSED 10.0.0.12:5432",
+	} {
+		if got := Emails(Text(in)); got != want {
+			t.Errorf("Emails(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+	if got := OutputLine("sent to\njane@example.com", 100); got != "sent to "+m {
+		t.Errorf("OutputLine = %q", got)
+	}
+	// A process's or a check's command keeps what it is named by.
+	if got := Line("celery@worker-1.example.com", 100); got != "celery@worker-1.example.com" {
+		t.Errorf("Line = %q", got)
+	}
+}
+
+func BenchmarkText(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = Text(benchLine)
+	}
+}
+
+const benchLine = `2026-12-28T07:00:00Z ERROR order 8123 of jane.doe@example.com failed: connect ECONNREFUSED 10.0.0.12:5432`
+
+func BenchmarkOutput(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = Output(benchLine)
+	}
+}

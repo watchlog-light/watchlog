@@ -491,7 +491,7 @@ func (c *Collector) containerObject(s docker.ContainerSummary, st *inspected) Co
 			o.StartedAt = st.state.State.StartedAt
 		}
 		o.Restarting = st.state.State.Restarting
-		o.Error = redact.Line(st.state.State.Error, MaxProbeOutput)
+		o.Error = redact.OutputLine(st.state.State.Error, MaxProbeOutput)
 		// When its last run ended, running or not: Docker keeps it while the container runs
 		// again, and a policy restart moments after an end is how a crash loop whose process
 		// runs a while shows (the backend's restart-loop rule). Zero time: it never ended.
@@ -523,7 +523,7 @@ func (c *Collector) healthObject(st docker.ContainerState) *HealthObject {
 	for _, p := range log {
 		po := ProbeObject{Start: p.Start, End: p.End, ExitCode: p.ExitCode}
 		if c.HealthOutput {
-			po.Output = redact.Line(p.Output, MaxProbeOutput)
+			po.Output = redact.OutputLine(p.Output, MaxProbeOutput)
 		}
 		out.Probes = append(out.Probes, po)
 	}

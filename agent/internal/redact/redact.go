@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package redact removes credentials from health check commands and probe output
-// before they leave the host (ADR-047). It errs on the side of redacting too much;
+// Package redact removes credentials from health check commands, probe output and log lines
+// before they leave the host (ADR-047), and email addresses from what a program wrote (ADR-345). It errs on the side of redacting too much;
 // variable references such as $DB_PASSWORD are names, not secrets, and are kept.
 package redact
 
@@ -30,6 +30,8 @@ var rules = []struct {
 	{[]string{"authorization"}, regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\s*:\s*)((?:bearer|basic|token|digest|negotiate)\s+)?` + value), "${1}${2}" + Mask},
 	{[]string{"api-key", "auth-token", "access-token"}, regexp.MustCompile(`(?i)\b((?:x-)?(?:api-key|auth-token|access-token)\s*:\s*)` + value), "${1}" + Mask},
 	{[]string{"cookie"}, regexp.MustCompile(`(?i)\b(cookie\s*:\s*)[^'"]+`), "${1}" + Mask},
+	// A URL whose user is an email address (smtp://jane@example.com:pass@mx.example.net).
+	{[]string{"@"}, regexp.MustCompile(`(://)[^\s/'":@]+@[^\s/'":@]+:[^\s'"/@]+@`), "${1}" + Mask + ":" + Mask + "@"},
 	// user:password@ in URLs (with or without a scheme); the user name stays.
 	{[]string{"@"}, regexp.MustCompile(`((?:^|[\s'"=(/])[^\s'"/:@()]*):[^\s'"/@]+@`), "${1}:" + Mask + "@"},
 	// curl/wget style -u user:pass, --user user:pass, --user=user:pass, -uuser:pass; a
@@ -70,17 +72,57 @@ func Text(s string) string {
 	return s
 }
 
+// MaskedEmail replaces an email address: that there was one stays visible.
+const MaskedEmail = Mask + "@" + Mask
+
+// email finds what looks like an address: a local part, "@" (or %40, as in a URL) and a domain
+// that ends in letters. What stands before it tells a connection's user in a URL
+// (postgres://app@db.internal) from an address, so it is part of the match.
+var email = regexp.MustCompile(`(://)?([\p{L}\p{N}](?:[\p{L}\p{N}._+'~-]*[\p{L}\p{N}_+~-])?)(?:@|%40)((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+)(xn--[a-zA-Z0-9-]+|\p{L}{2,24})`)
+
+// unitSuffix are the endings of a systemd unit's name: postgresql@15-main.service is no address.
+var unitSuffix = map[string]bool{
+	"service": true, "socket": true, "timer": true, "target": true, "mount": true,
+	"automount": true, "slice": true, "scope": true, "device": true, "path": true, "swap": true,
+}
+
+// version is a domain that is a version number: chart.js@4.4.1.min.js is a file.
+var version = regexp.MustCompile(`^v?\d+\.\d+`)
+
+// Emails masks the email addresses in s (ADR-345).
+func Emails(s string) string {
+	if !strings.Contains(s, "@") && !strings.Contains(s, "%40") {
+		return s
+	}
+	return email.ReplaceAllStringFunc(s, func(m string) string {
+		p := email.FindStringSubmatch(m)
+		if p[1] != "" || unitSuffix[p[4]] || version.MatchString(p[3]) {
+			return m
+		}
+		return MaskedEmail
+	})
+}
+
+// Output redacts what a program wrote (a log line, a health check's output, an error): the
+// credentials, and the email addresses. Names and IP addresses stay.
+func Output(s string) string { return Emails(Text(s)) }
+
 // maxInput bounds the work per string; the daemon keeps at most 4 KiB of probe output.
 const maxInput = 8 << 10
 
 // Line redacts s, folds it onto one line (control characters and runs of
 // whitespace become one space) and truncates it to at most max bytes on a UTF-8
 // boundary, ending in "…" when cut.
-func Line(s string, max int) string {
+func Line(s string, max int) string { return line(s, max, Text) }
+
+// OutputLine is Line for what a program wrote: email addresses are masked too.
+func OutputLine(s string, max int) string { return line(s, max, Output) }
+
+func line(s string, max int, clean func(string) string) string {
 	if len(s) > maxInput {
 		s = s[:maxInput]
 	}
-	s = strings.Join(strings.FieldsFunc(Text(s), func(r rune) bool {
+	s = strings.Join(strings.FieldsFunc(clean(s), func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	}), " ")
 	if len(s) <= max {

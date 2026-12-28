@@ -100,7 +100,7 @@ var (
 )
 
 // Shape turns a raw line into what leaves the host: the timestamp split off, escapes
-// and control characters removed, credentials redacted (ADR-047), and the text cut at
+// and control characters removed, credentials (ADR-047) and email addresses (ADR-345) masked, and the text cut at
 // MaxLineBytes on a UTF-8 boundary, ending in "…". It reports whether anything was
 // redacted or cut.
 func Shape(r Raw) (l Line, redacted, cut bool) {
@@ -126,7 +126,7 @@ func Shape(r Raw) (l Line, redacted, cut bool) {
 		}
 		return r
 	}, text)
-	clean := redact.Text(text)
+	clean := redact.Output(text)
 	redacted = clean != text
 	if len(clean) > MaxLineBytes {
 		const ellipsis = "…"
