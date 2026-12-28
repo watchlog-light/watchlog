@@ -5,14 +5,21 @@
 import { describe, expect, it } from 'vitest';
 import type { SecurityCode } from '@watchlog/security-words';
 import { networkOf } from '../src/modules/security/address.js';
-import {
-  judge,
-  type Look,
-  type Machine,
-  type OpenFinding,
-} from '../src/modules/security/evaluate.js';
+import { judge, type Look, type Machine } from '../src/modules/security/evaluate.js';
 import type { ReportedChanges, ReportedLogin } from '../src/modules/security/report.js';
-import { ago, DAY, kube, machine, node1, NOW, quiet, servers, web1 } from './security-looks.js';
+import {
+  aMinuteLater,
+  ago,
+  DAY,
+  kube,
+  machine,
+  node1,
+  NOW,
+  quiet,
+  servers,
+  stored,
+  web1,
+} from './security-looks.js';
 
 const HOUR = DAY / 24;
 const unix = (d: Date) => Math.floor(d.getTime() / 1000);
@@ -43,19 +50,27 @@ const changes = (its: ReportedChanges, over: Partial<Look> = {}, m: Partial<Mach
 
 const AREAS =
   /^(login_|ssh_key|user_|cron_|service_new|ld_|kernel_module|system_file|sshd|sudoers|security_|dns)/;
-/** What a look finds in the two areas: "level code key". */
-const found = (look: Look) =>
+const codes = (look: Look) =>
   judge(look)
     .findings.filter((f) => AREAS.test(f.code))
     .map((f) => `${f.level} ${f.code} ${f.key}`)
     .sort();
+/**
+ * What a look finds in the two areas: "level code key". The worker looks again each minute, with
+ * what it saw and found by then in the database: the same report must go on saying the same.
+ */
+const found = (look: Look) => {
+  const now = codes(look);
+  const next = aMinuteLater(look);
+  expect(codes(next), 'a minute later').toEqual(now);
+  expect(codes(aMinuteLater(next)), 'two minutes later').toEqual(now);
+  return now;
+};
 const facts = (look: Look, code: SecurityCode) =>
   judge(look).findings.find((f) => f.code === code)?.facts;
 const about = (look: Look, code: SecurityCode) =>
   judge(look).findings.find((f) => f.code === code)?.about;
-/** The same look a little later, with what was found stored as it is in the database. */
-const stored = (look: Look, firstSeen = look.now): ReadonlyMap<string, OpenFinding> =>
-  new Map(judge(look).findings.map((f) => [`${f.code} ${f.key}`, { ...f, firstSeen }]));
+/** The same look days later, with what was found stored. */
 const later = (look: Look, days: number, over: Partial<Look> = {}): Look => ({
   ...look,
   now: new Date(look.now.getTime() + days * DAY),
@@ -93,6 +108,19 @@ describe('logins', () => {
     expect(found(logins([login({ user: 'eva' })]))).toEqual([
       'odd login_new_network web-1 eva 203.0.0.0/16',
     ]);
+  });
+  it('a new colleague who comes from the office first, and from somewhere else later', () => {
+    const eva = (addr: string, hours: number) =>
+      login({ user: 'eva', addr, first: before(hours), last: before(hours) });
+    const first = logins([eva(OFFICE, 2)]);
+    expect(found(first)).toEqual([]);
+    const next = aMinuteLater(aMinuteLater(first));
+    const both = [eva(OFFICE, 2), eva(HOME, 0)];
+    const later = logins(both, { now: next.now, seen: next.seen, open: next.open });
+    // Only the other network is news, on this look and on every next one.
+    expect(found(later)).toEqual(['odd login_new_network web-1 eva 203.0.0.0/16']);
+    // Both within one look: the same.
+    expect(found(logins(both))).toEqual(['odd login_new_network web-1 eva 203.0.0.0/16']);
   });
   it('a network known on one server is known on the next', () => {
     const look = logins([login({ addr: OFFICE })]);

@@ -2,8 +2,10 @@
 // Looks for the tests of the Security checks: a server and a cluster where everything is as it
 // should be, past their learning; each test changes what it is about.
 import {
+  judge,
   type Look,
   type Machine,
+  type OpenFinding,
   type StoredClusterReport,
   type StoredReport,
   type StoredTries,
@@ -179,3 +181,26 @@ export const kube = (
   own: new Set(['watchlog/DaemonSet/watchlog-agent']),
   ...over,
 });
+
+/** What a look found, as it is stored in the database. */
+export const stored = (look: Look, firstSeen = look.now): ReadonlyMap<string, OpenFinding> =>
+  new Map(judge(look).findings.map((f) => [`${f.code} ${f.key}`, { ...f, firstSeen }]));
+
+/**
+ * The worker's next round on the same reports, with what it saw and found by now in the database:
+ * it must go on saying the same.
+ */
+export function aMinuteLater(look: Look): Look {
+  const seen = new Map(look.seen);
+  for (const s of judge(look).seen) {
+    const was = seen.get(`${s.kind} ${s.key}`);
+    seen.set(`${s.kind} ${s.key}`, {
+      firstSeen: was?.firstSeen ?? look.now,
+      known: !!was?.known || s.known,
+    });
+  }
+  const open = new Map(stored(look));
+  for (const [key, f] of open)
+    open.set(key, { ...f, firstSeen: look.open.get(key)?.firstSeen ?? look.now });
+  return { ...look, now: new Date(look.now.getTime() + 60_000), seen, open };
+}

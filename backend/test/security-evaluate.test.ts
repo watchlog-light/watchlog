@@ -20,16 +20,35 @@ import {
 } from '../src/modules/security/evaluate.js';
 import { lanesOf } from '../src/modules/security/lanes.js';
 import { readLists } from '../src/modules/security/lists/files.js';
-import { ago, cluster1, DAY, kube, machine, NOW, servers, web1 } from './security-looks.js';
+import {
+  aMinuteLater,
+  ago,
+  cluster1,
+  DAY,
+  kube,
+  machine,
+  NOW,
+  servers,
+  web1,
+} from './security-looks.js';
 
 /** A row's sentence, as the page says it. */
 const dates = { at: (iso: string) => iso, date: (iso: string) => iso };
 const render = (key: string, values: Record<string, unknown>) =>
   renderTemplate(templateOf(key)!, values as Record<string, string | number>);
 
-/** The codes a look finds, without "New open ports" (every port here is new to an empty memory). */
-const codes = (look: Look) =>
-  [...new Set(judge(look).findings.map((f) => f.code))].filter((c) => c !== 'port_new').sort();
+const found = (look: Look) => [...new Set(judge(look).findings.map((f) => f.code))].sort();
+/**
+ * The codes a look finds, without "New open ports" (every port here is new to an empty memory):
+ * the same on this round of the worker and on the next ones.
+ */
+const codes = (look: Look) => {
+  const now = found(look);
+  const next = aMinuteLater(look);
+  expect(found(next), 'a minute later').toEqual(now);
+  expect(found(aMinuteLater(next)), 'two minutes later').toEqual(now);
+  return now.filter((c) => c !== 'port_new');
+};
 const facts = (look: Look, code: string) =>
   judge(look).findings.find((f) => f.code === code)?.facts;
 

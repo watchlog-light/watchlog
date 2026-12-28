@@ -104,14 +104,23 @@ export function logins(j: Judge) {
     );
   }
 
-  const accounts = new Set<string>();
+  /** Where each account came from, since when; and the networks somebody usually comes from. */
+  const cameFrom = new Map<string, Map<string, number>>();
   const networks = new Set<string>();
   for (const [key, s] of look.seen) {
     if (!key.startsWith('login ')) continue;
     // "login ana 203.0.0.0/16": a name may hold a space, a network never does.
-    accounts.add(key.slice('login '.length, key.lastIndexOf(' ')));
-    if (s.known) networks.add(key.slice(key.lastIndexOf(' ') + 1));
+    const user = key.slice('login '.length, key.lastIndexOf(' '));
+    const net = key.slice(key.lastIndexOf(' ') + 1);
+    cameFrom.set(user, (cameFrom.get(user) ?? new Map()).set(net, s.firstSeen.getTime()));
+    if (s.known) networks.add(net);
   }
+  /** Whether the account came from another network before it came from this one. */
+  const cameElsewhere = (user: string, net: string) => {
+    const its = cameFrom.get(user) ?? new Map<string, number>();
+    const since = its.get(net) ?? Infinity;
+    return [...its].some(([other, first]) => other !== net && first < since);
+  };
   for (const { m, l, net, learning } of others) {
     const id = `${l.user} ${net}`;
     // The same stranger once more, or what somebody has dealt with.
@@ -132,8 +141,8 @@ export function logins(j: Judge) {
         continue;
       }
     } else if (newNetwork && !learning) {
-      // Somebody new in the team, from where the others log in.
-      if (accounts.has(l.user) || !networks.has(net)) {
+      // Somebody new in the team who comes from where the others do is no news.
+      if (cameElsewhere(l.user, net) || !networks.has(net)) {
         event(j, 'login_new_network', `${m.node} ${id}`, m, l, [`login ${id}`]);
         continue;
       }
