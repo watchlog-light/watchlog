@@ -4,7 +4,7 @@ A release is a tag `vX.Y.Z` on `main`. The Release workflow (`.github/workflows/
 does the rest: images, charts, server packages, signatures, the GitHub release and the Telegram
 announcement. This page is the checklist. The reasons are in `docs/DECISIONS.md`: ADR-250 (the
 workflow), ADR-261 (the releases index), ADR-282 (the Telegram announcement), ADR-283 (the
-note's "In short") and ADR-309 (the pinned base images).
+note's "In short"), ADR-309 (the pinned base images) and ADR-351 (Security's lists).
 
 ## Checklist
 
@@ -24,9 +24,13 @@ note's "In short") and ADR-309 (the pinned base images).
    `gh run list --workflow refresh-pinned-digests.yml --status success --limit 1` and
    `gh pr list --head ci/pinned-digests`. Otherwise run it
    (`gh workflow run refresh-pinned-digests.yml`) and merge its pull request first.
-4. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
+4. **Security's lists built again** (ADR-351), for the installs that aren't WatchLog Cloud:
+   `pnpm --filter @watchlog/backend security:lists`, about a minute. Read what changed in
+   `backend/assets/security/` and commit it. A list that doesn't look right beside the last one isn't
+   written, and the command says why.
+5. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
    The workflow builds while CI runs on the commit and publishes nothing until CI has passed.
-5. **Verify:** run the "Verify release" workflow with the version once the release is out.
+6. **Verify:** run the "Verify release" workflow with the version once the release is out.
 
 ## In short
 

@@ -12,5 +12,7 @@ web/playwright-report
 backend/test/fixtures/causes/map
 backend/test/fixtures/causes/attention
 backend/assets/install-manifest.yaml
+# Security's lists: one line for each package, written by their builder (ADR-351).
+backend/assets/security/*.json
 # Email snapshots are the exact bytes sent (ADR-220).
 backend/test/__snapshots__/

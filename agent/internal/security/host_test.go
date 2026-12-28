@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/security/pkgs"
 )
@@ -167,6 +168,32 @@ func TestHoles(t *testing.T) {
 	holes, _, kernel, _, _ = h.Look(o)
 	if kernel != WhyLivePatch || slices.ContainsFunc(holes, func(x Hole) bool { return x.Kernel }) {
 		t.Errorf("live patching: %s %+v", kernel, holes)
+	}
+}
+
+// The list is asked for as soon as the first look has told the system, not hours later.
+func TestTheFirstListComesSoon(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan string, 1)
+	h := &Holes{Early: time.Millisecond, Get: func(_ context.Context, query, _ string) (int, []byte, string, error) {
+		got <- query
+		return 404, nil, "", nil
+	}}
+	asked := 0
+	go h.Run(ctx, func() *OS {
+		if asked++; asked < 3 {
+			return nil
+		}
+		return &OS{ID: "debian", Version: "12"}
+	}, time.Hour)
+	select {
+	case q := <-got:
+		if q != "os=debian&version=12" {
+			t.Errorf("asked for %q", q)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the list wasn't asked for")
 	}
 }
 

@@ -9011,9 +9011,11 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Sources:** CISA's list, CC0 1.0 (`cisagov/kev-data`). Ubuntu's fixed versions, CC BY-SA 4.0 (Canonical,
     `ubuntu-security-notices`): kept as its own data file under that licence. Red Hat's, CC BY 4.0 (Security Data API), also right for
     Rocky Linux and AlmaLinux, which rebuild the same versions. End-of-life dates, MIT (endoflife.date). Attribution in
-    `backend/data/security/README.md` and on the docs page.
+    `backend/assets/security/README.md` and on the docs page.
   - **Debian's security tracker carries no licence, so it isn't used.** Debian's packages say in their own changelogs which version
     fixed a CVE; a CVE that no changelog names gives no claim.
+  - **Two kinds of noise are left out:** an advisory that updates a whole desktop at once, because it doesn't say which package had the
+    hole, and jQuery's hole in the documentation that gcc and others carry, because nobody can reach it there.
   - **Not used:** Amazon Linux, SUSE, Alpine and others have no list here yet: their servers say "couldn't look" for holes, and still
     get the restart and end-of-life checks where those are known.
   - **Built by one script** (`backend/src/modules/security/lists/`), checked for size and shape, pinned by checksum in the release and

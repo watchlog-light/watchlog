@@ -20,6 +20,7 @@
     "openapi:export": "tsx scripts/export-openapi.ts",
     "openapi:snapshot": "tsx scripts/openapi-snapshot.ts",
     "emails:preview": "tsx scripts/emails-preview.ts",
+    "security:lists": "tsx scripts/security-lists.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

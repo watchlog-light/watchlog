@@ -81,6 +81,8 @@ type Holes struct {
 	// Get fetches the list for a distribution release (status, body, ETag); the sender's Get.
 	Get func(ctx context.Context, query, etag string) (int, []byte, string, error)
 	Log *slog.Logger
+	// Early is how soon Run looks again for the system it doesn't know yet; 2 seconds when 0.
+	Early time.Duration
 
 	mu      sync.Mutex
 	list    *List
@@ -354,7 +356,9 @@ func (db *installed) newer(running pkgs.Package) string {
 func (h *Holes) Run(ctx context.Context, o func() *OS, interval time.Duration) {
 	for {
 		wait := interval
-		if err := h.Fetch(ctx, o()); err != nil {
+		if system := o(); system == nil {
+			wait = h.early() // the machine hasn't been looked at yet
+		} else if err := h.Fetch(ctx, system); err != nil {
 			wait = min(interval, 5*time.Minute)
 			if h.Log != nil && ctx.Err() == nil {
 				h.Log.Debug("the security list wasn't fetched", "err", err)
@@ -366,4 +370,11 @@ func (h *Holes) Run(ctx context.Context, o func() *OS, interval time.Duration) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+func (h *Holes) early() time.Duration {
+	if h.Early > 0 {
+		return h.Early
+	}
+	return 2 * time.Second
 }
