@@ -9,6 +9,7 @@
 // Near miss: a Secret created seconds after the pod. The kubelet retries, the pod starts, and a
 // pod that is up is never looked at.
 import type { Evidence } from '../evidence.js';
+import { maskHome } from '../log-lines.js';
 import type { Match, Rule } from '../rules.js';
 import { shortName } from '../checks.js';
 import type { Facts, Sentence } from '../types.js';
@@ -101,7 +102,7 @@ function unit(ev: Evidence): Match | null {
   const f = u?.problem ? u.failure : null;
   if (!u || !f || f.result !== 'resources') return null;
   // An agent before 1.30.2 named the file; since then systemd's own line says that one is missing.
-  const path = f.what === 'environment_file' ? f.name : null;
+  const path = f.what === 'environment_file' && f.name ? maskHome(f.name) : null;
   const said = ev.log?.code === 'env_file_missing';
   if (!path && !said) return null;
   const facts: Facts = path ? { name: u.name, path } : { name: u.name };

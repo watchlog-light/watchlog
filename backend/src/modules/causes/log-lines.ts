@@ -80,9 +80,15 @@ export const ENDED_WITHIN_MS = 10_000;
 /** A long run of letters and digits in a path may be a token: such a path is never kept. */
 const TOKEN = /(?=[\w+=-]*\d)(?=[\w+=-]*[A-Za-z])[\w+=-]{24,}/;
 
+// A path without the name of the person whose home directory it is in (ADR-345): /home/jane/app is
+// kept with *** for jane. Also macOS's /Users, and homes on a mounted disk (/data/home/jane).
+// `/root` names nobody.
+const HOME = /^((?:\/(?:data|export|mnt|nfs|srv|usr|var))?\/(?:home|homes|Users)\/)[^/]+/;
+export const maskHome = (path: string): string => path.replace(HOME, '$1***');
+
 export function pathFact(v: string | undefined): string | undefined {
   if (!v || v.length > 120 || !/^\/[\w./@+-]+$/.test(v) || TOKEN.test(v)) return undefined;
-  return v;
+  return maskHome(v);
 }
 function portFact(v: string | undefined): number | undefined {
   const n = Number(v);
@@ -97,7 +103,8 @@ const word = (re: RegExp, max: number) => (v: string | undefined) =>
   v && v.length <= max && re.test(v) && !TOKEN.test(v) ? v : undefined;
 const nameFact = word(/^[A-Z][A-Z0-9_]+$/, 64);
 const tableFact = word(/^[\w$.-]+$/, 64);
-const moduleFact = word(/^[\w@./:+-]+$/, 80);
+const moduleWord = word(/^[\w@./:+-]+$/, 80);
+const moduleFact = (v: string | undefined) => (v?.startsWith('/') ? pathFact(v) : moduleWord(v));
 
 /** Leaves the facts that are missing out. */
 const facts = (f: LogFacts): LogFacts =>

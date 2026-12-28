@@ -4,7 +4,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { lastErrorLine } from '@watchlog/cause-words';
 import { describe, expect, it } from 'vitest';
-import { type Line, LOG_CODES, type LogFacts, readEnd } from '../src/modules/causes/log-lines.js';
+import {
+  type Line,
+  LOG_CODES,
+  type LogFacts,
+  pathFact,
+  readEnd,
+} from '../src/modules/causes/log-lines.js';
 
 interface Run {
   case: string;
@@ -122,4 +128,38 @@ it("what the kubelet says in place of a log is no program's last error", () => {
     'unable to retrieve container logs for containerd://90d1626bede7795aa34ce331d8a4d5ee';
   expect(lastErrorLine([{ text }])).toBeNull();
   expect(readEnd([{ ts: null, text }], '2026-12-27T12:22:37Z')).toBeNull();
+});
+
+describe("a path in somebody's home directory is kept without their name (ADR-345)", () => {
+  it.each([
+    ['/home/jane/app/run.sh', '/home/***/app/run.sh'],
+    ['/home/jane.doe', '/home/***'],
+    ['/Users/jane/shop/app.js', '/Users/***/shop/app.js'],
+    ['/data/home/jane/x', '/data/home/***/x'],
+    ['/var/home/jane/x', '/var/home/***/x'],
+    ['/home/jane@corp.example/x', '/home/***/x'],
+    // Nobody's name.
+    ['/home', '/home'],
+    ['/root/app.js', '/root/app.js'],
+    ['/var/lib/app/home/index.js', '/var/lib/app/home/index.js'],
+    ['/srv/homepage/index.html', '/srv/homepage/index.html'],
+  ])('%s', (path, kept) => {
+    expect(pathFact(path)).toBe(kept);
+  });
+
+  const end = (text: string) =>
+    readEnd([{ ts: '2026-12-28T08:00:00Z', text }] as Line[], '2026-12-28T08:00:01Z');
+
+  it('in the facts of a line, whichever way it names the file', () => {
+    for (const line of [
+      "Error: ENOENT: no such file or directory, open '/home/jane/app/config.json'",
+      "Error: Cannot find module '/home/jane/app/config.json'",
+      "PermissionError: [Errno 13] Permission denied: '/home/jane/app/config.json'",
+    ]) {
+      const seen = end(line);
+      expect(seen, line).not.toBeNull();
+      expect(JSON.stringify(seen), line).toContain('/home/***/app/config.json');
+      expect(JSON.stringify(seen), line).not.toContain('jane');
+    }
+  });
 });

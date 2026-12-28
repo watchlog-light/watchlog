@@ -19,6 +19,7 @@ import { shortName, edgeTrouble } from '../checks.js';
 import { spellFrom } from '../counts.js';
 import type { EvLog, Evidence } from '../evidence.js';
 import type { Limit, MachineLimit } from '../limits.js';
+import { maskHome } from '../log-lines.js';
 import { focusObject, nodeObject } from '../resolve.js';
 import type { Match, Rule } from '../rules.js';
 import type { RuleCode } from '../catalog.js';
@@ -128,8 +129,9 @@ function diskOf(
   const { path } = l.facts;
   const byLength = [...disks].sort((a, b) => (b.at?.length ?? 0) - (a.at?.length ?? 0));
   if (isUnit(ev.focus.kind) && path) {
-    const d = byLength.find((x) => x.at && under(path, x.at));
-    return d ? { d, sure: true } : null;
+    // The path has *** for the name of a home directory: a disk mounted on one may be another's.
+    const d = byLength.find((x) => x.at && under(path, maskHome(x.at)));
+    return d ? { d, sure: maskHome(d.at!) === d.at } : null;
   }
   const holds = byLength.find((x) => x.at === '/' || STORES.some((s) => x.at && under(s, x.at)));
   if (holds) return { d: holds, sure: true };
