@@ -1156,7 +1156,19 @@ async function seedSecurity(
     admins: [],
   });
   await runSecurity(deps, Date.now() + 1000);
-  // A port opened after that first look.
+  // What is there in the first ten minutes counts as known. That look was 11 minutes ago, and
+  // a port opens.
+  const before = sql<Date>`now() - interval '11 minutes'`;
+  await w.owner
+    .updateTable('security_state')
+    .set({ started_at: before, looked_at: before })
+    .where('org_id', '=', o.orgId)
+    .execute();
+  await w.owner
+    .updateTable('security_reports')
+    .set({ first_at: before })
+    .where('org_id', '=', o.orgId)
+    .execute();
   await ingest(
     w.app,
     o.docker.token,
