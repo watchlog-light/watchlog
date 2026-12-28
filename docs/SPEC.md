@@ -1133,7 +1133,7 @@ All tables have `id` (UUID v7), `created_at`, `updated_at`. Tenant tables have `
 | `egress_expected` (v0.7) | org_id, cluster_id, pattern, port, source (null = all), created_by, comment | Expected destinations and patterns, kept until removed (ADR-186) |
 | `security_reports` (1.32.0) | org_id, cluster_id, node (empty: the cluster agent's), report (jsonb), visits (jsonb: ports with the hour a public address last came), first_at, received_at | What one machine's agent saw last, replaced with each report (ADR-349); RLS |
 | `security_findings` (1.32.0) | org_id, cluster_id, code, key, level (`fix`/`odd`/`break-in`), facts (jsonb), first_seen, last_seen, ended_at | §4.20; ended ones kept for the plan's retention, 30 days at most; RLS |
-| `security_seen` (1.32.0) | org_id, cluster_id, kind (`port`/`image`/`admin`), key, first_seen, last_seen, known_at | What is known here, forgotten 90 days after last seen; RLS |
+| `security_seen` (1.32.0) | org_id, cluster_id, kind (`port`/`image`/`admin`), key, first_seen, last_seen, known_at | What is known here, forgotten 90 days after last seen, an admin's name after 30; RLS |
 | `security_state` (1.32.0) | org_id, cluster_id, started_at, looked_at, checks, machines, lanes (jsonb) | One row per cluster: what the page shows between two looks; RLS |
 | `security_lists` (1.32.0) | name, body (jsonb), built_at | The lists of ADR-351 as Cloud builds them each day; no tenant data |
 | `funnel_events` | user_id, org_id, name, props (jsonb), ts | §10.4 |

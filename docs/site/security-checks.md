@@ -24,7 +24,8 @@ doesn't look for break-ins yet: it says what is open, not who came in.
 - **Fine:** we looked, and found nothing.
 - **Learning:** for its first 7 days, WatchLog learns which ports, images and admins are normal
   in a cluster or on a server. After that it says when one is new. A new one that stays for 7
-  days counts as normal. ([How to change the 7 days](configuration.md): `alerting.securityLearningDays`
+  days counts as normal. What is normal is remembered for 90 days after it was last seen, an
+  admin's name for 30. ([How to change the 7 days](configuration.md): `alerting.securityLearningDays`
   or `WATCHLOG_SECURITY_LEARNING_DAYS`.)
 - **Couldn't look:** the check has no answer, with the reason and what helps. It is never shown
   as fine.

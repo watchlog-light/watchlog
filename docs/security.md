@@ -239,7 +239,7 @@ They are asked when the port appears or its program restarts, then every 6 hours
 
 **Never read:** `/etc/shadow`, private keys, `authorized_keys`, a program's data. **Never sent:** passwords, keys, tokens, environment values, command lines, arguments, the contents or paths of files, the address of anybody who connected, a user name of the machine, the list of installed packages. A test plants a secret in every file and program the checks read, and looks for it in everything the agent sends and logs (`agent/internal/security/planted_test.go`).
 
-**Kept by the backend:** the last report of each machine, the findings (as long as the plan's retention, after they ended) and what is known as normal: ports, places of images, admins. Row-Level Security per organisation; deleted with the cluster or the organisation.
+**Kept by the backend:** the last report of each machine, the findings (as long as the plan's retention, after they ended) and what is known as normal, to tell what is new: ports and places of images for 90 days after they were last seen, the names of admins for 30. Row-Level Security per organisation; deleted with the cluster or the organisation.
 
 ## Agent tokens
 
