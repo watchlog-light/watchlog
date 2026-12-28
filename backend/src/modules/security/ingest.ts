@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Storing the agents' Security reports (SPEC §4.20): the last one of each server or node, and
-// the cluster agent's. The worker's task reads them (task.ts); nothing is judged here.
+// Storing the agents' Security reports (SPEC §4.20): the last one of each server or node, who
+// was turned away there, and the cluster agent's. The worker's task reads them (task.ts);
+// nothing is judged here.
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
@@ -9,7 +10,7 @@ import type { Database } from '../../db/index.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { agentList } from './holes.js';
 import type { ListsSource } from './lists/current.js';
-import { kept, type ClusterReport, type MachineReport } from './report.js';
+import { kept, keptTries, type ClusterReport, type MachineReport, type Tries } from './report.js';
 
 /** How long a visit from the internet counts (a port is "reached"). */
 export const VISIT_DAYS = 7;
@@ -86,6 +87,39 @@ export async function storeClusterReport(
   await store(db, clusterId, orgId, '', kept(body), {}, now);
 }
 
+/** Stores who was turned away on one machine, over what was known of it. */
+export async function storeTries(
+  db: Database,
+  clusterId: string,
+  orgId: string,
+  body: Tries,
+  now = new Date(),
+): Promise<void> {
+  await db
+    .insertInto('security_tries')
+    .values({
+      org_id: orgId,
+      cluster_id: clusterId,
+      node: body.node,
+      report: sql`${JSON.stringify(keptTries(body))}::jsonb`,
+      received_at: now,
+    })
+    .onConflict((oc) =>
+      oc.columns(['cluster_id', 'node']).doUpdateSet((eb) => ({
+        report: eb.ref('excluded.report'),
+        received_at: eb.ref('excluded.received_at'),
+      })),
+    )
+    .execute();
+}
+
+/** Turned on again: what was learned before starts anew with this report. */
+const wasOff = sql`security_reports.report->>'off' = 'true'`;
+/** When a part was looked at first. */
+const firstTime = (column: 'logins_at' | 'changes_at') =>
+  sql<Date | null>`CASE WHEN ${wasOff} THEN excluded.${sql.ref(column)}
+    ELSE COALESCE(security_reports.${sql.ref(column)}, excluded.${sql.ref(column)}) END`;
+
 async function store(
   db: Database,
   clusterId: string,
@@ -95,6 +129,7 @@ async function store(
   visits: Record<string, PortVisits>,
   now: Date,
 ) {
+  const looked = (report.looked ?? {}) as Record<string, string>;
   await db
     .insertInto('security_reports')
     .values({
@@ -105,13 +140,16 @@ async function store(
       visits: sql`${JSON.stringify(visits)}::jsonb`,
       first_at: now,
       received_at: now,
+      logins_at: looked.logins === 'ok' ? now : null,
+      changes_at: looked.users || looked.cronjobs ? now : null,
     })
     .onConflict((oc) =>
       oc.columns(['cluster_id', 'node']).doUpdateSet((eb) => ({
         report: eb.ref('excluded.report'),
         visits: eb.ref('excluded.visits'),
-        // Turned on again: its learning starts now.
-        first_at: sql<Date>`CASE WHEN security_reports.report->>'off' = 'true' THEN excluded.first_at ELSE security_reports.first_at END`,
+        first_at: sql<Date>`CASE WHEN ${wasOff} THEN excluded.first_at ELSE security_reports.first_at END`,
+        logins_at: firstTime('logins_at'),
+        changes_at: firstTime('changes_at'),
         received_at: eb.ref('excluded.received_at'),
       })),
     )

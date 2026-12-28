@@ -7,6 +7,8 @@
 export const SECURITY_WORDS = {
   area: {
     ports: 'Open ports',
+    logins: 'Logins',
+    changes: 'System changes',
     containers: 'Containers',
     updates: 'Updates',
   },
@@ -57,6 +59,24 @@ export const SECURITY_WORDS = {
     service_db_public: 'Databases behind a public service',
     port_new: 'New open ports',
     firewall_off: 'Servers without a firewall',
+    login_guessing: 'Password guessing',
+    login_after_guessing: 'Logins after many wrong passwords',
+    login_new_network: 'Logins from new networks',
+    login_root: 'Logins as root',
+    login_password_unusual: 'Passwords where a key is usual',
+    ssh_key_new: 'New SSH keys',
+    user_new: 'New users',
+    user_admin: 'New admin rights',
+    cron_downloads: 'New jobs that download something',
+    service_new: 'New services that start with the {machine}',
+    ld_preload: 'Files that load themselves into every program',
+    kernel_module_new: 'New kernel modules',
+    system_file_replaced: 'Replaced system programs',
+    sshd_config_changed: "Changes of SSH's settings",
+    sudoers_changed: 'Changes of the admin rules',
+    login_log_emptied: 'Lines gone from the login log',
+    security_service_stopped: 'Stopped security services',
+    dns_changed: 'Changes of the DNS servers',
     container_privileged: 'Containers with full power',
     container_docker_socket: 'Containers that control Docker',
     container_host_disk: "Containers that can change their {machine}'s disk",
@@ -87,6 +107,33 @@ export const SECURITY_WORDS = {
       'A Kubernetes service puts a database online | Kubernetes services put databases online',
     port_new: 'A new port is open | New ports are open',
     firewall_off: 'We see no firewall',
+    login_guessing: 'Someone is guessing passwords',
+    login_after_guessing:
+      'A login worked after many wrong ones | Logins worked after many wrong ones',
+    login_new_network: 'A login came from a new network | Logins came from new networks',
+    login_root: 'root logged in',
+    login_password_unusual:
+      'A password was used where a key is usual | Passwords were used where keys are usual',
+    ssh_key_new: 'A new SSH key was added | New SSH keys were added',
+    user_new: 'A new user was made | New users were made',
+    user_admin_group: 'A user got admin rights | Users got admin rights',
+    user_admin_root: 'A second account is root | Other accounts are root',
+    cron_downloads_runs: 'A new job runs what it downloads | New jobs run what they download',
+    cron_downloads_temp:
+      'A new job runs a program from a temporary folder | New jobs run programs from temporary folders',
+    cron_downloads_saves: 'A new job downloads something | New jobs download something',
+    service_new:
+      'A new service starts with the {machine} | New services start with their {machine}',
+    ld_preload: 'A file loads itself into every program | Files load themselves into every program',
+    kernel_module_new: 'A new kernel module was loaded | New kernel modules were loaded',
+    system_file_replaced_now: 'A system program was replaced | System programs were replaced',
+    system_file_replaced_before:
+      "A system program isn't its package's | System programs aren't their packages'",
+    sshd_config_changed: "SSH's settings changed",
+    sudoers_changed: 'The admin rules changed',
+    login_log_emptied: 'Lines are gone from the login log',
+    security_service_stopped: 'A security service stopped | Security services stopped',
+    dns_changed: 'The DNS servers changed',
     container_privileged:
       'A container has full power over its {machine} | Containers have full power over their {machine}',
     container_docker_socket: 'A container controls {runtime} | Containers control {runtime}',
@@ -121,8 +168,48 @@ export const SECURITY_WORDS = {
     on_both: '{names} on both {machine}s',
     containers: '{n} containers on {m} [[server/servers]]',
     workloads: '{n} workloads in {m} [[namespace/namespaces]]',
+    users: '{n} users on {m} {machine}s',
+    files: '{n} files on {m} {machine}s',
+    services: '{n} services on {m} {machine}s',
+    modules: '{n} modules on {m} {machine}s',
+    jobs: '{n} jobs',
     namespaces: 'In the namespace {names} | In the namespaces {names}',
     projects: 'In the project {names} | In the projects {names}',
+  },
+  // How somebody logged in.
+  way: {
+    key: 'a key',
+    password: 'a password',
+    certificate: 'a certificate',
+    other: 'another way',
+  },
+  // SSH's settings, as sshd_config writes them.
+  setting: {
+    port: 'Port',
+    listenaddress: 'ListenAddress',
+    passwordauthentication: 'PasswordAuthentication',
+    kbdinteractiveauthentication: 'KbdInteractiveAuthentication',
+    pubkeyauthentication: 'PubkeyAuthentication',
+    authenticationmethods: 'AuthenticationMethods',
+    permitrootlogin: 'PermitRootLogin',
+    permitemptypasswords: 'PermitEmptyPasswords',
+    usepam: 'UsePAM',
+    allowusers: 'AllowUsers',
+    denyusers: 'DenyUsers',
+    allowgroups: 'AllowGroups',
+    denygroups: 'DenyGroups',
+    authorizedkeysfile: 'AuthorizedKeysFile',
+    authorizedkeyscommand: 'AuthorizedKeysCommand',
+    trustedusercakeys: 'TrustedUserCAKeys',
+    permituserenvironment: 'PermitUserEnvironment',
+    allowtcpforwarding: 'AllowTcpForwarding',
+    gatewayports: 'GatewayPorts',
+    permittunnel: 'PermitTunnel',
+    strictmodes: 'StrictModes',
+    forcecommand: 'ForceCommand',
+  },
+  log: {
+    journal: 'The journal',
   },
   machine: {
     servers: 'server',
@@ -157,6 +244,35 @@ export const SECURITY_WORDS = {
     port_new: 'Port {port}, since {since}. Is it yours?',
     ports_new: 'Are they yours?',
     firewall: "One at your provider can't be seen from here.",
+    tries: '{tries} try since yesterday. | {tries} tries since yesterday.',
+    tries_none: 'None worked.',
+    after_guessing:
+      'From {addr}, {since}, after {wrong} wrong password. Is it yours? | From {addr}, {since}, after {wrong} wrong passwords. Is it yours?',
+    login: 'From {addr}, {since}, with {way}. Is it yours?',
+    password_unusual: 'From {addr}, {since}. This account uses a key otherwise. Is it yours?',
+    key_since: 'For the user {user}, {since}. | For the users {user}, {since}.',
+    key_users: 'For the user {user}. | For the users {user}.',
+    is_yours: 'Is it yours?',
+    since: 'Since {since}. Is it yours?',
+    since_only: 'Since {since}.',
+    are_yours: 'Are they yours?',
+    before: 'It was there when we first looked. | They were there when we first looked.',
+    admin_group: 'In the group {group}, since {since}. Is it yours?',
+    uid0: 'It has the number 0, so it can do everything root can. | They have the number 0, so they can do everything root can.',
+    unit_runs: 'It runs what it downloads.',
+    unit_temp: 'It runs from a temporary folder.',
+    preload_known: 'It belongs to a package. | They belong to packages.',
+    file_replaced: 'Since {since}, and no update brought it.',
+    files_replaced: 'No update brought them.',
+    file_before:
+      'It was already another one when we first looked. | They were already other ones when we first looked.',
+    settings: '{names}, since {since}. Is it yours?',
+    sudo_free: 'Since {since}, one more rule asks for no password. Is it yours?',
+    log_gone: "Seen {since}. The daily cleanup of logs doesn't do this.",
+    logs_gone: "The daily cleanup of logs doesn't do this.",
+    guard: "It hasn't run since {since}.",
+    guards: "They don't run any more.",
+    dns: 'It asks {servers} since {since}. Is it yours?',
     whole_machine:
       'Whoever gets into it has the whole {machine}. | Whoever gets into one has its whole {machine}.',
     folders: 'It can change {folders}.',
@@ -200,6 +316,7 @@ export const SECURITY_WORDS = {
     kube_api_open: 'answers strangers',
     service_db_public: 'should be closed',
     port_new: 'new',
+    guessed: 'being guessed',
     web: 'open on purpose',
     key: 'only with a key',
     login: 'needs a login',
@@ -215,6 +332,7 @@ export const SECURITY_WORDS = {
     visitors: 'your visitors',
     reached: 'visited from outside',
     unseen: 'no stranger seen',
+    turned: 'all turned away',
     local: 'only the {machine} itself',
     private: 'only your own network',
     shut: 'by the firewall',
@@ -301,6 +419,62 @@ export const SECURITY_WORDS = {
     firewall_closes_many:
       'It closes {n} other open ports to other machines, such as {ports}. Add the ones somebody needs first.',
     firewall_docker: "It doesn't cover ports that Docker publishes: publish those for 127.0.0.1.",
+    guess_ban:
+      'Tools like fail2ban also shut out an address after a few wrong passwords. Keys are the better answer.',
+    login_look: 'This shows the logins of {user} in the last 2 days.',
+    password_new:
+      "If it isn't yours, give {user} a new password now: somebody knows the old one. Then look what else is new here: keys, users, jobs, services.",
+    key_stolen:
+      "If it isn't yours, somebody has a key of {user}. This shows its keys: take the one with {print} out. Then look what else is new here: users, jobs, services.",
+    way_stolen:
+      "If it isn't yours, take away how {user} logs in. Then look what else is new here: keys, users, jobs, services.",
+    root_own:
+      'If it is yours, log in as your own user and use sudo next time: then the log says who it was.',
+    left_behind:
+      "Somebody who was in can leave things we can't see. If you aren't sure, save your data and move to a new {machine}.",
+    key_look: 'This shows the keys of {user}. The new one is {print}.',
+    key_off: "If it isn't yours, turn it off: this puts a # before line {line}.",
+    key_off_words:
+      "If it isn't yours, take line {line} out of the file that AuthorizedKeysFile in sshd_config names.",
+    user_look: 'This shows its groups.',
+    user_lock:
+      'If nobody on your team made it, lock it. Its files stay, so you can look at them later.',
+    group_out:
+      'If nobody on your team did this, take the right away. Whoever is logged in as {user} keeps it until the next login.',
+    root_look: 'This shows every account that is root.',
+    root_out:
+      'If nobody on your team made it, take it out. The warning that it is in use is about root itself.',
+    job_look: 'This shows what it does.',
+    job_out:
+      "If it isn't yours, move it away from cron. It stays in /root, so you can look at it later.",
+    job_line: "If it isn't yours, take its line out, with crontab -e as the user it belongs to.",
+    job_line_etc: "If it isn't yours, take its line out of /etc/crontab.",
+    cronjob_off: "If it isn't yours, switch it off. It stays there, so you can look at it later.",
+    unit_look: 'This shows what it starts.',
+    unit_off:
+      "If it isn't yours, stop it and keep it from starting again. Its file stays, so you can look at it later.",
+    preload_look: 'This shows which files are loaded.',
+    preload_off:
+      "If you didn't set this, move the list away and restart. It stays in /root. Until then, programs here may not show you everything.",
+    module_look: 'This shows what it is. Drivers of graphics cards and disks are often like this.',
+    module_off: "If you don't know it, unload it.",
+    file_look:
+      'This compares {package} with what was installed. A line with a 5 is a file that holds something else.',
+    file_back: 'Install the package again.',
+    ssh_files: "This shows when each file of SSH's settings changed.",
+    ssh_back: "If it isn't yours, put the old settings back. This checks and loads them.",
+    sudo_look: 'This shows the rules.',
+    sudo_back:
+      "If one isn't yours, take it out with sudo visudo: it checks the rules before it saves them.",
+    log_left: 'This shows the logins that the journal still has.',
+    log_who:
+      'If nobody on your team did this, somebody may have hidden a login. Look what else is new here: keys, users, jobs, services.',
+    guard_look: 'This shows why it stopped.',
+    guard_on: 'If nobody on your team stopped it, start it again.',
+    guard_ufw: 'If nobody on your team turned it off, look at its rules, then turn it on again.',
+    dns_look: 'This shows the DNS servers in use.',
+    dns_back:
+      "If it isn't yours, set them back where your Linux keeps them: netplan, NetworkManager or /etc/resolv.conf. Whoever answers for names can send this {machine} anywhere.",
     privileged_compose:
       'Take privileged: true out of its Compose file (or --privileged out of docker run) and start it again. If it needs one power, give it only that one with cap_add.',
     privileged_cluster:
@@ -356,7 +530,7 @@ export const SECURITY_WORDS = {
   },
   // Why a check couldn't look, and what helps.
   blind: {
-    'old-agent': 'Its agent is older than Security. | Their agents are older than Security.',
+    'old-agent': 'Its agent is too old for this. | Their agents are too old for this.',
     'old-agent_fix': 'Update the agent. | Update the agents.',
     off: 'Security is turned off there.',
     off_fix:
@@ -376,6 +550,11 @@ export const SECURITY_WORDS = {
     'denied-admins': "The agent isn't allowed to read who is admin.",
     'denied-admins_fix':
       'Upgrade the chart: it brings a right to read role bindings, and nothing else.',
+    'no-log': 'We found no log of SSH logins there.',
+    'no-log_fix': 'We read the journal, /var/log/auth.log and /var/log/secure.',
+    partly: "The agent can't read every user's files there.",
+    partly_fix:
+      "On a node it runs with few rights, and homes on another machine's disk are left out. The rest is looked at.",
     'no-systemd': "An agent that runs in Docker can't ask systemd on this Linux.",
     'no-systemd_fix': 'Install the agent as a service instead of a container.',
     format: "The agent can't read this Linux's package database.",

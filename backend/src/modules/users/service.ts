@@ -52,6 +52,9 @@ export type AuditAction =
   // Egress watch (ADR-186): an expected destination marked or removed.
   | 'egress_expected_added'
   | 'egress_expected_removed'
+  // Security (ADR-352): findings somebody said are theirs, or that was taken back.
+  | 'security_expected_added'
+  | 'security_expected_removed'
   // What changed (ADR-200): "Was this worth an alert?" answered on an anomaly alert, or undone.
   | 'anomaly_feedback_given'
   | 'anomaly_feedback_undone'

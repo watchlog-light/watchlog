@@ -16,7 +16,8 @@ import {
   type Look,
   type SeenKind,
 } from './evaluate.js';
-import { gather, GONE_MS, type ClusterRow, type GatherDeps } from './gather.js';
+import { gather, given, GONE_MS, type ClusterRow, type GatherDeps } from './gather.js';
+import type { OpenFinding } from './judge.js';
 import { lanesOf } from './lanes.js';
 
 export const SECURITY_EVERY_MS = 60_000;
@@ -33,7 +34,12 @@ export const ENDED_DAYS = 30;
  * runs once a month isn't. The names of people go sooner. */
 const FORGET_DAYS = 90;
 const FORGET_PEOPLE_DAYS = 30;
-const PEOPLE: SeenKind[] = ['admin'];
+const PEOPLE: SeenKind[] = ['admin', 'login', 'way', 'root'];
+/** Who was turned away on a machine is kept this long after it last said so: addresses of people
+ * who are nobody's customers. */
+const FORGET_TRIES_MS = DAY_MS;
+/** An answer about one past event, not about what is to come, goes with it. */
+const PAST = ['guessed %', 'bad %', 'wiped %', 'guard %'];
 const TIDY_EVERY_MS = 3_600_000;
 /** More than this in one cluster isn't a list anybody reads; the most urgent levels stay. */
 export const MAX_FINDINGS = 2000;
@@ -109,17 +115,29 @@ async function due(db: Database, orgId: string, now: Date): Promise<ClusterRow[]
   return rows;
 }
 
-/** Looks at one cluster and writes what the checks say. */
+/**
+ * Looks at one cluster and writes what the checks say. `change` is what somebody does to its
+ * findings (ours.ts): done first, in the same transaction and one at a time with the worker's
+ * looks, so that the page is right when the answer is back. It returns the findings that may be
+ * open again.
+ */
 export async function judgeCluster(
   deps: GatherDeps,
   cluster: ClusterRow,
   now: Date,
+  change?: (trx: Transaction<DB>) => Promise<OpenFinding[]>,
 ): Promise<{ opened: number; ended: number }> {
-  const look = await gather(deps, cluster, now);
-  if (!look) return { opened: 0, ended: 0 };
-  const judged = judge(look);
+  const before = await given(deps, cluster);
   return deps.db.transaction().execute(async (trx) => {
-    const done = await writeFindings(trx, cluster, judged, now);
+    await sql`SELECT pg_advisory_xact_lock(hashtext('watchlog:security'), hashtext(${cluster.id}))`.execute(
+      trx,
+    );
+    const again = ((await change?.(trx)) ?? []).map((f) => [`${f.code} ${f.key}`, f] as const);
+    const stored = await gather(trx, before, cluster, now);
+    if (!stored) return { opened: 0, ended: 0 };
+    const look: Look = { ...stored, open: new Map([...again, ...stored.open]) };
+    const judged = judge(look);
+    const done = await writeFindings(trx, cluster, look, judged, now);
     await writeSeen(trx, cluster, look, judged, now);
     await writeState(trx, cluster, look, judged, now);
     return done;
@@ -141,12 +159,13 @@ function distinct(findings: Found[]): Map<string, Found> {
 async function writeFindings(
   trx: Transaction<DB>,
   cluster: ClusterRow,
+  look: Look,
   judged: Judged,
   now: Date,
 ): Promise<{ opened: number; ended: number }> {
   const rows = await trx
     .selectFrom('security_findings')
-    .select(['id', 'code', 'key', 'level', 'facts', 'last_seen', 'ended_at'])
+    .select(['id', 'code', 'key', 'level', 'facts', 'about', 'last_seen', 'ended_at'])
     .where('cluster_id', '=', cluster.id)
     .where((eb) =>
       eb.or([eb('ended_at', 'is', null), eb('ended_at', '>', new Date(now.getTime() - SAME_MS))]),
@@ -165,14 +184,23 @@ async function writeFindings(
       continue;
     }
     const facts = JSON.parse(JSON.stringify(f.facts)) as Record<string, unknown>;
-    const same = row.level === f.level && isDeepStrictEqual(row.facts, facts);
+    const same =
+      row.level === f.level &&
+      isDeepStrictEqual(row.facts, facts) &&
+      isDeepStrictEqual(row.about, f.about);
     if (same && row.ended_at === null) {
       if (now.getTime() - row.last_seen.getTime() >= TOUCH_MS) touch.push(row.id);
       continue;
     }
     await trx
       .updateTable('security_findings')
-      .set({ level: f.level, facts: JSON.stringify(facts), last_seen: now, ended_at: null })
+      .set({
+        level: f.level,
+        facts: JSON.stringify(facts),
+        about: f.about,
+        last_seen: now,
+        ended_at: null,
+      })
       .where('id', '=', row.id)
       .execute();
   }
@@ -191,9 +219,10 @@ async function writeFindings(
           cluster_id: cluster.id,
           code: f.code,
           level: f.level,
-          key: f.key.slice(0, 1000),
+          key: f.key,
           facts: JSON.stringify(f.facts),
-          first_seen: now,
+          about: f.about,
+          first_seen: look.open.get(`${f.code} ${f.key}`)?.firstSeen ?? now,
           last_seen: now,
         })),
       )
@@ -270,9 +299,12 @@ async function writeState(
     node: m.node,
     ...(m.blind || m.report?.off ? { blind: m.blind ?? 'off' } : {}),
     ...(m.report?.looked?.visits === 'ok' ? { counts: true } : {}),
+    ...(judged.sure.includes(m.node) ? { sure: true } : {}),
   }));
   const row = {
     started_at: look.startedAt,
+    logins_at: look.loginsAt,
+    changes_at: look.changesAt,
     looked_at: now,
     checks: JSON.stringify(judged.checks),
     machines: JSON.stringify(machines),
@@ -308,8 +340,17 @@ export async function forget(db: Database, orgId: string, now: Date): Promise<vo
     .where('org_id', '=', orgId)
     .where('received_at', '<', new Date(now.getTime() - GONE_MS))
     .execute();
+  await db
+    .deleteFrom('security_tries')
+    .where('org_id', '=', orgId)
+    .where('received_at', '<', new Date(now.getTime() - FORGET_TRIES_MS))
+    .execute();
+  await sql`DELETE FROM security_expected
+             WHERE org_id = ${orgId} AND created_at < ${before(ENDED_DAYS)}
+               AND NOT EXISTS (SELECT 1 FROM unnest(about) a
+                                WHERE a NOT LIKE ALL(${PAST}::text[]))`.execute(db);
   // Nobody looks there any more: when somebody does again, learning starts anew.
-  await sql`UPDATE security_state s SET started_at = NULL
+  await sql`UPDATE security_state s SET started_at = NULL, logins_at = NULL, changes_at = NULL
              WHERE s.org_id = ${orgId} AND s.started_at IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM security_reports r WHERE r.cluster_id = s.cluster_id)`.execute(
     db,

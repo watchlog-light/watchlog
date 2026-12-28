@@ -12,15 +12,19 @@ import { versionAtLeast } from '../servers/routes.js';
 import { systemNamespaces, type NamespaceSettings } from '../settings/service.js';
 import {
   STALE_MS,
+  TRIES_STALE_MS,
   type Look,
   type Machine,
   type OpenApplication,
+  type OpenFinding,
   type StoredClusterReport,
   type StoredReport,
+  type StoredTries,
   type Workload,
-} from './evaluate.js';
+} from './judge.js';
 import type { PortVisits } from './ingest.js';
 import type { ListsSource } from './lists/current.js';
+import type { Lists } from './lists/types.js';
 
 /** The first version whose agents look. */
 export const SECURITY_FROM = '1.32.0';
@@ -38,6 +42,18 @@ export interface GatherDeps {
   learningDays: number;
 }
 
+/** What is asked before a cluster's own transaction begins: both have connections of their own. */
+export interface Given {
+  lists: Lists | null;
+  namespaces: NamespaceSettings | null;
+  learningDays: number;
+}
+export const given = async (deps: GatherDeps, cluster: ClusterRow): Promise<Given> => ({
+  lists: (await deps.lists.current()) ?? null,
+  namespaces: cluster.kind === 'kubernetes' ? await deps.namespaces() : null,
+  learningDays: deps.learningDays,
+});
+
 export type ClusterRow = Pick<Selectable<Clusters>, 'id' | 'org_id' | 'kind'>;
 
 interface AgentRow {
@@ -50,6 +66,12 @@ interface ReportRow {
   report: unknown;
   visits: unknown;
   first_at: Date;
+  received_at: Date;
+  logins_at: Date | null;
+  changes_at: Date | null;
+}
+interface TriesRow {
+  report: unknown;
   received_at: Date;
 }
 
@@ -83,27 +105,32 @@ function machineOf(
   node: string,
   agent: AgentRow | undefined,
   report: ReportRow | undefined,
+  tries: TriesRow | undefined,
   now: Date,
 ): Machine {
   const blind = blindOf(agent, report, now);
+  const told = tries && now.getTime() - tries.received_at.getTime() <= TRIES_STALE_MS;
   return {
     node,
     blind,
     report: blind ? null : ((report?.report ?? null) as StoredReport | null),
     visited: visitedPorts(report?.visits),
     firstAt: report?.first_at ?? now,
+    loginsAt: report?.logins_at ?? null,
+    changesAt: report?.changes_at ?? null,
+    tries: !blind && told ? (tries.report as StoredTries) : null,
   };
 }
 
 /** Everything `judge` needs for one cluster; null when it never had an agent. */
 export async function gather(
-  deps: GatherDeps,
+  db: Database,
+  given: Given,
   cluster: ClusterRow,
   now: Date,
 ): Promise<Look | null> {
-  const { db } = deps;
   const kubernetes = cluster.kind === 'kubernetes';
-  const [agents, reports, state, seen, places, markers, lists] = await Promise.all([
+  const [agents, reports, state, seen, places, markers, tries, said, open] = await Promise.all([
     db
       .selectFrom('agent_instances')
       .select(['node', 'mode', 'agent_version', 'last_seen_at'])
@@ -111,12 +138,12 @@ export async function gather(
       .execute(),
     db
       .selectFrom('security_reports')
-      .select(['node', 'report', 'visits', 'first_at', 'received_at'])
+      .select(['node', 'report', 'visits', 'first_at', 'received_at', 'logins_at', 'changes_at'])
       .where('cluster_id', '=', cluster.id)
       .execute(),
     db
       .selectFrom('security_state')
-      .select('started_at')
+      .select(['started_at', 'logins_at', 'changes_at'])
       .where('cluster_id', '=', cluster.id)
       .executeTakeFirst(),
     db
@@ -140,10 +167,27 @@ export async function gather(
       .where('kind', 'in', ['image', 'recreate', 'rollout'])
       .where('ts', '>=', new Date(now.getTime() - DEPLOYED_MS))
       .execute(),
-    deps.lists.current(),
+    db
+      .selectFrom('security_tries')
+      .select(['node', 'report', 'received_at'])
+      .where('cluster_id', '=', cluster.id)
+      .execute(),
+    db
+      .selectFrom('security_expected')
+      .select(['about', 'created_at'])
+      .where('cluster_id', '=', cluster.id)
+      .orderBy('created_at')
+      .execute(),
+    db
+      .selectFrom('security_findings')
+      .select(['code', 'level', 'key', 'facts', 'about', 'first_seen'])
+      .where('cluster_id', '=', cluster.id)
+      .where('ended_at', 'is', null)
+      .execute(),
   ]);
   if (agents.length === 0 && reports.length === 0) return null;
   const byNode = new Map(reports.map((r) => [r.node, r]));
+  const turnedAway = new Map(tries.map((t) => [t.node, t]));
   const own = new Set<string>();
   let machines: Machine[];
   let workloads: Workload[] = [];
@@ -153,7 +197,7 @@ export async function gather(
     .filter((a) => a.mode === 'cluster')
     .sort((a, b) => b.last_seen_at.getTime() - a.last_seen_at.getTime())[0];
   if (kubernetes) {
-    const [nodes, pods, apps, settings] = await Promise.all([
+    const [nodes, pods, apps] = await Promise.all([
       db
         .selectFrom('objects')
         .select('name')
@@ -163,15 +207,16 @@ export async function gather(
         .execute(),
       podWorkloads(db, cluster.id),
       openApplications(db, cluster, now),
-      deps.namespaces(),
     ]);
     const agentOf = new Map(agents.filter((a) => a.mode === 'node').map((a) => [a.node, a]));
     machines = nodes
-      .map((n) => machineOf(n.name, agentOf.get(n.name), byNode.get(n.name), now))
+      .map((n) =>
+        machineOf(n.name, agentOf.get(n.name), byNode.get(n.name), turnedAway.get(n.name), now),
+      )
       .sort(byName);
     workloads = pods;
     applications = apps;
-    system = systemNamespaces(settings, []);
+    system = given.namespaces ? systemNamespaces(given.namespaces, []) : system;
     for (const id of watchlogComponents(
       pods.map((w) => ({
         id: `${w.namespace}/${w.kind}/${w.name}`,
@@ -184,7 +229,7 @@ export async function gather(
   } else {
     machines = agents
       .filter((a) => a.mode !== 'cluster' && now.getTime() - a.last_seen_at.getTime() < GONE_MS)
-      .map((a) => machineOf(a.node, a, byNode.get(a.node), now))
+      .map((a) => machineOf(a.node, a, byNode.get(a.node), turnedAway.get(a.node), now))
       .sort(byName);
     for (const id of watchlogComponents(
       machines.flatMap((m) =>
@@ -204,7 +249,10 @@ export async function gather(
     : null;
   // Security began when the first look came in: what was there before it is normal.
   const looks = reports.filter((r) => !(r.report as { off?: boolean }).off);
-  const first = looks.length ? Math.min(...looks.map((r) => r.first_at.getTime())) : null;
+  const earliest = (of: (r: ReportRow) => Date | null) => {
+    const times = looks.flatMap((r) => of(r)?.getTime() ?? []);
+    return times.length > 0 ? new Date(Math.min(...times)) : null;
+  };
   return {
     side: kubernetes ? 'kubernetes' : 'servers',
     now,
@@ -216,9 +264,11 @@ export async function gather(
     applications,
     systemNamespaces: system,
     own,
-    lists: lists ?? null,
-    startedAt: state?.started_at ?? (first === null ? null : new Date(first)),
-    learningDays: deps.learningDays,
+    lists: given.lists,
+    startedAt: state?.started_at ?? earliest((r) => r.first_at),
+    loginsAt: state?.logins_at ?? earliest((r) => r.logins_at),
+    changesAt: state?.changes_at ?? earliest((r) => r.changes_at),
+    learningDays: given.learningDays,
     seen: new Map(
       seen.map((s) => [
         `${s.kind} ${s.key}`,
@@ -227,6 +277,21 @@ export async function gather(
     ),
     knownPlaces: new Set(places.map((p) => p.key)),
     deployed: new Set(markers.map((m) => m.target)),
+    // The newest time of each: a later answer covers what came in between.
+    expected: new Map(said.flatMap((e) => e.about.map((a) => [a, e.created_at] as const))),
+    open: new Map(
+      open.map((f) => [
+        `${f.code} ${f.key}`,
+        {
+          code: f.code as OpenFinding['code'],
+          level: f.level as OpenFinding['level'],
+          key: f.key,
+          facts: f.facts as Record<string, unknown>,
+          about: f.about,
+          firstSeen: f.first_seen,
+        },
+      ]),
+    ),
   };
 }
 

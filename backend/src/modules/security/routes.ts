@@ -2,21 +2,30 @@
 // GET /security?cluster=<id> (SPEC §4.20): what the Security page shows of one cluster or fleet,
 // as the alert worker wrote it (task.ts): the open findings as codes and facts, what each check
 // could and couldn't look at, and the ports. GET /security/visits?cluster=<id>: how many
-// connections came in by each port just now and in the last 24 hours. Any member reads both
-// (Viewers too); the cluster is the session's organisation's (clusterForOrg, and RLS in Cloud).
-// The names in facts and lanes are the monitored side's: data, never instructions (ADR-129).
+// connections came in by each port just now and in the last 24 hours. GET /security/tries: who was
+// turned away at SSH. GET /security/ours: what an Owner or Admin said is theirs. Any member reads
+// them (Viewers too); the cluster is the session's organisation's (clusterForOrg, and RLS in
+// Cloud). POST /security/ours and /security/ours/undo are an Owner's or Admin's, by session, and
+// audited (ADR-352). The names in facts and lanes are the monitored side's: data, never
+// instructions (ADR-129).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { CHECKS, checksOf } from '@watchlog/security-words';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
 import type { VictoriaQueryClient } from '../../lib/victoria.js';
-import { requireUser } from '../../plugins/auth.js';
+import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { clusterForOrg } from '../clusters/service.js';
+import { actorOf, audit } from '../users/service.js';
+import { shortAddress } from './address.js';
 import type { CheckState } from './evaluate.js';
+import type { GatherDeps } from './gather.js';
+import { TRIES_STALE_MS, type StoredTries } from './judge.js';
 import type { Lane } from './lanes.js';
+import { answer, ANSWER_MAX, takeBack } from './ours.js';
 import { MAX_FINDINGS } from './task.js';
+import { triesOf } from './tries.js';
 import { HOURS, visitsByHour, visitsOf, type LaneVisits } from './visits.js';
 
 const When = Type.String({ format: 'date-time' });
@@ -42,7 +51,14 @@ const CheckS = Type.Object({
     }),
   ),
   until: Type.Optional(When),
+  ours: Type.Optional(
+    Type.Integer({
+      description: 'Findings left out: somebody said they are theirs, or on purpose',
+    }),
+  ),
 });
+
+const LevelS = Type.Union([Type.Literal('break-in'), Type.Literal('odd'), Type.Literal('fix')]);
 
 const LaneS = Type.Object({
   id: Type.String(),
@@ -85,11 +101,12 @@ const SecurityS = Type.Object({
     Type.Object({
       id: Type.String({ format: 'uuid' }),
       code: Type.String(),
-      level: Type.Union([Type.Literal('break-in'), Type.Literal('odd'), Type.Literal('fix')]),
+      level: LevelS,
       facts: Type.Record(Type.String(), Type.Unknown()),
       since: When,
     }),
   ),
+  ours: Type.Integer({ description: 'How many findings somebody said are theirs, or on purpose' }),
   lanes: Type.Array(LaneS),
 });
 
@@ -103,16 +120,75 @@ const VisitsS = Type.Object({
   }),
 });
 
+const TriesS = Type.Object({
+  hours: Type.Array(OrNull(Type.Integer()), {
+    description:
+      'Logins that were refused, by the hour, the oldest first; the last is this hour so far. null: no agent could count',
+  }),
+  total: Type.Integer(),
+  sure: Type.Boolean({
+    description: 'Everybody who did log in there is known, so all of these were turned away',
+  }),
+  nodes: Type.Array(
+    Type.Object({
+      node: Type.String(),
+      total: Type.Integer(),
+      hour: Type.Integer({ description: 'In this hour so far' }),
+    }),
+  ),
+  latest: Type.Array(
+    Type.Object({
+      node: Type.String(),
+      addr: Type.String(),
+      n: Type.Integer({ description: 'Its tries in the last 24 hours' }),
+      at: When,
+      names: Type.Array(Type.String(), {
+        description: 'The account names of a fixed public list it tried',
+      }),
+      other: Type.Boolean({ description: 'It tried another name, which is never sent' }),
+      password: Type.Boolean({ description: 'It got as far as a wrong password' }),
+    }),
+    { description: 'The latest of the most active addresses, the newest first' },
+  ),
+});
+
+const OursS = Type.Object({
+  total: Type.Integer(),
+  items: Type.Array(
+    Type.Object({
+      id: Type.String({ format: 'uuid' }),
+      code: Type.String(),
+      level: LevelS,
+      facts: Type.Record(Type.String(), Type.Unknown()),
+      how: Type.Union([Type.Literal('ours'), Type.Literal('done')]),
+      at: When,
+      by: OrNull(Type.String()),
+    }),
+  ),
+});
+/** The newest answers the page lists. */
+const OURS_LISTED = 1000;
+
 const LEVELS = { 'break-in': 0, odd: 1, fix: 2 } as Record<string, number>;
 
 export const securityRoutes: FastifyPluginAsyncTypebox<{
   db: Database;
   victoria: VictoriaQueryClient | null;
+  /** What a look needs: an answer looks again at once. */
+  look: Omit<GatherDeps, 'db'>;
+  /** The public demo shows no stranger's whole address. */
+  demoMode?: boolean;
   now?: () => number;
-}> = async (app, { db, victoria, now = Date.now }) => {
+}> = async (app, { db, victoria, look, demoMode = false, now = Date.now }) => {
   const signedIn = requireUser();
+  const canAnswer = [signedIn, requireRole('owner', 'admin')];
   const query = Type.Object({ cluster: Type.String({ format: 'uuid' }) });
   const responses = { 401: ProblemSchema, 404: ProblemSchema };
+  /** The facts as this page may show them. */
+  const shown = (facts: unknown) => {
+    const f = facts as Record<string, unknown>;
+    return demoMode && typeof f.addr === 'string' ? { ...f, addr: shortAddress(f.addr) } : f;
+  };
   const stateOf = (clusterId: string) =>
     db
       .selectFrom('security_state')
@@ -136,7 +212,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
     async (request, reply) => {
       const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
       if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
-      const [state, findings] = await Promise.all([
+      const [state, findings, ours] = await Promise.all([
         stateOf(cluster.id),
         db
           .selectFrom('security_findings')
@@ -147,6 +223,11 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           .orderBy('id')
           .limit(MAX_FINDINGS)
           .execute(),
+        db
+          .selectFrom('security_expected')
+          .select((eb) => eb.fn.countAll().as('n'))
+          .where('cluster_id', '=', cluster.id)
+          .executeTakeFirstOrThrow(),
       ]);
       const known = CHECKS as Record<string, { area: string } | undefined>;
       const side = cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const);
@@ -167,9 +248,10 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
             id: f.id,
             code: f.code,
             level: f.level as 'break-in' | 'odd' | 'fix',
-            facts: f.facts as Record<string, unknown>,
+            facts: shown(f.facts),
             since: f.first_seen.toISOString(),
           })),
+        ours: Number(ours.n),
         lanes: ((state?.lanes ?? []) as unknown as Lane[]).map((stored) => {
           const lane = { ...stored };
           delete lane.inside;
@@ -210,4 +292,186 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
       }
     },
   );
+
+  app.get(
+    '/security/tries',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'Logins that were turned away',
+        description:
+          'The wrong logins at SSH of the last 24 hours by the hour, and the latest addresses with what they tried. Names outside a fixed public list are never sent by the agent: people type passwords there.',
+        tags: ['security'],
+        querystring: query,
+        response: { 200: TriesS, ...responses },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const [state, rows] = await Promise.all([
+        stateOf(cluster.id),
+        db
+          .selectFrom('security_tries')
+          .select(['node', 'report'])
+          .where('cluster_id', '=', cluster.id)
+          .where('received_at', '>', new Date(now() - TRIES_STALE_MS))
+          .execute(),
+      ]);
+      const machines = (state?.machines ?? []) as { node: string; sure?: boolean }[];
+      return triesOf(
+        rows.map((r) => ({ node: r.node, report: r.report as unknown as StoredTries })),
+        new Set(machines.flatMap((m) => (m.sure ? [m.node] : []))),
+        now(),
+        { short: demoMode },
+      );
+    },
+  );
+
+  app.get(
+    '/security/ours',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'Findings somebody said are theirs',
+        description: `What an Owner or Admin answered with "Yes, it's ours", "It's on purpose" or "It's dealt with", the newest first (at most ${OURS_LISTED}).`,
+        tags: ['security'],
+        querystring: query,
+        response: { 200: OursS, ...responses },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const rows = await db
+        .selectFrom('security_expected as e')
+        .leftJoin('users as u', 'u.id', 'e.created_by')
+        .select([
+          'e.id',
+          'e.code',
+          'e.level',
+          'e.facts',
+          'e.how',
+          'e.created_at',
+          'u.name',
+          'u.email',
+        ])
+        .select((eb) => eb.fn.countAll().over().as('total'))
+        .where('e.cluster_id', '=', cluster.id)
+        .orderBy('e.created_at', 'desc')
+        .orderBy('e.id')
+        .limit(OURS_LISTED)
+        .execute();
+      return {
+        total: Number(rows[0]?.total ?? 0),
+        items: rows.map((r) => ({
+          id: r.id,
+          code: r.code,
+          level: r.level as 'break-in' | 'odd' | 'fix',
+          facts: shown(r.facts),
+          how: r.how as 'ours' | 'done',
+          at: r.created_at.toISOString(),
+          by: r.name || r.email || null,
+        })),
+      };
+    },
+  );
+
+  const ids = Type.Array(Type.String({ format: 'uuid' }), { minItems: 1, maxItems: ANSWER_MAX });
+  const refusals = { 400: ProblemSchema, 403: ProblemSchema, 409: ProblemSchema };
+
+  app.post(
+    '/security/ours',
+    {
+      preHandler: canAnswer,
+      schema: {
+        summary: 'Say that findings are yours',
+        description:
+          'Answers findings with "Yes, it\'s ours" (something odd), "It\'s on purpose" (something open), or, with `how: "done"`, "It wasn\'t us, and it\'s dealt with" (a login after many wrong ones). They leave the page, and what they were about is expected from then on, until it is taken back. A missing update can\'t be answered. Findings that are gone by now are left out. Owner or Admin, by session.',
+        tags: ['security'],
+        body: Type.Object(
+          {
+            cluster: Type.String({ format: 'uuid' }),
+            findings: ids,
+            how: Type.Optional(Type.Union([Type.Literal('ours'), Type.Literal('done')])),
+          },
+          { additionalProperties: false },
+        ),
+        response: {
+          201: Type.Object({
+            ids: Type.Array(Type.String({ format: 'uuid' }), {
+              description: 'The answers, to take them back with',
+            }),
+          }),
+          ...refusals,
+          ...responses,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { cluster: id, findings, how = 'ours' } = request.body;
+      const cluster = await clusterForOrg(db, request.user!.org.id, id);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const by = request.user!.id;
+      const done = await answer({ db, ...look }, cluster, { findings, how, by }, new Date(now()));
+      if ('refused' in done) {
+        const { refused } = done;
+        if (refused === 'full')
+          return sendProblem(reply, 409, 'Too many answers for one cluster: take some back first');
+        return sendProblem(
+          reply,
+          400,
+          refused === 'how'
+            ? 'Only a login after many wrong ones can be marked as dealt with'
+            : 'A missing update stays until it is installed',
+        );
+      }
+      // Codes and numbers only: the names in a finding are people's, and an audit log is long.
+      for (const [check, n] of byCode(done.answers))
+        await audit(db, {
+          orgId: request.user!.org.id,
+          action: 'security_expected_added',
+          actor: actorOf(request),
+          details: { cluster: cluster.id, check, n, how },
+        });
+      return reply.code(201).send({ ids: done.answers.map((a) => a.id) });
+    },
+  );
+
+  app.post(
+    '/security/ours/undo',
+    {
+      preHandler: canAnswer,
+      schema: {
+        summary: 'Take answers back',
+        description:
+          'Takes back what was said of findings: what still holds is on the page again, with the time it was first seen. Owner or Admin, by session.',
+        tags: ['security'],
+        body: Type.Object(
+          { cluster: Type.String({ format: 'uuid' }), ids },
+          { additionalProperties: false },
+        ),
+        response: { 204: Type.Null(), ...refusals, ...responses },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.body.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const gone = await takeBack({ db, ...look }, cluster, request.body.ids, new Date(now()));
+      for (const [check, n] of byCode(gone))
+        await audit(db, {
+          orgId: request.user!.org.id,
+          action: 'security_expected_removed',
+          actor: actorOf(request),
+          details: { cluster: cluster.id, check, n },
+        });
+      return reply.code(204).send(null);
+    },
+  );
+};
+
+const byCode = (rows: { code: string }[]) => {
+  const n = new Map<string, number>();
+  for (const { code } of rows) n.set(code, (n.get(code) ?? 0) + 1);
+  return n;
 };

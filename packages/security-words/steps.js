@@ -5,6 +5,9 @@
 // a command only as names.js allows; otherwise the step stays words.
 import { isPlain, portOf, quoted, quotedAll } from './names.js';
 
+/** The word for a machine of a side, as a phrase. */
+const MACHINE = { servers: { key: 'machine.servers' }, kubernetes: { key: 'machine.kubernetes' } };
+
 /** Stands for the servers a step is for: rows.js fills it in once equal steps are put together. */
 export const NODES = { nodes: true };
 
@@ -92,6 +95,30 @@ function restart(side, f, update, cmd) {
     kubectl('uncordon', null, node && `kubectl uncordon ${node}`),
   ];
 }
+
+/** The logins of an account that sshd wrote down; words alone for a name that isn't plain. */
+const loginLook = (f) =>
+  step(
+    'login_look',
+    { user: f.user },
+    isPlain(f.user) &&
+      `sudo journalctl -q -t sshd -t sshd-session --since -2d -g 'for ${f.user} from'`,
+  );
+/** The home's file of keys, for a command. */
+const keysOf = (user, file = 'authorized_keys') =>
+  `"$(getent passwd ${quoted(user)} | cut -d: -f6)/.ssh/${file}"`;
+/** What takes a stolen way in away. */
+const wayOut = (f) => {
+  if (f.way === 'password') return step('password_new', { user: f.user });
+  if (f.way === 'key' && f.key)
+    return step(
+      'key_stolen',
+      { user: f.user, print: f.key },
+      isPlain(f.user) && `sudo ssh-keygen -lf ${keysOf(f.user)}`,
+    );
+  return step('way_stolen', { user: f.user });
+};
+const leftBehind = (side) => step('left_behind', { machine: MACHINE[side] });
 
 /**
  * Closes a port of the machine at once. On a node the rule stands before the cluster's own ones,
@@ -302,6 +329,130 @@ const FIXES = {
     }
     return [step('firewall_words'), ...docker];
   },
+  login_guessing: (f) => [...FIXES.ssh_password(f), step('guess_ban')],
+  login_after_guessing: (f, side) => [loginLook(f), wayOut(f), leftBehind(side)],
+  login_new_network: (f) => [loginLook(f), wayOut(f)],
+  login_root: (f) => [loginLook(f), wayOut(f), step('root_own')],
+  login_password_unusual: (f) => [loginLook(f), wayOut(f)],
+  ssh_key_new(f) {
+    const can = isPlain(f.user) && /^authorized_keys2?$/.test(f.file ?? '');
+    const line = Number.isInteger(f.line) && f.line > 0 ? f.line : null;
+    return [
+      step(
+        'key_look',
+        { user: f.user, print: f.print },
+        can && `sudo ssh-keygen -lf ${keysOf(f.user, f.file)}`,
+      ),
+      can && line
+        ? step('key_off', { line }, `sudo sed -i '${line}s/^/# /' ${keysOf(f.user, f.file)}`)
+        : step('key_off_words', { line: f.line }),
+    ];
+  },
+  user_new(f) {
+    const name = quoted(f.user);
+    return [
+      step('user_look', null, name && `id ${name}`),
+      step('user_lock', null, name && `sudo usermod -s /usr/sbin/nologin -e 1 ${name}`),
+    ];
+  },
+  user_admin(f) {
+    const name = quoted(f.user);
+    if (f.group === 'uid0')
+      return [
+        step('root_look', null, "awk -F: '$3 == 0' /etc/passwd"),
+        step('root_out', null, name && `sudo userdel -f ${name}`),
+      ];
+    const group = quoted(f.group);
+    return [
+      step('user_look', null, name && `id ${name}`),
+      step('group_out', { user: f.user }, name && group && `sudo gpasswd -d ${name} ${group}`),
+    ];
+  },
+  cron_downloads(f, side) {
+    if (side === 'kubernetes' && f.namespace) {
+      const on = quoted(f.namespace) && quoted(f.name) && `kubectl -n ${quoted(f.namespace)}`;
+      return [
+        kubectl('job_look', null, on && `${on} get cronjob ${quoted(f.name)} -o yaml`),
+        kubectl(
+          'cronjob_off',
+          null,
+          on && `${on} patch cronjob ${quoted(f.name)} -p '{"spec":{"suspend":true}}'`,
+        ),
+        step('service_source'),
+      ];
+    }
+    const [, dir, inside] = /^(\/etc\/cron\.[a-z]+)(?:\/(.+))?$/.exec(f.file ?? '') ?? [];
+    if (dir) {
+      const file = inside ?? f.name;
+      const at = isPlain(file) && `'${dir}/${file}'`;
+      return [
+        step('job_look', null, at && `sudo cat ${at}`),
+        step('job_out', null, at && `sudo mv ${at} '/root/${file}.cron'`),
+      ];
+    }
+    if (f.file === '/etc/crontab')
+      return [step('job_look', null, 'cat /etc/crontab'), step('job_line_etc')];
+    return [step('job_look', null, 'sudo grep -rn . /var/spool/cron'), step('job_line')];
+  },
+  service_new(f) {
+    const name = quoted(f.name);
+    return [
+      step('unit_look', null, name && `systemctl cat ${name}`),
+      step('unit_off', null, name && `sudo systemctl disable --now ${name}`),
+    ];
+  },
+  ld_preload: () => [
+    step('preload_look', null, 'cat /etc/ld.so.preload'),
+    step(
+      'preload_off',
+      null,
+      'sudo mv /etc/ld.so.preload /root/ld.so.preload.found && sudo reboot',
+    ),
+  ],
+  kernel_module_new(f) {
+    const name = quoted(f.name);
+    return [
+      step('module_look', null, name && `modinfo ${name}`),
+      step('module_off', null, name && `sudo modprobe -r ${name}`),
+    ];
+  },
+  system_file_replaced(f, side) {
+    const pm = manager(f.os);
+    const name = quoted(f.package);
+    const verify = { apt: 'dpkg -V', dnf: 'rpm -V' }[pm];
+    const again = { apt: 'sudo apt install --reinstall', dnf: 'sudo dnf reinstall' }[pm];
+    return [
+      step('file_look', { package: f.package }, name && verify && `sudo ${verify} ${name}`),
+      step('file_back', null, name && again && `${again} ${name}`),
+      ...(f.before ? [] : [leftBehind(side)]),
+    ];
+  },
+  sshd_config_changed: (f) => [
+    step('ssh_files', null, 'sudo ls -lt /etc/ssh/sshd_config /etc/ssh/sshd_config.d'),
+    step('ssh_back', null, `sudo sshd -t && sudo systemctl reload ${sshUnit(f.os)}`),
+  ],
+  sudoers_changed: () => [
+    step('sudo_look', null, "sudo grep -rn '^[^#]' /etc/sudoers /etc/sudoers.d"),
+    step('sudo_back'),
+  ],
+  login_log_emptied: () => [
+    step('log_left', null, 'sudo journalctl -q -t sshd -t sshd-session -g Accepted | tail -n 50'),
+    step('log_who'),
+  ],
+  security_service_stopped(f) {
+    if (f.name === 'ufw')
+      return [step('guard_ufw', null, 'sudo ufw show added && sudo ufw enable')];
+    if (f.name === 'SELinux') return [step('guard_on', null, 'sudo setenforce 1')];
+    const name = quoted(f.name);
+    return [
+      step('guard_look', null, name && `sudo systemctl status ${name}`),
+      step('guard_on', null, name && `sudo systemctl enable --now ${name}`),
+    ];
+  },
+  dns_changed: (_f, side) => [
+    step('dns_look', null, 'grep -hs nameserver /etc/resolv.conf /run/systemd/resolve/resolv.conf'),
+    step('dns_back', { machine: MACHINE[side] }),
+  ],
   container_privileged(f, side) {
     if (side === 'servers') return [step('privileged_compose')];
     const containers = f.containers ?? [];

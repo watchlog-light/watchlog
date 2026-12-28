@@ -16,142 +16,17 @@ import {
   judge,
   type Look,
   type Machine,
-  type StoredClusterReport,
   type StoredReport,
 } from '../src/modules/security/evaluate.js';
 import { lanesOf } from '../src/modules/security/lanes.js';
 import { readLists } from '../src/modules/security/lists/files.js';
-import type { Lists } from '../src/modules/security/lists/types.js';
-
-const NOW = new Date('2026-12-28T12:00:00Z');
-const DAY = 86_400_000;
-const ago = (days: number) => new Date(NOW.getTime() - days * DAY);
+import { ago, cluster1, DAY, kube, machine, NOW, servers, web1 } from './security-looks.js';
 
 /** A row's sentence, as the page says it. */
 const dates = { at: (iso: string) => iso, date: (iso: string) => iso };
 const render = (key: string, values: Record<string, unknown>) =>
   renderTemplate(templateOf(key)!, values as Record<string, string | number>);
 
-const lists = {
-  date: '2026-12-23',
-  lifetimes: {
-    // As the real list has them (backend/assets/security/lifetimes.json).
-    ubuntu: {
-      '24.04': { eol: '2029-05-31', extended: '2034-04-25' },
-      '20.04': { eol: '2025-05-31', extended: '2030-04-23' },
-    },
-    debian: {
-      '12': { eol: '2028-06-30', extended: '2033-06-30' },
-      '10': { eol: '2024-06-30', extended: '2029-06-30' },
-    },
-    rhel: { '7': { eol: '2024-06-30', extended: '2028-06-30' } },
-  },
-  ubuntu: {
-    'ubuntu:24.04': {
-      kind: 'deb',
-      packages: { openssl: [{ fixed: '3.0.13-0ubuntu3.9', cves: ['CVE-2026-1111'], pro: true }] },
-    },
-  },
-  redhat: {},
-  debian: {},
-} as unknown as Lists;
-
-const web1: StoredReport = {
-  v: 1,
-  looked: {
-    ports: 'ok',
-    visits: 'ok',
-    ssh: 'ok',
-    firewall: 'ok',
-    containers: 'ok',
-    os: 'ok',
-    kernel: 'ok',
-    packages: 'ok',
-  },
-  public: 'card',
-  ports: [
-    { port: 22, bound: 'all', v6: true, kind: 'ssh', by: { kind: 'service', name: 'ssh.service' } },
-  ],
-  ssh: { port: 22, password: 'no', root: 'keys', include: true },
-  firewall: { on: true, tool: 'ufw' },
-  containers: [],
-  os: { id: 'ubuntu', version: '24.04', name: 'Ubuntu 24.04.5 LTS', kernel: '6.8.0-142-generic' },
-};
-const node1: StoredReport = {
-  v: 1,
-  looked: {
-    ports: 'ok',
-    visits: 'ok',
-    ssh: 'ok',
-    os: 'ok',
-    kernel: 'ok',
-    packages: 'ok',
-    kubelet: 'ok',
-    roots: 'ok',
-  },
-  public: 'card',
-  ports: [{ port: 10250, bound: 'all', kind: 'kubelet' }],
-  ssh: { port: 22, password: 'no', root: 'keys', include: true },
-  os: { id: 'debian', version: '12', name: 'Debian GNU/Linux 12 (bookworm)', kernel: '6.1.0-53' },
-  kubelet: { readOnlyPort: false, anonymous: false },
-  roots: [],
-};
-const cluster1: StoredClusterReport = {
-  v: 1,
-  looked: { workloads: 'ok', doors: 'ok', admins: 'ok' },
-  workloads: [],
-  doors: [],
-  admins: [
-    {
-      binding: 'cluster-admin',
-      createdAt: '2026-01-01T00:00:00Z',
-      subjects: [{ kind: 'Group', name: 'system:masters' }],
-    },
-  ],
-};
-
-const machine = (report: StoredReport | null, over: Partial<Machine> = {}): Machine => ({
-  node: 'web-1',
-  blind: null,
-  report,
-  visited: new Set(),
-  firstAt: ago(30),
-  ...over,
-});
-const servers = (
-  report: Partial<StoredReport>,
-  over: Partial<Look> = {},
-  m: Partial<Machine> = {},
-): Look => ({
-  side: 'servers',
-  now: NOW,
-  machines: [machine({ ...web1, ...report }, m)],
-  cluster: null,
-  clusterBlind: null,
-  workloads: [],
-  applications: [],
-  systemNamespaces: new Set(['kube-system']),
-  own: new Set(['web-1/watchlog-agent']),
-  lists,
-  startedAt: ago(30),
-  learningDays: 7,
-  seen: new Map(),
-  knownPlaces: new Set(),
-  deployed: new Set(),
-  ...over,
-});
-const kube = (
-  cluster: Partial<StoredClusterReport>,
-  over: Partial<Look> = {},
-  node: Partial<StoredReport> = {},
-): Look => ({
-  ...servers({}),
-  side: 'kubernetes',
-  machines: [machine({ ...node1, ...node }, { node: 'node-1' })],
-  cluster: { ...cluster1, ...cluster },
-  own: new Set(['watchlog/DaemonSet/watchlog-agent']),
-  ...over,
-});
 /** The codes a look finds, without "New open ports" (every port here is new to an empty memory). */
 const codes = (look: Look) =>
   [...new Set(judge(look).findings.map((f) => f.code))].filter((c) => c !== 'port_new').sort();

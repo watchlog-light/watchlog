@@ -389,6 +389,8 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   );
   app.addHook('onClose', () => alertHttp.close());
   const settings = new SettingsService(deps.db, config);
+  // The lists of known holes and of versions that ended: what the ingest judges Security with.
+  const lists = listsSource(deps.db);
   // Client ID metadata documents (ADR-274) are fetched through the egress policy in every
   // edition: an address someone else chose, fetched by this server (ADR-181).
   const cimd = oauthOn ? (deps.cimd ?? new CimdFetcher(new EgressPolicy(deps.resolve))) : null;
@@ -604,6 +606,12 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       await api.register(securityRoutes, {
         db: deps.db,
         victoria: victoria ?? null,
+        look: {
+          lists,
+          namespaces: () => settings.namespaces(),
+          learningDays: config.securityLearningDays,
+        },
+        demoMode: config.demoMode,
         ...(deps.now ? { now: deps.now } : {}),
       });
       await api.register(searchRoutes, { db: deps.db });
@@ -881,7 +889,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     ownStats: ownIngestStats,
     ee: (ingest) => registerEeIngest(ingest, ee, eeModules),
     privacy,
-    lists: listsSource(deps.db),
+    lists,
     ...(uptime
       ? {
           uptime: {

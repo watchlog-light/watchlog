@@ -984,7 +984,23 @@ export interface ServedRoutes {
   updated_at: Generated<Timestamp>;
 }
 
+export interface SecurityExpected {
+  about: string[];
+  cluster_id: string;
+  code: string;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  facts: Json;
+  first_seen: Timestamp;
+  how: string;
+  id: Generated<string>;
+  key: string;
+  level: string;
+  org_id: Generated<string>;
+}
+
 export interface SecurityFindings {
+  about: Generated<string[]>;
   cluster_id: string;
   code: string;
   ended_at: Timestamp | null;
@@ -1004,8 +1020,10 @@ export interface SecurityLists {
 }
 
 export interface SecurityReports {
+  changes_at: Timestamp | null;
   cluster_id: string;
   first_at: Timestamp;
+  logins_at: Timestamp | null;
   node: string;
   org_id: Generated<string>;
   received_at: Timestamp;
@@ -1024,13 +1042,23 @@ export interface SecuritySeen {
 }
 
 export interface SecurityState {
+  changes_at: Timestamp | null;
   checks: Generated<Json>;
   cluster_id: string;
   lanes: Generated<Json>;
+  logins_at: Timestamp | null;
   looked_at: Timestamp;
   machines: Generated<Json>;
   org_id: Generated<string>;
   started_at: Timestamp | null;
+}
+
+export interface SecurityTries {
+  cluster_id: string;
+  node: string;
+  org_id: Generated<string>;
+  received_at: Timestamp;
+  report: Json;
 }
 
 export interface ServerSettings {
@@ -1484,11 +1512,13 @@ export interface DB {
   seed_services: SeedServices;
   license_notices: LicenseNotices;
   served_routes: ServedRoutes;
+  security_expected: SecurityExpected;
   security_findings: SecurityFindings;
   security_lists: SecurityLists;
   security_reports: SecurityReports;
   security_seen: SecuritySeen;
   security_state: SecurityState;
+  security_tries: SecurityTries;
   server_settings: ServerSettings;
   recovery_codes: RecoveryCodes;
   sessions: Sessions;

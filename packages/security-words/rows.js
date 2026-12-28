@@ -2,7 +2,7 @@
 // The page's rows: findings of one kind together ("SSH accepts passwords. On all 3 servers."),
 // with their sentences as phrases and their fixes, equal ones once. The dashboard, the messages
 // and MCP all read these, so they say the same.
-import { byUrgency, CHECKS } from './catalog.js';
+import { byUrgency, CHECKS, LEVELS } from './catalog.js';
 import { NODES, stepsOf } from './steps.js';
 import { SECURITY_WORDS } from './words.js';
 
@@ -20,6 +20,11 @@ export function rowId(f) {
     return `kafka_es_open:${f.facts.what === 'kafka' ? 'kafka' : 'elasticsearch'}`;
   if (f.code === 'cluster_admin_new')
     return `cluster_admin_new:${f.facts.anyone ? 'anyone' : f.facts.namespace ? 'namespace' : 'new'}`;
+  if (f.code === 'user_admin') return `user_admin:${f.facts.group === 'uid0' ? 'root' : 'group'}`;
+  if (f.code === 'cron_downloads')
+    return `cron_downloads:${['runs', 'temp'].includes(f.facts.how) ? f.facts.how : 'saves'}`;
+  if (f.code === 'system_file_replaced')
+    return `system_file_replaced:${f.facts.before ? 'before' : 'now'}`;
   return f.code;
 }
 
@@ -60,11 +65,21 @@ export function kindKey(kind) {
 /** What a finding on a thing is called: an application by its name, everything else by its own. */
 function nameOf(f) {
   const app = f.code === 'admin_page_open' && kindKey(f.facts.app);
-  return app ? p(app) : (f.facts.name ?? '');
+  if (app) return p(app);
+  if (f.code === 'login_log_emptied') return LOGS[f.facts.file] ?? p('log.journal');
+  return f.facts.name ?? f.facts.user ?? f.facts.file ?? '';
 }
+const LOGS = {
+  wtmp: '/var/log/wtmp',
+  'auth.log': '/var/log/auth.log',
+  secure: '/var/log/secure',
+};
 
-/** "worker on web-1", "api and web in the namespace shop", "4 containers on 2 servers" */
-function onThings(findings, ctx) {
+/**
+ * "worker on web-1", "api and web in the namespace shop", "4 containers on 2 servers"; `things`
+ * is the word for many of them.
+ */
+function onThings(findings, ctx, things) {
   const inCluster = ctx.side === 'kubernetes' && findings.every((f) => f.facts.namespace);
   const places = unique(findings.map((f) => (inCluster ? f.facts.namespace : f.facts.node)));
   const names = [...new Map(findings.map((f) => [JSON.stringify(nameOf(f)), nameOf(f)])).values()];
@@ -72,9 +87,43 @@ function onThings(findings, ctx) {
     return inCluster
       ? p('on.in', { names: listOf(names), namespace: places[0] })
       : p('on.on', { names: listOf(names), node: places[0] });
-  if (names.length <= 3) return p('on.names_only', { names: listOf(names) });
+  if (names.length <= 3)
+    return things && !inCluster && places.every(Boolean)
+      ? p('on.on', { names: listOf(names), node: listOf(places) })
+      : p('on.names_only', { names: listOf(names) });
+  if (things && !inCluster)
+    return p(`on.${things}`, { n: names.length, m: places.length, machine: machine(ctx) });
   return p(inCluster ? 'on.workloads' : 'on.containers', { n: findings.length, m: places.length });
 }
+
+/** "Is it yours?" is asked of one thing with its time, of several without. */
+const sinceYours = (findings) =>
+  findings.length === 1
+    ? p('line.since', { since: at(findings[0].facts.since) })
+    : p('line.are_yours');
+/** What was there when WatchLog looked first has no time. */
+const sinceOrBefore = (findings) => {
+  const n = findings.length;
+  if (findings.every((f) => f.facts.before)) return p('line.before', { n });
+  return n === 1 ? p('line.since_only', { since: at(findings[0].facts.since) }) : null;
+};
+const some = (...phrases) => phrases.filter(Boolean);
+
+/** How somebody logged in: "a key", "a password". */
+const wayOf = (f) =>
+  p(`way.${Object.hasOwn(SECURITY_WORDS.way, f.facts.way) ? f.facts.way : 'other'}`);
+/** The line of logins: one with its address and time, many without. */
+const logins = (key, extra) => (findings, ctx) => {
+  const f = findings[0];
+  return [
+    onThings(findings, ctx, 'users'),
+    findings.length > 1
+      ? p('line.are_yours')
+      : p(`line.${key}`, { addr: f.facts.addr ?? '', since: at(f.facts.at), ...extra(f) }),
+  ];
+};
+/** A number as people write it: 4,813. */
+const written = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 /** How far it reaches: a public address did connect, or it listens to every network. */
 function reach(findings) {
@@ -104,6 +153,9 @@ const cveLine = (findings, many) => {
     ? p('line.cve', { cve: all[0] })
     : p(many ? 'line.cves_many' : 'line.cves', { n: all.length, cve: all[0] ?? '' });
 };
+
+/** How many different keys. */
+const prints = (findings) => unique(findings.map((f) => f.facts.print)).length;
 
 /** Who a binding makes admin: its subjects' names. */
 const subjects = (findings) =>
@@ -157,6 +209,120 @@ const LINES = {
     ];
   },
   firewall_off: (findings, ctx) => [onMachines(findings, ctx), p('line.firewall')],
+  login_guessing(findings, ctx) {
+    const n = findings.reduce((sum, f) => sum + (f.facts.n ?? 0), 0);
+    return some(
+      onMachines(findings, ctx),
+      p('line.tries', { n, tries: written(n) }),
+      findings.every((f) => f.facts.none) && p('line.tries_none'),
+    );
+  },
+  login_after_guessing: logins('after_guessing', (f) => ({
+    n: f.facts.wrong ?? 0,
+    wrong: written(f.facts.wrong ?? 0),
+  })),
+  login_new_network: logins('login', (f) => ({ way: wayOf(f) })),
+  login_root: logins('login', (f) => ({ way: wayOf(f) })),
+  login_password_unusual: logins('password_unusual', () => ({})),
+  ssh_key_new(findings, ctx) {
+    const users = unique(findings.map((f) => f.facts.user).filter(Boolean)).sort();
+    const times = unique(findings.map((f) => f.facts.since));
+    const user = { n: users.length, user: listOf(users) };
+    return [
+      onMachines(findings, ctx),
+      times.length === 1
+        ? p('line.key_since', { ...user, since: at(times[0]) })
+        : p('line.key_users', user),
+      p(prints(findings) === 1 ? 'line.is_yours' : 'line.are_yours'),
+    ];
+  },
+  user_new: (findings, ctx) => [onThings(findings, ctx, 'users'), sinceYours(findings)],
+  user_admin(findings, ctx) {
+    const where = onThings(findings, ctx, 'users');
+    if (findings[0].facts.group === 'uid0')
+      return some(where, p('line.uid0', { n: findings.length }), sinceOrBefore(findings));
+    return [
+      where,
+      findings.length === 1
+        ? p('line.admin_group', {
+            group: findings[0].facts.group,
+            since: at(findings[0].facts.since),
+          })
+        : p('line.are_yours'),
+    ];
+  },
+  cron_downloads(findings, ctx) {
+    const { before } = findings[0].facts;
+    return [
+      onThings(findings, ctx, 'jobs'),
+      findings.length === 1 && before ? p('line.before', { n: 1 }) : sinceYours(findings),
+    ];
+  },
+  service_new(findings, ctx) {
+    const { how } = findings[0].facts;
+    return some(
+      onThings(findings, ctx, 'services'),
+      findings.length === 1 && (how === 'runs' || how === 'temp') && p(`line.unit_${how}`),
+      sinceYours(findings),
+    );
+  },
+  ld_preload: (findings, ctx) =>
+    some(
+      onThings(findings, ctx, 'files'),
+      findings.every((f) => f.facts.known) && p('line.preload_known', { n: findings.length }),
+      sinceOrBefore(findings),
+    ),
+  kernel_module_new: (findings, ctx) => [onThings(findings, ctx, 'modules'), sinceYours(findings)],
+  system_file_replaced(findings, ctx) {
+    const n = findings.length;
+    const where = onThings(findings, ctx, 'files');
+    if (findings[0].facts.before) return [where, p('line.file_before', { n })];
+    return [
+      where,
+      n === 1
+        ? p('line.file_replaced', { since: at(findings[0].facts.since) })
+        : p('line.files_replaced'),
+    ];
+  },
+  sshd_config_changed(findings, ctx) {
+    const moved = findings.length === 1 ? (findings[0].facts.moved ?? []) : [];
+    const names = moved.map((k) =>
+      Object.hasOwn(SECURITY_WORDS.setting, k) ? SECURITY_WORDS.setting[k] : k,
+    );
+    return [
+      onMachines(findings, ctx),
+      names.length > 0
+        ? p('line.settings', { names: listOf(names), since: at(findings[0].facts.since) })
+        : sinceYours(findings),
+    ];
+  },
+  sudoers_changed(findings, ctx) {
+    const f = findings[0].facts;
+    const free = findings.length === 1 && f.was && f.free > f.was.free;
+    return [
+      onMachines(findings, ctx),
+      free ? p('line.sudo_free', { since: at(f.since) }) : sinceYours(findings),
+    ];
+  },
+  login_log_emptied: (findings, ctx) => [
+    onThings(findings, ctx, 'files'),
+    findings.length === 1
+      ? p('line.log_gone', { since: at(findings[0].facts.at) })
+      : p('line.logs_gone'),
+  ],
+  security_service_stopped: (findings, ctx) => [
+    onThings(findings, ctx, 'services'),
+    findings.length === 1 ? p('line.guard', { since: at(findings[0].facts.at) }) : p('line.guards'),
+  ],
+  dns_changed(findings, ctx) {
+    const f = findings[0].facts;
+    return [
+      onMachines(findings, ctx),
+      findings.length === 1 && f.servers?.length
+        ? p('line.dns', { servers: listOf(f.servers), since: at(f.since) })
+        : sinceYours(findings),
+    ];
+  },
   container_privileged: (findings, ctx) => [
     onThings(findings, ctx),
     p('line.whole_machine', { n: findings.length, machine: machine(ctx) }),
@@ -261,7 +427,7 @@ function placeOf(findings, ctx) {
   if (findings[0].code === 'cluster_admin_new')
     return p('on.names_only', { names: listOf(subjects(findings)) });
   if (findings[0].code === 'package_exploited') return onMachines(findings, ctx, f.package);
-  if (f.name && findings[0].code !== 'os_end_of_life') return onThings(findings, ctx);
+  if (nameOf(findings[0]) && findings[0].code !== 'os_end_of_life') return onThings(findings, ctx);
   return onMachines(findings, ctx);
 }
 
@@ -314,6 +480,13 @@ function titleOf(id, findings, ctx) {
   const count = {
     package_exploited: () => unique(findings.map((f) => f.facts.package)).length,
     container_root: () => findings.reduce((n, f) => n + (f.facts.workloads ?? []).length, 0),
+    ssh_key_new: () => prints(findings),
+    user_new: () => unique(findings.map((f) => f.facts.user)).length,
+    'user_admin:group': () => unique(findings.map((f) => f.facts.user)).length,
+    'user_admin:root': () => unique(findings.map((f) => f.facts.user)).length,
+    service_new: () => unique(findings.map((f) => f.facts.name)).length,
+    kernel_module_new: () => unique(findings.map((f) => f.facts.name)).length,
+    security_service_stopped: () => unique(findings.map((f) => f.facts.name)).length,
   }[id];
   const runtimes = unique(findings.map((f) => f.facts.runtime).filter(Boolean));
   const runtime =
@@ -354,11 +527,12 @@ export function rowsOf(findings, ctx) {
   return [...rows]
     .map(([id, its]) => {
       const { area, level } = CHECKS[its[0].code];
+      const worst = LEVELS.find((l) => its.some((f) => f.level === l));
       return {
         id,
         code: its[0].code,
         area,
-        level: its.some((f) => f.level === 'break-in') ? 'break-in' : level,
+        level: worst ?? level,
         findings: its,
         title: titleOf(id, its, ctx),
         line: (LINES[its[0].code] ?? portLine)(its, ctx),

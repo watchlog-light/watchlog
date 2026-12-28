@@ -24,6 +24,7 @@ import { createSession } from '../../src/modules/auth/sessions.js';
 import { ensureDefaultRules } from '../../src/modules/alerts/rules.js';
 import { ensureAnomalyRule } from '../../src/modules/anomaly/alerts.js';
 import { listsSource } from '../../src/modules/security/lists/current.js';
+import { answer } from '../../src/modules/security/ours.js';
 import { runSecurity } from '../../src/modules/security/task.js';
 import { DEFAULT_SYSTEM_NAMESPACES } from '../../src/modules/settings/service.js';
 import { SetupState } from '../../src/modules/setup/service.js';
@@ -1023,7 +1024,7 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     .values({ org_id: orgId, monitor_id: monitorId, public_name: `${label}-shop`, position: 0 })
     .execute();
 
-  await seedSecurity(w, { label, orgId, k8s, docker, node, host, container });
+  await seedSecurity(w, { label, orgId, ownerId, k8s, docker, node, host, container });
 
   const markers = [
     label,
@@ -1091,17 +1092,50 @@ const ruleId = (id: string) => id;
  */
 async function seedSecurity(
   w: CloudWorld,
-  o: Pick<SeededOrg, 'label' | 'orgId' | 'k8s' | 'docker' | 'node' | 'host' | 'container'>,
+  o: Pick<
+    SeededOrg,
+    'label' | 'orgId' | 'ownerId' | 'k8s' | 'docker' | 'node' | 'host' | 'container'
+  >,
 ) {
-  const looked = { ports: 'ok', visits: 'ok', ssh: 'ok', firewall: 'ok', containers: 'ok' };
+  const parts =
+    'ports visits ssh firewall containers os kernel packages kubelet roots logins users admins keys cron units preload modules files sshd sudoers log guards dns';
+  const looked = Object.fromEntries(parts.split(' ').map((p) => [p, 'ok']));
   const report = (node: string, ports: object[], more: object = {}) => ({
     source: 'security',
     node,
-    v: 1,
-    looked: { ...looked, os: 'ok', kernel: 'ok', packages: 'ok', kubelet: 'ok', roots: 'ok' },
+    v: 2,
+    looked,
     public: 'card',
     ports,
+    logins: [],
+    changes: {},
     ...more,
+  });
+  const unix = Math.floor(Date.now() / 1000);
+  /** Somebody of the org got in from a new network, and there is a new account. */
+  const people = (node: string) => ({
+    logins: [
+      { user: `${o.label}-ana`, addr: '203.0.113.9', way: 'password', first: unix, last: unix },
+    ],
+    changes: {
+      users: [
+        {
+          id: sha256(`${node}-eva`).toString('hex').slice(0, 16),
+          name: `${o.label}-eva`,
+          since: unix,
+        },
+      ],
+    },
+  });
+  const tries = (node: string) => ({
+    source: 'security-tries',
+    node,
+    v: 1,
+    looked: 'ok',
+    hour: Math.floor(unix / 3600) * 3600,
+    hours: [...Array<number>(23).fill(0), 31],
+    who: [{ addr: '203.0.113.77', n: 31, last: unix, names: ['root'] }],
+    others: 0,
   });
   const port = (n: number, over: object = {}) => ({
     port: n,
@@ -1145,10 +1179,13 @@ async function seedSecurity(
       payload: { agent_version: 'dev', mode, node, capabilities: {}, series: 1 },
     });
   await ingest(w.app, o.k8s.token, 'objects', report(o.node, []), o.node);
+  await ingest(w.app, o.docker.token, 'objects', tries(o.host), o.host);
+  await ingest(w.app, o.k8s.token, 'objects', tries(o.node), o.node);
   await ingest(w.app, o.k8s.token, 'objects', {
     source: 'security-cluster',
-    v: 1,
-    looked: { workloads: 'ok', doors: 'ok', admins: 'ok' },
+    v: 2,
+    looked: { workloads: 'ok', doors: 'ok', admins: 'ok', cronjobs: 'ok' },
+    cronJobs: [],
     workloads: [
       { namespace: `${o.label}-shop`, kind: 'Deployment', name: 'web', privileged: ['web'] },
     ],
@@ -1161,12 +1198,12 @@ async function seedSecurity(
   const before = sql<Date>`now() - interval '11 minutes'`;
   await w.owner
     .updateTable('security_state')
-    .set({ started_at: before, looked_at: before })
+    .set({ started_at: before, looked_at: before, logins_at: before, changes_at: before })
     .where('org_id', '=', o.orgId)
     .execute();
   await w.owner
     .updateTable('security_reports')
-    .set({ first_at: before })
+    .set({ first_at: before, logins_at: before, changes_at: before })
     .where('org_id', '=', o.orgId)
     .execute();
   await ingest(
@@ -1175,10 +1212,32 @@ async function seedSecurity(
     'objects',
     report(o.host, [port(6379), port(8443, { kind: undefined, login: undefined, inside: 443 })], {
       containers,
+      ...people(o.host),
     }),
     o.host,
   );
+  await ingest(w.app, o.k8s.token, 'objects', report(o.node, [], people(o.node)), o.node);
   await runSecurity(deps, Date.now() + 2000);
+  // The owner says the new account is theirs, on both.
+  await withOrg(o.orgId, async () => {
+    for (const [id, kind] of [
+      [o.docker.id, 'server'],
+      [o.k8s.id, 'kubernetes'],
+    ] as const) {
+      const { id: finding } = await w.appDb
+        .selectFrom('security_findings')
+        .select('id')
+        .where('cluster_id', '=', id)
+        .where('code', '=', 'user_new')
+        .executeTakeFirstOrThrow();
+      await answer(
+        deps,
+        { id, org_id: o.orgId, kind },
+        { findings: [finding], how: 'ours', by: o.ownerId },
+        new Date(Date.now() + 3000),
+      );
+    }
+  });
 }
 
 /** A random value shaped like a link token, which matches nothing. */

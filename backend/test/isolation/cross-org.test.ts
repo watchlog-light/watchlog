@@ -385,7 +385,7 @@ describe('every REST route as org B with org A ids', () => {
         query: { cluster },
         cookies: { wl_session: await as.session() },
       });
-    for (const url of ['/security', '/security/visits']) {
+    for (const url of ['/security', '/security/visits', '/security/tries', '/security/ours']) {
       for (const id of [A.k8s.id, A.docker.id]) {
         const b = await read(B, url, id);
         expect(b.statusCode, `${url} ${id}`).toBe(404);
@@ -402,15 +402,76 @@ describe('every REST route as org B with org A ids', () => {
     for (const o of [A, B]) {
       const servers = await read(o, '/security', o.docker.id);
       expect(servers.json().findings.map((f: { code: string }) => f.code)).toEqual(
-        expect.arrayContaining(['redis_open', 'port_new', 'container_privileged']),
+        expect.arrayContaining([
+          'redis_open',
+          'port_new',
+          'container_privileged',
+          'login_new_network',
+        ]),
       );
       expect(servers.body).toContain(o.container);
+      expect(servers.body).toContain(`${o.label}-ana`);
       const kube = await read(o, '/security', o.k8s.id);
       expect(kube.json().findings.map((f: { code: string }) => f.code)).toContain(
         'container_privileged',
       );
       expect(kube.body).toContain(`${o.label}-shop`);
+      for (const cluster of [o.docker.id, o.k8s.id]) {
+        const ours = await read(o, '/security/ours', cluster);
+        expect(ours.json()).toMatchObject({
+          total: 1,
+          items: [{ code: 'user_new', facts: { user: `${o.label}-eva` } }],
+        });
+        expect((await read(o, '/security/tries', cluster)).json().total).toBe(31);
+      }
     }
+  });
+
+  it("security (ADR-352): B answers nothing of A's, with A's cluster or in B's own, and A's stays", async () => {
+    const send = async (as: SeededOrg, url: string, payload: object) =>
+      w.app.inject({
+        method: 'POST',
+        url: `/api/v1${url}`,
+        payload,
+        cookies: { wl_session: await as.session() },
+      });
+    const all = () =>
+      w.owner
+        .selectFrom('security_findings')
+        .select(['id', 'ended_at'])
+        .where('org_id', '=', A.orgId)
+        .orderBy('id')
+        .execute();
+    const answers = () =>
+      w.owner
+        .selectFrom('security_expected')
+        .select('id')
+        .where('org_id', '=', A.orgId)
+        .orderBy('id')
+        .execute();
+    const [before, held] = [await all(), await answers()];
+    const findings = before.map((f) => f.id);
+    const ids = held.map((a) => a.id);
+    expect(ids).toHaveLength(2);
+    for (const cluster of [A.docker.id, A.k8s.id]) {
+      for (const [url, body] of [
+        ['/security/ours', { cluster, findings }],
+        ['/security/ours/undo', { cluster, ids }],
+      ] as const) {
+        const b = await send(B, url, body);
+        expect(b.statusCode, url).toBe(404);
+        expect(leaks(b.body, JSON.stringify(body))).toEqual([]);
+      }
+    }
+    // In B's own cluster A's ids are nobody's: nothing is answered and nothing is taken back.
+    const own = await send(B, '/security/ours', { cluster: B.docker.id, findings });
+    expect(own.statusCode).toBe(201);
+    expect(own.json()).toEqual({ ids: [] });
+    expect((await send(B, '/security/ours/undo', { cluster: B.docker.id, ids })).statusCode).toBe(
+      204,
+    );
+    expect(await all()).toEqual(before);
+    expect(await answers()).toEqual(held);
   });
 
   it("what changed (ADR-202): B gets 404 for A's clusters and alert, 403 as Free; each org reads its own", async () => {

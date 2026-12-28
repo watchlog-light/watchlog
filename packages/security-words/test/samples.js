@@ -3,6 +3,8 @@
 // the dashboard (vue-i18n).
 import { CHECKS } from '../index.js';
 
+const PRINT = 'SHA256:K+6EEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g';
+
 /** Findings with every fact a check can have, one of each kind it makes, on a side. */
 export function samples(side, name) {
   const node = side === 'servers' ? name : 'node-1';
@@ -82,6 +84,80 @@ export function samples(side, name) {
       docker: false,
     }),
     on('firewall_off', { node, os: 'arch', tool: '', keep: [], closes: [], docker: false }),
+    ...[
+      { some: false, include: true, os: 'ubuntu', none: true },
+      { some: true, include: true, os: 'rocky' },
+    ].map((x) => on('login_guessing', { node, n: 4813, from: 97, ...x })),
+    ...[
+      'login_after_guessing',
+      'login_new_network',
+      'login_root',
+      'login_password_unusual',
+    ].flatMap((c) =>
+      ['key', 'password', 'certificate'].map((way) =>
+        on(c, {
+          node,
+          user: c === 'login_root' ? 'root' : name,
+          addr: '203.0.113.9',
+          way,
+          ...(way === 'key' ? { key: PRINT } : {}),
+          wrong: way === 'key' ? 1 : 2140,
+          at: since,
+        }),
+      ),
+    ),
+    on('ssh_key_new', {
+      node,
+      user: name,
+      type: 'ED25519',
+      print: PRINT,
+      line: 3,
+      file: 'authorized_keys',
+      since,
+    }),
+    on('ssh_key_new', { node, user: name, type: 'RSA', print: PRINT, line: 1, root: true, since }),
+    on('user_new', { node, user: name, since }),
+    on('user_admin', { node, user: name, group: 'sudo', since }),
+    on('user_admin', { node, user: name, group: 'uid0', since }),
+    on('user_admin', { node, user: name, group: 'uid0', before: true }),
+    ...[
+      '/etc/cron.d/x',
+      `/etc/cron.d/${name}`,
+      '/etc/cron.daily',
+      '/etc/crontab',
+      'user crontab',
+    ].map((file) => on('cron_downloads', { node, name, file, how: 'runs', since })),
+    on('cron_downloads', { node, name, file: '/etc/cron.hourly', how: 'temp', before: true }),
+    ...(side === 'servers'
+      ? []
+      : [on('cron_downloads', { namespace: name, name, how: 'saves', since })]),
+    ...[undefined, 'runs', 'temp', 'saves'].map((how) =>
+      on('service_new', { node, name: `${name}.service`, ...(how ? { how } : {}), since }),
+    ),
+    on('ld_preload', { node, file: `/usr/lib/${name}.so`, since }),
+    on('ld_preload', { node, file: `/usr/lib/${name}.so`, known: true, since }),
+    on('ld_preload', { node, file: `/usr/lib/${name}.so`, before: true }),
+    on('kernel_module_new', { node, name, since }),
+    ...['ubuntu', 'rocky', 'x'].flatMap((os) => [
+      on('system_file_replaced', { node, file: '/usr/bin/ps', package: 'procps', os, since }),
+      on('system_file_replaced', { node, file: '/usr/bin/ps', package: name, os, before: true }),
+    ]),
+    on('sshd_config_changed', {
+      node,
+      moved: ['passwordauthentication', 'permitrootlogin'],
+      os: 'debian',
+      since,
+    }),
+    on('sshd_config_changed', { node, moved: [], os: 'rocky', since }),
+    on('sudoers_changed', { node, n: 3, free: 1, was: { n: 2, free: 0 }, since }),
+    on('sudoers_changed', { node, n: 3, free: 1, since }),
+    ...['wtmp', 'auth.log', 'secure', 'journal'].map((file) =>
+      on('login_log_emptied', { node, file, at: since }),
+    ),
+    ...['fail2ban', 'ufw', 'SELinux'].map((x) =>
+      on('security_service_stopped', { node, name: x, at: since }),
+    ),
+    on('dns_changed', { node, servers: ['Cloudflare', '203.0.113.0/24'], since }),
     on('container_privileged', { ...thing, containers: [name] }),
     on('container_docker_socket', { ...thing, runtime: 'docker' }),
     on('container_host_disk', { ...thing, folders: ['/etc'] }),

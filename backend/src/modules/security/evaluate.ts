@@ -3,114 +3,25 @@
 // what each check could and couldn't look at. A pure function of its input, the time included,
 // so every rule is tested without a clock or a database. Nothing here guesses: a finding holds
 // the facts it was made of, and what couldn't be looked at is never "fine".
-import {
-  CHECKS,
-  checksOf,
-  type SecurityCode,
-  type SecurityFacts,
-  type SecurityLevel,
-  type SecuritySide,
-} from '@watchlog/security-words';
+import { checksOf, type SecurityCode, type SecurityFacts } from '@watchlog/security-words';
+import { changes, cronJobs } from './changes.js';
 import { imagePlace, machineryImage, machineryNamespace } from './expected.js';
 import { lifetimeOf, onlyWithPro, releaseOf } from './holes.js';
-import type { Lists } from './lists/types.js';
-import type { ClusterReport, MachineReport, ReportedDoor, ReportedPort } from './report.js';
+import {
+  Judge,
+  learnsUntil,
+  partOf,
+  usable,
+  type Judged,
+  type Look,
+  type Machine,
+  type StoredClusterReport,
+  type StoredReport,
+} from './judge.js';
+import { logins } from './logins.js';
+import type { ReportedDoor, ReportedPort } from './report.js';
 
-const DAY_MS = 86_400_000;
-/** A new port, admin or place of images counts as known after this long. */
-export const KNOWN_AFTER_DAYS = 7;
-/** The agent sends its report again every 10 minutes; one older than this is no look. */
-export const STALE_MS = 30 * 60_000;
-
-/** A report as stored: known fields only, without its source and node. */
-export type StoredReport = Omit<MachineReport, 'source' | 'node'>;
-export type StoredClusterReport = Omit<ClusterReport, 'source'>;
-
-export interface Machine {
-  node: string;
-  /** Why there is no look at it, when there is none: its agent is old, silent, missing… */
-  blind: string | null;
-  report: StoredReport | null;
-  /** Ports a public address connected to in the last 7 days, as they are bound now. */
-  visited: ReadonlySet<number>;
-  /** When Security first looked at it: its own learning starts there. */
-  firstAt: Date;
-}
-
-/** An application the collector reads: whether it let it in without a login. */
-export interface OpenApplication {
-  namespace: string;
-  workload: string;
-  type: string;
-  noLogin: boolean;
-}
-
-export interface Workload {
-  namespace: string;
-  kind: string;
-  name: string;
-  images: string[];
-}
-
-export interface Look {
-  side: SecuritySide;
-  now: Date;
-  machines: Machine[];
-  /** The cluster agent's report; null when there is none, with the reason in `clusterBlind`. */
-  cluster: StoredClusterReport | null;
-  clusterBlind: string | null;
-  /** A cluster's workloads with their images, and the Applications in it. */
-  workloads: Workload[];
-  applications: OpenApplication[];
-  systemNamespaces: ReadonlySet<string>;
-  /** WatchLog's own: `namespace/kind/name` in a cluster, `node/container` on servers. */
-  own: ReadonlySet<string>;
-  lists: Lists | null;
-  /** When Security first looked at this cluster (null: it never did), and how long it learns. */
-  startedAt: Date | null;
-  learningDays: number;
-  /** What was seen before, by `kind key`: when, and whether it counts as known. */
-  seen: ReadonlyMap<string, { firstSeen: Date; known: boolean }>;
-  /** Places of images known anywhere in the organisation. */
-  knownPlaces: ReadonlySet<string>;
-  /** Workloads that were deployed in the last 10 minutes: `kind/namespace/name`, `Container/node/name`. */
-  deployed: ReadonlySet<string>;
-}
-
-export interface Found {
-  code: SecurityCode;
-  level: SecurityLevel;
-  key: string;
-  facts: SecurityFacts;
-}
-
-export type SeenKind = 'port' | 'image' | 'admin';
-export interface SeenNow {
-  kind: SeenKind;
-  key: string;
-  /** Learned: normal from the start. */
-  known: boolean;
-}
-
-export type State = 'found' | 'fine' | 'blind' | 'learning' | 'none';
-export interface Blind {
-  why: string;
-  /** Where; empty for the cluster as a whole. */
-  nodes: string[];
-}
-export interface CheckState {
-  state: State;
-  /** Where it couldn't look, whatever it found elsewhere. */
-  blind?: Blind[];
-  /** The day a learning check begins to say what is new. */
-  until?: string;
-}
-
-export interface Judged {
-  findings: Found[];
-  checks: Record<string, CheckState>;
-  seen: SeenNow[];
-}
+export * from './judge.js';
 
 type Grade = 'reached' | 'open' | 'private';
 
@@ -153,103 +64,9 @@ export function gradeOf(m: Machine, p: ReportedPort): Grade {
   return 'private';
 }
 
-/**
- * What is there in the first minutes is where we start from, also with a learning time of 0:
- * nobody knows how long it had been there. Long enough for every node and the cluster agent.
- */
-const FIRST_LOOK_MS = 10 * 60_000;
-
-/** When something that was first looked at then has been learned. */
-const learnsUntil = (look: Look, start: Date | null) =>
-  new Date((start ?? look.now).getTime() + Math.max(look.learningDays * DAY_MS, FIRST_LOOK_MS));
-
-/** The checks' states and findings, collected machine by machine. */
-class Judge {
-  readonly findings: Found[] = [];
-  readonly seen: SeenNow[] = [];
-  private readonly looks = new Map<string, Set<'fine' | 'learning'>>();
-  private readonly blinds = new Map<string, Map<string, Set<string>>>();
-  private readonly here: ReadonlySet<string>;
-
-  constructor(readonly look: Look) {
-    this.here = new Set(checksOf(look.side));
-  }
-
-  found(code: SecurityCode, key: string, facts: SecurityFacts, level?: SecurityLevel) {
-    if (!this.here.has(code)) return;
-    this.findings.push({ code, level: level ?? CHECKS[code].level, key, facts });
-  }
-
-  /** The check could look here, and what it looks for was there to look at. */
-  looked(code: SecurityCode, as: 'fine' | 'learning' = 'fine') {
-    const s = this.looks.get(code) ?? new Set();
-    s.add(as);
-    this.looks.set(code, s);
-  }
-
-  blind(code: SecurityCode, why: string, node = '') {
-    const by = this.blinds.get(code) ?? new Map<string, Set<string>>();
-    const nodes = by.get(why) ?? new Set<string>();
-    if (node) nodes.add(node);
-    by.set(why, nodes);
-    this.blinds.set(code, by);
-  }
-
-  /**
-   * Something that is only a finding while it is new: true when it is new and no longer
-   * learning. A first look, the learning days and a deploy that explains it make it known.
-   */
-  isNew(kind: SeenKind, key: string, learning: boolean, explained = false): Date | null {
-    const before = this.look.seen.get(`${kind} ${key}`);
-    const known =
-      before?.known ||
-      learning ||
-      explained ||
-      (kind === 'image' && this.look.knownPlaces.has(key)) ||
-      (!!before &&
-        this.look.now.getTime() - before.firstSeen.getTime() >= KNOWN_AFTER_DAYS * DAY_MS);
-    this.seen.push({ kind, key, known: !!known });
-    return known ? null : (before?.firstSeen ?? this.look.now);
-  }
-
-  states(): Record<string, CheckState> {
-    const out: Record<string, CheckState> = {};
-    const found = new Set(this.findings.map((f) => f.code));
-    const until = learnsUntil(this.look, this.look.startedAt);
-    for (const code of checksOf(this.look.side)) {
-      const blind = [...(this.blinds.get(code) ?? [])].map(([why, nodes]) => ({
-        why,
-        nodes: [...nodes].sort(),
-      }));
-      const looks = this.looks.get(code);
-      const state: State = found.has(code)
-        ? 'found'
-        : blind.length > 0
-          ? 'blind'
-          : looks?.has('learning')
-            ? 'learning'
-            : looks
-              ? 'fine'
-              : 'none';
-      out[code] = {
-        state,
-        ...(blind.length > 0 ? { blind } : {}),
-        ...(state === 'learning' ? { until: until.toISOString() } : {}),
-      };
-    }
-    return out;
-  }
-}
-
-/** The part of a report, when it could be looked at; else why not ("absent": there is none). */
-const partOf = (r: { looked?: Record<string, string> | null }, part: string) =>
-  r.looked?.[part] ?? 'ok';
-/** Reasons that don't keep a check from its answer. */
-const usable = (why: string) => why === 'ok' || why === 'sampled';
-
 export function judge(look: Look): Judged {
   const j = new Judge(look);
-  const learningCluster = look.now < learnsUntil(look, look.startedAt);
+  const untilCluster = learnsUntil(look, look.startedAt);
   for (const m of look.machines) {
     if (m.blind || !m.report || m.report.off) {
       const why = m.blind ?? (m.report?.off ? 'off' : 'waiting');
@@ -257,14 +74,16 @@ export function judge(look: Look): Judged {
         if (look.side === 'servers' || !OF_CLUSTER.has(code)) j.blind(code, why, m.node);
       continue;
     }
-    const learning =
-      learningCluster || (look.side === 'servers' && look.now < learnsUntil(look, m.firstAt));
-    ports(j, m, m.report, learning);
-    if (look.side === 'servers') containers(j, m, m.report, learning);
+    const own = learnsUntil(look, m.firstAt);
+    const until = look.side === 'servers' && own > untilCluster ? own : untilCluster;
+    ports(j, m, m.report, until);
+    if (look.side === 'servers') containers(j, m, m.report, until);
     updates(j, m, m.report);
   }
-  if (look.side === 'kubernetes') cluster(j, learningCluster);
-  return { findings: j.findings, checks: j.states(), seen: j.seen };
+  logins(j);
+  changes(j);
+  if (look.side === 'kubernetes') cluster(j, untilCluster);
+  return { findings: j.findings, checks: j.states(), seen: j.seen, sure: j.sure };
 }
 
 /** Checks of a cluster as a whole: a node that can't be looked at says nothing about them. */
@@ -289,7 +108,7 @@ const PORT_CHECKS: SecurityCode[] = [
   'port_new',
 ];
 
-function ports(j: Judge, m: Machine, r: StoredReport, learning: boolean) {
+function ports(j: Judge, m: Machine, r: StoredReport, until: Date) {
   const { look } = j;
   const part = partOf(r, 'ports');
   if (!usable(part)) {
@@ -307,7 +126,7 @@ function ports(j: Judge, m: Machine, r: StoredReport, learning: boolean) {
         CHECK_OF_KIND[p.kind ?? ''] ?? (p.kind?.startsWith('admin:') ? 'admin_page_open' : null);
       if (code) j.looked(code);
     }
-    j.looked('port_new', learning ? 'learning' : 'fine');
+    const learning = j.learns('port_new', until);
     for (const { p, grade } of exposed) {
       openPort(j, m, p, grade);
       newPort(j, m, p, grade, learning);
@@ -385,17 +204,15 @@ function newPort(j: Judge, m: Machine, p: ReportedPort, grade: Grade, learning: 
   const what = `${owner}:${p.port}`;
   const deployed =
     p.by?.kind === 'container' && j.look.deployed.has(`Container/${m.node}/${p.by.name}`);
-  const since = j.isNew(
-    'port',
-    j.look.side === 'servers' ? `${m.node} ${what}` : what,
-    learning,
-    deployed,
-  );
+  const key = j.look.side === 'servers' ? `${m.node} ${what}` : what;
+  const since = j.isNew('port', key, learning, deployed);
   if (since)
-    j.found('port_new', `${m.node} ${what}`, {
-      ...portFacts(m, p, grade),
-      since: since.toISOString(),
-    });
+    j.found(
+      'port_new',
+      `${m.node} ${what}`,
+      { ...portFacts(m, p, grade), since: since.toISOString() },
+      { about: [`port ${key}`] },
+    );
 }
 
 function ssh(j: Judge, m: Machine, r: StoredReport, graded: { p: ReportedPort; grade: Grade }[]) {
@@ -457,23 +274,22 @@ function firewall(
   });
 }
 
-function containers(j: Judge, m: Machine, r: StoredReport, learning: boolean) {
+function containers(j: Judge, m: Machine, r: StoredReport, until: Date) {
   const codes = [
     'container_privileged',
     'container_docker_socket',
     'container_host_disk',
     'container_root',
-    'image_unknown_source',
     'pod_host_network',
   ] as const;
   const part = partOf(r, 'containers');
   if (part === 'absent') return;
   if (!usable(part)) {
-    for (const code of codes) j.blind(code, part, m.node);
+    for (const code of [...codes, 'image_unknown_source'] as const) j.blind(code, part, m.node);
     return;
   }
-  for (const code of codes)
-    j.looked(code, code === 'image_unknown_source' && learning ? 'learning' : 'fine');
+  for (const code of codes) j.looked(code);
+  const learning = j.learns('image_unknown_source', until);
   const roots = new Map<string, { name: string }[]>();
   for (const c of r.containers ?? []) {
     const id = `${m.node}/${c.name}`;
@@ -481,13 +297,18 @@ function containers(j: Judge, m: Machine, r: StoredReport, learning: boolean) {
     if (place) {
       const since = j.isNew('image', place, learning, false);
       if (since)
-        j.found('image_unknown_source', `${id} ${place}`, {
-          node: m.node,
-          name: c.name,
-          image: c.image,
-          source: place,
-          since: since.toISOString(),
-        });
+        j.found(
+          'image_unknown_source',
+          `${id} ${place}`,
+          {
+            node: m.node,
+            name: c.name,
+            image: c.image,
+            source: place,
+            since: since.toISOString(),
+          },
+          { about: [`image ${place}`] },
+        );
     }
     if (j.look.own.has(id)) continue;
     if (c.root) {
@@ -571,20 +392,22 @@ function updates(j: Judge, m: Machine, r: StoredReport) {
 }
 
 /** What only the cluster as a whole tells: its Services, its pods' powers, its admins. */
-function cluster(j: Judge, learning: boolean) {
+function cluster(j: Judge, until: Date) {
   const { look } = j;
   const roots = nodeRoots(j);
   rootNamespaces(j, roots);
-  images(j, learning);
+  images(j, until);
   const r = look.cluster;
   if (!r || r.off) {
     const why = r?.off ? 'off' : (look.clusterBlind ?? 'no-cluster-agent');
     for (const code of OF_CLUSTER) if (code !== 'image_unknown_source') j.blind(code, why);
+    j.blind('cron_downloads', why);
     return;
   }
   powers(j, r);
-  doors(j, r, learning);
-  admins(j, r, learning);
+  doors(j, r, until);
+  admins(j, r, until);
+  cronJobs(j, r, systemic);
 }
 
 const systemic = (look: Look, namespace: string) =>
@@ -627,22 +450,27 @@ function rootNamespaces(j: Judge, roots: Root[]) {
     });
 }
 
-function images(j: Judge, learning: boolean) {
+function images(j: Judge, until: Date) {
   const { look } = j;
   if (look.workloads.length === 0) return;
-  j.looked('image_unknown_source', learning ? 'learning' : 'fine');
+  const learning = j.learns('image_unknown_source', until);
   for (const w of look.workloads) {
     for (const place of new Set(w.images.map(imagePlace))) {
       if (!place) continue;
       const since = j.isNew('image', place, learning);
       if (!since) continue;
-      j.found('image_unknown_source', `${w.namespace}/${w.kind}/${w.name} ${place}`, {
-        namespace: w.namespace,
-        kind: w.kind,
-        name: w.name,
-        source: place,
-        since: since.toISOString(),
-      });
+      j.found(
+        'image_unknown_source',
+        `${w.namespace}/${w.kind}/${w.name} ${place}`,
+        {
+          namespace: w.namespace,
+          kind: w.kind,
+          name: w.name,
+          source: place,
+          since: since.toISOString(),
+        },
+        { about: [`image ${place}`] },
+      );
     }
   }
 }
@@ -698,7 +526,7 @@ const NO_LOGIN: Record<string, SecurityCode> = {
   postgres: 'postgres_open',
 };
 
-function doors(j: Judge, r: StoredClusterReport, learning: boolean) {
+function doors(j: Judge, r: StoredClusterReport, until: Date) {
   const part = partOf(r, 'doors');
   if (!usable(part)) {
     for (const code of ['service_db_public', 'admin_page_open', 'port_new'] as const)
@@ -706,7 +534,7 @@ function doors(j: Judge, r: StoredClusterReport, learning: boolean) {
     return;
   }
   j.looked('service_db_public');
-  j.looked('port_new', learning ? 'learning' : 'fine');
+  const learning = j.learns('port_new', until);
   const { look } = j;
   for (const d of r.doors ?? []) {
     if (d.kind?.startsWith('admin:')) j.looked('admin_page_open');
@@ -733,7 +561,8 @@ function doors(j: Judge, r: StoredClusterReport, learning: boolean) {
       look.deployed.has(`${w.kind}/${d.namespace}/${w.name}`),
     );
     const since = j.isNew('port', id, learning, deployed);
-    if (since) j.found('port_new', id, { ...facts, since: since.toISOString() });
+    if (since)
+      j.found('port_new', id, { ...facts, since: since.toISOString() }, { about: [`port ${id}`] });
   }
 }
 
@@ -770,13 +599,13 @@ const EVERYONE: Record<string, 'none' | 'login'> = {
   'system:serviceaccounts': 'login',
 };
 
-function admins(j: Judge, r: StoredClusterReport, learning: boolean) {
+function admins(j: Judge, r: StoredClusterReport, until: Date) {
   const part = partOf(r, 'admins');
   if (!usable(part)) {
     j.blind('cluster_admin_new', part === 'denied' ? 'denied-admins' : part);
     return;
   }
-  j.looked('cluster_admin_new', learning ? 'learning' : 'fine');
+  const learning = j.learns('cluster_admin_new', until);
   for (const b of r.admins ?? []) {
     for (const s of b.subjects ?? []) {
       // Kubernetes' own: every cluster has these two.
@@ -793,11 +622,22 @@ function admins(j: Judge, r: StoredClusterReport, learning: boolean) {
       };
       const anyone = s.kind === 'ServiceAccount' || b.namespace ? undefined : EVERYONE[s.name];
       if (anyone) {
-        j.found('cluster_admin_new', key, { ...facts, anyone, createdAt: b.createdAt }, 'fix');
+        j.found(
+          'cluster_admin_new',
+          key,
+          { ...facts, anyone, createdAt: b.createdAt },
+          { level: 'fix' },
+        );
         continue;
       }
       const since = j.isNew('admin', key, learning);
-      if (since) j.found('cluster_admin_new', key, { ...facts, createdAt: since.toISOString() });
+      if (since)
+        j.found(
+          'cluster_admin_new',
+          key,
+          { ...facts, createdAt: since.toISOString() },
+          { about: [`admin ${key}`] },
+        );
     }
   }
 }

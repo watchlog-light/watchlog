@@ -2,7 +2,7 @@
 // Types of index.js (plain JavaScript, so the backend's image runs it as it is).
 
 export type SecuritySide = 'servers' | 'kubernetes';
-export type SecurityArea = 'ports' | 'containers' | 'updates';
+export type SecurityArea = 'ports' | 'logins' | 'changes' | 'containers' | 'updates';
 export type SecurityLevel = 'break-in' | 'odd' | 'fix';
 export type SecurityCode =
   | 'docker_api_open'
@@ -18,6 +18,24 @@ export type SecurityCode =
   | 'service_db_public'
   | 'port_new'
   | 'firewall_off'
+  | 'login_guessing'
+  | 'login_after_guessing'
+  | 'login_new_network'
+  | 'login_root'
+  | 'login_password_unusual'
+  | 'ssh_key_new'
+  | 'user_new'
+  | 'user_admin'
+  | 'cron_downloads'
+  | 'service_new'
+  | 'ld_preload'
+  | 'kernel_module_new'
+  | 'system_file_replaced'
+  | 'sshd_config_changed'
+  | 'sudoers_changed'
+  | 'login_log_emptied'
+  | 'security_service_stopped'
+  | 'dns_changed'
   | 'container_privileged'
   | 'container_docker_socket'
   | 'container_host_disk'
@@ -36,6 +54,13 @@ export interface SecurityCheck {
   sides: SecuritySide[];
 }
 export declare const AREAS: SecurityArea[];
+/** The levels, the most serious first. */
+export declare const LEVELS: SecurityLevel[];
+/** How a finding may be answered: "Yes, it's ours", "It's on purpose", or not at all (null). */
+export declare function answerOf(finding: {
+  code: string;
+  level: string;
+}): 'ours' | 'purpose' | null;
 export declare const CHECKS: Record<SecurityCode, SecurityCheck>;
 /** The checks of one side, in the page's order; of one area with `area`. */
 export declare function checksOf(side: SecuritySide, area?: SecurityArea): SecurityCode[];

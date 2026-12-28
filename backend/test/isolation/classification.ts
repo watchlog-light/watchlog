@@ -291,6 +291,11 @@ export const ROUTES: Record<string, RouteClass> = {
   // page and A's control are asserted in cross-org.test.ts ("security").
   'GET /api/v1/security': org,
   'GET /api/v1/security/visits': org,
+  'GET /api/v1/security/tries': org,
+  'GET /api/v1/security/ours': org,
+  // The cluster is in the body: B with A's cluster or A's finding changes nothing of A's.
+  'POST /api/v1/security/ours': org,
+  'POST /api/v1/security/ours/undo': org,
   // The policy suggestion (ADR-190): B with A's clusters and workload gets 404, never the
   // Docker reason; B's own and A's control (cross-org.test.ts, "egress policy").
   'GET /api/v1/egress/policy': org,

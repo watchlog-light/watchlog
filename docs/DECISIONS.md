@@ -9036,3 +9036,104 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     cluster role. Only bindings to `cluster-admin` are kept. A chart without the rule makes that one check say "couldn't look".
 - Consequences: a package inside an image isn't looked at, and the page says so. A kernel fixed by live patching shows as "couldn't
   look" while a live-patch client is installed.
+
+## ADR-352: Security: who got in and what changed, weighed; "Yes, it's ours"; one message
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). SPEC §4.20; Kubernetes and Servers alike (ADR-124, ADR-207). Builds on
+  ADR-348, whose levels, states and "a finding is a stored fact" stay as they are
+- Context: 1.32.0 says what is open. The next question is "did somebody get in?". A login from abroad, a new SSH key or a new service is
+  daily work on most servers and the first step of a break-in on a few. Saying "break-in" at each of them would teach people to look away;
+  saying nothing would be the false green this page is there to avoid.
+- Decision:
+  - **Two areas more: Logins and System changes.** 18 checks; 39 on Servers and 41 on Kubernetes with those of 1.32.0, counted from the
+    catalog. ADR-353 and ADR-354 say what each one reads.
+  - **Strong by itself (`break-in`) are five things only:** a password login from a stranger's network after 10 or more wrong passwords
+    from the same address; an account besides root with root's number; a job that pipes a download into a shell, or runs something from a
+    temporary folder; a library that loads itself into every program and belongs to no package; one of the system's core programs that is
+    not its package's any more. Everything else is `odd`, "to check": it happened or is there, and only its owner knows whether it is right.
+  - **What was there when we first looked is never a break-in.** Nobody knows how long it had been there, or who put it there. It is
+    `odd` and says so ("It was there when we first looked").
+  - **Learning.** 7 days for each cluster and each server, counted from the first report that has these areas, so an update starts them
+    without touching what 1.32.0 had learned. A cluster's node learns for its first hour: nodes come and go. The five strong ones need
+    only the first ten minutes; guessing during the learning needs 100 wrong passwords instead of 10. Something new is `odd` for 7 days, and
+    what another server has had for that long isn't news on the next.
+  - **"Yes, it's ours"** (Owner and Admin, by session). It answers findings by what they are about: this account from this network, this
+    key, this service, this open door in the state it is in. It is a note about what is normal, not a switch for a check. The finding goes
+    at once, is listed as ours, and comes back with its first time when the answer is taken back. A finding `to fix` is answered with
+    "It's on purpose", except a missing update, which only installing ends. A login after guessing has a third answer, **"It wasn't us, and
+    it's dealt with"**: that login is over, and its network stays a stranger's. An answer about something that happened once (a login after
+    guessing, a stopped service, an emptied log) covers that one time.
+  - **The audit log holds the check, how many and which answer; never a name.** 1,000 findings in one answer, 5,000 answers for a cluster.
+  - **A look and an answer never run at the same time** (an advisory lock per cluster), so that neither undoes the other.
+  - **One message.** A default rule, `security.break_in` ("Sign of a break-in", critical), one alert for the whole cluster or fleet: a
+    message when the first sign is found, another when something new is found, at the earliest 15 minutes after the last, and one when no
+    sign is left. It never reminds. `odd` and `fix` never send anything, password guessing included. As this rule is added to an
+    organization, once, it takes the channels of the other critical default rules that are on; every other default added by an update
+    starts without one (ADR-084), but a break-in nobody is told about is the case this page exists for.
+  - **No cause is guessed beside it,** and it draws no chart: a guess next to a break-in would be read as part of it.
+  - **Names in a message are the attacker's to choose.** They are set as code in Slack and Telegram, in one pass and only where they stand
+    alone: an account called "code" or "on" changes neither the markup nor the sentence. They are plain text in the email and the webhook.
+- "Nobody got in" is still not said: programs and connections aren't looked at yet. The page says "No sign of a break-in" with what it
+  doesn't look at.
+- Consequences: a new table `security_expected` (`org_id`, Row-Level Security). The words of the message, with the account and the address
+  in them, stay with the alert as long as alerts do (90 days after it ends); the privacy texts say so.
+
+## ADR-353: Logins: read from sshd's own lines, sent without what anybody typed
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). Amends ADR-349 and the statement of ADR-209 and SPEC §6.6 that user names and
+  outside addresses in full never leave a server; ADR-345 stays
+- Context: whether somebody got in is written by sshd: in systemd's journal, or in `auth.log` or `secure`. The lines hold what a stranger
+  typed as a user name, and people type their password there. They also hold the addresses of the people who work on the server.
+- Decision:
+  - **Our own reader of the journal's files.** The agent's image has no `journalctl`, and the agent starts no program. It reads the files,
+    compact and compressed ones too, and gives byte for byte what `journalctl` gives on Ubuntu 24.04, Debian 12, Rocky Linux 9 and k3s's node. A
+    line counts only when the journal's own fields say that root's `sshd` wrote it: anybody with a shell can write "sshd" with `logger`.
+    Without a journal the log file is read; its lines can't be checked in this way, and the docs say so.
+  - **The lines are read on the machine and never sent, stored or logged.** A line is read from both ends, because the name in its middle can
+    hold anything.
+  - **What is sent of a login that worked:** the account, the address, the way (password, key, certificate), the key's fingerprint, when it was
+    first and last (to ten minutes), and after how many wrong passwords from the same address it came. Of the last 24 hours, 100 at most.
+    Logins that give no shell (git, SFTP only, a forced command) aren't told.
+  - **What is sent of the ones that were turned away:** how many in each of the last 24 hours, and for the 20 busiest addresses of an hour how
+    many and, of the names they tried, only those on a **fixed list of 64** that guessers try everywhere (`root`, `admin`, `postgres` …). Any
+    other is "another name". The backend checks the list once more and refuses anything else.
+  - **What is known as normal is the network, never the address:** the /16 of an IPv4 address, the /32 of an IPv6 one, learned for the
+    account in the whole cluster or fleet. Somebody new who comes from where the others come from is no news.
+  - **One login is one finding,** the most serious thing about it: after guessing, root's, a new network, a password where the account has always
+    used a key. root's login is told once for a network and a server, not for each address.
+  - **"None of them worked" is said only when every password that did work is somebody's we know.** Otherwise the page says how many tries there
+    were and nothing more.
+  - **Kept:** the addresses of guessers one day. An account with its networks 30 days after it was last seen. A finding follows the plan's
+    retention, an answer stays until it is taken back.
+  - **In the public demo** the last part of every address is left out.
+- Only OpenSSH is looked at: a console, a panel of the hosting company, Tailscale SSH, Dropbear or Cockpit leave no line of sshd's. A node whose
+  journal and logs can't be read says "couldn't look"; one without sshd has nothing to look at.
+- Consequences: `docs/security.md`, the user docs, the privacy policy and the data processing addendum name the accounts and addresses, why, and
+  for how long. The planted-secret test types a password as a user name and looks for it in everything that is sent, stored and logged.
+
+## ADR-354: System changes: remembered on the machine, told only when new
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). ADR-223 (jobs) and ADR-343 (environments) stay as they are
+- Context: somebody who got in changes something to stay: an account, a key, a cron line, a service, a library. Each of these is also a list of
+  what a server has, which nobody needs to send away.
+- Decision:
+  - **The agent remembers its machine and says only what is new.** Its memory is a file in its state folder, of hashes and of the few settings
+    of sshd and sudo it compares; it stays on the machine. Accounts, admin rights and keys are sent as a hash keyed with the machine's id, which means nothing elsewhere; **a name goes with it only while the thing is new**
+    (8 days). An agent on a cluster's node loses its memory with its pod, and then begins again from what is there.
+  - **Read, on the machine:** `/etc/passwd` and `/etc/group` (never `/etc/shadow`); each account's `authorized_keys`, of which the type, the
+    SHA-256 fingerprint, the file and the line's number are sent, never the key or its comment; crontabs and timers, whose command becomes one
+    word (it runs what it downloads, runs something from a temporary folder, or saves a download); units that start with the machine and belong to
+    no package; `/etc/ld.so.preload`; `/proc/modules`; the checksums of the programs of about 55 core packages (login, ls, ps, sshd, PAM, libc …);
+    sshd's settings, of which only the names of those that changed are sent; how many rules sudo has and how many ask no password; whether the
+    login log lost lines; whether fail2ban, auditd, the firewall, AppArmor or SELinux stopped; the DNS servers.
+  - **What a package brought explains itself.** A file, account, unit or module that belongs to a package, or came within ten minutes of an
+    installation, isn't new. WatchLog's own files and units never count. DHCP's DNS servers aren't a change.
+  - **Only core programs are compared.** Everything else a package owns may be changed by its owner. The reading is spread out (24 MB at a time),
+    and a file has to differ twice, two minutes apart, so that an upgrade in progress is not a finding.
+  - **A module from outside the kernel is `odd`** (ADR-348): every NVIDIA, ZFS and DKMS driver is one.
+  - **On Kubernetes** the nodes are looked at in the same way, as far as root without further rights can read: other users' homes and crontabs
+    are "couldn't look". A CronJob that downloads something is new by the cluster agent's word: its command is reduced to one word while it is
+    decoded, and it is always `odd`, because a cluster's jobs come from people and charts, not from a file somebody dropped. One that is
+    suspended downloads nothing.
+- Not seen: the units of a user (`systemctl --user`), keys an `AuthorizedKeysCommand` brings, a home on a network disk (skipped and said).
+- Consequences: no new right for the agent on a server or a node. `WATCHLOG_SECURITY=false` turns all of it off.

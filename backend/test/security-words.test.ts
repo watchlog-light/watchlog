@@ -96,11 +96,23 @@ describe.each(['servers', 'kubernetes'] as const)('on %s', (side) => {
   });
 
   it('a plain name is always in quotes', () => {
+    /** The quote that is open at a place of a command. */
+    const openAt = (cmd: string, at: number) => {
+      let quote = '';
+      for (const c of cmd.slice(0, at)) {
+        if (quote) quote = c === quote ? '' : quote;
+        else if (c === "'" || c === '"') quote = c;
+      }
+      return quote;
+    };
     for (const f of samples(side, 'My.app_1'))
       for (const r of rowsOf([f], { side, machines: 1 }))
         for (const s of r.fixes.flatMap((x) => x.steps))
-          for (const m of s.cmd?.matchAll(/(.?)(?:[a-z]+\/)?My\.app_1/g) ?? [])
-            expect(["'", '"', '-'], `${s.cmd}`).toContain(m[1]);
+          for (const m of s.cmd?.matchAll(/My\.app_1/g) ?? [])
+            // Inside "$(…)" quoting begins anew: there the name has its own quotes around it.
+            expect(s.cmd!.at(m.index - 1) === "'" || openAt(s.cmd!, m.index) === "'", s.cmd).toBe(
+              true,
+            );
   });
 });
 

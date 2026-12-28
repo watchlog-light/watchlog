@@ -2,8 +2,6 @@
 // Security from the agents' reports to the page (SPEC §4.20): the reports five real installs
 // sent (test/fixtures/security, from the lab), stored with nothing the schema doesn't name, the
 // worker's round that opens, keeps and ends findings, the lists for the agents and the API.
-import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
 import { sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import { newId } from '../src/lib/ids.js';
@@ -12,94 +10,18 @@ import { mergeVisits } from '../src/modules/security/ingest.js';
 import { readLists } from '../src/modules/security/lists/files.js';
 import { refreshLists } from '../src/modules/security/lists/daily.js';
 import { listsSource } from '../src/modules/security/lists/current.js';
-import { DEFAULT_SYSTEM_NAMESPACES } from '../src/modules/settings/service.js';
-import { createTestContext, setupAdmin, type TestContext } from './helpers.js';
+import type { TestContext } from './helpers.js';
+import { DAY, fixture, MIN, setup as newCluster } from './security-setup.js';
 
 let ctx: TestContext;
 afterEach(async () => {
   await ctx?.app.close();
 });
-
-const MIN = 60_000;
-const DAY = 86_400_000;
-type Report = Record<string, unknown> & { node: string };
-const fixture = (name: string) =>
-  JSON.parse(
-    readFileSync(new URL(`./fixtures/security/${name}.json`, import.meta.url), 'utf8'),
-  ) as Report;
-
-async function setup(kind: 'server' | 'kubernetes', learningDays = 7) {
-  ctx = await createTestContext();
-  const { app, db } = ctx;
-  const cookie = await setupAdmin(app);
-  const created = await app.inject({
-    method: 'POST',
-    url: '/api/v1/clusters',
-    cookies: { wl_session: cookie },
-    payload: { name: 'one', kind },
-  });
-  const id = created.json().cluster.id as string;
-  const token = created.json().token.value as string;
-  const headers = (agent: string) => ({
-    authorization: `Bearer ${token}`,
-    'x-watchlog-agent': agent,
-  });
-  const post = async (body: object, agent = 'web-1') => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/ingest/v1/objects',
-      headers: {
-        ...headers(agent),
-        'content-type': 'application/json',
-        'content-encoding': 'gzip',
-      },
-      payload: gzipSync(JSON.stringify(body)),
-    });
-    return res.statusCode;
-  };
-  const beat = async (node: string, mode: string, version = '1.32.0') => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/ingest/v1/heartbeat',
-      headers: headers(node),
-      payload: { agent_version: version, mode, node, capabilities: {}, series: 1 },
-    });
-    expect(res.statusCode).toBe(200);
-  };
-  const cluster = await db
-    .selectFrom('clusters')
-    .select(['id', 'org_id', 'kind'])
-    .where('id', '=', id)
-    .executeTakeFirstOrThrow();
-  const deps = {
-    db,
-    lists: listsSource(db),
-    namespaces: async () => ({ system: DEFAULT_SYSTEM_NAMESPACES, watchlog: true }),
-    learningDays,
-    orgs: async () => [cluster.org_id],
-    log: { warn: (o: object, m: string) => expect.fail(`${m} ${JSON.stringify(o)}`) },
-  };
-  /** A round `later` ms from now, with every agent and report as fresh as now. */
-  const round = async (later = 0) => {
-    if (later) {
-      const at = new Date(Date.now() + later);
-      await db.updateTable('agent_instances').set({ last_seen_at: at }).execute();
-      await db.updateTable('clusters').set({ last_seen_at: at }).execute();
-      await db.updateTable('security_reports').set({ received_at: at }).execute();
-    }
-    return judgeCluster(deps, cluster, new Date(Date.now() + later + 1));
-  };
-  const page = async (url = '/security', cluster = id) => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1${url}?cluster=${cluster}`,
-      cookies: { wl_session: cookie },
-    });
-    return { status: res.statusCode, body: res.json() };
-  };
-  const found = async () =>
-    (await page()).body.findings.map((f: { code: string }) => f.code).sort() as string[];
-  return { id, cluster, token, headers, post, beat, round, page, found, deps };
+/** One cluster of its own for a test. */
+async function setup(kind: 'server' | 'kubernetes') {
+  const t = await newCluster(kind);
+  ctx = t.ctx;
+  return t;
 }
 
 describe('a server fleet', () => {

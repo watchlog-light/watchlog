@@ -62,9 +62,10 @@ import {
   registerSecurityListIngest,
   storeClusterReport,
   storeMachineReport,
+  storeTries,
 } from '../security/ingest.js';
 import type { ListsSource } from '../security/lists/current.js';
-import { ClusterReportBody, MachineReportBody } from '../security/report.js';
+import { ClusterReportBody, MachineReportBody, TriesBody } from '../security/report.js';
 import type { UptimeEngine } from '../uptime/engine.js';
 import { PROBER_URLS, proberTokenMatches, registerUptimeIngest } from '../uptime/ingest.js';
 
@@ -223,6 +224,7 @@ const ObjectsBody = Type.Union([
   KubernetesObjectsBody,
   InventoryBody,
   MachineReportBody,
+  TriesBody,
   ClusterReportBody,
 ]);
 
@@ -690,6 +692,12 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
         if (nodeGate && !(await nodeGate.admit(owner.orgId, owner.clusterId, request.body.node)))
           return nodeOverPlan(reply);
         await storeMachineReport(db, owner.clusterId, owner.orgId, request.body);
+        return reply.code(204).send(null);
+      }
+      if (request.body.source === 'security-tries') {
+        if (nodeGate && !(await nodeGate.admit(owner.orgId, owner.clusterId, request.body.node)))
+          return nodeOverPlan(reply);
+        await storeTries(db, owner.clusterId, owner.orgId, request.body);
         return reply.code(204).send(null);
       }
       const { kind, node, inventory } = request.body;

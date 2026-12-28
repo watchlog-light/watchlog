@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What the agents say for Security (SPEC §4.20, ADR-349): a server's or node's report
-// (`source: "security"`) and a cluster agent's (`source: "security-cluster"`), on the objects
-// endpoint. Only what these schemas name is ever stored: a field nobody knows is dropped here,
-// so nothing an agent must not send can stay by accident. The names in them (containers, pods,
-// services) are the monitored side's to choose: text, never more.
+// What the agents say for Security (SPEC §4.20, ADR-349, ADR-353, ADR-354): a server's or node's
+// report (`source: "security"`), who was turned away there (`source: "security-tries"`) and a
+// cluster agent's report (`source: "security-cluster"`), on the objects endpoint. Only what these
+// schemas name is ever stored: a field nobody knows is dropped here, so nothing an agent must not
+// send can stay by accident. The names in them (containers, pods, services) are the monitored
+// side's to choose: text, never more.
 import { Type, type Static } from 'typebox';
 
 const Str = (max: number) => Type.String({ maxLength: max });
@@ -52,6 +53,105 @@ const HoleS = Type.Object({
   kernel: Type.Optional(Type.Boolean()),
 });
 
+/** A hash that means something on its machine only. */
+const Id = Type.String({ maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' });
+/** An account of the machine: whoever makes one chooses its name. */
+const User = Str(256);
+const Address = Type.String({ minLength: 2, maxLength: 45, pattern: '^[0-9A-Fa-f:.]+$' });
+const Print = Type.String({ maxLength: 64, pattern: '^SHA256:[A-Za-z0-9+/]+$' });
+const Count = Type.Integer({ minimum: 0, maximum: 1_000_000_000 });
+/** Since when it is new; left out when it was there before the agent. */
+const since = { since: Type.Optional(Unix) };
+
+const LoginS = Type.Object({
+  user: User,
+  addr: Address,
+  way: Word,
+  key: Type.Optional(Print),
+  first: Unix,
+  last: Unix,
+  wrong: Type.Optional(Count),
+});
+
+const CountsS = Type.Object({ n: Count, free: Count });
+
+const ChangesS = Type.Object({
+  users: list(
+    Type.Object({
+      id: Id,
+      name: Type.Optional(User),
+      ...since,
+      pkg: Type.Optional(Type.Boolean()),
+    }),
+    5000,
+  ),
+  admins: list(Type.Object({ id: Id, group: Word, name: Type.Optional(User), ...since }), 5000),
+  keys: list(
+    Type.Object({
+      id: Id,
+      name: Type.Optional(User),
+      root: Type.Optional(Type.Boolean()),
+      type: Type.String({ maxLength: 32, pattern: '^[A-Z0-9-]*$' }),
+      print: Print,
+      line: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
+      file: Type.Optional(Word),
+      ...since,
+    }),
+    1000,
+  ),
+  jobs: list(Type.Object({ id: Id, name: Name, source: Str(512), how: Word, ...since }), 1000),
+  units: list(Type.Object({ name: Name, how: Type.Optional(Word), ...since }), 1000),
+  preload: Type.Optional(
+    Type.Object({
+      id: Id,
+      file: Str(512),
+      known: Type.Optional(Type.Boolean()),
+      ...since,
+    }),
+  ),
+  modules: list(Type.Object({ name: Name, ...since }), 1000),
+  files: list(
+    Type.Object({
+      id: Id,
+      file: Str(512),
+      package: Name,
+      watched: Type.Optional(Type.Boolean()),
+      ...since,
+    }),
+    200,
+  ),
+  ssh: Type.Optional(
+    Type.Object({
+      id: Id,
+      ...since,
+      pkg: Type.Optional(Type.Boolean()),
+      moved: list(Word, 64),
+    }),
+  ),
+  sudo: Type.Optional(
+    Type.Object({
+      id: Id,
+      n: Count,
+      free: Count,
+      ...since,
+      pkg: Type.Optional(Type.Boolean()),
+      was: Type.Optional(CountsS),
+    }),
+  ),
+  wiped: list(Type.Object({ file: Word, at: Unix }), 100),
+  guards: Type.Optional(
+    Type.Object({ n: Count, stopped: list(Type.Object({ name: Str(64), at: Unix }), 64) }),
+  ),
+  dns: Type.Optional(
+    Type.Object({
+      id: Id,
+      servers: list(Str(64), 16),
+      given: Type.Optional(Type.Boolean()),
+      ...since,
+    }),
+  ),
+});
+
 export const MachineReportBody = Type.Object({
   source: Type.Literal('security'),
   node: Type.String({ minLength: 1, maxLength: 253 }),
@@ -88,8 +188,12 @@ export const MachineReportBody = Type.Object({
   holes: list(HoleS, 500),
   kubelet: Type.Optional(Type.Object({ readOnlyPort: Type.Boolean(), anonymous: Type.Boolean() })),
   list: Type.Optional(Type.String({ maxLength: 10 })),
+  logins: list(LoginS, 200),
+  changes: Type.Optional(ChangesS),
 });
 export type MachineReport = Static<typeof MachineReportBody>;
+export type ReportedLogin = Static<typeof LoginS>;
+export type ReportedChanges = Static<typeof ChangesS>;
 export type ReportedPort = Static<typeof PortS>;
 export type ReportedContainer = Static<typeof ContainerS>;
 export type ReportedHole = Static<typeof HoleS>;
@@ -138,11 +242,62 @@ export const ClusterReportBody = Type.Object({
   workloads: list(WorkloadS, 2000),
   doors: list(DoorS, 600),
   admins: list(AdminS, 400),
+  // CronJobs whose command downloads something, by one word for what they do with it.
+  cronJobs: list(
+    Type.Object({
+      namespace: Name,
+      name: Name,
+      how: Word,
+      createdAt: Str(40),
+      generation: Type.Optional(Type.Integer({ minimum: 0 })),
+    }),
+    1000,
+  ),
 });
 export type ClusterReport = Static<typeof ClusterReportBody>;
 export type ReportedDoor = Static<typeof DoorS>;
 export type ReportedWorkload = Static<typeof WorkloadS>;
 export type ReportedAdmin = Static<typeof AdminS>;
+
+/** The agent keeps as many hours. */
+export const TRIES_HOURS = 24;
+
+const WhoS = Type.Object({
+  addr: Address,
+  n: Count,
+  last: Unix,
+  names: list(Word, 64),
+  other: Type.Optional(Type.Boolean()),
+  password: Type.Optional(Type.Boolean()),
+});
+
+export const TriesBody = Type.Object({
+  source: Type.Literal('security-tries'),
+  node: Type.String({ minLength: 1, maxLength: 253 }),
+  v: Type.Integer({ minimum: 1, maximum: 1000 }),
+  looked: Word,
+  hour: Unix,
+  hours: Type.Array(Count, { minItems: TRIES_HOURS, maxItems: TRIES_HOURS }),
+  who: list(WhoS, 20),
+  others: Count,
+});
+export type Tries = Static<typeof TriesBody>;
+export type Tried = Static<typeof WhoS>;
+
+/**
+ * The names a guesser is known to have tried, the same list as the agent's (its names.go): the
+ * only ones that are ever stored. People type their password where the name goes, so any other is
+ * "another name" there, and would be here too.
+ */
+export const GUESSED_NAMES: ReadonlySet<string> = new Set(
+  (
+    'root admin administrator user test guest ubuntu debian centos ec2-user azureuser fedora oracle ' +
+    'postgres mysql mongodb redis elastic elasticsearch kafka hadoop spark git gitlab jenkins deploy ' +
+    'deployer dev developer www www-data web webmaster nginx apache tomcat ftp ftpuser backup support ' +
+    'pi vagrant docker ansible nagios zabbix minecraft steam odoo info mail operator service student ' +
+    'demo temp server sysadmin bin daemon nobody ubnt sol solana'
+  ).split(' '),
+);
 
 type Schema = {
   type?: string;
@@ -166,6 +321,21 @@ function only(schema: Schema, value: unknown): unknown {
     return out;
   }
   return value;
+}
+
+/** What is stored of the tries: known fields, and of the names only those of the list. */
+export function keptTries(body: Tries): Record<string, unknown> {
+  const rest = only(TriesBody as unknown as Schema, body) as Record<string, unknown> & {
+    who?: Tried[];
+  };
+  delete rest.source;
+  delete rest.node;
+  rest.who = (rest.who ?? []).map((w) => {
+    const names = (w.names ?? []).filter((n) => GUESSED_NAMES.has(n));
+    const other = w.other || names.length < (w.names ?? []).length;
+    return { ...w, names, ...(other ? { other: true } : {}) };
+  });
+  return rest;
 }
 
 /** What is stored of a report: known fields only, without the ones that say where it is from. */

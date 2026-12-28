@@ -271,6 +271,9 @@ export type SecurityAnswer = JsonBody<Responses<'/api/v1/security', 'get'>[200]>
 export type SecurityCheckState = SecurityAnswer['checks'][number];
 export type SecurityLane = SecurityAnswer['lanes'][number];
 export type SecurityVisits = JsonBody<Responses<'/api/v1/security/visits', 'get'>[200]>;
+export type SecurityTries = JsonBody<Responses<'/api/v1/security/tries', 'get'>[200]>;
+/** What somebody said is theirs, or on purpose (ADR-352). */
+export type SecurityOurs = JsonBody<Responses<'/api/v1/security/ours', 'get'>[200]>;
 /** Egress watch (ADR-188, ADR-189): a cluster's or fleet's external destinations. */
 export type Egress = JsonBody<Responses<'/api/v1/egress', 'get'>[200]>;
 export type EgressRow = Egress['rows'][number];
