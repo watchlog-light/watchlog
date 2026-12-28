@@ -424,13 +424,27 @@ describe('the worker’s round', () => {
         ).n,
       );
     const [findings, seen] = [await n('security_findings'), await n('security_seen')];
+    // The names of people go sooner than what a machine does once a month.
+    const now = new Date();
+    await db
+      .insertInto('security_seen')
+      .values({
+        org_id: t.cluster.org_id,
+        cluster_id: t.cluster.id,
+        kind: 'admin',
+        key: ' User ann@example.com',
+        first_seen: now,
+        last_seen: now,
+        known_at: now,
+      })
+      .execute();
     await db.updateTable('security_findings').set({ ended_at: new Date() }).execute();
     await forget(db, t.cluster.org_id, new Date(Date.now() + 6 * DAY));
     expect([
       await n('security_findings'),
       await n('security_seen'),
       await n('security_reports'),
-    ]).toEqual([findings, seen, 1]);
+    ]).toEqual([findings, seen + 1, 1]);
     await forget(db, t.cluster.org_id, new Date(Date.now() + 31 * DAY));
     expect([
       await n('security_findings'),

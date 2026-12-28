@@ -8,7 +8,14 @@ import { sql, type Transaction } from 'kysely';
 import type { DB } from '../../db/types.js';
 import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
-import { judge, type CheckState, type Found, type Judged, type Look } from './evaluate.js';
+import {
+  judge,
+  type CheckState,
+  type Found,
+  type Judged,
+  type Look,
+  type SeenKind,
+} from './evaluate.js';
 import { gather, GONE_MS, type ClusterRow, type GatherDeps } from './gather.js';
 import { lanesOf } from './lanes.js';
 
@@ -22,8 +29,11 @@ const DAY_MS = 86_400_000;
 const SAME_MS = DAY_MS;
 /** Findings that ended are kept this long, or for the plan's days if they are fewer (Cloud). */
 export const ENDED_DAYS = 30;
-/** Something known that wasn't seen for this long is new again. */
+/** Something known that wasn't seen for this long is new again: a port or an image of a job that
+ * runs once a month isn't. The names of people go sooner. */
 const FORGET_DAYS = 90;
+const FORGET_PEOPLE_DAYS = 30;
+const PEOPLE: SeenKind[] = ['admin'];
 const TIDY_EVERY_MS = 3_600_000;
 /** More than this in one cluster isn't a list anybody reads; the most urgent levels stay. */
 export const MAX_FINDINGS = 2000;
@@ -286,7 +296,12 @@ export async function forget(db: Database, orgId: string, now: Date): Promise<vo
   await db
     .deleteFrom('security_seen')
     .where('org_id', '=', orgId)
-    .where('last_seen', '<', before(FORGET_DAYS))
+    .where((eb) =>
+      eb.or([
+        eb('last_seen', '<', before(FORGET_DAYS)),
+        eb.and([eb('kind', 'in', PEOPLE), eb('last_seen', '<', before(FORGET_PEOPLE_DAYS))]),
+      ]),
+    )
     .execute();
   await db
     .deleteFrom('security_reports')
