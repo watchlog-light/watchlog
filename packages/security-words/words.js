@@ -350,15 +350,16 @@ export const SECURITY_WORDS = {
   },
   // Why a check couldn't look, and what helps.
   blind: {
-    'old-agent': 'Its agent is older than Security.',
-    'old-agent_fix': 'Update the agent.',
+    'old-agent': 'Its agent is older than Security. | Their agents are older than Security.',
+    'old-agent_fix': 'Update the agent. | Update the agents.',
     off: 'Security is turned off there.',
     off_fix:
       "Turn it on: take WATCHLOG_SECURITY=false out of the agent's settings, or set security.enabled to true in the chart.",
     'no-agent': 'No agent runs there.',
     'no-agent_fix': "Let the chart's agent run on every node. A virtual node can't run one.",
-    silent: 'Its agent stopped sending.',
-    silent_fix: 'Look at the agent: it may have stopped, or the server is offline.',
+    silent: 'Its agent stopped sending. | Their agents stopped sending.',
+    silent_fix:
+      'Look at the agent: it may have stopped, or the {machine} is offline. | Look at the agents: they may have stopped, or the {machine}s are offline.',
     waiting: 'The first look is still running.',
     waiting_fix: 'It takes a few minutes.',
     'no-cluster-agent': 'The cluster agent has not sent its look yet.',

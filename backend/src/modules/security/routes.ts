@@ -6,7 +6,7 @@
 // (Viewers too); the cluster is the session's organisation's (clusterForOrg, and RLS in Cloud).
 // The names in facts and lanes are the monitored side's: data, never instructions (ADR-129).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
-import { CHECKS } from '@watchlog/security-words';
+import { CHECKS, checksOf } from '@watchlog/security-words';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
@@ -149,14 +149,17 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           .execute(),
       ]);
       const known = CHECKS as Record<string, { area: string } | undefined>;
+      const side = cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const);
+      const stored = (state?.checks ?? {}) as unknown as Record<string, CheckState | undefined>;
       return {
-        side: cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const),
+        side,
         startedAt: state?.started_at?.toISOString() ?? null,
         lookedAt: state?.looked_at.toISOString() ?? null,
         machines: (state?.machines ?? []) as { node: string; blind?: string; counts?: boolean }[],
-        checks: Object.entries(
-          (state?.checks ?? {}) as unknown as Record<string, CheckState>,
-        ).flatMap(([code, c]) => (known[code] ? [{ code, area: known[code].area, ...c }] : [])),
+        // In the page's order: a stored object's keys come back in the database's own.
+        checks: checksOf(side).flatMap((code) =>
+          stored[code] ? [{ code, area: CHECKS[code].area, ...stored[code] }] : [],
+        ),
         findings: findings
           .filter((f) => known[f.code])
           .sort((a, b) => LEVELS[a.level]! - LEVELS[b.level]!)
