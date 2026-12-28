@@ -59,8 +59,51 @@ func TestSettingsAsAText(t *testing.T) {
 	if again, moved := other.text(); again == text || moved["permitrootlogin"] != "yes" {
 		t.Errorf("a change wasn't seen: %v", moved)
 	}
-	if fmt.Sprint(values) != "map[allowusers:ana eva passwordauthentication:no permitrootlogin:no port:22]" {
+	if fmt.Sprint(values) != "map[allowusers:ana eva passwordauthentication:no permitrootlogin:no]" {
 		t.Errorf("%v", values)
+	}
+}
+
+// What somebody writes down without changing what sshd does is no change; what has an effect is one.
+func TestSettingsAreComparedByWhatTheyMean(t *testing.T) {
+	const base = "Include /etc/ssh/sshd_config.d/*.conf\nPasswordAuthentication no\nUsePAM yes\n"
+	text := func(main, drop string) (string, map[string]string) {
+		t.Helper()
+		s, err := readSSHD(files(map[string]string{"etc/ssh/sshd_config": main, "etc/ssh/sshd_config.d/40.conf": drop}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.text()
+	}
+	before, had := text(base, "")
+	for _, c := range []struct{ name, main, drop string }{
+		{"the defaults written down", base, "Port 22\nPermitTunnel no\nPermitRootLogin prohibit-password\nX11Forwarding NO\nMaxAuthTries 6\nAuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2\n"},
+		{"an older name of a default", base, "PermitRootLogin without-password\nChallengeResponseAuthentication yes\n"},
+		{"the same once more, below", base + "PasswordAuthentication no\nUsePAM yes\n", ""},
+		{"a line that comes too late", base + "PasswordAuthentication yes\n", ""},
+	} {
+		if now, values := text(c.main, c.drop); now != before || fmt.Sprint(values) != fmt.Sprint(had) {
+			t.Errorf("%s: %q %v, it was %q %v", c.name, now, values, before, had)
+		}
+	}
+	for _, c := range []struct{ name, main, drop, key string }{
+		// The first line wins, so the default above a stricter line has an effect.
+		{"a default above a stricter line", base, "PasswordAuthentication yes\n", "passwordauthentication"},
+		{"root with a password", base, "PermitRootLogin yes\n", "permitrootlogin"},
+		{"a tunnel", base, "PermitTunnel yes\n", "permittunnel"},
+		{"one more port", base, "Port 22\nPort 2222\n", "port"},
+		{"another port", base, "Port 2222\n", "port"},
+		{"keys from elsewhere", base, "AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/all\n", "authorizedkeysfile"},
+		{"for one user only", base, "Match User eva\nPasswordAuthentication yes\n", ""},
+		{"a stricter line gone", "Include /etc/ssh/sshd_config.d/*.conf\nUsePAM yes\n", "", "passwordauthentication"},
+	} {
+		now, values := text(c.main, c.drop)
+		if now == before {
+			t.Errorf("%s: not seen", c.name)
+		}
+		if c.key != "" && values[c.key] == had[c.key] {
+			t.Errorf("%s: %s isn't named: %v", c.name, c.key, values)
+		}
 	}
 }
 

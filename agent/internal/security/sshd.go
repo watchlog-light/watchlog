@@ -44,11 +44,14 @@ type sshd struct {
 	// lines are every setting as it is written, without comments and spacing; raw the first
 	// arguments of each keyword that hold for everyone. match is the block a line stands in, and
 	// forced those that force a command that gives no shell.
-	lines  []string
+	lines  []confLine
 	raw    map[string][]string
 	match  matching
 	forced []matching
 }
+
+// confLine is a line of the settings that says something, and the block it stands in.
+type confLine struct{ key, value, block string }
 
 // matching are a Match block's users and groups. other is true when it names something else too,
 // such as an address: whom it is about can't be told from the name alone.
@@ -136,8 +139,47 @@ var watched = []string{"port", "listenaddress", "passwordauthentication", "kbdin
 	"authorizedkeysfile", "authorizedkeyscommand", "trustedusercakeys", "permituserenvironment", "allowtcpforwarding", "gatewayports",
 	"permittunnel", "strictmodes", "forcecommand"}
 
-// text is what the settings say, to be compared, and values the watched ones.
+// adds are the keywords whose lines add up. Of every other one the first line wins.
+var adds = map[string]bool{"port": true, "listenaddress": true, "allowusers": true, "denyusers": true, "allowgroups": true, "denygroups": true,
+	"hostkey": true, "hostcertificate": true, "acceptenv": true, "subsystem": true, "include": true, "match": true}
+
+// defaults are what sshd does when nothing is said (sshd_config(5)): writing it down, as many
+// Ansible roles do, changes nothing.
+var defaults = map[string]string{"addressfamily": "any", "allowagentforwarding": Yes, "allowstreamlocalforwarding": Yes, "allowtcpforwarding": Yes,
+	"authenticationmethods": "any", "authorizedkeyscommand": "none", "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+	"authorizedprincipalscommand": "none", "authorizedprincipalsfile": "none", "banner": "none", "chrootdirectory": "none", "clientalivecountmax": "3",
+	"clientaliveinterval": "0", "disableforwarding": No, "exposeauthinfo": No, "forcecommand": "none", "gatewayports": No, "gssapiauthentication": No,
+	"hostbasedauthentication": No, "ignorerhosts": Yes, "ignoreuserknownhosts": No, "kbdinteractiveauthentication": Yes, "kerberosauthentication": No,
+	"logingracetime": "120", "loglevel": "info", "maxauthtries": "6", "maxsessions": "10", "maxstartups": "10:30:100", "passwordauthentication": Yes,
+	"permitemptypasswords": No, "permitrootlogin": "prohibit-password", "permittty": Yes, "permittunnel": No, "permituserenvironment": No,
+	"permituserrc": Yes, "printlastlog": Yes, "printmotd": Yes, "pubkeyauthentication": Yes, "strictmodes": Yes, "syslogfacility": "auth",
+	"tcpkeepalive": Yes, "trustedusercakeys": "none", "usedns": No, "usepam": No, "x11displayoffset": "10", "x11forwarding": No, "x11uselocalhost": Yes}
+
+// text is what the settings mean, to be compared, and values the watched ones. A line that repeats
+// what stands above it, or says what sshd does anyway, means nothing.
 func (s *sshd) text() (string, map[string]string) {
+	var lines []string
+	set, ports := map[string]bool{}, 0
+	for _, l := range s.lines {
+		if l.key == "port" {
+			ports++
+		}
+	}
+	for _, l := range s.lines {
+		if l.block == "" && !adds[l.key] {
+			if set[l.key] {
+				continue
+			}
+			set[l.key] = true
+			if usual(l.key, l.value) {
+				continue
+			}
+		}
+		if ports == 1 && l.key == "port" && l.value == "22" {
+			continue
+		}
+		lines = append(lines, l.key+" "+l.value)
+	}
 	values := map[string]string{}
 	for _, k := range watched {
 		v, set := s.raw[k]
@@ -149,9 +191,21 @@ func (s *sshd) text() (string, map[string]string) {
 			if len(v) == 1 {
 				values[k] = strings.ToLower(v[0])
 			}
+			if usual(k, values[k]) || k == "port" && ports == 1 && values[k] == "22" {
+				delete(values, k)
+			}
 		}
 	}
-	return strings.Join(s.lines, "\n"), values
+	return strings.Join(lines, "\n"), values
+}
+
+// usual says whether a value is what sshd does without the line.
+func usual(key, value string) bool {
+	if key == "permitrootlogin" && strings.EqualFold(value, "without-password") {
+		return true // its older name
+	}
+	def, known := defaults[key]
+	return known && strings.EqualFold(value, def)
 }
 
 // keyFiles are where keys that open an account are looked for; none for sshd's default.
@@ -167,8 +221,8 @@ func (s *sshd) forces(user string, groups []string) bool {
 }
 
 func (s *sshd) keysCommand() bool {
-	return slices.ContainsFunc(s.lines, func(l string) bool {
-		return strings.HasPrefix(l, "authorizedkeyscommand ") && !strings.HasSuffix(l, " none")
+	return slices.ContainsFunc(s.lines, func(l confLine) bool {
+		return l.key == "authorizedkeyscommand" && l.value != "none"
 	})
 }
 
@@ -190,7 +244,7 @@ func (s *sshd) read(name string, depth int) error {
 	for _, line := range strings.Split(string(b), "\n") {
 		key, args := directive(line)
 		if key != "" {
-			s.lines = append(s.lines, key+" "+strings.Join(args, " "))
+			s.lines = append(s.lines, confLine{key, strings.Join(args, " "), s.block})
 		}
 		switch key {
 		case "":
