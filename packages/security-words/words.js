@@ -474,7 +474,7 @@ export const SECURITY_WORDS = {
     guard_ufw: 'If nobody on your team turned it off, look at its rules, then turn it on again.',
     dns_look: 'This shows the DNS servers in use.',
     dns_back:
-      "If it isn't yours, set them back where your Linux keeps them: netplan, NetworkManager or /etc/resolv.conf. Whoever answers for names can send this {machine} anywhere.",
+      "If it isn't yours, set them back where your Linux keeps them: netplan, NetworkManager or /etc/resolv.conf. Then restart systemd-resolved, if it runs: until then it keeps the wrong ones. Whoever answers for names can send this {machine} anywhere.",
     privileged_compose:
       'Take privileged: true out of its Compose file (or --privileged out of docker run) and start it again. If it needs one power, give it only that one with cap_add.',
     privileged_cluster:
