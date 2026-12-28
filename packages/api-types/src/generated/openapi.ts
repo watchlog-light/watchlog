@@ -19869,6 +19869,9 @@ export interface paths {
                 /** @description The usual range at the start’s hour of the week */
                 usualLow: number;
                 usualHigh: number;
+                /** @description The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range */
+                busyLow?: number | null;
+                busyHigh?: number | null;
                 /** @description The latest value while it lasts, the furthest once ended */
                 value: number;
                 /** @description How far out it went: distance from usual in spreads */
@@ -20140,6 +20143,9 @@ export interface paths {
                   /** @description The usual range at the start’s hour of the week */
                   usualLow: number;
                   usualHigh: number;
+                  /** @description The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range */
+                  busyLow?: number | null;
+                  busyHigh?: number | null;
                   /** @description The latest value while it lasts, the furthest once ended */
                   value: number;
                   /** @description How far out it went: distance from usual in spreads */
@@ -20343,6 +20349,9 @@ export interface paths {
                 value: number | null;
                 usualLow: number;
                 usualHigh: number;
+                /** @description Its second usual range; null when it has one */
+                busyLow?: number | null;
+                busyHigh?: number | null;
                 score: number | null;
                 state: 'inside' | 'near' | 'outside';
                 shade: number;
@@ -21494,6 +21503,9 @@ export interface paths {
                   /** @description The usual range at the start’s hour of the week */
                   usualLow: number;
                   usualHigh: number;
+                  /** @description The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range */
+                  busyLow?: number | null;
+                  busyHigh?: number | null;
                   /** @description The latest value while it lasts, the furthest once ended */
                   value: number;
                   /** @description How far out it went: distance from usual in spreads */
@@ -21981,6 +21993,9 @@ export interface paths {
               /** @description The usual range at the period's hour, when it began */
               usualLow: number;
               usualHigh: number;
+              /** @description Its second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range */
+              busyLow?: number | null;
+              busyHigh?: number | null;
               /** @description The latest value while it lasts, the furthest once ended */
               value: number;
               peakValue: number;
@@ -21996,12 +22011,14 @@ export interface paths {
                 step: number;
                 /** @description [unix seconds, value] */
                 points: (number | null)[][];
-                /** @description Each hour's usual range (with any widening), from the last 14 days */
+                /** @description Each hour's usual ranges (with any widening), from the last 14 days */
                 band: {
                   /** Format: date-time */
                   from: string;
                   low: number;
                   high: number;
+                  busyLow?: number | null;
+                  busyHigh?: number | null;
                 }[];
               };
               feedback: {
@@ -22013,6 +22030,7 @@ export interface paths {
                 by: string | null;
                 widenedLow?: number;
                 widenedHigh?: number;
+                widenedBusy?: boolean;
               } | null;
             };
           };
@@ -22127,6 +22145,7 @@ export interface paths {
                 by: string | null;
                 widenedLow?: number;
                 widenedHigh?: number;
+                widenedBusy?: boolean;
               };
             };
           };

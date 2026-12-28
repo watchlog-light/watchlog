@@ -59846,6 +59846,27 @@
                           "usualHigh": {
                             "type": "number"
                           },
+                          "busyLow": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range"
+                          },
+                          "busyHigh": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "value": {
                             "type": "number",
                             "description": "The latest value while it lasts, the furthest once ended"
@@ -60922,6 +60943,27 @@
                                   "usualHigh": {
                                     "type": "number"
                                   },
+                                  "busyLow": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range"
+                                  },
+                                  "busyHigh": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "value": {
                                     "type": "number",
                                     "description": "The latest value while it lasts, the furthest once ended"
@@ -61450,6 +61492,27 @@
                           },
                           "usualHigh": {
                             "type": "number"
+                          },
+                          "busyLow": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its second usual range; null when it has one"
+                          },
+                          "busyHigh": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "score": {
                             "anyOf": [
@@ -65204,6 +65267,27 @@
                               "usualHigh": {
                                 "type": "number"
                               },
+                              "busyLow": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range"
+                              },
+                              "busyHigh": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "value": {
                                 "type": "number",
                                 "description": "The latest value while it lasts, the furthest once ended"
@@ -66694,6 +66778,27 @@
                     "usualHigh": {
                       "type": "number"
                     },
+                    "busyLow": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its second usual range: what it does while an alert that comes back nearly every day at that hour is on; null when it has one range"
+                    },
+                    "busyHigh": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "value": {
                       "type": "number",
                       "description": "The latest value while it lasts, the furthest once ended"
@@ -66766,10 +66871,30 @@
                               },
                               "high": {
                                 "type": "number"
+                              },
+                              "busyLow": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "busyHigh": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             }
                           },
-                          "description": "Each hour's usual range (with any widening), from the last 14 days"
+                          "description": "Each hour's usual ranges (with any widening), from the last 14 days"
                         }
                       }
                     },
@@ -66814,6 +66939,9 @@
                             },
                             "widenedHigh": {
                               "type": "number"
+                            },
+                            "widenedBusy": {
+                              "type": "boolean"
                             }
                           }
                         },
@@ -67031,6 +67159,9 @@
                         },
                         "widenedHigh": {
                           "type": "number"
+                        },
+                        "widenedBusy": {
+                          "type": "boolean"
                         }
                       }
                     }
