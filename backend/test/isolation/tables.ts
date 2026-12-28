@@ -40,6 +40,9 @@ export const GLOBAL_TABLES = [
   // policy: only the owner's connection reads them.
   'uptime_prober_gaps',
   'uptime_blocked_hosts',
+  // Security (ADR-351): the public lists of exploited holes and of when a system's updates end,
+  // the same for every org. RLS on with a policy that only reads; the worker's daily build writes.
+  'security_lists',
   // Measurements (ADR-296): staff's, across orgs (a company measured is no org of ours), the
   // claim's steps and their log, and the system org's id. RLS on with no policy: only the
   // owner's connection reads them; the report and the claim page find a row by its token.

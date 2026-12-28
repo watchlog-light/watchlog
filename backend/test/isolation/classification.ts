@@ -287,6 +287,10 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/egress/expected': org,
   'POST /api/v1/egress/expected': org,
   'DELETE /api/v1/egress/expected/:id': org,
+  // Security (ADR-348): the cluster is a query parameter, so its 404 for B with A's ids, B's own
+  // page and A's control are asserted in cross-org.test.ts ("security").
+  'GET /api/v1/security': org,
+  'GET /api/v1/security/visits': org,
   // The policy suggestion (ADR-190): B with A's clusters and workload gets 404, never the
   // Docker reason; B's own and A's control (cross-org.test.ts, "egress policy").
   'GET /api/v1/egress/policy': org,
@@ -560,6 +564,8 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /ingest/v1/uptime/work': ingest,
   'POST /ingest/v1/uptime/results': ingest,
   'GET /ingest/v1/process-rules': ingest,
+  // Security's list of fixed packages for the agent's own Linux (ADR-351): no org's data.
+  'GET /ingest/v1/security-list': ingest,
   'POST /ingest/v1/integrations/status': ingest,
   'POST /ingest/v1/integrations/probes': ingest,
   'POST /ingest/v1/heartbeat': ingest,

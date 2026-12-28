@@ -89,6 +89,10 @@ secret key, the public URL for links, SMTP, the Telegram API and the outbound pr
 # worker read it. Unset: 7.
 - { name: WATCHLOG_EGRESS_LEARNING_DAYS, value: {{ $alerting.egressLearningDays | toString | quote }} }
 {{- end }}
+{{- if ne (toString $alerting.securityLearningDays) "" }}
+# Security learns what is normal for this many days (ADR-348). Unset: 7.
+- { name: WATCHLOG_SECURITY_LEARNING_DAYS, value: {{ $alerting.securityLearningDays | toString | quote }} }
+{{- end }}
 {{ include "watchlog.licenseEnv" . }}
 {{- end -}}
 
@@ -122,7 +126,7 @@ even to 0 or false, is kept.
 {{- toYaml $out -}}
 {{- end -}}
 {{- define "watchlog.alerting" -}}
-{{- include "watchlog.withDefaults" (list .Values.alerting (dict "smtpUrl" "" "smtpFrom" "WatchLog <alerts@example.com>" "telegramApiUrl" "" "httpsProxy" "" "noProxy" "" "egressLearningDays" "")) -}}
+{{- include "watchlog.withDefaults" (list .Values.alerting (dict "smtpUrl" "" "smtpFrom" "WatchLog <alerts@example.com>" "telegramApiUrl" "" "httpsProxy" "" "noProxy" "" "egressLearningDays" "" "securityLearningDays" "")) -}}
 {{- end -}}
 {{- define "watchlog.alertWorker" -}}
 {{- include "watchlog.withDefaults" (list .Values.alertWorker (dict "replicas" 1 "resources" (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "memory" "256Mi")))) -}}

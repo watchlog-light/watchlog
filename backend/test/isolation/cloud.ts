@@ -23,6 +23,9 @@ import { randomToken, sha256 } from '../../src/lib/tokens.js';
 import { createSession } from '../../src/modules/auth/sessions.js';
 import { ensureDefaultRules } from '../../src/modules/alerts/rules.js';
 import { ensureAnomalyRule } from '../../src/modules/anomaly/alerts.js';
+import { listsSource } from '../../src/modules/security/lists/current.js';
+import { runSecurity } from '../../src/modules/security/task.js';
+import { DEFAULT_SYSTEM_NAMESPACES } from '../../src/modules/settings/service.js';
 import { SetupState } from '../../src/modules/setup/service.js';
 import { TEST_SETUP_CODE, TEST_VM_URL, testConfig } from '../helpers.js';
 import { encode, type TestSeries } from '../support/remote-write.js';
@@ -1020,6 +1023,8 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
     .values({ org_id: orgId, monitor_id: monitorId, public_name: `${label}-shop`, position: 0 })
     .execute();
 
+  await seedSecurity(w, { label, orgId, k8s, docker, node, host, container });
+
   const markers = [
     label,
     orgId,
@@ -1078,6 +1083,91 @@ export async function seedOrg(w: CloudWorld, label: 'zzalpha' | 'zzbeta'): Promi
 }
 
 const ruleId = (id: string) => id;
+
+/**
+ * Security (SPEC §4.20): what a server's, a node's and a cluster's agent report, judged by the
+ * worker as watchlog_app under Row-Level Security, so every table of it holds rows of the org.
+ * The learning is over for both clusters, so a new port is a finding too.
+ */
+async function seedSecurity(
+  w: CloudWorld,
+  o: Pick<SeededOrg, 'label' | 'orgId' | 'k8s' | 'docker' | 'node' | 'host' | 'container'>,
+) {
+  const looked = { ports: 'ok', visits: 'ok', ssh: 'ok', firewall: 'ok', containers: 'ok' };
+  const report = (node: string, ports: object[], more: object = {}) => ({
+    source: 'security',
+    node,
+    v: 1,
+    looked: { ...looked, os: 'ok', kernel: 'ok', packages: 'ok', kubelet: 'ok', roots: 'ok' },
+    public: 'card',
+    ports,
+    ...more,
+  });
+  const port = (n: number, over: object = {}) => ({
+    port: n,
+    bound: 'all',
+    kind: 'redis',
+    login: 'none',
+    by: { kind: 'container', name: o.container },
+    inside: 6379,
+    ...over,
+  });
+  const containers = [
+    { name: o.container, project: `${o.label}-shop`, image: `${o.label}/web:1`, privileged: true },
+  ];
+  const deps = {
+    db: w.appDb,
+    lists: listsSource(w.appDb),
+    namespaces: async () => ({ system: DEFAULT_SYSTEM_NAMESPACES, watchlog: true }),
+    learningDays: 0,
+    orgs: async () => [o.orgId],
+    log: {
+      warn: (e: object, m: string) => {
+        throw new Error(`${m} ${JSON.stringify(e)}`);
+      },
+    },
+  };
+  await ingest(
+    w.app,
+    o.docker.token,
+    'objects',
+    report(o.host, [port(6379)], { containers }),
+    o.host,
+  );
+  for (const [node, mode] of [
+    [o.node, 'node'],
+    ['cluster-agent', 'cluster'],
+  ] as const)
+    await w.app.inject({
+      method: 'POST',
+      url: '/ingest/v1/heartbeat',
+      headers: { authorization: `Bearer ${o.k8s.token}`, 'x-watchlog-agent': node },
+      payload: { agent_version: 'dev', mode, node, capabilities: {}, series: 1 },
+    });
+  await ingest(w.app, o.k8s.token, 'objects', report(o.node, []), o.node);
+  await ingest(w.app, o.k8s.token, 'objects', {
+    source: 'security-cluster',
+    v: 1,
+    looked: { workloads: 'ok', doors: 'ok', admins: 'ok' },
+    workloads: [
+      { namespace: `${o.label}-shop`, kind: 'Deployment', name: 'web', privileged: ['web'] },
+    ],
+    doors: [],
+    admins: [],
+  });
+  await runSecurity(deps, Date.now() + 1000);
+  // A port opened after that first look.
+  await ingest(
+    w.app,
+    o.docker.token,
+    'objects',
+    report(o.host, [port(6379), port(8443, { kind: undefined, login: undefined, inside: 443 })], {
+      containers,
+    }),
+    o.host,
+  );
+  await runSecurity(deps, Date.now() + 2000);
+}
 
 /** A random value shaped like a link token, which matches nothing. */
 export const unknownLinkToken = () => randomToken();

@@ -107,6 +107,8 @@ import { logsRoutes } from './modules/logs/routes.js';
 import { rightSizingRoutes } from './modules/rightsizing/routes.js';
 import { egressRoutes } from './modules/egress/routes.js';
 import { setEgressLearningDays } from './modules/egress/learning.js';
+import { listsSource } from './modules/security/lists/current.js';
+import { securityRoutes } from './modules/security/routes.js';
 import { RightSizingService } from './modules/rightsizing/service.js';
 import { searchRoutes } from './modules/search/routes.js';
 import { userRoutes } from './modules/users/routes.js';
@@ -599,6 +601,11 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
         victoria: victoria ?? null,
         ...(deps.now ? { now: deps.now } : {}),
       });
+      await api.register(securityRoutes, {
+        db: deps.db,
+        victoria: victoria ?? null,
+        ...(deps.now ? { now: deps.now } : {}),
+      });
       await api.register(searchRoutes, { db: deps.db });
       await api.register(overviewRoutes, { db: deps.db, victoria, settings, causes });
       await api.register(serviceMapRoutes, { db: deps.db, victoria, config, settings });
@@ -874,6 +881,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     ownStats: ownIngestStats,
     ee: (ingest) => registerEeIngest(ingest, ee, eeModules),
     privacy,
+    lists: listsSource(deps.db),
     ...(uptime
       ? {
           uptime: {

@@ -377,6 +377,42 @@ describe('every REST route as org B with org A ids', () => {
     }
   });
 
+  it("security (ADR-348): B can't read A's clusters' ports, findings or visits, and B's own hold none of A's", async () => {
+    const read = async (as: SeededOrg, url: string, cluster: string) =>
+      w.app.inject({
+        method: 'GET',
+        url: `/api/v1${url}`,
+        query: { cluster },
+        cookies: { wl_session: await as.session() },
+      });
+    for (const url of ['/security', '/security/visits']) {
+      for (const id of [A.k8s.id, A.docker.id]) {
+        const b = await read(B, url, id);
+        expect(b.statusCode, `${url} ${id}`).toBe(404);
+        expect(leaks(b.body, `${url} ${id}`)).toEqual([]);
+        expect((await read(A, url, id)).statusCode, `${url} ${id}`).toBe(200);
+      }
+      for (const id of [B.k8s.id, B.docker.id]) {
+        const own = await read(B, url, id);
+        expect(own.statusCode, `${url} ${id}`).toBe(200);
+        expect(leaks(own.body, `${url} ${id}`)).toEqual([]);
+      }
+    }
+    // Each org's own page holds what its agents reported, on both platforms.
+    for (const o of [A, B]) {
+      const servers = await read(o, '/security', o.docker.id);
+      expect(servers.json().findings.map((f: { code: string }) => f.code)).toEqual(
+        expect.arrayContaining(['redis_open', 'port_new', 'container_privileged']),
+      );
+      expect(servers.body).toContain(o.container);
+      const kube = await read(o, '/security', o.k8s.id);
+      expect(kube.json().findings.map((f: { code: string }) => f.code)).toContain(
+        'container_privileged',
+      );
+      expect(kube.body).toContain(`${o.label}-shop`);
+    }
+  });
+
   it("what changed (ADR-202): B gets 404 for A's clusters and alert, 403 as Free; each org reads its own", async () => {
     const wc = async (as: SeededOrg, query: Record<string, string>) =>
       w.app.inject({

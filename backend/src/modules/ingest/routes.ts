@@ -58,6 +58,13 @@ import type { NodeGate } from '../entitlements/node-gate.js';
 import type { NodeSightings } from '../entitlements/node-sightings.js';
 import type { SeriesGate } from '../entitlements/series-gate.js';
 import { BILLING_PATH, sendPlanLimit } from '../entitlements/limits.js';
+import {
+  registerSecurityListIngest,
+  storeClusterReport,
+  storeMachineReport,
+} from '../security/ingest.js';
+import type { ListsSource } from '../security/lists/current.js';
+import { ClusterReportBody, MachineReportBody } from '../security/report.js';
 import type { UptimeEngine } from '../uptime/engine.js';
 import { PROBER_URLS, proberTokenMatches, registerUptimeIngest } from '../uptime/ingest.js';
 
@@ -116,6 +123,8 @@ export interface IngestOptions {
   ee?: (ingest: FastifyInstance) => void;
   /** The org's privacy choices (ADR-251), sent back in the heartbeat's answer. */
   privacy?: PrivacySettings;
+  /** Security's lists of known holes (ADR-351), for the agents. */
+  lists?: ListsSource;
   /**
    * Uptime (ADR-290; Cloud and the demo): its ingest routes, and the Cloud prober's tokens,
    * which are good for those routes only.
@@ -206,9 +215,16 @@ const DockerObjectsBody = Type.Object({
   }),
 });
 
-// Docker inventory (Phase 1), Kubernetes objects (ADR-055) or a server's or cluster's
-// certificates and scheduled jobs (0.10, ADR-224), told apart by `source`.
-const ObjectsBody = Type.Union([DockerObjectsBody, KubernetesObjectsBody, InventoryBody]);
+// Docker inventory (Phase 1), Kubernetes objects (ADR-055), a server's or cluster's
+// certificates and scheduled jobs (0.10, ADR-224) or its Security report (1.32, ADR-349), told
+// apart by `source`.
+const ObjectsBody = Type.Union([
+  DockerObjectsBody,
+  KubernetesObjectsBody,
+  InventoryBody,
+  MachineReportBody,
+  ClusterReportBody,
+]);
 
 /** The heartbeat's answer (ADR-251): the org's settings the agents apply on the machine. */
 const HeartbeatAnswer = Type.Object({
@@ -636,7 +652,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       },
       schema: {
         summary:
-          'Docker inventory, Kubernetes objects, or certificates and scheduled jobs (gzipped JSON)',
+          'Docker inventory, Kubernetes objects, certificates and scheduled jobs, or a Security report (gzipped JSON)',
         tags: ['ingest'],
         hide: true,
         body: ObjectsBody,
@@ -664,6 +680,16 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
           new Date(),
           opts.eventsRetentionDays ?? 15,
         );
+        return reply.code(204).send(null);
+      }
+      if (request.body.source === 'security-cluster') {
+        await storeClusterReport(db, owner.clusterId, owner.orgId, request.body);
+        return reply.code(204).send(null);
+      }
+      if (request.body.source === 'security') {
+        if (nodeGate && !(await nodeGate.admit(owner.orgId, owner.clusterId, request.body.node)))
+          return nodeOverPlan(reply);
+        await storeMachineReport(db, owner.clusterId, owner.orgId, request.body);
         return reply.code(204).send(null);
       }
       const { kind, node, inventory } = request.body;
@@ -883,6 +909,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
   registerLogsIngest(app, { broker: opts.logs ?? new LogBroker() });
 
   registerProcessRulesIngest(app, db);
+  if (opts.lists) registerSecurityListIngest(app, opts.lists);
 
   registerIntegrationIngest(app, {
     db,

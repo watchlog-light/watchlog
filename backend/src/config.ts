@@ -106,6 +106,8 @@ export interface Config {
   rightSizing: { windowHours: number; minHistoryHours: number };
   /** "New external destination"'s learning period, days (ADR-187; tests and the demo kit shorten it). */
   egressLearningDays: number;
+  /** How long Security learns what is normal, days (SPEC §4.20; tests and the demo kit shorten it). */
+  securityLearningDays: number;
   /** Timeout of one VictoriaMetrics query from the API, in ms (10 s in demo mode). */
   queryTimeoutMs: number;
   /** A header a trusted proxy sets to the visitor's address, e.g. X-Real-IP (rate limits). */
@@ -406,6 +408,12 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
   if (!Number.isFinite(egressLearningDays) || egressLearningDays < 0 || egressLearningDays > 90) {
     throw new Error(`Invalid WATCHLOG_EGRESS_LEARNING_DAYS: ${env.WATCHLOG_EGRESS_LEARNING_DAYS}`);
   }
+  const securityLearningDays = Number(env.WATCHLOG_SECURITY_LEARNING_DAYS?.trim() || 7);
+  if (!(securityLearningDays >= 0 && securityLearningDays <= 90)) {
+    throw new Error(
+      `Invalid WATCHLOG_SECURITY_LEARNING_DAYS: ${env.WATCHLOG_SECURITY_LEARNING_DAYS}`,
+    );
+  }
   const workerPort = Number(env.WATCHLOG_WORKER_PORT ?? 4081);
   if (!Number.isInteger(workerPort) || workerPort <= 0 || workerPort > 65535) {
     throw new Error(`Invalid WATCHLOG_WORKER_PORT: ${env.WATCHLOG_WORKER_PORT}`);
@@ -705,6 +713,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
     cookieSecure,
     rightSizing: { windowHours: rsWindow, minHistoryHours: rsMin },
     egressLearningDays,
+    securityLearningDays,
     queryTimeoutMs: demoMode === 'true' ? 10_000 : 15_000,
     seedFile: env.WATCHLOG_SEED_FILE,
     mcpEnabled: mcpEnabled !== 'false',

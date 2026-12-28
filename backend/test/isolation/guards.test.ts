@@ -63,6 +63,8 @@ const SYSTEM_DB: Record<string, string> = {
     "the worker deletes each org's history past its plan's days, one org at a time",
   'modules/data-rights/service.ts':
     "the worker's deletions and inactive orgs across orgs, and the Owners' notices",
+  'modules/security/lists/daily.ts':
+    "the worker's daily build of Security's public lists (ADR-351): one global row, no org's data",
   'modules/lifecycle/job.ts':
     "the worker's lifecycle emails list Owners across orgs; each record is written withOrg",
   'modules/lifecycle/unsubscribe.ts': 'the unsubscribe link names a user (global), signed out',

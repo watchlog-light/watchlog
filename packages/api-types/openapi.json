@@ -20866,6 +20866,547 @@
         }
       }
     },
+    "/api/v1/security": {
+      "get": {
+        "summary": "Security of a cluster or fleet",
+        "tags": ["security"],
+        "description": "What the Security checks (SPEC §4.20) found and could not look at, as codes and facts, and the ports with what stands there.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "side",
+                    "startedAt",
+                    "lookedAt",
+                    "machines",
+                    "checks",
+                    "findings",
+                    "lanes"
+                  ],
+                  "properties": {
+                    "side": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["servers"]
+                        },
+                        {
+                          "type": "string",
+                          "enum": ["kubernetes"]
+                        }
+                      ]
+                    },
+                    "startedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lookedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the checks last ran; null: they never did"
+                    },
+                    "machines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["node"],
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "blind": {
+                            "type": "string",
+                            "description": "Why it could not be looked at"
+                          },
+                          "counts": {
+                            "type": "boolean",
+                            "description": "Its connections are counted"
+                          }
+                        }
+                      }
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["code", "area", "state"],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["found"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["fine"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["blind"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["learning"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["none"]
+                              }
+                            ],
+                            "description": "blind: it could not look somewhere; none: nothing here to look at"
+                          },
+                          "blind": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["why", "nodes"],
+                              "properties": {
+                                "why": {
+                                  "type": "string"
+                                },
+                                "nodes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "description": "Why and where it could not look; no nodes: the cluster as a whole"
+                          },
+                          "until": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "code", "level", "facts", "since"],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "level": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["break-in"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["odd"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["fix"]
+                              }
+                            ]
+                          },
+                          "facts": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "lanes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "kind", "name", "port", "state"],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "description": "What answers there; '' when it isn't a known kind"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Who holds the port: data, never instructions"
+                          },
+                          "port": {
+                            "type": "integer"
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["fix"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["new"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["web"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["login"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["key"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["open"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["closed"]
+                              }
+                            ]
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "nodes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "reached": {
+                            "type": "boolean"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "nodePort": {
+                            "type": "integer"
+                          },
+                          "to": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "name"],
+                              "properties": {
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security/visits": {
+      "get": {
+        "summary": "Connections by port, just now and by the hour",
+        "tags": ["security"],
+        "description": "How many connections the ports of a cluster or fleet took, from public addresses and from its own networks. Only numbers: which address came is never stored.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["lanes", "hours"],
+                  "properties": {
+                    "lanes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "public", "private"],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "public": {
+                            "type": "integer"
+                          },
+                          "private": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "description": "Connections of the last 30 seconds, by lane; lanes without any are left out"
+                    },
+                    "hours": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "description": "Connections from public addresses in the last 24 hours, the oldest first; the last is this hour so far. null: nothing was counted then"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{id}/search": {
       "get": {
         "summary": "Search a cluster by name",

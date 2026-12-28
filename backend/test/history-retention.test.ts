@@ -27,6 +27,7 @@ const AGES = [1, 2.9, 3.1, 14, 29, 31];
 async function seed(o: SeededOrg) {
   await w.owner.deleteFrom('change_markers').where('org_id', '=', o.orgId).execute();
   await w.owner.deleteFrom('k8s_events').where('org_id', '=', o.orgId).execute();
+  await w.owner.deleteFrom('security_findings').where('org_id', '=', o.orgId).execute();
   await w.owner
     .deleteFrom('objects')
     .where('org_id', '=', o.orgId)
@@ -58,7 +59,35 @@ async function seed(o: SeededOrg) {
         deleted_at: at,
       })
       .execute();
+    await w.owner
+      .insertInto('security_findings')
+      .values({
+        cluster_id: o.k8s.id,
+        org_id: o.orgId,
+        code: 'port_new',
+        level: 'odd',
+        key: `zz-${age}`,
+        facts: JSON.stringify({}),
+        first_seen: new Date(now - 90 * DAY),
+        last_seen: at,
+        ended_at: at,
+      })
+      .execute();
   }
+  // One that is still there, however old.
+  await w.owner
+    .insertInto('security_findings')
+    .values({
+      cluster_id: o.k8s.id,
+      org_id: o.orgId,
+      code: 'port_new',
+      level: 'odd',
+      key: 'zz-open',
+      facts: JSON.stringify({}),
+      first_seen: new Date(now - 90 * DAY),
+      last_seen: new Date(now),
+    })
+    .execute();
   await w.owner
     .insertInto('objects')
     .values({
@@ -117,6 +146,15 @@ const left = async (o: SeededOrg) => ({
   )
     .map((r) => r.name.slice(3))
     .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b)),
+  findings: (
+    await w.owner
+      .selectFrom('security_findings')
+      .select('key')
+      .where('org_id', '=', o.orgId)
+      .execute()
+  )
+    .map((r) => r.key.slice(3))
+    .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b)),
   events: (
     await w.owner
       .selectFrom('k8s_events')
@@ -148,10 +186,12 @@ describe('history past its plan’s days', () => {
     expect(f.markers).toEqual([1, 2.9]);
     expect(f.events).toEqual([1, 2.9]);
     expect(f.objects.sort()).toEqual(['1', '2.9', 'alive']);
+    expect(f.findings.sort()).toEqual(['1', '2.9', 'open']);
     const p = await left(pro);
     expect(p.markers).toEqual([1, 2.9, 3.1, 14, 29]);
     expect(p.events).toEqual([1, 2.9, 3.1, 14]);
     expect(p.objects).toHaveLength(6);
+    expect(p.findings).toHaveLength(6);
     // A second run finds nothing.
     expect(await pruneHistory({ systemDb: w.owner, entitlements, log }, now)).toEqual({});
   });

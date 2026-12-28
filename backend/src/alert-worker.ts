@@ -63,6 +63,9 @@ import {
   runEgressMinute,
   type EgressDeps,
 } from './modules/egress/inventory.js';
+import { listsSource } from './modules/security/lists/current.js';
+import { LISTS_EVERY_MS, refreshLists } from './modules/security/lists/daily.js';
+import { runSecurity, SECURITY_EVERY_MS, type SecurityDeps } from './modules/security/task.js';
 import {
   DATA_RIGHTS_EVERY_MS,
   runDeletions,
@@ -231,17 +234,11 @@ const cloudTasks: WorkerTask[] = funnel
   : [];
 // Egress watch's inventory (ADR-185, ADR-192), Community and Cloud: each org this worker's
 // buckets hold, inside withOrg on the app connection; the metrics through clusterForOrg.
-const egress: EgressDeps | null = victoria
-  ? {
-      db,
-      victoria,
-      orgs: async () =>
-        (await systemDb.selectFrom('orgs').select('id').execute())
-          .map((o) => o.id)
-          .filter((id) => worker.holdsOrg(id)),
-      log,
-    }
-  : null;
+const heldOrgs = async () =>
+  (await systemDb.selectFrom('orgs').select('id').execute())
+    .map((o) => o.id)
+    .filter((id) => worker.holdsOrg(id));
+const egress: EgressDeps | null = victoria ? { db, victoria, orgs: heldOrgs, log } : null;
 const egressTasks: WorkerTask[] = egress
   ? [
       {
@@ -261,6 +258,28 @@ const egressTasks: WorkerTask[] = egress
       },
     ]
   : [];
+// Security (SPEC §4.20), Community and Cloud: the agents' reports judged inside each org; Cloud
+// also rebuilds the lists of known holes once a day (public data, no org's).
+const security: SecurityDeps = {
+  db,
+  lists: listsSource(db),
+  namespaces: () => settings.namespaces(),
+  learningDays: config.securityLearningDays,
+  orgs: heldOrgs,
+  log,
+};
+const securityTasks: WorkerTask[] = [
+  { name: 'security', everyMs: SECURITY_EVERY_MS, run: (now) => runSecurity(security, now) },
+  ...(cloud
+    ? [
+        {
+          name: 'security-lists',
+          everyMs: LISTS_EVERY_MS,
+          run: (now: number) => refreshLists({ systemDb, log }, now),
+        },
+      ]
+    : []),
+];
 const causesService = new CausesService();
 // The cause of an alert that sends no message: no one waits on it, so a longer budget (ADR-281).
 const keepWorkOut = workerCauses(reads, causesService, KEEP_BUDGET_MS);
@@ -367,6 +386,7 @@ const worker = new AlertWorker({
         ]
       : []),
     ...egressTasks,
+    ...securityTasks,
     ...cloudTasks,
     // Uptime (ADR-290): Cloud and the demo. Hourly summaries, retention by plan, downgrades.
     ...(uptimeOn(config)

@@ -1,0 +1,84 @@
+{
+  "source": "security",
+  "node": "demo-worker",
+  "v": 1,
+  "looked": {
+    "kernel": "foreign",
+    "kubelet": "ok",
+    "os": "ok",
+    "packages": "ok",
+    "ports": "ok",
+    "roots": "ok",
+    "ssh": "absent",
+    "visits": "ok"
+  },
+  "public": "",
+  "ports": [
+    {
+      "port": 10248,
+      "bound": "local"
+    },
+    {
+      "port": 10249,
+      "bound": "local"
+    },
+    {
+      "port": 10250,
+      "bound": "all",
+      "v6": true,
+      "kind": "kubelet"
+    },
+    {
+      "port": 10256,
+      "bound": "all",
+      "v6": true
+    },
+    {
+      "port": 37407,
+      "bound": "local"
+    },
+    {
+      "port": 43541,
+      "bound": "local"
+    }
+  ],
+  "roots": [
+    {
+      "namespace": "default",
+      "kind": "Pod",
+      "workload": "standin",
+      "container": "c"
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "DaemonSet",
+      "workload": "kindnet",
+      "container": "kindnet-cni"
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "DaemonSet",
+      "workload": "kube-proxy",
+      "container": "kube-proxy"
+    }
+  ],
+  "os": {
+    "id": "debian",
+    "version": "13",
+    "name": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.8.0-142-generic"
+  },
+  "holes": [
+    {
+      "package": "brotli",
+      "installed": "1.1.0-2",
+      "fixed": "1.1.0-2+deb13u1",
+      "cves": ["CVE-2026-111497"]
+    }
+  ],
+  "kubelet": {
+    "readOnlyPort": false,
+    "anonymous": false
+  },
+  "list": "2026-12-23"
+}

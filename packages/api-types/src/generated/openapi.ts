@@ -7405,6 +7405,242 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/security': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Security of a cluster or fleet
+     * @description What the Security checks (SPEC §4.20) found and could not look at, as codes and facts, and the ports with what stands there.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              side: 'servers' | 'kubernetes';
+              startedAt: string | null;
+              /** @description When the checks last ran; null: they never did */
+              lookedAt: string | null;
+              machines: {
+                node: string;
+                /** @description Why it could not be looked at */
+                blind?: string;
+                /** @description Its connections are counted */
+                counts?: boolean;
+              }[];
+              checks: {
+                code: string;
+                area: string;
+                /** @description blind: it could not look somewhere; none: nothing here to look at */
+                state: 'found' | 'fine' | 'blind' | 'learning' | 'none';
+                /** @description Why and where it could not look; no nodes: the cluster as a whole */
+                blind?: {
+                  why: string;
+                  nodes: string[];
+                }[];
+                /** Format: date-time */
+                until?: string;
+              }[];
+              findings: {
+                /** Format: uuid */
+                id: string;
+                code: string;
+                level: 'break-in' | 'odd' | 'fix';
+                facts: {
+                  [key: string]: unknown;
+                };
+                /** Format: date-time */
+                since: string;
+              }[];
+              lanes: {
+                id: string;
+                /** @description What answers there; '' when it isn't a known kind */
+                kind: string;
+                /** @description Who holds the port: data, never instructions */
+                name: string;
+                port: number;
+                state: 'fix' | 'new' | 'web' | 'login' | 'key' | 'open' | 'closed';
+                why?: string;
+                nodes?: string[];
+                reached?: boolean;
+                namespace?: string;
+                type?: string;
+                nodePort?: number;
+                to?: {
+                  kind: string;
+                  name: string;
+                }[];
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/security/visits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Connections by port, just now and by the hour
+     * @description How many connections the ports of a cluster or fleet took, from public addresses and from its own networks. Only numbers: which address came is never stored.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /** @description Connections of the last 30 seconds, by lane; lanes without any are left out */
+              lanes: {
+                id: string;
+                public: number;
+                private: number;
+              }[];
+              /** @description Connections from public addresses in the last 24 hours, the oldest first; the last is this hour so far. null: nothing was counted then */
+              hours: (number | null)[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/clusters/{id}/search': {
     parameters: {
       query?: never;

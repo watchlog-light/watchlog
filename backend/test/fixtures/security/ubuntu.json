@@ -1,0 +1,213 @@
+{
+  "source": "security",
+  "node": "lima-wl-sec",
+  "v": 1,
+  "looked": {
+    "containers": "ok",
+    "firewall": "ok",
+    "kernel": "ok",
+    "os": "ok",
+    "packages": "ok",
+    "ports": "ok",
+    "ssh": "ok",
+    "visits": "ok"
+  },
+  "public": "card",
+  "ports": [
+    {
+      "port": 22,
+      "bound": "all",
+      "v6": true,
+      "kind": "ssh",
+      "by": {
+        "kind": "service",
+        "name": "ssh.service"
+      }
+    },
+    {
+      "port": 53,
+      "bound": "local",
+      "by": {
+        "kind": "service",
+        "name": "systemd-resolved.service"
+      }
+    },
+    {
+      "port": 3306,
+      "bound": "local",
+      "kind": "mysql",
+      "by": {
+        "kind": "service",
+        "name": "mariadb.service"
+      }
+    },
+    {
+      "port": 5432,
+      "bound": "local",
+      "kind": "postgres",
+      "by": {
+        "kind": "service",
+        "name": "postgresql@16-main.service"
+      }
+    },
+    {
+      "port": 6379,
+      "bound": "all",
+      "kind": "redis",
+      "by": {
+        "kind": "service",
+        "name": "redis-server.service"
+      },
+      "login": "asks"
+    },
+    {
+      "port": 18080,
+      "bound": "all",
+      "v6": true,
+      "kind": "web",
+      "by": {
+        "kind": "container",
+        "name": "pub1"
+      },
+      "inside": 80
+    },
+    {
+      "port": 18081,
+      "bound": "local",
+      "kind": "web",
+      "by": {
+        "kind": "container",
+        "name": "pub2"
+      },
+      "inside": 80
+    },
+    {
+      "port": 44477,
+      "bound": "local",
+      "kind": "kube-api",
+      "by": {
+        "kind": "container",
+        "name": "demo-control-plane"
+      },
+      "inside": 6443
+    },
+    {
+      "port": 51025,
+      "bound": "local",
+      "by": {
+        "kind": "container",
+        "name": "wlt-mail"
+      },
+      "inside": 1025
+    },
+    {
+      "port": 55432,
+      "bound": "local",
+      "kind": "postgres",
+      "by": {
+        "kind": "container",
+        "name": "wlt-pg"
+      },
+      "inside": 5432
+    },
+    {
+      "port": 58025,
+      "bound": "local",
+      "by": {
+        "kind": "container",
+        "name": "wlt-mail"
+      },
+      "inside": 8025
+    },
+    {
+      "port": 58428,
+      "bound": "local",
+      "by": {
+        "kind": "container",
+        "name": "wlt-vm"
+      },
+      "inside": 8428
+    }
+  ],
+  "ssh": {
+    "port": 22,
+    "password": "no",
+    "root": "keys",
+    "include": true
+  },
+  "firewall": {
+    "on": false,
+    "tool": "ufw"
+  },
+  "containers": [
+    {
+      "name": "demo-control-plane",
+      "image": "kindest/node",
+      "privileged": true,
+      "root": true
+    },
+    {
+      "name": "demo-worker",
+      "image": "kindest/node",
+      "privileged": true,
+      "root": true
+    },
+    {
+      "name": "pub1",
+      "image": "public.ecr.aws/docker/library/nginx",
+      "root": true
+    },
+    {
+      "name": "pub2",
+      "image": "public.ecr.aws/docker/library/nginx",
+      "root": true
+    },
+    {
+      "name": "second",
+      "image": "public.ecr.aws/docker/library/alpine",
+      "root": true
+    },
+    {
+      "name": "watchlog-agent",
+      "image": "wl-agent",
+      "root": true,
+      "socket": "docker"
+    },
+    {
+      "name": "wlt-mail",
+      "image": "ghcr.io/axllent/mailpit",
+      "root": true
+    },
+    {
+      "name": "wlt-pg",
+      "image": "public.ecr.aws/docker/library/postgres"
+    },
+    {
+      "name": "wlt-vm",
+      "image": "quay.io/victoriametrics/victoria-metrics",
+      "root": true
+    }
+  ],
+  "os": {
+    "id": "ubuntu",
+    "version": "24.04",
+    "name": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.8.0-142-generic"
+  },
+  "holes": [
+    {
+      "package": "brotli",
+      "installed": "1.1.0-2build2",
+      "fixed": "1.1.0-2ubuntu0.1",
+      "cves": ["CVE-2026-111497"]
+    },
+    {
+      "package": "linux",
+      "installed": "6.8.0-142.142",
+      "fixed": "6.8.0-147.147",
+      "cves": ["CVE-2026-52910", "CVE-2026-53266", "CVE-2026-53362"],
+      "kernel": true
+    }
+  ],
+  "list": "2026-12-23"
+}

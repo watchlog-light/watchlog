@@ -984,6 +984,55 @@ export interface ServedRoutes {
   updated_at: Generated<Timestamp>;
 }
 
+export interface SecurityFindings {
+  cluster_id: string;
+  code: string;
+  ended_at: Timestamp | null;
+  facts: Json;
+  first_seen: Timestamp;
+  id: Generated<string>;
+  key: string;
+  last_seen: Timestamp;
+  level: string;
+  org_id: Generated<string>;
+}
+
+export interface SecurityLists {
+  body: Json;
+  built_at: Timestamp;
+  name: string;
+}
+
+export interface SecurityReports {
+  cluster_id: string;
+  first_at: Timestamp;
+  node: string;
+  org_id: Generated<string>;
+  received_at: Timestamp;
+  report: Json;
+  visits: Generated<Json>;
+}
+
+export interface SecuritySeen {
+  cluster_id: string;
+  first_seen: Timestamp;
+  key: string;
+  kind: string;
+  known_at: Timestamp | null;
+  last_seen: Timestamp;
+  org_id: Generated<string>;
+}
+
+export interface SecurityState {
+  checks: Generated<Json>;
+  cluster_id: string;
+  lanes: Generated<Json>;
+  looked_at: Timestamp;
+  machines: Generated<Json>;
+  org_id: Generated<string>;
+  started_at: Timestamp | null;
+}
+
 export interface ServerSettings {
   key: string;
   secret: string | null;
@@ -1435,6 +1484,11 @@ export interface DB {
   seed_services: SeedServices;
   license_notices: LicenseNotices;
   served_routes: ServedRoutes;
+  security_findings: SecurityFindings;
+  security_lists: SecurityLists;
+  security_reports: SecurityReports;
+  security_seen: SecuritySeen;
+  security_state: SecurityState;
   server_settings: ServerSettings;
   recovery_codes: RecoveryCodes;
   sessions: Sessions;

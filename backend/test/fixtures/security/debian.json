@@ -1,0 +1,62 @@
+{
+  "source": "security",
+  "node": "lima-wl-sec-debian",
+  "v": 1,
+  "looked": {
+    "containers": "absent",
+    "firewall": "ok",
+    "kernel": "ok",
+    "os": "ok",
+    "packages": "ok",
+    "ports": "ok",
+    "ssh": "ok",
+    "visits": "ok"
+  },
+  "public": "",
+  "ports": [
+    {
+      "port": 22,
+      "bound": "all",
+      "v6": true,
+      "kind": "ssh",
+      "by": {
+        "kind": "service",
+        "name": "ssh.service"
+      }
+    },
+    {
+      "port": 53,
+      "bound": "local",
+      "by": {
+        "kind": "service",
+        "name": "systemd-resolved.service"
+      }
+    },
+    {
+      "port": 5355,
+      "bound": "all",
+      "v6": true,
+      "by": {
+        "kind": "service",
+        "name": "systemd-resolved.service"
+      }
+    }
+  ],
+  "ssh": {
+    "port": 22,
+    "password": "no",
+    "root": "keys",
+    "include": true
+  },
+  "firewall": {
+    "on": true,
+    "tool": "ufw"
+  },
+  "os": {
+    "id": "debian",
+    "version": "12",
+    "name": "Debian GNU/Linux 12 (bookworm)",
+    "kernel": "6.1.0-53-cloud-arm64"
+  },
+  "list": "2026-12-23"
+}

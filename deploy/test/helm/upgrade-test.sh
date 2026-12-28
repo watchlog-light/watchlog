@@ -255,19 +255,19 @@ fi
 # upgrade renders exactly what 0.6.0's own charts render; set, even to 0, it reaches the
 # backend and the alert worker.
 V060="$ROOT/deploy/test/helm/v0.6.0"
-# learning <name> <want value|unset> <chart dir> [helm args...]
+# learning <name> <want value|unset> <chart dir> [helm args...]   (LEARNS=SECURITY: Security's days)
 learning() {
-  local name="$1" want="$2" chart="$3" be wk
+  local name="$1" want="$2" chart="$3" what="${LEARNS:-EGRESS}" be wk
   shift 3
   be="$(helm template rel "$chart" -n ns --show-only templates/backend.yaml "$@" |
-    sed -n 's/.*name: WATCHLOG_EGRESS_LEARNING_DAYS, value: "\(.*\)" }.*/\1/p' | sort -u | tr '\n' ' ')"
+    sed -n "s/.*name: WATCHLOG_${what}_LEARNING_DAYS, value: \"\(.*\)\" }.*/\1/p" | sort -u | tr '\n' ' ')"
   wk="$(helm template rel "$chart" -n ns --show-only templates/alert-worker.yaml "$@" |
-    sed -n 's/.*name: WATCHLOG_EGRESS_LEARNING_DAYS, value: "\(.*\)" }.*/\1/p' | sort -u | tr '\n' ' ')"
+    sed -n "s/.*name: WATCHLOG_${what}_LEARNING_DAYS, value: \"\(.*\)\" }.*/\1/p" | sort -u | tr '\n' ' ')"
   be="${be% }" wk="${wk% }"
   if [[ "${be:-unset}" == "$want" && "${wk:-unset}" == "$want" ]]; then
-    echo "PASS  $name: egress learning days $want"
+    echo "PASS  $name: $what learning days $want"
   else
-    echo "FAIL  $name: egress learning days backend ${be:-unset}, worker ${wk:-unset}, want $want"
+    echo "FAIL  $name: $what learning days backend ${be:-unset}, worker ${wk:-unset}, want $want"
     fails=$((fails + 1))
   fi
 }
@@ -284,6 +284,12 @@ learning "watchlog chart, egressLearningDays=0 (kept, not the default)" 0 "$UMBR
   --set alerting.egressLearningDays=0
 learning "watchlog chart, egressLearningDays as a string" 3 "$UMBRELLA" \
   --set-string alerting.egressLearningDays=3
+# 1.32.0 adds alerting.securityLearningDays (ADR-348) the same way.
+LEARNS=SECURITY learning "watchlog chart, fresh install" unset "$UMBRELLA"
+LEARNS=SECURITY learning "watchlog chart, --reuse-values from 0.6.0" unset \
+  "$(reused "$UMBRELLA" "$V060/watchlog.values.yaml")"
+LEARNS=SECURITY learning "watchlog chart, securityLearningDays=0 (kept, not the default)" 0 \
+  "$(reused "$UMBRELLA" "$V060/watchlog.values.yaml")" --set alerting.securityLearningDays=0
 for pair in "$AGENT:watchlog-agent" "$UMBRELLA:watchlog"; do
   chart="${pair%%:*}" fixture="${pair##*:}"
   if helm template rel "$(reused "$chart" "$V060/$fixture.values.yaml")" -n ns >/dev/null 2>"$TMP/err"; then

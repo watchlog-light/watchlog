@@ -266,6 +266,11 @@ export type CauseHistoryAnswer = JsonBody<Responses<'/api/v1/cause-history', 'ge
 export type RightSizing = JsonBody<Responses<'/api/v1/clusters/{id}/right-sizing', 'get'>[200]>;
 export type RightSizingHint = RightSizing['hints'][number];
 export type RightSizingShort = RightSizing['notEnoughHistory'][number];
+/** Security (SPEC §4.20): what the checks found and couldn't look at, and the ports. */
+export type SecurityAnswer = JsonBody<Responses<'/api/v1/security', 'get'>[200]>;
+export type SecurityCheckState = SecurityAnswer['checks'][number];
+export type SecurityLane = SecurityAnswer['lanes'][number];
+export type SecurityVisits = JsonBody<Responses<'/api/v1/security/visits', 'get'>[200]>;
 /** Egress watch (ADR-188, ADR-189): a cluster's or fleet's external destinations. */
 export type Egress = JsonBody<Responses<'/api/v1/egress', 'get'>[200]>;
 export type EgressRow = Egress['rows'][number];

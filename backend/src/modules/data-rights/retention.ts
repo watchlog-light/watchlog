@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Cloud's retention of what happened (ADR-346): metrics go with their store's tier, and this is
-// the rest of the monitoring data. An org's Kubernetes events, change markers, network events
-// and objects that no longer exist go after its plan's days (Free 3, Pro 30). Community has no
-// plan: its events follow WATCHLOG_EVENTS_RETENTION_DAYS and nothing else is deleted here.
+// the rest of the monitoring data. An org's Kubernetes events, change markers, network events,
+// objects that no longer exist and Security findings that ended go after its plan's days (Free 3,
+// Pro 30). Community has no plan: its events follow WATCHLOG_EVENTS_RETENTION_DAYS, its ended
+// findings go after 30 days (modules/security/task.ts), and nothing else is deleted here.
 //
 // Kept longer on purpose: a scheduled job's last runs (30 days on every plan, because whether a
 // weekly job is late depends on them), and alerts (90 days after they are resolved).
@@ -19,6 +20,7 @@ const HISTORY: readonly [table: string, at: string][] = [
   ['change_markers', 'ts'],
   ['network_events', 'at'],
   ['objects', 'deleted_at'],
+  ['security_findings', 'ended_at'],
 ];
 
 /**

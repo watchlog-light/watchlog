@@ -131,6 +131,9 @@ alerting:
   # Days "New external destination" stays quiet while a cluster or a new workload or
   # container is learning its destinations (0 to 90, fractions allowed). Empty: 7.
   egressLearningDays: ''
+  # Days Security learns what is normal in a cluster or on a server before it calls a port,
+  # an admin or an image new (0 to 90, fractions allowed). Empty: 7.
+  securityLearningDays: ''
 
 web:
   replicas: 1

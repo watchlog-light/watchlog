@@ -1,0 +1,71 @@
+{
+  "source": "security-cluster",
+  "v": 1,
+  "looked": {
+    "admins": "ok",
+    "doors": "ok",
+    "workloads": "ok"
+  },
+  "workloads": [
+    {
+      "namespace": "kube-system",
+      "kind": "DaemonSet",
+      "name": "kindnet",
+      "hostNetwork": true
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "DaemonSet",
+      "name": "kube-proxy",
+      "hostNetwork": true,
+      "privileged": ["kube-proxy"]
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "StaticPod",
+      "name": "etcd-demo-control-plane",
+      "hostNetwork": true
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "StaticPod",
+      "name": "kube-apiserver-demo-control-plane",
+      "hostNetwork": true
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "StaticPod",
+      "name": "kube-controller-manager-demo-control-plane",
+      "hostNetwork": true
+    },
+    {
+      "namespace": "kube-system",
+      "kind": "StaticPod",
+      "name": "kube-scheduler-demo-control-plane",
+      "hostNetwork": true
+    }
+  ],
+  "doors": [],
+  "admins": [
+    {
+      "binding": "cluster-admin",
+      "createdAt": "2026-12-28T13:04:08Z",
+      "subjects": [
+        {
+          "kind": "Group",
+          "name": "system:masters"
+        }
+      ]
+    },
+    {
+      "binding": "kubeadm:cluster-admins",
+      "createdAt": "2026-12-28T13:04:07Z",
+      "subjects": [
+        {
+          "kind": "Group",
+          "name": "kubeadm:cluster-admins"
+        }
+      ]
+    }
+  ]
+}

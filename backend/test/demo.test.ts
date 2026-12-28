@@ -646,6 +646,8 @@ describe('ingest stays token-only', () => {
         '/ingest/v1/own-metrics/probe',
         '/ingest/v1/own-metrics/scrape',
         '/ingest/v1/process-rules',
+        // Security's list of fixed packages (ADR-351): public data, for agents only.
+        '/ingest/v1/security-list',
         // Uptime (ADR-290): the demo's collectors send their checks; it has no prober.
         ...(demoMode ? ['/ingest/v1/uptime/results'] : []),
         '/ingest/v1/write',

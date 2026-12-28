@@ -31,6 +31,8 @@ x-alerting: &alerting # Encrypts alert channel secrets; back it up with the data
   # Days "New external destination" stays quiet while a fleet or a new container learns
   # its destinations (ADR-187).
   WATCHLOG_EGRESS_LEARNING_DAYS: ${WATCHLOG_EGRESS_LEARNING_DAYS:-7}
+  # Days Security learns what is normal on a server before it calls something new (ADR-348).
+  WATCHLOG_SECURITY_LEARNING_DAYS: ${WATCHLOG_SECURITY_LEARNING_DAYS:-7}
   # WatchLog Enterprise (ADR-232): the licence key, or a file with it (mount it yourself).
   # Empty is Community; a key pasted in Settings → License works too.
   WATCHLOG_LICENSE: ${WATCHLOG_LICENSE:-}
