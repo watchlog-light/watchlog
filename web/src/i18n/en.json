@@ -4824,7 +4824,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Copy failed",
-    "idle": "Logs are read only when you ask: the agent reads the last lines now, redacts passwords and tokens, and nothing is kept.",
+    "idle": "Logs are read only when you ask: the agent reads the last lines now, redacts passwords, tokens and email addresses, and nothing is kept.",
     "loading": "Reading the last lines…",
     "connecting": "Starting to follow…",
     "waiting": "Following: no lines yet.",
