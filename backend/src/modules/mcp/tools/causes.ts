@@ -72,7 +72,7 @@ export const RULE_MEANS: Record<string, string> = {
     'A table, column or database it needs does not exist, for example because a migration has not run (its last log line says so).',
   file_missing: 'A file or module it needs is not there (its last log line says so).',
   env_missing:
-    'An environment variable it needs is not set (its last log line names it; WatchLog never reads its value).',
+    'An environment variable it needs is not set (its last log line names it; WatchLog never stores or sends its value).',
   config_invalid: 'It cannot read its own settings (its last log line says so).',
   tls_error:
     'It does not accept the certificate of a service it calls: expired, for another name, or signed by nobody it trusts (its last log line says so).',

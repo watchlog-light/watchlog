@@ -194,7 +194,7 @@ function steps(kind: InstallKind, installUrl: string): PersonalEmailSpec['blocks
     },
     {
       p: [
-        'The agent only reads: it never changes your workloads, and never reads Secrets or environment values.',
+        'The agent only reads: it never changes your workloads, never reads Secrets, and never stores or sends environment values.',
       ],
     },
   ];

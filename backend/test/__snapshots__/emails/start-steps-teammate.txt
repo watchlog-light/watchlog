@@ -17,8 +17,8 @@ agent in its own namespace.
 3. Watch it connect. Usually within a minute of the command finishing;
 the page moves on by itself.
 
-The agent only reads: it never changes your workloads, and never reads
-Secrets or environment values.
+The agent only reads: it never changes your workloads, never reads
+Secrets, and never stores or sends environment values.
 
 Mohammad
 I build WatchLog
