@@ -8915,3 +8915,112 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: after 8 days in a row, an outage that comes and goes with its own alert is a routine and its level is learned, as it was
   before (nothing alerted then either). A drop to zero isn't "far above": it waits its 25 minutes. Upgrading needs nothing: the columns
   are added empty, and each hour of the week gets its second range when it is next learned, within 7 days.
+
+## ADR-348: Security: what an attacker would use, said only when it is known
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). SPEC §4.20; for Kubernetes clusters and Server fleets alike (ADR-124,
+  ADR-207)
+- Context: WatchLog's agent already sees which ports listen, which containers run and what a server's packages are. People who run a
+  few servers find out about an open Redis from the ransom note. They need one page that says what is open, in plain words, with the
+  command that closes it. A page that cries wolf, or that is green because it couldn't look, would be worse than none.
+- Decision:
+  - **Checks, each with a code, an area and one of three levels.** `fix`: an open door. `odd`: something that isn't usual here.
+    `break-in`: strong by itself. The catalog, the words, the steps and their commands are one package, `@watchlog/security-words`,
+    used by the page, the API and the messages. No number of checks is written by hand anywhere: it is counted from the catalog.
+  - **A finding is a stored fact.** It holds its evidence as codes and facts, like a cause (ADR-146), since when, and where. What is
+    only possible is worded as possible. No percentages, no score.
+  - **"Couldn't look" is a state of its own.** Each check on each server or node is `fine`, `found`, `learning`, `couldn't look` (with
+    the reason and what to do) or `doesn't apply`. A check without data never counts as fine, and an area with one isn't "All fine".
+  - **Known good is learned for 7 days** where a check means "new here" (a port, an image's source, a cluster admin). Until then it says
+    that it is learning.
+  - **Security's findings aren't Problems and send no message by default.** A door that has been open for a year isn't an outage.
+  - **An area appears when it works.** The first release has Open ports, Containers and Updates. The page doesn't say "nobody got in",
+    because it doesn't look for that yet, and says so.
+  - **The agent only reads.** It runs, stops, blocks and deletes nothing. "How to fix it" shows a command; a person runs it.
+- Left out, and why:
+  - _RabbitMQ still has its guest user_: it can only be known by trying the password guest/guest, and trying a password isn't reading.
+  - _Talks to an address known for attacks_: the only list free for commercial use had 5 addresses, the newest seen nine months ago. An
+    old address belongs to somebody else by now: that is a false break-in.
+- Lowered: a new cluster admin and a kernel module from outside the kernel's package are `odd`, not break-ins. Installing Argo CD makes
+  the first, every NVIDIA, ZFS or DKMS driver the second.
+- One side only, because the other has no form of it: the firewall's state (Servers: a cluster's nodes are filtered by its network
+  plugin); the kubelet, a Service in front of a database, a new cluster admin (Kubernetes). Every other check of the first release is on
+  both sides.
+- Consequences: `@watchlog/security-words` joins the images. Findings and what was learned are new tables with `org_id` and Row-Level
+  Security, deleted with the organization.
+
+## ADR-349: What Security sends from a server that wasn't sent before
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28). Amends the statements of ADR-209 and SPEC §6.6 on what leaves a server;
+  ADR-223, ADR-343 and ADR-345 stay as they are
+- Context: the public texts promise that user names, command lines, arguments and process ids stay on the server, and that an outside
+  address is sent as a name or a /24. A security page needs a little more. It should be the smallest set, listed, and tested.
+- Decision, for the first release (open ports, containers, updates), the agent sends for each server or node:
+  - each TCP port that listens: its number, whether it is bound to every address, a public one, a private one or only the machine
+    itself, the service, process group or container behind it, what answers there (from a fixed list of programs), whether that asks for
+    a login, and the hour in which a public address last connected. **Never the address that connected.**
+  - whether SSH accepts passwords and root, as yes, no or for some users; whether a known firewall service is on;
+  - for a container: whether it is privileged, uses the machine's network, runs as root, holds Docker's or containerd's socket, and
+    which of a fixed list of system folders it can write to (the list's entry, not the path);
+  - the distribution and its version, the running kernel, whether a restart is waiting, and the installed version of a package or kernel
+    that has a hole attackers are known to use. **Not the list of packages.**
+  - for a cluster: the names of the accounts bound to `cluster-admin`, from role bindings (ADR-351's new permission).
+- Never: a password, a key, a token, an environment value, a command line, an argument, a file's content, a user name of the machine.
+  A test plants a secret in every file and program the checks read, and looks for it in everything the agent sends and logs, as
+  `envguard` does for environments.
+- Later releases of Security extend this list in their own ADR, with their own test, in the same release as the change of the public
+  texts.
+- Consequences: `docs/security.md`, the user docs and the privacy texts list it. `WATCHLOG_SECURITY=false` (chart: `security.enabled`)
+  turns every check and everything above off on a machine; the page then says so.
+
+## ADR-350: How an open door is known, without scanning anybody
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28)
+- Context: "Redis is open to the internet" can be wrong in two ways: a cloud firewall in front can't be seen from inside, and a port
+  that listens may ask for a password. Scanning from outside would answer both, and would be a scan of somebody's network.
+- Decision:
+  - **The reach of a port has three grades.** `reached`: a public address did connect in the last 7 days. `open`: bound to a public
+    address, or to every address of a machine that has a public one or that public addresses do reach. `private`: anything else, which
+    is not a finding. An address on a bridge for containers or virtual machines isn't the machine's own, and a port bound to IPv4 only
+    isn't open on a machine whose only public address is IPv6. `open` reads "open to every network the firewall lets in", never "anyone can read it".
+  - **Connections are counted in the kernel** when a listening socket accepts one (`inet_sock_set_state`, no new capability): per
+    workload, port and "from a public address or not". No address is kept. Without eBPF the open sockets are looked at every 15
+    seconds, which misses short ones; the grade is then `open` until one is seen.
+  - **The agent asks its own server whether a program wants a login,** on the machine's own address, only where the program or the port
+    is a known one: Redis `PING`; MongoDB `listDatabases` with a filter that matches none; Elasticsearch and OpenSearch `GET /`; Kafka,
+    a login begun with a method that doesn't exist, which a listener without logins refuses in another way than one with them; Docker
+    `GET /_ping`; PostgreSQL's start message, whose answer says which login it wants; the kubelet's `/metrics/resource` without a
+    credential, of which only the status is read. It asks when the port appears or its program restarts, then every 6 hours, and every
+    minute while the answer is "no login wanted", so that a closed door is seen soon. An answer that doesn't say gives no claim. It never sends a password, never reads data and never asks another machine. MySQL isn't asked: it counts
+    connections that don't log in and blocks the address after 100.
+  - **SSH's settings are read from its files** as sshd reads them: the first value wins, `Include` in its place, a `Match` block for
+    everybody over the rest, any other as "for some users". Compared with `sshd -T` over random files on three distributions
+    (`deploy/test/security/sshd.sh`). Whether an account has a password isn't known: `/etc/shadow` is never opened.
+  - **What a proxy hides is said.** Behind a load balancer that rewrites the client's address, visitors look private: the page counts
+    what it sees and says that it counts connections, not people.
+- Consequences: the certificate probe's rule (own ports only, ADR-222) now holds for these questions too. `docs/security.md` lists each
+  question.
+
+## ADR-351: Security's lists from outside, and one more read permission in the cluster
+
+- Date: 2026-12-28 · Status: accepted (the owner, 2026-12-28)
+- Context: "this kernel has a hole attackers use" needs a list of such holes and, for each distribution, the version that fixed it;
+  comparing upstream numbers is wrong, because distributions backport. Each list's licence was read at its source on 2026-12-28.
+- Decision:
+  - **Only holes in CISA's Known Exploited Vulnerabilities list,** never every CVE: a list of thousands is read by nobody.
+  - **Sources:** CISA's list, CC0 1.0 (`cisagov/kev-data`). Ubuntu's fixed versions, CC BY-SA 4.0 (Canonical,
+    `ubuntu-security-notices`): kept as its own data file under that licence. Red Hat's, CC BY 4.0 (Security Data API), also right for
+    Rocky Linux and AlmaLinux, which rebuild the same versions. End-of-life dates, MIT (endoflife.date). Attribution in
+    `backend/data/security/README.md` and on the docs page.
+  - **Debian's security tracker carries no licence, so it isn't used.** Debian's packages say in their own changelogs which version
+    fixed a CVE; a CVE that no changelog names gives no claim.
+  - **Not used:** Amazon Linux, SUSE, Alpine and others have no list here yet: their servers say "couldn't look" for holes, and still
+    get the restart and end-of-life checks where those are known.
+  - **Built by one script** (`backend/src/modules/security/lists/`), checked for size and shape, pinned by checksum in the release and
+    dated on the page. WatchLog Cloud builds them again every day; a source that can't be reached, or an answer that doesn't look right,
+    keeps the last good list.
+  - **Matched on the server.** The agent fetches the part for its own distribution, as it does the process rules, and sends only a hit.
+  - **Role bindings are read:** `get`, `list`, `watch` on `clusterrolebindings` and `rolebindings`, never Secrets, in the chart's
+    cluster role. Only bindings to `cluster-admin` are kept. A chart without the rule makes that one check say "couldn't look".
+- Consequences: a package inside an image isn't looked at, and the page says so. A kernel fixed by live patching shows as "couldn't
+  look" while a live-patch client is installed.
