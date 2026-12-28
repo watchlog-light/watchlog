@@ -4,6 +4,7 @@
 //   node --test scripts/release/releases-index.test.mjs
 import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { problems, readIndex, ROOT } from './releases-index.mjs';
@@ -35,6 +36,26 @@ test('each entry is dated by its tag, in UTC, where the tag is here', () => {
     checked++;
   }
   if (checked) assert.ok(checked > 10);
+});
+
+test('a note links only to docs pages that exist (docs/site is watchlog.io/docs)', () => {
+  const dir = join(ROOT, 'docs', 'releases');
+  const missing = readdirSync(dir)
+    .filter((f) => f.endsWith('.md'))
+    .flatMap((f) =>
+      [...readFileSync(join(dir, f), 'utf8').matchAll(/watchlog\.io\/docs\/([a-z-]+)\/?/g)]
+        .map((m) => m[1])
+        // The security page is watchlog.io/security/, not one under /docs/.
+        .filter(
+          (page) =>
+            page === 'security' ||
+            !['', 'integrations'].some((at) =>
+              existsSync(join(ROOT, 'docs', 'site', at, `${page}.md`)),
+            ),
+        )
+        .map((page) => `${f}: ${page}`),
+    );
+  assert.deepEqual(missing, []);
 });
 
 test('the checks catch what they are for', () => {
