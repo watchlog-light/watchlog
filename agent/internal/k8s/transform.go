@@ -12,6 +12,7 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/watchlog-light/watchlog/agent/internal/k8s/wire"
@@ -146,6 +147,7 @@ func Transform(obj any) (any, error) {
 					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: v.PersistentVolumeClaim.ClaimName}}})
 			}
 		}
+		keepPower(p, o)
 		s := o.Status
 		p.Status = corev1.PodStatus{Phase: s.Phase, Reason: s.Reason, Message: truncate(s.Message, maxMessage),
 			PodIP: s.PodIP, PodIPs: s.PodIPs, StartTime: s.StartTime, QOSClass: s.QOSClass,
@@ -183,8 +185,11 @@ func Transform(obj any) (any, error) {
 			svc.Status.LoadBalancer.Ingress = append(svc.Status.LoadBalancer.Ingress, corev1.LoadBalancerIngress{IP: l.IP, Hostname: l.Hostname})
 		}
 		for _, p := range o.Spec.Ports {
-			svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{Name: p.Name, Port: p.Port, Protocol: p.Protocol})
+			// TargetPort and NodePort are Security's: which program answers behind an open door.
+			svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{Name: p.Name, Port: p.Port, Protocol: p.Protocol,
+				TargetPort: p.TargetPort, NodePort: p.NodePort})
 		}
+		svc.Spec.LoadBalancerSourceRanges = o.Spec.LoadBalancerSourceRanges
 		return svc, nil
 	case *discoveryv1.EndpointSlice:
 		es := &discoveryv1.EndpointSlice{ObjectMeta: trimMeta(o.ObjectMeta), AddressType: o.AddressType, Ports: o.Ports}
@@ -251,6 +256,10 @@ func Transform(obj any) (any, error) {
 		return trimEvent(o), nil
 	case *networkingv1.Ingress:
 		return trimIngress(o), nil
+	case *rbacv1.ClusterRoleBinding:
+		return &rbacv1.ClusterRoleBinding{ObjectMeta: trimMeta(o.ObjectMeta), RoleRef: o.RoleRef, Subjects: adminSubjects(o.RoleRef, o.Subjects)}, nil
+	case *rbacv1.RoleBinding:
+		return &rbacv1.RoleBinding{ObjectMeta: trimMeta(o.ObjectMeta), RoleRef: o.RoleRef, Subjects: adminSubjects(o.RoleRef, o.Subjects)}, nil
 	}
 	return obj, nil
 }

@@ -149,6 +149,47 @@ type Container struct {
 	Image     string                      `json:"image"`
 	Ports     []corev1.ContainerPort      `json:"ports"`
 	Resources corev1.ResourceRequirements `json:"resources"`
+	// Mounts and Power are Security's (ADR-348): which of the node's folders it has, and
+	// whether it may do everything there.
+	Mounts []Mount `json:"volumeMounts"`
+	Power  Power   `json:"securityContext"`
+}
+
+// Mount is a volume a container has.
+type Mount struct {
+	Name     string `json:"name"`
+	ReadOnly bool   `json:"readOnly"`
+	SubPath  string `json:"subPath"`
+}
+
+// Unmarshal reads a protobuf VolumeMount.
+func (m *Mount) Unmarshal(b []byte) error {
+	return fields(b, func(num protowire.Number, v []byte, n uint64) error {
+		switch num {
+		case 1:
+			m.Name = string(v)
+		case 2:
+			m.ReadOnly = n != 0
+		case 4:
+			m.SubPath = string(v)
+		}
+		return nil
+	})
+}
+
+// Power is the one setting that is read of a container's security context.
+type Power struct {
+	Privileged *bool `json:"privileged"`
+}
+
+// Unmarshal reads a protobuf SecurityContext.
+func (p *Power) Unmarshal(b []byte) error {
+	return fields(b, func(num protowire.Number, _ []byte, n uint64) error {
+		if num == 2 {
+			p.Privileged = flag(n)
+		}
+		return nil
+	})
 }
 
 // Unmarshal reads a protobuf Container.
@@ -163,15 +204,20 @@ func (c *Container) Unmarshal(b []byte) error {
 			return add(&c.Ports, v)
 		case 8:
 			return c.Resources.Unmarshal(v)
+		case 9:
+			return add(&c.Mounts, v)
+		case 15:
+			return c.Power.Unmarshal(v)
 		}
 		return nil
 	})
 }
 
-// Volume is a volume's name and its claim, if it is one.
+// Volume is a volume's name and its claim or the node's folder, if it is one.
 type Volume struct {
 	Name  string                                    `json:"name"`
 	Claim *corev1.PersistentVolumeClaimVolumeSource `json:"persistentVolumeClaim"`
+	Host  *corev1.HostPathVolumeSource              `json:"hostPath"`
 }
 
 // Unmarshal reads a protobuf Volume.
@@ -180,13 +226,17 @@ func (o *Volume) Unmarshal(b []byte) error {
 		switch num {
 		case 1:
 			o.Name = string(v)
-		case 2: // volumeSource, whose persistentVolumeClaim is field 10
+		case 2: // volumeSource, whose hostPath is field 1 and persistentVolumeClaim 10
 			return fields(v, func(num protowire.Number, v []byte, _ uint64) error {
-				if num != 10 {
-					return nil
+				switch num {
+				case 1:
+					o.Host = &corev1.HostPathVolumeSource{}
+					return o.Host.Unmarshal(v)
+				case 10:
+					o.Claim = &corev1.PersistentVolumeClaimVolumeSource{}
+					return o.Claim.Unmarshal(v)
 				}
-				o.Claim = &corev1.PersistentVolumeClaimVolumeSource{}
-				return o.Claim.Unmarshal(v)
+				return nil
 			})
 		}
 		return nil
@@ -224,7 +274,14 @@ func (s *PodSpec) Unmarshal(b []byte) error {
 func containers(cs []Container) []corev1.Container {
 	var out []corev1.Container
 	for _, c := range cs {
-		out = append(out, corev1.Container{Name: c.Name, Image: c.Image, Ports: c.Ports, Resources: c.Resources})
+		one := corev1.Container{Name: c.Name, Image: c.Image, Ports: c.Ports, Resources: c.Resources}
+		for _, m := range c.Mounts {
+			one.VolumeMounts = append(one.VolumeMounts, corev1.VolumeMount{Name: m.Name, ReadOnly: m.ReadOnly, SubPath: m.SubPath})
+		}
+		if c.Power.Privileged != nil {
+			one.SecurityContext = &corev1.SecurityContext{Privileged: c.Power.Privileged}
+		}
+		out = append(out, one)
 	}
 	return out
 }
@@ -233,7 +290,7 @@ func (s PodSpec) core() corev1.PodSpec {
 	out := corev1.PodSpec{NodeName: s.NodeName, HostNetwork: s.HostNetwork,
 		Containers: containers(s.Containers), InitContainers: containers(s.InitContainers)}
 	for _, v := range s.Volumes {
-		out.Volumes = append(out.Volumes, corev1.Volume{Name: v.Name, VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: v.Claim}})
+		out.Volumes = append(out.Volumes, corev1.Volume{Name: v.Name, VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: v.Claim, HostPath: v.Host}})
 	}
 	return out
 }

@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/runtime"
+	"github.com/watchlog-light/watchlog/agent/internal/docker"
+	"github.com/watchlog-light/watchlog/agent/internal/podmap"
+	"github.com/watchlog-light/watchlog/agent/internal/security/known"
+)
+
+// machine is a small server: a public address, SSH with passwords, Redis for everyone,
+// PostgreSQL for itself, a published container and one on the machine's own network.
+func machine() (*Looker, *[]string) {
+	proc := files(map[string]string{
+		"1/net/fib_trie":       "Local:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 127.0.0.1\n        /32 host LOCAL\n     |-- 203.0.113.20\n        /32 host LOCAL\n     |-- 203.0.113.255\n        /32 link BROADCAST\n",
+		"1/net/if_inet6":       "fe80000000000000505555fffea18181 02 40 20 80     eth0\n00000000000000000000000000000001 01 80 10 80       lo\n",
+		"sys/kernel/osrelease": "6.8.0-31-generic\n",
+		"4001/status":          "Name:\tredis\nUid:\t999\t999\t999\t999\n",
+		"4002/status":          "Name:\tnode\nUid:\t0\t0\t0\t0\n",
+	})
+	root := files(map[string]string{
+		"etc/ssh/sshd_config": "PermitRootLogin yes\n",
+		"etc/os-release":      "ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\n",
+		"etc/ufw/ufw.conf":    "# off\nENABLED=no\n",
+		"run/reboot-required": "*** System restart required ***\n",
+	})
+	id := strings.Repeat("ab", 32)
+	asked := &[]string{}
+	return &Looker{Node: "web-1", Root: root, Proc: proc,
+		Doors: func() ([]procs.Door, bool) {
+			return []procs.Door{
+				{Port: 22, Addrs: []string{"0.0.0.0", "::"}, By: procs.Workload{Kind: "Service", Name: "ssh.service"}, Exe: "sshd", Inode: 1},
+				{Port: 5432, Addrs: []string{"127.0.0.1"}, By: procs.Workload{Kind: "Service", Name: "postgresql@16-main.service"}, Exe: "postgres", Inode: 2},
+				{Port: 6379, Addrs: []string{"0.0.0.0"}, By: procs.Workload{Kind: "Service", Name: "redis-server.service"}, Exe: "redis-server", Inode: 3},
+				{Port: 6390, Addrs: []string{"0.0.0.0"}, By: procs.Workload{Kind: "Service", Name: "docker.service"}, Exe: "docker-proxy", Inode: 4},
+				{Port: 9100, Addrs: []string{"10.0.0.5"}, By: procs.Workload{Kind: "ProcessGroup", Name: "exporter"}, Exe: "exporter", Inode: 5},
+				{Port: 8080, Addrs: []string{"::"}, Container: id, Exe: "node", Inode: 6},
+			}, true
+		},
+		Containers: func() ([]runtime.Facts, bool) {
+			return []runtime.Facts{
+				{ID: "c1", Name: "cache", Image: "redis:7-alpine", PID: 4001, Ports: []docker.Port{{IP: "0.0.0.0", PublicPort: 6390, PrivatePort: 6379, Type: "tcp"}, {IP: "::", PublicPort: 6390, PrivatePort: 6379, Type: "tcp"}}},
+				{ID: id, Name: "panel", Project: "tools", Image: "ghcr.io/acme/panel:3", PID: 4002, HostNetwork: true, Privileged: true,
+					Mounts: []docker.Mount{{Source: "/var/run/docker.sock"}, {Source: "/etc/cron.d", RW: true}, {Source: "/etc", RW: false}, {Source: "/home/ana/secret-project", RW: true}}},
+			}, true
+		},
+		Visits: func() map[uint16]time.Time {
+			return map[uint16]time.Time{22: time.Unix(1_700_003_599, 0), 6379: time.Unix(1_600_000_000, 0)}
+		},
+		Counted: true,
+		Units: func() (map[string]bool, bool) {
+			return map[string]bool{"ufw.service": true, "nftables.service": false}, true
+		},
+		Ask: func(_ context.Context, kind, addr string) (string, error) {
+			*asked = append(*asked, kind+" "+addr)
+			if strings.HasSuffix(addr, ":6379") {
+				return LoginNone, nil
+			}
+			return LoginAsks, nil
+		},
+		Now: func() time.Time { return time.Unix(1_700_010_000, 0) },
+	}, asked
+}
+
+func TestLook(t *testing.T) {
+	l, asked := machine()
+	r := l.Look(context.Background())
+	want := []Port{
+		{Port: 22, Bound: BoundAll, V6: true, Kind: known.KindSSH, By: &Owner{"service", "ssh.service"}, PublicAt: 1_700_002_800},
+		{Port: 5432, Bound: BoundLocal, Kind: known.KindPostgres, By: &Owner{"service", "postgresql@16-main.service"}},
+		{Port: 6379, Bound: BoundAll, Kind: known.KindRedis, By: &Owner{"service", "redis-server.service"}, Login: LoginNone},
+		{Port: 6390, Bound: BoundAll, V6: true, Kind: known.KindRedis, By: &Owner{"container", "cache"}, Inside: 6379, Login: LoginAsks},
+		{Port: 8080, Bound: BoundAll, V6: true, By: &Owner{"container", "panel"}},
+		{Port: 9100, Bound: BoundPrivate, By: &Owner{"process", "exporter"}},
+	}
+	got, _ := json.Marshal(r.Ports)
+	exp, _ := json.Marshal(want)
+	if string(got) != string(exp) {
+		t.Errorf("ports:\n got %s\nwant %s", got, exp)
+	}
+	if r.Public != "card" || *r.SSH != (SSH{22, Yes, Yes, false}) || *r.Firewall != (Firewall{Tool: "ufw"}) {
+		t.Errorf("public %q, ssh %+v, firewall %+v", r.Public, r.SSH, r.Firewall)
+	}
+	if o := r.OS; o.ID != "ubuntu" || o.Version != "24.04" || o.Kernel != "6.8.0-31-generic" || o.Restart != "asked" {
+		t.Errorf("os %+v", r.OS)
+	}
+	wantBoxes := []Container{
+		{Name: "cache", Image: "redis"},
+		{Name: "panel", Project: "tools", Image: "ghcr.io/acme/panel", Privileged: true, HostNetwork: true, Root: true, Socket: "docker", Writes: []string{"/etc/cron"}},
+	}
+	got, _ = json.Marshal(r.Containers)
+	exp, _ = json.Marshal(wantBoxes)
+	if string(got) != string(exp) {
+		t.Errorf("containers:\n got %s\nwant %s", got, exp)
+	}
+	// Each program is asked on the machine's own address, never on its loopback.
+	slices.Sort(*asked)
+	if s := strings.Join(*asked, ","); s != "redis 203.0.113.20:6379,redis 203.0.113.20:6390" {
+		t.Errorf("asked %s", s)
+	}
+	// The open one is asked again at the next look, the one that wants a login isn't.
+	*asked = nil
+	l.Look(context.Background())
+	if s := strings.Join(*asked, ","); s != "redis 203.0.113.20:6379" {
+		t.Errorf("asked again: %s", s)
+	}
+}
+
+func TestLookWithoutSources(t *testing.T) {
+	l := &Looker{Node: "n", Root: files(nil), Proc: files(nil), Doors: func() ([]procs.Door, bool) { return nil, false },
+		Containers: func() ([]runtime.Facts, bool) { return nil, false }, Units: func() (map[string]bool, bool) { return nil, false }}
+	r := l.Look(context.Background())
+	for part, want := range map[string]string{PartPorts: WhyWaiting, PartContainers: WhyAbsent, PartSSH: WhyAbsent, PartFirewall: WhyNoSystemd, PartOS: WhyDenied} {
+		if r.Looked[part] != want {
+			t.Errorf("%s: %q, want %q", part, r.Looked[part], want)
+		}
+	}
+}
+
+func TestDialAddr(t *testing.T) {
+	own := []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("fe80::1"), netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("2a01:4f8::1")}
+	for _, c := range []struct {
+		bound []string
+		host  string
+		want  string
+	}{
+		{[]string{"0.0.0.0"}, "", "10.0.0.5"}, {[]string{"0.0.0.0"}, "172.17.0.1", "172.17.0.1"}, {[]string{"127.0.0.1"}, "", ""},
+		{[]string{"127.0.0.1", "10.0.0.5"}, "", "10.0.0.5"}, {[]string{"::", "203.0.113.4"}, "172.17.0.1", "203.0.113.4"},
+	} {
+		got, _ := (&Looker{HostAddr: c.host}).dialAddr(c.bound, own)
+		if got != c.want {
+			t.Errorf("%v: %q, want %q", c.bound, got, c.want)
+		}
+	}
+}
+
+func TestHostAddrs(t *testing.T) {
+	leaf := func(a string) string { return "     |-- " + a + "\n        /32 host LOCAL\n" }
+	const head = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  string
+		card  string
+	}{
+		{"a rented server with one single address", map[string]string{"1/net/fib_trie": leaf("127.0.0.1") + leaf("49.12.1.2") + leaf("172.17.0.1"),
+			"1/net/route": head + "eth0\t00000000\t011FAC0A\t0003\t0\t0\t0\t00000000\t0\t0\t0\ndocker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"},
+			"127.0.0.1 49.12.1.2", "card"},
+		{"a container network with public numbers", map[string]string{"1/net/fib_trie": leaf("10.0.0.5") + leaf("172.32.0.1"),
+			"1/net/route": head + "eth0\t0000000A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\nbr-0123456789ab\t000020AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"},
+			"10.0.0.5", ""},
+		{"a load balancer's address on every node", map[string]string{"1/net/fib_trie": leaf("10.0.0.5") + leaf("49.12.1.9"), "1/net/dev": "  eth0: 1 2\nkube-ipvs0: 0 0\n",
+			"1/net/route": head + "eth0\t0000000A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n"}, "10.0.0.5", ""},
+		{"IPv6 only", map[string]string{"1/net/fib_trie": leaf("10.0.0.5"), "1/net/if_inet6": "2a0104f8000000000000000000000001 02 40 00 80 eth0\n"},
+			"10.0.0.5 2a01:4f8::1", "card6"},
+	} {
+		got := HostAddrs(files(c.files))
+		var s []string
+		for _, a := range got {
+			s = append(s, a.String())
+		}
+		if strings.Join(s, " ") != c.want || publicCard(got) != c.card {
+			t.Errorf("%s: %v, card %q", c.name, s, publicCard(got))
+		}
+	}
+}
+
+func TestPodRoots(t *testing.T) {
+	a, b, c := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+	proc := files(map[string]string{
+		"10/cgroup": "0::/kubepods.slice/cri-containerd-" + a + ".scope\n", "10/status": "Uid:\t0\t0\t0\t0\n",
+		"200/cgroup": "0::/kubepods.slice/cri-containerd-" + b + ".scope\n", "200/status": "Uid:\t1000\t1000\t1000\t1000\n",
+		// Started later in b's container, by somebody who is root there.
+		"300/cgroup": "0::/kubepods.slice/cri-containerd-" + b + ".scope\n", "300/status": "Uid:\t0\t0\t0\t0\n",
+		"400/cgroup": "0::/kubepods.slice/crio-" + c + ".scope/container\n", "400/status": "Uid:\t0\t0\t0\t0\n",
+		"1/cgroup": "0::/init.scope\n", "1/status": "Uid:\t0\t0\t0\t0\n",
+	})
+	pods := &podmap.Map{Pods: []podmap.Pod{
+		{Namespace: "shop", Name: "web-1", WorkloadKind: "Deployment", Workload: "web", Containers: map[string]string{a: "nginx", b: "app"}},
+		{Namespace: "shop", Name: "web-2", WorkloadKind: "Deployment", Workload: "web", Containers: map[string]string{c: "nginx"}},
+	}}
+	got := PodRoots(proc, pods)
+	if len(got) != 1 || got[0] != (PodContainer{"shop", "Deployment", "web", "nginx"}) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestKubeletIsAskedSeldomWhileClosed(t *testing.T) {
+	now, asked := time.Unix(1_700_000_000, 0), 0
+	answer := &Kubelet{}
+	l := &Looker{Root: files(nil), Proc: files(nil), Doors: func() ([]procs.Door, bool) { return nil, true }, Now: func() time.Time { return now },
+		Kubelet: func(context.Context) (*Kubelet, error) { asked++; return answer, nil }}
+	for range 3 {
+		l.Look(context.Background())
+		now = now.Add(time.Minute)
+	}
+	if asked != 1 {
+		t.Errorf("closed: asked %d times in 3 minutes", asked)
+	}
+	answer, now = &Kubelet{Anonymous: true}, now.Add(askAgain)
+	for range 3 {
+		if r := l.Look(context.Background()); !r.Kubelet.Anonymous {
+			t.Error("open, but not said")
+		}
+		now = now.Add(time.Minute)
+	}
+	if asked != 4 {
+		t.Errorf("open: asked %d times", asked)
+	}
+}
+
+// A look at a server with 60 ports, 60 containers and SSH's settings; it runs once a minute.
+func BenchmarkLook(b *testing.B) {
+	l, _ := machine()
+	doors, _ := l.Doors()
+	boxes, _ := l.Containers()
+	for i := range 60 {
+		doors = append(doors, procs.Door{Port: uint16(20000 + i), Addrs: []string{"0.0.0.0"}, By: procs.Workload{Kind: "ProcessGroup", Name: "app"}, Exe: "app", Inode: uint64(100 + i)}) //nolint:gosec // small
+		boxes = append(boxes, runtime.Facts{ID: strings.Repeat("d", 60), Name: "box", Image: "ghcr.io/acme/app:1", PID: 4001})
+	}
+	l.Doors = func() ([]procs.Door, bool) { return doors, true }
+	l.Containers = func() ([]runtime.Facts, bool) { return boxes, true }
+	for b.Loop() {
+		_ = l.Look(context.Background())
+	}
+}

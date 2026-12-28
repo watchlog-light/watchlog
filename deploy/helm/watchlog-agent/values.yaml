@@ -75,6 +75,13 @@ clusterAgent:
 logs:
   enabled: true
 
+# Security (SPEC 4.20, ADR-348): what is open on the nodes and in the cluster. The agents only
+# read; docs/security.md lists what each check reads and what is sent. Grants the cluster-agent
+# get, list and watch on role bindings. false turns every check off, removes the grant, and the
+# Security page says so.
+security:
+  enabled: true
+
 # Integrations collector (SPEC §4.12, ADR-131): one per cluster, reads the services
 # monitored on the Applications page (Redis, PostgreSQL, Nginx, RabbitMQ) with read-only
 # access. Idle until a service is monitored. No ClusterRole, no Secrets.

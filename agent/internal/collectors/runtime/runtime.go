@@ -71,8 +71,9 @@ type Collector struct {
 	sizesAt   time.Time
 	ooms      map[string]int
 	inventory Inventory
-	// identities is replaced (never mutated) on each collection.
+	// identities is replaced (never mutated) on each collection, and so are Security's facts.
 	identities map[string]Identity
+	facts      []Facts
 	// traefik: each container's Traefik hosts, read once by ID (labels can't change).
 	traefik map[string][]string
 	// pending holds containers changed by die/oom/health_status events, for Delta.
@@ -220,6 +221,7 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		Os: c.version.Os, Arch: c.version.Arch, KernelVersion: c.version.KernelVersion},
 		Containers: []ContainerObject{}} // [] not null: the backend expects an array
 
+	facts := []Facts{}
 	for _, s := range list {
 		seen[s.ID] = true
 		st := c.states[s.ID]
@@ -238,7 +240,11 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		labels := containerLabels(s)
 		out = append(out, c.containerMetrics(s, st, labels, &errs)...)
 		inv.Containers = append(inv.Containers, c.containerObject(s, st))
+		if f, ok := factsOf(s, st); ok {
+			facts = append(facts, f)
+		}
 	}
+	c.facts = facts
 	for id := range c.states {
 		if !seen[id] {
 			delete(c.states, id)

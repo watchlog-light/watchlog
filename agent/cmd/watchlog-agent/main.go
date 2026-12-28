@@ -42,6 +42,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/nginxlog"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
+	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
 	"github.com/watchlog-light/watchlog/agent/internal/servedby"
 	"github.com/watchlog-light/watchlog/agent/internal/serverevents"
@@ -160,6 +161,8 @@ func run(args []string, stdout io.Writer) int {
 		"read PHP-FPM's error and slow logs, its workers and what they hold open on this machine; only counters leave (1.7; WATCHLOG_PHPFPM_LOGS)")
 	nginxLogsOn := fs.Bool("nginx-logs", envOr("WATCHLOG_NGINX_LOGS", "true") != "false",
 		"turn Nginx's access and error logs into metrics on this machine (ADR-251); false never reads them")
+	securityOn := fs.Bool("security", known.On(os.Getenv("WATCHLOG_SECURITY")),
+		"look at what is open on this machine: ports, containers and updates (ADR-348; WATCHLOG_SECURITY); false looks at nothing and says so")
 	logsOn := fs.Bool("logs", envOr("WATCHLOG_LOGS", "true") != "false",
 		"docker mode: read a container's last log lines when someone asks (ADR-167); false never reads logs")
 	if err := fs.Parse(args); err != nil {
@@ -370,10 +373,8 @@ func run(args []string, stdout io.Writer) int {
 			Ready: groups.Scraped,
 		}
 		// A docker run install has its own network namespace: the host is its gateway.
-		if self, err1 := os.Readlink("/proc/self/ns/net"); err1 == nil {
-			if host, err2 := os.Readlink(filepath.Join(paths.Proc, "1", "ns", "net")); err2 == nil && host != self {
-				certCollector.HostAddr = certs.HostRoute("/proc/self/net/route")
-			}
+		if !procs.SameNetwork("/proc/self", filepath.Join(paths.Proc, "1")) {
+			certCollector.HostAddr = certs.HostRoute("/proc/self/net/route")
 		}
 		sources = append(sources, runner.Source{Name: "certificates", Collect: certCollector.Collect})
 	}
@@ -563,6 +564,12 @@ func run(args []string, stdout io.Writer) int {
 		sources = append(sources, runner.Source{Name: "phpfpm-node", Collect: newLogs(nginxlog.AppPHPFPM).Collect})
 	}
 
+	// What is open on this machine (Security, SPEC §4.20).
+	sec := newSecurity(securityParts{On: *securityOn, EBPF: *ebpfFlag, Mode: mode, Paths: paths, Node: *hostname, DBus: *dbusSocket,
+		Groups: groups, Docker: dockerCollector, Pods: podmapClient, Self: selfContainerID(mode)})
+	defer sec.Close()
+	sources = append(sources, sec.Sources()...)
+
 	if *once {
 		if *onceWait > 0 {
 			for _, src := range sources {
@@ -692,10 +699,10 @@ func run(args []string, stdout io.Writer) int {
 	}
 	if certCollector != nil {
 		go certCollector.Run(ctx)
-		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, Build: func() inventory.Snapshot {
+		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "certificates and scheduled jobs", Since: "0.10", Build: func(context.Context) any {
 			list, cov := certCollector.Certificates()
 			cards := nics.Read(paths.Sys, paths.Proc)
-			snap := inventory.Snapshot{Node: *hostname, Certificates: list, CertCoverage: cov,
+			snap := inventory.Snapshot{Source: inventory.Source, Node: *hostname, Certificates: list, CertCoverage: cov,
 				Interfaces: cards}
 			if jobTracker != nil {
 				snap.Jobs = jobTracker.Jobs()
@@ -708,11 +715,12 @@ func run(args []string, stdout io.Writer) int {
 		go inv.Run(ctx)
 	} else if mode == config.ModeNode {
 		// A Kubernetes node's network cards (ADR-233), from the host's /sys and /proc.
-		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, Build: func() inventory.Snapshot {
-			return inventory.Snapshot{Node: *hostname, Interfaces: nics.Read(paths.Sys, paths.Proc)}
+		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "network cards", Since: "0.10", Build: func(context.Context) any {
+			return inventory.Snapshot{Source: inventory.Source, Node: *hostname, Interfaces: nics.Read(paths.Sys, paths.Proc)}
 		}}
 		go inv.Run(ctx)
 	}
+	sec.Run(ctx, base.String(), snd, log)
 	// Logs on demand (ADR-167, ADR-208): containers through Docker, and on a server its
 	// services' journal and pm2's and supervisord's log files.
 	if *logsOn && mode == config.ModeServer {

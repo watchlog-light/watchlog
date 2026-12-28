@@ -3,6 +3,8 @@
 package procs
 
 import (
+	"cmp"
+	"net/netip"
 	"os"
 	"path"
 	"slices"
@@ -59,6 +61,9 @@ type Collector struct {
 	// SocketPaths, when set, are the unix socket paths whose listener is wanted (nginx's
 	// targets, ADR-290); /proc/1/net/unix is read only while there are some, once a minute.
 	SocketPaths func() []string
+	// Public, when set, says which remote addresses are the internet's (Security, ADR-350): a
+	// door then says whether one had a connection open to it.
+	Public func(netip.Addr) bool
 	// Self is the agent's own pid: it and its children are never grouped.
 	Self  int
 	Limit int
@@ -87,6 +92,8 @@ type Collector struct {
 	pidOwners map[int]Workload
 	// addrs are the addresses each listener is bound to (certificates are read there).
 	addrs map[Listener][]string
+	// doors are every listening port of the last scrape, with its holder when it is known.
+	doors []Door
 	// unixOwners: the workload listening on each wanted unix socket path; unixInodes and
 	// unixAt the last read of /proc/1/net/unix.
 	unixOwners map[string]Workload
@@ -139,6 +146,14 @@ func (c *Collector) Listeners() []Listener {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.listeners
+}
+
+// Doors are all the TCP ports the machine listens on at the last scrape (Security): also those
+// whose process can't be seen, and more than MaxPorts of one workload.
+func (c *Collector) Doors() []Door {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.doors
 }
 
 // PidOwner is the process group a process belongs to (this scrape's), for flows keyed by
@@ -400,13 +415,20 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		out = append(out, metrics.New("watchlog_service_releases_total", v, "unit", unit))
 	}
 	out = append(out, unitExeSamples(unitBins, ownUnits)...)
-	out = append(out, c.network(all, workloadOf, cgroupGroups)...)
+	var boxed []Proc
+	for _, p := range procs {
+		if len(p.Sockets) > 0 && InContainer(p.Cgroup) {
+			boxed = append(boxed, p)
+		}
+	}
+	out = append(out, c.network(all, boxed, workloadOf, cgroupGroups)...)
 	return out, nil
 }
 
-// network works out the listening ports and the cgroup owners from this scrape.
-func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, cgroupGroups map[string]map[string]bool) []metrics.Sample {
-	inodes := c.Reader.listening()
+// network works out the listening ports and the cgroup owners from this scrape. boxed are the
+// containers' processes: a port of one on the machine's own network is a door of that container.
+func (c *Collector) network(all []processWithUnit, boxed []Proc, workloadOf map[int]Workload, cgroupGroups map[string]map[string]bool) []metrics.Sample {
+	inodes, visited := c.Reader.scan(c.Public)
 	unixInodes := c.wantedUnix()
 	var unixOwners map[string]Workload
 	unixPIDs := map[string]int{}
@@ -430,6 +452,11 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 			if b, ok := inodes[ino]; ok {
 				l := b.Listener
 				l.Workload = w
+				// systemd keeps the socket it opened for a service (ssh.socket): the service has it.
+				if b.Name == "" || b.exe == "systemd" {
+					b.Workload, b.exe = w, programOf(n.p)
+					inodes[ino] = b
+				}
 				if byWorkload[w] == nil {
 					byWorkload[w] = map[Listener]bool{}
 				}
@@ -457,9 +484,18 @@ func (c *Collector) network(all []processWithUnit, workloadOf map[int]Workload, 
 			owners[n.p.Cgroup] = Workload{Kind: "Service", Name: n.unit}
 		}
 	}
-	listeners := sortedListeners(byWorkload)
+	for _, p := range boxed {
+		for _, ino := range p.Sockets {
+			if b, ok := inodes[ino]; ok && b.container == "" {
+				b.exe, b.container = programOf(p), ContainerID(p.Cgroup)
+				inodes[ino] = b
+			}
+		}
+	}
+	listeners, open := sortedListeners(byWorkload), doors(inodes, visited)
 	c.mu.Lock()
 	c.listeners, c.owners, c.pidOwners, c.addrs, c.unixOwners = listeners, owners, pidOwners, addrs, unixOwners
+	c.doors = open
 	c.scraped = true
 	c.mu.Unlock()
 	var out []metrics.Sample
@@ -682,6 +718,9 @@ func exeBase(p Proc) string {
 	}
 	return ""
 }
+
+// programOf is the program a process runs, its own name where the executable can't be read.
+func programOf(p Proc) string { return cmp.Or(exeBase(p), p.Comm) }
 
 // unitExeSamples: one watchlog_service_exe_info per unit with processes, naming its most
 // common executable (ties: the alphabetically first), own="true" for WatchLog's units, which

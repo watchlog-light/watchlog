@@ -1,0 +1,6 @@
+basesystem|11-13.el9.0.1|basesystem
+rocky-release|9.9-1.0.el9|rocky-release
+sudo|1.9.17p2-4.el9_9.3|sudo
+dbus|1:1.12.20-10.el9|dbus
+openssh-server|9.9p1-16.el9_9.rocky.0.1|openssh
+shadow-utils|2:4.9-17.el9|shadow-utils

@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"net"
+	"net/netip"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +38,24 @@ type bound struct {
 	Addr string
 	// Queue is how many connections wait for the program to accept them.
 	Queue int
+	// exe is its holder's program (programOf), once the process is known; container the ID of the
+	// container it runs in.
+	exe, container string
+}
+
+// Door is a TCP port something on the machine listens on (Security, ADR-350): on which addresses,
+// and who holds it. By and Exe are empty when the process can't be seen (a docker run install
+// under AppArmor); Inode tells a restarted listener from the one before.
+type Door struct {
+	Port  uint16
+	Addrs []string
+	By    Workload
+	Exe   string
+	Inode uint64
+	// Container is the ID of the container that holds it, one on the machine's own network.
+	Container string
+	// Public says that a public address had a connection open to it at the last scrape.
+	Public bool
 }
 
 // listenAddr decodes /proc/net/tcp's hex address: 4 bytes little-endian for IPv4, four
@@ -58,9 +78,16 @@ func listenAddr(h string) string {
 	return ""
 }
 
+// tcpEstablished and tcpListen are the states of /proc/net/tcp's sockets that are read.
+const (
+	tcpEstablished = "01"
+	tcpListen      = "0A"
+)
+
 // listening reads the LISTEN sockets of the host's network namespace (the one of pid 1)
-// from /proc/1/net/tcp and tcp6: socket inode → (proto, port, bound address).
-func (r *Reader) listening() map[uint64]bound {
+// from /proc/1/net/tcp and tcp6: socket inode → (proto, port, bound address). visited, when
+// given, receives the remote address of each open connection by its local port.
+func (r *Reader) listening(visited func(port uint16, from netip.Addr)) map[uint64]bound {
 	out := map[uint64]bound{}
 	for _, proto := range []string{"tcp", "tcp6"} {
 		f, err := r.FS.Open(path.Join(r.Root, "1", "net", proto))
@@ -72,7 +99,15 @@ func (r *Reader) listening() map[uint64]bound {
 		for sc.Scan() {
 			// sl local_address rem_address st tx:rx tr:when retrnsmt uid timeout inode …
 			fields := strings.Fields(sc.Text())
-			if len(fields) < 10 || fields[3] != "0A" { // 0A: TCP_LISTEN
+			if len(fields) < 10 {
+				continue
+			}
+			if visited != nil && fields[3] == tcpEstablished {
+				if port, from, ok := connection(fields[1], fields[2]); ok {
+					visited(port, from)
+				}
+			}
+			if fields[3] != tcpListen {
 				continue
 			}
 			addrHex, portHex, ok := strings.Cut(fields[1], ":")
@@ -91,6 +126,65 @@ func (r *Reader) listening() map[uint64]bound {
 		}
 		_ = f.Close()
 	}
+	return out
+}
+
+// connection is an open socket's local port and remote address.
+func connection(local, remote string) (uint16, netip.Addr, bool) {
+	_, portHex, ok := strings.Cut(local, ":")
+	addrHex, _, ok2 := strings.Cut(remote, ":")
+	port, err := strconv.ParseUint(portHex, 16, 16)
+	if !ok || !ok2 || err != nil {
+		return 0, netip.Addr{}, false
+	}
+	a, err := netip.ParseAddr(listenAddr(addrHex))
+	return uint16(port), a.Unmap(), err == nil
+}
+
+// HostDoors are the ports that listen in the host's network namespace without their holders: a
+// Kubernetes node's, where no other process can be looked into.
+func (r *Reader) HostDoors(public func(netip.Addr) bool) []Door {
+	return doors(r.scan(public))
+}
+
+// scan is one read of the host's sockets: who listens, and which local ports a public address
+// has a connection open to.
+func (r *Reader) scan(public func(netip.Addr) bool) (map[uint64]bound, map[uint16]bool) {
+	if public == nil {
+		return r.listening(nil), nil
+	}
+	visited := map[uint16]bool{}
+	b := r.listening(func(port uint16, from netip.Addr) {
+		if !visited[port] && public(from) {
+			visited[port] = true
+		}
+	})
+	return b, visited
+}
+
+// doors joins the sockets of each port: one bound on IPv4 and one on IPv6 are one door.
+func doors(sockets map[uint64]bound, visited map[uint16]bool) []Door {
+	byPort := map[uint16]*Door{}
+	for ino, b := range sockets {
+		d := byPort[b.Port]
+		if d == nil {
+			d = &Door{Port: b.Port, Public: visited[b.Port], Inode: ino}
+			byPort[b.Port] = d
+		}
+		d.Inode = min(d.Inode, ino)
+		if b.Addr != "" && !slices.Contains(d.Addrs, b.Addr) {
+			d.Addrs = append(d.Addrs, b.Addr)
+		}
+		if d.By.Name == "" && d.Container == "" {
+			d.By, d.Exe, d.Container = b.Workload, b.exe, b.container
+		}
+	}
+	out := make([]Door, 0, len(byPort))
+	for _, d := range byPort {
+		sort.Strings(d.Addrs)
+		out = append(out, *d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Port < out[j].Port })
 	return out
 }
 

@@ -10,6 +10,7 @@ package procs
 import (
 	"io/fs"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -200,6 +201,18 @@ func Unit(cgroup string) string {
 		}
 	}
 	return ""
+}
+
+var containerIDs = regexp.MustCompile(`[0-9a-f]{64}`)
+
+// ContainerID is the last 64 hexadecimal characters of a cgroup path: the container's ID; ""
+// for a process outside every container.
+func ContainerID(cgroup string) string {
+	ids := containerIDs.FindAllString(cgroup, -1)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
 }
 
 // InContainer reports whether a cgroup is a container's (Docker, Podman, containerd,

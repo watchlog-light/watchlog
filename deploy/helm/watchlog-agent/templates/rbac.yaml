@@ -68,6 +68,13 @@ rules:
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
     verbs: [get, list, watch]
+  {{- if eq (include "watchlog-agent.security" .) "true" }}
+  # Security (1.32, ADR-351): who is a cluster admin. Only bindings to cluster-admin are kept;
+  # security.enabled: false removes this grant.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings, rolebindings]
+    verbs: [get, list, watch]
+  {{- end }}
   # Authenticates node agents asking for their pod map (ADR-066).
   - apiGroups: [authentication.k8s.io]
     resources: [tokenreviews]

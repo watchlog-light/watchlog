@@ -93,6 +93,29 @@ func (c *Cluster) WatchIngresses() error {
 	return nil
 }
 
+// CanWatchBindings says whether the cluster-agent may list role bindings (the chart's 1.32 RBAC,
+// ADR-351). Without it, who is a cluster admin isn't known.
+func CanWatchBindings(ctx context.Context, cs kubernetes.Interface) bool {
+	_, err1 := cs.RbacV1().ClusterRoleBindings().List(ctx, metav1.ListOptions{Limit: 1})
+	_, err2 := cs.RbacV1().RoleBindings("").List(ctx, metav1.ListOptions{Limit: 1})
+	return err1 == nil && err2 == nil
+}
+
+// WatchBindings adds the informers of role bindings; call it before Start, and only when
+// CanWatchBindings says the RBAC allows it.
+func (c *Cluster) WatchBindings() error {
+	for kind, inf := range map[string]cache.SharedIndexInformer{
+		"ClusterRoleBinding": c.factory.Rbac().V1().ClusterRoleBindings().Informer(),
+		"RoleBinding":        c.factory.Rbac().V1().RoleBindings().Informer(),
+	} {
+		if err := inf.SetTransform(Transform); err != nil {
+			return err
+		}
+		c.informers[kind] = inf
+	}
+	return nil
+}
+
 // Start runs the informers until ctx ends and waits for their caches to fill.
 func (c *Cluster) Start(ctx context.Context) bool {
 	c.factory.Start(ctx.Done())

@@ -272,10 +272,21 @@ type ContainerState struct {
 	} `json:"Config"`
 	// HostConfig.MemoryReservation is the soft memory limit (`--memory-reservation`,
 	// Compose `mem_reservation`), in bytes; 0 when none is set. Right-sizing compares it
-	// with the container's use (ADR-168).
+	// with the container's use (ADR-168). Privileged and NetworkMode are Security's (ADR-349).
 	HostConfig struct {
-		MemoryReservation int64 `json:"MemoryReservation"`
+		MemoryReservation int64  `json:"MemoryReservation"`
+		Privileged        bool   `json:"Privileged"`
+		NetworkMode       string `json:"NetworkMode"`
 	} `json:"HostConfig"`
+	// Mounts are read on the machine and compared with a fixed list of system folders and
+	// sockets (Security, ADR-349); a path that isn't on it goes nowhere.
+	Mounts []Mount `json:"Mounts"`
+}
+
+// Mount is a host path a container has, and whether it may write there.
+type Mount struct {
+	Source string `json:"Source"`
+	RW     bool   `json:"RW"`
 }
 
 // Health is State.Health: the daemon keeps the last five probe results in Log.

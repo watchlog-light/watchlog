@@ -62,6 +62,8 @@ spec:
               value: {{ include "watchlog-agent.httpStats" . | quote }}
             - name: WATCHLOG_NODE_METRICS_SCOPE
               value: {{ include "watchlog-agent.nodeMetricsScope" . | quote }}
+            - name: WATCHLOG_SECURITY
+              value: {{ include "watchlog-agent.security" . | quote }}
             # Shown in WatchLog to give the exact upgrade command; the chart is
             # "watchlog" when installed as its subchart.
             - name: WATCHLOG_HELM_RELEASE

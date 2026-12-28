@@ -437,4 +437,35 @@ else
   echo "SKIP  0.8.2's own charts: no v0.8.2 tag in this checkout"
 fi
 
+# 1.32.0 adds security.enabled (ADR-348, ADR-351), read nil-safe: values without it turn Security on
+# in both agents and grant the cluster agent get, list and watch on role bindings, never on
+# Secrets; security.enabled=false takes the grant away and both agents say it is off.
+# security <name> <want on|off> <chart dir> [helm args...]
+security() {
+  local name="$1" want="$2" chart="$3" out envs grant got=inconsistent
+  shift 3
+  out="$(helm template rel "$chart" -n ns "$@")"
+  envs="$(grep -A1 'name: WATCHLOG_SECURITY$' <<<"$out" | sed -n 's/.*value: "\(.*\)"/\1/p' | tr '\n' ' ')"
+  grant="$(grep -A1 'resources: \[clusterrolebindings, rolebindings\]' <<<"$out" | sed -n 's/.*verbs: //p' || true)"
+  if [[ "$envs" == "true true " && "$grant" == "[get, list, watch]" ]]; then
+    got=on
+  elif [[ "$envs" == "false false " && -z "$grant" ]]; then
+    got=off
+  fi
+  if grep -qE 'resources: .*(secrets|configmaps)' <<<"$out"; then got="$got, with a grant on Secrets or ConfigMaps"; fi
+  if [[ "$got" == "$want" ]]; then
+    echo "PASS  $name: security $got"
+  else
+    echo "FAIL  $name: security $got (WATCHLOG_SECURITY ${envs:-unset}, role bindings ${grant:-no grant}), want $want"
+    fails=$((fails + 1))
+  fi
+}
+security "agent chart, fresh install" on "$AGENT" "${USER_VALUES[@]}"
+security "agent chart, --reuse-values from 0.8.2" on "$(reused "$AGENT" "$V082/watchlog-agent.values.yaml")"
+security "agent chart, --reuse-values from 0.8.2 plus security.enabled=false" off \
+  "$(reused "$AGENT" "$V082/watchlog-agent.values.yaml")" --set security.enabled=false
+security "agent chart, security.enabled=false as a string" off "$AGENT" "${USER_VALUES[@]}" --set-string security.enabled=false
+security "watchlog chart, --reuse-values from 0.8.2" on "$(reused "$UMBRELLA" "$V082/watchlog.values.yaml")"
+security "watchlog chart, watchlog-agent.security.enabled=false" off "$UMBRELLA" --set watchlog-agent.security.enabled=false
+
 [[ $fails -eq 0 ]] || { echo "$fails upgrade check(s) failed"; exit 1; }

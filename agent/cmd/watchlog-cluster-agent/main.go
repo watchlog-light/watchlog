@@ -37,6 +37,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/metrics"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
+	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
 	"github.com/watchlog-light/watchlog/agent/internal/version"
 )
@@ -78,6 +79,8 @@ func run(args []string, stdout io.Writer) int {
 	podmapKey := fs.String("podmap-key", os.Getenv("WATCHLOG_PODMAP_KEY"), "TLS key for the pod map")
 	nodeAgentSA := fs.String("node-agent-serviceaccount", envOr("WATCHLOG_NODE_AGENT_SA", "watchlog-agent"),
 		"ServiceAccount of the node agents, in the lease namespace; the only identity the pod map answers")
+	securityOn := fs.Bool("security", known.On(os.Getenv("WATCHLOG_SECURITY")),
+		"look at what is open in the cluster (ADR-348; WATCHLOG_SECURITY); false looks at nothing and says so")
 	logsOn := fs.Bool("logs", envOr("WATCHLOG_LOGS", "true") != "false",
 		"read a container's last log lines when someone asks (pods/log, ADR-167); false never reads logs")
 	if err := fs.Parse(args); err != nil {
@@ -139,6 +142,16 @@ func run(args []string, stdout io.Writer) int {
 	} else {
 		log.Info("Ingresses can't be listed (the chart's RBAC is older than 0.10): certificates come from TLS Services only")
 	}
+	// Who is a cluster admin (Security, ADR-351): only with the chart's 1.32 RBAC.
+	if *securityOn {
+		if k8s.CanWatchBindings(ctx, cs) {
+			if err := cluster.WatchBindings(); err != nil {
+				log.Warn("cannot watch role bindings; who is a cluster admin isn't known", "err", err)
+			}
+		} else {
+			log.Info("role bindings can't be listed (the chart's RBAC is older than 1.32): who is a cluster admin isn't known")
+		}
+	}
 	started := time.Now()
 	if !cluster.Start(ctx) {
 		return 0 // stopped before the caches filled
@@ -181,9 +194,16 @@ func run(args []string, stdout io.Writer) int {
 			}},
 			{Name: "certificates", Collect: certCollector.Collect},
 		}, sources[2:]...)...)
-		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, Build: func() inventory.Snapshot {
+		inv := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "certificates and scheduled jobs", Since: "0.10", Build: func(context.Context) any {
 			list, cov := certCollector.Certificates()
-			return inventory.Snapshot{Certificates: list, CertCoverage: cov, Jobs: jobTracker.Jobs()}
+			return inventory.Snapshot{Source: inventory.Source, Certificates: list, CertCoverage: cov, Jobs: jobTracker.Jobs()}
+		}}
+		// What is open in the cluster (Security, SPEC §4.20).
+		sec := &inventory.Shipper{Send: snd.SendObjects, Log: log, What: "what Security sees", Since: "1.32", Build: func(context.Context) any {
+			if !*securityOn {
+				return k8s.SecurityOff()
+			}
+			return cluster.Security()
 		}}
 		r := &runner.Runner{Mode: "cluster", Version: version.Version, Host: agentID, Interval: *interval,
 			SeriesCap: k8s.StateSeriesCap, Sources: sources, Buffer: buf, Sender: snd, Log: log,
@@ -197,6 +217,7 @@ func run(args []string, stdout io.Writer) int {
 		go events.Run(ctx)
 		go certCollector.Run(ctx)
 		go inv.Run(ctx)
+		go sec.Run(ctx)
 		if *logsOn {
 			// Only the leader answers log requests, like everything it ships.
 			lr := &logs.Runner{Base: base.String(), Token: token, AgentID: agentID,

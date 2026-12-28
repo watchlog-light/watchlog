@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package security
+
+import (
+	"cmp"
+	"errors"
+	"io/fs"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The answers of SSH.Password and SSH.Root.
+const (
+	Yes  = "yes"
+	No   = "no"
+	Some = "some"
+	Keys = "keys"
+)
+
+// maxIncludes bounds the files one configuration may bring in.
+const maxIncludes = 64
+
+// sshd is one pass over sshd's configuration as sshd reads it: the first value of a keyword wins,
+// files named by Include are read in place, and what stands under Match holds for some logins only
+// and wins over what stands above it.
+type sshd struct {
+	fsys fs.FS
+	set  map[string]string
+	// all are the values under "Match all", which hold for everyone.
+	all map[string]string
+	// methods are AuthenticationMethods' lists; names the lists of users and groups, which add up.
+	methods []string
+	names   map[string][]string
+	matched map[string][]string
+	block   string // the Match block a line stands in: "", blockAll or blockSome
+	include bool
+	files   int
+}
+
+const (
+	blockAll  = "all"
+	blockSome = "some"
+)
+
+func newSSHD(fsys fs.FS) *sshd {
+	return &sshd{fsys: fsys, set: map[string]string{}, all: map[string]string{}, names: map[string][]string{}, matched: map[string][]string{}}
+}
+
+// ReadSSH reads the SSH server's settings below root; an error that is fs.ErrNotExist means there
+// is no SSH server. What isn't set has sshd's own default.
+func ReadSSH(fsys fs.FS) (*SSH, error) {
+	s := newSSHD(fsys)
+	const main = "etc/ssh/sshd_config"
+	if err := s.read(main, 0); err != nil {
+		// SUSE and others keep the vendor's file under /usr.
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if err2 := s.read("usr/etc/ssh/sshd_config", 0); err2 != nil {
+			return nil, err
+		}
+	}
+	out := &SSH{Port: 22, Include: s.include}
+	if n, err := strconv.ParseUint(s.set["port"], 10, 16); err == nil && n > 0 {
+		out.Port = uint16(n)
+	}
+	out.Password = s.password()
+	out.Root = s.root(out.Password)
+	return out, nil
+}
+
+func (s *sshd) read(name string, depth int) error {
+	b, err := fs.ReadFile(s.fsys, name)
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		key, args := directive(line)
+		switch key {
+		case "":
+		case "match":
+			s.block = blockSome
+			if len(args) == 1 && strings.EqualFold(args[0], "all") {
+				s.block = blockAll
+			}
+		case "include":
+			s.includes(args, depth)
+		default:
+			if len(args) == 0 {
+				continue
+			}
+			s.take(key, args)
+		}
+	}
+	return nil
+}
+
+// take keeps a keyword's value where it stands.
+func (s *sshd) take(key string, args []string) {
+	v := strings.ToLower(args[0])
+	_, everyone := s.all[key]
+	_, set := s.set[key]
+	switch {
+	case s.block == blockSome:
+		if !everyone { // a "Match all" before it has already decided
+			s.matched[key] = append(s.matched[key], v)
+		}
+		return
+	case key == "allowusers" || key == "denyusers" || key == "allowgroups" || key == "denygroups":
+		s.names[key] = append(s.names[key], args...)
+		return
+	case s.block == blockAll && !everyone:
+		s.all[key] = v
+	case s.block == "" && !set:
+		s.set[key] = v
+	default:
+		return
+	}
+	if key == "authenticationmethods" {
+		s.methods = args
+	}
+}
+
+// includes reads the files of an Include line in the order of their names, as sshd does; a Match
+// block opened in one ends with it.
+func (s *sshd) includes(args []string, depth int) {
+	if depth >= 16 {
+		return
+	}
+	for _, a := range args {
+		if !path.IsAbs(a) {
+			a = path.Join("/etc/ssh", a)
+		}
+		if strings.HasPrefix(path.Clean(a), "/etc/ssh/sshd_config.d/") && s.block == "" {
+			s.include = true
+		}
+		names, err := fs.Glob(s.fsys, strings.TrimPrefix(path.Clean(a), "/"))
+		if err != nil {
+			continue
+		}
+		for _, n := range names {
+			if s.files++; s.files > maxIncludes {
+				return
+			}
+			before := s.block
+			_ = s.read(n, depth+1)
+			s.block = before
+		}
+	}
+}
+
+// directive splits "Keyword value", "Keyword=value" and quoted values; comments give "".
+func directive(line string) (string, []string) {
+	line = strings.TrimSpace(line)
+	if line == "" || line[0] == '#' {
+		return "", nil
+	}
+	i := strings.IndexAny(line, " \t=")
+	if i < 0 {
+		return strings.ToLower(line), nil
+	}
+	key := strings.ToLower(line[:i])
+	if key == "challengeresponseauthentication" || key == "skeyauthentication" {
+		key = "kbdinteractiveauthentication" // its older names
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line[i:]), "="))
+	var args []string
+	for rest != "" {
+		if rest[0] == '#' {
+			break
+		}
+		if rest[0] == '"' {
+			end := strings.IndexByte(rest[1:], '"')
+			if end < 0 {
+				return key, args
+			}
+			args = append(args, rest[1:1+end])
+			rest = strings.TrimSpace(rest[end+2:])
+			continue
+		}
+		j := strings.IndexAny(rest, " \t")
+		if j < 0 {
+			args = append(args, rest)
+			break
+		}
+		args = append(args, rest[:j])
+		rest = strings.TrimSpace(rest[j:])
+	}
+	return key, args
+}
+
+// value is what holds for a login that no Match block but "Match all" is about.
+func (s *sshd) value(key, def string) string {
+	return cmp.Or(s.all[key], s.set[key], def)
+}
+
+// password says whether a password can log somebody in: by the password method, or by the
+// keyboard-interactive one, where PAM asks for it.
+func (s *sshd) password() string {
+	if !s.passwordAlone() {
+		return No
+	}
+	pam := s.value("usepam", No) == Yes
+	kbd := func(v string) bool { return pam && v == Yes }
+	if s.value("passwordauthentication", Yes) == Yes || kbd(s.value("kbdinteractiveauthentication", Yes)) {
+		return Yes
+	}
+	for _, v := range s.matched["passwordauthentication"] {
+		if v == Yes {
+			return Some
+		}
+	}
+	for _, v := range s.matched["kbdinteractiveauthentication"] {
+		if kbd(v) {
+			return Some
+		}
+	}
+	return No
+}
+
+// passwordAlone says whether one of AuthenticationMethods' lists is a password and nothing else:
+// "publickey,password" wants a key as well.
+func (s *sshd) passwordAlone() bool {
+	if len(s.methods) == 0 || strings.EqualFold(s.methods[0], "any") {
+		return true
+	}
+	for _, list := range s.methods {
+		alone := true
+		for _, m := range strings.Split(strings.ToLower(list), ",") {
+			m, _, _ = strings.Cut(m, ":")
+			alone = alone && (m == "password" || m == "keyboard-interactive")
+		}
+		if alone {
+			return true
+		}
+	}
+	return false
+}
+
+// rootNamed says whether the lists of users and groups let root in: Yes, No, or Some for only
+// from some addresses.
+func (s *sshd) rootNamed() string {
+	has := func(key string, names ...string) string {
+		out := No
+		for _, p := range s.names[key] {
+			user, host, limited := strings.Cut(p, "@")
+			for _, n := range names {
+				if ok, err := path.Match(user, n); err == nil && ok {
+					if !limited || host == "*" {
+						return Yes
+					}
+					out = Some
+				}
+			}
+		}
+		return out
+	}
+	groups := append([]string{"root"}, rootGroups(s.fsys)...)
+	if has("denyusers", "root") == Yes || has("denygroups", groups...) == Yes {
+		return No
+	}
+	out := Yes
+	if len(s.names["allowusers"]) > 0 {
+		out = has("allowusers", "root")
+	}
+	if len(s.names["allowgroups"]) > 0 && has("allowgroups", groups...) == No {
+		out = No
+	}
+	return out
+}
+
+// rootGroups are the groups /etc/group lists root in.
+func rootGroups(fsys fs.FS) []string {
+	b, _ := fs.ReadFile(fsys, "etc/group")
+	var out []string
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Split(line, ":"); len(f) == 4 && slices.Contains(strings.Split(f[3], ","), "root") {
+			out = append(out, f[0])
+		}
+	}
+	return out
+}
+
+// root says how root may log in. "yes" is with a password; prohibit-password (sshd's default) and
+// forced commands are with a key only.
+func (s *sshd) root(password string) string {
+	grade := func(v string) string {
+		switch v {
+		case Yes:
+			if password == No {
+				return Keys
+			}
+			return Yes
+		case No:
+			return No
+		}
+		return Keys
+	}
+	named := s.rootNamed()
+	if named == No {
+		return No
+	}
+	out := grade(s.value("permitrootlogin", "prohibit-password"))
+	if out == Yes && named == Some {
+		return Some
+	}
+	if out != Yes {
+		for _, v := range s.matched["permitrootlogin"] {
+			if v == Yes && password != No {
+				return Some
+			}
+		}
+	}
+	return out
+}

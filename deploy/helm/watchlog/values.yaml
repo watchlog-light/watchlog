@@ -182,6 +182,9 @@ watchlog-agent:
   # Container logs on demand (ADR-167); false removes the pods/log grant.
   logs:
     enabled: true
+  # What is open on the nodes and in the cluster (ADR-348); false removes the grant on role bindings.
+  security:
+    enabled: true
   fullnameOverride: watchlog-agent
   watchlog:
     endpoint: 'http://{{ .Release.Name }}-backend:4080'

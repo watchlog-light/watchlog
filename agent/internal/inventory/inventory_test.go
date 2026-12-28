@@ -17,7 +17,7 @@ func TestSendsOnChangeResendsAndWaitsWhenRefused(t *testing.T) {
 	var sent [][]byte
 	out := sender.Delivered
 	s := &Shipper{
-		Build: func() Snapshot { return Snapshot{Node: "web-1", Certificates: certs} },
+		Build: func(context.Context) any { return Snapshot{Source: Source, Node: "web-1", Certificates: certs} },
 		Send:  func(_ context.Context, b []byte) (sender.Outcome, int) { sent = append(sent, b); return out, 204 },
 		Now:   func() time.Time { return now },
 	}
@@ -68,8 +68,8 @@ func TestRoutesInTheSnapshot(t *testing.T) {
 	looked := false
 	var sent [][]byte
 	s := &Shipper{
-		Build: func() Snapshot {
-			snap := Snapshot{Node: "web-1"}
+		Build: func(context.Context) any {
+			snap := Snapshot{Source: Source, Node: "web-1"}
 			if looked {
 				snap.Routes = routes
 			}
@@ -95,5 +95,19 @@ func TestRoutesInTheSnapshot(t *testing.T) {
 	routes = []route{{"shop.example.com", "unit", "shop.service", "nginx"}}
 	if !s.Tick(ctx) {
 		t.Error("a new route goes out at once")
+	}
+}
+
+func TestWaitsWhileThereIsNothingToSay(t *testing.T) {
+	var snap any
+	sent := 0
+	s := &Shipper{Build: func(context.Context) any { return snap }, Check: time.Hour,
+		Send: func(context.Context, []byte) (sender.Outcome, int) { sent++; return sender.Delivered, 204 }}
+	if s.Tick(context.Background()) || !s.early {
+		t.Fatal("nothing to say: nothing sent, asked again soon")
+	}
+	snap = Snapshot{Source: Source}
+	if !s.Tick(context.Background()) || s.early || sent != 1 {
+		t.Fatal("the first snapshot goes out")
 	}
 }

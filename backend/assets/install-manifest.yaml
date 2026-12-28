@@ -136,6 +136,11 @@ rules:
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
     verbs: [get, list, watch]
+  # Security (1.32, ADR-351): who is a cluster admin. Only bindings to cluster-admin are kept;
+  # security.enabled: false removes this grant.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings, rolebindings]
+    verbs: [get, list, watch]
   # Authenticates node agents asking for their pod map (ADR-066).
   - apiGroups: [authentication.k8s.io]
     resources: [tokenreviews]
@@ -310,6 +315,8 @@ spec:
               value: "true"
             - name: WATCHLOG_NODE_METRICS_SCOPE
               value: "auto"
+            - name: WATCHLOG_SECURITY
+              value: "true"
             # Shown in WatchLog to give the exact upgrade command; the chart is
             # "watchlog" when installed as its subchart.
             - name: WATCHLOG_HELM_RELEASE
@@ -424,6 +431,8 @@ spec:
               value: "400MiB"
             # Logs on demand (ADR-167); read nil-safe, so an upgrade keeps them on (ADR-107).
             - name: WATCHLOG_LOGS
+              value: "true"
+            - name: WATCHLOG_SECURITY
               value: "true"
             - name: WATCHLOG_ENDPOINT
               value: "WATCHLOG_INSTALL_ENDPOINT"

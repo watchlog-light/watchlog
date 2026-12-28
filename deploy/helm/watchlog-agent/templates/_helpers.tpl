@@ -61,6 +61,11 @@ that chart's values, which have agent.ebpf.enabled=false and no networkFlows (AD
 {{- ne (toString (dig "networkFlows" "http" true (.Values.agent | default dict))) "false" -}}
 {{- end -}}
 
+{{/* Security (ADR-348): on unless security.enabled is false; a missing key means on. */}}
+{{- define "watchlog-agent.security" -}}
+{{- ne (toString (dig "enabled" true (.Values.security | default dict))) "false" -}}
+{{- end -}}
+
 {{/* Node metrics scope (ADR-121): host, cgroup or auto; a missing or empty key means auto. */}}
 {{- define "watchlog-agent.nodeMetricsScope" -}}
 {{- $s := toString (dig "nodeMetricsScope" "auto" (.Values.agent | default dict)) -}}

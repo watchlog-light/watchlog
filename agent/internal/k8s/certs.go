@@ -28,6 +28,9 @@ func CanWatchIngresses(ctx context.Context, cs kubernetes.Interface) bool {
 func trimIngress(o *networkingv1.Ingress) *networkingv1.Ingress {
 	in := &networkingv1.Ingress{ObjectMeta: trimMeta(o.ObjectMeta),
 		Spec: networkingv1.IngressSpec{IngressClassName: o.Spec.IngressClassName}}
+	if guarded(o.Annotations) {
+		in.Annotations = map[string]string{guardedAnnotation: "true"}
+	}
 	for _, t := range o.Spec.TLS {
 		in.Spec.TLS = append(in.Spec.TLS, networkingv1.IngressTLS{Hosts: t.Hosts})
 	}
