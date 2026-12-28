@@ -609,11 +609,15 @@ func (c *Collector) Delta(ctx context.Context) (*Inventory, error) {
 	return inv, errors.Join(errs...)
 }
 
-// Inventory returns the snapshot from the last Collect and a hash for change detection.
+// Inventory returns the snapshot from the last Collect and a hash for change detection; no hash
+// before Docker answered once, and on a server that has none.
 func (c *Collector) Inventory() (Inventory, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	inv := c.inventory
+	if inv.Containers == nil {
+		return inv, ""
+	}
 	// Status text ("Up 3 minutes") changes every scrape; leave it out of the hash.
 	stable := make([]ContainerObject, len(inv.Containers))
 	for i, o := range inv.Containers {

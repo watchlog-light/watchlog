@@ -31,7 +31,8 @@ type Source struct {
 	Collect func() ([]metrics.Sample, error)
 }
 
-// InventoryFunc returns the current inventory and a hash used to detect changes.
+// InventoryFunc returns the current inventory and a hash used to detect changes; no hash when
+// there is nothing to send.
 type InventoryFunc func() (any, string)
 
 // InventoryResend is how often an unchanged inventory is re-sent (SPEC §6.5).
@@ -134,7 +135,7 @@ func (r *Runner) sendInventory(ctx context.Context, now time.Time) {
 		return
 	}
 	inv, hash := r.Inventory()
-	if hash == r.invHash && now.Sub(r.invSentAt) < InventoryResend {
+	if hash == "" || hash == r.invHash && now.Sub(r.invSentAt) < InventoryResend {
 		return
 	}
 	body, err := json.Marshal(map[string]any{"kind": "snapshot", "source": "docker", "node": r.Host, "inventory": inv})

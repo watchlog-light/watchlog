@@ -278,6 +278,17 @@ func TestInventory(t *testing.T) {
 	}
 }
 
+func TestInventoryHasNoHashBeforeDockerAnswered(t *testing.T) {
+	c, _ := newCollector(t)
+	if _, hash := c.Inventory(); hash != "" {
+		t.Errorf("hash %q of an inventory nobody read", hash)
+	}
+	_, _ = c.Collect() // one container has no fixture: an error, and the others are there
+	if _, hash := c.Inventory(); hash == "" {
+		t.Error("no hash after a look")
+	}
+}
+
 func BenchmarkCollect(b *testing.B) {
 	c, _ := newCollector(&testing.T{})
 	b.ReportAllocs()

@@ -174,6 +174,31 @@ func TestEventChangesSendADeltaRightAway(t *testing.T) {
 	}
 }
 
+// A server without Docker has no inventory: an empty one would be refused every ten minutes.
+func TestNoInventoryIsSentWhereThereIsNothing(t *testing.T) {
+	var sent int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasSuffix(req.URL.Path, "/objects") {
+			sent++
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	r := newRunner(t, srv.URL)
+	r.Sender = sender.New(sender.Config{ObjectsURL: srv.URL + "/ingest/v1/objects", Token: "t"}, r.Buffer, r.Log)
+	hash := ""
+	r.Inventory = func() (any, string) { return map[string]any{"containers": []any{}}, hash }
+	r.sendInventory(context.Background(), time.Unix(1_700_000_000, 0))
+	if sent != 0 {
+		t.Errorf("sent %d times with nothing to send", sent)
+	}
+	hash = "a"
+	r.sendInventory(context.Background(), time.Unix(1_700_000_060, 0))
+	if sent != 1 {
+		t.Errorf("sent %d times, want 1", sent)
+	}
+}
+
 func TestLargeScrapesAreSplitIntoBatches(t *testing.T) {
 	r := newRunner(t, "http://127.0.0.1:1", Source{Name: "kube", Collect: func() ([]metrics.Sample, error) {
 		return samples("kube", 45_000), nil
