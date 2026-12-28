@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,8 +72,12 @@ func stream(version string) string {
 type installed struct {
 	kind    pkgs.Kind
 	version map[string]pkgs.Package // by source package: the oldest version of its packages
+	names   map[string][]string     // by source package: its installed packages
 	kernels []pkgs.Package          // every installed kernel image
 }
+
+// maxNames is how many installed packages of one source are named.
+const maxNames = 12
 
 // Holes compares the machine's packages with the list.
 type Holes struct {
@@ -167,6 +172,7 @@ func (h *Holes) Look(o *OS) (holes []Hole, packages, kernel, waiting, date strin
 	l := h.list
 	for source, p := range h.db.version {
 		if hole, ok := l.compare(source, p.SourceVersion); ok {
+			hole.Names = h.db.named(source)
 			holes = append(holes, hole)
 		}
 	}
@@ -242,7 +248,7 @@ func (h *Holes) read() {
 			h.db, h.dbErr, h.dbStamp = nil, err, ""
 			return
 		}
-		db := &installed{kind: d.kind, version: map[string]pkgs.Package{}}
+		db := &installed{kind: d.kind, version: map[string]pkgs.Package{}, names: map[string][]string{}}
 		switch {
 		case d.kind == pkgs.Deb:
 			err = pkgs.Dpkg(f, db.add)
@@ -274,6 +280,16 @@ func (db *installed) add(p pkgs.Package) {
 	if prev, there := db.version[p.Source]; !there || db.kind.Compare(p.SourceVersion, prev.SourceVersion) < 0 {
 		db.version[p.Source] = p
 	}
+	db.names[p.Source] = append(db.names[p.Source], p.Name)
+}
+
+// named are a source's installed packages, each once (a package can be there for two
+// architectures).
+func (db *installed) named(source string) []string {
+	names := slices.Clone(db.names[source])
+	slices.Sort(names)
+	names = slices.Compact(names)
+	return names[:min(len(names), maxNames)]
 }
 
 // isKernel says whether a package is a kernel's image, not its headers or modules.

@@ -149,6 +149,10 @@ func TestHoles(t *testing.T) {
 	if !holes[0].Kernel || holes[2].Kernel {
 		t.Error("only the kernel is the kernel")
 	}
+	// The packages to upgrade, by the names the package manager knows; a kernel has its own way.
+	if len(holes[0].Names) != 0 || !slices.Equal(holes[1].Names, []string{"libssl3t64", "openssl"}) || !slices.Equal(holes[2].Names, []string{"sudo"}) {
+		t.Errorf("names: %q %q %q", holes[0].Names, holes[1].Names, holes[2].Names)
+	}
 	// Started again with the new kernel: nothing waits, and the hole is gone.
 	o.Kernel = "6.8.0-40-generic"
 	holes, _, _, waiting, _ = h.Look(o)

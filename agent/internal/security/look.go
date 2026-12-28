@@ -117,6 +117,7 @@ func (l *Looker) Look(ctx context.Context) Report {
 		active, asked := l.Units()
 		r.Firewall, r.Looked[PartFirewall] = ReadFirewall(l.Root, active, asked)
 	}
+	l.shut(&r)
 	l.system(&r)
 	if l.Kubelet != nil {
 		l.askKubelet(ctx, &r)
@@ -143,6 +144,24 @@ func (l *Looker) askKubelet(ctx context.Context, r *Report) {
 		l.kubelet, l.askedK = k, l.now()
 	}
 	r.Kubelet, r.Looked[PartKubelet] = l.kubelet, OK
+}
+
+// shut marks the ports the machine's own firewall keeps closed to strangers. On a node, where
+// systemd can't be asked, ufw's own file still says whether it is on.
+func (l *Looker) shut(r *Report) {
+	firewall := r.Firewall
+	if l.Units == nil {
+		firewall, _ = ReadFirewall(l.Root, nil, false)
+	}
+	gate := ReadGate(l.Root, firewall)
+	for i := range r.Ports {
+		p := &r.Ports[i]
+		// Docker's published ports go around the firewall; whose port it is must be known.
+		if p.Bound == BoundLocal || p.By == nil && l.Units != nil || p.By != nil && p.By.Kind == "container" {
+			continue
+		}
+		p.Shut = gate(p.Port)
+	}
 }
 
 func (l *Looker) ssh(r *Report) {

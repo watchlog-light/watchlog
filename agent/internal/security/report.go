@@ -92,6 +92,9 @@ type Port struct {
 	Inside uint16 `json:"inside,omitempty"`
 	// Login is "none" when it answered without one, "asks" when it wants one, "" when not asked.
 	Login string `json:"login,omitempty"`
+	// Shut is true when the machine's own firewall (ufw, firewalld) lets no stranger use it, as its
+	// files say. A port that Docker publishes goes around them and is never called shut.
+	Shut bool `json:"shut,omitempty"`
 	// PublicAt is when a public address last connected (Unix seconds, to the hour); never which.
 	PublicAt int64 `json:"publicAt,omitempty"`
 }
@@ -160,7 +163,11 @@ type OS struct {
 
 // Hole is an installed package, or the running kernel, with a hole attackers are known to use.
 type Hole struct {
-	Package   string   `json:"package"`
+	// Package is the source package, as the distribution's notices name it.
+	Package string `json:"package"`
+	// Installed ones of that source, by the names the package manager upgrades them under; none
+	// for a kernel.
+	Names     []string `json:"names,omitempty"`
 	Installed string   `json:"installed"`
 	Fixed     string   `json:"fixed"`
 	CVEs      []string `json:"cves"`
