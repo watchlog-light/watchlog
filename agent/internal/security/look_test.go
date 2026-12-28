@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +39,7 @@ func machine() (*Looker, *[]string) {
 	})
 	id := strings.Repeat("ab", 32)
 	asked := &[]string{}
+	var mu sync.Mutex // several programs are asked at once
 	return &Looker{Node: "web-1", Root: root, Proc: proc,
 		Doors: func() ([]procs.Door, bool) {
 			return []procs.Door{
@@ -64,7 +66,9 @@ func machine() (*Looker, *[]string) {
 			return map[string]bool{"ufw.service": true, "nftables.service": false}, true
 		},
 		Ask: func(_ context.Context, kind, addr string) (string, error) {
+			mu.Lock()
 			*asked = append(*asked, kind+" "+addr)
+			mu.Unlock()
 			if strings.HasSuffix(addr, ":6379") {
 				return LoginNone, nil
 			}
@@ -129,8 +133,11 @@ func TestLookBehindAForwarder(t *testing.T) {
 		return []procs.Door{door(2375, "socat", 1), door(9200, "nginx", 2), door(5432, "app", 3), door(27017, "app", 4), door(8080, "app", 5)}, true
 	}
 	l.Containers = nil
+	var mu sync.Mutex
 	l.Ask = func(_ context.Context, kind, addr string) (string, error) {
+		mu.Lock()
 		*asked = append(*asked, kind)
+		mu.Unlock()
 		switch kind {
 		case known.KindDocker:
 			return LoginNone, nil
