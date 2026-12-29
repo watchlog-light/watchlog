@@ -296,6 +296,7 @@ type Verdict =
   | 'locked_out'
   | 'to_check'
   | 'nobody_got_in'
+  | 'nobody_is_inside_now'
   | 'no_sign_so_far'
   | 'no_sign_where_it_could_look'
   | 'cannot_tell'
@@ -318,6 +319,8 @@ const SENTENCE: Record<Verdict, string> = {
   to_check:
     'No proven break-in, but something waits for an answer: is it yours? An Owner or Admin says so on the Security page.',
   nobody_got_in: 'Nobody got in: every check that would see it could look everywhere.',
+  nobody_is_inside_now:
+    'Nobody is inside now: every check that would see it could look everywhere. Somebody did get in before.',
   no_sign_so_far:
     'No sign of a break-in so far; WatchLog is still learning what is normal here, so it may miss what is unusual.',
   no_sign_where_it_could_look:
@@ -327,6 +330,15 @@ const SENTENCE: Record<Verdict, string> = {
   could_not_look:
     "WatchLog couldn't look at anything here, so nothing is known. `couldNotLook` says why and what helps.",
 };
+
+/** "Nobody got in" isn't true where somebody did, not long ago. */
+const quietVerdict = (s: ApiSecurity): Verdict => {
+  const v = QUIET[quietOf(s)];
+  return v === 'nobody_got_in' && s.past > 0 ? 'nobody_is_inside_now' : v;
+};
+
+const ended = (n: number) =>
+  `${n === 1 ? '1 attack was' : `${n} attacks were`} over in the last 30 days: \`pastAttacks\`.`;
 
 type Row = ReturnType<typeof rowsOf>[number];
 const LEVEL = { 'break-in': 'signs', odd: 'toCheck', fix: 'toFix' } as const;
@@ -450,7 +462,7 @@ export const getSecurityTool = defineTool({
   title: 'Security: break-ins, open ports, missing updates',
   description: describe(
     'What WatchLog\'s Security page shows of one Kubernetes cluster or Server fleet. Use it for "is somebody in my servers?", "what did they do and how do I stop them?", "which ports are open?", "what should I make safer?" and "which updates are missing?".',
-    `Returns verdict and summary first. break_in and locked_out come with \`attack\`: headline, now (what they do), howTheyCameIn when nobody knows, machines, beganAt, steps (in order: do, about, command, where to run it, done and knownBy), happened (moment by moment), parts (who, the way in, their containers, programs, keys, jobs and what they talk to, each with state bad, odd, frozen, fixed or gone, and its facts) and atAboutTheSameTime (came at the same time, not known to be theirs). Without an attack the verdict is to_check (something unusual waits for "is it yours?"), nobody_got_in, no_sign_so_far (still learning), no_sign_where_it_could_look, cannot_tell or could_not_look: only nobody_got_in means that every check could look everywhere; never say more than the verdict does.`,
+    `Returns verdict and summary first. break_in and locked_out come with \`attack\`: headline, now (what they do), howTheyCameIn when nobody knows, machines, beganAt, steps (in order: do, about, command, where to run it, done and knownBy), happened (moment by moment), parts (who, the way in, their containers, programs, keys, jobs and what they talk to, each with state bad, odd, frozen, fixed or gone, and its facts) and atAboutTheSameTime (came at the same time, not known to be theirs). Without an attack the verdict is to_check (something unusual waits for "is it yours?"), nobody_got_in, nobody_is_inside_now (the same, but an attack was over in the last 30 days), no_sign_so_far (still learning), no_sign_where_it_could_look, cannot_tell or could_not_look: only the first two mean that every check could look everywhere; never say more than the verdict does.`,
     `areas sums up the seven parts (ports, logins, programs, changes, network, containers, updates). findings are what is there besides the attack, most serious first: check, level (break-in: a proven sign; odd: unusual, may be the user's own; fix: something open or missing, nobody has to have used it), what, about, since and howToFix (steps with their command). couldNotLook gives each reason, what helps, and the machines and checks it is about. guessing counts wrong logins at SSH in 24 hours. pastAttacks counts the attacks that were over in the last 30 days, and lists them where their stories are kept.`,
     'Pass `area` for one part in full: its checks one by one, its findings with their steps and, for ports, every open port; for logins, who guesses passwords. Pass `pastAttack` with an id from pastAttacks for the story of an attack that is over.',
     NAMES_NOTE,
@@ -558,7 +570,7 @@ export const getSecurityTool = defineTool({
         ? 'signs_of_a_break_in'
         : n.toCheck > 0
           ? 'to_check'
-          : QUIET[quietOf(s)];
+          : quietVerdict(s);
     const checks = args.area ? s.checks.filter((c) => c.area === args.area) : s.checks;
     // With an attack on, its steps come first: the rest says what it is, and `area` how to fix it.
     const withFix = !!args.area || !attack;
@@ -567,11 +579,12 @@ export const getSecurityTool = defineTool({
       ...(n.toFix ? [`${n.toFix} to fix`] : []),
       ...(n.toCheck ? [`${n.toCheck} to check`] : []),
     ].join(', ');
+    const before = attack || !s.past ? '' : ` ${ended(s.past)}`;
     return {
       body: {
         cluster: clusterField(cluster),
         verdict,
-        summary: `${SENTENCE[verdict]}${todo ? ` In \`findings\`: ${todo}.` : ''}`,
+        summary: `${SENTENCE[verdict]}${before}${todo ? ` In \`findings\`: ${todo}.` : ''}`,
         lookedAt: s.lookedAt,
         ...(attack && !args.area ? { attack } : {}),
         ...(attack && args.area

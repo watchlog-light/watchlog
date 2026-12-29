@@ -129,6 +129,10 @@ describe('the attack of the drawing', () => {
       new Set(incident!.items.filter((i) => i.link !== 'time').map((i) => i.id)),
     );
     expect(body.findings.length).toBeGreaterThan(parts.length);
+    // And each part which finding it is: an answer to a step is one to that.
+    const items = body.incident.items as { id: string; code: string; finding?: string }[];
+    const ids = new Map(body.findings.map((f: { id: string; code: string }) => [f.id, f.code]));
+    expect(items.map((i) => ids.get(i.finding!))).toEqual(items.map((i) => i.code));
     expect(parts.map((f: { level: string }) => f.level)).toContain('break-in');
 
     // What still runs isn't stopped because somebody says so.
@@ -218,9 +222,9 @@ describe('the attack of the drawing', () => {
     const t = await setup();
     const times = { removed: 10, closed: 11, key: 12, job: 13 };
     for (const min of [0, 2, 4, 5, 10, 11, 12, 13]) await t.look(min, times);
-    await t.look(13 + 24 * 60, times);
+    await t.look(14 + 24 * 60, times);
     expect(await t.incidents()).toMatchObject([{ how: 'quiet' }]);
-    const ended = t.at(13 + 24 * 60).getTime();
+    const ended = t.at(14 + 24 * 60).getTime();
     await forget(ctx.db, t.cluster.org_id, new Date(ended + 30 * DAY - MIN));
     expect(await t.incidents()).toHaveLength(1);
     await forget(ctx.db, t.cluster.org_id, new Date(ended + 30 * DAY + MIN));
@@ -270,7 +274,7 @@ describe('the attack of the drawing', () => {
     const t = await setup();
     const times = { frozen: 10, closed: 11, key: 12, job: 13 };
     for (const min of [0, 2, 4, 5, 10, 11, 12, 13]) await t.look(min, times);
-    await t.look(13 + 24 * 60, times);
+    await t.look(14 + 24 * 60, times);
     expect(await t.incidents()).toMatchObject([{ how: 'quiet' }]);
     for (const day of [10, 20, 30, 40]) {
       await t.look(day * 24 * 60, times);

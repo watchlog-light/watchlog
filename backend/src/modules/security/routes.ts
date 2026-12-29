@@ -132,6 +132,17 @@ const AttackS = {
 const IncidentS = Type.Object({
   id: Type.String({ format: 'uuid' }),
   ...AttackS,
+  items: Type.Array(
+    Type.Object({
+      ...AttackS.items.items.properties,
+      finding: Type.Optional(
+        Type.String({
+          format: 'uuid',
+          description: 'Its finding, while that is open: what "Yes, it’s ours" is said of',
+        }),
+      ),
+    }),
+  ),
   quietSince: Type.Union([When, Type.Null()], {
     description: 'Since when nothing of theirs is there; null while something is',
   }),
@@ -337,7 +348,13 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           delete lane.inside;
           return lane;
         }),
-        incident: incident && attackOf(incident, demoMode),
+        incident:
+          incident &&
+          attackOf(
+            incident,
+            demoMode,
+            new Map(findings.map((f) => [`${f.code} ${f.key}`, f.id] as const)),
+          ),
         past: Number(past.n),
       };
     },
@@ -654,18 +671,29 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
   );
 };
 
-/** An incident as the API gives it: without what an answer to its findings would cover. */
-export function attackOf(incident: Incident & { id: string }, demoMode: boolean) {
+/**
+ * An incident as the API gives it: without what an answer to its findings would cover. `open` has
+ * the ids of the findings that are open now, by their items'.
+ */
+export function attackOf(
+  incident: Incident & { id: string },
+  demoMode: boolean,
+  open?: ReadonlyMap<string, string>,
+) {
   const { items } = demoMode ? shortFacts({ items: incident.items }) : incident;
   return {
     id: incident.id,
     beganAt: incident.beganAt.toISOString(),
     openedAt: incident.openedAt.toISOString(),
     quietSince: incident.quietSince?.toISOString() ?? null,
-    items: items.map((i) => {
-      const item: Partial<Item> = { ...i };
+    items: items.map((i, n) => {
+      const finding = open?.get(incident.items[n]!.id);
+      const item: Partial<Item> & { finding?: string } = { ...i, ...(finding ? { finding } : {}) };
       delete item.about;
-      return item as Omit<Item, 'about'> & { level: 'break-in' | 'odd' | 'fix' };
+      return item as Omit<Item, 'about'> & {
+        level: 'break-in' | 'odd' | 'fix';
+        finding?: string;
+      };
     }),
     marks: incident.marks,
   };

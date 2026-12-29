@@ -218,6 +218,13 @@ describe('what may be said without an attack', () => {
       })),
     };
     expect((await ask(quiet)).data.verdict).toBe('nobody_got_in');
+    // Somebody did get in, not long ago.
+    const after = (await ask({ ...quiet, past: 1 })).data;
+    expect(after.verdict).toBe('nobody_is_inside_now');
+    expect(after.summary).toMatch(
+      /Somebody did get in before\. 1 attack was over in the last 30 days: `pastAttacks`\./,
+    );
+    expect((await ask({ ...quiet, past: 3 })).data.summary).toContain('3 attacks were over');
     // One check of one server that couldn't look is enough for less.
     const blind = structuredClone(quiet);
     blind.checks.find((c: Json) => c.code === 'reverse_shell').blind = [

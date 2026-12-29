@@ -7523,12 +7523,21 @@ export interface paths {
                   frozen?: string;
                   /** @description Since when nothing of the app it was done in runs */
                   away?: string;
+                  /** @description It can’t be looked at now: nobody knows whether it is still there */
+                  unseen?: boolean;
+                  /**
+                   * Format: uuid
+                   * @description Its finding, while that is open: what "Yes, it’s ours" is said of
+                   */
+                  finding?: string;
                 }[];
                 /** @description Steps an Owner or Admin said are done */
                 marks: {
                   [key: string]: {
                     /** Format: date-time */
                     at: string;
+                    /** @description The servers it was said of; none: all */
+                    nodes?: string[];
                   };
                 };
                 /** @description Since when nothing of theirs is there; null while something is */
