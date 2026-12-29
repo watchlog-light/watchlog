@@ -977,7 +977,7 @@ export const SECURITY_WORDS = {
   unseen: {
     machine: "We can't look at {names}",
     all: "We can't look at any {machine}",
-    check: "We couldn't look for: {names}",
+    check: 'Not checked: {names}',
   },
   // Why a check couldn't look, and what helps.
   blind: {
@@ -1006,7 +1006,7 @@ export const SECURITY_WORDS = {
     partly: "The agent can't read every user's files there.",
     partly_fix:
       "On a node it runs with few rights, and homes on another machine's disk are left out. The rest is looked at.",
-    'no-systemd': "An agent that runs in Docker can't see the services of this Linux.",
+    'no-systemd': "An agent that runs in Docker can't see what runs beside Docker.",
     'no-systemd_fix': 'Install the agent as a service instead of a container.',
     format: "The agent can't read this Linux's package database.",
     format_fix: 'We read the databases of Debian, Ubuntu and the Red Hat family.',
