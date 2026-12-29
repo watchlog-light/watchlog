@@ -133,6 +133,7 @@ async function asRoot(vm, script) {
 const asPerson = (vm, cmd, limitMs) =>
   inVm(vm, [], `${KUBECONFIG}cd ~\nyes 2>/dev/null | {\n${cmd}\n}`, limitMs);
 
+const BOOT_ID = 'cat /proc/sys/kernel/random/boot_id';
 /** Until the machine has restarted and answers; a node until its API does too. */
 async function backAgain(vm, bootBefore) {
   const until = Date.now() + PATIENCE_MS;
@@ -282,9 +283,7 @@ async function follow(row, f) {
         r = await asPerson(row.vm, `timeout 5 bash -c ${JSON.stringify(step.cmd)}`, 20_000);
         r.code = 0;
       } else {
-        const boot = /reboot/.test(step.cmd)
-          ? await inVm(row.vm, [], 'cat /proc/sys/kernel/random/boot_id')
-          : null;
+        const boot = /reboot/.test(step.cmd) ? await inVm(row.vm, [], BOOT_ID) : null;
         r = await asPerson(row.vm, `${/^kubectl/.test(step.cmd) ? READY : ''}${step.cmd}`);
         if (boot) {
           await backAgain(row.vm, boot.text);
@@ -329,7 +328,9 @@ async function runRow(row) {
       if (!seen) return { ...r, found: null, error: 'its twin was never seen' };
     }
     r.before = (await finding(row, row.find)) !== null;
+    const boot = row.boots ? await inVm(row.vm, [], BOOT_ID) : null;
     await asRoot(row.vm, row.run);
+    if (boot) await backAgain(row.vm, boot.text);
     const from = Date.now();
     const f = await until(() => finding(row, row.find), (row.patience ?? 4) * 60_000);
     if (!f) return { ...r, found: null, error: 'not found' };

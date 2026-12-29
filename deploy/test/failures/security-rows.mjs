@@ -16,7 +16,7 @@
 //   words         does what the steps without a command say
 //   clean         puts everything back
 //   turn          rows that share a setting of a machine take turns; the others run together
-//   restarts      its command restarts the machine
+//   boots         its run restarts the machine; restarts: the page's command does
 //   last          it starts something again that the other rows need: after them, as `restarts` rows
 
 import {
@@ -50,6 +50,19 @@ export const noRule = (port) =>
 while $t -D INPUT -p tcp --dport ${port} -j DROP 2>/dev/null; do :; done
 while $t -t raw -D PREROUTING -p tcp --dport ${port} -m addrtype --dst-type LOCAL -j DROP 2>/dev/null; do :; done
 done`;
+
+/** Ubuntu 24.04's archive still has the package as the system's image came with it. */
+const olderPackage = `${APT} update >/dev/null 2>&1 || true
+${APT} install -y --allow-downgrades libbrotli1=1.1.0-2build2 >/dev/null`;
+/** Starts the machine once with the oldest kernel it has, the one its image came with. */
+const olderKernel = {
+  ubuntu: `old=$(ls /boot/vmlinuz-*-generic | sort -V | head -1 | sed 's|.*/vmlinuz-||')
+grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux $old"
+(sleep 1; systemctl reboot) >/dev/null 2>&1 &`,
+  rocky: `old=$(rpm -q --qf '%{installtime} %{version}-%{release}.%{arch}\\n' kernel-core | sort -n | head -1 | cut -d' ' -f2)
+grub2-reboot "$(basename /boot/loader/entries/*-"$old".conf .conf)"
+(sleep 1; systemctl reboot) >/dev/null 2>&1 &`,
+};
 
 /** Kafka that takes anybody (PLAINTEXT) or asks for a login (SASL_PLAINTEXT). */
 const kafka = (port, protocol) => ({
@@ -404,7 +417,7 @@ ${container('lab-foreign', '', 'registry.lab.example/tools/job:1', 'sleep 1d')}`
     check: 'package_exploited',
     vm: 'ubuntu',
     does: 'a package with a hole that is used in attacks, as the system’s image came with',
-    run: ':',
+    run: olderPackage,
     find: { package: 'brotli' },
     twin: 'rocky: the same package, already updated',
     quiet: { node: 'rocky' },
@@ -441,7 +454,8 @@ ${container('lab-foreign', '', 'registry.lab.example/tools/job:1', 'sleep 1d')}`
     vm: 'rocky',
     turn: 'rocky',
     does: 'a kernel with a hole that is used in attacks, as the image came with',
-    run: ':',
+    run: olderKernel.rocky,
+    boots: true,
     find: { os: 'rocky' },
     twin: 'debian: a kernel with the fix',
     quiet: { node: 'debian' },
@@ -726,7 +740,7 @@ systemctl restart k3s`,
     check: 'package_exploited',
     turn: 'node',
     does: 'a package with a hole that is used in attacks, as the system’s image came with',
-    run: ':',
+    run: olderPackage,
     find: { package: 'brotli' },
     twin: 'after its fix',
     quiet: null,
@@ -747,7 +761,8 @@ systemctl restart k3s`,
     check: 'kernel_exploited',
     turn: 'node',
     does: 'a kernel with holes that are used in attacks, as the image came with',
-    run: ':',
+    run: olderKernel.ubuntu,
+    boots: true,
     find: { os: 'ubuntu' },
     twin: 'after its fix',
     quiet: null,
