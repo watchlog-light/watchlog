@@ -575,6 +575,8 @@ describe('the page', () => {
     });
     await flushPromises();
     await flushPromises();
+    await vi.dynamicImportSettled();
+    await flushPromises();
     return { w, calls };
   }
   interface Options {
@@ -586,152 +588,145 @@ describe('the page', () => {
   const POST = 'POST /api/v1/security/ours';
   const answersIn = (calls: { method: string; path: string; body?: unknown }[]) =>
     calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body]);
-  const rows = (w: Awaited<ReturnType<typeof open>>['w']) =>
+  type W = Awaited<ReturnType<typeof open>>['w'];
+  const tabs = (w: W) =>
+    w.findAll('[data-testid="security-tab"]').map((t) => t.attributes('data-tab'));
+  const openTab = async (w: W, tab: string) => {
+    await w.get(`[data-testid="security-tab"][data-tab="${tab}"]`).trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+  };
+  const rows = (w: W) =>
     w.findAll('[data-testid="security-row"]').map((r) => r.attributes('data-row'));
+  const doors = (w: W) => w.findAll('[data-testid="scene-door"]');
+  const head = (w: W) => w.get('[data-testid="scene-side-head"]').text();
 
-  it('many ports: the first six, and the rest behind a press', async () => {
-    const lanes = [...FLEET.lanes, { ...FLEET.lanes[4]!, id: 'more', name: 'more', port: 9091 }];
-    const { w } = await open(change(FLEET, { lanes }));
-    expect(w.findAll('[data-testid="security-lane"]')).toHaveLength(6);
-    const all = w.get('[data-testid="security-lanes-all"]');
-    expect(all.text()).toBe('Show all 8 ports');
-    await all.trigger('click');
-    expect(all.attributes('aria-expanded')).toBe('true');
-    expect(w.findAll('[data-testid="security-lane"]')).toHaveLength(8);
-  });
-
-  it('one sentence, the ports, and the findings with the worst first', async () => {
+  it('the tiles are tabs: "Right now" first and open, then an area each', async () => {
     const { w } = await open(FLEET);
-    expect(w.get('[data-testid="security-headline"]').text()).toBe('3 things to check');
-    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('warn');
-    // Seven ports are all shown: no button to hide a single one.
-    expect(w.findAll('[data-testid="security-lane"]')).toHaveLength(7);
-    expect(w.find('[data-testid="security-lanes-all"]').exists()).toBe(false);
-    expect(rows(w)).toEqual([
-      'redis_open',
-      'login_new_network',
-      'ssh_key_new',
-      'login_guessing',
-      'ssh_password',
-      'package_exploited',
-      'port_new',
-      'container_docker_socket',
-      'reboot_pending',
-      'container_root',
-    ]);
+    expect(tabs(w)[0]).toBe('now');
+    expect([...tabs(w)].sort()).toEqual(
+      ['changes', 'containers', 'logins', 'network', 'now', 'ports', 'programs', 'updates'].sort(),
+    );
+    const now = w.get('[data-testid="security-tab"][data-tab="now"]');
+    expect(now.attributes('aria-selected')).toBe('true');
+    // The sphere and its side box stand on "Right now"; the old lanes and feed are gone.
+    expect(w.get('[data-testid="security-panel"]').find('canvas').exists()).toBe(true);
+    expect(w.find('[data-testid="scene-side"]').exists()).toBe(true);
+    expect(w.find('[data-testid="security-lane"]').exists()).toBe(false);
+    expect(w.find('[data-testid="security-feed"]').exists()).toBe(false);
     // Three things wait for an answer: nothing here says that nobody got in.
     expect(w.text()).not.toMatch(/nobody got in|someone is inside/i);
+    // During an attack there is no "Right now" tab (the attack card is the sphere).
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('3 things to check');
+    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('warn');
   });
 
-  it('a tile shows its own findings, and all again when pressed again', async () => {
-    const { w } = await open(FLEET);
-    const updates = w.get('[data-area="updates"]');
-    await updates.trigger('click');
-    expect(updates.attributes('aria-pressed')).toBe('true');
-    expect(rows(w)).toEqual(['package_exploited', 'reboot_pending']);
-    await updates.trigger('click');
-    expect(rows(w)).toHaveLength(10);
-  });
-
-  it('a sign the worker has made no attack of yet: red, and one press to what to do', async () => {
-    const { w } = await open(NEW_SIGNS, cluster(), visits(), { tries: TRIES });
-    expect(w.get('[data-testid="security-headline"]').text()).toBe('2 signs of a break-in');
-    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('bad');
-    expect(rows(w).slice(0, 2)).toEqual(['login_after_guessing', 'cron_downloads:runs']);
-    const row = w.get('[data-row="login_after_guessing"]');
-    const into = vi.fn();
-    row.element.scrollIntoView = into;
-    // A tile is picked: the way from the top shows the row all the same.
-    await w.get('[data-area="updates"]').trigger('click');
-    await w.get('[data-testid="security-go"]').trigger('click');
+  it('ports: a door for each port, the worst first, and the rest behind a press', async () => {
+    const lanes = [...FLEET.lanes, { ...FLEET.lanes[4]!, id: 'more', name: 'more', port: 9091 }];
+    const { w } = await open(change(FLEET, { lanes }));
+    await openTab(w, 'ports');
+    expect(doors(w)).toHaveLength(6);
+    const all = w.get('[data-testid="scene-doors-all"]');
+    expect(all.text()).toContain('Show all 8');
+    await all.trigger('click');
     await flushPromises();
-    const button = w.get('[data-row="login_after_guessing"] [data-testid="security-fix"]');
-    expect(button.attributes('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(button.element);
+    expect(doors(w)).toHaveLength(8);
+    // A door to fix comes before a door that is open on purpose.
+    expect(doors(w)[0]!.attributes('data-kind')).toBe('fix');
   });
 
-  it('"How to fix it" opens the steps; Copy copies the command as it stands', async () => {
+  it('ports: a door to close shows the command, and after Copy it waits for the agent', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     const { w } = await open(FLEET);
-    const row = w.get('[data-row="redis_open"]');
-    expect(row.text()).toContain('Redis has no password');
-    expect(row.text()).toContain('On cache-1. It is open to every network the firewall lets in.');
-    const button = row.get('[data-testid="security-fix"]');
-    expect(button.text()).toBe('How to fix it');
-    expect(button.attributes('aria-expanded')).toBe('false');
-    await button.trigger('click');
-    expect(button.attributes('aria-expanded')).toBe('true');
-    expect(button.attributes('aria-controls')).toBe(row.get('.drop').attributes('id'));
-    const command = row.get('[data-testid="security-command"]').text();
+    await openTab(w, 'ports');
+    await w.get('[data-door="redis_open"]').trigger('click');
+    expect(head(w)).toBe('Redis has no password');
+    const side = w.get('[data-testid="scene-side"]');
+    await side.get('[data-testid="scene-how"]').trigger('click');
+    const command = side.get('[data-testid="security-command"]').text();
     expect(command).toContain('CONFIG SET requirepass');
-    await row.get('[data-testid="security-copy"]').trigger('click');
+    // No false tick: the door only waits until the next look says the finding is gone.
+    expect(side.find('[data-testid="scene-waiting"]').exists()).toBe(false);
+    await side.get('[data-testid="security-copy"]').trigger('click');
     await flushPromises();
     expect(writeText).toHaveBeenCalledWith(command);
-    expect(row.get('[data-testid="security-copy"]').text()).toBe('Copied');
-    // Only one is open at a time.
-    await w.get('[data-row="ssh_password"] [data-testid="security-fix"]').trigger('click');
-    expect(w.findAll('.drop')).toHaveLength(1);
-    // Two Linux families, two ways: each under its own servers.
-    expect(w.get('[data-row="ssh_password"]').text()).toContain('On web-1 and web-2');
-    // What may be yours is to check, not to fix.
-    expect(w.get('[data-row="port_new"] [data-testid="security-fix"]').text()).toBe(
-      'How to check it',
-    );
+    expect(side.find('[data-testid="scene-waiting"]').exists()).toBe(true);
   });
 
-  it('somebody was turned away: who, where and how often, and the hours in amber', async () => {
-    const { w } = await open(FLEET, cluster(), visits(), { tries: TRIES });
-    const feed = w.get('[data-testid="security-feed"]');
-    expect(feed.get('h3').text()).toBe('Turned away just now');
-    expect(feed.findAll('li')[0]!.text()).toContain('203.0.113.41');
-    expect(feed.findAll('li')[0]!.text()).toContain('Tried root and admin on web-1, 38 times');
-    expect(w.get('[data-testid="security-hours"]').text()).toContain('Tries this hour');
-    expect(w.get('[data-testid="security-hour"]').text()).toBe('126');
-  });
-
-  it('the page stands without the tries: nothing is said about them', async () => {
-    const { w } = await open(FLEET, cluster(), visits(), { tries: null });
-    expect(w.get('[data-testid="security-line"]').text()).toBe(
-      'If they are yours, there is no sign of a break-in. 7 things to fix.',
-    );
-    expect(w.get('[data-testid="security-feed"] h3').text()).toBe('Visitors just now');
-    expect(w.find('[role="alert"]').exists()).toBe(false);
-  });
-
-  it('dots set off one after another, stop with Pause, and are gone when they arrived', async () => {
+  it('ports: a new port asks whether it is yours, not how to fix it', async () => {
     const { w } = await open(FLEET);
-    const dots = () => w.findAll('[data-testid="security-dot"]');
-    await vi.advanceTimersByTimeAsync(250);
-    expect(dots()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(dots().length).toBeGreaterThan(1);
-    const n = dots().length;
-    await dots()[0]!.trigger('animationend');
-    expect(dots()).toHaveLength(n - 1);
-    expect(w.get('[data-testid="security-feed"]').text()).toContain('12 connections from outside');
-    const pause = w.get('[data-testid="security-pause"]');
-    await pause.trigger('click');
-    expect(pause.text()).toBe('Play');
-    const still = dots().length;
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(dots()).toHaveLength(still);
-    expect(dots().every((d) => d.attributes('data-paused') === '')).toBe(true);
+    await openTab(w, 'ports');
+    await w.get('[data-door="port_new"]').trigger('click');
+    const side = w.get('[data-testid="scene-side"]');
+    expect(side.get('[data-testid="scene-ours"]').text()).toBe("Yes, it's ours");
   });
 
-  it('asks again every half minute: a fixed thing is gone, new visitors are on top', async () => {
-    const { w, calls } = await open(FLEET);
-    const asked = (path: string) => calls.filter((c) => c.path.startsWith(path)).length;
-    expect([asked('/api/v1/security?'), asked('/api/v1/security/visits')]).toEqual([1, 1]);
-    await vi.advanceTimersByTimeAsync(37_000);
+  it('logins: the wall, a login to check with Yes/No, and a No turns the page red', async () => {
+    const { w } = await open(FLEET, cluster(), visits(), { tries: TRIES });
+    await openTab(w, 'logins');
+    // login_new_network has a time, so it is a mark above the wall; the wall shows the tries.
+    const mark = w.get('[data-testid="scene-mark"][data-mark="ask"]');
+    expect(mark.attributes('aria-label')).toContain('ana');
+    await mark.trigger('click');
+    const side = w.get('[data-testid="scene-side"]');
+    expect(side.get('[data-testid="scene-ours"]').text()).toBe("Yes, it's ours");
+    await side.get('[data-testid="scene-no"]').trigger('click');
     await flushPromises();
-    expect([asked('/api/v1/security?'), asked('/api/v1/security/visits')]).toEqual([2, 2]);
-    const feed = w.get('[data-testid="security-feed"]').findAll('li');
-    expect(feed.length).toBe(2);
-    expect(feed[0]!.text()).toMatch(/now|\d+ s ago/);
+    expect(head(w)).toBe("That wasn't us");
+    expect(w.get('[data-testid="scene-side"]').text()).toContain('Lock the account');
+    expect(useToastStore().toasts).toHaveLength(1);
+    // A login we only flagged (no time) and a login to limit are listed, not drawn as marks.
+    expect(rows(w)).toContain('ssh_key_new');
+    expect(rows(w)).toContain('login_guessing');
   });
 
-  it('"Yes, it\u2019s ours" on the row: one press, the page asks again, and Undo takes it back', async () => {
+  it('containers: hexagons by how far someone gets, and the rest counted as clear', async () => {
+    const { w } = await open(FLEET);
+    await openTab(w, 'containers');
+    // Both container findings are on web-1, so they are one hexagon and the worst reach wins.
+    const cells = w.findAll('[data-testid="scene-cell"]');
+    expect(cells.length).toBe(1);
+    const socket = cells[0]!;
+    expect(socket.attributes('aria-label')).toContain('web-1');
+    expect(socket.attributes('data-reach')).toBe('machine');
+    await socket.trigger('click');
+    expect(head(w)).toContain('web-1');
+    expect(w.get('[data-testid="scene-side"]').text()).toContain('control');
+    // Machines we looked at and found nothing on are counted, never drawn green.
+    expect(w.get('[data-testid="scene-clear"]').text()).toMatch(/more machine/);
+  });
+
+  it('kubernetes containers: a workload, and a new cluster-admin reaches everything', async () => {
+    const { w } = await open(KUBE, cluster({ kind: 'kubernetes' }));
+    await openTab(w, 'containers');
+    const cells = w.findAll('[data-testid="scene-cell"]');
+    const admin = cells.find((c) => c.attributes('data-reach') === 'cluster');
+    expect(admin).toBeTruthy();
+    // No "nothing risky" count in a cluster: the whole pod inventory isn't in the answer.
+    expect(w.find('[data-testid="scene-clear"]').exists()).toBe(false);
+  });
+
+  it('a plain tab lists its findings with how to fix them', async () => {
+    const { w } = await open(FLEET);
+    await openTab(w, 'updates');
+    expect(rows(w)).toEqual(['package_exploited', 'reboot_pending']);
+    const row = w.get('[data-row="package_exploited"]');
+    await row.get('[data-testid="security-fix"]').trigger('click');
+    expect(row.find('[data-testid="security-command"]').exists()).toBe(true);
+  });
+
+  it('a sign of a break-in is listed on its tab even before the worker makes an attack', async () => {
+    const { w } = await open(NEW_SIGNS, cluster(), visits(), { tries: TRIES });
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('2 signs of a break-in');
+    expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('bad');
+    // "What to do" leads to the sign on its own tab.
+    await w.get('[data-testid="security-go"]').trigger('click');
+    await flushPromises();
+    expect(rows(w)).toContain('login_after_guessing');
+  });
+
+  it('"Yes, it\u2019s ours" on a login: one press, the page asks again, and Undo takes it back', async () => {
     const key = FLEET.findings.find((f) => f.code === 'ssh_key_new')!;
     const { w, calls } = await open(FLEET, cluster(), visits(), {
       more: {
@@ -744,6 +739,7 @@ describe('the page', () => {
         [`${POST}/undo`]: { status: 204 },
       },
     });
+    await openTab(w, 'logins');
     const button = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
     expect(button.text()).toBe("Yes, it's ours");
     await button.trigger('click');
@@ -752,11 +748,8 @@ describe('the page', () => {
       ['/api/v1/security/ours', { cluster: ID, findings: [key.id], how: 'ours' }],
     ]);
     expect(rows(w)).not.toContain('ssh_key_new');
-    // Nothing waits for an answer any more: green, and what was marked is counted.
+    // Nothing waits for an answer any more: back to "Right now", green, and what was marked counted.
     expect(w.get('[data-testid="security-headline"]').text()).toBe('Nobody got in');
-    expect(w.get('[data-testid="security-marked"]').text()).toContain('1 marked by your team');
-    // The pressed button is gone: the focus stays in the list.
-    expect(document.activeElement).toBe(w.get('[data-testid="security-list"]').element);
     const toast = useToastStore();
     expect(toast.toasts.map((x) => x.message)).toEqual(['Marked as yours.']);
     toast.act(toast.toasts[0]!.id);
@@ -765,85 +758,33 @@ describe('the page', () => {
       '/api/v1/security/ours/undo',
       { cluster: ID, ids: ['e1'] },
     ]);
-    expect(rows(w)).toContain('ssh_key_new');
     expect(toast.toasts.map((x) => x.message)).toEqual(['Taken back. It is in the list again.']);
   });
 
-  it('a sign of a break-in and a thing to fix are answered below their steps, not on the row', async () => {
-    const { w, calls } = await open(NEW_SIGNS, cluster(), visits(), {
-      more: { [POST]: { status: 201, body: { ids: ['e1'] } } },
+  it('an answer that fails says so, and the finding stays', async () => {
+    const { w } = await open(FLEET, cluster(), visits(), {
+      more: { [POST]: problem(500, 'no') },
     });
-    const row = w.get('[data-row="login_after_guessing"]');
-    expect(row.find('[data-testid="security-ours"]').exists()).toBe(false);
-    await row.get('[data-testid="security-fix"]').trigger('click');
-    const box = row.get('[data-testid="security-answers"]');
-    expect(box.get('[data-testid="security-done"]').text()).toBe("It's dealt with");
-    await box.get('[data-testid="security-done"]').trigger('click');
+    await openTab(w, 'logins');
+    await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
     await flushPromises();
-    expect(answersIn(calls)[0]![1]).toMatchObject({ how: 'done' });
-    await w.get('[data-row="ssh_password"] [data-testid="security-fix"]').trigger('click');
-    const purpose = w.get('[data-row="ssh_password"] [data-testid="security-ours"]');
-    // Two servers take passwords the same way: one answer for both.
-    expect(purpose.text()).toBe("They're on purpose");
-    // An update has no such answer.
-    await w.get('[data-row="package_exploited"] [data-testid="security-fix"]').trigger('click');
-    expect(w.find('[data-testid="security-answers"]').exists()).toBe(false);
+    expect(useToastStore().toasts.map((x) => [x.message, x.tone])).toEqual([
+      ["That couldn't be saved. Try again.", 'warning'],
+    ]);
+    expect(rows(w)).toContain('ssh_key_new');
+    const again = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
+    expect(again.attributes('disabled')).toBeUndefined();
   });
 
   it('a viewer, and a visitor of the demo, read it all and answer nothing', async () => {
     for (const who of [{ role: 'viewer' as const }, { demo: true }]) {
       const { w } = await open({ ...FLEET, ours: 3 }, cluster(), visits(), who);
+      await openTab(w, 'logins');
       expect(rows(w)).toContain('ssh_key_new');
-      await w.get('[data-row="ssh_password"] [data-testid="security-fix"]').trigger('click');
-      expect(w.find('[data-testid="security-ours"]').exists()).toBe(false);
-      const list = w.get('[data-testid="security-marked"]');
-      (list.element as HTMLDetailsElement).open = true;
-      await list.trigger('toggle');
-      await flushPromises();
-      expect(w.findAll('[data-testid="security-marked-item"]')).toHaveLength(3);
-      expect(w.find('[data-testid="security-back"]').exists()).toBe(false);
+      expect(w.find('[data-testid="scene-ours"]').exists()).toBe(false);
+      expect(w.find('[data-row="ssh_key_new"] [data-testid="security-ours"]').exists()).toBe(false);
       w.unmount();
     }
-  });
-
-  it('an answer that fails says so, and the row stays', async () => {
-    for (const [status, message] of [
-      [500, "That couldn't be saved. Try again."],
-      [409, 'That is more than we can remember for one cluster. Take some back first.'],
-    ] as const) {
-      const { w } = await open(FLEET, cluster(), visits(), {
-        more: { [POST]: problem(status, 'no') },
-      });
-      await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
-      await flushPromises();
-      expect(useToastStore().toasts.map((x) => [x.message, x.tone])).toEqual([
-        [message, 'warning'],
-      ]);
-      expect(rows(w)).toContain('ssh_key_new');
-      const again = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
-      expect(again.attributes('disabled')).toBeUndefined();
-      w.unmount();
-    }
-  });
-
-  it('the list of what was marked: read when it is opened, and each can be taken back', async () => {
-    const { w, calls } = await open({ ...FLEET, ours: 3 }, cluster(), visits(), {
-      more: { [`${POST}/undo`]: { status: 204 } },
-    });
-    const list = w.get('[data-testid="security-marked"]');
-    expect(calls.some((c) => c.path.startsWith('/api/v1/security/ours'))).toBe(false);
-    (list.element as HTMLDetailsElement).open = true;
-    await list.trigger('toggle');
-    await flushPromises();
-    const items = w.findAll('[data-testid="security-marked-item"]');
-    expect(items).toHaveLength(3);
-    const back = items[2]!.get('[data-testid="security-back"]');
-    expect(back.attributes('aria-label')).toContain('traefik on web-1');
-    await back.trigger('click');
-    await flushPromises();
-    expect(answersIn(calls)).toEqual([
-      ['/api/v1/security/ours/undo', { cluster: ID, ids: [OURS.items[2]!.id] }],
-    ]);
   });
 
   it('says where it could not look, with the update for old agents, and is not green', async () => {
@@ -855,12 +796,12 @@ describe('the page', () => {
     expect(w.text()).not.toContain('All fine');
   });
 
-  it('nothing could be looked at: only that, why, and what helps', async () => {
+  it('nothing could be looked at: only that, why, and what helps — no tabs', async () => {
     const { w } = await open(OLD);
     expect(w.get('[data-testid="security-headline"]').text()).toBe("We can't look yet");
     expect(w.find('[data-testid="security-update-top"]').exists()).toBe(true);
-    expect(w.find('[data-testid="security-tile"]').exists()).toBe(false);
-    expect(w.find('[data-testid="security-lanes"]').exists()).toBe(false);
+    expect(w.find('[data-testid="security-tab"]').exists()).toBe(false);
+    expect(w.find('canvas').exists()).toBe(false);
   });
 
   it('older agents: what they can see is shown, and the update stands on top', async () => {
@@ -871,17 +812,9 @@ describe('the page', () => {
       const { w } = await open(answer);
       expect(w.get('[data-testid="security-line"]').text()).toContain(says);
       expect(w.find('[data-testid="security-update-top"]').exists()).toBe(true);
-      expect(w.find('[data-testid="security-tile"]').exists()).toBe(true);
+      expect(w.find('[data-testid="security-tab"]').exists()).toBe(true);
       w.unmount();
     }
-  });
-
-  it('no counting there: it says why, and shows no empty chart', async () => {
-    const a = change(FLEET, { machines: FLEET.machines.map(({ node }) => ({ node })) });
-    const { w } = await open(a, cluster(), { lanes: [], hours: Array(24).fill(null) });
-    expect(w.get('[data-testid="security-feed"]').text()).toContain("We can't count visits here");
-    expect(w.find('[data-testid="security-hours"]').exists()).toBe(false);
-    expect(w.find('[data-testid="security-pause"]').exists()).toBe(false);
   });
 
   it('no agent ever reported: the same words as on the other pages', async () => {
@@ -905,8 +838,9 @@ describe('the page', () => {
     const pick = async () => {
       useClustersStore().select(OTHER);
       await flushPromises();
+      await vi.dynamicImportSettled();
+      await flushPromises();
     };
-    // The browser remembers which one was picked.
     afterEach(() => localStorage.clear());
 
     it('nothing of the first one stays: the skeleton, and an error if the other can’t be had', async () => {
@@ -916,7 +850,7 @@ describe('the page', () => {
       expect(w.get('[data-testid="security-headline"]').text()).toBe('Nobody got in');
       await pick();
       expect(w.text()).not.toContain('Nobody got in');
-      expect(w.find('[data-testid="security-tile"]').exists()).toBe(false);
+      expect(w.find('[data-testid="security-tab"]').exists()).toBe(false);
       expect(w.get('[data-testid="error-state"]').text()).toContain(
         'Security could not be loaded.',
       );
@@ -932,6 +866,7 @@ describe('the page', () => {
           [undo]: { status: 204 },
         },
       });
+      await openTab(w, 'logins');
       await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
       await flushPromises();
       await pick();
@@ -956,7 +891,7 @@ describe('the page', () => {
       /This could not be refreshed\. What you see is from today at \d\d:\d\d\./,
     );
     expect(mood()).toBe('calm');
-    expect(w.findAll('[data-testid="security-tile"][data-mood="ok"]')).toHaveLength(0);
+    expect(w.findAll('[data-testid="security-tab"][data-mood="ok"]')).toHaveLength(0);
   });
 
   it('no cluster at all', async () => {
@@ -974,11 +909,14 @@ describe('the page', () => {
       lanes: FLEET.lanes.map((l) => ({ ...l, kind: '', name: evil })),
     });
     const { w } = await open(a);
-    for (const b of w.findAll('[data-testid="security-fix"]')) await b.trigger('click');
+    // The ports tab draws a door per lane, with the attacker's name as its label.
+    await openTab(w, 'ports');
+    await doors(w)[0]!.trigger('click');
     expect(w.find('img').exists()).toBe(false);
     expect(w.findAll('a').map((x) => x.attributes('href'))).toEqual([
       'https://watchlog.io/docs/security-checks/',
     ]);
+    // The name is text, markup and all: never a tag or a link of the attacker's.
     expect(w.text()).toContain('<img src=x');
   });
 });

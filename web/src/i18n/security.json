@@ -219,5 +219,134 @@
   "empty": {
     "title": "No cluster or servers yet",
     "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, logins, programs, system changes, connections, containers and updates."
+  },
+  "scene": {
+    "now": "Right now",
+    "nowTab": {
+      "visits": "{n} visitor now | {n} visitors now",
+      "quiet": "all quiet",
+      "blind": "—"
+    },
+    "lights": "The lights are real connections",
+    "ports": {
+      "head": "Who is at your doors",
+      "toCloseN": "{n} door to close | {n} doors to close",
+      "allAsShould": "Every door is as it should be",
+      "showAll": "Show all {n} ports",
+      "fewer": "Show fewer",
+      "closedNow": "closed now",
+      "guessed": "strangers guess here",
+      "triesHour": "{n} try this hour | {n} tries this hour",
+      "visitsNow": "{n} visit now | {n} visits now",
+      "visitorsCome": "visitors come in",
+      "quiet": "nobody yet",
+      "doorLabel": "{name}, port {port}, {what}",
+      "openPurpose": "open on purpose",
+      "toClose": "to close",
+      "guessedAt": "being guessed",
+      "closed": "closed"
+    },
+    "orb": {
+      "head": "Who is at your doors",
+      "gotPast": "Someone got past the wall",
+      "nobody": "Nothing is flying right now: nobody is connecting.",
+      "visits": "{n} visit right now | {n} visits right now",
+      "cameServers": "They came to your website. That is what it is for.",
+      "cameKube": "They came to your shop. That is what it is for.",
+      "strangersIn": "Strangers in {name}, today",
+      "wrongHour": "Wrong passwords, last hour",
+      "toCheck": "Logins to check",
+      "closedNow": "closed now",
+      "insideHead": "{who} is inside {node}",
+      "insideSay": "It logged in at {time}, and nobody here marked it as theirs.",
+      "lockOut": "How to lock it out",
+      "checkLogin": "Check one login"
+    },
+    "logins": {
+      "wrong": "{n} wrong.",
+      "right": "{n} right.",
+      "perDot": "One dot is {n} try | One dot is {n} tries",
+      "mark": "{who} {time}",
+      "from": "From",
+      "with": "With",
+      "way": {
+        "key": "a key",
+        "password": "a password, usually a key",
+        "other": "a login"
+      },
+      "was": "Was this you?",
+      "wasSay": "{who} logged in at {time} from a network nobody here has used.",
+      "hour": "{from} to {to}",
+      "hourSay": "{n} wrong login this hour. | {n} wrong logins this hour.",
+      "hourGap": "This hour wasn't counted.",
+      "okHead": "{who} logged in at {time}",
+      "okSay": "As usual.",
+      "yoursHead": "It was you",
+      "yoursSay": "WatchLog remembers this account from this network.",
+      "notUs": "No, that wasn't us",
+      "redHead": "That wasn't us",
+      "redSay": "Treat {who}'s login at {time} as a break-in. Lock the account first.",
+      "notCounted": "not counted",
+      "none": "No wrong logins at SSH in the last 24 hours.",
+      "blind": "We can't read the login log here yet.",
+      "redToast": "Noted — we'll keep this login in view."
+    },
+    "containers": {
+      "ifIn": "If someone gets into {name}",
+      "controlAll": "They would control everything",
+      "controlMachine": "They would control all of {name}",
+      "noExtra": "{name} has only its own power",
+      "head": "Machines and what runs in them",
+      "ordinary": "An ordinary {word}",
+      "moreNodes": "{n} more {word}, nothing risky",
+      "andMore": "+{n}",
+      "none": "Nothing risky is running here.",
+      "blind": "We can't look at the containers here yet.",
+      "noMap": "We don't draw who talks to whom without the service map.",
+      "soon": "Drawing the container map…",
+      "reach": {
+        "more": "has extra power"
+      },
+      "clear": "{n} more machine, nothing risky | {n} more machines, nothing risky",
+      "press": "Press one to see how far someone inside could get."
+    },
+    "side": {
+      "on": "On",
+      "service": "Service",
+      "runsOn": "Runs on",
+      "namespace": "Namespace",
+      "why": "Why",
+      "wouldControl": "Would control",
+      "talksTo": "Can also talk to",
+      "pods": "{n} pod | {n} pods",
+      "containers": "{n} container | {n} containers",
+      "nodes": "{n} node | {n} nodes",
+      "servers": "{n} server | {n} servers",
+      "howClose": "How to close it",
+      "howTake": "How to take it away",
+      "howLock": "How to lock it out",
+      "wait": "Waiting to see it…",
+      "back": "Back",
+      "doneHead": "{name} is closed now",
+      "doneSay": "WatchLog saw it close a moment ago.",
+      "takenHead": "{name} lost its extra power",
+      "takenSay": "WatchLog saw it a moment ago.",
+      "web": {
+        "head": "{name} is open, and should be",
+        "say": "Visitors come in here."
+      },
+      "open": {
+        "head": "{name} is open",
+        "say": "It answers, and that is all we know about it."
+      },
+      "shut": {
+        "head": "{name} is closed",
+        "private": "Only your own network reaches it.",
+        "local": "Only the machine itself reaches it.",
+        "shut": "The firewall keeps strangers out.",
+        "limited": "Only the addresses you allow reach it."
+      }
+    },
+    "tabs": "What we check"
   }
 }

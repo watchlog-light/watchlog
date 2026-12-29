@@ -107,6 +107,8 @@ async function open(
   });
   await flushPromises();
   await flushPromises();
+  await vi.dynamicImportSettled();
+  await flushPromises();
   return { w, calls, asked: () => asked };
 }
 type Page = Awaited<ReturnType<typeof open>>['w'];
@@ -156,10 +158,11 @@ describe('the page while somebody is inside', () => {
     );
     await pass(3000);
     expect(w.get(id('attack-line')).text()).toContain('For 17 min 23 s.');
-    // Nothing else claims anything on top, and the ports wait below their tile.
+    // Nothing else claims anything on top: no headline, and the tabs come below without the sphere.
     expect(w.find(id('security-headline')).exists()).toBe(false);
-    expect(w.find(id('security-lanes')).exists()).toBe(false);
-    expect(w.find(id('security-list')).exists()).toBe(false);
+    expect(w.find('[data-testid="security-tab"][data-tab="now"]').exists()).toBe(false);
+    expect(w.find('canvas').exists()).toBe(false);
+    expect(w.findAll(id('security-tab')).length).toBeGreaterThan(0);
     expect(w.text()).not.toMatch(/nobody got in/i);
     expect(w.get(id('security-attack')).attributes('data-state')).toBe('inside');
     expect(useAttackStore().of(ID)).toBe(1);
@@ -354,7 +357,7 @@ describe('the page while somebody is inside', () => {
     ]);
     expect(useAttackStore().of(ID)).toBe(0);
     // What stands still isn't running: its tiles say so, and lead to its circle.
-    const tile = w.get('[data-area="programs"]');
+    const tile = w.get('[data-testid="security-tab"][data-tab="programs"]');
     expect(tile.text()).toContain('Stopped');
     await tile.trigger('click');
     expect(w.get(id('security-still')).text()).toContain('What was theirs here stands still.');
@@ -365,17 +368,21 @@ describe('the page while somebody is inside', () => {
 
   it('a tile shows its findings, and those of the attack lead to their circle', async () => {
     const { w } = await open(ATTACK);
-    await w.get('[data-area="programs"]').trigger('click');
+    await w.get('[data-testid="security-tab"][data-tab="programs"]').trigger('click');
     const rows = w.findAll(id('security-row'));
     expect(rows.map((r) => r.attributes('data-row'))).toEqual(['mining', 'run_from_tmp']);
     await rows[0]!.get(id('security-show')).trigger('click');
     await flushPromises();
     expect(w.get(`${id('attack-facts')} h3`).text()).toBe('/tmp/.x');
-    // A door they could have come through isn't their way in: it has its own steps.
-    await w.get('[data-area="ports"]').trigger('click');
-    const ssh = w.get('[data-row="ssh_password"]');
-    expect(ssh.find(id('security-show')).exists()).toBe(false);
-    expect(ssh.find(id('security-fix')).exists()).toBe(true);
+    // A door they could have come through isn't their way in: it is a door to close, with its own
+    // steps, and it leads to no circle in the attack.
+    await w.get('[data-testid="security-tab"][data-tab="ports"]').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await w.get('[data-door="ssh_password"]').trigger('click');
+    const side = w.get(id('scene-side'));
+    expect(side.find(id('scene-show')).exists()).toBe(false);
+    expect(side.get(id('scene-how')).text()).toBe('How to close it');
   });
 
   it('what isn’t known to be theirs may be yours: one press, and it can be taken back', async () => {
@@ -449,7 +456,7 @@ describe('the page while somebody is inside', () => {
     await press(id('attack-offer-close'));
     expect(at().dataset.testid).toBe('attack-replay-offer');
     // "Show me" below: the facts it shows.
-    await press('[data-area="programs"]');
+    await press('[data-testid="security-tab"][data-tab="programs"]');
     await press(`${id('security-still')} button`);
     expect(at().dataset.testid).toBe('attack-back');
     await press(id('attack-back'));
@@ -460,8 +467,10 @@ describe('the page while somebody is inside', () => {
 
   it('what your team marked can be read and taken back while an attack is on', async () => {
     const { w } = await open({ ...ATTACK, ours: 2 });
-    expect(w.find(id('security-marked')).exists()).toBe(false);
-    await w.get('[data-area="logins"]').trigger('click');
+    // While an attack is on, what the team marked is readable on any tab.
+    await w.get('[data-testid="security-tab"][data-tab="logins"]').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
     expect(w.get(id('security-marked')).text()).toContain('2 marked by your team');
   });
 
@@ -482,7 +491,7 @@ describe('the page while somebody is inside', () => {
     );
     expect(w.get(id('attack-title')).text()).toBe('They are locked out of web-2');
     expect(w.get(id('attack-dot')).attributes('data-mood')).toBe('calm');
-    expect(w.findAll(`${id('security-tile')}[data-mood="ok"]`)).toHaveLength(0);
+    expect(w.findAll(`${id('security-tab')}[data-mood="ok"]`)).toHaveLength(0);
   });
 
   it('a cluster: its own words, and what only came at the same time is asked, not said', async () => {
@@ -565,7 +574,7 @@ describe('the page while somebody is inside', () => {
       const command = w.find(id('attack-command'));
       if (command.exists()) expect(command.text()).not.toContain('reboot');
     }
-    for (const t of w.findAll(id('security-tile'))) await t.trigger('click');
+    for (const t of w.findAll(id('security-tab'))) await t.trigger('click');
     expect(w.find('img').exists()).toBe(false);
     expect(w.text()).toContain('<img src=x');
     expect(

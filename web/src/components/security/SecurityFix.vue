@@ -9,8 +9,13 @@ import type { Speaker } from '@/lib/security';
 // One step of "How to fix it": a sentence, where to run its command, the command and Copy. The
 // command is text and nothing else: a person copies it and runs it.
 const props = defineProps<{ step: FixStep; s: Speaker }>();
+const emit = defineEmits<{ copied: [] }>();
 const { t } = useI18n();
 const { state, copy } = useCopy();
+async function run(cmd: string) {
+  await copy(cmd);
+  if (state.value === 'copied') emit('copied');
+}
 const label = computed(() =>
   t(
     state.value === 'copied'
@@ -41,7 +46,7 @@ const label = computed(() =>
         type="button"
         class="mt-2.5 min-h-11 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
         data-testid="security-copy"
-        @click="copy(step.cmd)"
+        @click="run(step.cmd)"
       >
         <span aria-live="polite">{{ label }}</span>
       </button>
