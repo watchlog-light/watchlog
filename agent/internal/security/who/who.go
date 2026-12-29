@@ -5,7 +5,10 @@
 // one of these facts, never a guess from the time alone.
 package who
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // The kinds of places on a server; on a cluster a place has its workload's kind.
 const (
@@ -29,6 +32,18 @@ type Place struct {
 	Namespace string `json:"namespace,omitempty"`
 	Pod       string `json:"pod,omitempty"`
 	Container string `json:"container,omitempty"`
+}
+
+// MaxName is how much of a name is told, in letters: the backend keeps no more, and whoever makes
+// a container may choose a name as long as they like.
+const MaxName = 253
+
+// Name is a name as it is told.
+func Name(s string) string {
+	if len(s) <= MaxName || utf8.RuneCountInString(s) <= MaxName {
+		return s
+	}
+	return string([]rune(s)[:MaxName-1]) + "…"
 }
 
 // Boxed says whether it is a container, on a server or in a cluster.

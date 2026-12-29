@@ -4,6 +4,7 @@ package programs
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -36,6 +37,17 @@ var (
 	privateKeys = regexp.MustCompile(`^(id_[A-Za-z0-9_.-]+|ssh_host_[a-z0-9]+_key|[A-Za-z0-9_.-]+(\.pem|\.key|_rsa|_ed25519|_ecdsa|_dsa))$`)
 )
 
+// homes reads whose home folders bear a person's name, now and then.
+func (w *Watch) homes(now time.Time) {
+	if w.Root == "" || !w.peopleAt.IsZero() && now.Sub(w.peopleAt) < secretsAgain {
+		return
+	}
+	people := changes.People(os.DirFS(w.Root))
+	w.mu.Lock()
+	w.people, w.peopleAt = people, now
+	w.mu.Unlock()
+}
+
 // files tells the kernel which files hold passwords and keys, by number and never by content, and
 // learns which are the system's logs.
 func (w *Watch) files(looked map[string]string) {
@@ -63,9 +75,8 @@ func (w *Watch) files(looked map[string]string) {
 	now := w.now()
 	if w.secretsAt.IsZero() || now.Sub(w.secretsAt) >= secretsAgain {
 		found, partly := w.secretFiles()
-		if err := w.Kernel.SetSecrets(found); err == nil {
-			w.secretsAt, w.partly = now, partly
-		}
+		err := w.Kernel.SetSecrets(found) // an error: there is no room for all of them
+		w.secretsAt, w.partly = now, partly || err != nil
 	}
 	if w.partly {
 		looked[PartReads] = whyPartly
@@ -85,9 +96,9 @@ func (w *Watch) systemLogs() map[uint64]string {
 	}
 	add("/var/log/audit/audit.log")
 	for _, dir := range []string{"/var/log/journal", "/run/log/journal"} {
-		machines, _ := os.ReadDir(filepath.Join(w.Root, dir))
+		machines, _ := list(filepath.Join(w.Root, dir), 100)
 		for _, m := range machines {
-			list, _ := os.ReadDir(filepath.Join(w.Root, dir, m.Name()))
+			list, _ := list(filepath.Join(w.Root, dir, m.Name()), 5000)
 			for _, f := range list {
 				if strings.HasSuffix(f.Name(), ".journal") {
 					add(path.Join(dir, m.Name(), f.Name()))
@@ -108,10 +119,15 @@ func (w *Watch) secretFiles() (found map[ebpf.FileID]uint8, partly bool) {
 		}
 	}
 	keys := func(dir string) {
-		list, err := os.ReadDir(filepath.Join(w.Root, dir))
-		partly = partly || errors.Is(err, fs.ErrPermission)
+		list, err := list(filepath.Join(w.Root, dir), maxNames)
+		partly = partly || errors.Is(err, fs.ErrPermission) || errors.Is(err, errMany)
+		n := 0
 		for _, f := range list {
 			if privateKeys.MatchString(f.Name()) && !strings.HasSuffix(f.Name(), ".pub") && f.Type().IsRegular() {
+				if n++; n > maxKeys {
+					partly = true
+					return
+				}
 				add(2, path.Join(dir, f.Name()))
 			}
 		}
@@ -133,6 +149,32 @@ func (w *Watch) secretFiles() (found map[ebpf.FileID]uint8, partly bool) {
 	return found, partly
 }
 
+// maxNames is how many names of a folder are read, and maxKeys how many private keys of one count:
+// who may write there could make a million.
+const (
+	maxNames = 1000
+	maxKeys  = 64
+)
+
+var errMany = errors.New("a folder with more names than are read")
+
+// list is a folder's content, at most so many names of it.
+func list(dir string, most int) ([]fs.DirEntry, error) {
+	d, err := os.Open(dir) //nolint:gosec // the agent's own list of folders; only names are read
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = d.Close() }()
+	all, err := d.ReadDir(most)
+	if errors.Is(err, io.EOF) {
+		return all, nil
+	}
+	if err == nil && len(all) == most {
+		err = errMany
+	}
+	return all, err
+}
+
 // fileID is a file's number and name. A link leads to what is behind it on the machine's disk
 // only when it is a relative one; the rest of the links are left out.
 func fileID(file string) (ebpf.FileID, error) {
@@ -143,12 +185,13 @@ func fileID(file string) (ebpf.FileID, error) {
 	return ebpf.FileID{Ino: st.Ino, Name: filepath.Base(file)}, nil
 }
 
-// WroteFile is Wrote for a file of the machine by its path.
-func (w *Watch) WroteFile(file string, found time.Time) *who.By {
+// Wrote answers who wrote a file of the machine, by its path, shortly before it was found.
+func (w *Watch) Wrote(file string, found time.Time) *who.By {
 	at := changes.Resolve(os.DirFS(w.Root), strings.TrimPrefix(file, "/"))
-	id, err := fileID(filepath.Join(w.Root, path.Dir(at)))
+	folder := filepath.Join(w.Root, path.Dir(at))
+	id, err := fileID(folder)
 	if err != nil {
 		return nil
 	}
-	return w.Wrote(path.Base(at), id.Ino, found)
+	return w.wrote(path.Base(at), id.Ino, func(name string) bool { return !exists(filepath.Join(folder, name)) }, found)
 }

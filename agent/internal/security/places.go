@@ -52,7 +52,7 @@ func (h *Cgroups) Place(cgroup uint64, pid uint32) (p who.Place, sure bool) {
 	case strings.HasPrefix(unit, "user@"), unit == "" && strings.Contains(at, "/user.slice/"), unit == "" && strings.HasPrefix(path.Base(at), "session-"):
 		return who.Place{Kind: who.Login}, true
 	case unit != "":
-		return who.Place{Kind: who.Service, Name: unit}, true
+		return who.Place{Kind: who.Service, Name: who.Name(unit)}, true
 	}
 	return who.Place{Kind: who.System}, true
 }
@@ -76,7 +76,7 @@ func (h *Cgroups) container(id string) (who.Place, bool) {
 				if builders.MatchString(c.Image) {
 					return who.Place{Kind: who.Build}, true
 				}
-				return who.Place{Kind: who.Container, Name: c.Name, Project: c.Project}, true
+				return who.Place{Kind: who.Container, Name: who.Name(c.Name), Project: who.Name(c.Project)}, true
 			}
 		}
 	}

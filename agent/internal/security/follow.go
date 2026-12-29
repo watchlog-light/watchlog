@@ -52,7 +52,7 @@ func (l *Looker) Guard(w *programs.Watch, root, proc string, db *pkgs.Database) 
 		return p.Changed
 	}
 	if w.Kernel != nil {
-		l.Changes.Wrote = w.WroteFile
+		l.Changes.Wrote = w.Wrote
 	}
 	l.Programs = w
 }

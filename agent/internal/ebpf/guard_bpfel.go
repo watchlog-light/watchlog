@@ -19,6 +19,13 @@ type guardBucket struct {
 	N      uint64
 }
 
+type guardBudgetKey struct {
+	_      structs.HostLayout
+	Cgroup uint64
+	Kind   uint32
+	Pad    uint32
+}
+
 type guardFileKey struct {
 	_    structs.HostLayout
 	Ino  uint64
@@ -128,6 +135,7 @@ type guardWalk struct {
 	Deep     uint32
 	First    uint32
 	Name     [32]uint64
+	Top      [2]uint64
 }
 
 // Names of all BPF objects in the ELF.

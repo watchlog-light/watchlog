@@ -59,7 +59,7 @@ func (*Guard) Begin(...uint64) error { return nil }
 func (*Guard) Scans() []Scan { return nil }
 
 // Lost is none outside Linux.
-func (*Guard) Lost() uint64 { return 0 }
+func (*Guard) Lost() map[GuardKind]uint64 { return nil }
 
 // Close does nothing outside Linux.
 func (*Guard) Close() {}

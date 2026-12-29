@@ -29,18 +29,32 @@ type machine struct {
 	marks   map[uint8][]netip.AddrPort
 	doors   []uint16
 	secrets map[ebpf.FileID]uint8
+	dropped map[ebpf.GuardKind]uint64
 	failing bool
+	full    bool   // no room for the files with secrets
+	during  func() // what happens while the kernel is asked
 }
 
 func (m *machine) All() ([]ebpf.Looked, error) {
 	if m.failing {
 		return nil, errors.New("no")
 	}
-	return m.running, nil
+	all := slices.Clone(m.running)
+	if m.during != nil {
+		m.during()
+	}
+	return all, nil
 }
-func (m *machine) Ask(func() error) (ebpf.Looked, bool)       { return ebpf.Looked{}, false }
-func (m *machine) Scans() []ebpf.Scan                         { return m.scans }
-func (m *machine) SetSecrets(f map[ebpf.FileID]uint8) error   { m.secrets = f; return nil }
+func (m *machine) Lost() map[ebpf.GuardKind]uint64      { return m.dropped }
+func (m *machine) Ask(func() error) (ebpf.Looked, bool) { return ebpf.Looked{}, false }
+func (m *machine) Scans() []ebpf.Scan                   { return m.scans }
+func (m *machine) SetSecrets(f map[ebpf.FileID]uint8) error {
+	m.secrets = f
+	if m.full {
+		return errors.New("no room")
+	}
+	return nil
+}
 func (m *machine) SetMarks(l uint8, a []netip.AddrPort) error { m.marks[l] = a; return nil }
 func (m *machine) SetDoors(p []uint16) error                  { m.doors = p; return nil }
 func (m *machine) pass(d time.Duration)                       { m.at = m.at.Add(d) }
@@ -211,7 +225,7 @@ func TestAShellOnAConnection(t *testing.T) {
 	}
 	const shell = ebpf.ProgShell | ebpf.ProgSocket
 	m.starts(40, "/usr/bin/bash", shell, webCgroup, by(39, "bash"), on("198.51.100.9", 4444, 51000))
-	m.starts(41, "/usr/bin/dash", shell, webCgroup, by(1, "systemd"), on("192.0.2.9", 50000, 6556))
+	m.starts(41, "/usr/bin/dash", shell, webCgroup, by(1, "inetd"), on("192.0.2.9", 50000, 6556))
 	m.starts(42, "/usr/bin/ksh", shell, webCgroup, by(38, "nc"), on("192.0.2.9", 50001, 7777))
 	m.starts(43, "/usr/bin/zsh", shell, webCgroup, by(38, "nc"), on("127.0.0.1", 50001, 7777))
 	m.stops(40)
@@ -423,12 +437,13 @@ func TestPoolsTorAndTheCloudsKeys(t *testing.T) {
 		t.Errorf("marks: %+v", m.marks)
 	}
 	pool := netip.MustParseAddr("203.0.113.50")
-	m.Answer("www.mine.example", []netip.Addr{netip.MustParseAddr("203.0.113.51")})
-	m.Answer("shop.example", []netip.Addr{netip.MustParseAddr("203.0.113.52")})
+	m.Answer(boxCgroup, "www.mine.example", []netip.Addr{netip.MustParseAddr("203.0.113.51")})
+	m.Answer(boxCgroup, "shop.example", []netip.Addr{netip.MustParseAddr("203.0.113.52")})
+	m.Answer(boxCgroup, "blocked.mine.example", []netip.Addr{netip.MustParseAddr("0.0.0.0"), netip.MustParseAddr("192.168.1.4")})
 	if len(m.marks[listPool]) != 0 {
 		t.Errorf("web pages are no pool: %+v", m.marks[listPool])
 	}
-	m.Answer("EU1.mine.example.", []netip.Addr{pool})
+	m.Answer(boxCgroup, "EU1.mine.example.", []netip.Addr{pool})
 	if !slices.Equal(m.marks[listPool], []netip.AddrPort{netip.AddrPortFrom(pool, 0)}) {
 		t.Errorf("marks: %+v", m.marks[listPool])
 	}
@@ -571,17 +586,26 @@ func TestWhereItCameFrom(t *testing.T) {
 	if !slices.Equal(m.doors, []uint16{2375}) {
 		t.Error("the kernel wasn't told")
 	}
-	door := func(open uint32, a string) {
-		m.logs(ebpf.GuardDoor, ebpf.GuardEvent{A: open, Addr: netip.MustParseAddr(a), Port: 40000, LPort: 2375})
+	door := func(open uint32, a string, sent uint64) {
+		m.logs(ebpf.GuardDoor, ebpf.GuardEvent{A: open, Addr: netip.MustParseAddr(a), Port: 40000, LPort: 2375, FileIno: sent})
 	}
-	door(1, "198.51.100.9")
+	door(1, "198.51.100.9", 0)
 	m.pass(3 * time.Second)
 	made := m.at
-	door(0, "198.51.100.9")
+	door(0, "198.51.100.9", 900)
 	m.pass(time.Minute)
-	door(1, "10.0.0.7")
+	door(1, "10.0.0.7", 0)
 	if f := m.Made(made); f == nil || f.Addr != "198.51.100.9" || f.Port != 2375 {
 		t.Errorf("made: %+v", f)
+	}
+	// Somebody was there before and after, and nobody when it was made; or only asked who answers.
+	if f := m.Made(made.Add(20 * time.Second)); f != nil {
+		t.Errorf("made when nobody was there: %+v", f)
+	}
+	door(1, "198.51.100.77", 0)
+	door(0, "198.51.100.77", 180)
+	if f := m.Made(m.at); f != nil {
+		t.Errorf("a question isn't an order: %+v", f)
 	}
 	if f := m.Made(m.at); f != nil {
 		t.Errorf("a private address: %+v", f)
@@ -589,7 +613,7 @@ func TestWhereItCameFrom(t *testing.T) {
 	// The machine that calls itself by its public address isn't somebody outside.
 	m.Own = &known.Own{}
 	m.Own.Set([]netip.Addr{netip.MustParseAddr("203.0.113.9")})
-	door(1, "203.0.113.9")
+	door(1, "203.0.113.9", 0)
 	if f := m.Made(m.at); f != nil {
 		t.Errorf("the machine's own address: %+v", f)
 	}
@@ -636,14 +660,43 @@ func TestWhereItCameFrom(t *testing.T) {
 	sh := ebpf.Program{PID: 103, Names: []string{"busybox", "bin"}, Depth: 2, Cgroup: boxCgroup}
 	m.logs(ebpf.GuardWrote, ebpf.GuardEvent{Program: sh, File: "authorized_keys", FileIno: id.Ino})
 	m.pass(40 * time.Second)
-	if b := m.WroteFile("/root/.ssh/authorized_keys", m.at); b == nil || b.Path != "/bin/busybox" || b.Where.Name != "shop" {
+	if b := m.Wrote("/root/.ssh/authorized_keys", m.at); b == nil || b.Path != "/bin/busybox" || b.Where.Name != "shop" {
 		t.Errorf("who wrote it: %+v", b)
 	}
-	if b := m.WroteFile("/root/.ssh/authorized_keys", m.at.Add(time.Hour)); b != nil {
+	if b := m.Wrote("/root/.ssh/authorized_keys", m.at.Add(time.Hour)); b != nil {
 		t.Errorf("an hour later it was somebody else: %+v", b)
 	}
-	if b := m.WroteFile("/etc/passwd", m.at); b != nil {
+	if b := m.Wrote("/etc/passwd", m.at); b != nil {
 		t.Errorf("another folder: %+v", b)
+	}
+	etc, err := fileID(filepath.Join(m.Root, "etc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrote := func(name, file string, cgroup uint64) {
+		m.logs(ebpf.GuardWrote, ebpf.GuardEvent{Program: ebpf.Program{PID: 104, Names: []string{name, "bin"}, Depth: 2, Cgroup: cgroup}, File: file, FileIno: etc.Ino})
+	}
+	// What others did in the same folder says nothing; what the file was made from does.
+	wrote("dhclient", "resolv.conf", webCgroup)
+	wrote("tool", "app.conf.d", webCgroup)
+	if b := m.Wrote("/etc/passwd", m.at); b != nil {
+		t.Errorf("another file of the folder: %+v", b)
+	}
+	wrote("sed", "sedAb12Cd", boxCgroup)
+	if b := m.Wrote("/etc/passwd", m.at); b == nil || b.Path != "/bin/sed" {
+		t.Errorf("one that was renamed to it: %+v", b)
+	}
+	wrote("useradd", "passwd+", buildCgroup)
+	if b := m.Wrote("/etc/passwd", m.at); b == nil || b.Path != "/bin/useradd" {
+		t.Errorf("one with its name: %+v", b)
+	}
+	wrote("vipw", "passwd.edit", webCgroup)
+	if b := m.Wrote("/etc/passwd", m.at); b != nil {
+		t.Errorf("two could have: %+v", b)
+	}
+	wrote("sh", "passwd", boxCgroup)
+	if b := m.Wrote("/etc/passwd", m.at); b == nil || b.Path != "/bin/sh" {
+		t.Errorf("the file itself: %+v", b)
 	}
 }
 

@@ -5,13 +5,16 @@
 package ebpf
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -334,27 +337,36 @@ func putNames[V ~uint8](m *ebpf.Map, names map[string]V) error {
 }
 
 // SetSecrets says which files hold passwords and keys, each with the number of its kind; those
-// not named any more are forgotten.
+// not named any more are forgotten. Where there is no room for all of them the lowest kinds go
+// first, and the error says so.
 func (g *Guard) SetSecrets(files map[FileID]uint8) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	next := make(map[guardFileKey]uint8, len(files))
 	for f, kind := range files {
-		k := guardFileKey{Ino: f.Ino, Name: word(f.Name)}
-		next[k] = kind
-		if g.files[k] != kind {
-			if err := g.maps["secrets"].Put(k, kind); err != nil {
-				return err
-			}
-		}
+		next[guardFileKey{Ino: f.Ino, Name: word(f.Name)}] = kind
 	}
 	for k := range g.files {
 		if _, still := next[k]; !still {
 			_ = g.maps["secrets"].Delete(k)
+			delete(g.files, k)
 		}
 	}
-	g.files = next
-	return nil
+	keys := slices.SortedFunc(maps.Keys(next), func(a, b guardFileKey) int {
+		return cmp.Or(cmp.Compare(next[a], next[b]), cmp.Compare(a.Ino, b.Ino))
+	})
+	var full error
+	for _, k := range keys {
+		if g.files[k] == next[k] {
+			continue
+		}
+		if err := g.maps["secrets"].Put(k, next[k]); err != nil {
+			full = err
+			continue
+		}
+		g.files[k] = next[k]
+	}
+	return full
 }
 
 // word is a name's first 7 letters as the kernel program compares them.
@@ -456,17 +468,22 @@ func (g *Guard) Scans() []Scan {
 	return out
 }
 
-// Lost is how many events were dropped: over a second's budget, or without room.
-func (g *Guard) Lost() uint64 {
-	var per []uint64
-	if err := g.maps["lost"].Lookup(uint32(0), &per); err != nil {
-		return 0
+// Lost is how many events of each kind were dropped since the start: over a second's budget, or
+// without room.
+func (g *Guard) Lost() map[GuardKind]uint64 {
+	out := map[GuardKind]uint64{}
+	for kind := GuardStart; kind <= GuardScan; kind++ {
+		var per []uint64
+		if err := g.maps["lost"].Lookup(uint32(kind), &per); err != nil {
+			continue
+		}
+		for _, v := range per {
+			if v > 0 {
+				out[kind] += v
+			}
+		}
 	}
-	var n uint64
-	for _, v := range per {
-		n += v
-	}
-	return n
+	return out
 }
 
 // Close detaches the programs.

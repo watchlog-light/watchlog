@@ -3,6 +3,7 @@
 package programs
 
 import (
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -52,7 +53,7 @@ var runtimes = regexp.MustCompile(`^(java|node|nodejs|ruby[0-9.]*|python[0-9.]*|
 
 // helpers start a program with a visitor's connection as its input because that is their work:
 // inetd and its kind, and small web servers for their scripts.
-var helpers = map[string]bool{"systemd": true, "xinetd": true, "inetd": true, "openbsd-inetd": true, "tcpserver": true,
+var helpers = map[string]bool{"xinetd": true, "inetd": true, "openbsd-inetd": true, "tcpserver": true,
 	"thttpd": true, "mini_httpd": true, "boa": true, "uhttpd": true}
 
 // folders are the folders in which a file lets somebody stay, by name; the number is only told
@@ -115,10 +116,29 @@ func pretends(comm, first string) string {
 // ownMemory are names container runtimes give the copies of themselves they run from memory.
 var ownMemory = regexp.MustCompile(`^memfd:(runc|crun|youki|lxc|runsc|libcrun|conmon)`)
 
-var home = regexp.MustCompile(`^((?:/(?:data|export|mnt|nfs|srv|usr|var))?/(?:home|homes|Users)/)[^/]+/`)
+var home = regexp.MustCompile(`(/(?:home|homes|Users)/)[^/]+/`)
 
 // maxPath bounds a path that is told: its end says more than its beginning.
 const maxPath = 500
+
+// ends is how many names of a path are told whose first folders the kernel left out: one of the
+// next could be a person's home. /data/home/jane is as deep as one lies.
+const ends = 6
+
+// shown is a program's path as it may leave the machine.
+func (w *Watch) shown(p ebpf.Program) string {
+	if p.Cut() && len(p.Names) > ends {
+		p.Names = p.Names[:ends]
+	}
+	file := p.Path()
+	for _, h := range w.people {
+		if rest, ok := strings.CutPrefix(file, h+"/"); ok {
+			file = strings.TrimSuffix(path.Dir(h), "/") + "/***/" + rest
+			break
+		}
+	}
+	return tell(file)
+}
 
 // tell is a path as it may leave the machine: without a person's name (ADR-345), and nothing a
 // screen or a message would take for more than text.

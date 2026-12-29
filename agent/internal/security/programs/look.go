@@ -3,10 +3,17 @@
 package programs
 
 import (
+	"errors"
+	"io/fs"
+	"log/slog"
 	"math"
+	"os"
 	"path"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,24 +50,40 @@ const (
 	// whyNoNames: DNS answers can't be read, and a pool is known by its name.
 	whyNoNames = "no-names"
 	whyDenied  = "denied"
+	// whyBusy: so much happened at once that the kernel dropped some of it.
+	whyBusy = "busy"
 )
+
+// missedBy are the parts that miss something when an event of a kind is dropped.
+var missedBy = map[ebpf.GuardKind][]string{
+	ebpf.GuardStart: {PartPrograms}, ebpf.GuardConnect: {PartPrograms}, ebpf.GuardScan: {PartPrograms},
+	ebpf.GuardMark: {PartPools, PartTor, PartPrograms}, ebpf.GuardRead: {PartReads},
+	ebpf.GuardDeleted: {PartWipes}, ebpf.GuardEmptied: {PartWipes}, ebpf.GuardEntered: {PartEscapes},
+}
 
 // Look goes through all processes and answers what is out of place, with how much could be seen.
 func (w *Watch) Look() ([]Program, map[string]string) {
 	now := w.now()
 	looked := map[string]string{PartPrograms: ok, PartReads: ok, PartWipes: ok, PartEscapes: ok, PartPools: ok, PartTor: ok}
+	w.homes(now)
 	w.files(looked)
 	all, complete, seen := w.all(looked)
+	threads := make([]string, len(all))
 	for i := range all {
-		if l := &all[i]; l.Any(odd) || l.Has(ebpf.ProgSocket|ebpf.ProgShell) {
+		l := &all[i]
+		if l.Any(odd) || l.Has(ebpf.ProgSocket|ebpf.ProgShell) {
 			w.place(l.Cgroup, l.PID)
 		}
+		threads[i] = pretends(l.Comm, w.first(l.PID, l.Comm)) // here: a stuck process can hold this up
 	}
 	w.unsure()
+	open := w.visits()
+	w.relist(now)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.begin()
-	w.sweep(all, complete, now)
+	w.left(open, now)
+	w.sweep(all, threads, complete, now)
 	if complete && looked[PartHidden] == ok && !w.unlisted(all, seen, now) {
 		looked[PartHidden] = whyDenied
 	}
@@ -69,10 +92,15 @@ func (w *Watch) Look() ([]Program, map[string]string) {
 	if w.NoNames {
 		looked[PartPools] = whyNoNames
 	}
-	if w.Kernel == nil {
+	if w.Kernel == nil || w.deaf {
 		for _, p := range []string{PartReads, PartWipes, PartEscapes, PartPools, PartTor} {
 			looked[p] = whyNoEBPF
 		}
+		if looked[PartPrograms] == ok {
+			looked[PartPrograms] = whySwept
+		}
+	} else {
+		w.missed(now, looked)
 	}
 	w.forget(now, brief)
 	for id, s := range w.sessions {
@@ -87,6 +115,31 @@ func (w *Watch) Look() ([]Program, map[string]string) {
 	}
 	w.visitors = slices.DeleteFunc(w.visitors, func(v visitor) bool { return !v.closed.IsZero() && now.Sub(v.closed) > time.Hour })
 	return w.report(now), looked
+}
+
+// missed says which parts of the look aren't whole because the kernel dropped events: more came in
+// a second than are told, or there was no room. It stays said for a while.
+func (w *Watch) missed(now time.Time, looked map[string]string) {
+	lost := w.Kernel.Lost()
+	for kind, n := range lost {
+		if n > w.lost[kind] {
+			for _, part := range missedBy[kind] {
+				if w.busy[part].IsZero() {
+					slog.Warn("more happened at once than the agent looks at: Security says so", "part", part)
+				}
+				w.busy[part] = now
+			}
+		}
+	}
+	w.lost = lost
+	for part, at := range w.busy {
+		switch {
+		case now.Sub(at) >= soon:
+			delete(w.busy, part)
+		case looked[part] == ok || looked[part] == whyPartly:
+			looked[part] = whyBusy
+		}
+	}
 }
 
 // unsure asks again for the places that weren't known when a program was seen: Docker's list and
@@ -114,15 +167,19 @@ func (w *Watch) unsure() {
 // all asks about every process, the best way this machine has. complete says that every process
 // was seen, so one that isn't there is over; listed are the numbers /proc shows.
 func (w *Watch) all(looked map[string]string) (list []ebpf.Looked, complete bool, listed []uint32) {
-	pids, err := w.pids()
-	if err != nil {
-		looked[PartPrograms] = whyDenied
-	}
+	pids, denied := w.pids()
 	if w.Kernel != nil && w.Can.All {
-		looked[PartHidden] = ok
 		if list, err := w.Kernel.All(); err == nil {
+			if looked[PartHidden] = ok; denied != nil {
+				looked[PartHidden] = whyDenied
+			}
 			return list, true, pids
 		}
+		looked[PartHidden] = whyKernel
+	}
+	if denied != nil {
+		looked[PartPrograms] = whyDenied
+		return nil, false, nil
 	}
 	if w.Kernel != nil && w.Can.Look {
 		for _, pid := range pids {
@@ -132,29 +189,38 @@ func (w *Watch) all(looked map[string]string) (list []ebpf.Looked, complete bool
 		}
 		return list, true, pids
 	}
-	if w.Kernel == nil {
-		looked[PartPrograms] = whySwept
-	}
-	some := false
+	// This agent may look at itself anywhere: only others say that it may look at all of them.
+	own, _ := os.Readlink(filepath.Join(w.Proc, "self"))
+	others, refused := 0, 0
 	for _, pid := range pids {
-		if l, there := w.ask(pid); there {
-			list, some = append(list, l), some || l.Ino != 0
+		switch l, there, err := w.ask(pid); {
+		case there:
+			list = append(list, l)
+			if strconv.FormatUint(uint64(pid), 10) != own {
+				others++
+			}
+		case errors.Is(err, fs.ErrPermission):
+			refused++
 		}
 	}
+	complete = others > 0 && refused == 0
 	switch {
-	case some:
+	case complete && w.Kernel == nil:
+		looked[PartPrograms] = whySwept
+	case complete:
 	case w.Kernel == nil:
 		looked[PartPrograms] = whyNoEBPF
-	case looked[PartPrograms] == ok:
+	default:
 		looked[PartPrograms] = whyStarted
 	}
-	return list, some, pids
+	return list, complete, pids
 }
 
 const odd = ebpf.ProgTemp | ebpf.ProgMemory | ebpf.ProgGone | ebpf.ProgMiner | ebpf.ProgScanner | ebpf.ProgUpper
 
 // sweep takes what every process is now: what runs goes on, what isn't there is over.
-func (w *Watch) sweep(all []ebpf.Looked, complete bool, now time.Time) {
+// threads are the kernel's threads they pretend to be.
+func (w *Watch) sweep(all []ebpf.Looked, threads []string, complete bool, now time.Time) {
 	minutes := now.Sub(w.swept)
 	if w.swept.IsZero() {
 		minutes = 0
@@ -167,10 +233,12 @@ func (w *Watch) sweep(all []ebpf.Looked, complete bool, now time.Time) {
 		if l.Has(ebpf.ProgPackages) { // a long one: its start was told once
 			w.installing(l.Cgroup, now)
 		}
-		p := w.procs[id]
-		thread := pretends(l.Comm, w.first(l.PID, l.Comm))
+		p, thread := w.procs[id], threads[i]
 		tied := l.Has(ebpf.ProgSocket | ebpf.ProgShell)
-		listed := slices.ContainsFunc(l.Conns, func(c ebpf.Conn) bool { what, _ := w.lists.what(c.Addr, c.Port); return what != "" && what != ToCloud })
+		listed := slices.ContainsFunc(l.Conns, func(c ebpf.Conn) bool {
+			what, _ := w.lists.what(l.Cgroup, c.Addr, c.Port)
+			return what != "" && what != ToCloud
+		})
 		if p == nil && !l.Any(odd) && thread == "" && !tied && !listed {
 			continue
 		}
@@ -196,7 +264,8 @@ func (w *Watch) sweep(all []ebpf.Looked, complete bool, now time.Time) {
 		w.cpu(p, now, minutes)
 	}
 	for id, p := range w.procs {
-		if here[id] || !p.ended.IsZero() {
+		// One that started after the list was asked for isn't in it.
+		if here[id] || !p.ended.IsZero() || p.first.After(now) {
 			continue
 		}
 		if !complete && p.stamp != "" && p.stamp == w.stamp(p.PID) {
@@ -326,7 +395,7 @@ func (w *Watch) is(p *proc) (is []string, counts, strong bool) {
 	if p.hidden {
 		add(IsHidden, true, true)
 	}
-	if p.tied != nil && (!p.tied.In || len(p.Up) == 0 || !helpers[p.Up[0].Exe]) {
+	if p.tied != nil && !w.helped(p) {
 		add(IsTied, true, true)
 	}
 	if w.serves(p) {
@@ -346,6 +415,22 @@ func (w *Watch) is(p *proc) (is []string, counts, strong bool) {
 		}
 	}
 	return is, counts, strong
+}
+
+// instance is a unit that systemd starts for one connection (Accept=yes): sshd@7-198.51.100.9:22-….
+var instance = regexp.MustCompile(`@[0-9]+-`)
+
+// helped says whether a shell has a visitor's connection because the program that started it gives
+// it one: that is what inetd is for. systemd does it only in a unit made for that connection; else
+// it is only the parent of those whose own is gone.
+func (w *Watch) helped(p *proc) bool {
+	if !p.tied.In || len(p.Up) == 0 {
+		return false
+	}
+	if p.Up[0].Exe == "systemd" {
+		return instance.MatchString(w.places[p.Cgroup].Name)
+	}
+	return helpers[p.Up[0].Exe]
 }
 
 // tells says whether what a program did counts: only one in a container can step out of it.
@@ -395,7 +480,7 @@ func (w *Watch) report(now time.Time) []Program {
 	}
 	rows := map[string]*row{}
 	// The strong ones first: what they started counts because of them.
-	of := map[uint32]string{}
+	of := map[uint32][]*proc{}
 	tellable := map[*proc][]string{}
 	sure := map[*proc]bool{}
 	for _, p := range w.procs {
@@ -406,14 +491,17 @@ func (w *Watch) report(now time.Time) []Program {
 		if is, counts, strong := w.is(p); counts {
 			tellable[p], sure[p] = is, strong
 			if strong {
-				of[p.PID] = tell(p.Path())
+				of[p.PID] = append(of[p.PID], p)
 			}
 		}
 	}
+	// Numbers are used again: a parent was there when its child began.
 	parent := func(p *proc) string {
 		for _, u := range p.Up {
-			if o := of[u.PID]; o != "" && u.PID != 0 && u.PID != p.PID {
-				return o
+			for _, o := range of[u.PID] {
+				if u.PID != 0 && u.PID != p.PID && !o.begun.After(p.begun.Add(time.Second)) && (o.ended.IsZero() || !o.ended.Before(p.begun)) {
+					return w.shown(o.Program)
+				}
 			}
 		}
 		return ""
@@ -427,8 +515,7 @@ func (w *Watch) report(now time.Time) []Program {
 	}
 	for p, is := range tellable {
 		p.told = true
-		file := tell(p.Path())
-		q := Program{Path: file, Is: is, Where: p.place, Root: p.UID == 0, Since: p.begun.Unix(), Of: parent(p), Tied: p.tied}
+		q := Program{Path: w.shown(p.Program), Is: is, Where: p.place, Root: p.UID == 0, Since: p.begun.Unix(), Of: parent(p), Tied: p.tied}
 		if q.Is == nil {
 			q.Is = []string{}
 		}
@@ -557,8 +644,12 @@ func (p *Program) did(d Did) {
 }
 
 // there says whether the machine has a file at the program's path again: an upgrade put a new one
-// in the old one's place. A container's files aren't looked at.
+// in the old one's place. A container's files aren't looked at. Where the path isn't known whole
+// nobody can say that the file is gone.
 func (w *Watch) there(p *proc) bool {
+	if p.Cut() || slices.ContainsFunc(p.Names, func(n string) bool { return len(n) >= ebpf.GuardNameLen }) {
+		return true
+	}
 	if p.place.Boxed() || w.Root == "" {
 		return false
 	}

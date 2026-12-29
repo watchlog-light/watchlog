@@ -237,6 +237,25 @@ func Homes(root, proc fs.FS) []string {
 
 const maxHomes = 500
 
+// People are the home folders that are called as the account whose they are, wherever they lie: a
+// name of a person, which stays on the machine. Not those of the system's own accounts.
+func People(root fs.FS) []string {
+	all, err := readPasswd(root)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, a := range all {
+		h := path.Clean("/" + a.home)
+		if a.uid >= 1000 && a.uid != nobody && path.Base(h) == a.name && !slices.Contains(out, h) && len(out) < maxHomes {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+const nobody = 65534
+
 // homeKeys are where sshd looks for an account's keys when its settings don't say.
 var homeKeys = []string{".ssh/authorized_keys", ".ssh/authorized_keys2"}
 

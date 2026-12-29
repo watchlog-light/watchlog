@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,13 +58,13 @@ type securityParts struct {
 
 // dnsAnswers hands the DNS answers that the network's collector reads to Security, once it is there.
 type dnsAnswers struct {
-	to atomic.Pointer[func(name string, addrs []netip.Addr)]
+	to atomic.Pointer[func(cgroup uint64, name string, addrs []netip.Addr)]
 }
 
-func (d *dnsAnswers) add(msg []byte) {
+func (d *dnsAnswers) add(cgroup uint64, msg []byte) {
 	if f := d.to.Load(); f != nil {
 		if name, addrs := network.Answered(msg); name != "" {
-			(*f)(name, addrs)
+			(*f)(cgroup, name, addrs)
 		}
 	}
 }
@@ -115,7 +116,8 @@ func newSecurity(p securityParts) *securityAgent {
 		if a.doors == nil {
 			return
 		}
-		if err := a.doors.SetOwn(addrs); err != nil {
+		// The counter only has to know those that look like somebody else's.
+		if err := a.doors.SetOwn(slices.DeleteFunc(slices.Clone(addrs), func(a netip.Addr) bool { return !known.IsPublic(a) })); err != nil {
 			slog.Debug("not every address of the machine is known to the kernel's counter", "err", err)
 		}
 	}
@@ -162,6 +164,7 @@ func (a *securityAgent) programs(p securityParts, root, proc string, db *pkgs.Da
 	go func() {
 		if err := a.guard.Read(w.Event); err != nil {
 			slog.Warn("programs aren't seen as they start any more", "err", err)
+			w.Deaf()
 		}
 	}()
 	if p.Answers != nil {

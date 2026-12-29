@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // The kernel's lists of addresses, by number.
@@ -33,6 +35,8 @@ const (
 	// maxPoolAddrs bounds the addresses pools' names led to, and maxRelays Tor's.
 	maxPoolAddrs = 1000
 	maxRelays    = 20000
+	// spoken is how long an answer about a pool's name counts: its address can be another's later.
+	spoken = 7 * 24 * time.Hour
 	// tooOld is from when on Tor's list says nothing: relays come and go.
 	tooOld = 30 * 24 * time.Hour
 )
@@ -50,18 +54,39 @@ type Known struct {
 
 type lists struct {
 	pools  []string
-	names  map[netip.Addr]string // a pool's addresses, with its name on the list
+	names  map[netip.Addr]map[uint64]answered // pools' addresses, by the cgroup that asked for one
 	relays map[netip.AddrPort]bool
 	made   time.Time
 	have   bool
 	etag   string
 }
 
-// what says on which list an address is, and under which name.
-func (l *lists) what(a netip.Addr, port uint16) (what, name string) {
+// answered is what a DNS answer said about an address: the pool on the list, and when.
+type answered struct {
+	pool string
+	at   time.Time
+}
+
+// anybody stands for the cgroup of whoever asked a service of the machine that looks names up for
+// all: it doesn't say who that was.
+const anybody uint64 = 0
+
+// resolvers look names up for the others on a machine.
+var resolvers = map[string]bool{"systemd-resolved": true, "nscd": true, "dnsmasq": true, "unbound": true, "named": true, "bind9": true,
+	"pdns-recursor": true, "kresd": true, "dnscrypt-proxy": true, "stubby": true, "NetworkManager": true, "cloudflared": true, "AdGuardHome": true,
+	"pihole-FTL": true, "coredns": true, "dnsdist": true, "smartdns": true, "connman": true}
+
+// what says on which list an address is, and under which name, for a program of a cgroup. That an
+// address is a pool's is known from the answer that cgroup got: the same one can be somebody
+// else's too, and what one program looks up says nothing about the others.
+func (l *lists) what(cgroup uint64, a netip.Addr, port uint16) (what, name string) {
 	a = a.Unmap()
-	if n, ok := l.names[a]; ok {
-		return ToPool, n
+	asked := l.names[a]
+	if n, ok := asked[cgroup]; ok {
+		return ToPool, n.pool
+	}
+	if n, ok := asked[anybody]; ok && len(asked) == 1 { // nobody is known to have asked
+		return ToPool, n.pool
 	}
 	at := netip.AddrPortFrom(a, port)
 	if l.relays[at] {
@@ -123,6 +148,7 @@ func (w *Watch) Take(k Known) error {
 	w.mu.Lock()
 	w.begin()
 	w.lists.pools, w.lists.relays, w.lists.made, w.lists.have = pools, relays, made, true
+	w.lists.drop(func(n answered) bool { return w.lists.pool(n.pool) == "" }) // not on the list any more
 	w.mu.Unlock()
 	if w.Kernel == nil {
 		return nil
@@ -133,30 +159,104 @@ func (w *Watch) Take(k Known) error {
 	return w.Kernel.SetMarks(listCloud, cloudKeys)
 }
 
-// Answer takes a DNS answer somebody on the machine got: when it is about a mining pool, a
-// connection to one of its addresses is one to the pool.
-func (w *Watch) Answer(name string, addrs []netip.Addr) {
+// drop forgets some of the answers and says whether an address went with them.
+func (l *lists) drop(which func(answered) bool) (gone bool) {
+	for a, asked := range l.names {
+		for cgroup, n := range asked {
+			if which(n) {
+				delete(asked, cgroup)
+			}
+		}
+		if len(asked) == 0 {
+			delete(l.names, a)
+			gone = true
+		}
+	}
+	return gone
+}
+
+// heard keeps an answer, and gives up the oldest when there are too many.
+func (l *lists) heard(cgroup uint64, a netip.Addr, n answered) (news bool) {
+	asked := l.names[a]
+	if asked == nil {
+		asked, news = map[uint64]answered{}, true
+		l.names[a] = asked
+	}
+	asked[cgroup] = n
+	all := 0
+	var times []time.Time
+	for _, its := range l.names {
+		all += len(its)
+	}
+	if all <= maxPoolAddrs {
+		return news
+	}
+	for _, its := range l.names {
+		for _, n := range its {
+			times = append(times, n.at)
+		}
+	}
+	slices.SortFunc(times, time.Time.Compare)
+	limit := times[len(times)/10]
+	return l.drop(func(o answered) bool { return !o.at.After(limit) && o != n }) || news
+}
+
+// Answer takes a DNS answer that a program of a cgroup got: when it is about a mining pool, a
+// connection from there to one of its addresses is one to the pool.
+func (w *Watch) Answer(cgroup uint64, name string, addrs []netip.Addr) {
 	w.mu.Lock()
 	w.begin()
 	pool := w.lists.pool(strings.ToLower(strings.TrimSuffix(name, ".")))
+	w.mu.Unlock()
 	if pool == "" {
-		w.mu.Unlock()
 		return
 	}
-	news := false
-	for _, a := range addrs {
-		a = a.Unmap()
-		if _, there := w.lists.names[a]; !there && len(w.lists.names) < maxPoolAddrs && a.IsValid() && !a.IsUnspecified() && !a.IsLoopback() {
-			w.lists.names[a], news = pool, true
+	w.place(cgroup, 0)
+	now, news := w.now(), false
+	w.mu.Lock()
+	if in := w.places[cgroup]; in.Kind == who.Service {
+		unit, _, _ := strings.Cut(strings.TrimSuffix(in.Name, ".service"), "@")
+		if resolvers[unit] {
+			cgroup = anybody
 		}
 	}
-	var marks []netip.AddrPort
+	for _, a := range addrs {
+		// A private address, or one of the machine's own, is no pool's: somebody blocks the name.
+		if a = a.Unmap(); w.Own.Outside(a) {
+			news = w.lists.heard(cgroup, a, answered{pool, now}) || news
+		}
+	}
+	w.mu.Unlock()
+	if news {
+		w.mark()
+	}
+}
+
+// relist forgets the answers that are too old.
+func (w *Watch) relist(now time.Time) {
+	w.mu.Lock()
+	gone := w.lists.drop(func(n answered) bool { return now.Sub(n.at) > spoken })
+	w.mu.Unlock()
+	if gone {
+		w.mark()
+	}
+}
+
+// mark tells the kernel the pools' addresses as they are now, one caller after the other.
+func (w *Watch) mark() {
+	if w.Kernel == nil {
+		return
+	}
+	w.marking.Lock()
+	defer w.marking.Unlock()
+	w.mu.Lock()
+	marks := make([]netip.AddrPort, 0, len(w.lists.names))
 	for a := range w.lists.names {
 		marks = append(marks, netip.AddrPortFrom(a, 0))
 	}
 	w.mu.Unlock()
-	if news && w.Kernel != nil {
-		_ = w.Kernel.SetMarks(listPool, marks)
+	if err := w.Kernel.SetMarks(listPool, marks); err != nil {
+		slog.Debug("not every pool's address is known to the kernel's part", "err", err)
 	}
 }
 

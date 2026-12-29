@@ -4,13 +4,16 @@ package programs
 
 import (
 	"bufio"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
 	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
 )
 
@@ -65,11 +68,15 @@ func (w *Watch) ticks(pid uint32) (uint64, bool) {
 // no other. Everybody may read it.
 func (w *Watch) stamp(pid uint32) string {
 	f, err := w.stat(pid)
-	if err != nil || len(f) < 20 || f[0] == "Z" {
+	if err != nil || len(f) < 20 || over(f) {
 		return ""
 	}
 	return f[19]
 }
+
+// over says whether a process has ended and only waits for its parent to ask how: not one whose
+// first thread has ended before the others.
+func over(stat []string) bool { return stat[0] == "Z" && stat[17] == "1" }
 
 // first is the first word of a process's command line, read only here and never told: what ps
 // shows. Only one whose own name could be the kernel's, or that is in brackets, matters.
@@ -128,16 +135,32 @@ func (w *Watch) covered() map[uint32]bool {
 // tempFolders are those anybody may write to and nothing stays in.
 var tempFolders = []string{"/tmp/", "/var/tmp/", "/dev/shm/", "/run/shm/", "/run/user/"}
 
-// ask is what /proc alone tells about a process, for a machine whose kernel can't be asked.
-func (w *Watch) ask(pid uint32) (ebpf.Looked, bool) {
-	var l ebpf.Looked
+// kthread is the kernel's mark of its own threads (PF_KTHREAD) in a process's flags.
+const kthread = 0x00200000
+
+// ask is what /proc alone tells about a process, for a machine whose kernel can't be asked. The
+// error says that this agent may not look at it.
+func (w *Watch) ask(pid uint32) (l ebpf.Looked, there bool, err error) {
 	f, err := w.stat(pid)
-	if err != nil || len(f) < 20 {
-		return l, false
+	if err != nil || len(f) < 20 || over(f) {
+		return l, false, nil // it is over
 	}
-	exe, err := os.Readlink(w.file(pid, "exe"))
+	if flags, err := strconv.ParseUint(f[6], 10, 64); err == nil && flags&kthread != 0 {
+		return l, false, nil
+	}
+	exeFile := w.file(pid, "exe")
+	exe, err := w.readlink(exeFile)
+	if f[0] == "Z" { // its first thread is over, the others still have the program
+		threads, _ := list(w.file(pid, "task"), 100)
+		for _, t := range threads {
+			if exe, err = w.readlink(w.file(pid, filepath.Join("task", t.Name(), "exe"))); err == nil {
+				exeFile = w.file(pid, filepath.Join("task", t.Name(), "exe"))
+				break
+			}
+		}
+	}
 	if err != nil {
-		return l, false // a kernel thread, or not ours to read
+		return l, false, err
 	}
 	l.PID, l.Session = pid, noSession
 	if b, err := os.ReadFile(w.file(pid, "comm")); err == nil {
@@ -146,7 +169,7 @@ func (w *Watch) ask(pid uint32) (ebpf.Looked, bool) {
 	start, _ := strconv.ParseUint(f[19], 10, 64)
 	l.Start = time.Duration(start) * (time.Second / hertz) //nolint:gosec // ticks since boot
 	var st syscall.Stat_t
-	if err := syscall.Stat(w.file(pid, "exe"), &st); err == nil {
+	if err := syscall.Stat(exeFile, &st); err == nil {
 		l.Ino, l.Changed = st.Ino, changedAt(&st)
 	} else {
 		l.Ino = 1
@@ -187,12 +210,59 @@ func (w *Watch) ask(pid uint32) (ebpf.Looked, bool) {
 	}
 	if up, err := strconv.ParseUint(f[1], 10, 32); err == nil && up > 0 {
 		u := ebpf.Up{PID: uint32(up)}
-		if exe, err := os.Readlink(w.file(u.PID, "exe")); err == nil {
+		if exe, err := w.readlink(w.file(u.PID, "exe")); err == nil {
 			u.Exe = filepath.Base(exe)
 		}
 		l.Up = []ebpf.Up{u}
 	}
-	return l, true
+	return l, true, nil
+}
+
+// visit is one connection to a port of the machine: whose, from which of its ports, to which here.
+type visit struct {
+	addr       netip.Addr
+	port, door uint16
+}
+
+// visits are the connections that are open to the ports whose visitors matter, nil when there is
+// nobody to ask about or the list can't be read.
+func (w *Watch) visits() map[visit]bool {
+	w.mu.Lock()
+	some := slices.ContainsFunc(w.visitors, func(v visitor) bool { return v.closed.IsZero() })
+	w.mu.Unlock()
+	if !some {
+		return nil
+	}
+	out := map[visit]bool{}
+	for _, name := range []string{"net/tcp", "net/tcp6"} {
+		f, err := os.Open(w.file(1, name))
+		if err != nil {
+			if name == "net/tcp" {
+				return nil
+			}
+			continue // no IPv6 here
+		}
+		sc := bufio.NewScanner(f)
+		sc.Scan() // the header
+		for sc.Scan() {
+			// sl local_address rem_address st …; 01 is an open connection.
+			v := strings.Fields(sc.Text())
+			if len(v) < 4 || v[3] != "01" {
+				continue
+			}
+			local, ok1 := procs.Address(v[1])
+			remote, ok2 := procs.Address(v[2])
+			if ok1 && ok2 {
+				out[visit{remote.Addr(), remote.Port(), local.Port()}] = true
+			}
+		}
+		err = sc.Err()
+		_ = f.Close()
+		if err != nil {
+			return nil
+		}
+	}
+	return out
 }
 
 var names = Names()

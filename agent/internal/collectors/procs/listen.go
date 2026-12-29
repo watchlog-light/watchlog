@@ -133,14 +133,20 @@ func (r *Reader) listening(visited func(port uint16, from netip.Addr)) map[uint6
 
 // connection is an open socket's local port and remote address.
 func connection(local, remote string) (uint16, netip.Addr, bool) {
-	_, portHex, ok := strings.Cut(local, ":")
-	addrHex, _, ok2 := strings.Cut(remote, ":")
+	l, ok := Address(local)
+	r, ok2 := Address(remote)
+	return l.Port(), r.Addr(), ok && ok2
+}
+
+// Address decodes an address and its port as /proc/net/tcp writes them.
+func Address(s string) (netip.AddrPort, bool) {
+	addrHex, portHex, ok := strings.Cut(s, ":")
 	port, err := strconv.ParseUint(portHex, 16, 16)
-	if !ok || !ok2 || err != nil {
-		return 0, netip.Addr{}, false
+	if !ok || err != nil {
+		return netip.AddrPort{}, false
 	}
 	a, err := netip.ParseAddr(listenAddr(addrHex))
-	return uint16(port), a.Unmap(), err == nil
+	return netip.AddrPortFrom(a.Unmap(), uint16(port)), err == nil
 }
 
 // HostDoors are the ports that listen in the host's network namespace without their holders: a

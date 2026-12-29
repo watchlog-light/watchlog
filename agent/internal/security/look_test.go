@@ -448,3 +448,22 @@ func TestAContainerMadeThroughAnOpenPort(t *testing.T) {
 		t.Errorf("a closed door: %v", got)
 	}
 }
+
+// Whoever makes a container chooses its name, and one too long for the backend would keep the whole
+// report from it.
+func TestANameThatIsTooLong(t *testing.T) {
+	long := strings.Repeat("ü", 100_000)
+	list := func() ([]runtime.Facts, bool) {
+		return []runtime.Facts{{ID: strings.Repeat("ab", 32), Name: long, Project: long, Image: "alpine:3"}}, true
+	}
+	l, _ := machine()
+	l.Containers = list
+	box := l.Look(context.Background()).Containers[0]
+	if n := len([]rune(box.Name)); n != who.MaxName || box.Project != box.Name || !strings.HasSuffix(box.Name, "ü…") {
+		t.Errorf("a name of %d letters: %.20s", n, box.Name)
+	}
+	at, _ := (&Cgroups{Containers: list, Path: func(uint64, uint32) string { return "/docker/" + strings.Repeat("ab", 32) }}).Place(1, 1)
+	if at.Name != box.Name || at.Project != box.Project {
+		t.Errorf("a program in it has another name: %.20s", at.Name)
+	}
+}

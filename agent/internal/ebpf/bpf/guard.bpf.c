@@ -120,11 +120,21 @@ struct cred {
 		__u32 val;
 	} euid;
 } CORE;
+struct inet_sock___guard {
+	__be16 inet_sport;
+} CORE;
+struct tcp_sock___guard {
+	__u64 bytes_received;
+} CORE;
+struct list_head {
+	struct list_head *next;
+} CORE;
 struct task_struct___guard {
 	struct mm_struct___guard *mm;
 	struct files_struct *files;
 	struct nsproxy *nsproxy;
 	struct task_struct *group_leader;
+	struct list_head thread_node;
 	const struct cred *cred;
 	unsigned int sessionid; /* the audit session: a login's, inherited by all it starts */
 	__u64 start_boottime;
@@ -144,7 +154,7 @@ struct task_struct___guard {
 #define F_PACKAGES 0x400 /* a package manager */
 #define F_BY_SERVER 0x800 /* started by a web server, a database or an application's runtime */
 #define F_BY_LOGIN 0x1000 /* started by sshd: a login's first program */
-#define F_DEEP 0x2000  /* its path is deeper than was walked */
+#define F_DEEP 0x2000  /* its path is deeper than any program's: it counts as a temporary one */
 #define F_ON_HOST 0x4000 /* the path is that of its disk: the disk is mounted somewhere else here */
 
 /* What an event is about. */
@@ -154,10 +164,11 @@ enum {
 	E_MARK = 3,    /* any program connects to an address on the agent's list (a: which list) */
 	E_READ = 4,    /* a file on the agent's list is opened for reading (a: which) */
 	E_WROTE = 5,   /* a file in a folder on the list is opened for writing (a: which folder) */
-	E_DELETED = 6, /* a system log is deleted */
+	E_DELETED = 6, /* a system log is deleted (a: 0 when only its name says that it is one) */
 	E_EMPTIED = 7, /* or cut */
 	E_ENTERED = 8, /* a process enters the machine's mount namespace from another one */
-	E_DOOR = 9,    /* a connection to a watched port opens (a: 1) or closes (a: 0) */
+	E_DOOR = 9,    /* a connection to a watched port opens (a: 1) or closes (a: 0, file_ino: the
+			* bytes that came through it, and one for its end) */
 	E_SCAN = 10,   /* a program tried its 60th public address on one port within a minute */
 	E_KINDS
 };
@@ -199,10 +210,10 @@ struct {
 	__uint(max_entries, 256 * 1024);
 } events SEC(".maps");
 
-/* Events that found no room, or were over a second's budget: a self-metric. */
+/* Events that found no room, or were over a second's budget, by their kind: the agent says so. */
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-	__uint(max_entries, 1);
+	__uint(max_entries, E_KINDS);
 	__type(key, __u32);
 	__type(value, __u64);
 } lost SEC(".maps");
@@ -224,6 +235,7 @@ struct walk {
 	__u32 deep;
 	__u32 first;
 	__u64 name[32]; /* where each name is */
+	__u64 top[2];   /* the folder below the root, and the one below that */
 };
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
@@ -355,7 +367,8 @@ struct {
 #define MINUTE_NS (60ULL * 1000000000ULL)
 #define AGAIN_NS (10 * MINUTE_NS)
 
-/* Processes whose connections are told. */
+/* Processes whose connections are told: from their start on, or since the agent looked at them
+ * (a copy of one that was forked, one from before the agent began). */
 struct {
 	__uint(type, BPF_MAP_TYPE_LRU_HASH);
 	__uint(max_entries, 2048);
@@ -363,17 +376,23 @@ struct {
 	__type(value, __u32);
 } watched SEC(".maps");
 
-/* A second's budget of events, for each kind its own: a flood of one can't hide the others. */
+/* A second's budget of events, for each kind and each cgroup its own: a flood of one can't hide the
+ * others. All cgroups together (0) have more, so that the agent isn't flooded either. */
 struct bucket {
 	__u64 second, n;
 };
+struct budget_key {
+	__u64 cgroup;
+	__u32 kind, pad;
+};
 struct {
-	__uint(type, BPF_MAP_TYPE_ARRAY);
-	__uint(max_entries, E_KINDS);
-	__type(key, __u32);
+	__uint(type, BPF_MAP_TYPE_LRU_HASH);
+	__uint(max_entries, 4096);
+	__type(key, struct budget_key);
 	__type(value, struct bucket);
 } budget SEC(".maps");
 #define PER_SECOND 50
+#define ALL_PER_SECOND 300
 
 /* The cgroup filter (ADR-211), as in procs.bpf.c. */
 struct {
@@ -398,12 +417,16 @@ static __always_inline int below(struct task_struct *p)
 	return 0;
 }
 
-static __always_inline void one_lost(void)
+static __always_inline void one_lost(__u32 kind)
 {
-	__u32 zero = 0;
-	__u64 *n = bpf_map_lookup_elem(&lost, &zero);
+	__u64 *n = bpf_map_lookup_elem(&lost, &kind);
 	if (n)
 		*n += 1;
+}
+
+static __always_inline struct task_struct *leader_of(struct task_struct *t)
+{
+	return BPF_CORE_READ((struct task_struct___guard *)t, group_leader);
 }
 
 /* A task's process number as the agent's /proc shows it, 0 for one that it doesn't show. */
@@ -414,8 +437,7 @@ static __always_inline __u32 pid_of(struct task_struct *t)
 	__u32 level = c ? c->level : 0;
 	if (!level)
 		return BPF_CORE_READ(t, tgid);
-	struct task_struct *leader = BPF_CORE_READ((struct task_struct___guard *)t, group_leader);
-	struct pid *pp = BPF_CORE_READ(leader, thread_pid);
+	struct pid *pp = BPF_CORE_READ(leader_of(t), thread_pid);
 	if (BPF_CORE_READ(pp, level) < level)
 		return 0; /* outside: the agent can't see it */
 	struct upid up = {};
@@ -496,12 +518,24 @@ static __always_inline int step_up(struct walk *w)
 		return 1;
 	}
 	__u32 n = w->n;
-	if (n >= DEPTH)
-		return 1;
-	w->name[n & 31] = (__u64)BPF_CORE_READ(d, d_name.name);
+	__u64 name = (__u64)BPF_CORE_READ(d, d_name.name);
+	if (n < DEPTH)
+		w->name[n & 31] = name;
+	w->top[1] = w->top[0];
+	w->top[0] = name;
 	w->n = n + 1;
 	w->d = p;
 	return 0;
+}
+
+/* Goes on where walk_path stopped; 1 when that isn't the end either. */
+__attribute__((noinline)) int walk_on(__u32 slot)
+{
+	struct walk *w = bpf_map_lookup_elem(&walks, &slot);
+	if (!w || !w->deep)
+		return 0;
+	X30(if (step_up(w)) return 0;)
+	return 1;
 }
 
 /*
@@ -525,21 +559,22 @@ __attribute__((noinline)) int walk_path(__u32 slot, __u64 file)
 	w->first = 1;
 	w->deep = 1;
 	X30(if (step_up(w)) return 0;)
-	return 0;
+	return 1;
 }
 
-/* Is a path of n names, walked into the slot, in a temporary folder? */
+/* Is a path of n names, walked into the slot, in a temporary folder? With n 0 the whole of it,
+ * however deep, else that of its disk. */
 __attribute__((noinline)) int in_temp(__u32 slot, __u32 n)
 {
 	struct walk *w = bpf_map_lookup_elem(&walks, &slot);
-	if (!w || n < 2 || n > 32)
+	if (!w || n > DEPTH || (n ? n : w->n) < 2)
 		return 0;
-	__u64 a = word((void *)w->name[(n - 1) & 31]);
+	__u64 a = word((void *)(n ? w->name[(n - 1) & 31] : w->top[0]));
 	if (a == W3('t', 'm', 'p'))
 		return 1;
 	if (a != W3('v', 'a', 'r') && a != W3('d', 'e', 'v') && a != W3('r', 'u', 'n'))
 		return 0;
-	__u64 b = word((void *)w->name[(n - 2) & 31]);
+	__u64 b = word((void *)(n ? w->name[(n - 2) & 31] : w->top[1]));
 	if (b == W3('t', 'm', 'p'))
 		return a == W3('v', 'a', 'r');
 	if (b == W3('s', 'h', 'm'))
@@ -640,9 +675,9 @@ __attribute__((noinline)) int program(__u32 slot, __u64 task)
 	e->dev = 0;
 	e->gen = 0;
 	e->changed = 0;
-	/* Clean to its end: it is looked up by all of its 16 bytes. */
+	/* Clean to its end: it is looked up by all of its 16 bytes. The process's, not the thread's. */
 	__builtin_memset(e->comm, 0, sizeof(e->comm));
-	BPF_CORE_READ_STR_INTO(&e->comm, p, comm);
+	BPF_CORE_READ_STR_INTO(&e->comm, leader_of(p), comm);
 	if (!f)
 		return 0; /* a kernel thread, or on its way out */
 	__u32 flags = 0;
@@ -653,10 +688,11 @@ __attribute__((noinline)) int program(__u32 slot, __u64 task)
 	e->gen = BPF_CORE_READ(ino, i_generation);
 	if ((word(own) & 0xffffffffffffULL) == (W5('m', 'e', 'm', 'f', 'd') | (__u64)':' << 40))
 		flags |= F_MEMORY;
-	walk_path(slot, (__u64)f);
+	int more = walk_path(slot, (__u64)f);
+	X8(if (more) more = walk_on(slot);) /* down to 270 folders */
 	if (w->deep)
-		flags |= F_DEEP;
-	if (!w->deep && in_temp(slot, w->n))
+		flags |= F_DEEP | F_TEMP;
+	else if (in_temp(slot, 0))
 		flags |= F_TEMP;
 	else if (w->disk && in_temp(slot, w->disk))
 		flags |= F_TEMP | F_ON_HOST;
@@ -712,8 +748,6 @@ __attribute__((noinline)) int identity(__u32 slot, __u64 task, __u32 flags)
 	__u32 n = w->n;
 	if (flags & F_ON_HOST)
 		n = w->disk;
-	if (n > 32)
-		n = 32;
 	e->names = n;
 #define ONE_NAME(i)                                                                                \
 	if (i < n)                                                                                 \
@@ -724,7 +758,7 @@ __attribute__((noinline)) int identity(__u32 slot, __u64 task, __u32 flags)
 	ONE_NAME(5) ONE_NAME(6) ONE_NAME(7) ONE_NAME(8) ONE_NAME(9)
 	e->flags = flags;
 	e->tgid = pid_of(p);
-	e->start_ns = BPF_CORE_READ((struct task_struct___guard *)p, start_boottime);
+	e->start_ns = BPF_CORE_READ((struct task_struct___guard *)leader_of(p), start_boottime);
 	e->cgroup = BPF_CORE_READ(p, cgroups, dfl_cgrp, kn, id);
 	e->uid = BPF_CORE_READ((struct task_struct___guard *)p, cred, euid.val);
 	e->session = 0;
@@ -766,25 +800,35 @@ static __always_inline int news(struct guard_event *e, __u64 cgroup, __u64 about
 	return 1;
 }
 
+/* Has a cgroup, or all together, room for one more this second? */
+static __always_inline int room(__u64 cgroup, __u32 kind, __u64 most)
+{
+	struct budget_key k = {.cgroup = cgroup, .kind = kind};
+	__u64 s = bpf_ktime_get_ns() / 1000000000ULL;
+	struct bucket *b = bpf_map_lookup_elem(&budget, &k);
+	if (!b) {
+		struct bucket first = {.second = s, .n = 1};
+		bpf_map_update_elem(&budget, &k, &first, BPF_ANY);
+		return 1;
+	}
+	if (b->second != s) {
+		b->second = s;
+		b->n = 0;
+	}
+	/* Two at a time may read the same number. An atomic that answers it needs 5.12. */
+	__u64 n = b->n;
+	__sync_fetch_and_add(&b->n, 1);
+	return n < most;
+}
+
 static __always_inline void send(struct guard_event *e)
 {
 	__u32 kind = e->kind;
 	if (kind >= E_KINDS)
 		return;
-	struct bucket *b = bpf_map_lookup_elem(&budget, &kind);
-	if (b) {
-		__u64 s = bpf_ktime_get_ns() / 1000000000ULL;
-		if (b->second != s) {
-			b->second = s;
-			b->n = 0;
-		}
-		if (__sync_fetch_and_add(&b->n, 1) >= PER_SECOND) {
-			one_lost();
-			return;
-		}
-	}
-	if (bpf_ringbuf_output(&events, e, sizeof(*e), 0))
-		one_lost();
+	if (!room(e->cgroup ? e->cgroup : 1, kind, PER_SECOND) || !room(0, kind, ALL_PER_SECOND) ||
+	    bpf_ringbuf_output(&events, e, sizeof(*e), 0))
+		one_lost(kind);
 }
 
 /* What an event other than a start says about the process that is running now. */
@@ -798,12 +842,13 @@ static __always_inline struct guard_event *current_did(__u32 slot, __u32 kind, _
 	return e;
 }
 
-/* Has a server run for a while? One that starts runs its start script's shells. Many fork a worker
- * for each visitor, so what counts is the one that all of them come from. */
+/* Has a server run for a while? One that starts runs its start script's shells. Many have a thread or
+ * a worker for each visitor, so what counts is the process that all of them come from. */
 static __always_inline int at_work(struct task_struct *server, __u64 ino)
 {
 	__u32 zero = 0;
 	struct guard_conf *c = bpf_map_lookup_elem(&conf, &zero);
+	server = leader_of(server);
 	X2({
 		struct task_struct *up = BPF_CORE_READ(server, real_parent);
 		struct file *f = up ? exe_of(up) : 0;
@@ -938,7 +983,8 @@ static __always_inline int tried(const struct sock *sk, const __u8 addr[16], __u
 /* A connection to a watched port: who, and when it opened and closed. */
 static __always_inline void at_door(const struct sock *sk, __u32 open)
 {
-	__u16 port = BPF_CORE_READ(sk, __sk_common.skc_num);
+	/* Its other copy (skc_num) is taken back before a connection is closed. */
+	__u16 port = bpf_ntohs(BPF_CORE_READ((struct inet_sock___guard *)sk, inet_sport));
 	if (!bpf_map_lookup_elem(&doors, &port))
 		return;
 	struct guard_event *e = blank(S_SOCKET, E_DOOR);
@@ -950,10 +996,14 @@ static __always_inline void at_door(const struct sock *sk, __u32 open)
 	e->port = bpf_ntohs(BPF_CORE_READ(sk, __sk_common.skc_dport));
 	other_side(sk, e->addr);
 	e->start_ns = bpf_ktime_get_ns();
+	if (!open)
+		e->file_ino = BPF_CORE_READ((struct tcp_sock___guard *)sk, bytes_received);
 	e->cgroup = e->ino = 0;
 	e->dev = e->gen = e->changed = e->flags = e->tgid = e->uid = e->session = 0;
 	e->names = 0;
 	e->comm[0] = 0;
+	e->up[0].pid = 0;
+	e->up[0].exe[0] = 0;
 	send(e);
 }
 
@@ -1059,25 +1109,25 @@ int BPF_PROG(on_open, struct file *f)
 	const unsigned char *name = BPF_CORE_READ(d, d_name.name);
 	k.ino = BPF_CORE_READ(i, i_ino);
 	k.name = word(name);
-	if (mode & FMODE_WRITE) {
+	/* One that is opened for both is read, too. */
+	__u8 *v = mode & FMODE_READ ? bpf_map_lookup_elem(&secrets, &k) : 0;
+	if (v) {
+		kind = E_READ;
+		which = *v;
+	} else if (mode & FMODE_WRITE) {
 		struct dentry *dir = BPF_CORE_READ(d, d_parent);
-		__u8 *v = listed(&folders, BPF_CORE_READ(dir, d_name.name));
+		v = listed(&folders, BPF_CORE_READ(dir, d_name.name));
 		if (!v)
 			return 0;
 		kind = E_WROTE;
 		which = *v;
 		k.ino = BPF_CORE_READ(dir, d_inode, i_ino);
 	} else {
-		__u8 *v = bpf_map_lookup_elem(&secrets, &k);
-		if (v) {
-			which = *v;
-		} else {
-			if (k.name != W5('t', 'o', 'k', 'e', 'n') || BPF_CORE_READ(i, i_sb, s_magic) != TMPFS ||
-			    (word(BPF_CORE_READ(d, d_parent, d_name.name)) & 0xffff) != W2('.', '.'))
-				return 0;
-			which = TOKEN;
-		}
+		if (k.name != W5('t', 'o', 'k', 'e', 'n') || BPF_CORE_READ(i, i_sb, s_magic) != TMPFS ||
+		    (word(BPF_CORE_READ(d, d_parent, d_name.name)) & 0xffff) != W2('.', '.'))
+			return 0;
 		kind = E_READ;
+		which = TOKEN;
 	}
 	if (!in_scope((struct task_struct *)bpf_get_current_task()))
 		return 0;
@@ -1088,36 +1138,41 @@ int BPF_PROG(on_open, struct file *f)
 	e->file_ino = k.ino;
 	if (kind == E_WROTE)
 		bpf_probe_read_kernel_str(e->file, sizeof(e->file), name);
-	/* A token by its pod alone; another file by its number. */
-	if (current_did(S_OPEN, kind, which == TOKEN ? TOKEN : k.ino, e))
+	/* A token by its pod alone; another file by its number; one that is written also by its name. */
+	__u64 about = kind == E_WROTE ? k.ino ^ (k.name << 1) : which == TOKEN ? TOKEN : k.ino;
+	if (current_did(S_OPEN, kind, about, e))
 		send(e);
 	return 0;
 }
 
-/* A system's log: its name is on the list and its folder /var/log or one below; or a journal. */
+enum { NO_LOG, NAMED, SYSTEM };
+/* A system's log: its name is on the list and its folder /var/log or one below; or a journal. One
+ * that is only NAMED like it may be, on a disk of its own: the agent knows it by its number. */
 static __always_inline int system_log(struct dentry *d)
 {
 	struct dentry *p = BPF_CORE_READ(d, d_parent);
 	if (word(BPF_CORE_READ(p, d_parent, d_name.name)) != W7('j', 'o', 'u', 'r', 'n', 'a', 'l') &&
 	    !listed(&logs, BPF_CORE_READ(d, d_name.name)))
-		return 0;
+		return NO_LOG;
 	/* /var/log, /var/log/audit, /var/log/journal/<machine> */
 	X4({
 		if (word(BPF_CORE_READ(p, d_name.name)) == W3('l', 'o', 'g') &&
 		    word(BPF_CORE_READ(p, d_parent, d_name.name)) == W3('v', 'a', 'r'))
-			return 1;
+			return SYSTEM;
 		p = BPF_CORE_READ(p, d_parent);
 	})
-	return 0;
+	return NAMED;
 }
 
 static __always_inline int log_event(__u32 slot, __u32 kind, struct dentry *d)
 {
-	if (!system_log(d) || !in_scope((struct task_struct *)bpf_get_current_task()))
+	int is = system_log(d);
+	if (is == NO_LOG || !in_scope((struct task_struct *)bpf_get_current_task()))
 		return 0;
 	struct guard_event *e = blank(slot, kind);
 	if (!e)
 		return 0;
+	e->a = is == SYSTEM;
 	struct inode *i = BPF_CORE_READ(d, d_inode);
 	e->file_ino = BPF_CORE_READ(i, i_ino);
 	bpf_probe_read_kernel_str(e->file, sizeof(e->file), BPF_CORE_READ(d, d_name.name));
@@ -1235,7 +1290,18 @@ __attribute__((noinline)) int connections(__u64 task)
 	return 0;
 }
 
-/* All that is told about one process, into the map. */
+/* The thread after a process's first one, which lives on when that has ended: 0 when there is none.
+ * The first one stays in the list until the whole process is over. */
+static __always_inline struct task_struct *second_of(struct task_struct *leader)
+{
+	__u64 at = (__u64)BPF_CORE_READ((struct task_struct___guard *)leader, thread_node.next);
+	if (!at)
+		return 0;
+	struct task_struct *t = (void *)(at - bpf_core_field_offset(struct task_struct___guard, thread_node));
+	return t != leader && leader_of(t) == leader ? t : 0;
+}
+
+/* All that is told about one process, into the map: `t` is one of its threads that has a program. */
 static __always_inline struct guard_looked *look_at(__u32 slot, struct task_struct *t)
 {
 	__u32 zero = 0;
@@ -1248,6 +1314,11 @@ static __always_inline struct guard_looked *look_at(__u32 slot, struct task_stru
 	struct sock *sk = tcp_of(fd_file(t, 0));
 	if (sk && sk == tcp_of(fd_file(t, 1)))
 		flags |= F_SOCKET;
+	/* From now on its connections are told. Not those of one whose file an upgrade deleted. */
+	if (flags & (F_TEMP | F_MEMORY | F_MINER | F_SCANNER) || (flags & (F_SOCKET | F_SHELL)) == (F_SOCKET | F_SHELL)) {
+		__u32 tgid = BPF_CORE_READ(t, tgid);
+		bpf_map_update_elem(&watched, &tgid, &flags, BPF_ANY);
+	}
 	identity(slot, task, flags);
 	connections(task);
 	l->mnt_ns = BPF_CORE_READ((struct task_struct___guard *)t, nsproxy, mnt_ns, ns.inum);
@@ -1270,6 +1341,11 @@ int BPF_PROG(on_look, struct seq_file *m, struct pid_namespace *ns, struct pid *
 		return 0;
 	c->level = BPF_CORE_READ(ns, level);
 	c->ns = (__u64)ns;
+	if (!exe_of(t)) {
+		struct task_struct *next = second_of(t);
+		if (next)
+			t = next;
+	}
 	look_at(S_LOOK, t);
 	return 0;
 }
@@ -1295,8 +1371,10 @@ int each_task(struct bpf_iter__task *ctx)
 	struct guard_conf *c = bpf_map_lookup_elem(&conf, &zero);
 	if (!t || !c)
 		return 0;
-	/* A process is its first thread; one without a program is the kernel's own. */
-	if (BPF_CORE_READ(t, pid) != BPF_CORE_READ(t, tgid) || !exe_of(t))
+	/* A process is its first thread, or the next one when that has ended before the others. One
+	 * without a program is the kernel's own, or over. */
+	struct task_struct *leader = leader_of(t);
+	if (!exe_of(t) || (t != leader && (exe_of(leader) || second_of(leader) != t)))
 		return 0;
 	struct pid *own = BPF_CORE_READ((struct task_struct *)bpf_get_current_task(), thread_pid);
 	struct upid nr = {};

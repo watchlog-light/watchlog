@@ -196,6 +196,7 @@ type kernel struct{ running []ebpf.Looked }
 func (k *kernel) All() ([]ebpf.Looked, error)          { return k.running, nil }
 func (*kernel) Ask(func() error) (ebpf.Looked, bool)   { return ebpf.Looked{}, false }
 func (*kernel) Scans() []ebpf.Scan                     { return nil }
+func (*kernel) Lost() map[ebpf.GuardKind]uint64        { return nil }
 func (*kernel) SetSecrets(map[ebpf.FileID]uint8) error { return nil }
 func (*kernel) SetMarks(uint8, []netip.AddrPort) error { return nil }
 func (*kernel) SetDoors([]uint16) error                { return nil }
@@ -217,7 +218,7 @@ func TestPlantedSecretsStayInALookAtPrograms(t *testing.T) {
 	}
 	now := time.Now()
 	put("etc/machine-id", "00112233445566778899aabbccddeeff\n")
-	put("etc/passwd", "root:x:0:0::/root:/bin/bash\n"+v+":x:1000:1000::/home/"+v+":/bin/bash\n")
+	put("etc/passwd", "root:x:0:0::/root:/bin/bash\n"+v+":x:1000:1000::/home/"+v+":/bin/bash\n"+v+":x:1001:1001::/work/"+v+":/bin/bash\n")
 	put("etc/shadow", v)
 	put("etc/ssh/sshd_config", "")
 	put("root/.ssh/id_"+v, v)
@@ -243,7 +244,7 @@ func TestPlantedSecretsStayInALookAtPrograms(t *testing.T) {
 	}
 	l.Look(context.Background())
 	pool := netip.MustParseAddr("203.0.113.50")
-	w.Answer(v+".mine.example", []netip.Addr{pool})
+	w.Answer(7, v+".mine.example", []netip.Addr{pool})
 	started := func(pid uint32, flags uint32, names ...string) ebpf.Program {
 		p := ebpf.Program{PID: pid, Ino: uint64(pid), Comm: v, Flags: flags, Cgroup: 7, Session: 3, Names: names, Depth: len(names), Up: []ebpf.Up{{PID: 69, Exe: "memfd:" + v}}}
 		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardStart, Program: p})
@@ -253,6 +254,14 @@ func TestPlantedSecretsStayInALookAtPrograms(t *testing.T) {
 	x := started(80, ebpf.ProgTemp, ".x", "tmp")
 	started(81, ebpf.ProgMemory, "memfd:"+v)
 	home := started(82, ebpf.ProgMiner, "xmrig", v, "home")
+	started(83, ebpf.ProgMiner, "xmrig", v, "work") // a home that lies elsewhere
+	// Of a deep path the kernel tells the last ten names: here the first of them is the home's.
+	deep := []string{"xmrig", "b", "c", "d", "e", "f", "g", "h", "i", v, "home", "data"}
+	for i := range 2 {
+		p := ebpf.Program{PID: 84 + uint32(i), Ino: 84, Comm: v, Flags: ebpf.ProgMiner, Cgroup: 7, Session: 3, Names: deep[:10], Depth: 11 + i} //nolint:gosec // small
+		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardStart, Program: p})
+		k.running = append(k.running, ebpf.Looked{Program: p})
+	}
 	for kind := range uint32(5) {
 		w.Event(ebpf.GuardEvent{Kind: ebpf.GuardRead, Program: x, A: kind, File: v})
 	}
@@ -265,7 +274,16 @@ func TestPlantedSecretsStayInALookAtPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Programs) != 3 || r.Programs[1].Path != "/home/***/xmrig" || r.Programs[2].Path != "/tmp/.x" || len(r.Programs[2].Did) == 0 || r.Programs[2].To[0].Name != "mine.example" {
+	paths := map[string]programs.Program{}
+	for _, p := range r.Programs {
+		paths[p.Path] = p
+	}
+	seen := len(paths) == 5 && len(paths["/tmp/.x"].Did) > 0 && len(paths["/tmp/.x"].To) > 0 && paths["/tmp/.x"].To[0].Name == "mine.example"
+	for _, p := range []string{"", "/home/***/xmrig", "/work/***/xmrig", "/…/f/e/d/c/b/xmrig"} {
+		_, there := paths[p]
+		seen = seen && there
+	}
+	if !seen {
 		t.Errorf("the planted programs weren't looked at: %s", sent)
 	}
 	if strings.Contains(string(sent), v) {

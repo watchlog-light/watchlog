@@ -442,7 +442,7 @@ func run(args []string, stdout io.Writer) int {
 				go func() {
 					err := flows.ReadDNSResponses(func(cgroup uint64, msg []byte) {
 						names.Add(cgroup, msg)
-						answers.add(msg)
+						answers.add(cgroup, msg)
 						if misses != nil {
 							misses.Add(cgroup, msg)
 						}

@@ -21,7 +21,7 @@ const (
 	GuardDeleted                      // a system log was deleted
 	GuardEmptied                      // or cut
 	GuardEntered                      // a process entered the machine's mount namespace
-	GuardDoor                         // a connection to a watched port opened (A 1) or closed (A 0)
+	GuardDoor                         // a connection to a watched port opened (A 1) or closed (A 0, FileIno: the bytes that came)
 	GuardScan                         // a program tried its 60th public address on one port within a minute
 )
 
@@ -40,7 +40,7 @@ const (
 	ProgPackages                    // a package manager
 	ProgByServer                    // started by a web server, a database or an application's runtime
 	ProgByLogin                     // a login's first program
-	ProgDeep                        // its path is deeper than was walked
+	ProgDeep                        // its path is deeper than any program's; ProgTemp is set with it
 	ProgOnHost                      // the path is that of its disk, which is mounted somewhere else here
 )
 
@@ -80,7 +80,7 @@ type Program struct {
 	// Changed is when its file changed last, in Unix seconds: with ProgGone when it was deleted,
 	// with ProgUpper when it came. 0 for others.
 	Changed int64
-	Comm    string
+	Comm    string // the process's, whichever of its threads did it
 	// Names are its path's parts, the file's own first, at most 10 of Depth.
 	Names []string
 	Depth int
@@ -97,11 +97,13 @@ func (p Program) Any(flags uint32) bool { return p.Flags&flags != 0 }
 type GuardEvent struct {
 	Kind GuardKind
 	Program
+	// A is the kind's own: of a deleted or emptied log 0 when only its name says that it is one.
 	A uint32
 	// The other side of a connection, and this side's port.
 	Addr        netip.Addr
 	Port, LPort uint16
-	// File is the name of the file it is about, FileIno its number, or for GuardWrote its folder's.
+	// File is the name of the file it is about, FileIno its number, for GuardWrote its folder's, and
+	// for a door that closed how many bytes came through it.
 	File    string
 	FileIno uint64
 }
@@ -130,6 +132,9 @@ type Scan struct {
 	Comm            string
 }
 
+// GuardNameLen is how long a name the kernel tells may be; a longer one is cut there.
+const GuardNameLen = 31
+
 // GuardCan is what this kernel lets the guard see.
 type GuardCan struct {
 	// Look is about one process (Guard.Ask), All about every one (Guard.All); Files are opened
@@ -145,10 +150,13 @@ type FileID struct {
 	Name string
 }
 
+// Cut says whether the first folders of a program's path weren't told.
+func (p Program) Cut() bool { return p.Depth > len(p.Names) || p.Flags&ProgDeep != 0 }
+
 // Path is a program's file as a path; "…" stands for folders that weren't told.
 func (p Program) Path() string {
 	var b strings.Builder
-	if p.Depth > len(p.Names) || p.Flags&ProgDeep != 0 {
+	if p.Cut() {
 		b.WriteString("/…")
 	}
 	for i := len(p.Names) - 1; i >= 0; i-- {
