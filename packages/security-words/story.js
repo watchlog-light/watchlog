@@ -781,7 +781,16 @@ export function storyOf(all, ctx) {
     if (its.length > 0 && its.every((s) => s.done)) doneSteps.add(c.id);
   }
   const left = !running && open.length === 0;
-  const order = [...circles.values()].sort((a, b) => rank(a) - rank(b) || cmp(a.at, b.at));
+  // While something of theirs runs, what ended before gives way to it.
+  const past = (c) => {
+    if (!running || RANK[c.kind] === undefined) return 0;
+    const inIt = [...circles.values()].filter((x) => x.from === c).flatMap((x) => x.items);
+    const its = c.items.length > 0 ? c.items : inIt;
+    return its.length > 0 && its.every((i) => i.over) ? 1 : 0;
+  };
+  const order = [...circles.values()].sort(
+    (a, b) => past(a) - past(b) || rank(a) - rank(b) || cmp(a.at, b.at),
+  );
   const shown = new Set(order.slice(0, CIRCLES).map((c) => c.id));
   const finish = (c) => {
     const [as, is, values] = look(c, ctx, { left, doneSteps });

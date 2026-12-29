@@ -269,6 +269,9 @@ describe('the time line', () => {
 
   it('shows the machine they use, not the first one they came to', () => {
     expect(busyNode(items, ['web-9'])).toBe('web-2');
+    const before = items.map((i) => ({ ...i, over: i.at, facts: { ...i.facts, node: 'web-7' } }));
+    expect(busyNode([...before, ...items], [])).toBe('web-2');
+    expect(busyNode(before, [])).toBe('web-7');
     expect(busyNode(KUBE.items, [])).toBe('worker-2');
     expect(busyNode(GUESSED.items, GUESSED.story.nodes)).toBe('web-1');
     expect(busyNode([], [])).toBeNull();

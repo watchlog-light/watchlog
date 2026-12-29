@@ -347,9 +347,10 @@ export function valueAt(points: (number | null)[][], at: number, step: number): 
   return found;
 }
 
-/** The server or node whose CPU is shown: where they use it, else the first of the attack. */
+/** The server or node whose CPU is shown: where they use it or did, else the first of the attack. */
 export function busyNode(items: AttackItem[], nodes: string[]): string | null {
-  const its = items.find((i) => BUSY.has(i.code) && typeof i.facts.node === 'string');
+  const busy = items.filter((i) => BUSY.has(i.code) && typeof i.facts.node === 'string');
+  const its = busy.find((i) => !i.over) ?? busy[0];
   return (its?.facts.node as string | undefined) ?? nodes[0] ?? null;
 }
 

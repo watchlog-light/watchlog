@@ -367,6 +367,19 @@ describe('what the story does not know', () => {
     expect(s.steps.filter((x) => x.kind === 'stop')).toHaveLength(9);
   });
 
+  it('draws what still runs before what is over', () => {
+    const over = (n: number): AttackItem => ({ ...program(n), over: day('06:00:00.000') });
+    const items = [...[1, 2, 3, 4, 5, 6].map(over), program(7), program(8)];
+    const drawn = storyOf(items, SERVERS).circles.map((c) => c.items[0]);
+    for (const i of items.slice(-2)) expect(drawn).toContain(i.id);
+    // Afterwards the first ones come first again.
+    const after = storyOf(
+      items.map((i) => ({ ...i, over: day('06:00:00.000') })),
+      SERVERS,
+    );
+    expect(after.circles.map((c) => c.items[0])).not.toContain(items.at(-1)!.id);
+  });
+
   it('names the servers that say nothing any more', () => {
     const s = storyOf(serverAttack(), { ...SERVERS, silent: ['web-2', 'elsewhere'] });
     expect(say(s.silent)).toMatchInlineSnapshot(
