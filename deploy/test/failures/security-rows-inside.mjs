@@ -107,9 +107,12 @@ ${unit(name, `/bin/bash /opt/lab/run/${name}.sh`)}`;
 /** A copy of bash under this name that connects there and waits. */
 const talks = (file, n, port, seconds = 1800) =>
   `exec ${file} -c 'exec 3<>/dev/tcp/${out(n)}/${port}; read -t ${seconds} -u 3 x'`;
-/** The same, connecting anew every fifteen seconds. */
+/**
+ * The same, connecting anew every fifteen seconds. It waits by itself, without a sleep: a service
+ * of two programs is shown as those.
+ */
 const calls = (file, n, port) =>
-  `cp /bin/bash ${file}; exec ${file} -c 'while :; do exec 3<>/dev/tcp/${out(n)}/${port}; exec 3>&-; read -t 15 < <(:) || sleep 15; done'`;
+  `cp /bin/bash ${file}; [ -p /opt/lab/run/never ] || mkfifo /opt/lab/run/never; exec ${file} -c 'exec 4<>/opt/lab/run/never; while :; do exec 3<>/dev/tcp/${out(n)}/${port}; exec 3>&-; read -t 15 -u 4 x; done'`;
 /** Sends 140 MB there in half a minute. */
 const sends = (file, n) =>
   `cp /bin/bash ${file}; exec ${file} -c 'exec 3<>/dev/tcp/${out(n)}/8443; for i in $(seq 35); do head -c 4000000 /dev/zero >&3; sleep 1; done; read -t 600 -u 3 x'`;
@@ -175,7 +178,7 @@ ${unit('lab-mem', '/usr/bin/python3 /opt/lab/mem.py')}`,
     level: 'break-in',
     twin: 'Docker starts containers and commands in them, from a copy of itself in memory',
     twinVm: 'ubuntu',
-    twinRun: `for i in $(seq 12); do docker run --rm ${plain} true; docker exec lab-shop true; done`,
+    twinRun: `for i in $(seq 12); do docker run --rm ${plain} true; docker exec lab-calm true; done`,
     quietAll: { node: 'ubuntu', path: '' },
     over: 'ended',
     clean: noUnit('lab-mem'),
@@ -197,6 +200,7 @@ ${unit('lab-mem', '/usr/bin/python3 /opt/lab/mem.py')}`,
     ),
     quietAll: { path: '/usr/local/bin/lab-saves' },
     says: { 0: /\/usr\/local\/bin\/xmrig/ },
+    words: 'systemctl stop lab-coin',
     over: 'ended',
     clean: `${noUnit('lab-coin', 'lab-saves')}; ${gone('/usr/local/bin/xmrig', '/usr/local/bin/lab-saves')}`,
   },
@@ -219,14 +223,18 @@ ${unit('lab-mem', '/usr/bin/python3 /opt/lab/mem.py')}`,
     ),
     quietAll: { path: '/usr/local/bin/lab-video' },
     says: { 0: /\/usr\/local\/bin\/minerd/ },
+    words: 'systemctl stop lab-coin',
     over: 'ended',
     clean: `${noUnit('lab-coin', 'lab-video')}; ${gone('/usr/local/bin/minerd', '/usr/local/bin/lab-video')}`,
   },
   {
     check: 'server_shell',
     vm: 'ubuntu',
+    turn: 'postgres',
     does: 'a query makes PostgreSQL run a program',
-    run: `cd /tmp; sudo -u postgres psql -qc "COPY (SELECT 1) TO PROGRAM 'cat > /dev/null'"`,
+    // The shells of a server's first two minutes are its start scripts'.
+    run: `until [ "$(ps -o etimes= -p "$(cat /run/postgresql/*-main.pid)")" -gt 130 ]; do sleep 5; done
+cd /tmp; sudo -u postgres psql -qc "COPY (SELECT 1) TO PROGRAM 'cat > /dev/null'"`,
     find: { node: 'ubuntu', by: 'postgres', kind: 'service' },
     level: 'odd',
     twin: 'a PostgreSQL that has always saved its log with a script of its own',
@@ -294,8 +302,8 @@ for i in 1 2 3; do ip netns exec office timeout 5 bash -c 'exec 3<>/dev/tcp/192.
     level: 'odd',
     twin: 'health checks and scripts run commands in containers all day',
     twinRun:
-      "for i in $(seq 10); do docker exec lab-shop sh -c 'wget -qO- http://127.0.0.1/ >/dev/null'; done",
-    quietAll: { name: 'lab-shop' },
+      "for i in $(seq 10); do docker exec lab-calm sh -c 'wget -qO- http://127.0.0.1/ >/dev/null'; done",
+    quietAll: { name: 'lab-calm' },
     answer: 'done',
     clean: ':',
   },
@@ -375,6 +383,7 @@ mkdir -p /opt/lab/empty; mount --bind /opt/lab/empty /proc/$(systemctl show -p M
     ),
     quietAll: { path: '/usr/local/bin/lab-stats' },
     says: { 0: /\/usr\/local\/bin\/lab-sync/ },
+    words: 'systemctl stop lab-sync',
     over: 'ended',
     clean: `${noUnit('lab-sync', 'lab-stats')}; ${gone('/usr/local/bin/lab-sync', '/usr/local/bin/lab-stats')}`,
   },
@@ -396,6 +405,7 @@ mkdir -p /opt/lab/empty; mount --bind /opt/lab/empty /proc/$(systemctl show -p M
     ),
     quietAll: { path: '/usr/local/bin/lab-page' },
     says: { 0: /\/usr\/local\/bin\/lab-onion/ },
+    words: 'systemctl stop lab-onion',
     over: 'ended',
     clean: `${noUnit('lab-onion', 'lab-page')}; ${gone('/usr/local/bin/lab-onion', '/usr/local/bin/lab-page')}`,
   },
@@ -424,6 +434,9 @@ mkdir -p /opt/lab/empty; mount --bind /opt/lab/empty /proc/$(systemctl show -p M
     run: start(`lab-sender-${RUN}`, sends('/usr/local/bin/lab-sender', 15)),
     find: { node: 'ubuntu', name: `lab-sender-${RUN}.service` },
     level: 'odd',
+    // "Always" is more than a day here. In a lab that was made today its database has to say so:
+    //   UPDATE egress_destinations SET first_seen = first_seen - interval '2 days'
+    //    WHERE source->>'workload' = 'lab-nightly.service';
     twin: 'the nightly backup sends as much to where it always does',
     twinRun: 'systemctl start --no-block lab-nightly',
     quietAll: { name: 'lab-nightly.service' },
@@ -459,10 +472,10 @@ mkdir -p /opt/lab/empty; mount --bind /opt/lab/empty /proc/$(systemctl show -p M
     find: { node: 'ubuntu', name: 'lab-store' },
     level: 'odd',
     twin: 'an app beside it calls out, which is an app’s work',
-    twinRun: `docker exec -d lab-shop sh -c 'sleep 600 | nc ${out(17)} 8443'`,
-    quietAll: { name: 'lab-shop' },
+    twinRun: `docker exec -d lab-calm sh -c 'sleep 600 | nc ${out(17)} 8443'`,
+    quietAll: { name: 'lab-calm' },
     answer: 'ours',
-    clean: `docker restart -t 1 lab-store lab-shop >/dev/null`,
+    clean: `docker restart -t 1 lab-store lab-calm >/dev/null`,
   },
   {
     check: 'cloud_keys',
@@ -489,8 +502,8 @@ mkdir -p /opt/lab/empty; mount --bind /opt/lab/empty /proc/$(systemctl show -p M
     level: 'break-in',
     twin: 'Docker itself goes into a container for each command',
     twinRun:
-      'for i in $(seq 10); do docker exec lab-shop true; done; nsenter -t $(docker inspect -f "{{.State.Pid}}" lab-shop) -m -- /bin/true',
-    quietAll: { name: 'lab-shop' },
+      'for i in $(seq 10); do docker exec lab-calm true; done; nsenter -t $(docker inspect -f "{{.State.Pid}}" lab-calm) -m -- /bin/true',
+    quietAll: { name: 'lab-calm' },
     over: 'paused',
     answer: 'done',
     clean: 'docker unpause lab-loose >/dev/null 2>&1 || true',
@@ -534,8 +547,9 @@ const loose = {
 };
 const python = (code) => `python3 -c "${code}"`;
 
-/** Each row that ends with "delete the pod" has a workload of its own. */
+/** Each row that ends with "delete the pod" has a workload of its own; no row changes lab-calm. */
 const PODS = [
+  app('lab-calm', web),
   app('lab-p-tmp', web),
   app('lab-p-gone', web),
   app('lab-p-mem', snake, { container: idle }),
@@ -614,10 +628,10 @@ const KUBERNETES = [
     level: 'break-in',
     twin: 'a pod’s own start script unpacks a tool into /tmp and runs it for 30 seconds',
     twinRun: inPod(
-      'lab-shop',
+      'lab-calm',
       `${copyAs('/tmp/lab-setup', 'setup', 'sleep')}; ${goesOn('/tmp/lab-setup/sleep 30; rm -rf /tmp/lab-setup')}`,
     ),
-    quietAll: { name: 'lab-shop' },
+    quietAll: { name: 'lab-calm' },
     says: { 0: /lab-p-tmp-/ },
     over: 'ended',
     clean: fresh('lab-p-tmp'),
@@ -632,8 +646,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-gone', path: '/tmp/sleep' },
     level: 'break-in',
     twin: 'an app deletes the files it worked with',
-    twinRun: inPod('lab-shop', 'cp /bin/busybox /tmp/lab-work; sleep 2; rm -f /tmp/lab-work'),
-    quietAll: { name: 'lab-shop' },
+    twinRun: inPod('lab-calm', 'cp /bin/busybox /tmp/lab-work; sleep 2; rm -f /tmp/lab-work'),
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     clean: fresh('lab-p-gone'),
   },
@@ -651,8 +665,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-mem', path: '' },
     level: 'break-in',
     twin: 'the runtime starts commands in pods, from a copy of itself in memory',
-    twinRun: `for i in $(seq 10); do ${inPod('lab-shop', 'true')}; done`,
-    quietAll: { name: 'lab-shop' },
+    twinRun: `for i in $(seq 10); do ${inPod('lab-calm', 'true')}; done`,
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     clean: fresh('lab-p-mem'),
   },
@@ -667,10 +681,10 @@ const KUBERNETES = [
     level: 'break-in',
     twin: 'an app that talks to its own server on the same port',
     twinRun: inPod(
-      'lab-shop',
+      'lab-calm',
       `nslookup -type=a backup.lab.example ${NAMES} >/dev/null; ${goesOn(`sleep 600 | nc ${out(10)} 3333`)}`,
     ),
-    quietAll: { name: 'lab-shop' },
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     clean: fresh('lab-p-coin'),
   },
@@ -718,8 +732,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-back', tied: true },
     level: 'break-in',
     twin: 'somebody runs a command in a pod for a minute',
-    twinRun: `(${inPod('lab-shop', 'sleep 50')} >/dev/null 2>&1 &)`,
-    quietAll: { name: 'lab-shop' },
+    twinRun: `(${inPod('lab-calm', 'sleep 50')} >/dev/null 2>&1 &)`,
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     answer: 'done',
     clean: fresh('lab-p-back'),
@@ -750,8 +764,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-shell' },
     level: 'odd',
     twin: 'probes and scripts run commands in pods all day',
-    twinRun: `for i in $(seq 8); do ${inPod('lab-shop', 'wget -qO- http://127.0.0.1/ >/dev/null')}; done`,
-    quietAll: { name: 'lab-shop' },
+    twinRun: `for i in $(seq 8); do ${inPod('lab-calm', 'wget -qO- http://127.0.0.1/ >/dev/null')}; done`,
+    quietAll: { name: 'lab-calm' },
     answer: 'done',
     clean: ':',
   },
@@ -765,8 +779,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-scan', path: '/opt/scan/masscan' },
     level: 'odd',
     twin: 'an app looks whether its neighbour answers',
-    twinRun: inPod('lab-shop', `for i in 1 2 3 4 5; do nc -z -w 2 ${out(10)} 443; done`),
-    quietAll: { name: 'lab-shop' },
+    twinRun: inPod('lab-calm', 'for i in 1 2 3 4 5; do nc -z -w 2 kubernetes.default 443; done'),
+    quietAll: { name: 'lab-calm' },
     answer: 'done',
     clean: fresh('lab-p-scan'),
   },
@@ -786,13 +800,14 @@ const KUBERNETES = [
   },
   {
     check: 'logs_wiped',
+    turn: 'the node’s logs',
     does: 'a pod that has the node’s logs empties one',
     run: `echo x >> /var/log/btmp; ${inPod('lab-p-wipe', ': > /lab/btmp')}`,
     find: { name: 'lab-p-wipe', file: 'btmp' },
     level: 'odd',
     twin: 'logrotate puts the node’s logs away, and an app empties its own',
-    twinRun: `logrotate -f /etc/logrotate.conf >/dev/null 2>&1 || true; ${inPod('lab-shop', 'echo x > /var/log/syslog; : > /var/log/syslog')}`,
-    quietAll: [{ file: 'syslog' }, { file: 'auth.log' }, { name: 'lab-shop' }],
+    twinRun: `logrotate -f /etc/logrotate.conf >/dev/null 2>&1 || true; ${inPod('lab-calm', 'echo x > /var/log/syslog; : > /var/log/syslog')}`,
+    quietAll: [{ file: 'syslog' }, { file: 'auth.log' }, { name: 'lab-calm' }],
     answer: 'done',
     clean: ':',
   },
@@ -806,7 +821,7 @@ const KUBERNETES = [
     find: { name: 'lab-p-pool' },
     level: 'break-in',
     twin: 'an app that talks to its own server on the same port',
-    quietAll: { name: 'lab-shop' },
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     clean: fresh('lab-p-pool'),
   },
@@ -818,8 +833,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-onion' },
     level: 'odd',
     twin: 'an app reads a website on the same address',
-    twinRun: inPod('lab-shop', goesOn(`sleep 600 | nc ${out(13)} 443`)),
-    quietAll: { name: 'lab-shop' },
+    twinRun: inPod('lab-calm', goesOn(`sleep 600 | nc ${out(13)} 443`)),
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     clean: fresh('lab-p-onion'),
   },
@@ -853,10 +868,10 @@ const KUBERNETES = [
     level: 'odd',
     twin: 'an app sends a little to a new address',
     twinRun: inPod(
-      'lab-shop',
+      'lab-calm',
       goesOn(`{ head -c 4000000 /dev/zero; sleep 600; } | nc ${out(18)} 8443`),
     ),
-    quietAll: { name: 'lab-shop' },
+    quietAll: { name: 'lab-calm' },
     answer: 'ours',
     clean: fresh('lab-p-sender'),
   },
@@ -887,8 +902,8 @@ const KUBERNETES = [
     find: { name: 'lab-store' },
     level: 'odd',
     twin: 'an app beside it calls out, which is an app’s work',
-    twinRun: inPod('lab-shop', goesOn(`sleep 600 | nc ${out(17)} 8443`)),
-    quietAll: { name: 'lab-shop' },
+    twinRun: inPod('lab-calm', goesOn(`sleep 600 | nc ${out(17)} 8443`)),
+    quietAll: { name: 'lab-calm' },
     answer: 'ours',
     clean: fresh('lab-store'),
   },
@@ -914,8 +929,8 @@ const KUBERNETES = [
     find: { name: 'lab-p-loose' },
     level: 'break-in',
     twin: 'the kubelet itself goes into a pod for each command',
-    twinRun: `for i in $(seq 8); do ${inPod('lab-shop', 'true')}; done`,
-    quietAll: { name: 'lab-shop' },
+    twinRun: `for i in $(seq 8); do ${inPod('lab-calm', 'true')}; done`,
+    quietAll: { name: 'lab-calm' },
     over: 'ended',
     answer: 'done',
     clean: fresh('lab-p-loose'),
@@ -962,7 +977,8 @@ export const INSIDE_DAY = [
 export const INSIDE_READY = (vm) => `${OUTSIDE}
 ${
   {
-    ubuntu: `${container('lab-box', '', web)}
+    ubuntu: `${container('lab-calm', '', web)}
+${container('lab-box', '', web)}
 ${container('lab-spare', '', web)}
 ${container('lab-keys', '', web)}
 ${container('lab-store', '', store)}
@@ -979,7 +995,8 @@ cp --remove-destination /bin/bash /usr/local/bin/lab-nightly
 echo 'exec 3<>/dev/tcp/${out(19)}/8443; for i in $(seq 35); do head -c 4000000 /dev/zero >&3; sleep 1; done' > /opt/lab/run/lab-nightly.sh
 printf '[Service]\\nType=oneshot\\nExecStart=/usr/local/bin/lab-nightly /opt/lab/run/lab-nightly.sh\\n' > /run/systemd/system/lab-nightly.service
 systemctl daemon-reload; systemctl start --no-block lab-nightly`,
-    rocky: `printf '[Service]\\nType=oneshot\\nExecStart=/usr/bin/tar -cf /dev/null /etc\\n' > /run/systemd/system/lab-nightly.service
+    // Other rows change /etc while it reads: that is no failure of a backup.
+    rocky: `printf '[Service]\\nType=oneshot\\nSuccessExitStatus=1\\nExecStart=/usr/bin/tar -cf /dev/null /etc\\n' > /run/systemd/system/lab-nightly.service
 systemctl daemon-reload; systemctl start lab-nightly`,
     debian: `cp --remove-destination /bin/sleep /usr/local/bin/lab-daemon; ${unit('lab-daemon', '/usr/local/bin/lab-daemon 30d')}`,
     // Its pod is made anew: what a run before this one installed in it, no agent remembers.
@@ -996,6 +1013,7 @@ ${gone('/run/systemd/system/lab-nightly.service', '/usr/local/bin/lab-daemon', '
 ${
   vm === 'ubuntu'
     ? noContainer(
+        'lab-calm',
         'lab-box',
         'lab-spare',
         'lab-keys',

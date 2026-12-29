@@ -144,6 +144,7 @@ for i in 1 2 3; do by_word office ${who('slip')} wrong || true; done; by_word of
     {
       check: 'login_root',
       vm: on.root,
+      ...(node ? { turn: 'root’s keys' } : {}), // its twin's sudo rule isn't sudoers_changed's
       does: 'root logs in from outside, with a key',
       run: `${KIT}by_key away root`,
       find: { user: 'root', way: 'key' },
@@ -354,6 +355,7 @@ if dpkg -V procps | grep -q '/usr/bin/vmstat$'; then cp -p /opt/lab/vmstat /usr/
       // Where the kernel shows who did it, it is told once, with the program (ADR-355).
       or: 'logs_wiped',
       vm: on.log,
+      ...(node ? { turn: 'the node’s logs' } : {}),
       does: 'the list of logins is emptied',
       run: ': > /var/log/wtmp',
       find: { file: 'wtmp', node: on.log },
