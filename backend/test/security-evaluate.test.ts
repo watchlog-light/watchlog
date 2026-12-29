@@ -636,6 +636,40 @@ describe('lanes', () => {
       'postgres:5432 closed local web-1',
     ]);
   });
+  it('servers: a container that somebody made through a port says nothing of the port now', () => {
+    const at = Math.floor(ago(0.01).getTime() / 1000);
+    const theirs = {
+      name: 'relaxed_noyce',
+      image: 'alpine',
+      from: { addr: '203.0.113.9', port: 2375 },
+      since: at,
+    };
+    const report = (docker: object) => ({
+      ...web1,
+      ports: [
+        ...web1.ports!,
+        { port: 2375, bound: 'all' as const, by: service('dockerd'), ...docker },
+      ],
+      containers: [theirs],
+    });
+    const seen = new Map(
+      ['port web-1 docker:2375', 'port web-1 dockerd:2375', 'port web-1 ssh.service:22'].map(
+        (k) => [k, { firstSeen: ago(9), known: true }] as const,
+      ),
+    );
+    const look = (docker: object) => {
+      const l = servers({}, { seen });
+      l.machines = [machine(report(docker))];
+      return l;
+    };
+    const open = look({ kind: 'docker', login: 'none' });
+    expect(judge(open).findings.filter((f) => f.code === 'docker_api_open')).toHaveLength(2);
+    expect(lanes(open)[0]).toBe('docker:2375 fix docker_api_open web-1');
+    // Nobody answers there any more, and their container is still there.
+    const shut = look({});
+    expect(judge(shut).findings.filter((f) => f.code === 'docker_api_open')).toHaveLength(1);
+    expect(lanes(shut).find((l) => l.includes('2375'))).not.toContain('fix');
+  });
   it('Kubernetes: the doors and the nodes’ own ports', () => {
     const look = kube(
       {

@@ -94,7 +94,8 @@ function placeOf(f: Found): string | null {
     string | number | undefined
   >;
   if (f.code === 'kube_api_open') return `${node}:${f.facts.anonymous ? 10250 : 10255}`;
-  if (port === undefined) return null;
+  // What somebody made through a port is about that thing: the port itself may be closed since.
+  if (port === undefined || f.facts.used) return null;
   if (node) return `${node}:${port}`;
   return type ? `${type} ${namespace}/${name}:${port}` : null;
 }
