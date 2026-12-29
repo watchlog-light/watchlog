@@ -133,14 +133,18 @@ func livePatched(root fs.FS) bool {
 var bridges = regexp.MustCompile(`^(docker\d+|br-[0-9a-f]{12}|docker_gwbridge|podman\d+|cni\d+|cni-podman\d+|virbr\d+|lxcbr\d+|lxdbr\d+|incusbr\d+|kube-ipvs0|nodelocaldns|flannel.*|cali.*|vxlan.*|cilium.*|veth.*|lo)$`)
 
 // HostAddrs are the addresses of the machine's own cards, read from its first process's network
-// namespace: a container's agent sees the machine's, not its own.
-func HostAddrs(proc fs.FS) []netip.Addr {
-	var out []netip.Addr
+// namespace: a container's agent sees the machine's, not its own. all are every address of the
+// machine, its bridges' too.
+func HostAddrs(proc fs.FS) (cards, all []netip.Addr) {
 	seen := map[netip.Addr]bool{}
 	add := func(a netip.Addr, iface string) {
-		if a = a.Unmap(); a.IsValid() && !seen[a] && !bridges.MatchString(iface) {
+		if a = a.Unmap(); !a.IsValid() {
+			return
+		}
+		all = append(all, a)
+		if !seen[a] && !bridges.MatchString(iface) {
 			seen[a] = true
-			out = append(out, a)
+			cards = append(cards, a)
 		}
 	}
 	if local := localAddrs(proc); len(local) > 0 {
@@ -169,7 +173,7 @@ func HostAddrs(proc fs.FS) []netip.Addr {
 			}
 		}
 	}
-	return out
+	return cards, all
 }
 
 // localAddrs are the machine's IPv4 addresses on every interface, its bridges' too.
@@ -200,7 +204,8 @@ func ServerAddr(proc fs.FS, gateway string) string {
 	if a, err := netip.ParseAddr(gateway); err == nil && slices.Contains(localAddrs(proc), a) {
 		return gateway
 	}
-	for _, a := range HostAddrs(proc) {
+	cards, _ := HostAddrs(proc)
+	for _, a := range cards {
 		if a.Is4() && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
 			return a.String()
 		}

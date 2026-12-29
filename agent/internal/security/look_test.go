@@ -83,7 +83,18 @@ func machine() (*Looker, *[]string) {
 
 func TestLook(t *testing.T) {
 	l, asked := machine()
+	// The agent's own questions come from the machine's public address: whoever counts visitors has
+	// to know it before.
+	var own []netip.Addr
+	l.Own = func(addrs []netip.Addr) {
+		if own = addrs; len(*asked) > 0 {
+			t.Error("asked before the machine's own addresses were told")
+		}
+	}
 	r := l.Look(context.Background())
+	if !slices.Contains(own, netip.MustParseAddr("203.0.113.20")) {
+		t.Errorf("the machine's own addresses: %v", own)
+	}
 	want := []Port{
 		{Port: 22, Bound: BoundAll, V6: true, Kind: known.KindSSH, By: &Owner{Kind: "service", Name: "ssh.service"}, PublicAt: 1_700_002_800},
 		{Port: 5432, Bound: BoundLocal, Kind: known.KindPostgres, By: &Owner{Kind: "service", Name: "postgresql@16-main.service"}},
@@ -249,7 +260,10 @@ func TestHostAddrs(t *testing.T) {
 		{"IPv6 only", map[string]string{"1/net/fib_trie": leaf("10.0.0.5"), "1/net/if_inet6": "2a0104f8000000000000000000000001 02 40 00 80 eth0\n"},
 			"10.0.0.5 2a01:4f8::1", "card6"},
 	} {
-		got := HostAddrs(files(c.files))
+		got, all := HostAddrs(files(c.files))
+		if len(all) != strings.Count(c.files["1/net/fib_trie"], "LOCAL")+strings.Count(c.files["1/net/if_inet6"], "\n") {
+			t.Errorf("%s: not every address of the machine: %v", c.name, all)
+		}
 		var s []string
 		for _, a := range got {
 			s = append(s, a.String())

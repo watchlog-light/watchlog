@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
+	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
@@ -123,10 +124,14 @@ func find(all []Program, path string) (Program, bool) {
 // outside addresses it is connected to, and again when it is over.
 func TestAProgramThatStaysInATemporaryFolder(t *testing.T) {
 	m := newMachine(t)
+	m.Own = &known.Own{}
+	m.Own.Set([]netip.Addr{netip.MustParseAddr("203.0.113.9")})
 	m.starts(10, "/tmp/tmp.X1/install", ebpf.ProgTemp, loginCgroup)
 	l := m.starts(11, "/tmp/.x", ebpf.ProgTemp, webCgroup)
 	m.logs(ebpf.GuardConnect, ebpf.GuardEvent{Program: l.Program, Addr: outside, Port: 4444})
 	m.logs(ebpf.GuardConnect, ebpf.GuardEvent{Program: l.Program, Addr: netip.MustParseAddr("10.0.0.7"), Port: 5432})
+	// The server's own website, by its public address.
+	m.logs(ebpf.GuardConnect, ebpf.GuardEvent{Program: l.Program, Addr: netip.MustParseAddr("203.0.113.9"), Port: 443})
 	m.pass(40 * time.Second)
 	if all := m.told(); len(all) != 0 {
 		t.Fatalf("too early: %+v", all)
@@ -580,6 +585,13 @@ func TestWhereItCameFrom(t *testing.T) {
 	}
 	if f := m.Made(m.at); f != nil {
 		t.Errorf("a private address: %+v", f)
+	}
+	// The machine that calls itself by its public address isn't somebody outside.
+	m.Own = &known.Own{}
+	m.Own.Set([]netip.Addr{netip.MustParseAddr("203.0.113.9")})
+	door(1, "203.0.113.9")
+	if f := m.Made(m.at); f != nil {
+		t.Errorf("the machine's own address: %+v", f)
 	}
 
 	asked := 0

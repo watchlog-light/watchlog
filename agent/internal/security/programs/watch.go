@@ -59,6 +59,8 @@ type Watch struct {
 	Can    ebpf.GuardCan
 	// Proc is the machine's /proc, Root its root folder.
 	Proc, Root string
+	// Own are the machine's own addresses, which are nobody outside; nil knows none.
+	Own *known.Own
 	// Place names the cgroup of a process; sure is false while it has to be asked again.
 	Place func(cgroup uint64, pid uint32) (p who.Place, sure bool)
 	// App names the application of a process, or else that of its unit (a pm2 app, a script of
@@ -346,7 +348,7 @@ func (p *proc) tie(a netip.Addr, port uint16, in bool) {
 // connected notes an outside address a program talks to, or one on a list.
 func (w *Watch) connected(p *proc, a netip.Addr, port uint16, open bool, now time.Time) {
 	what, name := w.lists.what(a, port)
-	if what == "" && !known.IsPublic(a) {
+	if what == "" && !w.Own.Outside(a) {
 		return
 	}
 	for _, t := range p.to {
@@ -451,7 +453,7 @@ func (w *Watch) made(at time.Time) *who.From {
 	for i := len(w.visitors) - 1; i >= 0; i-- {
 		v := w.visitors[i]
 		// Docker tells the time in whole seconds.
-		if known.IsPublic(v.addr) && !v.opened.After(at.Add(time.Second)) && (v.closed.IsZero() || v.closed.Add(10*time.Second).After(at)) {
+		if w.Own.Outside(v.addr) && !v.opened.After(at.Add(time.Second)) && (v.closed.IsZero() || v.closed.Add(10*time.Second).After(at)) {
 			return &who.From{Addr: v.addr.String(), Port: v.door}
 		}
 	}

@@ -76,6 +76,7 @@ type securityAgent struct {
 	visits *security.Visits
 	doors  *ebpf.Doors
 	guard  *ebpf.Guard
+	own    *known.Own
 }
 
 // newSecurity wires the look of a server or a node; nothing in other modes.
@@ -99,6 +100,7 @@ func newSecurity(p securityParts) *securityAgent {
 		}}
 	places.HostNS = places.NetNS(1)
 	a.visits.Where, a.visits.Next = places.Where, places.Next
+	a.own = &known.Own{}
 	// A door is named by its network namespace or its cgroup: without either, counting is no use.
 	if p.EBPF && (places.HostNS != 0 || config.CgroupVersion(p.Paths) == "v2") {
 		d, err := ebpf.StartDoors()
@@ -107,6 +109,19 @@ func newSecurity(p securityParts) *securityAgent {
 		} else {
 			a.doors, a.visits.Counts, a.look.Counted = d, d.Counts, true
 		}
+	}
+	a.look.Own = func(addrs []netip.Addr) {
+		a.own.Set(addrs)
+		if a.doors == nil {
+			return
+		}
+		if err := a.doors.SetOwn(addrs); err != nil {
+			slog.Debug("not every address of the machine is known to the kernel's counter", "err", err)
+		}
+	}
+	// Before anybody is counted.
+	if _, all := security.HostAddrs(a.look.Proc); len(all) > 0 {
+		a.look.Own(all)
 	}
 	if p.Mode == config.ModeServer {
 		a.server(p, places)
@@ -119,7 +134,7 @@ func newSecurity(p securityParts) *securityAgent {
 
 // programs wires what the machine's programs do (ADR-355).
 func (a *securityAgent) programs(p securityParts, root, proc string, db *pkgs.Database) {
-	w := &programs.Watch{NoNames: p.Answers == nil}
+	w := &programs.Watch{NoNames: p.Answers == nil, Own: a.own}
 	paths := &cgroupPaths{dir: filepath.Join(p.Paths.Sys, "fs", "cgroup"), proc: proc}
 	names := &security.Cgroups{Path: paths.of}
 	if p.Docker != nil {
@@ -245,7 +260,7 @@ func (c *cgroupPaths) of(cgroup uint64, pid uint32) string {
 // server wires a server's sources.
 func (a *securityAgent) server(p securityParts, places *security.Places) {
 	if a.doors == nil {
-		p.Groups.Public = known.IsPublic
+		p.Groups.Public = a.own.Outside
 		a.visits.Seen = func() []uint16 { return visited(p.Groups.Doors()) }
 	}
 	a.look.Doors = func() ([]procs.Door, bool) { return p.Groups.Doors(), p.Groups.Scraped() }
@@ -285,7 +300,7 @@ func (a *securityAgent) kubernetes(p securityParts, places *security.Places, pro
 	reader := procs.NewHostReader(proc)
 	a.look.Doors = func() ([]procs.Door, bool) { return reader.HostDoors(nil), true }
 	if a.doors == nil {
-		a.visits.Seen = func() []uint16 { return visited(reader.HostDoors(known.IsPublic)) }
+		a.visits.Seen = func() []uint16 { return visited(reader.HostDoors(a.own.Outside)) }
 	}
 	a.look.HostAddr = os.Getenv("HOST_IP")
 	a.look.Kubelet = func(ctx context.Context) (*security.Kubelet, error) { return security.AskKubelet(ctx, a.look.HostAddr) }

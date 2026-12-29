@@ -22,11 +22,17 @@ type doorsDoorKey struct {
 	Pad    uint8
 }
 
+type doorsOwnKey struct {
+	_    structs.HostLayout
+	Addr [16]uint8
+}
+
 // Names of all BPF objects in the ELF.
 //
 // Used for safe lookups in a Collection or CollectionSpec.
 const (
 	doorsMapDoors     = "doors"
+	doorsMapOwn       = "own"
 	doorsProgOnAccept = "on_accept"
 )
 
@@ -80,6 +86,7 @@ type doorsProgramSpecs struct {
 // It can be passed ebpf.CollectionSpec.Assign.
 type doorsMapSpecs struct {
 	Doors *ebpf.MapSpec `ebpf:"doors"`
+	Own   *ebpf.MapSpec `ebpf:"own"`
 }
 
 // doorsVariableSpecs contains global variables before they are loaded into the kernel.
@@ -109,11 +116,13 @@ func (o *doorsObjects) Close() error {
 // It can be passed to loadDoorsObjects or ebpf.CollectionSpec.LoadAndAssign.
 type doorsMaps struct {
 	Doors *ebpf.Map `ebpf:"doors"`
+	Own   *ebpf.Map `ebpf:"own"`
 }
 
 func (m *doorsMaps) Close() error {
 	return _DoorsClose(
 		m.Doors,
+		m.Own,
 	)
 }
 

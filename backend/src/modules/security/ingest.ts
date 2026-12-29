@@ -14,6 +14,11 @@ import { kept, keptTries, type ClusterReport, type MachineReport, type Tries } f
 
 /** How long a visit from the internet counts (a port is "reached"). */
 export const VISIT_DAYS = 7;
+/**
+ * Reports before this version (agents before 1.34) took a program of the machine itself that called
+ * it by its public address for a visitor from the internet, the agent's own question too.
+ */
+const VISITS_SINCE = 3;
 const DAY_S = 86_400;
 const HOUR_S = 3600;
 
@@ -62,16 +67,14 @@ export async function storeMachineReport(
   await db.transaction().execute(async (trx) => {
     const last = await trx
       .selectFrom('security_reports')
-      .select('visits')
+      .select(['visits', sql<number | null>`(report->>'v')::int`.as('v')])
       .where('cluster_id', '=', clusterId)
       .where('node', '=', body.node)
       .forUpdate()
       .executeTakeFirst();
-    const visits = mergeVisits(
-      (last?.visits ?? {}) as unknown as Record<string, PortVisits>,
-      body.ports,
-      now,
-    );
+    const wrong = (last?.v ?? 1) < VISITS_SINCE && (body.v ?? 1) >= VISITS_SINCE;
+    const before = (wrong ? {} : (last?.visits ?? {})) as unknown as Record<string, PortVisits>;
+    const visits = mergeVisits(before, body.ports, now);
     await store(trx, clusterId, orgId, body.node, kept(body), visits, now);
   });
 }

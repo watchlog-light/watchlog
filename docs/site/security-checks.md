@@ -116,7 +116,8 @@ been open for a year isn't an outage, and strangers try passwords on every serve
 
 The page never guesses that "the internet can read it". It knows three cases:
 
-- **The internet reaches it:** a public address did connect to the port in the last 7 days.
+- **The internet reaches it:** a public address did connect to the port in the last 7 days. The machine's
+  own address doesn't count: that is a program there calling itself.
 - **Open to every network the firewall lets in:** the port listens on a public address, or on
   every address of a machine that has a public one. Nobody was seen yet.
 - **Closed to outside:** the port listens on the machine itself only, or on private addresses,

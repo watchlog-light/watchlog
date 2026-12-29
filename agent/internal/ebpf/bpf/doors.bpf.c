@@ -64,7 +64,20 @@ struct {
 	__type(value, __u64);
 } doors SEC(".maps");
 
-/* An IPv4 address, host order, that isn't a private network's, the machine's own, a link's, a
+/* The machine's own addresses, IPv4 as ::ffff:a.b.c.d. A program that calls its own machine by the
+ * public address sends from that same address, and nobody from outside was there. */
+struct own_key {
+	__u8 addr[16];
+};
+
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 1024);
+	__type(key, struct own_key);
+	__type(value, __u8);
+} own SEC(".maps");
+
+/* An IPv4 address, host order, that isn't a private network's, the machine itself, a link's, a
  * provider's shared one (RFC 6598) or a group's. */
 static __always_inline int public4(__u32 a)
 {
@@ -80,16 +93,8 @@ static __always_inline int public4(__u32 a)
 	return 1;
 }
 
-static __always_inline int from_public(const struct sock *sk)
+static __always_inline int public16(const __u32 w[4])
 {
-	__u16 family = BPF_CORE_READ(sk, __sk_common.skc_family);
-	if (family == AF_INET)
-		return public4(bpf_ntohl(BPF_CORE_READ(sk, __sk_common.skc_daddr)));
-	if (family != AF_INET6)
-		return 0;
-	__u8 a[16] = {};
-	BPF_CORE_READ_INTO(&a, sk, __sk_common.skc_v6_daddr.in6_u.u6_addr8);
-	__u32 *w = (__u32 *)a;
 	if (!w[0] && !w[1]) {
 		if (w[2] == bpf_htonl(0xffff)) /* ::ffff:a.b.c.d */
 			return public4(bpf_ntohl(w[3]));
@@ -97,7 +102,22 @@ static __always_inline int from_public(const struct sock *sk)
 			return 0;
 	}
 	/* Global unicast is 2000::/3; fc00::/7, fe80::/10 and ff00::/8 are outside it. */
-	return (a[0] & 0xe0) == 0x20;
+	return (((const __u8 *)w)[0] & 0xe0) == 0x20;
+}
+
+static __always_inline int from_public(const struct sock *sk)
+{
+	__u16 family = BPF_CORE_READ(sk, __sk_common.skc_family);
+	__u32 w[4] = {};
+	if (family == AF_INET) {
+		w[2] = bpf_htonl(0xffff);
+		w[3] = BPF_CORE_READ(sk, __sk_common.skc_daddr);
+	} else if (family == AF_INET6) {
+		BPF_CORE_READ_INTO(&w, sk, __sk_common.skc_v6_daddr.in6_u.u6_addr8);
+	} else {
+		return 0;
+	}
+	return public16(w) && !bpf_map_lookup_elem(&own, w);
 }
 
 static __always_inline __u64 cgroup_of(const struct sock *sk)

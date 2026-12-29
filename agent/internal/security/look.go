@@ -49,6 +49,8 @@ type Looker struct {
 	// which isn't one of them.
 	Containers func() (list []runtime.Facts, ok bool)
 	Self       string
+	// Own is told every address of the machine at each look, before any port is asked; nil leaves it out.
+	Own func(addrs []netip.Addr)
 	// Visits are when a public address last connected to each port of the machine.
 	Visits func() map[uint16]time.Time
 	// Counted says that the kernel counts connections, not a look every 15 seconds.
@@ -117,7 +119,10 @@ func (l *Looker) OS() *OS {
 // Look makes the machine's report.
 func (l *Looker) Look(ctx context.Context) Report {
 	r := Report{Source: "security", Node: l.Node, V: Version, Looked: map[string]string{}, Ports: []Port{}}
-	own := HostAddrs(l.Proc)
+	own, all := HostAddrs(l.Proc)
+	if l.Own != nil {
+		l.Own(all)
+	}
 	r.Public = publicCard(own)
 	var containers []runtime.Facts
 	if l.Containers != nil {

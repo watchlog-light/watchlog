@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"strconv"
 	"syscall"
 	"testing"
@@ -31,7 +32,12 @@ func TestDoors(t *testing.T) {
 	}
 	defer d.Close()
 
-	for _, addr := range []string{"127.0.0.1", "::1", ownPublic(t, true), ownPublic(t, false)} {
+	public4 := ownPublic(t, true)
+	if public4 == "" && exec.Command("ip", "addr", "add", testAddr+"/32", "dev", "lo").Run() == nil {
+		public4 = testAddr
+		defer func() { _ = exec.Command("ip", "addr", "del", testAddr+"/32", "dev", "lo").Run() }()
+	}
+	for _, addr := range []string{"127.0.0.1", "::1", public4, ownPublic(t, false)} {
 		if addr == "" {
 			continue
 		}
@@ -50,6 +56,53 @@ func TestDoors(t *testing.T) {
 			}
 			if n != 3 || door.Public != public || door.NetNS != uint32(ns.Ino) || door.Cgroup == 0 { //nolint:gosec // as above
 				t.Errorf("%s: %+v took %d", addr, door, n)
+			}
+		}
+	}
+}
+
+// testAddr is a documentation's address, for a machine that has none of the internet's.
+const testAddr = "203.0.113.77"
+
+// A program that calls its own machine by the public address is nobody from the internet.
+func TestDoorsOfOwnAddresses(t *testing.T) {
+	if os.Getenv("WATCHLOG_EBPF_TEST") != "1" {
+		t.Skip("set WATCHLOG_EBPF_TEST=1")
+	}
+	d, err := StartDoors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	addrs := []string{ownPublic(t, true), ownPublic(t, false)}
+	if addrs[0] == "" {
+		if err := exec.Command("ip", "addr", "add", testAddr+"/32", "dev", "lo").Run(); err != nil {
+			t.Skip("no address of the internet here, and none can be added: ", err)
+		}
+		defer func() { _ = exec.Command("ip", "addr", "del", testAddr+"/32", "dev", "lo").Run() }()
+		addrs[0] = testAddr
+	}
+	other := netip.MustParseAddr("198.51.100.77")
+	for _, addr := range addrs {
+		if addr == "" {
+			continue
+		}
+		own := netip.MustParseAddr(addr)
+		for _, step := range []struct {
+			own    []netip.Addr
+			public bool
+		}{{nil, true}, {[]netip.Addr{other, own, {}}, false}, {[]netip.Addr{own}, false}, {[]netip.Addr{other}, true}} {
+			if err := d.SetOwn(step.own); err != nil {
+				t.Fatal(err)
+			}
+			port, public, _ := visit(t, addr, 1)
+			if port == 0 || !public {
+				continue // such an address can't be listened on here, or Docker's rules rewrite it
+			}
+			for door, n := range waitFor(t, d, port) {
+				if door.Port == port && (door.Public != step.public || n != 1) {
+					t.Errorf("%s with own %v: %+v took %d, want public %v", addr, step.own, door, n, step.public)
+				}
 			}
 		}
 	}

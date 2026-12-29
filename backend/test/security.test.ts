@@ -317,6 +317,32 @@ describe('visits of a port', () => {
   });
 });
 
+describe('visits that agents before 1.34 counted', () => {
+  it('are forgotten with the first report of a newer one: some were the server itself', async () => {
+    const t = await setup('server');
+    const s = Math.floor(Date.now() / 1000);
+    const report = (v: number, publicAt?: number) => ({
+      source: 'security',
+      node: 'web-1',
+      v,
+      looked: { ports: 'ok' },
+      ports: [{ port: 5432, bound: 'all', ...(publicAt ? { publicAt } : {}) }],
+    });
+    const visits = async () =>
+      (await ctx.db.selectFrom('security_reports').select('visits').executeTakeFirstOrThrow())
+        .visits as unknown as Record<string, { at?: number }>;
+    expect(await t.post(report(2, s))).toBe(204);
+    expect(await t.post(report(2))).toBe(204);
+    expect((await visits())[5432]?.at).toBe(s);
+    expect(await t.post(report(3))).toBe(204);
+    expect(await visits()).toEqual({ 5432: { as: 'all' } });
+    // From then on they count as before.
+    expect(await t.post(report(3, s))).toBe(204);
+    expect(await t.post(report(3))).toBe(204);
+    expect((await visits())[5432]?.at).toBe(s);
+  });
+});
+
 describe('the worker’s round', () => {
   it('judges a cluster when its agents sent something, or now and then', async () => {
     const t = await setup('server');

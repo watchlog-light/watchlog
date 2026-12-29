@@ -1044,7 +1044,7 @@ Labels on container series: `cluster_id` (server-injected), `node`, `namespace`,
 - Per-connection state is aggregated **in user space every 15 s** into edges keyed by `(src_workload, dst_workload | dst_external, dst_port)`.
 - IP → workload resolution uses the pod/service cache received from the cluster-agent (node agents subscribe to a lightweight endpoint on the cluster-agent, not to the API server directly, to protect the API server at scale).
 - External destinations are aggregated by DNS name when known (from the DNS collector), otherwise by `/24` network + port, and collapsed into "Internet" beyond 50 distinct externals per workload. v0.7 measured how often the cap hides named destinations: only past 50, which no real source came near, so the cap stays at 50 (ADR-184, as built).
-- Visits (1.32.0, ADR-350): a connection that a listening socket accepts is counted by port and by "from a public address or not", in the kernel; the address isn't kept.
+- Visits (1.32.0, ADR-350): a connection that a listening socket accepts is counted by port and by "from a public address or not", in the kernel; the address isn't kept. The machine's own addresses don't count as public (1.34.0): a program that calls its own machine by the public address, the agent's own question too, is no visitor.
 - eBPF is **opt-out** (`agent.networkFlows.enabled=true` by default, ADR-107). If disabled or unsupported, everything else still works, and the service map says why and shows the fix.
 
 ## 6.5 Cluster-agent

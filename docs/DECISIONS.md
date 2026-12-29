@@ -9214,6 +9214,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **A container that asks the cloud for its keys:** a connection to the metadata address by a workload that never did. `odd`; the cluster's own drivers get
     their rights this way and are left out.
   - **Which addresses are sent in full:** those a program that is itself a finding talks to, up to 10 for each. All others stay a name or a /24 (ADR-185).
+  - **The machine's own addresses are nobody outside,** public or not: not for a program that calls its own machine, not as a visitor of a port, not for Docker's port.
+    ADR-350 counts who comes from a public address; from 1.32.0 on that took the agent's own question to a port for a visitor on a server with a public
+    address, and the page could say "The internet reaches it" about a port its firewall closes. The kernel's counter now knows the addresses,
+    and what reports before version 3 counted is forgotten.
 - Left out: known bad addresses (ADR-348). The only list that is free for any use had five addresses, none seen since March 2026.
 - Consequences: the agent keeps a list of about 9,600 relays in the kernel, below 1 MB. On ARM below Linux 6.4 DNS answers can't be read, so pools say
   "couldn't look" there.

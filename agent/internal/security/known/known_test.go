@@ -20,6 +20,26 @@ func TestIsPublic(t *testing.T) {
 	}
 }
 
+// The machine's own addresses are nobody outside, however they are written.
+func TestOwn(t *testing.T) {
+	a := netip.MustParseAddr
+	var none *Own
+	o := &Own{}
+	if !none.Outside(a("203.0.113.9")) || !o.Outside(a("203.0.113.9")) || o.Outside(a("10.0.0.1")) {
+		t.Error("before anything is known, an address of the internet is somebody else's")
+	}
+	o.Set([]netip.Addr{a("::ffff:203.0.113.9"), a("2a01:4f8::1"), a("10.0.0.1")})
+	for addr, want := range map[string]bool{"203.0.113.9": false, "::ffff:203.0.113.9": false, "2a01:4f8::1": false, "203.0.113.10": true, "2a01:4f8::2": true, "10.0.0.1": false} {
+		if got := o.Outside(a(addr)); got != want {
+			t.Errorf("Outside(%s) = %v", addr, got)
+		}
+	}
+	o.Set(nil)
+	if !o.Outside(a("203.0.113.9")) {
+		t.Error("an address the machine gave back is somebody else's again")
+	}
+}
+
 func TestSystemFolders(t *testing.T) {
 	for p, want := range map[string]string{
 		"/": "/", "/etc": "/etc", "/etc/": "/etc", "/etc/cron.d": "/etc/cron", "/etc/crontab": "/etc/cron", "/etc/systemd/system": "/etc/systemd",
