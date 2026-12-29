@@ -168,12 +168,21 @@
   --pb-done-dot: #16a765;
   --pb-done-soft: rgba(22, 167, 101, 0.18);
 
-  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix. */
+  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix;
+     an attack: what is frozen (the only blue there), a step's number, the machine they are in
+     and one they are locked out of, and the glow of what they hold. */
   --sec-code: #0b0c0f;
   --sec-green-node: #10291a;
   --sec-amber-node: #2c2110;
   --sec-amber-tile: #29221a;
   --sec-red-tile: #2a1719;
+  --sec-blue-node: #14243a;
+  --sec-blue-text: #a9d0ff;
+  --sec-red-solid: #f25f5c;
+  --sec-on-red: #1d0808;
+  --sec-red-zone: #1a1416;
+  --sec-green-zone: #111a16;
+  --sec-glow: 0 0 34px rgba(242, 95, 92, 0.38);
 }
 
 :root[data-theme='dark'] {
@@ -321,6 +330,13 @@
   --sec-amber-node: #fff5e2;
   --sec-amber-tile: #fff1da;
   --sec-red-tile: #ffe9e9;
+  --sec-blue-node: #eaf3ff;
+  --sec-blue-text: #1d5fb8;
+  --sec-red-solid: #c9302f;
+  --sec-on-red: #ffffff;
+  --sec-red-zone: #fff8f8;
+  --sec-green-zone: #f4fbf6;
+  --sec-glow: 0 10px 28px rgba(229, 72, 77, 0.26);
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -460,12 +476,21 @@
   --pb-done-dot: #16a765;
   --pb-done-soft: rgba(22, 167, 101, 0.18);
 
-  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix. */
+  /* Security (SPEC §4.20): a command's block, an icon's box and a tile that is fine or to fix;
+     an attack: what is frozen (the only blue there), a step's number, the machine they are in
+     and one they are locked out of, and the glow of what they hold. */
   --sec-code: #0b0c0f;
   --sec-green-node: #10291a;
   --sec-amber-node: #2c2110;
   --sec-amber-tile: #29221a;
   --sec-red-tile: #2a1719;
+  --sec-blue-node: #14243a;
+  --sec-blue-text: #a9d0ff;
+  --sec-red-solid: #f25f5c;
+  --sec-on-red: #1d0808;
+  --sec-red-zone: #1a1416;
+  --sec-green-zone: #111a16;
+  --sec-glow: 0 0 34px rgba(242, 95, 92, 0.38);
 }
 
 /* The marketing site, light. */
@@ -609,4 +634,11 @@
   --sec-amber-node: #fff5e2;
   --sec-amber-tile: #fff1da;
   --sec-red-tile: #ffe9e9;
+  --sec-blue-node: #eaf3ff;
+  --sec-blue-text: #1d5fb8;
+  --sec-red-solid: #c9302f;
+  --sec-on-red: #ffffff;
+  --sec-red-zone: #fff8f8;
+  --sec-green-zone: #f4fbf6;
+  --sec-glow: 0 10px 28px rgba(229, 72, 77, 0.26);
 }

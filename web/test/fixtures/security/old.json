@@ -223,6 +223,149 @@
       ]
     },
     {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
       "code": "cron_downloads",
       "area": "changes",
       "state": "blind",
@@ -333,6 +476,83 @@
       ]
     },
     {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "blind",
@@ -399,6 +619,17 @@
       ]
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
       "state": "blind",
@@ -445,5 +676,7 @@
   ],
   "findings": [],
   "ours": 0,
-  "lanes": []
+  "lanes": [],
+  "incident": null,
+  "past": 0
 }

@@ -1,6 +1,6 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-24T15:22:37.933Z",
+  "startedAt": "2026-12-24T15:22:37.944Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -113,6 +113,71 @@
       "state": "fine"
     },
     {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
       "code": "cron_downloads",
       "area": "changes",
       "state": "found"
@@ -163,6 +228,41 @@
       "state": "fine"
     },
     {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "fine"
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "fine"
@@ -193,6 +293,11 @@
       "state": "fine"
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
       "state": "fine"
@@ -215,7 +320,7 @@
   ],
   "findings": [
     {
-      "id": "17357de0-3e22-4a71-96d6-7a3e1272fc13",
+      "id": "0aa9f85e-d2f8-4ec6-b631-4bb0caa0d2f1",
       "code": "cron_downloads",
       "level": "break-in",
       "facts": {
@@ -223,49 +328,64 @@
         "file": "/etc/cron.d/sysupd",
         "name": "sysupd",
         "node": "web-1",
-        "since": "2027-01-05T15:03:37.380Z"
+        "since": "2027-01-05T15:03:37.920Z"
       },
-      "since": "2027-01-05T15:22:38.000Z"
+      "since": "2027-01-05T15:22:38.000Z",
+      "attack": "cron_downloads web-1 6a6f620000000000"
     },
     {
-      "id": "4957e767-94d4-4848-ba23-65923011c74b",
+      "id": "ef599059-5e97-4b32-9dc6-270596d8a689",
       "code": "login_after_guessing",
       "level": "break-in",
       "facts": {
-        "at": "2027-01-05T14:56:37.380Z",
+        "at": "2027-01-05T14:56:37.920Z",
         "way": "password",
         "addr": "203.0.113.41",
         "node": "web-1",
         "user": "deploy",
         "wrong": 2140
       },
+      "since": "2027-01-05T15:22:38.000Z",
+      "attack": "login_after_guessing web-1 deploy 203.0.113.41"
+    },
+    {
+      "id": "309a56dc-ca87-4290-b5ee-a9672a3b1993",
+      "code": "user_new",
+      "level": "odd",
+      "facts": {
+        "node": "web-1",
+        "user": "sysupd",
+        "since": "2027-01-05T15:01:37.920Z"
+      },
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "74e4834f-4676-48a4-afdd-93e260163f59",
+      "id": "4cf5e44b-2d68-40d5-bd5e-d64591cb4ce6",
       "code": "service_new",
       "level": "odd",
       "facts": {
         "how": "temp",
         "name": "netd-helper.service",
         "node": "web-1",
-        "since": "2027-01-05T15:05:37.380Z"
+        "since": "2027-01-05T15:05:37.920Z"
       },
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "831e33b5-7bd0-46bb-9159-fbbccd36e110",
-      "code": "user_new",
-      "level": "odd",
+      "id": "0b59c63a-bf41-41ac-98d7-bffd63f9d123",
+      "code": "login_guessing",
+      "level": "fix",
       "facts": {
+        "n": 4276,
+        "os": "ubuntu",
         "node": "web-1",
-        "user": "sysupd",
-        "since": "2027-01-05T15:01:37.380Z"
+        "some": false,
+        "include": true
       },
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "16ac5f55-160e-47ed-b05f-a44c5db00716",
+      "id": "4d52436b-026e-4610-8010-e9e54779f58e",
       "code": "login_guessing",
       "level": "fix",
       "facts": {
@@ -279,20 +399,49 @@
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "e94fed61-9bbe-4009-88ec-8b887d4ac10c",
-      "code": "login_guessing",
+      "id": "1e59acc5-70a2-4167-9e91-ed0d18789786",
+      "code": "redis_open",
       "level": "fix",
       "facts": {
-        "n": 4276,
-        "os": "ubuntu",
-        "node": "web-1",
-        "some": false,
-        "include": true
+        "by": "service",
+        "name": "redis.service",
+        "node": "cache-1",
+        "port": 6379,
+        "grade": "open"
       },
-      "since": "2027-01-05T15:22:38.000Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "02c80f6e-4412-495c-9f46-7fb2ea8dc8ef",
+      "id": "61bb2fbc-3a77-4be5-ad46-225a1157dc77",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "node": "web-2",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.961Z"
+    },
+    {
+      "id": "6660308f-5ab5-4156-bd96-deb928688ec9",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "node": "web-1",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.961Z",
+      "attack": "ssh_password web-1"
+    },
+    {
+      "id": "7297c60a-179a-40a8-98c2-9f990a94a5bd",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -305,62 +454,35 @@
         "package": "openssl",
         "installed": "3.0.13-0ubuntu3.4"
       },
-      "since": "2026-12-24T15:22:37.962Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "b0e91d78-0a89-4076-9451-87f0e0fd6a73",
-      "code": "container_docker_socket",
+      "id": "908a9ed4-211b-40cf-8dfe-99f74220998b",
+      "code": "reboot_pending",
       "level": "fix",
       "facts": {
-        "name": "traefik",
-        "node": "web-1",
-        "runtime": "docker"
-      },
-      "since": "2026-12-24T15:22:37.962Z"
-    },
-    {
-      "id": "b56c3a93-c6d0-4ff8-8800-11e0f4b69649",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "debian",
-        "node": "web-2",
-        "port": 22,
-        "some": false,
-        "grade": "reached",
-        "include": true
-      },
-      "since": "2026-12-24T15:22:37.962Z"
-    },
-    {
-      "id": "bcb85cbc-efe2-40de-b7c0-a4c32b318ea2",
-      "code": "redis_open",
-      "level": "fix",
-      "facts": {
-        "by": "service",
-        "name": "redis.service",
+        "os": "rocky",
         "node": "cache-1",
-        "port": 6379,
-        "grade": "open"
+        "reason": "kernel"
       },
-      "since": "2026-12-24T15:22:37.962Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "be441b96-bd01-402f-877d-3770c93fb4d8",
+      "id": "c90d82c4-d096-4934-962f-b6f1191dbfa0",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
-        "os": "ubuntu",
-        "node": "web-1",
+        "os": "rocky",
+        "node": "cache-1",
         "port": 22,
         "some": false,
-        "grade": "reached",
+        "grade": "open",
         "include": true
       },
-      "since": "2026-12-24T15:22:37.962Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "bf7bf5f5-95da-48cc-923a-aea921af82b3",
+      "id": "f729926b-c683-43ea-a92e-e5166a2e8072",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -376,32 +498,18 @@
           }
         ]
       },
-      "since": "2026-12-24T15:22:37.962Z"
+      "since": "2026-12-24T15:22:37.961Z"
     },
     {
-      "id": "cf27eac3-3800-4a12-a5d4-9883ead5f548",
-      "code": "reboot_pending",
+      "id": "ff96a2c0-759d-4c7e-a468-a20a577b9193",
+      "code": "container_docker_socket",
       "level": "fix",
       "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "reason": "kernel"
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
       },
-      "since": "2026-12-24T15:22:37.962Z"
-    },
-    {
-      "id": "db6c3077-7f87-4b8e-ad1f-6a031ea2e5c8",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "port": 22,
-        "some": false,
-        "grade": "open",
-        "include": true
-      },
-      "since": "2026-12-24T15:22:37.962Z"
+      "since": "2026-12-24T15:22:37.961Z"
     }
   ],
   "ours": 0,
@@ -464,5 +572,94 @@
       "nodes": ["web-1"],
       "reached": false
     }
-  ]
+  ],
+  "incident": {
+    "id": "33b8d8e1-dbf8-40de-a777-8e147b763907",
+    "beganAt": "2027-01-05T14:56:37.920Z",
+    "openedAt": "2027-01-05T15:22:38.000Z",
+    "items": [
+      {
+        "id": "login_after_guessing web-1 deploy 203.0.113.41",
+        "code": "login_after_guessing",
+        "key": "web-1 deploy 203.0.113.41",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "at": "2027-01-05T14:56:37.920Z",
+          "way": "password",
+          "addr": "203.0.113.41",
+          "node": "web-1",
+          "user": "deploy",
+          "wrong": 2140
+        },
+        "at": "2027-01-05T14:56:37.920Z",
+        "found": "2027-01-05T15:22:38.000Z"
+      },
+      {
+        "id": "cron_downloads web-1 6a6f620000000000",
+        "code": "cron_downloads",
+        "key": "web-1 6a6f620000000000",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "how": "runs",
+          "file": "/etc/cron.d/sysupd",
+          "name": "sysupd",
+          "node": "web-1",
+          "since": "2027-01-05T15:03:37.920Z"
+        },
+        "at": "2027-01-05T15:03:37.920Z",
+        "found": "2027-01-05T15:22:38.000Z"
+      },
+      {
+        "id": "ssh_password web-1",
+        "code": "ssh_password",
+        "key": "web-1",
+        "level": "fix",
+        "link": "door",
+        "facts": {
+          "os": "ubuntu",
+          "node": "web-1",
+          "port": 22,
+          "some": false,
+          "grade": "reached",
+          "include": true
+        },
+        "at": "2026-12-24T15:22:37.961Z",
+        "found": "2026-12-24T15:22:37.961Z"
+      },
+      {
+        "id": "user_new web-1 7379737570640000",
+        "code": "user_new",
+        "key": "web-1 7379737570640000",
+        "level": "odd",
+        "link": "time",
+        "facts": {
+          "node": "web-1",
+          "user": "sysupd",
+          "since": "2027-01-05T15:01:37.920Z"
+        },
+        "at": "2027-01-05T15:01:37.920Z",
+        "found": "2027-01-05T15:22:38.000Z"
+      },
+      {
+        "id": "service_new web-1 netd-helper.service",
+        "code": "service_new",
+        "key": "web-1 netd-helper.service",
+        "level": "odd",
+        "link": "time",
+        "facts": {
+          "how": "temp",
+          "name": "netd-helper.service",
+          "node": "web-1",
+          "since": "2027-01-05T15:05:37.920Z"
+        },
+        "at": "2027-01-05T15:05:37.920Z",
+        "found": "2027-01-05T15:22:38.000Z"
+      }
+    ],
+    "marks": {},
+    "quietSince": null
+  },
+  "past": 0
 }

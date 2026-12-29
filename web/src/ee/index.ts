@@ -4,6 +4,7 @@
 // core's alone. Each module's routes render through EeGate, which shows the module only while
 // the licence lists its feature (the backend checks again on every request), and the core's
 // teaser otherwise.
+import type { Component } from 'vue';
 import type { RouteRecordRaw } from 'vue-router';
 import type { EeNavItem, EeWebModule } from './contract';
 import EeGate from './EeGate.vue';
@@ -39,3 +40,7 @@ export function eeRoutes(modules: EeWebModule[] = eeWebModules): RouteRecordRaw[
 export function eeNav(modules: EeWebModule[] = eeWebModules): (EeNavItem & { feature: string })[] {
   return modules.flatMap((m) => (m.nav ?? []).map((n) => ({ ...n, feature: m.feature })));
 }
+
+/** What a module adds to a page of the core; null when no module does. */
+export const eePart = (name: string, modules: EeWebModule[] = eeWebModules): Component | null =>
+  modules.map((m) => m.parts?.[name]).find((p) => !!p) ?? null;

@@ -1,7 +1,7 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-24T15:22:37.919Z",
-  "lookedAt": "2027-01-05T15:22:38.079Z",
+  "startedAt": "2026-12-24T15:22:37.938Z",
+  "lookedAt": "2027-01-05T15:22:38.093Z",
   "machines": [
     {
       "node": "cache-1",
@@ -115,6 +115,71 @@
       "state": "fine"
     },
     {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
       "code": "cron_downloads",
       "area": "changes",
       "state": "fine"
@@ -165,6 +230,41 @@
       "state": "fine"
     },
     {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "fine"
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "fine"
@@ -196,6 +296,11 @@
       "state": "fine"
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
       "state": "fine"
@@ -218,7 +323,7 @@
   ],
   "findings": [
     {
-      "id": "0156c408-74f4-483d-b728-66d76d92e6e6",
+      "id": "598d643f-06f4-4088-8037-ea563d2bcb19",
       "code": "ssh_key_new",
       "level": "odd",
       "facts": {
@@ -228,26 +333,12 @@
         "type": "ED25519",
         "user": "deploy",
         "print": "SHA256:nnnEEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
-        "since": "2027-01-05T09:22:37.309Z"
+        "since": "2027-01-05T09:22:37.851Z"
       },
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "41531935-35ba-4458-b8be-3f46de154c5b",
-      "code": "login_guessing",
-      "level": "fix",
-      "facts": {
-        "n": 4276,
-        "os": "ubuntu",
-        "node": "web-1",
-        "none": true,
-        "some": false,
-        "include": true
-      },
-      "since": "2027-01-05T15:22:38.000Z"
-    },
-    {
-      "id": "9c19af51-5b11-4cf2-b270-0ebcb857ab9b",
+      "id": "1f8116d0-f6a9-4b90-908b-4a96d086e652",
       "code": "login_guessing",
       "level": "fix",
       "facts": {
@@ -261,7 +352,35 @@
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "08c4203a-dadd-4c14-85d4-5b0a895e5cf5",
+      "id": "3f6308d3-3e75-45de-b3f8-b4252196ebb8",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 4276,
+        "os": "ubuntu",
+        "node": "web-1",
+        "none": true,
+        "some": false,
+        "include": true
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "33d33001-6570-4b7f-9a81-c22efa45a524",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "node": "web-2",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.957Z"
+    },
+    {
+      "id": "65db5bcc-4155-46b9-b7ea-e444a0cbff0a",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
@@ -272,10 +391,10 @@
         "grade": "open",
         "include": true
       },
-      "since": "2026-12-24T15:22:37.941Z"
+      "since": "2026-12-24T15:22:37.957Z"
     },
     {
-      "id": "370c55f0-f4a7-481c-8855-a9c422b3c806",
+      "id": "76ef80ea-5aa6-4866-b8c4-b450ab807772",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
@@ -286,10 +405,26 @@
         "grade": "reached",
         "include": true
       },
-      "since": "2026-12-24T15:22:37.941Z"
+      "since": "2026-12-24T15:22:37.957Z"
     },
     {
-      "id": "4cd6a81e-34f4-4af5-8960-7369c545aeb2",
+      "id": "b34760a2-7e7d-42aa-abf4-af6397806eae",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-1111"],
+        "node": "web-1",
+        "fixed": "3.0.13-0ubuntu3.5",
+        "names": ["libssl3t64", "openssl"],
+        "package": "openssl",
+        "installed": "3.0.13-0ubuntu3.4"
+      },
+      "since": "2026-12-24T15:22:37.957Z"
+    },
+    {
+      "id": "b515df6b-ab44-4630-813a-09dacb0ad4c1",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -305,26 +440,10 @@
           }
         ]
       },
-      "since": "2026-12-24T15:22:37.941Z"
+      "since": "2026-12-24T15:22:37.957Z"
     },
     {
-      "id": "4ceac5eb-92dc-4b62-80e0-06a1e18c86b2",
-      "code": "package_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "ubuntu",
-        "pro": false,
-        "cves": ["CVE-2026-1111"],
-        "node": "web-1",
-        "fixed": "3.0.13-0ubuntu3.5",
-        "names": ["libssl3t64", "openssl"],
-        "package": "openssl",
-        "installed": "3.0.13-0ubuntu3.4"
-      },
-      "since": "2026-12-24T15:22:37.941Z"
-    },
-    {
-      "id": "759bbee4-b8c8-43cc-91ff-e1a1f20fa917",
+      "id": "ce80d0ce-c6d2-41b0-8247-a69ed0b1fe5a",
       "code": "reboot_pending",
       "level": "fix",
       "facts": {
@@ -332,10 +451,10 @@
         "node": "cache-1",
         "reason": "kernel"
       },
-      "since": "2026-12-24T15:22:37.941Z"
+      "since": "2026-12-24T15:22:37.957Z"
     },
     {
-      "id": "81c49647-c5ee-45d1-9e6e-040a23047aa2",
+      "id": "f933a3f5-6cc5-4e2b-9760-07a296898b3d",
       "code": "redis_open",
       "level": "fix",
       "facts": {
@@ -345,21 +464,7 @@
         "port": 6379,
         "grade": "open"
       },
-      "since": "2026-12-24T15:22:37.941Z"
-    },
-    {
-      "id": "d685db67-6325-47fb-9a5b-f36bf100c111",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "debian",
-        "node": "web-2",
-        "port": 22,
-        "some": false,
-        "grade": "reached",
-        "include": true
-      },
-      "since": "2026-12-24T15:22:37.941Z"
+      "since": "2026-12-24T15:22:37.957Z"
     }
   ],
   "ours": 3,
@@ -431,5 +536,7 @@
       "nodes": ["web-1"],
       "reached": false
     }
-  ]
+  ],
+  "incident": null,
+  "past": 0
 }

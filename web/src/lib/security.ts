@@ -15,14 +15,18 @@ import type {
 import {
   answerOf,
   AREAS,
+  canBeDone,
   checkName,
   kindKey,
   listOf,
   rowsOf,
   sayLine,
   sayPhrase,
+  storyOf,
   templateOf,
+  type AttackItem,
   type Phrase,
+  type PhraseValue,
   type SecurityArea,
   type SecurityCode,
   type SecurityFinding,
@@ -38,8 +42,8 @@ export type Row = SecurityRow<SecurityFinding>;
 export interface Speaker {
   /** A sentence of the page itself; `count` picks its form when `n` is already written out. */
   page(key: string, values?: Record<string, unknown>, count?: number): string;
-  /** A phrase of the words package. */
-  say(phrase: Phrase | string): string;
+  /** A phrase of the words package, or a value of one. */
+  say(phrase: PhraseValue): string;
   /** Phrases as sentences on one line. */
   line(phrases: Phrase[]): string;
 }
@@ -71,9 +75,44 @@ export function speaker(t: T, now: number): Speaker {
   };
 }
 
-/** The findings of an answer as the page's rows, the most urgent first. */
-export const rowsFor = (a: SecurityAnswer): Row[] =>
-  rowsOf(a.findings as SecurityFinding[], { side: a.side, machines: a.machines.length });
+/** A word with a hyphen stays on one line, such as "break-in" on a narrow tile. */
+export const unbroken = (text: string): string => text.replaceAll('-', '\u2011');
+
+/** The parts of the attack that stand still or are gone, by the ids their findings name. */
+const stopped = (a: SecurityAnswer): Set<string> =>
+  new Set((a.incident?.items ?? []).flatMap((i) => (i.frozen || i.over ? [i.id] : [])));
+
+/** The parts of the attack that have a circle: a door nobody came through belongs to it only as
+ * something to close, and is told in its own row. */
+function drawn(a: SecurityAnswer): Set<string> {
+  if (!a.incident) return new Set();
+  const { circles, more } = storyOf(a.incident.items as AttackItem[], { side: a.side, name: '' });
+  return new Set([...circles, ...more].flatMap((c) => c.items));
+}
+
+/**
+ * The findings of an answer as the page's rows, the most urgent first. What they ran and somebody
+ * froze is still there, but it isn't running, as its row would say: the attack shows it.
+ */
+export function rowsFor(a: SecurityAnswer): Row[] {
+  const still = stopped(a);
+  const shown = drawn(a);
+  const findings = a.findings
+    .filter((f) => !f.attack || !still.has(f.attack))
+    .map((f) => (f.attack && !shown.has(f.attack) ? { ...f, attack: undefined } : f));
+  return rowsOf(findings as SecurityFinding[], { side: a.side, machines: a.machines.length });
+}
+
+/** The areas where something of the attack was stopped and is still there, with one part each. */
+export function stillOf(a: SecurityAnswer): Map<string, string> {
+  const still = stopped(a);
+  const area = new Map(a.checks.map((c) => [c.code, c.area]));
+  return new Map(
+    a.findings.flatMap((f) =>
+      f.attack && still.has(f.attack) ? [[area.get(f.code) ?? '', f.attack] as const] : [],
+    ),
+  );
+}
 
 /**
  * How many rows are a sign of a break-in, how many are to fix, and how many only ask whether they
@@ -97,8 +136,15 @@ export interface Headline {
   row?: string;
 }
 
-/** The areas whose checks look for somebody who got in, and for what they leave behind. */
-const HUNTS = new Set<string>(['logins', 'changes'] satisfies SecurityArea[]);
+/** The areas whose checks look for somebody who got in, and for what they do and leave behind. */
+const HUNTS = new Set<string>([
+  'logins',
+  'programs',
+  'network',
+  'changes',
+] satisfies SecurityArea[]);
+/** Getting out of a container is one of them, though it stands with the containers. */
+const hunts = (c: SecurityCheckState) => HUNTS.has(c.area) || c.code === 'container_escape';
 
 /** Why `n` machines couldn't be looked at, and what helps. */
 function reason(s: Speaker, why: string, n: number, side: SecuritySide): string {
@@ -125,7 +171,13 @@ export const couldLook = (a: SecurityAnswer): boolean =>
 
 /** Whether a sign of a break-in could be seen anywhere: by an agent that looks for them. */
 export function canHunt(a: SecurityAnswer): boolean {
-  return a.checks.some((c) => HUNTS.has(c.area) && c.state !== 'none' && !sawNothing(c, a));
+  return a.checks.some((c) => hunts(c) && c.state !== 'none' && !sawNothing(c, a));
+}
+
+/** Every machine's agent is too old to see what programs do: an update is the first thing to do. */
+export function tooOld(a: SecurityAnswer): boolean {
+  const c = a.checks.find((x) => x.area === 'programs' && x.state === 'blind');
+  return !!c && !!c.blind?.some((b) => b.why === 'old-agent') && sawNothing(c, a);
 }
 
 /** "3 things to fix, 2 to check"; '' when there is nothing. */
@@ -150,7 +202,7 @@ export function headline(
     const line = reason(s, why, blind, a.side);
     return { title: s.page('title.blind'), line, note: '', mood: 'calm' };
   }
-  const hunts = a.checks.filter((c) => HUNTS.has(c.area));
+  const hunting = a.checks.filter(hunts);
   if (n.signs) {
     const its = rows.filter((r) => r.level === 'break-in');
     const nodes = [...new Set(its.flatMap((r) => r.findings.map((f) => f.facts.node as string)))];
@@ -163,17 +215,18 @@ export function headline(
             s.line([{ key: 'on.names', values: { names: listOf(nodes.sort()) } }]),
             s.page('top.first'),
           ].join(' '),
-      note: s.page('scope'),
+      note: '',
       mood: 'bad',
       row: its[0]!.id,
     };
   }
   // Nobody looks for a break-in here: then the page can only say what is open.
   if (!canHunt(a)) {
-    const why = hunts.flatMap((c) => c.blind ?? [])[0];
-    const line = why
-      ? `${s.page('top.blind')} ${reason(s, why.why, why.nodes.length || 1, a.side)}`
-      : s.page('scope');
+    const why = hunting.flatMap((c) => c.blind ?? [])[0];
+    const line = [
+      s.page('top.blind'),
+      ...(why ? [reason(s, why.why, why.nodes.length || 1, a.side)] : []),
+    ].join(' ');
     const title =
       todo(s, n) ||
       s.page(
@@ -185,17 +238,21 @@ export function headline(
       );
     return { title, line, note: '', mood: n.fix || n.odd ? 'warn' : 'calm' };
   }
-  const blind = [...new Set(hunts.flatMap((c) => c.blind ?? []).flatMap((b) => b.nodes))].sort();
-  const partly = hunts.some((c) => c.blind);
-  const how = partly
+  const blind = hunting.filter((c) => c.blind?.length);
+  const names = [...new Set(blind.flatMap((c) => c.blind!.flatMap((b) => b.nodes)))].sort();
+  const areas = AREAS.filter((x) => blind.some((c) => c.area === x));
+  const how = blind.length
     ? 'quietPartly'
-    : hunts.some((c) => c.state === 'learning')
+    : hunting.some((c) => c.state === 'learning')
       ? 'quietLearning'
       : 'quiet';
   return {
-    // A login or a change nobody has answered for may be the break-in itself: until somebody says
-    // that it is theirs, the page doesn't say that there is no sign of one.
-    title: n.odd ? s.page('title.odd', { n: n.odd }) : s.page(`title.${how}`),
+    // "Nobody got in" is only said where every check that would see it looked everywhere, and
+    // nothing waits for an answer: a login, a change or a program nobody has answered for may be
+    // the break-in itself.
+    title: n.odd
+      ? s.page('title.odd', { n: n.odd })
+      : s.page(how === 'quiet' ? 'title.nobody' : `title.${how}`),
     line: [
       ...(n.odd ? [s.page(`top.ours.${how}`, {}, n.odd)] : []),
       ...(tries?.total ? [triesLine(s, tries)] : []),
@@ -207,11 +264,13 @@ export function headline(
             : s.page('title.none'),
       ),
     ].join(' '),
-    note: [
-      ...(blind.length ? [s.page('top.partly', { names: s.say(listOf(blind)) })] : []),
-      s.page('scope'),
-    ].join(' '),
-    mood: n.odd ? 'warn' : partly ? 'calm' : 'ok',
+    note: names.length
+      ? s.page('top.partly', {
+          names: s.say(listOf(names)),
+          areas: s.say(listOf(areas.map((x) => s.say({ key: `area.${x}` })))),
+        })
+      : '',
+    mood: n.odd ? 'warn' : blind.length ? 'calm' : 'ok',
   };
 }
 
@@ -232,6 +291,7 @@ export interface Tile {
 }
 
 export function tilesOf(s: Speaker, a: SecurityAnswer, rows: Row[]): Tile[] {
+  const still = stillOf(a);
   return AREAS.map((area) => {
     const its = a.checks.filter((c) => c.area === area);
     const { signs, fix, odd } = counted(rows.filter((r) => r.area === area));
@@ -251,6 +311,7 @@ export function tilesOf(s: Speaker, a: SecurityAnswer, rows: Row[]): Tile[] {
         ].join(', '),
         signs ? 'bad' : 'warn',
       );
+    if (still.has(area)) return tile(s.page('checks.stopped'), 'ok');
     if (its.every((c) => sawNothing(c, a))) return tile(s.page('checks.blind'), 'calm');
     if (its.some((c) => c.blind)) return tile(s.page('checks.partly'), 'calm');
     // What somebody said is theirs is still there: the tile doesn't call it nothing.
@@ -665,11 +726,11 @@ export type AnswerHow = 'ours' | 'done';
 /** What a group of findings may be answered with; null: nobody can say that a hole is fine. */
 export function answersOf(findings: SecurityFinding[]): {
   kind: 'ours' | 'purpose';
-  /** A login that wasn't theirs can be over. */
+  /** What somebody did can be over: it wasn't theirs, and they dealt with it. */
   done: boolean;
 } | null {
   const kind = findings[0] ? answerOf(findings[0]) : null;
-  return kind && { kind, done: findings.every((f) => f.code === 'login_after_guessing') };
+  return kind && { kind, done: findings.every((f) => canBeDone(f.code)) };
 }
 
 export interface Ours {

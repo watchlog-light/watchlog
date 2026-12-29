@@ -15,6 +15,7 @@ import ClusterSwitcher from '@/components/layout/ClusterSwitcher.vue';
 import { envRows, groupCount } from '@/lib/sidebar';
 import { installClusterGuard, navFor, routes } from '@/router';
 import { useApplicationsStore } from '@/stores/applications';
+import { useAttackStore } from '@/stores/attack';
 import { useAuthStore } from '@/stores/auth';
 import { useCertsJobsStore } from '@/stores/certsJobs';
 import { useClustersStore } from '@/stores/clusters';
@@ -295,6 +296,29 @@ describe('inside a cluster', () => {
     expect(list.findAll('[data-testid="nav-badge"]').map((b) => b.attributes('data-tone'))).toEqual(
       ['warn', 'crit'],
     );
+  });
+
+  it('Security is red with a number while somebody is inside, and says so to a reader', async () => {
+    const path = `GET /api/v1/security/count?cluster=${KIND.id}`;
+    const { w } = await setup({ routes: { [path]: { status: 200, body: { attacks: 1 } } } });
+    const count = w.get('[data-testid="nav-attack"]');
+    expect(count.text()).toContain('1');
+    expect(count.text()).toContain('a break-in, look now');
+    expect(count.element.closest('a')!.getAttribute('href')).toContain('/security');
+    // Locked out: the page tells the menu, and the number is gone at once.
+    useAttackStore().set(KIND.id, 0);
+    await flushPromises();
+    expect(w.find('[data-testid="nav-attack"]').exists()).toBe(false);
+  });
+
+  it('no attack, or no answer: Security has no number', async () => {
+    const path = `GET /api/v1/security/count?cluster=${KIND.id}`;
+    for (const route of [{ status: 200, body: { attacks: 0 } }, { status: 500 }]) {
+      const { w, calls } = await setup({ routes: { [path]: route } });
+      expect(calls.some((c) => c.path.startsWith('/api/v1/security/count'))).toBe(true);
+      expect(w.find('[data-testid="nav-attack"]').exists()).toBe(false);
+      w.unmount();
+    }
   });
 
   it("opens the current page's group, which stays open; the rest stay as the user left them, per user", async () => {

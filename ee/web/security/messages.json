@@ -1,0 +1,20 @@
+{
+  "securityPro": {
+    "replay": "Replay the attack",
+    "live": "Back to live",
+    "scrub": "Go to a moment of the attack",
+    "nowText": "now",
+    "past": {
+      "title": "Past attacks",
+      "line": "{date}. Inside for {time}.",
+      "date": "{date}.",
+      "open": "What happened",
+      "close": "Close",
+      "error": "The attacks could not be loaded.",
+      "older": "Attacks are kept for {n} days after they end.",
+      "minutes": "less than a minute | {n} minute | {n} minutes",
+      "hours": "{n} hour | {n} hours",
+      "days": "{n} day | {n} days"
+    }
+  }
+}

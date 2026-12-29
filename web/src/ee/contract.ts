@@ -20,4 +20,6 @@ export interface EeWebModule {
   feature: string;
   routes: RouteRecordRaw[];
   nav?: EeNavItem[];
+  /** What it adds to pages of the core, by name (usePro's `part`). */
+  parts?: Record<string, Component>;
 }

@@ -17,6 +17,7 @@ export default defineConfig({
       'vue-i18n',
       '@lucide/vue',
       '@watchlog/api-types',
+      '@watchlog/security-words',
       '@vue/test-utils',
     ],
   },

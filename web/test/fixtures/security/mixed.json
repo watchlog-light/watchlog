@@ -1,6 +1,6 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-24T15:22:37.969Z",
+  "startedAt": "2026-12-24T15:22:37.966Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -231,6 +231,149 @@
       ]
     },
     {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
       "code": "cron_downloads",
       "area": "changes",
       "state": "blind",
@@ -341,6 +484,83 @@
       ]
     },
     {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1", "old-2"]
+        }
+      ]
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "blind",
@@ -407,6 +627,17 @@
       ]
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["old-1"]
+        }
+      ]
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
       "state": "found",
@@ -453,23 +684,7 @@
   ],
   "findings": [
     {
-      "id": "59e58055-3880-4d9d-9809-4413e8d45c42",
-      "code": "package_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "ubuntu",
-        "pro": false,
-        "cves": ["CVE-2026-111497"],
-        "node": "web-1",
-        "fixed": "1.1.0-2ubuntu0.1",
-        "names": [],
-        "package": "brotli",
-        "installed": "1.1.0-2build2"
-      },
-      "since": "2026-12-24T15:22:37.978Z"
-    },
-    {
-      "id": "68b19f81-0315-4608-b43c-44674ddac760",
+      "id": "0cd658b3-1eef-408a-8190-4feb8857d9ce",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -482,10 +697,26 @@
           }
         ]
       },
-      "since": "2026-12-24T15:22:37.978Z"
+      "since": "2026-12-24T15:22:37.975Z"
     },
     {
-      "id": "b3d67330-c784-4201-ab46-d6c6c21def78",
+      "id": "399e30d3-96cd-4746-832c-fbc0d80e8900",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "web-1",
+        "fixed": "1.1.0-2ubuntu0.1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2build2"
+      },
+      "since": "2026-12-24T15:22:37.975Z"
+    },
+    {
+      "id": "9bc3dfae-f8fb-40cf-8c15-4ab3fd5576b8",
       "code": "kernel_exploited",
       "level": "fix",
       "facts": {
@@ -498,7 +729,7 @@
         "package": "linux",
         "installed": "6.8.0-142.142"
       },
-      "since": "2026-12-24T15:22:37.978Z"
+      "since": "2026-12-24T15:22:37.975Z"
     }
   ],
   "ours": 0,
@@ -560,5 +791,7 @@
       "nodes": ["web-1"],
       "reached": false
     }
-  ]
+  ],
+  "incident": null,
+  "past": 0
 }

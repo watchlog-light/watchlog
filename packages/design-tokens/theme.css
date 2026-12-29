@@ -124,6 +124,13 @@
   --color-sec-amber-node: var(--sec-amber-node);
   --color-sec-amber-tile: var(--sec-amber-tile);
   --color-sec-red-tile: var(--sec-red-tile);
+  --color-sec-blue-node: var(--sec-blue-node);
+  --color-sec-blue-text: var(--sec-blue-text);
+  --color-sec-red-solid: var(--sec-red-solid);
+  --color-sec-on-red: var(--sec-on-red);
+  --color-sec-red-zone: var(--sec-red-zone);
+  --color-sec-green-zone: var(--sec-green-zone);
+  --shadow-sec-glow: var(--sec-glow);
   --shadow-page-panel: var(--page-panel-shadow);
   --shadow-page-drawer: var(--page-drawer-shadow);
   --shadow-page-tooltip: var(--page-tooltip-shadow);

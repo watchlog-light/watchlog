@@ -2,20 +2,7 @@
   "total": 3,
   "items": [
     {
-      "id": "2702f4e2-087a-4509-94a4-ec05a548f65c",
-      "code": "container_docker_socket",
-      "level": "fix",
-      "facts": {
-        "name": "traefik",
-        "node": "web-1",
-        "runtime": "docker"
-      },
-      "how": "ours",
-      "at": "2027-01-05T15:22:38.048Z",
-      "by": "Ada Admin"
-    },
-    {
-      "id": "2f27b687-50c1-429f-bd70-818a1db7cc15",
+      "id": "65ab3049-0e02-42cb-b221-09abb6acf528",
       "code": "port_new",
       "level": "odd",
       "facts": {
@@ -28,15 +15,15 @@
         "inside": 443
       },
       "how": "ours",
-      "at": "2027-01-05T15:22:38.048Z",
+      "at": "2027-01-05T15:22:38.056Z",
       "by": "Ada Admin"
     },
     {
-      "id": "4029b310-24a7-4a82-87ca-339812fddb1a",
+      "id": "b8ad78ad-d594-4a31-835d-f373b357b1e4",
       "code": "login_new_network",
       "level": "odd",
       "facts": {
-        "at": "2027-01-05T12:22:37.309Z",
+        "at": "2027-01-05T12:22:37.851Z",
         "key": "SHA256:aaaEEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
         "way": "key",
         "addr": "203.0.113.9",
@@ -44,7 +31,20 @@
         "user": "ana"
       },
       "how": "ours",
-      "at": "2027-01-05T15:22:38.048Z",
+      "at": "2027-01-05T15:22:38.056Z",
+      "by": "Ada Admin"
+    },
+    {
+      "id": "e1d830ee-3b18-462d-8896-b50bde77a456",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "how": "ours",
+      "at": "2027-01-05T15:22:38.056Z",
       "by": "Ada Admin"
     }
   ]

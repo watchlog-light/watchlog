@@ -1,6 +1,6 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-24T15:22:37.964Z",
+  "startedAt": "2026-12-24T15:22:37.941Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -16,12 +16,12 @@
     {
       "code": "docker_api_open",
       "area": "ports",
-      "state": "none"
+      "state": "fine"
     },
     {
       "code": "redis_open",
       "area": "ports",
-      "state": "fine"
+      "state": "none"
     },
     {
       "code": "postgres_open",
@@ -31,7 +31,7 @@
     {
       "code": "mysql_open",
       "area": "ports",
-      "state": "fine"
+      "state": "none"
     },
     {
       "code": "mongodb_open",
@@ -46,7 +46,7 @@
     {
       "code": "ssh_password",
       "area": "ports",
-      "state": "fine"
+      "state": "found"
     },
     {
       "code": "ssh_root",
@@ -66,77 +66,51 @@
     {
       "code": "firewall_off",
       "area": "ports",
-      "state": "found"
+      "state": "fine"
     },
     {
       "code": "login_guessing",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "login_after_guessing",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "login_new_network",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "login_root",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "login_password_unusual",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "ssh_key_new",
       "area": "logins",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "user_new",
       "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "run_from_tmp",
+      "area": "programs",
       "state": "blind",
       "blind": [
         {
@@ -146,8 +120,129 @@
       ]
     },
     {
-      "code": "user_admin",
-      "area": "logins",
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
       "state": "blind",
       "blind": [
         {
@@ -159,94 +254,56 @@
     {
       "code": "cron_downloads",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "service_new",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "ld_preload",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "kernel_module_new",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "system_file_replaced",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "sshd_config_changed",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "sudoers_changed",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "login_log_emptied",
       "area": "changes",
-      "state": "blind",
-      "blind": [
-        {
-          "why": "old-agent",
-          "nodes": ["web-1", "web-2"]
-        }
-      ]
+      "state": "fine"
     },
     {
       "code": "security_service_stopped",
       "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "mining_pool",
+      "area": "network",
       "state": "blind",
       "blind": [
         {
@@ -256,8 +313,48 @@
       ]
     },
     {
-      "code": "dns_changed",
-      "area": "changes",
+      "code": "tor",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "learning",
+      "until": "2027-01-12T15:22:38.000Z"
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "learning",
+      "until": "2027-01-12T15:22:38.000Z"
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "learning",
+      "until": "2027-01-12T15:22:38.000Z"
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
       "state": "blind",
       "blind": [
         {
@@ -274,7 +371,7 @@
     {
       "code": "container_docker_socket",
       "area": "containers",
-      "state": "fine"
+      "state": "found"
     },
     {
       "code": "container_host_disk",
@@ -284,7 +381,7 @@
     {
       "code": "container_root",
       "area": "containers",
-      "state": "fine"
+      "state": "found"
     },
     {
       "code": "image_unknown_source",
@@ -297,9 +394,20 @@
       "state": "fine"
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "blind",
+      "blind": [
+        {
+          "why": "old-agent",
+          "nodes": ["web-1", "web-2"]
+        }
+      ]
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
-      "state": "found"
+      "state": "fine"
     },
     {
       "code": "package_exploited",
@@ -319,99 +427,118 @@
   ],
   "findings": [
     {
-      "id": "3aecd54d-5a76-498f-81c1-7b422e8fca6f",
+      "id": "0ac4f0eb-d4da-4ac3-a7ab-17ae94fd3bee",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "since": "2026-12-24T15:22:37.952Z"
+    },
+    {
+      "id": "496b1d44-b587-425f-aa3b-fa5f92db5f8d",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 2,
+        "node": "web-1",
+        "project": "shop",
+        "workloads": [
+          {
+            "name": "shop-web-1"
+          },
+          {
+            "name": "shop-worker-1"
+          }
+        ]
+      },
+      "since": "2026-12-24T15:22:37.952Z"
+    },
+    {
+      "id": "4b291f50-303c-427c-94d8-261f30bf6834",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "node": "web-2",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T15:22:37.952Z"
+    },
+    {
+      "id": "9d28d2bb-9ebc-433d-888a-119861720938",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
         "os": "ubuntu",
         "pro": false,
-        "cves": ["CVE-2026-111497"],
+        "cves": ["CVE-2026-1111"],
         "node": "web-1",
-        "fixed": "1.1.0-2ubuntu0.1",
-        "names": [],
-        "package": "brotli",
-        "installed": "1.1.0-2build2"
+        "fixed": "3.0.13-0ubuntu3.5",
+        "names": ["libssl3t64", "openssl"],
+        "package": "openssl",
+        "installed": "3.0.13-0ubuntu3.4"
       },
-      "since": "2026-12-24T15:22:37.981Z"
+      "since": "2026-12-24T15:22:37.952Z"
     },
     {
-      "id": "e36562cb-3bd4-4ebe-b7cd-65def536e56d",
-      "code": "firewall_off",
+      "id": "ef05c037-b7b1-4ea2-8cb5-f035b5ecba63",
+      "code": "ssh_password",
       "level": "fix",
       "facts": {
         "os": "ubuntu",
-        "keep": [22, 18080],
         "node": "web-1",
-        "tool": "ufw",
-        "closes": [6379],
-        "docker": false
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
       },
-      "since": "2026-12-24T15:22:37.981Z"
-    },
-    {
-      "id": "f34eb94a-ab75-4f60-8d89-eeee54a2b335",
-      "code": "kernel_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "ubuntu",
-        "pro": false,
-        "cves": ["CVE-2026-52910", "CVE-2026-53266", "CVE-2026-53362"],
-        "node": "web-1",
-        "fixed": "6.8.0-147.147",
-        "names": [],
-        "package": "linux",
-        "installed": "6.8.0-142.142"
-      },
-      "since": "2026-12-24T15:22:37.981Z"
+      "since": "2026-12-24T15:22:37.952Z"
     }
   ],
   "ours": 0,
   "lanes": [
     {
-      "id": "||web|18080|web|",
+      "id": "||ssh|22|fix|ssh_password",
+      "kind": "ssh",
+      "name": "ssh.service",
+      "port": 22,
+      "state": "fix",
+      "why": "ssh_password",
+      "nodes": ["web-1", "web-2"],
+      "reached": true
+    },
+    {
+      "id": "||web|443|web|",
       "kind": "web",
-      "name": "pub1",
-      "port": 18080,
+      "name": "traefik",
+      "port": 443,
       "state": "web",
       "nodes": ["web-1"],
-      "reached": false
+      "reached": true
     },
     {
-      "id": "||ssh|22|key|",
-      "kind": "ssh",
-      "name": "ssh.service",
-      "port": 22,
-      "state": "key",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||redis|6379|login|",
-      "kind": "redis",
-      "name": "redis-server.service",
-      "port": 6379,
-      "state": "login",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||ssh|22|closed|private",
-      "kind": "ssh",
-      "name": "ssh.service",
-      "port": 22,
-      "state": "closed",
-      "why": "private",
+      "id": "||node-app.service|9090|open|",
+      "kind": "",
+      "name": "node-app.service",
+      "port": 9090,
+      "state": "open",
       "nodes": ["web-2"],
       "reached": false
     },
     {
-      "id": "||mysql|3306|closed|local",
-      "kind": "mysql",
-      "name": "mariadb.service",
-      "port": 3306,
+      "id": "||docker|2375|closed|local",
+      "kind": "docker",
+      "name": "docker.service",
+      "port": 2375,
       "state": "closed",
       "why": "local",
-      "nodes": ["web-1"],
+      "nodes": ["web-2"],
       "reached": false
     },
     {
@@ -423,36 +550,8 @@
       "why": "local",
       "nodes": ["web-1"],
       "reached": false
-    },
-    {
-      "id": "||web|18081|closed|local",
-      "kind": "web",
-      "name": "pub2",
-      "port": 18081,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||kube-api|44477|closed|local",
-      "kind": "kube-api",
-      "name": "demo-control-plane",
-      "port": 44477,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
-    },
-    {
-      "id": "||postgres|55432|closed|local",
-      "kind": "postgres",
-      "name": "wlt-pg",
-      "port": 55432,
-      "state": "closed",
-      "why": "local",
-      "nodes": ["web-1"],
-      "reached": false
     }
-  ]
+  ],
+  "incident": null,
+  "past": 0
 }

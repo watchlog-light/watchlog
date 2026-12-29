@@ -13,6 +13,8 @@
       "vue-router": ["./node_modules/vue-router"],
       "@lucide/vue": ["./node_modules/@lucide/vue"],
       "vue-i18n": ["./node_modules/vue-i18n"],
+      "@watchlog/api-types": ["./node_modules/@watchlog/api-types/src/index.ts"],
+      "@watchlog/security-words": ["./node_modules/@watchlog/security-words"],
       "vitest": ["./node_modules/vitest"],
       "@vue/test-utils": ["./node_modules/@vue/test-utils"]
     }

@@ -2,7 +2,6 @@
   "error": "Security could not be loaded.",
   "title": {
     "signs": "{n} sign of a break-in | {n} signs of a break-in",
-    "quiet": "No sign of a break-in",
     "quietLearning": "No sign of a break-in so far",
     "quietPartly": "No sign of a break-in where we could look",
     "fix": "{n} thing to fix | {n} things to fix",
@@ -11,7 +10,8 @@
     "none": "Nothing to fix",
     "partly": "Nothing to fix where we could look",
     "learning": "Nothing to fix so far",
-    "blind": "We can't look yet"
+    "blind": "We can't look yet",
+    "nobody": "Nobody got in"
   },
   "top": {
     "tries": "{tries} try since yesterday. | {tries} tries since yesterday.",
@@ -22,11 +22,85 @@
       "quietLearning": "If it is yours, there is no sign of a break-in so far. | If they are yours, there is no sign of a break-in so far.",
       "quietPartly": "If it is yours, there is no sign of a break-in where we could look. | If they are yours, there is no sign of a break-in where we could look."
     },
-    "partly": "We can't see everything on {names}.",
-    "blind": "We can't look for a break-in here yet.",
-    "do": "What to do"
+    "partly": "We can't see everything on {names}: {areas}.",
+    "do": "What to do",
+    "blind": "We can't look for a break-in here yet."
   },
-  "scope": "We look at logins and system changes for it, not yet at programs and the network.",
+  "attack": {
+    "graph": "The attack, from the stranger to what they left",
+    "list": "The attack, from the stranger to what they left, as a list",
+    "side": "What to do",
+    "for": "For {time}.",
+    "span": {
+      "days": "{n} day | {n} days",
+      "hours": "{n} h",
+      "minutes": "{n} min",
+      "seconds": "{n} s"
+    },
+    "around": "At about the same time: {names}. We don't know if it belongs to this.",
+    "more": "and {n} more",
+    "less": "Show fewer",
+    "show": "Show me",
+    "still": "What was theirs here stands still.",
+    "replay": "Replay the attack",
+    "status": "Done: {step}.",
+    "steps": {
+      "title": "Stop them",
+      "done": "{done} of {n} done",
+      "ticked": "Done",
+      "seen": "We saw it {time}.",
+      "marked": "Somebody said so {time}.",
+      "copy": "Copy",
+      "again": "Copy it again",
+      "waiting": "Copied. Waiting for {name}…",
+      "late": "We don't see it yet.",
+      "lateWhy": "Run the command again and read what it answers.",
+      "other": "I did it another way",
+      "moved": "I moved it",
+      "replaced": "I replaced it",
+      "changed": "I changed them",
+      "did": "I did it",
+      "notYet": "It isn't done yet",
+      "still": "It is still there, so we can't tick it.",
+      "viewer": "An Owner or Admin can say that it is done.",
+      "ours": "Was it you or your team?",
+      "oursDo": "It was us"
+    },
+    "toast": {
+      "ours": "Marked as yours. The alert is over.",
+      "gone": "There is no attack any more.",
+      "step": "That step has changed. Look at it again."
+    },
+    "facts": {
+      "how": "How to stop this"
+    },
+    "time": {
+      "title": "What happened",
+      "cpu": "CPU of {name}",
+      "none": "no data",
+      "drag": "Drag the chart to go back in time",
+      "chart": "The CPU of {name} since the attack began. At this moment: {now}.",
+      "now": "now",
+      "moments": "What happened, one after the other"
+    }
+  },
+  "past": {
+    "title": "Past attacks",
+    "count": "{n} attack in the last 30 days | {n} attacks in the last 30 days",
+    "more": "{n} more attack in the last 30 days | {n} more attacks in the last 30 days",
+    "locked": "See how it began, and how it ended. | See how each one began, and how it ended."
+  },
+  "pro": {
+    "title": "Watch the attack from its first minute",
+    "body": "Pro replays it, lets you go back in time, and keeps 30 days of past attacks.",
+    "price": {
+      "servers": "{perNode} a server each month, {minimum} at least.",
+      "kubernetes": "{perNode} a node each month, {minimum} at least."
+    },
+    "beta": "It is free during the beta.",
+    "see": "See Pro",
+    "later": "Not now"
+  },
   "lanes": {
     "label": "Open ports",
     "all": "Show all {n} ports",
@@ -78,6 +152,7 @@
     "fine": "All fine",
     "none": "Nothing here to check",
     "ours": "Fine, {n} marked as yours",
+    "stopped": "Stopped",
     "learning": "Fine so far",
     "partly": "Fine where we could look",
     "blind": "Couldn't look"
@@ -141,6 +216,6 @@
   "update": "Show the update command",
   "empty": {
     "title": "No cluster or servers yet",
-    "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, logins, system changes, containers and updates."
+    "description": "Connect a Kubernetes cluster or a server, and WatchLog looks at its open ports, logins, programs, system changes, connections, containers and updates."
   }
 }

@@ -1,6 +1,6 @@
 {
   "side": "kubernetes",
-  "startedAt": "2026-12-24T15:22:37.933Z",
+  "startedAt": "2026-12-24T15:22:37.949Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -126,6 +126,66 @@
       "state": "fine"
     },
     {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
       "code": "cron_downloads",
       "area": "changes",
       "state": "found"
@@ -176,6 +236,41 @@
       "state": "fine"
     },
     {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "fine"
+    },
+    {
       "code": "container_privileged",
       "area": "containers",
       "state": "found"
@@ -211,6 +306,11 @@
       "state": "fine"
     },
     {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
       "code": "kernel_exploited",
       "area": "updates",
       "state": "blind",
@@ -239,19 +339,7 @@
   ],
   "findings": [
     {
-      "id": "706125da-ee96-4b82-9e77-a64219133e15",
-      "code": "cron_downloads",
-      "level": "odd",
-      "facts": {
-        "how": "runs",
-        "name": "price-import",
-        "since": "2027-01-05T15:22:38.000Z",
-        "namespace": "shop"
-      },
-      "since": "2027-01-05T15:22:38.000Z"
-    },
-    {
-      "id": "faefa524-d0ff-45a0-b6b4-88a993d9cb2a",
+      "id": "8ca98c8d-d81f-40e2-bc93-ccc5981ccf16",
       "code": "cluster_admin_new",
       "level": "odd",
       "facts": {
@@ -268,7 +356,51 @@
       "since": "2027-01-05T15:22:38.000Z"
     },
     {
-      "id": "572d58c8-47dd-4148-9725-fa7718d5ca7c",
+      "id": "a94e4f3d-7512-45b9-80e8-29d7201d3567",
+      "code": "cron_downloads",
+      "level": "odd",
+      "facts": {
+        "how": "runs",
+        "name": "price-import",
+        "since": "2027-01-05T15:22:38.000Z",
+        "namespace": "shop"
+      },
+      "since": "2027-01-05T15:22:38.000Z"
+    },
+    {
+      "id": "38a19af2-8bc5-43c5-a2ca-69298adeb31d",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "demo-control-plane",
+        "fixed": "1.1.0-2+deb13u1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2"
+      },
+      "since": "2026-12-24T15:22:37.969Z"
+    },
+    {
+      "id": "6e95bd2b-793f-4a8b-b7ba-bc3c1ca6bc00",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "pro": false,
+        "cves": ["CVE-2026-111497"],
+        "node": "demo-worker",
+        "fixed": "1.1.0-2+deb13u1",
+        "names": [],
+        "package": "brotli",
+        "installed": "1.1.0-2"
+      },
+      "since": "2026-12-24T15:22:37.969Z"
+    },
+    {
+      "id": "6ffc6e73-de19-4f39-be38-59d58e4939a6",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -285,10 +417,10 @@
           }
         ]
       },
-      "since": "2026-12-24T15:22:37.961Z"
+      "since": "2026-12-24T15:22:37.969Z"
     },
     {
-      "id": "59cd8a0e-dae1-43ba-9cb4-0f542d731dc1",
+      "id": "91b671ec-f090-482c-b545-82d9d8c6ba46",
       "code": "container_privileged",
       "level": "fix",
       "facts": {
@@ -297,26 +429,10 @@
         "namespace": "shop",
         "containers": ["worker"]
       },
-      "since": "2026-12-24T15:22:37.961Z"
+      "since": "2026-12-24T15:22:37.969Z"
     },
     {
-      "id": "b02cc2f5-4a01-4ae4-b40b-12ead35b8731",
-      "code": "package_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "debian",
-        "pro": false,
-        "cves": ["CVE-2026-111497"],
-        "node": "demo-worker",
-        "fixed": "1.1.0-2+deb13u1",
-        "names": [],
-        "package": "brotli",
-        "installed": "1.1.0-2"
-      },
-      "since": "2026-12-24T15:22:37.961Z"
-    },
-    {
-      "id": "cbbb31f2-f493-4621-bc43-1d1b4182f68d",
+      "id": "e260713e-70e2-49ca-ab30-857819c72acb",
       "code": "service_db_public",
       "level": "fix",
       "facts": {
@@ -328,23 +444,7 @@
         "nodePort": 31379,
         "namespace": "shop"
       },
-      "since": "2026-12-24T15:22:37.961Z"
-    },
-    {
-      "id": "e2a671f4-2c13-482e-ac6c-d47252bf7736",
-      "code": "package_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "debian",
-        "pro": false,
-        "cves": ["CVE-2026-111497"],
-        "node": "demo-control-plane",
-        "fixed": "1.1.0-2+deb13u1",
-        "names": [],
-        "package": "brotli",
-        "installed": "1.1.0-2"
-      },
-      "since": "2026-12-24T15:22:37.961Z"
+      "since": "2026-12-24T15:22:37.969Z"
     }
   ],
   "ours": 0,
@@ -441,5 +541,7 @@
       "nodes": ["demo-control-plane", "demo-worker"],
       "reached": false
     }
-  ]
+  ],
+  "incident": null,
+  "past": 0
 }

@@ -18,6 +18,8 @@ export const LINKS = {
   privacy: 'https://watchlog.io/privacy',
   /** The Cloud waitlist on the site, while Cloud opens in invite waves (ADR-173). */
   waitlist: 'https://watchlog.io/pricing/#cloud',
+  /** What Free, Pro and Enterprise have, for an installation without a plan page of its own. */
+  pricing: 'https://watchlog.io/pricing/',
   /** WatchLog Cloud's sign-up: Community's "Try WatchLog Cloud" on the upgrade page (ADR-201). */
   cloudSignup: 'https://cloud.watchlog.io/signup',
   /** How certificates and scheduled jobs are found (docs/site/certificates-and-jobs.md, 0.13.0). */

@@ -1,0 +1,804 @@
+{
+  "side": "servers",
+  "startedAt": "2026-12-24T14:59:38.715Z",
+  "lookedAt": "2027-01-05T15:22:38.000Z",
+  "machines": [
+    {
+      "node": "cache-1",
+      "counts": true
+    },
+    {
+      "node": "web-1",
+      "counts": true
+    },
+    {
+      "node": "web-2",
+      "counts": true
+    }
+  ],
+  "checks": [
+    {
+      "code": "docker_api_open",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "redis_open",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "postgres_open",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "mysql_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "mongodb_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "kafka_es_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "ssh_password",
+      "area": "ports",
+      "state": "found"
+    },
+    {
+      "code": "ssh_root",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "admin_page_open",
+      "area": "ports",
+      "state": "none"
+    },
+    {
+      "code": "port_new",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "firewall_off",
+      "area": "ports",
+      "state": "fine"
+    },
+    {
+      "code": "login_guessing",
+      "area": "logins",
+      "state": "found"
+    },
+    {
+      "code": "login_after_guessing",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "login_new_network",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "login_root",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "login_password_unusual",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "ssh_key_new",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "user_new",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "user_admin",
+      "area": "logins",
+      "state": "fine"
+    },
+    {
+      "code": "run_from_tmp",
+      "area": "programs",
+      "state": "found"
+    },
+    {
+      "code": "run_deleted",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "run_memory_only",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "mining",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "server_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "fake_kernel_name",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "reverse_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "exec_not_in_image",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "container_shell",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "scan_tool",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "process_hidden",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "secrets_read",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "logs_wiped",
+      "area": "programs",
+      "state": "fine"
+    },
+    {
+      "code": "cron_downloads",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "service_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "ld_preload",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_module_new",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "system_file_replaced",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "sshd_config_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "sudoers_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "login_log_emptied",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "security_service_stopped",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "dns_changed",
+      "area": "changes",
+      "state": "fine"
+    },
+    {
+      "code": "mining_pool",
+      "area": "network",
+      "state": "found"
+    },
+    {
+      "code": "tor",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "raw_ip",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "large_upload",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "attacking_others",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "database_calls_out",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "cloud_keys",
+      "area": "network",
+      "state": "fine"
+    },
+    {
+      "code": "container_privileged",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_docker_socket",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "container_host_disk",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_root",
+      "area": "containers",
+      "state": "found"
+    },
+    {
+      "code": "image_unknown_source",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "pod_host_network",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "container_escape",
+      "area": "containers",
+      "state": "fine"
+    },
+    {
+      "code": "kernel_exploited",
+      "area": "updates",
+      "state": "fine"
+    },
+    {
+      "code": "package_exploited",
+      "area": "updates",
+      "state": "found"
+    },
+    {
+      "code": "reboot_pending",
+      "area": "updates",
+      "state": "found"
+    },
+    {
+      "code": "os_end_of_life",
+      "area": "updates",
+      "state": "fine"
+    }
+  ],
+  "findings": [
+    {
+      "id": "414d5769-0eff-4d8b-8a09-f469da94e661",
+      "code": "run_from_tmp",
+      "level": "break-in",
+      "facts": {
+        "to": [
+          {
+            "at": "2027-01-05T15:01:37.913Z",
+            "addr": "198.51.100.7",
+            "name": "pool.example",
+            "open": true,
+            "port": 3333,
+            "what": "pool"
+          }
+        ],
+        "cpu": 97,
+        "kind": "container",
+        "name": "relaxed_noyce",
+        "node": "web-2",
+        "path": "/tmp/.x",
+        "root": true,
+        "image": "alpine",
+        "power": true,
+        "signs": ["dot", "pool"],
+        "since": "2027-01-05T15:01:37.913Z",
+        "paused": true
+      },
+      "since": "2027-01-05T15:01:38.001Z",
+      "attack": "run_from_tmp web-2 container relaxed_noyce /tmp/.x"
+    },
+    {
+      "id": "862c5b28-49e9-4d81-90bc-2537febca5e0",
+      "code": "mining_pool",
+      "level": "break-in",
+      "facts": {
+        "to": [
+          {
+            "at": "2027-01-05T15:01:37.913Z",
+            "addr": "198.51.100.7",
+            "name": "pool.example",
+            "open": true,
+            "port": 3333,
+            "what": "pool"
+          }
+        ],
+        "cpu": 97,
+        "kind": "container",
+        "name": "relaxed_noyce",
+        "node": "web-2",
+        "path": "/tmp/.x",
+        "root": true,
+        "image": "alpine",
+        "power": true,
+        "since": "2027-01-05T15:01:37.913Z",
+        "paused": true
+      },
+      "since": "2027-01-05T15:01:38.001Z",
+      "attack": "mining_pool web-2 container relaxed_noyce /tmp/.x"
+    },
+    {
+      "id": "442c5c60-9d98-4ef0-9bf1-1f9d55154ada",
+      "code": "docker_api_open",
+      "level": "break-in",
+      "facts": {
+        "addr": "203.0.113.50",
+        "kind": "container",
+        "name": "relaxed_noyce",
+        "node": "web-2",
+        "port": 2375,
+        "used": true,
+        "image": "alpine",
+        "since": "2027-01-05T14:59:37.913Z",
+        "paused": true
+      },
+      "since": "2027-01-05T14:59:38.006Z",
+      "attack": "docker_api_open web-2 2375 relaxed_noyce"
+    },
+    {
+      "id": "40d2ec49-6832-4fef-8554-b4f9bb89cbd0",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "6320e2e3-e53a-4c66-9d08-c995cbff563d",
+      "code": "package_exploited",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-1111"],
+        "node": "web-1",
+        "fixed": "3.0.13-0ubuntu3.5",
+        "names": ["libssl3t64", "openssl"],
+        "package": "openssl",
+        "installed": "3.0.13-0ubuntu3.4"
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "8b2f1e88-35d1-4bf2-be6f-ea76d9441ba9",
+      "code": "container_root",
+      "level": "fix",
+      "facts": {
+        "n": 2,
+        "node": "web-1",
+        "project": "shop",
+        "workloads": [
+          {
+            "name": "shop-web-1"
+          },
+          {
+            "name": "shop-worker-1"
+          }
+        ]
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "93bd0ad1-0b55-4d44-b951-20802cc078fd",
+      "code": "redis_open",
+      "level": "fix",
+      "facts": {
+        "by": "service",
+        "name": "redis.service",
+        "node": "cache-1",
+        "port": 6379,
+        "grade": "open"
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "a4dde1dd-3308-4aa5-9077-704fe79f108c",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "c00c2298-db69-4e9d-90b4-7ce2d7ac55bd",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 4276,
+        "os": "ubuntu",
+        "node": "web-1",
+        "none": true,
+        "some": false,
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "c77adb82-255d-4b57-9fcc-49bb57e0afce",
+      "code": "reboot_pending",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "reason": "kernel"
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "d065c661-7041-4b14-be7f-cf3f70be55c7",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "ubuntu",
+        "node": "web-1",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    },
+    {
+      "id": "dc7bbc67-124f-4afc-b07a-d05a868ad867",
+      "code": "ssh_password",
+      "level": "fix",
+      "facts": {
+        "os": "debian",
+        "node": "web-2",
+        "port": 22,
+        "some": false,
+        "grade": "reached",
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.000Z",
+      "attack": "ssh_password web-2"
+    },
+    {
+      "id": "ebbb067b-8dda-45dc-b39a-1fc08e63fead",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 713,
+        "os": "debian",
+        "node": "web-2",
+        "none": true,
+        "some": false,
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.000Z"
+    }
+  ],
+  "ours": 0,
+  "lanes": [
+    {
+      "id": "||ssh|22|fix|ssh_password",
+      "kind": "ssh",
+      "name": "",
+      "port": 22,
+      "state": "fix",
+      "why": "ssh_password",
+      "nodes": ["cache-1", "web-1", "web-2"],
+      "reached": true
+    },
+    {
+      "id": "||redis|6379|fix|redis_open",
+      "kind": "redis",
+      "name": "redis.service",
+      "port": 6379,
+      "state": "fix",
+      "why": "redis_open",
+      "nodes": ["cache-1"],
+      "reached": false
+    },
+    {
+      "id": "||web|443|web|",
+      "kind": "web",
+      "name": "traefik",
+      "port": 443,
+      "state": "web",
+      "nodes": ["web-1"],
+      "reached": true
+    },
+    {
+      "id": "||node-app.service|9090|open|",
+      "kind": "",
+      "name": "node-app.service",
+      "port": 9090,
+      "state": "open",
+      "nodes": ["web-2"],
+      "reached": false
+    },
+    {
+      "id": "||postgres|5432|closed|local",
+      "kind": "postgres",
+      "name": "postgresql@16-main.service",
+      "port": 5432,
+      "state": "closed",
+      "why": "local",
+      "nodes": ["web-1"],
+      "reached": false
+    }
+  ],
+  "incident": {
+    "id": "7da89b21-6e49-487f-b80b-32c7085306e1",
+    "beganAt": "2027-01-05T14:59:37.913Z",
+    "openedAt": "2027-01-05T14:59:38.006Z",
+    "items": [
+      {
+        "id": "docker_api_open web-2 2375 relaxed_noyce",
+        "code": "docker_api_open",
+        "key": "web-2 2375 relaxed_noyce",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "addr": "203.0.113.50",
+          "kind": "container",
+          "name": "relaxed_noyce",
+          "node": "web-2",
+          "port": 2375,
+          "used": true,
+          "image": "alpine",
+          "since": "2027-01-05T14:59:37.913Z",
+          "paused": true
+        },
+        "at": "2027-01-05T14:59:37.913Z",
+        "found": "2027-01-05T14:59:38.006Z",
+        "frozen": "2027-01-05T15:18:38.002Z"
+      },
+      {
+        "id": "run_from_tmp web-2 container relaxed_noyce /tmp/.x",
+        "code": "run_from_tmp",
+        "key": "web-2 container relaxed_noyce /tmp/.x",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "to": [
+            {
+              "at": "2027-01-05T15:01:37.913Z",
+              "addr": "198.51.100.7",
+              "name": "pool.example",
+              "open": true,
+              "port": 3333,
+              "what": "pool"
+            }
+          ],
+          "cpu": 97,
+          "kind": "container",
+          "name": "relaxed_noyce",
+          "node": "web-2",
+          "path": "/tmp/.x",
+          "root": true,
+          "image": "alpine",
+          "power": true,
+          "signs": ["dot", "pool"],
+          "since": "2027-01-05T15:01:37.913Z",
+          "paused": true
+        },
+        "at": "2027-01-05T15:01:37.913Z",
+        "found": "2027-01-05T15:01:38.001Z",
+        "frozen": "2027-01-05T15:18:38.002Z"
+      },
+      {
+        "id": "mining web-2 container relaxed_noyce /tmp/.x",
+        "code": "mining",
+        "key": "web-2 container relaxed_noyce /tmp/.x",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "to": [
+            {
+              "at": "2027-01-05T15:01:37.913Z",
+              "addr": "198.51.100.7",
+              "name": "pool.example",
+              "open": true,
+              "port": 3333,
+              "what": "pool"
+            }
+          ],
+          "cpu": 97,
+          "hot": true,
+          "kind": "container",
+          "name": "relaxed_noyce",
+          "node": "web-2",
+          "path": "/tmp/.x",
+          "root": true,
+          "image": "alpine",
+          "power": true,
+          "signs": ["pool", "hot"],
+          "since": "2027-01-05T15:01:37.913Z"
+        },
+        "at": "2027-01-05T15:01:37.913Z",
+        "found": "2027-01-05T15:01:38.001Z",
+        "over": "2027-01-05T15:18:38.002Z"
+      },
+      {
+        "id": "mining_pool web-2 container relaxed_noyce /tmp/.x",
+        "code": "mining_pool",
+        "key": "web-2 container relaxed_noyce /tmp/.x",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "to": [
+            {
+              "at": "2027-01-05T15:01:37.913Z",
+              "addr": "198.51.100.7",
+              "name": "pool.example",
+              "open": true,
+              "port": 3333,
+              "what": "pool"
+            }
+          ],
+          "cpu": 97,
+          "kind": "container",
+          "name": "relaxed_noyce",
+          "node": "web-2",
+          "path": "/tmp/.x",
+          "root": true,
+          "image": "alpine",
+          "power": true,
+          "since": "2027-01-05T15:01:37.913Z",
+          "paused": true
+        },
+        "at": "2027-01-05T15:01:37.913Z",
+        "found": "2027-01-05T15:01:38.001Z",
+        "frozen": "2027-01-05T15:18:38.002Z"
+      },
+      {
+        "id": "cron_downloads web-2 j1",
+        "code": "cron_downloads",
+        "key": "web-2 j1",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "by": {
+            "path": "/bin/busybox",
+            "where": {
+              "kind": "container",
+              "name": "relaxed_noyce"
+            }
+          },
+          "how": "temp",
+          "file": "/etc/cron.d",
+          "name": "syslogd",
+          "node": "web-2",
+          "since": "2027-01-05T15:04:37.913Z"
+        },
+        "at": "2027-01-05T15:04:37.913Z",
+        "found": "2027-01-05T15:04:38.000Z",
+        "over": "2027-01-05T15:21:37.999Z"
+      },
+      {
+        "id": "ssh_key_new web-2 k1",
+        "code": "ssh_key_new",
+        "key": "web-2 k1",
+        "level": "odd",
+        "link": "linked",
+        "facts": {
+          "by": {
+            "path": "/bin/busybox",
+            "where": {
+              "kind": "container",
+              "name": "relaxed_noyce"
+            }
+          },
+          "file": "authorized_keys",
+          "line": 2,
+          "node": "web-2",
+          "root": true,
+          "type": "ED25519",
+          "user": "root",
+          "print": "SHA256:K+6EEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
+          "since": "2027-01-05T15:03:37.913Z"
+        },
+        "at": "2027-01-05T15:03:37.913Z",
+        "found": "2027-01-05T15:03:38.000Z",
+        "over": "2027-01-05T15:20:38.001Z"
+      },
+      {
+        "id": "docker_api_open web-2:2375",
+        "code": "docker_api_open",
+        "key": "web-2:2375",
+        "level": "fix",
+        "link": "door",
+        "facts": {
+          "node": "web-2",
+          "port": 2375,
+          "grade": "reached"
+        },
+        "at": "2026-12-24T14:56:38.000Z",
+        "found": "2026-12-24T14:56:38.000Z",
+        "over": "2027-01-05T15:19:38.002Z"
+      },
+      {
+        "id": "ssh_password web-2",
+        "code": "ssh_password",
+        "key": "web-2",
+        "level": "fix",
+        "link": "door",
+        "facts": {
+          "os": "debian",
+          "node": "web-2",
+          "port": 22,
+          "some": false,
+          "grade": "reached",
+          "include": true
+        },
+        "at": "2026-12-24T14:56:38.000Z",
+        "found": "2026-12-24T14:56:38.000Z"
+      }
+    ],
+    "marks": {},
+    "quietSince": "2027-01-05T15:21:37.999Z"
+  },
+  "past": 0
+}

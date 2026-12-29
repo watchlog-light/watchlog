@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import type { SecurityAnswer, SecurityTries, SecurityVisits } from '@watchlog/api-types';
+import type {
+  SecurityAnswer,
+  SecurityIncident,
+  SecurityTries,
+  SecurityVisits,
+} from '@watchlog/api-types';
 import type { SecurityArea } from '@watchlog/security-words';
 import { ChevronDown, Hourglass, Shield } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
@@ -11,7 +16,9 @@ import SecurityFeed from '@/components/security/SecurityFeed.vue';
 import SecurityHours from '@/components/security/SecurityHours.vue';
 import SecurityLanes from '@/components/security/SecurityLanes.vue';
 import SecurityOurs from '@/components/security/SecurityOurs.vue';
+import SecurityPast from '@/components/security/SecurityPast.vue';
 import SecurityRow from '@/components/security/SecurityRow.vue';
+import SecurityAttack from '@/components/security/attack/SecurityAttack.vue';
 import { AREA_ICON } from '@/components/security/securityIcons';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
@@ -19,10 +26,10 @@ import Skeleton from '@/components/ui/Skeleton.vue';
 import { useLoader } from '@/composables/useLoader';
 import { useMotion, type Motion } from '@/composables/useMotion';
 import { usePolling } from '@/composables/usePolling';
+import { usePro } from '@/composables/usePro';
 import { LINKS } from '@/lib/links';
 import {
   answersOf,
-  canHunt,
   couldLook,
   dotsOf,
   headline,
@@ -31,7 +38,10 @@ import {
   restOf,
   rowsFor,
   speaker,
+  stillOf,
   tilesOf,
+  unbroken,
+  tooOld,
   triedOf,
   triedTitle,
   unseenOf,
@@ -42,14 +52,15 @@ import {
   type Row,
   type Visit,
 } from '@/lib/security';
+import { useAttackStore } from '@/stores/attack';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
 import { useToastStore } from '@/stores/toast';
 
-// Security (SPEC §4.20): what stands open on a cluster or a fleet, who came by or was turned
-// away, what changed there, and what helps. It only says what an agent saw; where one couldn't
-// look, that is a row of its own and never "All fine". It never says that nobody got in: it says
-// "No sign of a break-in", and beside it what isn't looked at.
+// Security (SPEC §4.20): whether somebody is inside a cluster or a fleet, what stands open there,
+// who came by or was turned away, what changed, and what helps. It only says what an agent saw;
+// where one couldn't look, that is a row of its own and never "All fine", and then the page
+// doesn't say that nobody got in. While an attack is on, it is the page (ADR-357).
 const { t } = useI18n();
 const clusters = useClustersStore();
 const root = ref<Element | null>(null);
@@ -82,8 +93,11 @@ const s = computed(() => speaker((key, values, n) => t(key, values, n), now.valu
 const rows = computed(() => (answer.value ? rowsFor(answer.value) : []));
 /** Who was turned away at SSH; it stands still while the page is paused. */
 const tries = shallowRef<SecurityTries | null>(null);
+/** One sentence on top; while an attack is on, the attack stands there instead. */
 const top = computed(() =>
-  answer.value ? headline(s.value, answer.value, rows.value, tries.value) : null,
+  answer.value && !answer.value.incident
+    ? headline(s.value, answer.value, rows.value, tries.value)
+    : null,
 );
 const looked = computed(() => !!answer.value && couldLook(answer.value));
 const visits = shallowRef<SecurityVisits | null>(null);
@@ -158,11 +172,8 @@ const unseen = computed(() => (answer.value ? unseenOf(s.value, answer.value, ar
 const rest = computed(() =>
   answer.value ? restOf(s.value, answer.value, area.value, tries.value) : null,
 );
-/** The agents are too old to look, or to look for a break-in: the button is on top then. */
-const allOld = computed(() => {
-  const a = answer.value;
-  return !!a && !canHunt(a) && a.checks.some((c) => c.blind?.some((b) => b.why === 'old-agent'));
-});
+/** The agents are too old to look for a break-in: the button is on top then. */
+const allOld = computed(() => !!answer.value && tooOld(answer.value));
 function pick(a: SecurityArea) {
   area.value = area.value === a ? null : a;
   openRow.value = null;
@@ -179,6 +190,36 @@ async function show(id: string) {
   row?.scrollIntoView({ block: 'start', behavior: motion.value === 'off' ? 'auto' : 'smooth' });
 }
 
+// ---- an attack (ADR-357) ----
+
+type Attacked = SecurityAnswer & { incident: SecurityIncident };
+const attacked = computed(() => (answer.value?.incident ? (answer.value as Attacked) : null));
+const attackCard = ref<InstanceType<typeof SecurityAttack> | null>(null);
+/** A part of the attack in the picked area that was stopped: it has no row of its own. */
+const still = computed(() => {
+  const its = answer.value && area.value ? stillOf(answer.value).get(area.value) : undefined;
+  return its ?? null;
+});
+const menu = useAttackStore();
+watch(attacked, (its, before) => {
+  // The card sets the menu's number itself; nothing is left of it once it is over.
+  if (!its && cluster.value) menu.set(cluster.value.id, 0);
+  if (its && !before) {
+    paused.value = false;
+    openRow.value = null;
+  }
+});
+const { part, on: pro, known } = usePro();
+const past = computed(() => part('security-past'));
+
+async function markStep(step: string, done: boolean) {
+  await change('/security/incident/steps', { step, done }, 'attack.toast.step');
+}
+async function itWasUs() {
+  const got = await change('/security/incident/ours', {});
+  if (got) said('attack.toast.ours', got.ids);
+}
+
 // ---- "Yes, it's ours" (ADR-352) ----
 
 const toast = useToastStore();
@@ -186,7 +227,12 @@ const list = ref<HTMLElement | null>(null);
 /** One answer at a time: the list is another one after it. */
 const busy = ref(false);
 
-async function change(path: string, body: Record<string, unknown>) {
+/** `refused`: what a 409 means; without another word there is no room for more answers. */
+async function change(
+  path: string,
+  body: Record<string, unknown>,
+  refused = 'answers.full',
+): Promise<{ ids: string[] } | null> {
   const id = cluster.value?.id;
   if (!id || busy.value) return null;
   busy.value = true;
@@ -198,8 +244,10 @@ async function change(path: string, body: Record<string, unknown>) {
     await load();
     return got ?? { ids: [] };
   } catch (err) {
-    const full = err instanceof ApiError && err.status === 409;
-    toast.show(t(full ? 'security.answers.full' : 'security.answers.failed'), 'warning');
+    const status = err instanceof ApiError ? err.status : 0;
+    const gone = status === 404 && path.startsWith('/security/incident');
+    const why = status === 409 ? refused : gone ? 'attack.toast.gone' : 'answers.failed';
+    toast.show(t(`security.${why}`), 'warning');
     // Somebody else may have answered first, or the finding ended.
     await load();
     return null;
@@ -215,11 +263,13 @@ async function say(findings: Row['findings'], how: AnswerHow) {
   openRow.value = null;
   // The button that was pressed is gone with its row.
   list.value?.focus({ preventScroll: true });
-  toast.show(t(`security.answers.toast.${kind}`), 'info', {
-    label: t('security.answers.undo'),
-    run: () => takeBack(got.ids),
-  });
+  said(`answers.toast.${kind}`, got.ids);
 }
+const said = (key: string, ids: string[]) =>
+  toast.show(t(`security.${key}`), 'info', {
+    label: t('security.answers.undo'),
+    run: () => takeBack(ids),
+  });
 async function takeBack(ids: string[]) {
   if (await change('/security/ours/undo', { ids })) toast.show(t('security.answers.undone'));
 }
@@ -338,8 +388,24 @@ onBeforeUnmount(() => clearInterval(ticking));
       data-testid="security-waiting"
     />
 
-    <template v-else-if="answer && top && cluster">
+    <template v-else-if="answer && cluster">
+      <SecurityAttack
+        v-if="attacked"
+        ref="attackCard"
+        :key="attacked.incident.id"
+        :cluster="cluster"
+        :answer="attacked"
+        :s="s"
+        :now="now"
+        :motion="motion"
+        :can="auth.canManage"
+        :busy="busy"
+        :refresh="load"
+        @mark="markStep"
+        @ours="itWasUs"
+      />
       <section
+        v-else-if="top"
         class="overflow-hidden rounded-[28px] bg-page-panel shadow-page-panel"
         :aria-label="top.title"
       >
@@ -413,12 +479,16 @@ onBeforeUnmount(() => clearInterval(ticking));
         </template>
       </section>
 
-      <section v-if="looked && rest" class="mt-10" :aria-label="$t('security.checks.title')">
+      <section
+        v-if="looked && rest"
+        class="@container mt-10"
+        :aria-label="$t('security.checks.title')"
+      >
         <h2 class="text-26 leading-tight font-[730] tracking-[-0.03em]">
           {{ $t('security.checks.title') }}
         </h2>
         <div
-          class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(148px,1fr))] gap-2.5 max-md:grid-cols-2"
+          class="mt-4 grid grid-cols-2 gap-2.5 @min-[620px]:grid-cols-4 @min-[1090px]:grid-cols-7"
           role="group"
           :aria-label="$t('security.checks.title')"
         >
@@ -443,12 +513,19 @@ onBeforeUnmount(() => clearInterval(ticking));
               :stroke-width="1.8"
               aria-hidden="true"
             />
-            <b class="mt-auto pt-3 text-16 leading-snug font-[680]">{{ x.name }}</b>
-            <span :class="['text-[15px] leading-snug font-[550]', INK[x.mood]]">{{ x.say }}</span>
+            <b
+              class="mt-auto pt-3 text-16 leading-snug font-[680] tracking-[-0.02em] @min-[320px]:whitespace-nowrap"
+              >{{ x.name }}</b
+            >
+            <span :class="['text-[15px] leading-snug font-[550]', INK[x.mood]]">{{
+              unbroken(x.say)
+            }}</span>
           </button>
         </div>
 
+        <!-- While an attack is on, the findings of an area come when it is asked for. -->
         <div
+          v-if="!attacked || area"
           ref="list"
           tabindex="-1"
           class="mt-3 rounded-[24px] bg-page-panel px-7 py-1.5 shadow-page-panel outline-none max-md:px-4.5"
@@ -465,9 +542,33 @@ onBeforeUnmount(() => clearInterval(ticking));
               :busy="busy"
               @toggle="openRow = openRow === r.id ? null : r.id"
               @answer="say"
+              @show="attackCard?.show($event)"
             />
           </ul>
-          <ul v-if="unseen.length" :class="shown.length ? 'border-t border-page-hairline' : ''">
+          <div
+            v-if="still"
+            :class="[
+              'flex flex-wrap items-center gap-x-4.5 gap-y-2.5 py-4',
+              shown.length ? 'border-t border-page-hairline' : '',
+            ]"
+            data-testid="security-still"
+          >
+            <span class="size-3 flex-none rounded-full bg-page-blue" aria-hidden="true" />
+            <p class="min-w-0 flex-[1_1_320px] text-[18px] leading-snug font-[680]">
+              {{ $t('security.attack.still') }}
+            </p>
+            <button
+              type="button"
+              class="min-h-11.5 rounded-full bg-page-pill px-5 text-[15px] font-semibold text-page-text hover:bg-page-secondary-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+              @click="attackCard?.show(still)"
+            >
+              {{ $t('security.attack.show') }}
+            </button>
+          </div>
+          <ul
+            v-if="unseen.length"
+            :class="shown.length || still ? 'border-t border-page-hairline' : ''"
+          >
             <li
               v-for="u in unseen"
               :key="u.id"
@@ -509,8 +610,8 @@ onBeforeUnmount(() => clearInterval(ticking));
           </ul>
           <details
             v-if="rest.list.length"
-            :open="!shown.length && !unseen.length"
-            :class="shown.length || unseen.length ? 'border-t border-page-hairline' : ''"
+            :open="!!area && !shown.length && !unseen.length && !still"
+            :class="shown.length || unseen.length || still ? 'border-t border-page-hairline' : ''"
             class="group"
             data-testid="security-rest"
           >
@@ -523,9 +624,12 @@ onBeforeUnmount(() => clearInterval(ticking));
                   [
                     ...(rest.fine
                       ? [
-                          s.page(shown.length || unseen.length ? 'rest.fine' : 'rest.all', {
-                            n: rest.fine,
-                          }),
+                          s.page(
+                            shown.length || unseen.length || still ? 'rest.fine' : 'rest.all',
+                            {
+                              n: rest.fine,
+                            },
+                          ),
                         ]
                       : []),
                     ...(rest.learning ? [s.page('rest.learning', { n: rest.learning })] : []),
@@ -565,6 +669,19 @@ onBeforeUnmount(() => clearInterval(ticking));
           />
         </div>
       </section>
+
+      <template v-if="answer.past">
+        <component
+          :is="past"
+          v-if="past"
+          :cluster="cluster"
+          :side="answer.side"
+          :count="answer.past"
+          :s="s"
+          :now="now"
+        />
+        <SecurityPast v-else-if="known && !pro" :count="answer.past" :more="!!attacked" />
+      </template>
 
       <p class="mt-4 flex flex-wrap items-center gap-x-4 px-1 text-14 text-page-muted">
         <span v-if="answer.lookedAt">{{

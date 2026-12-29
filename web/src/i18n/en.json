@@ -27,6 +27,7 @@
     "problems": "{n} with a problem | {n} with problems",
     "problemsPage": "Problems",
     "security": "Security",
+    "attacked": "a break-in, look now",
     "problemsOpen": "{n} open problem | {n} open problems",
     "egress": "Egress",
     "newDestinations": "{n} new destination in 24 hours | {n} new destinations in 24 hours",
@@ -1576,7 +1577,7 @@
         "never": "Never",
         "every": "Every {n} [[hour/hours]]",
         "help": "A warning that stays open is listed in the weekly summary after its reminder. A critical alert reminds every 4 hours until it resolves.",
-        "onlyNews": "No reminders. You get one more message when something new is found, at the earliest 15 minutes after the last, and one when no sign is left."
+        "onlyNews": "No reminders. You get one more message when something new is found, at the earliest 15 minutes after the last, and one when it is over."
       },
       "weekly": {
         "label": "Weekly summary",

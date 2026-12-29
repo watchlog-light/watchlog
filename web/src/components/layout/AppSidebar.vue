@@ -37,6 +37,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCertsJobsStore } from '@/stores/certsJobs';
 import { useClustersStore } from '@/stores/clusters';
 import { useEgressStore } from '@/stores/egress';
+import { useAttackStore } from '@/stores/attack';
 import { useOpenAlertsStore } from '@/stores/openAlerts';
 import { useStartStore } from '@/stores/start';
 import { usePlanStore } from '@/stores/plan';
@@ -173,6 +174,7 @@ const uptimeDown = computed(() =>
 );
 // Alerts in Everything (1.15.0): the alerts firing across the organisation.
 const openAlerts = useOpenAlertsStore();
+const attack = useAttackStore();
 
 /** The count beside an item, if it has one. */
 function countOf(item: NavItem) {
@@ -189,6 +191,11 @@ function countOf(item: NavItem) {
   if (item.name === 'problems') {
     const n = problems.countFor === scope ? (problems.count ?? 0) : 0;
     return { n, tone: 'muted' as const, sr: t('nav.problemsOpen', { n }, n), testid: 'nav-count' };
+  }
+  if (item.name === 'security') {
+    // Somebody is inside, or can come back: it is gone once they are locked out (ADR-357).
+    const n = attack.of(clusterId.value);
+    return { n, tone: 'crit' as const, sr: t('nav.attacked'), testid: 'nav-attack' };
   }
   if (item.name === 'alerts' && everything.value) {
     const n = openAlerts.count ?? 0;
@@ -321,6 +328,7 @@ watch(
     void certsJobs.loadCerts(id).catch(() => undefined);
     void certsJobs.loadJobs(id).catch(() => undefined);
     void problems.loadCount(id).catch(() => undefined);
+    void attack.load(id).catch(() => undefined);
   },
   { immediate: true },
 );

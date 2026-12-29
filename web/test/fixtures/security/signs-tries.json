@@ -22,7 +22,7 @@
       "node": "web-1",
       "addr": "203.0.113.41",
       "n": 38,
-      "at": "2027-01-05T15:22:25.380Z",
+      "at": "2027-01-05T15:22:25.920Z",
       "names": ["root", "admin"],
       "other": false,
       "password": true
@@ -31,7 +31,7 @@
       "node": "web-2",
       "addr": "198.51.100.190",
       "n": 1,
-      "at": "2027-01-05T15:21:49.380Z",
+      "at": "2027-01-05T15:21:49.920Z",
       "names": ["git"],
       "other": false,
       "password": true
@@ -40,7 +40,7 @@
       "node": "web-1",
       "addr": "192.0.2.77",
       "n": 21,
-      "at": "2027-01-05T15:21:02.380Z",
+      "at": "2027-01-05T15:21:02.920Z",
       "names": ["postgres"],
       "other": true,
       "password": true
@@ -49,7 +49,7 @@
       "node": "web-1",
       "addr": "2001:db8:4f2::1d",
       "n": 9,
-      "at": "2027-01-05T15:15:47.380Z",
+      "at": "2027-01-05T15:15:47.920Z",
       "names": [],
       "other": true,
       "password": true
@@ -58,7 +58,7 @@
       "node": "web-2",
       "addr": "203.0.113.200",
       "n": 4,
-      "at": "2027-01-05T14:57:37.380Z",
+      "at": "2027-01-05T14:57:37.920Z",
       "names": ["ubuntu", "test", "oracle"],
       "other": false,
       "password": true

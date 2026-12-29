@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
+import type { SecurityAnswer } from '@watchlog/api-types';
 import { computed, useId } from 'vue';
 import { answersOf, type AnswerHow, type Row, type Speaker } from '@/lib/security';
 import SecurityFix from './SecurityFix.vue';
@@ -17,15 +18,25 @@ const props = defineProps<{
   /** An answer is on its way. */
   busy: boolean;
 }>();
-const emit = defineEmits<{ toggle: []; answer: [findings: Row['findings'], how: AnswerHow] }>();
+const emit = defineEmits<{
+  toggle: [];
+  answer: [findings: Row['findings'], how: AnswerHow];
+  /** Its part of the attack that is on. */
+  show: [item: string];
+}>();
 const id = useId();
 const all = computed(() => props.row.findings);
+/** The findings that belong to the attack: what to do about them is told there. */
+const attack = computed(() =>
+  (all.value as SecurityAnswer['findings']).flatMap((f) => (f.attack ? [f.attack] : [])),
+);
 /** "Yes, it's ours" stands on the row itself. */
 const onRow = computed(
   () =>
     props.can &&
     props.row.level === 'odd' &&
     props.row.fixes.length === 1 &&
+    !attack.value.length &&
     !!answersOf(all.value),
 );
 const groups = computed(() =>
@@ -79,6 +90,16 @@ const PALE =
           {{ $t('security.answers.ours', all.length) }}
         </button>
         <button
+          v-if="attack.length"
+          type="button"
+          :class="PALE"
+          data-testid="security-show"
+          @click="emit('show', attack[0]!)"
+        >
+          {{ $t('security.attack.show') }}
+        </button>
+        <button
+          v-if="attack.length < all.length"
           type="button"
           :class="[
             'min-h-11.5 rounded-full px-5 text-[15px] font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text',
